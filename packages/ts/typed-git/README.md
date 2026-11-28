@@ -751,7 +751,8 @@ A ref, remote, URL, path, ref pattern or config key argument that starts with
 `-` could be read by git as an option, for example `--upload-pack=...` or
 `--output=<file>`. Every verb that takes such an argument refuses it: they throw a `TypeError`
 before git runs. In `log` this covers `rev`, `range` and each `notRefs` entry.
-In `diffNameOnly` and `diffStat` it covers each `rangeArgs` token. The message is
+In `diffNameOnly` and `diffStat` it covers each `rangeArgs` token, and in `checkAttr`
+each attribute name, which `--stdin` leaves no `--` to fence off. The message is
 `typed-git: <verb>: <param> must not start with "-" (got "...")`. `try` and
 `soft` do not catch it, because it is a `TypeError`. On `AsyncGit` with
 `cliBackend` it is a rejection. A backend that is not the CLI gets the request

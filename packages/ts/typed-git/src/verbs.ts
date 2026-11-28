@@ -997,11 +997,14 @@ export interface AttrValue {
 /**
  * Each of `attrs` for each of `relPaths`, from `git check-attr --stdin -z`. Paths go on stdin, so
  * a name that holds a newline or starts with `-` is read as written, and every path gets a row
- * per attribute, `unspecified` where nothing sets it. Throws outside a repository.
+ * per attribute, `unspecified` where nothing sets it. An attribute name that starts with `-` is
+ * refused ({@link positional}). Throws outside a repository.
  */
 export function checkAttr(attrs: string[], relPaths: string[]): GitVerb<AttrValue[]> {
   return {
-    argv: ['check-attr', '--stdin', '-z', ...attrs],
+    // With `--stdin` there is no `--` to fence a name off, so `--all` or `--source=<rev>` given as
+    // an attribute would be read as an option.
+    argv: ['check-attr', '--stdin', '-z', ...attrs.map((a) => positional('checkAttr', 'attr', a))],
     input: relPaths.join('\x00') + '\x00',
     absent: NONE,
     parse: (r) => {
