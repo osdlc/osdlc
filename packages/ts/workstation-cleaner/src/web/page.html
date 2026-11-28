@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>workstation-cleaner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- @STYLE@ -->
+
+<div class="wrap">
+  <header class="top">
+    <h1>workstation-cleaner</h1>
+    <span class="readonly">
+      read-only: this page runs the status survey and reads receipts; it deletes nothing
+    </span>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="status" aria-selected="true">Status</button>
+    <button role="tab" data-tab="plugins" aria-selected="false">Plugins</button>
+    <button role="tab" data-tab="history" aria-selected="false">History</button>
+    <button role="tab" data-tab="how" aria-selected="false">How it works</button>
+  </nav>
+
+  <section id="tab-status" role="tabpanel">
+    <div class="toolbar">
+      <button class="primary" id="run">Run the survey</button>
+      <span class="muted" id="run-state">
+        Runs detect, scope, roots, discover and object, as status does. Nothing is deleted.
+      </span>
+    </div>
+    <div class="toolbar" id="filters" hidden>
+      <label>
+        Plugin
+        <select id="f-plugin"></select>
+      </label>
+      <label>
+        Cost
+        <select id="f-cost"></select>
+      </label>
+      <label>
+        By default
+        <select id="f-action"></select>
+      </label>
+      <span class="muted" id="f-count"></span>
+    </div>
+    <div id="status-out"></div>
+  </section>
+
+  <section id="tab-plugins" role="tabpanel" hidden>
+    <div id="plugins-out"><p class="muted">Loading...</p></div>
+  </section>
+
+  <section id="tab-history" role="tabpanel" hidden>
+    <div id="history-out"><p class="muted">Loading...</p></div>
+    <div id="receipt-out"></div>
+  </section>
+
+  <section id="tab-how" role="tabpanel" hidden>
+    <div class="card" id="how-out"></div>
+  </section>
+</div>
+
+<!-- @SCRIPT@ -->

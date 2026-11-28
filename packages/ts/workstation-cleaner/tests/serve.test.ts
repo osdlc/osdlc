@@ -1,0 +1,382 @@
+/**
+ * The web view's server over real HTTP: it listens on 127.0.0.1 only, signs a
+ * browser in once, answers its data routes with JSON, and deletes nothing.
+ *
+ * HOME and the tool's folders are a temporary directory, and the plugin is a
+ * fake one that records every delete it is asked for.
+ */
+import { afterEach, describe, expect, test } from 'vitest'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { request as httpRequest } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { captureContext } from '@osdlc/cli-tool'
+
+import { main, webData } from '../src/cli.ts'
+import { hostDirs } from '../src/config.ts'
+import type { Plugin } from '../src/index.ts'
+import { startServer, type WebServer } from '../src/serve/index.ts'
+import type { HistoryView, PlanView, ReceiptView } from '../src/web/model.ts'
+
+const cleanups: Array<() => void | Promise<void>> = []
+afterEach(async () => {
+  while (cleanups.length > 0) await cleanups.pop()!()
+})
+
+function tempDir(): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wc-serve-')))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+/** A plugin that proposes `<target>/cache` and records any delete. */
+function fake(target: string): Plugin & { removed: string[] } {
+  const removed: string[] = []
+  const path = join(target, 'cache')
+  return {
+    name: 'fake',
+    detect: () => true,
+    discover: () => [
+      {
+        id: `artifact:${path}`,
+        kind: 'artifact',
+        path,
+        owner: 'fake',
+        why: 'idle for 300 hours',
+        bytes: 4096,
+        evidence: {},
+      },
+    ],
+    delete: (c) => {
+      removed.push(c.id)
+      return `removed ${c.path}`
+    },
+    removed,
+  }
+}
+
+/** Every file and folder under `dir` with its size and mtime. */
+function snapshot(dir: string): string[] {
+  const out: string[] = []
+  const walk = (p: string): void => {
+    const s = statSync(p)
+    out.push(`${p} ${s.size} ${s.mtimeMs}`)
+    if (s.isDirectory()) for (const e of readdirSync(p).sort()) walk(join(p, e))
+  }
+  walk(dir)
+  return out
+}
+
+interface Started {
+  web: WebServer
+  home: string
+  target: string
+  plugin: ReturnType<typeof fake>
+  receipts: string
+  call(
+    method: string,
+    path: string,
+    opts?: { headers?: Record<string, string>; body?: string },
+  ): Promise<{ status: number; body: string; headers: Record<string, unknown> }>
+  signIn(): Promise<string>
+}
+
+async function start(): Promise<Started> {
+  const home = tempDir()
+  const target = join(home, 'dev')
+  mkdirSync(join(target, 'cache'), { recursive: true })
+  writeFileSync(join(target, 'cache', 'blob'), 'x'.repeat(4096))
+  const env = { HOME: home, WORKSTATION_CLEANER_ROOT: home, PATH: process.env['PATH'] ?? '' }
+  const dirs = hostDirs(env)
+  const receipts = join(dirs.state, 'receipts')
+  mkdirSync(receipts, { recursive: true })
+  writeFileSync(
+    join(receipts, 'receipt-2026-11-28T12-00-00-000Z.json'),
+    JSON.stringify({
+      version: 1,
+      plan: '(swept)',
+      status: 'complete',
+      startedAt: '2026-11-28T12:00:00.000Z',
+      finishedAt: '2026-11-28T12:00:01.000Z',
+      warnings: [],
+      dropped: [],
+      steps: [
+        {
+          id: 'artifact:/x',
+          owner: 'fake',
+          preparedBy: [],
+          result: 'ok',
+          delete: 'removed /x',
+          error: null,
+          notified: [],
+        },
+      ],
+    }),
+  )
+  mkdirSync(dirs.logs, { recursive: true })
+  writeFileSync(
+    join(dirs.logs, 'workstation-cleaner.log'),
+    `${JSON.stringify({ at: '2026-11-28T12:00:00.000Z', source: '(swept)', receipt: 'r', status: 'complete' })}\n`,
+  )
+  // A file outside the receipts folder that a crafted name must not reach.
+  writeFileSync(join(home, 'secret.json'), '{"secret": true}')
+  symlinkSync(join(home, 'secret.json'), join(receipts, 'link.json'))
+
+  const plugin = fake(target)
+  const ctx = captureContext({ cwd: home, env })
+  const data = webData(
+    {
+      worktrees: false,
+      branches: false,
+      plugin: undefined,
+      skipPlugin: undefined,
+      config: undefined,
+      descriptor: [],
+      ignore: [],
+    },
+    [target],
+    ctx,
+    { plugins: [plugin], shippedDescriptors: tempDir(), uid: 1000 },
+  )
+  const web = await startServer({
+    data,
+    open: false,
+    cwd: home,
+    stdout: () => {},
+    stderr: () => {},
+  })
+  cleanups.push(() => web.stop())
+  web.signIn.arm()
+  const port = web.server.port
+  const call: Started['call'] = (method, path, opts = {}) =>
+    new Promise((resolve, reject) => {
+      const req = httpRequest(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path,
+          headers: { host: `127.0.0.1:${port}`, ...opts.headers },
+        },
+        (res) => {
+          let body = ''
+          res.setEncoding('utf8')
+          res.on('data', (c: string) => (body += c))
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body, headers: res.headers }))
+        },
+      )
+      req.on('error', reject)
+      if (opts.body !== undefined) req.write(opts.body)
+      req.end()
+    })
+  const signIn = async (): Promise<string> => {
+    const r = await call('POST', '/session', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ boot: web.signIn.bootToken }),
+    })
+    expect(r.status).toBe(200)
+    return (JSON.parse(r.body) as { token: string }).token
+  }
+  return { web, home, target, plugin, receipts, call, signIn }
+}
+
+const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
+
+describe('the web view server', () => {
+  test('listens on 127.0.0.1 only and refuses another Host or Origin', async () => {
+    const s = await start()
+    expect(s.web.server.url).toBe(`http://127.0.0.1:${s.web.server.port}`)
+    const token = await s.signIn()
+    expect((await s.call('GET', '/', { headers: { host: 'evil.example' } })).status).toBe(403)
+    expect(
+      (await s.call('GET', '/api/history', { headers: { host: 'evil.example', ...bearer(token) } }))
+        .status,
+    ).toBe(403)
+    expect(
+      (
+        await s.call('GET', '/api/history', {
+          headers: { origin: 'https://evil.example', ...bearer(token) },
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await s.call('GET', '/api/history', {
+          headers: { 'sec-fetch-site': 'cross-site', ...bearer(token) },
+        })
+      ).status,
+    ).toBe(403)
+  })
+
+  test('the page needs no token, says it is read-only and runs only its own script', async () => {
+    const s = await start()
+    const r = await s.call('GET', '/')
+    expect(r.status).toBe(200)
+    expect(r.body).toContain('it deletes nothing')
+    const policy = String(r.headers['content-security-policy'])
+    const nonce = /'nonce-([^']+)'/.exec(policy)?.[1]
+    expect(nonce).toBeDefined()
+    expect(r.body).toContain(`<script type="module" nonce="${nonce}">`)
+    expect(r.body).not.toContain(s.web.token)
+  })
+
+  test('every data route needs the token; the boot token works once', async () => {
+    const s = await start()
+    for (const [method, path] of [
+      ['GET', '/api/plugins'],
+      ['GET', '/api/config'],
+      ['POST', '/api/survey'],
+      ['GET', '/api/history'],
+      ['GET', '/api/receipt?name=x.json'],
+      ['GET', '/api/nothing'],
+    ] as const) {
+      expect((await s.call(method, path)).status).toBe(401)
+      expect((await s.call(method, path, { headers: bearer('0'.repeat(32)) })).status).toBe(401)
+    }
+    const wrong = await s.call('POST', '/session', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ boot: 'nope' }),
+    })
+    expect(wrong.status).toBe(401)
+    const token = await s.signIn()
+    expect(token).toBe(s.web.token)
+    const again = await s.call('POST', '/session', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ boot: s.web.signIn.bootToken }),
+    })
+    expect(again.status).toBe(401)
+  })
+
+  test('the data routes answer JSON: plugins, config, the survey, history and a receipt', async () => {
+    const s = await start()
+    const auth = { headers: bearer(await s.signIn()) }
+    const json = async (method: string, path: string) => {
+      const r = await s.call(method, path, auth)
+      expect(r.status, `${method} ${path}`).toBe(200)
+      expect(String(r.headers['content-type'])).toMatch(/^application\/json/)
+      return JSON.parse(r.body) as unknown
+    }
+    const plugins = (await json('GET', '/api/plugins')) as { plugins: Array<{ name: string }> }
+    expect(plugins.plugins.map((p) => p.name)).toEqual(['fake'])
+    const config = (await json('GET', '/api/config')) as { document: { file: string } }
+    expect(config.document.file).toContain(s.home)
+    const plan = (await json('POST', '/api/survey')) as PlanView
+    expect(plan.kind).toBe('plan')
+    expect(plan.wouldDelete.total).toEqual({ count: 1, bytes: 4096, unsized: 0 })
+    const history = (await json('GET', '/api/history')) as HistoryView
+    expect(history.receipts.map((r) => r.name)).toContain('receipt-2026-11-28T12-00-00-000Z.json')
+    expect(history.log).toHaveLength(1)
+    const receipt = (await json(
+      'GET',
+      '/api/receipt?name=receipt-2026-11-28T12-00-00-000Z.json',
+    )) as ReceiptView
+    expect(receipt.status).toBe('complete')
+    expect(receipt.steps[0]?.sentence).toBe('removed /x')
+  })
+
+  test('a receipt name cannot reach a file outside the receipts folder', async () => {
+    const s = await start()
+    const auth = { headers: bearer(await s.signIn()) }
+    for (const name of [
+      '../../../secret.json',
+      '..%2F..%2F..%2Fsecret.json',
+      encodeURIComponent(join(s.home, 'secret.json')),
+      'link.json',
+      '.hidden.json',
+      'receipt.txt',
+      '',
+    ]) {
+      const r = await s.call('GET', `/api/receipt?name=${name}`, auth)
+      expect(r.status, name).toBe(404)
+      expect(r.body).not.toContain('secret')
+    }
+  })
+
+  test('no route deletes: the survey and every read leave the files as they were', async () => {
+    const s = await start()
+    const auth = { headers: bearer(await s.signIn()) }
+    const before = snapshot(s.home)
+    for (const [method, path] of [
+      ['GET', '/'],
+      ['GET', '/api/plugins'],
+      ['GET', '/api/config'],
+      ['POST', '/api/survey'],
+      ['POST', '/api/survey'],
+      ['GET', '/api/history'],
+      ['GET', '/api/receipt?name=receipt-2026-11-28T12-00-00-000Z.json'],
+    ] as const) {
+      expect((await s.call(method, path, auth)).status).toBe(200)
+    }
+    for (const path of [
+      '/api/clean',
+      '/api/delete',
+      '/api/archive',
+      '/api/run',
+      '/run',
+      '/clean',
+    ]) {
+      expect((await s.call('POST', path, auth)).status, path).toBe(404)
+    }
+    // Each route takes one method only.
+    expect((await s.call('GET', '/api/survey', auth)).status).toBe(405)
+    expect((await s.call('DELETE', '/api/history', auth)).status).toBe(405)
+    expect(s.plugin.removed).toEqual([])
+    expect(snapshot(s.home)).toEqual(before)
+  })
+
+  test('two surveys at once share one run', async () => {
+    const s = await start()
+    const auth = { headers: bearer(await s.signIn()) }
+    let discovers = 0
+    const original = s.plugin.discover!
+    s.plugin.discover = async (ctx) => {
+      discovers += 1
+      await new Promise((r) => setTimeout(r, 50))
+      return original(ctx)
+    }
+    const [a, b] = await Promise.all([
+      s.call('POST', '/api/survey', auth),
+      s.call('POST', '/api/survey', auth),
+    ])
+    expect([a.status, b.status]).toEqual([200, 200])
+    expect(discovers).toBe(1)
+  })
+})
+
+describe('serve on the command line', () => {
+  test('a port that is not a number is refused with exit 2; as root it is refused', async () => {
+    const home = tempDir()
+    const env = { HOME: home, WORKSTATION_CLEANER_ROOT: home, PATH: process.env['PATH'] ?? '' }
+    const bad = captureContext({ cwd: home, env })
+    expect(await main(['serve', '--port', 'eighty', '--no-open'], bad, { uid: 1000 })).toBe(2)
+    expect(bad.io.err).toContain('--port needs a port number')
+    const root = captureContext({ cwd: home, env })
+    expect(await main(['serve', '--no-open'], root, { uid: 0 })).toBe(1)
+    expect(root.io.err).toContain('refusing to run as root')
+  })
+
+  test('prints a one-time link on 127.0.0.1 and stops on its signal', async () => {
+    const home = tempDir()
+    const env = { HOME: home, WORKSTATION_CLEANER_ROOT: home, PATH: process.env['PATH'] ?? '' }
+    const stop = new AbortController()
+    const ctx = captureContext({ cwd: home, env, signal: stop.signal })
+    const running = main(['serve', '--no-open', home], ctx, { plugins: [], uid: 1000 })
+    for (let i = 0; i < 100 && !ctx.io.out.includes('boot='); i++) {
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    expect(ctx.io.out).toMatch(/open {7}http:\/\/127\.0\.0\.1:\d+\/\?boot=[0-9a-f]{32}/)
+    expect(ctx.io.out).toContain('it deletes nothing')
+    stop.abort()
+    expect(await running).toBe(0)
+  })
+})

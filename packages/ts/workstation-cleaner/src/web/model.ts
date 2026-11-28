@@ -1,0 +1,158 @@
+/**
+ * The shapes the report and the web view draw: a plan or a receipt made
+ * ready to show. `../view.ts` builds them in Node, where the core's decide
+ * runs; `render.ts` turns them into HTML in Node and in the browser alike.
+ * Types only, so the browser bundle pulls in nothing of Node.
+ */
+
+/**
+ * What a candidate does by default, with nothing picked or allowed beyond the
+ * plan: `run` is deleted, `review` waits for a person (held by its owner, or a
+ * protest not allowed), `refused` is blocked by an objection, `blocked` waits
+ * on a candidate inside it that does not run, `spared` was left alone by name.
+ */
+export type Action = 'run' | 'review' | 'refused' | 'blocked' | 'spared' | 'gone'
+
+/** Every action, in the order the page lists them. */
+export const ACTIONS: readonly Action[] = ['run', 'review', 'refused', 'blocked', 'spared', 'gone']
+
+/** What each action is called on the page. */
+export const ACTION_LABELS: Record<Action, string> = {
+  run: 'deletes',
+  review: 'held for review',
+  refused: 'refused',
+  blocked: 'blocked',
+  spared: 'spared',
+  gone: 'gone',
+}
+
+/** One objection, as shown under its candidate. */
+export interface ObjectionView {
+  by: string
+  level: 'refuse' | 'protest' | 'note'
+  code: string
+  reason: string
+}
+
+/** One candidate, ready to show. */
+export interface CandidateView {
+  id: string
+  /** The id with the home folder written `~`. */
+  label: string
+  /** The folder, with `~` for home; for a ref, `<at>:<ref>`. */
+  where: string
+  kind: string
+  /** A finer kind from the evidence, such as `node-modules`, when it says one. */
+  subkind: string | null
+  owner: string
+  why: string
+  /** `re-download`, `rebuild`, `lost`, or null when the plugin does not say. */
+  cost: string | null
+  bytes: number | null
+  /** Hours idle, read from the reason text when it gives them; null otherwise. */
+  idleHours: number | null
+  held: boolean
+  action: Action
+  /** Why it does not run, or what would let it; null for one that runs. */
+  actionDetail: string | null
+  objections: ObjectionView[]
+  /** The ids that must go first. */
+  requires: string[]
+}
+
+/** A count and the bytes it covers; `unsized` counts the rows with no size. */
+export interface Tally {
+  count: number
+  bytes: number
+  unsized: number
+}
+
+/** A plan, ready to show. */
+export interface PlanView {
+  kind: 'plan'
+  createdAt: string
+  targets: string[]
+  ignore: string[]
+  allow: string[]
+  pick: string[]
+  spare: string[]
+  warnings: string[]
+  /** Each plugin's `detect` note, when the view came from a live survey. */
+  notes: Record<string, string>
+  /** The plugins, in run order, each with its candidates. */
+  groups: Array<{ plugin: string; candidates: CandidateView[]; total: Tally; runs: Tally }>
+  /** Every candidate, by its default action. */
+  byAction: Record<Action, Tally>
+  /** What a plain `clean` would delete: by plugin and by cost. */
+  wouldDelete: {
+    total: Tally
+    byPlugin: Array<{ plugin: string } & Tally>
+    byCost: Array<{ cost: string } & Tally>
+  }
+  total: Tally
+  plugins: string[]
+  costs: string[]
+}
+
+/** One step of a receipt, with its candidate's row when the plan was found. */
+export interface StepView {
+  id: string
+  label: string
+  owner: string
+  result: 'ok' | 'failed' | 'skipped' | 'would-run'
+  /** The owner's sentence for what it deleted. */
+  sentence: string | null
+  error: string | null
+  prepared: string[]
+  /** The plugins told after the delete whose hook failed, with the error. */
+  notifyErrors: Array<{ plugin: string; error: string }>
+  candidate: CandidateView | null
+}
+
+/** A receipt, ready to show. */
+export interface ReceiptView {
+  kind: 'receipt'
+  status: 'dry-run' | 'running' | 'complete' | 'failed'
+  startedAt: string
+  finishedAt: string | null
+  /** Where the plan came from, as the receipt records it: a file, or `(swept)`. */
+  source: string
+  /** Whether the plan was found, so sizes and reasons could be joined to the steps. */
+  planFound: boolean
+  warnings: string[]
+  steps: StepView[]
+  dropped: Array<{ id: string; label: string; reason: string; detail: string }>
+  freed: Tally
+  failed: number
+  skipped: number
+}
+
+/** One receipt in the state folder, as the history lists it. */
+export interface ReceiptEntry {
+  /** The file's name in `receipts/`, which `/api/receipt?name=` takes. */
+  name: string
+  startedAt: string | null
+  status: string | null
+  source: string | null
+  steps: number
+  deleted: number
+  failed: number
+  /** Why it could not be read, when it could not. */
+  error: string | null
+}
+
+/** One line of the run log. */
+export interface LogEntry {
+  at: string | null
+  source: string | null
+  receipt: string | null
+  status: string | null
+}
+
+/** The state folder's receipts and the run log, newest first. */
+export interface HistoryView {
+  receiptsDir: string | null
+  logFile: string | null
+  receipts: ReceiptEntry[]
+  log: LogEntry[]
+}

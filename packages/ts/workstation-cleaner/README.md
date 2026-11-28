@@ -945,7 +945,27 @@ workstation-cleaner plan -o plan.json
 workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glob>] [--allow <code>] [--archive [--archive-exclude <glob>]] [-i] [--yes | --dry-run]
 workstation-cleaner config [--format json]   # every plugin's effective settings
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
+workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json]   # one HTML file; deletes nothing
+workstation-cleaner serve [target...] [--port N] [--no-open]   # a read-only web view; deletes nothing
 ```
+
+`report` writes a saved plan, or a receipt, as one HTML file with its styles
+inline and no script. For a plan: each plugin's candidates with the path,
+kind, reason, cost of deleting, size, idle time (read from the reason when it
+gives hours), what a plain `clean` would do with it and every objection, then
+what a plain `clean` would delete in all, by plugin and by cost. For a receipt:
+each step and its result, what was left out and why, and the space freed. A
+receipt records ids and sentences only, so sizes and reasons come from the plan
+it names, when that file is still there, or from `--plan`.
+
+`serve` is a prototype web view on 127.0.0.1, signed in by a link that works
+once, as wayfinder's is. It shows each plugin (`plugins` and `config`), runs the
+survey `status` and `plan` run on a button and shows it as `report` does, with
+filters by plugin, cost and default action, and lists the receipts and the run
+log in the state folder. It has no clean: nothing on the page deletes. It takes
+`status`'s flags for which plugins and targets it surveys.
+`node scripts/demo-home.mjs <folder>` in this package builds a demo home with
+repositories, worktrees, build folders and editor state to try it on.
 
 | Flag | Meaning, as in repo-cleaner |
 | --- | --- |
