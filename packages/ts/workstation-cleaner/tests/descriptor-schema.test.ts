@@ -268,6 +268,18 @@ describe("the system description's examples", () => {
     ).toEqual([])
   })
 
+  test('a command option built from {path}, or whose value names no folder, is accepted', () => {
+    for (const arg of ["'--cache-dir={path}/x'", "'--url=https://x/'", '--jobs=2']) {
+      const command = `[tool, clean, '{path}', ${arg}]`
+      expect(
+        issues(
+          hfWith(`{ path: hub, costDescription: rebuild, command: ${command}, removes: all }`),
+        ),
+        command,
+      ).toEqual([])
+    }
+  })
+
   // 800 braces are 4000 characters, under the length limit.
   test.each([11, 800])('a glob or marker with %i {a,b} braces is refused, not a crash', (n) => {
     const glob = '{a,b}'.repeat(n)
@@ -429,6 +441,9 @@ describe('a bad descriptor names the field path', () => {
       "[tool, --cache-dir, /var/cache, '{path}']",
       "[tool, clean, '{path}', 'C:\\x']",
       "[tool, clean, '{path}', '\\\\server\\share']",
+      // An option's value after `=`, as the `..` rule reads it.
+      "[tool, clean, '{path}', '--cache-dir=/']",
+      "[tool, clean, '{path}', '--dir=C:\\x']",
     ].map((command): [string, string, string] => [
       `a command argument that is an absolute path not built from {path}, ${command}`,
       hfWith(`{ path: hub, costDescription: rebuild, command: ${command}, removes: all }`),
