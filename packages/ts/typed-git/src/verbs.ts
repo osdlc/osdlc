@@ -984,6 +984,38 @@ export function checkIgnoreVerbose(relPaths: string[]): GitVerb<IgnoreMatch[]> {
   }
 }
 
+/** One attribute of one path, as `git check-attr` reports it. */
+export interface AttrValue {
+  /** The path asked about, as given. */
+  path: string
+  /** The attribute's name. */
+  attr: string
+  /** `set`, `unset`, `unspecified`, or the value after `=` as written. */
+  value: string
+}
+
+/**
+ * Each of `attrs` for each of `relPaths`, from `git check-attr --stdin -z`. Paths go on stdin, so
+ * a name that holds a newline or starts with `-` is read as written, and every path gets a row
+ * per attribute, `unspecified` where nothing sets it. Throws outside a repository.
+ */
+export function checkAttr(attrs: string[], relPaths: string[]): GitVerb<AttrValue[]> {
+  return {
+    argv: ['check-attr', '--stdin', '-z', ...attrs],
+    input: relPaths.join('\x00') + '\x00',
+    absent: NONE,
+    parse: (r) => {
+      // -z output is three NUL-terminated fields per row: path, attribute, value.
+      const f = r.stdout.split('\x00')
+      const out: AttrValue[] = []
+      for (let i = 0; i + 2 < f.length; i += 3) {
+        out.push({ path: f[i]!, attr: f[i + 1]!, value: f[i + 2]! })
+      }
+      return out
+    },
+  }
+}
+
 /** Options for {@link lsFiles}. */
 export interface LsFilesOptions {
   /** `--cached` — files in the index. */

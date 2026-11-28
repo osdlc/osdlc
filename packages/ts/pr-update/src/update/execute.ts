@@ -1315,14 +1315,9 @@ function markerSize(value: string): number {
  * how long git makes their markers ({@link markerSize}).
  */
 function markerSizes(git: Git, paths: readonly string[]): Map<string, number> {
-  const sizes = new Map<string, number>()
-  if (paths.length === 0) return sizes
-  const out = git.rawChecked(['check-attr', '-z', 'conflict-marker-size', '--', ...paths]).stdout
-  const fields = out.split('\0')
-  for (let i = 0; i + 2 < fields.length; i += 3) {
-    sizes.set(fields[i]!, markerSize(fields[i + 2]!))
-  }
-  return sizes
+  return new Map(
+    git.checkAttr(['conflict-marker-size'], [...paths]).map((a) => [a.path, markerSize(a.value)]),
+  )
 }
 
 /**

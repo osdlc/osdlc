@@ -1482,6 +1482,27 @@ describe('Git — argv construction (fake runner)', () => {
     expect(new Git('/repo', { runner }).checkIgnoreVerbose([])).toEqual([])
   })
 
+  test('checkAttr parses three NUL fields per row and sends paths on NUL stdin (round 2)', () => {
+    const { runner, calls } = recorder(
+      OK(
+        'odd\nname.txt\x00conflict-marker-size\x009\x00b.txt\x00conflict-marker-size\x00unspecified\x00',
+      ),
+    )
+    const got = new Git('/repo', { runner }).checkAttr(
+      ['conflict-marker-size'],
+      ['odd\nname.txt', 'b.txt'],
+    )
+    expect(calls[0]!.argv).toEqual(['check-attr', '--stdin', '-z', 'conflict-marker-size'])
+    expect(calls[0]!.input).toBe('odd\nname.txt\x00b.txt\x00')
+    expect(got).toEqual([
+      { path: 'odd\nname.txt', attr: 'conflict-marker-size', value: '9' },
+      { path: 'b.txt', attr: 'conflict-marker-size', value: 'unspecified' },
+    ])
+    expect(new Git('/repo', { runner }).checkAttr(['x'], [])).toEqual([])
+    expect(new Git('/repo', { runner }).checkAttr([], ['a'])).toEqual([])
+    expect(calls).toHaveLength(1)
+  })
+
   // The case parsers most often get wrong: a rename record is three NUL fields, not two, so
   // a parser that pairs fields desynchronizes on the first rename and
   // mislabels everything after it. The third field is the source path, which

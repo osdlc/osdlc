@@ -17,3 +17,7 @@ and to ignore the list when any holds a newline or a carriage return.
 
 `lsFilesUnmerged` no longer drops a row whose path holds a newline or a
 carriage return.
+
+`checkAttr(attrs, paths)` reads `.gitattributes` as git does, through
+`git check-attr --stdin -z`: a `{ path, attr, value }` row per path and
+attribute, with paths on stdin so a name holding a newline is read as written.
