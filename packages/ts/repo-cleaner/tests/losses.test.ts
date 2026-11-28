@@ -134,6 +134,18 @@ describe('commits ahead of a base that does not resolve', () => {
     expect(row.why).toBe('commits ahead of origin/main not known: origin/main does not resolve')
   })
 
+  test('a HEAD that does not resolve, its branch deleted, is not known either', () => {
+    const { dir, parent } = repo()
+    const wt = join(parent, 'wt-brgone')
+    sh(dir, ['worktree', 'add', '-q', '-b', 'brgone', wt, 'main'])
+    sh(dir, ['update-ref', '-d', 'refs/heads/brgone'])
+    const row = worktreeRow(dir, wt)
+    expect(row.verdict).toBe('review')
+    expect(row.risks).toContain('abandon-unmerged')
+    expect(row.evidence.aheadUnknown).toBe(true)
+    expect(row.why).toContain('commits ahead of main not known: HEAD does not resolve')
+  })
+
   test('a base that resolves counts them as before', () => {
     const { dir, parent } = repo()
     const wt = join(parent, 'wt-det')

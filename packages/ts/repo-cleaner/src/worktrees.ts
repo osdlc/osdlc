@@ -57,8 +57,8 @@ export interface HeldWork {
   dirtySubmodules: readonly string[]
   /** Commits ahead of `against`. */
   ahead: number
-  /** `against` did not resolve, so `ahead` is not known. */
-  aheadUnknown?: boolean | undefined
+  /** Set when `ahead` is not known: what did not resolve, `against` or `HEAD`. */
+  unresolved?: string | undefined
   against: string
   /** `unpushedPhrase` of the submodules with work no remote has, or `''`. */
   submoduleWork: string
@@ -80,8 +80,8 @@ export function workPhrase(w: HeldWork): string {
         : `${files(w.submoduleDirtyFiles)} in ${where}`,
     )
   }
-  if (w.aheadUnknown === true) {
-    parts.push(`commits ahead of ${w.against} not known: ${w.against} does not resolve`)
+  if (w.unresolved !== undefined) {
+    parts.push(`commits ahead of ${w.against} not known: ${w.unresolved} does not resolve`)
   } else if (w.ahead > 0) {
     parts.push(`${plural(w.ahead, 'commit', 'commits')} ahead of ${w.against}`)
   }
@@ -423,6 +423,8 @@ function classifyWorktree(opts: {
 
   let dirtyFiles: string[] = []
   let unpushed: string[] = []
+  /** What did not resolve when the commits ahead could not be counted. */
+  let unresolved: string | undefined
   if (onDisk) {
     dirtyFiles = git.at(path).statusPorcelain()
 
@@ -441,7 +443,11 @@ function classifyWorktree(opts: {
     // leaves the count unknown, which is not none.
     const range = git.at(path).try.logLines({ range: `${compareAgainst}..HEAD`, format: '%h %s' })
     if (range.ok) unpushed = range.value
-    else evidence.aheadUnknown = true
+    else {
+      evidence.aheadUnknown = true
+      // A deleted branch leaves HEAD unborn while the base resolves.
+      unresolved = git.at(path).resolveRef(compareAgainst) === null ? compareAgainst : 'HEAD'
+    }
     evidence.compareAgainst = compareAgainst
   }
   evidence.dirtyFiles = dirtyFiles.length
@@ -598,7 +604,7 @@ function classifyWorktree(opts: {
         submoduleDirtyFiles: submoduleDirty,
         dirtySubmodules: submodules.dirty.map((s) => s.path),
         ahead: unpushed.length,
-        aheadUnknown: evidence.aheadUnknown === true,
+        unresolved,
         against: evidence.compareAgainst ?? landedOn,
         submoduleWork: submoduleWorkText,
       }),
@@ -618,11 +624,13 @@ function classifyWorktree(opts: {
             ]
           : []),
         ...(remoteNote !== null ? [remoteNote] : []),
-        ...(evidence.aheadUnknown === true
-          ? [
-              `${evidence.compareAgainst} does not resolve, so its commits could not be counted; \`--fetch\` may make it resolve.`,
-            ]
-          : []),
+        ...(unresolved === undefined
+          ? []
+          : [
+              unresolved === 'HEAD'
+                ? 'Its HEAD does not resolve, so its commits could not be counted.'
+                : `${unresolved} does not resolve, so its commits could not be counted; \`--fetch\` may make it resolve.`,
+            ]),
         'Decide whether to preserve, push, or discard.',
       ],
     })
