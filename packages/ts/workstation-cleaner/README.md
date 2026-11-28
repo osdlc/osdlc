@@ -236,9 +236,14 @@ A candidate may say what deleting it costs, in `costDescription`:
 `lost` (it is gone for good). The core applies one rule to every plugin's
 candidates: a `lost` one is held for review and carries a `discard-user-data`
 protest (by `workstation-cleaner`), so it runs only when it is picked and
-`--allow discard-user-data` is given. A candidate with any other value is
+`--allow discard-user-data` is given. When the candidate's own plugin already
+protests that loss by name, its protest says so (`coversLoss: true` on the
+objection) and the core adds none: the named protest alone is allowed, as
+with git's `abandon-unmerged`. A candidate with any other value is
 dropped with a warning. `status` shows the cost in a column of its own, `-`
-when a candidate does not say.
+when a candidate does not say. Which candidates say what is in each plugin's
+section: `git`'s work no remote holds is `lost`, `cargo`'s folders are
+`rebuild` and `node`'s are `re-download`.
 
 ### Paths, refs and containment
 
@@ -587,6 +592,29 @@ leads to. Its `discover` sweeps every
 repository in one synchronous call, so it has a 10 minute limit, as its
 `prepare` does, which pushes the archive.
 
+A worktree or branch whose risks include `abandon-unmerged` or
+`discard-changes` holds work no remote has (commits not landed, files not
+committed, a submodule's unpushed work, the HEAD of a gone worktree that no
+ref holds), so it is `costDescription: lost`. A local or remote branch is
+`lost` only when no other local branch or remote-tracking branch holds its
+tip: one pushed but not merged, or merged into a branch other than the base,
+loses no commit by itself, so it says no cost, though it still carries
+`abandon-unmerged`. Deleting the branch that holds it in the same run loses
+the commits all the same, which the label does not say. Remote-tracking
+branches are as of the last fetch, so `--fetch` makes that check current. The risk's own protest names the loss (`coversLoss`), so the
+core adds no `discard-user-data` protest: picking such a row takes
+`--allow abandon-unmerged` (or `discard-changes`) and nothing more.
+
+No cost on a git row means only that no risk the sweep checks applies: no
+commit outside a ref, and no modified, staged or untracked file. It does not
+cover what `git worktree remove` deletes without looking: ignored files, such
+as build output, `node_modules`, a local `.env` or the benchmark baselines
+under `target/`. (Stashes are the repository's, and stay.) A merged branch, a clean worktree
+whose work landed or is on a remote branch, the prune of a gone worktree whose
+HEAD a ref holds, a row with only `confirm-open-pr` and a blocked row say no
+cost. With `archive` the rows are still `lost`, as the `discard-archived`
+cover is not offered.
+
 `BUILT_IN_PLUGINS` holds git as `gitDefinitionWith()`, sweeping worktrees and
 local branches. A program that wants other kinds, as `--worktrees` and
 `--branches` give the command line, or `archive`, as `clean --archive` does,
@@ -598,12 +626,12 @@ Build caches fill agent machines, so two plugins list them. Both are built
 on the plugin kit alone and propose `artifact:<absolute path>` candidates with
 their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
 
-- `cargo`: a `target/` with a `CACHEDIR.TAG` whose newest file under
+- `cargo`: `costDescription: rebuild`, since cargo builds it again; anything else kept under `target/`, such as criterion's benchmark baselines, does not come back with a build. A `target/` with a `CACHEDIR.TAG` whose newest file under
   `target/*/.fingerprint/` is at least `idleHours` old. Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
   held for review while it is not idle.
-- `node`: `node_modules` of a linked worktree where nothing outside
+- `node`: `costDescription: re-download`, since an install fetches it again. `node_modules` of a linked worktree where nothing outside
   `node_modules`, `.git` and `target` changed for `idleHours`. A primary
   checkout is never proposed. A `.pnpm` tree frees less than it measures.
 
@@ -619,7 +647,7 @@ a process table that cannot be read, is a `refuse`. So is an artifact whose
 idle time cannot be read (a folder in the worktree, or in `target/*/.fingerprint`,
 gives `EACCES`, say): `folder-unreadable`, not sized. A path that leads outside
 its checkout (checked with `@osdlc/path-guard`) is a `refuse` and is never
-measured. `delete` reads the checkout's candidates again over a fresh process
+measured; it says no cost, since what it leads to is not known. `delete` reads the checkout's candidates again over a fresh process
 table, then removes the directory with `kit.remove`; a directory that is already
 gone (its worktree went first) is not a failure.
 

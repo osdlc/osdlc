@@ -48,7 +48,7 @@ import {
   type RepoSweep,
   type Row,
 } from '../src/types.ts'
-import { worktreeRemoveCommand } from '../src/worktrees.ts'
+import { workPhrase, worktreeRemoveCommand } from '../src/worktrees.ts'
 
 /**
  * A repository with one of each interesting condition:
@@ -306,9 +306,11 @@ describe('sweep', () => {
     expect(live?.evidence.uniqueCommits).toBe(1)
 
     expect(worktrees.get(join(root, 'wt', 'dirty'))?.risks).toEqual(['discard-changes'])
+    expect(worktrees.get(join(root, 'wt', 'dirty'))?.why).toBe('1 dirty file')
     const ahead = worktrees.get(join(root, 'wt', 'ahead'))
     expect(ahead?.risks).toEqual(['abandon-unmerged'])
     expect(ahead?.evidence.uniqueCommits).toBe(1)
+    expect(ahead?.why).toBe(`1 commit ahead of ${ahead?.evidence.compareAgainst}`)
     expect(worktrees.get(join(root, 'wt', 'clean'))?.risks).toEqual([])
   })
 
@@ -349,6 +351,53 @@ describe('sweep', () => {
     sweep([root], { cwd: root })
     expect(git(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/'], root)).toBe(before)
     expect(git(['status', '--porcelain'], root)).toBe(beforeStatus)
+  })
+})
+
+describe('workPhrase', () => {
+  const none = {
+    dirtyFiles: 0,
+    submoduleDirtyFiles: 0,
+    dirtySubmodules: [],
+    ahead: 0,
+    against: 'origin/main',
+    submoduleWork: '',
+  }
+
+  test('leaves out a count of zero', () => {
+    expect(workPhrase({ ...none, ahead: 1 })).toBe('1 commit ahead of origin/main')
+    expect(workPhrase({ ...none, dirtyFiles: 1 })).toBe('1 dirty file')
+  })
+
+  test('says one and many', () => {
+    expect(workPhrase({ ...none, dirtyFiles: 3, ahead: 2 })).toBe(
+      '3 dirty files, 2 commits ahead of origin/main',
+    )
+  })
+
+  test('names the submodules that hold dirty files', () => {
+    const one = { submoduleDirtyFiles: 1, dirtySubmodules: ['sub'] }
+    expect(workPhrase({ ...none, ...one })).toBe('1 dirty file in submodule sub')
+    expect(workPhrase({ ...none, ...one, dirtyFiles: 2 })).toBe('2 dirty files, 1 in submodule sub')
+    expect(
+      workPhrase({ ...none, submoduleDirtyFiles: 4, dirtySubmodules: ['a', 'b'], ahead: 1 }),
+    ).toBe('4 dirty files in submodules a, b, 1 commit ahead of origin/main')
+  })
+
+  test('says a count it could not make is not known', () => {
+    expect(workPhrase({ ...none, dirtyFiles: 1, unresolved: 'origin/main' })).toBe(
+      '1 dirty file, commits ahead of origin/main not known: origin/main does not resolve',
+    )
+  })
+
+  test("a submodule's unpushed work alone, and after the counts", () => {
+    const submoduleWork = 'submodule sub (1 unpushed commit)'
+    expect(workPhrase({ ...none, submoduleWork })).toBe(
+      'unpushed work in submodule sub (1 unpushed commit)',
+    )
+    expect(workPhrase({ ...none, ahead: 2, submoduleWork })).toBe(
+      '2 commits ahead of origin/main; unpushed work in submodule sub (1 unpushed commit)',
+    )
   })
 })
 

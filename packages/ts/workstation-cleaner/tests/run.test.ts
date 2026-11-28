@@ -571,6 +571,37 @@ describe('objection levels', () => {
     ])
   })
 
+  test("a lost candidate whose owner names the loss gets no discard-user-data; another plugin's claim does not count", async () => {
+    const items = [
+      cand('a:named', 'a', { costDescription: 'lost' }),
+      cand('a:claimed', 'a', { costDescription: 'lost' }),
+      cand('a:plain', 'a', { costDescription: 'lost' }),
+    ]
+    const named = (candidate: string, by: string): Objection => ({
+      by,
+      candidate,
+      level: 'protest',
+      code: 'lossy',
+      reason: 'loses it',
+      coversLoss: true,
+    })
+    const a = fake('a', items, [], { object: () => [named('a:named', 'a')] })
+    const b = fake('b', [], [], { object: () => [named('a:claimed', 'b')] })
+    const s = await survey([a, b], ctx)
+    expect(s.candidates.map((c) => [c.id, c.held])).toEqual([
+      ['a:named', true],
+      ['a:claimed', true],
+      ['a:plain', true],
+    ])
+    const generic = s.objections.filter((o) => o.code === DISCARD_USER_DATA).map((o) => o.candidate)
+    expect(generic).toEqual(['a:claimed', 'a:plain'])
+    // Picked and allowed by its own code alone, it runs.
+    const pick = { ...DEFAULT_SELECTION, pick: ['a:named'] }
+    expect(decide(s.candidates, s.objections, pick, ['lossy']).run.map((c) => c.id)).toEqual([
+      'a:named',
+    ])
+  })
+
   test('a candidate with an unknown costDescription is dropped with a warning', async () => {
     const odd = cand('a:odd', 'a', { costDescription: 'free' as 'lost' })
     const s = await survey([fake('a', [odd, cand('a:ok', 'a')], [])], ctx)

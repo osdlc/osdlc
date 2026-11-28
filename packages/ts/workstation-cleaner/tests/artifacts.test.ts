@@ -163,6 +163,8 @@ describe('cargo plugin', () => {
       kind: 'artifact',
       owner: 'cargo',
       evidence: { kind: 'cargo-target', checkout: root },
+      // cargo builds it again.
+      costDescription: 'rebuild',
     })
     expect(found[0]!.held).toBeUndefined()
     expect(found[0]!.bytes).toBeGreaterThanOrEqual(1000)
@@ -249,6 +251,7 @@ describe('cargo plugin', () => {
     expect(off.map((c) => c.evidence.kind)).toEqual(['cargo-incremental'])
     expect(off[0]!.id).toBe(`artifact:${join(root, 'target', 'debug', 'incremental')}`)
     expect(off[0]!.held).toBe(true)
+    expect(off[0]!.costDescription).toBe('rebuild')
     expect((await cargo(root, fakeCargo({ incremental: true }))).candidates).toEqual([])
   })
 
@@ -287,6 +290,8 @@ describe('cargo plugin', () => {
     const found = await cargo(root)
     expect(found.candidates).toHaveLength(1)
     expect(found.candidates[0]!.bytes).toBeUndefined()
+    // What the link leads to is not known, so it says no cost.
+    expect(found.candidates[0]!.costDescription).toBeUndefined()
     // The core refuses it too: its real path is outside the target.
     expect(found.refused.map((o) => o.code)).toEqual(['outside-roots', 'outside-checkout'])
     const plugin = cargoPlugin(options())
@@ -365,6 +370,8 @@ describe('node plugin', () => {
       id: `artifact:${join(wt, 'node_modules')}`,
       owner: 'node',
       evidence: { kind: 'node-modules', checkout: wt },
+      // An install fetches it again.
+      costDescription: 're-download',
     })
     expect(found[0]!.bytes).toBeGreaterThanOrEqual(2000)
   })
@@ -423,7 +430,9 @@ describe.skipIf(process.getuid?.() === 0)('a folder whose idle time cannot be re
     lock(join(wt, 'src', 'locked'))
     const s = await node(root)
     const id = `artifact:${join(wt, 'node_modules')}`
-    expect(s.candidates).toEqual([expect.objectContaining({ id, held: true })])
+    expect(s.candidates).toEqual([
+      expect.objectContaining({ id, held: true, costDescription: 're-download' }),
+    ])
     expect(s.candidates[0]!.bytes).toBeUndefined()
     expect(s.refused).toEqual([
       expect.objectContaining({
@@ -443,6 +452,7 @@ describe.skipIf(process.getuid?.() === 0)('a folder whose idle time cannot be re
     lock(join(dir, 'debug', '.fingerprint', 'b'))
     const s = await cargo(root)
     expect(s.candidates.map((c) => c.id)).toEqual([`artifact:${dir}`])
+    expect(s.candidates[0]!.costDescription).toBe('rebuild')
     expect(s.refused).toEqual([
       expect.objectContaining({ candidate: `artifact:${dir}`, code: FOLDER_UNREADABLE }),
     ])

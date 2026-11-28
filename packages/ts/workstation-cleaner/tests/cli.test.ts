@@ -281,7 +281,8 @@ describe('status', () => {
     expect(r.code).toBe(0)
     expect(r.out).toContain('plugins: git')
     expect(r.out).toMatch(/delete\s+-\s+branch:.*:merged-a/)
-    expect(r.out).toMatch(/review\s+-\s+branch:.*:topic/)
+    // Its commits are on no remote and no other branch: lost.
+    expect(r.out).toMatch(/review\s+lost\s+branch:.*:topic/)
     expect(r.out).toContain('protest abandon-unmerged (git)')
   })
 
@@ -2829,6 +2830,19 @@ describe('plan and clean', () => {
     const left = git(dir, ['branch', '--format=%(refname:short)'])
     expect(left).not.toContain('topic')
     expect(left).not.toContain('other')
+  })
+
+  test('clean --plan names a protest the plan did not allow, and says it is allowed when the plan is made', async () => {
+    const { env, home } = setup()
+    const dir = repo()
+    const planFile = join(home, 'plan.json')
+    const planned = ['plan', '--pick', `branch:${dir}:topic`, '-o', planFile]
+    expect((await run(planned, dir, env)).code).toBe(0)
+    const r = await run(['clean', '--plan', planFile, '--dry-run'], dir, env)
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('not-allowed: needs --allow abandon-unmerged when the plan is made')
+    // The generic protest is not asked for: git's names the loss.
+    expect(r.out).not.toContain('discard-user-data')
   })
 
   test('--archive applies to a clean from a saved plan', async () => {
