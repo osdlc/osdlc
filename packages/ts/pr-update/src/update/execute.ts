@@ -1313,9 +1313,14 @@ function markerSizes(git: Git, paths: readonly string[]): Map<string, number> {
   return sizes
 }
 
-/** A line that opens or closes a conflict whose markers are `size` long, or longer when nested. */
+/**
+ * A line that opens or closes a conflict whose markers are `size` long: a run of exactly that many
+ * `<` or `>`, then a space or the end of the line, as `git diff --check` reads one. A nested
+ * conflict's inner markers are longer, but its outer ones are still `size`, so a longer run, such
+ * as a `>>>>>>>>>>>>` divider, is ordinary text.
+ */
 function conflictMarker(size = DEFAULT_MARKER_SIZE): RegExp {
-  return new RegExp(`^(<{${size},}|>{${size},})( |$)`, 'm')
+  return new RegExp(`^(<{${size}}|>{${size}})( |$)`, 'm')
 }
 
 function hasConflictMarkers(file: string, size = DEFAULT_MARKER_SIZE): boolean {

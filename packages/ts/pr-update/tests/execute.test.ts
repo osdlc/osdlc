@@ -1346,6 +1346,26 @@ describe('the executor against real git', () => {
       expectFailedUnpushed(r, 'newfile', 'conflict markers in scratch.md')
     })
 
+    test('a repair whose file holds a divider of twelve `>` is not rejected (round 2)', async () => {
+      // `git diff --check` reads a marker as exactly seven characters, and so does this check.
+      const r = await repairConflict('divider', fakeRepair(writeShared('both\n>>>>>>>>>>>>\nend\n')))
+      expect(r.out).toMatchObject({ status: 'updated', pushed: true })
+      const { git } = fx.worker
+      git.fetch('origin')
+      expect(git.showAtRev('origin/divider', 'shared.ts')).toBe('both\n>>>>>>>>>>>>\nend\n')
+    })
+
+    test('a repair that leaves markers of the length `conflict-marker-size` gives is rejected (round 2)', async () => {
+      const { git } = fx.worker
+      fx.worker.commit('attributes', { '.gitattributes': 'shared.ts conflict-marker-size=9\n' })
+      git.push('origin', 'main')
+      const r = await repairConflict(
+        'sized',
+        fakeRepair(writeShared('<<<<<<<<< HEAD\nboth\n=========\nmain\n>>>>>>>>> main\n')),
+      )
+      expectFailedUnpushed(r, 'sized', 'conflict markers in shared.ts')
+    })
+
     test('a repair planned under rebase lands on a merge', async () => {
       const r = await repairConflict('rebrep', fakeRepair(writeShared('both\n')), 'rebase')
       expect(r.out).toMatchObject({ status: 'updated', pushed: true })
