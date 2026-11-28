@@ -9,16 +9,19 @@ created: 2026-11-28
 
 ## Goal
 
-The crate's line coverage is measured in CI and visible.
+The crate's own line coverage is visible.
 
 ## Today
 
-Neither the README nor the CI workflows run `cargo llvm-cov` for this crate.
+`.github/workflows/reports.yml` runs `cargo llvm-cov` over the whole Rust workspace and totals
+coverage with octocov, so this crate is measured, but only as part of one workspace figure. No
+figure for this crate alone is visible in the README or a job summary.
 
 ## Approach
 
-Run `cargo llvm-cov -p command-seam` in CI and publish the figure in the README or a job summary.
+Have the reports job break the total down by crate (or add a per-crate summary line), and link
+the crate's figure from the README.
 
 ## Acceptance criteria
 
-- [ ] CI reports the crate's line coverage.
+- [ ] The crate's line coverage is visible on its own.

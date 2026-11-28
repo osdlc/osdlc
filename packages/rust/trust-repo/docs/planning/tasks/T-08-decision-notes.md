@@ -13,8 +13,8 @@ The crate's public decisions are written down.
 
 ## Today
 
-There is no `docs/planning/decisions/`. Nothing records the name, why it numbers 0.5.0 with the npm
-twin, or why the port covers whole-repository grants only.
+There is no `docs/planning/decisions/`. Nothing records the name, why it shares the 0.5 line with
+the npm twin (crate 0.5.0, npm package 0.5.14), or why the port covers whole-repository grants only.
 
 ## Approach
 

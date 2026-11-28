@@ -14,13 +14,14 @@ The failure paths are tested and coverage is visible.
 ## Today
 
 `src/tests.rs` reaches `TrustError::Io` only through a store folder that is a file. An unreadable
-marker, an unwritable store folder and a failing `untrust` are untested, and CI reports no coverage.
+marker, an unwritable store folder and a failing `untrust` are untested.
+`.github/workflows/reports.yml` measures coverage for the whole workspace, but no figure for this
+crate alone is visible.
 
 ## Approach
 
-Add unix tests for those three cases, run `cargo llvm-cov -p trust-repo` in CI and publish the
-figure.
+Add unix tests for those three cases, and show the crate's own figure from the existing reports job.
 
 ## Acceptance criteria
 
-- [ ] The three cases have tests; CI reports line coverage.
+- [ ] The three cases have tests; the crate's own line coverage is visible.

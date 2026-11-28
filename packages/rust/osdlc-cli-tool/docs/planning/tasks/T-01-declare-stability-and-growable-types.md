@@ -15,9 +15,9 @@ change.
 ## Today
 
 No public item states a tier. `CommandError` (`src/cli.rs`), `FailureClass` and `Failure`
-(`src/failure.rs`), `Exit` (`src/exit.rs`), `RunOptions` (`src/testing.rs`), `HelpDepth` and the
-app-run type are not `#[non_exhaustive]`. The `help` and `schema` group is the part most likely to
-change.
+(`src/failure.rs`), `Exit` (`src/exit.rs`), `RunOptions` (`src/testing.rs`), `HelpDepth` and
+`AppRun` (`src/testing.rs`) are not `#[non_exhaustive]`. The `help` and `schema` group is the part
+most likely to change.
 
 ## Approach
 
