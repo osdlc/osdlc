@@ -1529,6 +1529,9 @@ describe('the executor against real git', () => {
         const forger = (victim: string): string =>
           `a\nResolved '${victim}' using previous resolution.\nx`
 
+        /** Windows cannot make a file whose name holds a newline (NTFS forbids `\n` and `\r`). */
+        const withNewlineNames = test.skipIf(process.platform === 'win32')
+
         /** A generator that claims every path holding a newline, and rewrites `victim`'s forger. */
         const newlineGenerator = (victim = 'victim.bin'): Generator => ({
           name: 'newline',
@@ -1539,7 +1542,7 @@ describe('the executor against real git', () => {
           },
         })
 
-        test.each([
+        withNewlineNames.each([
           ['a -merge file', 'merge', 'victim.bin -merge\n', (w: string) => `${w}\n`],
           ['a -merge file', 'rebase', 'victim.bin -merge\n', (w: string) => `${w}\n`],
           ['a binary file', 'merge', null, (w: string) => `\u0000\u0001${w}`],
@@ -1577,33 +1580,39 @@ describe('the executor against real git', () => {
           },
         )
 
-        test('a file name that forged the line at an earlier stop of a rebase does not make a later one count as replayed (final review)', async () => {
-          // `--continue` prints "Recorded resolution for '<path>'" for the stop before, so the
-          // forged line arrives at the second stop, where the forging file no longer conflicts.
-          const { git } = fx.worker
-          fx.worker.commit('attributes', { '.gitattributes': 'victim.bin -merge\n' })
-          git.push('origin', 'main')
-          const forged = forger('victim.bin')
-          const text = (w: string) => `l1\n${w}\nl3\n`
-          fx.worker.commit('base files', { 'victim.bin': 'base\n', [forged]: text('base') })
-          git.push('origin', 'main')
-          git.checkout('main', { branch: 'pr' })
-          fx.worker.commit('pr forging file', { [forged]: text('pr') })
-          fx.worker.commit('pr victim', { 'victim.bin': 'pr\n' })
-          git.push('origin', 'pr')
-          const oid = git.resolveRef('HEAD')!
-          git.checkout('main')
-          fx.worker.commit('main moves', { 'victim.bin': 'main\n', [forged]: text('main') })
-          git.push('origin', 'main')
-          git.fetch('origin')
+        withNewlineNames(
+          'a file name that forged the line at an earlier stop of a rebase does not make a later one count as replayed (final review)',
+          async () => {
+            // `--continue` prints "Recorded resolution for '<path>'" for the stop before, so the
+            // forged line arrives at the second stop, where the forging file no longer conflicts.
+            const { git } = fx.worker
+            fx.worker.commit('attributes', { '.gitattributes': 'victim.bin -merge\n' })
+            git.push('origin', 'main')
+            const forged = forger('victim.bin')
+            const text = (w: string) => `l1\n${w}\nl3\n`
+            fx.worker.commit('base files', { 'victim.bin': 'base\n', [forged]: text('base') })
+            git.push('origin', 'main')
+            git.checkout('main', { branch: 'pr' })
+            fx.worker.commit('pr forging file', { [forged]: text('pr') })
+            fx.worker.commit('pr victim', { 'victim.bin': 'pr\n' })
+            git.push('origin', 'pr')
+            const oid = git.resolveRef('HEAD')!
+            git.checkout('main')
+            fx.worker.commit('main moves', { 'victim.bin': 'main\n', [forged]: text('main') })
+            git.push('origin', 'main')
+            git.fetch('origin')
 
-          const results = await runAll([target({ head: 'pr', headOid: oid, strategy: 'rebase' })], {
-            generators: [newlineGenerator()],
-          })
-          expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
-          expect(results[0]!.outcome).not.toHaveProperty('replayed')
-          expect(fx.bare.git.resolveRef('pr')).toBe(oid)
-        })
+            const results = await runAll(
+              [target({ head: 'pr', headOid: oid, strategy: 'rebase' })],
+              {
+                generators: [newlineGenerator()],
+              },
+            )
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
 
         /**
          * A text file whose `.gitattributes` asks for 8-character conflict markers. Its conflict
@@ -1622,7 +1631,7 @@ describe('the executor against real git', () => {
           fx.worker.git.rawChecked(['config', 'merge.theirsfail.driver', 'cp %B %A; exit 1'])
         }
 
-        test.each([
+        withNewlineNames.each([
           ['with longer markers', 'merge', LONG_MARKERS],
           ['with longer markers', 'rebase', LONG_MARKERS],
           ['a merge driver resolves', 'merge', THEIRS_DRIVER],
@@ -1659,7 +1668,7 @@ describe('the executor against real git', () => {
           },
         )
 
-        test.each([
+        withNewlineNames.each([
           ['with longer markers', LONG_MARKERS],
           ['a merge driver resolves', THEIRS_DRIVER],
         ])(
