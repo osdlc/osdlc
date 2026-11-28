@@ -112,6 +112,24 @@ A `RunCtx` may name `home`, the home folder no root may be or hold (see the
 roots rules); unset, it is the process's. The CLI sets it from `HOME`, the
 same home it expands `~` with.
 
+A plugin that reads or changes state outside the home folder, which a
+throwaway `HOME` does not move (a running app, a daemon, a system-wide
+install), sets `readsOutsideHome: true`; `orca`, `docker`, `ollama` and
+`toolchains` do. When the run's home is not the account's own, such as a test's
+or a demo's temporary `HOME`, the core leaves such a plugin out and runs none
+of its hooks, `detect` included, unless the `RunCtx`'s `outsideHome` names it.
+Its note says so (`outsideHomeNote`): `skipped: HOME is not your real home, and
+this plugin reads state outside it; enable it with --plugin <name>, or
+plugins.<name>.enabled: true in the config`. The account's home is the one its
+password entry gives (`os.userInfo().homedir`; on Windows the profile folder),
+which neither `HOME` nor `USERPROFILE` changes, and the two are compared by
+real path, so `/var` and `/private/var` on macOS are one. When the password
+entry cannot be read, the home counts as another one. A `RunCtx` may give
+`accountHome` instead, for a test that must not depend on the home it runs in;
+`null` is an account home that is not known. This holds for `survey`,
+`inspect`, `recheck` and `clean` alike, so a program calling the library gets
+it too.
+
 A candidate's `requires` lists the candidates that must go first. If one is
 refused, dropped or fails, the candidate is too; requirements are deleted
 before their dependents (a branch after the worktree that holds it). The core
@@ -654,6 +672,12 @@ adds no repositories and proposes no records, and `detect` gives the reason as
 its note. It never fails the run. Every call goes through
 `@osdlc/command-seam` with `--json`.
 
+Orca's records and repositories are the running app's, not the home folder's,
+so a run whose `HOME` is not your real home would still list your real
+worktrees. There the plugin does not run, and `orca status` is not asked,
+unless you name it with `--plugin orca` or set `plugins.orca.enabled: true` in
+the config (see [Which plugins run here](#which-plugins-run-here)).
+
 | Phase | What it does |
 | --- | --- |
 | scope | Adds each repository `orca repo list` names (`plugins.orca.repos: false` turns this off). |
@@ -674,7 +698,11 @@ it itself. The data folder is never touched.
 
 Detected when `docker` is on `PATH` and `docker info` answers. Docker missing is
 silent; installed but not running adds a note with Docker's reason, and the
-plugin stays out of the run.
+plugin stays out of the run. Docker's daemon is the machine's, not the home
+folder's, so when `HOME` is not your real home the plugin does not run and
+Docker is not asked, unless you name it with `--plugin docker` or set
+`plugins.docker.enabled: true` in the config (see [Which plugins run
+here](#which-plugins-run-here)).
 
 | Candidate | Found by | Deleted by | Cost |
 | --- | --- | --- | --- |
@@ -716,6 +744,10 @@ note. This machine is a loopback or unspecified
 address (IPv4-mapped too), its host name, or an address of one of its network
 interfaces. The ping goes straight to the server: it does not read
 `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY`, which ollama's own client honours.
+The server's models are the machine's, not the home folder's, so when `HOME`
+is not your real home the plugin does not run and the server is not asked,
+unless you name it with `--plugin ollama` or set `plugins.ollama.enabled: true`
+in the config (see [Which plugins run here](#which-plugins-run-here)).
 
 | Phase | What it does |
 | --- | --- |
@@ -849,6 +881,13 @@ a Node version holding global packages npm installed (other than `npm` and
 it: it is held, and runs only when picked and with `--allow discard-user-data`.
 Settings: `plugins.toolchains.idleHours`, which inherits the top-level
 `idleHours` (default 24).
+
+It runs the `rustup` and `node` found on `PATH`, reads the mount options of
+the versions folders, and takes those folders from `RUSTUP_HOME`, `NVM_DIR` and
+`VOLTA_HOME`, none of which a throwaway `HOME` moves. So when `HOME` is not
+your real home the plugin does not run, unless you name it with
+`--plugin toolchains` or set `plugins.toolchains.enabled: true` in the config
+(see [Which plugins run here](#which-plugins-run-here)).
 
 - Nothing is proposed unless you gave the targets, in the config or on the
   command line. When the command line falls back to the folder you run from,
@@ -1266,7 +1305,7 @@ the key.
 
 | Setting | Plugins | Default | Meaning |
 | --- | --- | --- | --- |
-| `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway. |
+| `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway. `true`, written in the file, also runs `orca`, `docker`, `ollama` or `toolchains` when `HOME` is not your real home (see [Which plugins run here](#which-plugins-run-here)). |
 | `package` | a plugin loaded from a package | none | The npm package it is loaded from. A package whose settings declare `package` themselves is refused. |
 | `idleHours` | `cargo`, `node`, `ollama`, `jetbrains`, `toolchains`, every descriptor | the top-level `idleHours`, else `24` | Hours an artifact must have sat unused before it is a candidate; `0` or more, fractions included (`0.5` is half an hour), and `0` takes every artifact. |
 | `vars.<NAME>` | descriptors that declare `vars` | none | A folder (`~/…` or absolute) for one of the descriptor's variables. It wins over every source and may sit outside home. A name the descriptor does not declare is an error. It wins over the sources of the variables built from it too: `GOPATH` (go) moves the module cache even with go on PATH. |
@@ -1354,6 +1393,32 @@ warning alone, as a config entry that names no plugin is, as in `config`.
 `plugins` loads the packages the config does not disable; a package that did
 not load has a row too, not detected, with why as the reason, and a disabled
 one is listed as `disabled`.
+
+Some plugins read or change state outside the home folder, which a throwaway
+`HOME` does not move: `orca` asks the running Orca app for its repositories and
+worktrees, `docker` and `ollama` ask their daemon or server, and `toolchains`
+runs the `rustup` and `node` on `PATH` and takes its folders from
+`RUSTUP_HOME`, `NVM_DIR` and `VOLTA_HOME`. A run whose `HOME` is not your real
+home, as in a test or a demo, would still see, and could delete, your real
+data through them. So when the home the run uses is not your account's (the one
+your password entry gives, compared by real path; on Windows the profile
+folder, whatever `USERPROFILE` says), these plugins do not run and none of
+their hooks are called. `plugins` lists each as `not detected` with the note
+`skipped: HOME is not your real home, and this plugin reads state outside it;
+enable it with --plugin <name>, or plugins.<name>.enabled: true in the config`,
+and `status`, `plan` and `clean` print that note as a warning. When the
+account's home cannot be read, the home counts as not yours. To run one anyway,
+name it with `--plugin <name>` on `status`, `plan` or `clean` (which runs only
+the plugins named), or set `plugins.<name>.enabled: true` in the config, which
+`plugins` honours too. Their objections go with them: a target outside the
+throwaway home, such as a real checkout you run from, is then swept without
+Orca's refusal of a worktree an agent works in, so point such a run at
+folders inside it. With your real home nothing changes. The other built-in
+plugins and the descriptors delete only in the home folder, the folders the
+environment names (`XDG_*`, `VSCODE_APPDATA`, `CLAUDE_CONFIG_DIR`) and the
+targets and their repositories; `jetbrains` reads the application
+folders and `vscode` and `cursor` the process table only to keep or refuse
+what they find there.
 
 Under a descriptor with variables, one line per variable its folders and locks
 use on this OS, built in or declared: its value and the source that gave it,

@@ -124,7 +124,8 @@ function fixture(at = 'wt-a') {
   sh(worktree, ['commit', '--allow-empty', '-m', 'feat'])
   sh(root, ['merge', '-q', '--no-ff', '-m', 'Merge wt-branch', 'wt-branch'])
   sh(root, ['push', '-q', 'origin', 'main'])
-  const ctx: Ctx = fakeContext({ cwd: root, targets: [root] })
+  // HOME is the test's, not the account's: orca asks the app outside it, so it is named to run.
+  const ctx: Ctx = fakeContext({ cwd: root, targets: [root], outsideHome: ['orca'] })
   const git = gitPlugin({ probe: idle, sweep: { remotes: [''], offline: true, provider: 'none' } })
   return { root, worktree: realpathSync(worktree), ctx, git }
 }
@@ -140,7 +141,7 @@ const objections = (s: Survey, by = 'orca') =>
   s.objections.filter((o) => o.by === by).map((o) => [o.level, o.code])
 
 describe('detection and scope', () => {
-  const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [] })
+  const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [], outsideHome: ['orca'] })
 
   test('an orca CLI that cannot answer `status` leaves the plugin active with a note and no warning, asking Orca nothing more', async () => {
     const none = fakeRunner(() => undefined)
@@ -402,7 +403,9 @@ describe('records whose directory is gone', () => {
   test('the plugin keeps the contract over them', async () => {
     const gone = join(tmpdir(), 'orca-gone-worktree')
     const o = fakeOrca([{ path: gone }, { path: tmpdir(), main: true }])
-    expect(await contractSuite(orcaPlugin({ orca: o.orca }), { cwd: tmpdir() })).toEqual([])
+    expect(
+      await contractSuite(orcaPlugin({ orca: o.orca }), { cwd: tmpdir(), outsideHome: ['orca'] }),
+    ).toEqual([])
     expect(o.removed).toEqual([])
   })
 
@@ -410,7 +413,7 @@ describe('records whose directory is gone', () => {
     const gone = join(tmpdir(), 'orca-gone-worktree')
     const o = fakeOrca([{ path: gone }, { path: tmpdir(), main: true }])
     const plugin = orcaPlugin({ orca: o.orca })
-    const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [] })
+    const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [], outsideHome: ['orca'] })
     const s = await survey([plugin], ctx)
     expect(s.candidates.map((c) => [c.id, c.kind, c.held, c.ref, c.at, c.path])).toEqual([
       [`orca-record:${gone}`, 'orca-record', true, `repo1::${gone}`, gone, undefined],

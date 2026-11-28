@@ -120,6 +120,21 @@ export interface RunCtx {
   /** The home folder, which no root may be or hold; the process's when unset. The CLI sets it from `HOME`, as it expands `~`. */
   home?: string | undefined
   /**
+   * The account's own home folder, which `home` is checked against for the
+   * plugins that read state outside it ({@link Plugin.readsOutsideHome}); null
+   * when it is not known, which counts as another home. Unset: the password
+   * entry's (`os.userInfo().homedir`), which `HOME` does not change. Set it in
+   * a test that must not depend on the home it runs in.
+   */
+  accountHome?: string | null | undefined
+  /**
+   * The plugins that read state outside the home folder
+   * ({@link Plugin.readsOutsideHome}) that run although `home` is not the
+   * account's own. The CLI names those `--plugin` gives and those the config
+   * sets `enabled: true`.
+   */
+  outsideHome?: readonly string[] | undefined
+  /**
    * In `detect`, the plugins survey has found active so far, in run order: a
    * plugin whose `detect` failed or ran past its limit is not among them.
    * Survey sets it; unset elsewhere.
@@ -252,6 +267,15 @@ export interface Plugin {
    * `delete`, which is long. For a plugin that waits on a slow program.
    */
   limits?: Partial<Record<Hook, number>> | undefined
+  /**
+   * True: it reads or changes state outside the home folder that a throwaway
+   * `HOME` does not move, such as a running app's, a daemon's or a
+   * system-wide install's. When the run's home is not the account's own
+   * ({@link RunCtx.accountHome}), the core leaves it out with a note and runs
+   * none of its hooks, `detect` included, unless {@link RunCtx.outsideHome}
+   * names it.
+   */
+  readsOutsideHome?: boolean | undefined
   /**
    * Whether the plugin runs this time: `true`, `false`, or a {@link Detection}
    * that adds a note, such as why a plugin that still runs is degraded.

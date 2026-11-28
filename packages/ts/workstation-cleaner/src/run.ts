@@ -14,7 +14,7 @@ import {
   agentFolderReason,
   agentFoldersOf,
 } from './agent-folders.ts'
-import { errorText, realOr } from './helpers.ts'
+import { accountHome, errorText, isAccountHome, realOr } from './helpers.ts'
 import { coveredBy, containsIgnored } from './ignore.ts'
 import { bindKit } from './kit.ts'
 import {
@@ -63,6 +63,21 @@ export const DISCARD_USER_DATA = 'discard-user-data'
 export const UNMEASURED = 'unmeasured'
 
 export { errorText } from './helpers.ts'
+
+/**
+ * The note on a plugin that reads state outside the home folder
+ * ({@link Plugin.readsOutsideHome}), left out because the run's home is not
+ * the account's own.
+ */
+export const outsideHomeNote = (name: string): string =>
+  `skipped: HOME is not your real home, and this plugin reads state outside it; enable it with --plugin ${name}, or plugins.${name}.enabled: true in the config`
+
+/** Whether `ctx`'s home is the account's own: see {@link RunCtx.accountHome}. */
+const atAccountHome = (ctx: RunCtx): boolean =>
+  isAccountHome(
+    ctx.home ?? homedir(),
+    ctx.accountHome === undefined ? accountHome() : ctx.accountHome,
+  )
 
 /** The time limit, in milliseconds, of every hook but `delete`, unless the plugin asks for another. */
 export const HOOK_LIMIT_MS = 30_000
@@ -328,7 +343,11 @@ interface Detected {
  * Each plugin's detection, in the order of `all`; a second plugin of a name is
  * left out, and a `limits` entry the core does not take is ignored, each with
  * a warning. A plugin `skip` picks is listed as skipped and its `detect` not
- * run. A failed `detect` is its plugin's `error`, and a warning too when
+ * run. One that reads state outside the home folder
+ * ({@link Plugin.readsOutsideHome}) is not detected, with
+ * {@link outsideHomeNote} as its note and its `detect` not run, when the
+ * run's home is not the account's own and `ctx.outsideHome` does not name it.
+ * A failed `detect` is its plugin's `error`, and a warning too when
  * `warnFailures` is set, in its place among the others.
  */
 async function detectAll(
@@ -341,6 +360,7 @@ async function detectAll(
   for (const p of all) bindKit(p, undefined)
   const names = new Set<string>()
   const detections: Detected[] = []
+  let home: boolean | undefined
   for (const p of all) {
     if (names.has(p.name)) {
       warnings.push(`${p.name}: a second plugin of that name was left out`)
@@ -350,6 +370,14 @@ async function detectAll(
     if (skip?.(p) === true) {
       detections.push({ plugin: p, detected: false, skipped: true })
       continue
+    }
+    if (p.readsOutsideHome === true && ctx.outsideHome?.includes(p.name) !== true) {
+      // Checked once, and only when a plugin needs it: it reads the password entry and two real paths.
+      home ??= atAccountHome(ctx)
+      if (!home) {
+        detections.push({ plugin: p, detected: false, note: outsideHomeNote(p.name) })
+        continue
+      }
     }
     for (const [hook, ms] of Object.entries(p.limits ?? {})) {
       if (ms !== undefined && !validLimit(ms)) {

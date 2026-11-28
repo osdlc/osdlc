@@ -12,6 +12,10 @@
  * a dangling image is `re-download`, and the build cache, which only a build
  * makes again, `rebuild`.
  * Settings: `plugins.docker.keepVolumes` (default none), volume names never proposed.
+ *
+ * The daemon is the machine's, not the home folder's, so the plugin is
+ * `readsOutsideHome`: the core leaves it out when `HOME` is not the account's
+ * own, unless the run opts it in.
  */
 
 import { failureText, firstLine } from '@osdlc/command-seam'
@@ -347,6 +351,7 @@ export function dockerPlugin(
 
   return builtIn({
     name: DOCKER_PLUGIN,
+    readsOutsideHome: true,
     // `delete` reads `builder du` before the prune gets a full delete limit of its own.
     limits: { discover: DOCKER_DISCOVER_LIMIT_MS, delete: DELETE_LIMIT_MS + DU_LIMIT_MS },
     async detect(ctx) {

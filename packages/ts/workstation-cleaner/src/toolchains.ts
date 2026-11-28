@@ -5,6 +5,11 @@
  * what is kept and what refuses a candidate: "The `toolchains` plugin" in this
  * package's README.md.
  * Settings: `plugins.toolchains.idleHours` (default {@link DEFAULT_IDLE_HOURS}).
+ *
+ * It runs the `rustup` and `node` on `PATH` and takes its folders from
+ * `RUSTUP_HOME`, `NVM_DIR` and `VOLTA_HOME`, which a throwaway `HOME` does not
+ * move, so it is `readsOutsideHome`: the core leaves it out when `HOME` is not
+ * the account's own, unless the run opts it in.
  */
 
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -948,6 +953,7 @@ export function toolchainsPlugin(
 
   return builtIn({
     name: TOOLCHAINS_PLUGIN,
+    readsOutsideHome: true,
     // A delete surveys again before it removes, so it may take a survey and an uninstall.
     limits: { discover: DISCOVER_LIMIT_MS, delete: DISCOVER_LIMIT_MS + UNINSTALL_LIMIT_MS },
     async detect(ctx) {

@@ -366,6 +366,93 @@ describe('status', () => {
     })
   })
 
+  describe('a plugin that reads state outside home, in a HOME that is not the account’s', () => {
+    const NOTE =
+      'skipped: HOME is not your real home, and this plugin reads state outside it; enable it with --plugin daemon, or plugins.daemon.enabled: true in the config'
+    const daemon = (asked: string[]): Plugin => ({
+      ...fake('daemon'),
+      readsOutsideHome: true,
+      detect: () => (asked.push('detect'), true),
+    })
+
+    test('status leaves it out with the note as a warning, and never asks its detect', async () => {
+      const { env, cwd } = setup()
+      const asked: string[] = []
+      const plugins = [fake(), daemon(asked)]
+      const text = await run(['status'], cwd, env, { plugins })
+      expect(text.code).toBe(0)
+      expect(text.err).toContain(`daemon: ${NOTE}`)
+      expect(text.out).toContain('plugins: fake\n')
+      const doc = JSON.parse((await run(['status', '--format', 'json'], cwd, env, { plugins })).out)
+      expect(doc.plugins).toEqual(['fake'])
+      expect(doc.notes).toEqual({ daemon: NOTE })
+      expect(doc.candidates.map((c: Candidate) => c.id)).toEqual(['artifact:fake'])
+      expect(asked).toEqual([])
+    })
+
+    test('--plugin runs it', async () => {
+      const { env, cwd } = setup()
+      const asked: string[] = []
+      const r = await run(['status', '--plugin', 'daemon', '--format', 'json'], cwd, env, {
+        plugins: [fake(), daemon(asked)],
+      })
+      const doc = JSON.parse(r.out)
+      expect(doc.plugins).toEqual(['daemon'])
+      expect(doc.notes).toEqual({})
+      expect(asked).toEqual(['detect'])
+    })
+
+    test('enabled: true in the config runs it beside the others, in status and plugins', async () => {
+      const { env, cwd, home } = setup()
+      const file = join(home, 'c.json')
+      writeFileSync(file, JSON.stringify({ plugins: { daemon: { enabled: true } } }))
+      const asked: string[] = []
+      const plugins = [fake(), daemon(asked)]
+      const r = await run(['status', '--config', file, '--format', 'json'], cwd, env, { plugins })
+      expect(JSON.parse(r.out).plugins).toEqual(['fake', 'daemon'])
+      const listed = await run(['plugins', '--config', file, '--format', 'json'], cwd, env, {
+        plugins,
+      })
+      const row = JSON.parse(listed.out).plugins.find((x: { name: string }) => x.name === 'daemon')
+      expect(row).toMatchObject({ enabled: true, detected: true, note: null })
+      expect(asked).toEqual(['detect', 'detect'])
+    })
+
+    test('enabled left at its default does not run it', async () => {
+      const { env, cwd, home } = setup()
+      const file = join(home, 'c.json')
+      writeFileSync(file, JSON.stringify({ plugins: { daemon: {} } }))
+      const asked: string[] = []
+      const r = await run(['status', '--config', file, '--format', 'json'], cwd, env, {
+        plugins: [fake(), daemon(asked)],
+      })
+      expect(JSON.parse(r.out).plugins).toEqual(['fake'])
+      expect(asked).toEqual([])
+    })
+
+    test('it runs when the account’s home is the run’s', async () => {
+      const { env, cwd, home } = setup()
+      const asked: string[] = []
+      const r = await run(['status', '--format', 'json'], cwd, env, {
+        plugins: [fake(), daemon(asked)],
+        accountHome: home,
+      })
+      expect(JSON.parse(r.out).plugins).toEqual(['fake', 'daemon'])
+      expect(asked).toEqual(['detect'])
+    })
+
+    test('an account home that cannot be read counts as another one', async () => {
+      const { env, cwd } = setup()
+      const asked: string[] = []
+      const r = await run(['status', '--format', 'json'], cwd, env, {
+        plugins: [daemon(asked)],
+        accountHome: null,
+      })
+      expect(JSON.parse(r.out).notes).toEqual({ daemon: NOTE })
+      expect(asked).toEqual([])
+    })
+  })
+
   test('targetsGiven: true for targets on the command line or in the config, false for the folder it runs in', async () => {
     const { env, home, cwd } = setup()
     const seen: boolean[] = []
@@ -607,9 +694,32 @@ describe('plugins', () => {
     orcaDown(),
   ]
 
-  test('Orca not running shows as detected with its note, beside each plugin’s own source (orca built in, though main was handed it), detection and roots', async () => {
+  /** A config that runs orca although the test's HOME is not the account's. */
+  const orcaOn = (home: string, plugins: Record<string, unknown> = {}): string => {
+    const file = join(home, 'orca-on.json')
+    writeFileSync(file, JSON.stringify({ plugins: { orca: { enabled: true }, ...plugins } }))
+    return file
+  }
+
+  test('in a HOME that is not the account’s, orca is not detected, with the note saying how to run it, and Orca is not asked', async () => {
     const { env, cwd } = setup()
-    const r = await run(['plugins'], cwd, env, { plugins: plugins() })
+    const ok = (result: unknown) => ({ stdout: JSON.stringify({ id: 'x', ok: true, result }) })
+    const cli = fakeRunner(() => ok({ runtime: { reachable: true } }))
+    const r = await run(['plugins'], cwd, env, { plugins: [orcaPlugin({ orca: cli.runner })] })
+    expect(r.code).toBe(0)
+    expect(r.out).toBe(
+      [
+        `targets: ${cwd}`,
+        '  orca  built-in  not detected; note: skipped: HOME is not your real home, and this plugin reads state outside it; enable it with --plugin orca, or plugins.orca.enabled: true in the config',
+        '',
+      ].join('\n'),
+    )
+    expect(cli.calls).toEqual([])
+  })
+
+  test('Orca not running shows as detected with its note, beside each plugin’s own source (orca built in, though main was handed it), detection and roots', async () => {
+    const { env, cwd, home } = setup()
+    const r = await run(['plugins', '--config', orcaOn(home)], cwd, env, { plugins: plugins() })
     expect(r.code).toBe(0)
     expect(r.err).toBe('')
     expect(r.out).toBe(
@@ -626,8 +736,7 @@ describe('plugins', () => {
 
   test('json carries every plugin, and one the config disables is listed without running detect', async () => {
     const { env, cwd, home } = setup()
-    const file = join(home, 'c.json')
-    writeFileSync(file, JSON.stringify({ plugins: { cargo: { enabled: false } } }))
+    const file = orcaOn(home, { cargo: { enabled: false } })
     const all = plugins()
     let asked = false
     all[1] = { ...all[1]!, detect: () => (asked = true) }

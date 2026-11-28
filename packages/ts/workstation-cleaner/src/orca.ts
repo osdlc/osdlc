@@ -16,6 +16,10 @@
  * it is only asked once the directory is gone. A record whose directory is
  * already gone is its own `orca-record` candidate, a ref to the record.
  * Settings: `plugins.orca.repos` (default true) adds the repositories Orca lists to the sweep.
+ *
+ * Orca's records are the running app's, not the home folder's, so the plugin
+ * is `readsOutsideHome`: the core leaves it out when `HOME` is not the
+ * account's own, unless the run opts it in.
  */
 
 import { existsSync } from 'node:fs'
@@ -194,6 +198,7 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
 
   return builtIn({
     name: ORCA_PLUGIN,
+    readsOutsideHome: true,
     detect(ctx) {
       down = undefined
       if (found() === undefined) return false

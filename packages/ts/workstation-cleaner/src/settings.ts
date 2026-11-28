@@ -19,7 +19,9 @@ import type { PartIdleHours, PluginDefinition, SettingSource } from './types.ts'
 const enabled = z
   .boolean()
   .default(true)
-  .describe('Run this plugin. `--plugin <name>` runs it even when this is false.')
+  .describe(
+    'Run this plugin. `--plugin <name>` runs it even when this is false. Written as true, it also runs a plugin that reads state outside the home folder when HOME is not your real home.',
+  )
 
 type Entries = Readonly<Record<string, Record<string, unknown>>>
 

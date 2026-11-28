@@ -188,7 +188,8 @@ function fakeDocker(m: Machine = {}, keepVolumes: string[] = []) {
   return { plugin, calls: fake.calls, ran }
 }
 
-const ctx: RunCtx = { cwd: '/', targets: [], allow: [] }
+// HOME is the test's, not the account's: docker reads a daemon outside it, so it is named to run.
+const ctx: RunCtx = { cwd: '/', targets: [], allow: [], outsideHome: ['docker'] }
 const ids = (cs: readonly Candidate[]) => cs.map((c) => c.id)
 
 describe('discover', () => {
@@ -746,7 +747,7 @@ describe('delete', () => {
 
 describe('the contract', () => {
   test('passes the contract suite', async () => {
-    expect(await contractSuite(fakeDocker().plugin)).toEqual([])
+    expect(await contractSuite(fakeDocker().plugin, { outsideHome: ['docker'] })).toEqual([])
   })
 
   test('is a built-in, after orca, with keepVolumes defaulting to none', () => {
