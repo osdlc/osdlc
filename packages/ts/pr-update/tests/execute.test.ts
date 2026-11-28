@@ -1689,6 +1689,28 @@ describe('the executor against real git', () => {
             expect(fx.bare.git.resolveRef('pr')).toBe(oid)
           },
         )
+
+        test.each(['merge', 'rebase'] as const)(
+          'a replay line for a text file with longer markers is not believed while its markers stay, by %s (round 1)',
+          async (strategy) => {
+            // Its 8-character markers are what `conflict-marker-size` asks git to write.
+            const oid = conflictOn(
+              'victim.txt',
+              'victim.txt conflict-marker-size=8\n',
+              (w) => `l1\n${w}\nl3\n`,
+            )
+            const results = await updateAll(
+              forgingClient('victim.txt'),
+              [target({ head: 'pr', headOid: oid, strategy })],
+              settings({ rerere: true }),
+              recorder(),
+              { apply: true, worktreeRoot: wtRoot },
+            )
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
       })
 
       test('a repair resolves the first sibling; rerere replays it for the second', async () => {

@@ -1194,7 +1194,8 @@ const LINE_BREAK = /[\r\n]/
  * names: the ones conflicted now, and at `--continue` the ones it records a resolution for.
  *
  * The printed line is necessary, not enough. A named path counts only when it is a conflict
- * rerere can track (`rerereCouldTrack`), and when its file holds no conflict markers.
+ * rerere can track (`rerereCouldTrack`), and when its file holds no conflict markers, read at
+ * the length its `conflict-marker-size` gives.
  */
 function replayedPaths(
   git: Git,
@@ -1207,9 +1208,15 @@ function replayedPaths(
   if (named.size === 0) return []
   if (paths.some((p) => LINE_BREAK.test(p)) || earlier.some((p) => LINE_BREAK.test(p))) return []
   const stages = git.lsFilesUnmerged()
+  const sizes = markerSizes(
+    git,
+    paths.filter((p) => named.has(p)),
+  )
   return paths.filter(
     (p) =>
-      named.has(p) && rerereCouldTrack(git, p, stages) && !hasConflictMarkers(join(worktree, p)),
+      named.has(p) &&
+      rerereCouldTrack(git, p, stages) &&
+      !hasConflictMarkers(join(worktree, p), sizes.get(p)),
   )
 }
 
@@ -1286,10 +1293,33 @@ export const UNSET_REPOSITORY_VARS: Readonly<Record<string, undefined>> = Object
   Object.fromEntries(REPOSITORY_VARS.map((name) => [name, undefined])),
 )
 
-const CONFLICT_MARKER = /^(<{7}|>{7})( |$)/m
+/** git's `conflict-marker-size` when `.gitattributes` names none. */
+const DEFAULT_MARKER_SIZE = 7
 
-function hasConflictMarkers(file: string): boolean {
-  return existsSync(file) && CONFLICT_MARKER.test(readFileSync(file, 'utf8'))
+/**
+ * The `conflict-marker-size` `.gitattributes` gives each of `paths` (`git check-attr`), which is
+ * how long git makes their markers: a positive whole number, or {@link DEFAULT_MARKER_SIZE}
+ * where the attribute is unset or not a number, as git reads it.
+ */
+function markerSizes(git: Git, paths: readonly string[]): Map<string, number> {
+  const sizes = new Map<string, number>()
+  if (paths.length === 0) return sizes
+  const out = git.rawChecked(['check-attr', '-z', 'conflict-marker-size', '--', ...paths]).stdout
+  const fields = out.split('\0')
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const size = Number.parseInt(fields[i + 2]!, 10)
+    sizes.set(fields[i]!, Number.isInteger(size) && size > 0 ? size : DEFAULT_MARKER_SIZE)
+  }
+  return sizes
+}
+
+/** A line that opens or closes a conflict whose markers are `size` long, or longer when nested. */
+function conflictMarker(size = DEFAULT_MARKER_SIZE): RegExp {
+  return new RegExp(`^(<{${size},}|>{${size},})( |$)`, 'm')
+}
+
+function hasConflictMarkers(file: string, size = DEFAULT_MARKER_SIZE): boolean {
+  return existsSync(file) && conflictMarker(size).test(readFileSync(file, 'utf8'))
 }
 
 function refNames(git: Git): Set<string> {
@@ -1356,13 +1386,16 @@ async function tryRepair(
   // not a conflict the repair left behind. Only a `conflict` repair is
   // responsible for such files. HEAD is the commit before the repair (checked
   // unmoved above).
+  // Markers as long as each file's `conflict-marker-size` asks for.
+  const sizes = markerSizes(git, touched)
   const markedAtHead = (p: string): boolean => {
     const content = git.showAtRev('HEAD', p)
-    return content !== null && CONFLICT_MARKER.test(content)
+    return content !== null && conflictMarker(sizes.get(p)).test(content)
   }
   const marked = touched.filter(
     (p) =>
-      hasConflictMarkers(join(req.worktree, p)) && (req.kind === 'conflict' || !markedAtHead(p)),
+      hasConflictMarkers(join(req.worktree, p), sizes.get(p)) &&
+      (req.kind === 'conflict' || !markedAtHead(p)),
   )
   if (marked.length > 0) return rejected(`left conflict markers in ${marked.join(', ')}`)
   // Intent-to-add puts new files in `git diff`, so `--check` sees them too.
