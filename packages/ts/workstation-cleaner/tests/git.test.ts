@@ -40,6 +40,7 @@ import {
   type GitPluginOptions,
   type Plugin,
 } from '../src/index.ts'
+import { costOf } from '../src/git.ts'
 import { contractSuite, fakeContext, fakeRunner } from '../src/testing.ts'
 
 const cleanups: Array<() => void> = []
@@ -185,6 +186,51 @@ describe('the git plugin', () => {
     )
   })
 
+  test('work no remote holds is lost; merged, clean and stale rows say no cost', async () => {
+    const fx = fixture()
+    sh(fx.root, ['branch', 'merged', 'main'])
+    const base = dirname(fx.worktree)
+    const dirty = join(base, 'wt-dirty')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-dirty', dirty, 'main'])
+    writeFileSync(join(dirty, 'wip.txt'), 'wip\n')
+    const ahead = join(base, 'wt-ahead')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-ahead', ahead, 'main'])
+    sh(ahead, ['commit', '--allow-empty', '-m', 'ahead'])
+    const gone = join(base, 'wt-gone')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-gone', gone, 'main'])
+    rmSync(gone, { recursive: true })
+    const s = await survey([fx.plugin], fx.ctx)
+    const root = realpathSync(fx.root)
+    const cost = (id: string) => {
+      const c = s.candidates.find((x) => x.id === id)
+      expect(c, id).toBeDefined()
+      return c!.costDescription
+    }
+    expect(cost(`branch:${root}:unmerged`)).toBe('lost')
+    expect(cost(`worktree:${dirty}`)).toBe('lost')
+    expect(cost(`worktree:${ahead}`)).toBe('lost')
+    expect(cost(`branch:${root}:merged`)).toBeUndefined()
+    expect(cost(`worktree:${fx.worktree}`)).toBeUndefined()
+    expect(cost(`worktree:${gone}`)).toBeUndefined()
+    // The core holds a lost row and protests it, beside its own risk.
+    const lost = s.candidates.filter((c) => c.costDescription === 'lost')
+    for (const c of lost) {
+      expect(c.held).toBe(true)
+      expect(s.objections).toContainEqual(
+        expect.objectContaining({ candidate: c.id, level: 'protest', code: 'discard-user-data' }),
+      )
+    }
+    expect(s.objections.filter((o) => o.code === 'discard-user-data')).toHaveLength(lost.length)
+  })
+
+  test('costOf: only the risks that drop work no remote holds are lost', () => {
+    expect(costOf({ risks: [] })).toBeUndefined()
+    expect(costOf({ risks: ['confirm-open-pr'] })).toBeUndefined()
+    expect(costOf({ risks: ['abandon-unmerged'] })).toBe('lost')
+    expect(costOf({ risks: ['discard-changes'] })).toBe('lost')
+    expect(costOf({ risks: ['abandon-unmerged', 'confirm-open-pr'] })).toBe('lost')
+  })
+
   test('cleans a worktree, then the branch it freed, through one receipt', async () => {
     const fx = fixture()
     const dir = mkdtempSync(join(tmpdir(), 'hc-receipt-'))
@@ -267,7 +313,7 @@ describe('the git plugin', () => {
     expect(read).toBe(0)
   })
 
-  test('an unmerged branch needs abandon-unmerged granted by name', async () => {
+  test('an unmerged branch needs abandon-unmerged and discard-user-data granted by name', async () => {
     const fx = fixture()
     const unmerged = (await survey([fx.plugin], fx.ctx)).candidates.find(
       (c) => c.ref === 'unmerged',
@@ -276,8 +322,13 @@ describe('the git plugin', () => {
     expect((await clean(p, [fx.plugin], fx.ctx)).dropped[0]).toMatchObject({
       reason: 'not-allowed',
     })
-    const granted = { ...fx.ctx, allow: ['abandon-unmerged'] }
-    const receipt = await clean({ ...p, allow: ['abandon-unmerged'] }, [fx.plugin], granted)
+    const risk = { ...p, allow: ['abandon-unmerged'] }
+    expect(
+      (await clean(risk, [fx.plugin], { ...fx.ctx, allow: risk.allow })).dropped[0],
+    ).toMatchObject({ reason: 'not-allowed', detail: 'needs --allow discard-user-data' })
+    const allow = ['abandon-unmerged', 'discard-user-data']
+    const granted = { ...fx.ctx, allow }
+    const receipt = await clean({ ...p, allow }, [fx.plugin], granted)
     expect(receipt.steps[0]!.result).toBe('ok')
     expect(branches(fx.root)).not.toContain('unmerged')
   })
@@ -348,7 +399,7 @@ describe('the git plugin', () => {
     const plugin = archiving()
     const other = acting()
     const pick = [`branch:${realpathSync(fx.root)}:merged`, `worktree:${fx.worktree}`]
-    const allow = ['discard-changes']
+    const allow = ['discard-changes', 'discard-user-data']
     const p = plan(await survey([plugin, other], fx.ctx), { select: pick, allow })
     const receipt = await clean(p, [plugin, other], { ...fx.ctx, allow })
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
@@ -369,7 +420,7 @@ describe('the git plugin', () => {
     const of = (name: string) => `branch:${realpathSync(fx.root)}:${name}`
     const pick = [`worktree:${fx.worktree}`, of('unmerged'), of('copy')]
     const tips = ['wt-branch', 'unmerged'].map((b) => sh(fx.root, ['rev-parse', b]))
-    const allow = ['abandon-unmerged']
+    const allow = ['abandon-unmerged', 'discard-user-data']
     const p = plan(await survey([plugin], fx.ctx), { select: pick, allow })
     const receipt = await clean(p, [plugin], { ...fx.ctx, allow })
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual(pick.map((id) => [id, 'ok']))
@@ -383,7 +434,7 @@ describe('the git plugin', () => {
     const plugin = archiving()
     const pick = [`branch:${realpathSync(fx.root)}:unmerged`]
     const tip = sh(fx.root, ['rev-parse', 'unmerged'])
-    const allow = ['abandon-unmerged', 'discard-changes']
+    const allow = ['abandon-unmerged', 'discard-changes', 'discard-user-data']
     const p = plan(await survey([plugin], fx.ctx), { select: pick, allow })
     expect((await clean(p, [plugin], { ...fx.ctx, allow })).status).toBe('complete')
     expect(archives(fx.bare)).toEqual([[tip]])
@@ -396,7 +447,7 @@ describe('the git plugin', () => {
     // The branch is first, so the archive of both is already pushed when this writes.
     const other = acting(() => writeFileSync(join(fx.worktree, 'late.txt'), 'late\n'))
     const pick = [`branch:${realpathSync(fx.root)}:unmerged`, `worktree:${fx.worktree}`]
-    const allow = ['abandon-unmerged', 'discard-changes']
+    const allow = ['abandon-unmerged', 'discard-changes', 'discard-user-data']
     const p = plan(await survey([plugin, other], fx.ctx), { select: pick, allow })
     const receipt = await clean(p, [plugin, other], { ...fx.ctx, allow })
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
@@ -413,7 +464,7 @@ describe('the git plugin', () => {
     writeFileSync(join(fx.worktree, 'wip.txt'), 'wip\n')
     const plugin = archiving()
     const other = acting(() => writeFileSync(join(fx.worktree, 'late.txt'), 'late\n'))
-    const allow = ['discard-changes']
+    const allow = ['discard-changes', 'discard-user-data']
     const p = plan(await survey([plugin, other], fx.ctx), {
       select: [`worktree:${fx.worktree}`],
       allow,
@@ -461,7 +512,7 @@ describe('the git plugin', () => {
       sweep: { remotes: [''], offline: true, provider: 'none' },
     })
     const id = `branch:${realpathSync(fx.root)}:unmerged`
-    const allow = ['abandon-unmerged']
+    const allow = ['abandon-unmerged', 'discard-user-data']
     const p = plan(await survey([plugin], fx.ctx), { select: [id], allow })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     cleanups.push(() => vi.useRealTimers())
@@ -484,7 +535,7 @@ describe('the git plugin', () => {
         if (c.id === id) throw new Error('will not')
       },
     }
-    const allow = ['abandon-unmerged']
+    const allow = ['abandon-unmerged', 'discard-user-data']
     const p = plan(await survey([plugin, failing], fx.ctx), { select: [id], allow })
     const receipt = await clean(p, [plugin, failing], { ...fx.ctx, allow })
     expect(receipt.steps[0]).toMatchObject({ result: 'failed', preparedBy: ['git'] })
@@ -522,7 +573,7 @@ describe('the git plugin', () => {
         return `removed ${c.id}`
       },
     }
-    const allow = ['discard-changes']
+    const allow = ['discard-changes', 'discard-user-data']
     const s = await survey([plugin, inside], fx.ctx)
     const p = plan(s, { select: ['inside:wip', `worktree:${fx.worktree}`], allow })
     const receipt = await clean(p, [plugin, inside], { ...fx.ctx, allow })
@@ -549,7 +600,8 @@ describe('the git plugin', () => {
     sh(fx.root, ['remote', 'remove', 'origin'])
     const s = await survey([archiving()], fx.ctx)
     const codes = s.objections.filter((o) => o.candidate === `worktree:${wt}`).map((o) => o.code)
-    expect(codes).toEqual(['abandon-unmerged'])
+    // Lost, so the core protests it too; nothing refuses it.
+    expect(codes.sort()).toEqual(['abandon-unmerged', 'discard-user-data'])
   })
 
   test('with archive, unlanded work in a repository with no remote is refused, merged work is not', async () => {

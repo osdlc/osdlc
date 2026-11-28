@@ -207,7 +207,9 @@ candidates: a `lost` one is held for review and carries a `discard-user-data`
 protest (by `workstation-cleaner`), so it runs only when it is picked and
 `--allow discard-user-data` is given. A candidate with any other value is
 dropped with a warning. `status` shows the cost in a column of its own, `-`
-when a candidate does not say.
+when a candidate does not say. Which candidates say what is in each plugin's
+section: `git`'s work no remote holds is `lost`, `cargo`'s folders are
+`rebuild` and `node`'s are `re-download`.
 
 ### Paths, refs and containment
 
@@ -548,6 +550,20 @@ leads to. Its `discover` sweeps every
 repository in one synchronous call, so it has a 10 minute limit, as its
 `prepare` does, which pushes the archive.
 
+A worktree or branch whose risks include `abandon-unmerged` or
+`discard-changes` holds work no remote has (commits not landed, files not
+committed, a submodule's unpushed work), so it is `costDescription: lost`. The
+core then protests it `discard-user-data` as well, so picking one takes
+`--allow discard-user-data` beside its own risk. Every other row says no cost:
+a merged branch, a clean worktree whose work landed or is on a remote branch,
+and the prune of a stale record lose nothing that is not in the repository or
+on the remote, which none of the three costs names. `confirm-open-pr` alone
+does not make a row `lost`: the pull request's branch is on the remote. A
+blocked row is never deleted, and says no cost. A worktree's ignored files
+(build output, a local `.env`) go with it and are not judged, so a row with no
+cost is not a promise that nothing in its folder is lost. With `archive` the
+rows are still `lost`, as the `discard-archived` cover is not offered.
+
 `BUILT_IN_PLUGINS` holds git as `gitDefinitionWith()`, sweeping worktrees and
 local branches. A program that wants other kinds, as `--worktrees` and
 `--branches` give the command line, or `archive`, as `clean --archive` does,
@@ -559,12 +575,12 @@ Build caches fill agent machines, so two plugins list them. Both are built
 on the plugin kit alone and propose `artifact:<absolute path>` candidates with
 their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
 
-- `cargo`: a `target/` with a `CACHEDIR.TAG` whose newest file under
+- `cargo`: `costDescription: rebuild`, since cargo builds it again. A `target/` with a `CACHEDIR.TAG` whose newest file under
   `target/*/.fingerprint/` is at least `idleHours` old. Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
   held for review while it is not idle.
-- `node`: `node_modules` of a linked worktree where nothing outside
+- `node`: `costDescription: re-download`, since an install fetches it again. `node_modules` of a linked worktree where nothing outside
   `node_modules`, `.git` and `target` changed for `idleHours`. A primary
   checkout is never proposed. A `.pnpm` tree frees less than it measures.
 
@@ -580,7 +596,7 @@ a process table that cannot be read, is a `refuse`. So is an artifact whose
 idle time cannot be read (a folder in the worktree, or in `target/*/.fingerprint`,
 gives `EACCES`, say): `folder-unreadable`, not sized. A path that leads outside
 its checkout (checked with `@osdlc/path-guard`) is a `refuse` and is never
-measured. `delete` reads the checkout's candidates again over a fresh process
+measured; it says no cost, since what it leads to is not known. `delete` reads the checkout's candidates again over a fresh process
 table, then removes the directory with `kit.remove`; a directory that is already
 gone (its worktree went first) is not a failure.
 
@@ -957,7 +973,7 @@ workstation-cleaner plugins [target...] [--format json]   # every plugin: where 
 | `--spare <id\|name\|glob>` | Leave these alone: an id, a path, a branch name (its worktree too) or a glob. |
 | `-i` | Choose from a checklist, the default candidates ticked; each ticked protest is asked for by code. Needs a terminal. |
 | `--allow <code>` | Accept a protest by its code. |
-| `--archive` | `clean`: before deleting unlanded work, push it to `archive/<repo>-local-<date>` (`<date>` is the UTC date) on the repository's remote, as repo-cleaner does. `abandon-unmerged` and `discard-changes` still need `--allow` by name. |
+| `--archive` | `clean`: before deleting unlanded work, push it to `archive/<repo>-local-<date>` (`<date>` is the UTC date) on the repository's remote, as repo-cleaner does. `abandon-unmerged` and `discard-changes` still need `--allow` by name, and so does `discard-user-data`, since such a row is `lost`. |
 | `--archive-exclude <glob>` | With `--archive`, leave files matching this glob out of a worktree's snapshot. Repeatable. |
 | `--worktrees`, `--branches` | Only the git plugin's worktrees, or only its local branches. Remote branches are repo-cleaner's. |
 | `--all-rows` | `status`: also show candidates a plugin refuses. |
@@ -1001,7 +1017,7 @@ archived, so the git plugin refuses (`no-remote`) its candidates that hold
 unlanded work, and the preview shows them skipped.
 
 ```sh
-workstation-cleaner clean --archive --pick branch:/path/to/repo:topic --allow abandon-unmerged
+workstation-cleaner clean --archive --pick branch:/path/to/repo:topic --allow abandon-unmerged --allow discard-user-data
 ```
 
 Descriptors (plugins written as YAML or JSON files) come from three places,

@@ -220,7 +220,7 @@ describe('sweeping a worktree with submodules', () => {
     expect(row.verdict).toBe('review')
     expect(row.risks).toEqual(['discard-changes'])
     expect(row.evidence.submoduleDirtyFiles).toBe(1)
-    expect(row.why).toMatch(/1 in submodule\(s\) sub/)
+    expect(row.why).toBe('1 dirty file, 1 in submodule sub')
   })
 
   test('hidden index flags inside a submodule block, as in the worktree itself', () => {

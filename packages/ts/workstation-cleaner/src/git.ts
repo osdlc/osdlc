@@ -35,6 +35,7 @@ import {
   builtIn,
   definePlugin,
   type Candidate,
+  type CostDescription,
   type Ctx,
   type Objection,
   type Plugin,
@@ -63,6 +64,18 @@ export interface GitPluginOptions extends Runners {
 function candidateId(c: CleanCandidate): string {
   return c.kind === 'worktree' ? c.id : `${c.kind}:${c.repo}:${c.path}`
 }
+
+/** The risks whose work no remote holds: commits not landed, and files not committed. */
+const LOSES_WORK: readonly Risk[] = ['abandon-unmerged', 'discard-changes']
+
+/**
+ * What deleting `row` costs: `lost` when it drops work no remote holds.
+ * Anything else, such as a merged branch, a clean worktree whose work landed
+ * or a stale record, loses nothing that is not in the repository or on the
+ * remote, so it says nothing. A blocked row is never deleted, and says nothing.
+ */
+export const costOf = (row: Pick<CleanCandidate, 'risks'>): CostDescription | undefined =>
+  row.risks.some((r) => LOSES_WORK.includes(r)) ? 'lost' : undefined
 
 /** The sentence that names an archive pushed: its ref and the commit it lists. */
 const listsLine = (record: NonNullable<CandidateArchive['record']>): string =>
@@ -177,6 +190,7 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
       archives.clear()
       return found.map((row): Candidate => {
         const id = candidateId(row)
+        const cost = costOf(row)
         const common = {
           id,
           kind: row.kind,
@@ -184,6 +198,8 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
           owner: 'git',
           why: row.why,
           evidence: row.fingerprint,
+          // `lost` also makes the core hold it and protest `discard-user-data`.
+          ...(cost === undefined ? {} : { costDescription: cost }),
           ...(row.requires === undefined ? {} : { requires: row.requires }),
           // The default run skips what is not `delete`.
           ...(row.verdict !== 'delete' ? { held: true } : {}),

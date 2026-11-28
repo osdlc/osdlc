@@ -45,7 +45,45 @@ import {
   type WorktreeEvidence,
   type WorktreeRow,
 } from './types.ts'
-import { isDir } from './util.ts'
+import { isDir, plural } from './util.ts'
+
+/** What {@link workPhrase} words. */
+export interface HeldWork {
+  /** Modified, staged and untracked files in the worktree itself. */
+  dirtyFiles: number
+  /** The same, summed over its submodules. */
+  submoduleDirtyFiles: number
+  /** The submodules those are in. */
+  dirtySubmodules: readonly string[]
+  /** Commits ahead of `against`. */
+  ahead: number
+  against: string
+  /** `unpushedPhrase` of the submodules with work no remote has, or `''`. */
+  submoduleWork: string
+}
+
+/**
+ * The reason of a worktree that holds work: `1 dirty file, 2 commits ahead of
+ * origin/main`. A count of zero is left out.
+ */
+export function workPhrase(w: HeldWork): string {
+  const files = (n: number) => plural(n, 'dirty file', 'dirty files')
+  const parts: string[] = []
+  if (w.dirtyFiles > 0) parts.push(files(w.dirtyFiles))
+  if (w.submoduleDirtyFiles > 0) {
+    const where = `${w.dirtySubmodules.length === 1 ? 'submodule' : 'submodules'} ${w.dirtySubmodules.join(', ')}`
+    parts.push(
+      w.dirtyFiles > 0
+        ? `${w.submoduleDirtyFiles} in ${where}`
+        : `${files(w.submoduleDirtyFiles)} in ${where}`,
+    )
+  }
+  if (w.ahead > 0) parts.push(`${plural(w.ahead, 'commit', 'commits')} ahead of ${w.against}`)
+  const said = parts.join(', ')
+  if (w.submoduleWork === '') return said
+  const work = `unpushed work in ${w.submoduleWork}`
+  return said === '' ? work : `${said}; ${work}`
+}
 
 /** The command line, not run, that removes the worktree at `path`. */
 export function worktreeRemoveCommand(
@@ -497,15 +535,17 @@ function classifyWorktree(opts: {
   }
 
   if (dirty || unlanded || submoduleWork) {
-    const inSubmodules =
-      submoduleDirty > 0
-        ? `, ${submoduleDirty} in submodule(s) ${submodules.dirty.map((s) => s.path).join(', ')}`
-        : ''
-    const workInSubmodules = submoduleWork ? `; unpushed work in ${submoduleWorkText}` : ''
     return row({
       verdict: 'review',
       action: 'remove',
-      why: `${dirtyFiles.length} dirty file(s)${inSubmodules}, ${unpushed.length} commit(s) ahead of ${evidence.compareAgainst}${workInSubmodules}`,
+      why: workPhrase({
+        dirtyFiles: dirtyFiles.length,
+        submoduleDirtyFiles: submoduleDirty,
+        dirtySubmodules: submodules.dirty.map((s) => s.path),
+        ahead: unpushed.length,
+        against: evidence.compareAgainst ?? landedOn,
+        submoduleWork: submoduleWorkText,
+      }),
       commands: removes,
       risks,
       notes: [
