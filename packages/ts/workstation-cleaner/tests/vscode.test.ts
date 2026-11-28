@@ -1045,7 +1045,11 @@ describe('cursor', () => {
     const picked = await clean(plan(s, { pick: [id] }), [plugin], ctxOf(h.home))
     expect(picked.steps).toEqual([])
     expect(picked.dropped).toEqual([
-      { id, reason: 'not-allowed', detail: `needs --allow ${DISCARD_USER_DATA}` },
+      {
+        id,
+        reason: 'not-allowed',
+        detail: `needs --allow ${DISCARD_USER_DATA} when the plan is made`,
+      },
     ])
     expect(existsSync(dead)).toBe(true)
 

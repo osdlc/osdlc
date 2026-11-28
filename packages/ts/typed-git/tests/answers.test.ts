@@ -3,7 +3,8 @@
  * `diffAddedFile` and `diffNameStatus` under the user's diff configuration
  * and with a rev that is also a path, call options on `revParse`,
  * `diffText` and `diffAddedFile`, `checkoutSide` with no paths,
- * the `remotes()` name, and `soft` without `configRemoveSection`.
+ * `statusPorcelain` under `status.showUntrackedFiles`, the `remotes()`
+ * name, and `soft` without `configRemoveSection`.
  */
 
 import { describe, expect, test } from 'vitest'
@@ -355,6 +356,26 @@ describe("diffText, diffAddedFile and diffNameStatus under the user's diff confi
     } finally {
       if (saved === undefined) delete process.env.GIT_DIFF_OPTS
       else process.env.GIT_DIFF_OPTS = saved
+      fx.cleanup()
+    }
+  })
+})
+
+describe("statusPorcelain under the user's status configuration", () => {
+  test('status.showUntrackedFiles=no hides no untracked file', async () => {
+    const fx = makeGitFixture()
+    try {
+      fx.commit('first', { 'a.md': 'one\n' })
+      fx.git.configSet('status.showUntrackedFiles', 'no')
+      mkdirSync(join(fx.dir, 'dir'))
+      writeFileSync(join(fx.dir, 'secret.txt'), 'x\n')
+      writeFileSync(join(fx.dir, 'dir', 'b.txt'), 'y\n')
+      // A directory is one line, as git's default shows it.
+      const want = ['?? dir/', '?? secret.txt']
+      expect(fx.git.statusPorcelain()).toEqual(want)
+      expect(fx.git.isDirty()).toBe(true)
+      expect(await new AsyncGit(fx.dir).statusPorcelain()).toEqual(want)
+    } finally {
       fx.cleanup()
     }
   })

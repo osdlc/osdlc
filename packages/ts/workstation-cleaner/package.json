@@ -64,7 +64,7 @@
     "format:check": "prettier --check .",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
-    "stamp-version": "cli-tool-stamp-version",
+    "stamp-version": "cli-tool-stamp-version && node scripts/stamp-example-ranges.ts",
     "write:descriptor-schema": "node scripts/write-descriptor-schema.ts",
     "draft:descriptor": "node scripts/draft-descriptor.ts",
     "demo:home": "node scripts/demo-home.mjs"

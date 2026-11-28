@@ -49,6 +49,7 @@ export const ObjectionSchema = z.object({
   level: z.enum(LEVELS),
   code: z.string(),
   reason: z.string(),
+  coversLoss: z.boolean().optional(),
 })
 
 /** A descriptor plugin a plan ran: its name, where its file came from, the file, and the file's sha256. */

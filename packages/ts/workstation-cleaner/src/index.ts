@@ -56,6 +56,7 @@ export {
   decide,
   decidePlan,
   inspect,
+  outsideHomeNote,
   plan,
   recheck,
   spares,

@@ -17,6 +17,10 @@
  *
  * Settings: `plugins.ollama.idleHours` (default {@link DEFAULT_IDLE_HOURS}).
  *
+ * The server's models are the machine's, not the home folder's, so the plugin
+ * is `readsOutsideHome`: the core leaves it out when `HOME` is not the
+ * account's own, unless the run opts it in.
+ *
  * It uses the kit and the helpers the shipped plugins share, and nothing
  * private of the core.
  */
@@ -317,6 +321,7 @@ export function ollamaPlugin(
 
   return builtIn({
     name: OLLAMA_PLUGIN,
+    readsOutsideHome: true,
     async detect(ctx) {
       if (!kit.onPath('ollama')) return false
       try {
@@ -434,6 +439,7 @@ export function ollamaPlugin(
 export const ollamaDefinition = definePlugin({
   name: OLLAMA_PLUGIN,
   api: PLUGIN_API,
+  readsOutsideHome: true,
   settings: z.strictObject({ idleHours: idleHoursSetting }),
   create: ({ settings, env, kit }) => ollamaPlugin({ idleHours: settings.idleHours, env }, kit),
 })

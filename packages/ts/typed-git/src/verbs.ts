@@ -605,14 +605,20 @@ export interface StatusPorcelainOptions {
 }
 
 /**
- * `git status --porcelain` lines; empty array on a clean tree, and a throw
- * outside a repository (exit 128).
+ * `git status --porcelain --untracked-files=normal` lines; empty array on a
+ * clean tree, and a throw outside a repository (exit 128).
  *
  * Verbatim: the first two columns are the status, so ` M f.ts` (unstaged
  * modification) must not be trimmed down to `M f.ts` (staged one).
+ *
+ * `--untracked-files=normal` overrides a `status.showUntrackedFiles=no` in
+ * the user's config, which would hide untracked files from a dirty check
+ * while `git worktree remove` still deletes them. An untracked directory is
+ * one `?? dir/` line, as git shows it by default; {@link statusEntries}
+ * lists each file.
  */
 export function statusPorcelain(opts: StatusPorcelainOptions = {}): GitVerb<string[]> {
-  const argv = ['status', '--porcelain']
+  const argv = ['status', '--porcelain', '--untracked-files=normal']
   if (opts.paths !== undefined && opts.paths.length > 0) argv.push('--', ...opts.paths)
   return {
     argv,

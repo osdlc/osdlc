@@ -95,6 +95,7 @@ import {
 import {
   disabledByConfig,
   effectiveSettings,
+  outsideHomeByConfig,
   resolveSettings,
   type SettingRow,
 } from './settings.ts'
@@ -461,6 +462,12 @@ export interface MainDeps {
   readStdin?: () => string
   /** The user id the command runs as; 0, root, is refused. Defaults to this process's. */
   uid?: number | undefined
+  /**
+   * The account's own home folder, which the run's home is checked against
+   * for the plugins that read state outside it (`RunCtx.accountHome`); null
+   * when it is not known. Defaults to the password entry's.
+   */
+  accountHome?: string | null | undefined
 }
 
 const PAUSE = new Int32Array(new SharedArrayBuffer(4))
@@ -993,12 +1000,33 @@ export function untildePick(entry: string, home: string, cs: readonly Candidate[
   return forms.find((id) => cs.some((c) => c.id === id)) ?? forms[0]!
 }
 
+/**
+ * Which plugins that read state outside the home folder run although the
+ * run's home is not the account's own: those `--plugin` names (`want`) and
+ * those the config sets `outsideHome: true` for; and the account's home, when
+ * `deps` gives one.
+ */
+const homeGuard = (
+  want: readonly string[] | undefined,
+  config: Config,
+  deps: MainDeps,
+): Pick<RunCtx, 'outsideHome' | 'accountHome'> => ({
+  outsideHome: [
+    ...new Set([
+      ...(want ?? []),
+      ...Object.keys(config.plugins).filter((name) => outsideHomeByConfig(name, config.plugins)),
+    ]),
+  ],
+  ...(deps.accountHome === undefined ? {} : { accountHome: deps.accountHome }),
+})
+
 function contextFor(
   targets: readonly string[],
   config: Config,
   ctx: CliContext,
   allow: readonly string[],
   ignore: readonly string[],
+  guard: Pick<RunCtx, 'outsideHome' | 'accountHome'>,
 ): RunCtx {
   const chosen =
     targets.length > 0 ? targets : config.targets.length > 0 ? config.targets : [ctx.cwd]
@@ -1009,6 +1037,7 @@ function contextFor(
     targetsGiven: targets.length > 0 || config.targets.length > 0,
     // With no home, the core falls back to the process's for the roots it refuses.
     ...(home === '' ? {} : { home }),
+    ...guard,
     allow,
     ignore: ignoreFor(config, ignore, ctx),
     agentFolders: agentFoldersFor(config, ctx),
@@ -1064,10 +1093,27 @@ function writeWarnings(ctx: CliContext, name: string, warnings: readonly string[
   for (const w of warnings) ctx.io.stderr(renderError(w, name))
 }
 
+/** How a plugin left out for the home is run on `status`, `plan` and `clean`. */
+const outsideHomeHint = (name: string): string =>
+  `; run it with --plugin ${shellQuote(oneLine(name))}, or set plugins.${oneLine(name)}.outsideHome: true in the config`
+
+/** How a plugin left out for the home is run, for `plugins`, which takes no `--plugin`. */
+const outsideHomeConfigHint = (name: string): string =>
+  `; set plugins.${oneLine(name)}.outsideHome: true in the config to run it`
+
+/** `s.notes`, each note of a plugin left out for the home followed by how to run it. */
+const notesOf = (s: Pick<Survey, 'notes' | 'guarded'>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(s.notes).map(([name, note]) => [
+      name,
+      s.guarded.includes(name) ? note + outsideHomeHint(name) : note,
+    ]),
+  )
+
 /** The survey's warnings, then each plugin's `detect` note as `<plugin>: <note>`. */
-const surveyWarnings = (s: Pick<Survey, 'warnings' | 'notes'>): string[] => [
+const surveyWarnings = (s: Pick<Survey, 'warnings' | 'notes' | 'guarded'>): string[] => [
   ...s.warnings,
-  ...Object.entries(s.notes).map(([plugin, note]) => `${plugin}: ${note}`),
+  ...Object.entries(notesOf(s)).map(([plugin, note]) => `${plugin}: ${note}`),
 ]
 
 /** What a candidate would do by default, with nothing allowed. */
@@ -1113,14 +1159,24 @@ async function runStatus(
   try {
     const run = await setUp(v, ctx, deps, { dirs: resolveDirs(ctx) })
     warnings = [...run.warnings, ...run.failed.map(notLoaded)]
-    s = await survey(run.plugins, contextFor(parsed.positionals, run.config, ctx, [], v.ignore))
+    s = await survey(
+      run.plugins,
+      contextFor(
+        parsed.positionals,
+        run.config,
+        ctx,
+        [],
+        v.ignore,
+        homeGuard(v.plugin, run.config, deps),
+      ),
+    )
   } catch (err) {
     return refusal(ctx, name, err)
   }
   const ignored = s.ctx.ignore ?? []
   if (v.format === 'json') {
     ctx.io.stdout(
-      `${JSON.stringify({ plugins: s.plugins.map((p) => p.name), ignore: ignored, warnings: [...warnings, ...s.warnings], notes: s.notes, candidates: s.candidates, objections: s.objections }, null, 2)}\n`,
+      `${JSON.stringify({ plugins: s.plugins.map((p) => p.name), ignore: ignored, warnings: [...warnings, ...s.warnings], notes: notesOf(s), candidates: s.candidates, objections: s.objections }, null, 2)}\n`,
     )
   } else {
     writeWarnings(ctx, name, [...warnings, ...surveyWarnings(s)])
@@ -1422,7 +1478,7 @@ export async function pluginsReport(
   const all = allPlugins(loading, deps, ctx)
   const loaded = new Map(descriptors.map((d) => [d.name, d]))
   const packaged = new Set(packages.map((p) => p.name))
-  const at = contextFor(positionals, config, ctx, [], v.ignore)
+  const at = contextFor(positionals, config, ctx, [], v.ignore, homeGuard([], config, deps))
   const found = await inspect(all, at, { skip: (p) => !enabled(p.name, config) })
   const rows = found.plugins.map((s): PluginRow => {
     // Without `deps.plugins`, each plugin that is not built in is a package's or a descriptor's.
@@ -1438,7 +1494,7 @@ export async function pluginsReport(
       roots: s.roots,
       rootsFailed: s.rootsFailed ?? null,
       selfRoots: s.selfRoots,
-      note: s.note ?? null,
+      note: s.note === undefined ? null : s.note + (s.guarded ? outsideHomeConfigHint(s.name) : ''),
       vars: varRows(s.vars),
     }
   })
@@ -1527,7 +1583,14 @@ export async function sweepPlan(
   const { config, plugins, descriptors, failed, warnings, unknown } = await setUp(v, ctx, deps, {
     dirs: resolveDirs(ctx),
   })
-  const cctx = contextFor(positionals, config, ctx, v.allow, v.ignore)
+  const cctx = contextFor(
+    positionals,
+    config,
+    ctx,
+    v.allow,
+    v.ignore,
+    homeGuard(v.plugin, config, deps),
+  )
   const s = await survey(plugins, cctx, options)
   const setup = [...warnings, ...failed.map(notLoaded)]
   // A receipt copies the plan's warnings: it keeps what was true of this sweep, not what clean will do.
@@ -1830,10 +1893,17 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
     }
     home = homeOf(ctx)
     if (saved === undefined) {
-      cctx = contextFor(parsed.positionals, config, ctx, v.allow, v.ignore)
+      cctx = contextFor(
+        parsed.positionals,
+        config,
+        ctx,
+        v.allow,
+        v.ignore,
+        homeGuard(v.plugin, config, deps),
+      )
       const s = await survey(plugins, cctx)
       writeWarnings(ctx, name, surveyWarnings(s))
-      notes = s.notes
+      notes = notesOf(s)
       if (nothingFound(s)) return EXIT_NOTHING_TO_SWEEP
       // Its receipt records what the setup warned of, as a saved plan's does.
       plan = makePlan(withWarnings(s, run.warnings), {
@@ -1858,13 +1928,14 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
         targets: plan.targets,
         targetsGiven: plan.targetsGiven,
         ...(home === '' ? {} : { home }),
+        ...homeGuard(v.plugin, config, deps),
         allow: plan.allow,
         ignore: ignoreFor(config, v.ignore, ctx),
         agentFolders: agentFoldersFor(config, ctx),
       }
       const checked = await recheck(plan, plugins, cctx, known)
       writeWarnings(ctx, name, surveyWarnings(checked.survey))
-      notes = checked.survey.notes
+      notes = notesOf(checked.survey)
       preview = checked.decision
       objections = checked.survey.objections
     }

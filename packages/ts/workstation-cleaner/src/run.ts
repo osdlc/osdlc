@@ -14,7 +14,7 @@ import {
   agentFolderReason,
   agentFoldersOf,
 } from './agent-folders.ts'
-import { errorText, realOr } from './helpers.ts'
+import { accountHome, errorText, isAccountHome, realOr } from './helpers.ts'
 import { coveredBy, containsIgnored } from './ignore.ts'
 import { bindKit } from './kit.ts'
 import {
@@ -63,6 +63,32 @@ export const DISCARD_USER_DATA = 'discard-user-data'
 export const UNMEASURED = 'unmeasured'
 
 export { errorText } from './helpers.ts'
+
+/**
+ * The note on a plugin that reads state outside the home folder
+ * ({@link Plugin.readsOutsideHome}), left out because the run's home is not
+ * the account's own, or because the account's home could not be found
+ * (`found: false`). `offline` says it still made the objections it can
+ * without reading outside ({@link Plugin.objectOffline}).
+ */
+export function outsideHomeNote({
+  found = true,
+  offline = false,
+}: { found?: boolean; offline?: boolean } = {}): string {
+  const why = found ? 'HOME is not your real home' : 'your real home could not be found'
+  const still = offline ? '; it still refuses what it can tell without reading outside it' : ''
+  return `skipped: ${why}, and this plugin reads state outside it${still}`
+}
+
+/**
+ * Whether `ctx`'s home is the account's own (see {@link RunCtx.accountHome}):
+ * `yes`, `no`, or `unknown` when the account's home could not be found.
+ */
+function atAccountHome(ctx: RunCtx): 'yes' | 'no' | 'unknown' {
+  const account = ctx.accountHome === undefined ? accountHome() : ctx.accountHome
+  if (account === null) return 'unknown'
+  return isAccountHome(ctx.home ?? homedir(), account) ? 'yes' : 'no'
+}
 
 /** The time limit, in milliseconds, of every hook but `delete`, unless the plugin asks for another. */
 export const HOOK_LIMIT_MS = 30_000
@@ -176,6 +202,12 @@ export interface Survey {
   selfRoots: Record<string, readonly string[]>
   /** The note each plugin's `detect` gave with its answer, by plugin name, whether it runs or not. */
   notes: Record<string, string>
+  /**
+   * The plugins left out because they read state outside the home folder and
+   * the run's home is not the account's own ({@link Plugin.readsOutsideHome}),
+   * in order; each has its note in `notes`.
+   */
+  guarded: string[]
 }
 
 /**
@@ -386,13 +418,19 @@ interface Detected {
   error?: string | undefined
   /** Whether `skip` left it out, so its `detect` did not run. */
   skipped?: true | undefined
+  /** Whether the core left it out for the home ({@link Plugin.readsOutsideHome}), so its `detect` did not run. */
+  guarded?: true | undefined
 }
 
 /**
  * Each plugin's detection, in the order of `all`; a second plugin of a name is
  * left out, and a `limits` entry the core does not take is ignored, each with
  * a warning. A plugin `skip` picks is listed as skipped and its `detect` not
- * run. A failed `detect` is its plugin's `error`, and a warning too when
+ * run. One that reads state outside the home folder
+ * ({@link Plugin.readsOutsideHome}) is not detected, with
+ * {@link outsideHomeNote} as its note and its `detect` not run, when the
+ * run's home is not the account's own and `ctx.outsideHome` does not name it.
+ * A failed `detect` is its plugin's `error`, and a warning too when
  * `warnFailures` is set, in its place among the others.
  */
 async function detectAll(
@@ -413,6 +451,7 @@ async function detectAll(
   for (const p of all) bindKit(p, undefined)
   const names = new Set<string>()
   const detections: Detected[] = []
+  let home: ReturnType<typeof atAccountHome> | undefined
   for (const p of all) {
     if (names.has(p.name)) {
       warnings.push(`${p.name}: a second plugin of that name was left out`)
@@ -423,6 +462,16 @@ async function detectAll(
       detections.push({ plugin: p, detected: false, skipped: true })
       progress.emit({ type: 'skipped', plugin: p.name })
       continue
+    }
+    if (p.readsOutsideHome === true && ctx.outsideHome?.includes(p.name) !== true) {
+      // Checked once, and only when a plugin needs it: it reads the password entry and two real paths.
+      home ??= atAccountHome(ctx)
+      if (home !== 'yes') {
+        const offline = p.objectOffline !== undefined
+        const note = outsideHomeNote({ found: home === 'no', offline })
+        detections.push({ plugin: p, detected: false, guarded: true, note })
+        continue
+      }
     }
     for (const [hook, ms] of Object.entries(p.limits ?? {})) {
       if (ms !== undefined && !validLimit(ms)) {
@@ -556,6 +605,8 @@ export interface PluginState {
   builtIn?: true | undefined
   /** Set when `skip` picked it: its `detect` did not run, so it is not detected. */
   skipped?: true | undefined
+  /** Set when the core left it out for the home ({@link Plugin.readsOutsideHome}): its `detect` did not run, and its note says why. */
+  guarded?: true | undefined
   /** Why it was not detected: what `detect` threw or timed out with, or why its answer was left out. Absent when `detect` answered a boolean or a {@link Detection}. */
   reason?: string | undefined
   /** The note `detect` gave with its answer, whether the plugin is detected or not. */
@@ -616,6 +667,7 @@ export async function inspect(
       detected: d.detected,
       ...(isBuiltIn(d.plugin) ? { builtIn: true as const } : {}),
       ...(d.skipped === undefined ? {} : { skipped: d.skipped }),
+      ...(d.guarded === undefined ? {} : { guarded: d.guarded }),
       ...(d.error === undefined ? {} : { reason: d.error }),
       ...(d.note === undefined ? {} : { note: d.note }),
       ...(vars === undefined || 'failed' in vars ? {} : { vars: vars.vars }),
@@ -666,6 +718,7 @@ export async function survey(
     if (d.note !== undefined) notes[d.plugin.name] = d.note
   }
   const plugins = detectedOf(detections)
+  const leftOut = detections.filter((d) => d.guarded === true).map((d) => d.plugin)
   const scoped = await scopeOf(plugins, ctx, warnings, progress)
   const targets = scoped.targets
   const ignore = scoped.ignore
@@ -750,6 +803,7 @@ export async function survey(
         reason: agentFolderReason(c, agents),
       })
     }
+    // Taken out again below when its owner protests the loss by name.
     if (c.costDescription === 'lost') {
       objections.push({
         by: 'workstation-cleaner',
@@ -780,12 +834,18 @@ export async function survey(
       })
     }
   }
-  for (const p of plugins) {
-    if (p.object === undefined) continue
-    const end = progress.step(p, 'object')
+  // A plugin left out for the home still refuses what it can tell without reading outside it.
+  const objectors: Array<[Plugin, 'object' | 'objectOffline']> = [
+    ...plugins.map((p): [Plugin, 'object'] => [p, 'object']),
+    ...leftOut.map((p): [Plugin, 'objectOffline'] => [p, 'objectOffline']),
+  ]
+  for (const [p, hook] of objectors) {
+    const ask = p[hook]?.bind(p)
+    if (ask === undefined) continue
+    const end = progress.step(p, hook)
     const before = objections.length
     try {
-      for (const o of await callHook(p, 'object', scoped, (x) => p.object!(candidates, x))) {
+      for (const o of await callHook(p, hook, scoped, (x) => ask(candidates, x))) {
         if (!known.has(o.candidate)) continue
         const own = { ...o, by: p.name }
         const read = ObjectionSchema.safeParse(own)
@@ -795,7 +855,7 @@ export async function survey(
         }
         // What it meant to stop is unknown, so it refuses, as an `object` that throws does.
         const issue = read.error.issues[0]!
-        const reason = `${p.name}: object answered an objection to ${o.candidate} whose ${issue.path.join('.')} a plan refuses: ${issue.message}`
+        const reason = `${p.name}: ${hook} answered an objection to ${o.candidate} whose ${issue.path.join('.')} a plan refuses: ${issue.message}`
         warnings.push(reason)
         objections.push({
           by: p.name,
@@ -808,7 +868,7 @@ export async function survey(
       end({ state: 'done', found: objections.length - before })
     } catch (err) {
       if (err instanceof FatalRun) throw err
-      const reason = `${p.name}: object failed: ${errorText(err)}`
+      const reason = `${p.name}: ${hook} failed: ${errorText(err)}`
       warnings.push(reason)
       end({ state: 'failed', error: errorText(err) })
       for (const c of candidates) {
@@ -822,6 +882,26 @@ export async function survey(
       }
     }
   }
+  // A loss its owner already protests by name needs no second, generic protest.
+  const ownerOf = new Map(candidates.map((c) => [c.id, c.owner]))
+  const named = new Set(
+    objections
+      .filter(
+        (o) => o.coversLoss === true && o.level === 'protest' && ownerOf.get(o.candidate) === o.by,
+      )
+      .map((o) => o.candidate),
+  )
+  const kept =
+    named.size === 0
+      ? objections
+      : objections.filter(
+          (o) =>
+            !(
+              o.by === 'workstation-cleaner' &&
+              o.code === DISCARD_USER_DATA &&
+              named.has(o.candidate)
+            ),
+        )
   const roots = Object.fromEntries(plugins.map((p) => [p.name, boundsOf(p.name).roots]))
   const selfRoots = Object.fromEntries(plugins.map((p) => [p.name, boundsOf(p.name).self]))
   progress.emit({ type: 'done', candidates: candidates.length, ms: progress.elapsed() })
@@ -829,12 +909,13 @@ export async function survey(
     plugins,
     ctx: scoped,
     candidates,
-    objections,
+    objections: kept,
     warnings,
     linked,
     roots,
     selfRoots,
     notes,
+    guarded: leftOut.map((p) => p.name),
   }
 }
 
@@ -1142,6 +1223,11 @@ function unknownOwners(plan: Plan, known: Iterable<string>): string[] {
  * then, or a `capped` one that grew, `changed`. One held then that is held no
  * longer still runs.
  *
+ * A plugin left out now for the home ({@link Plugin.readsOutsideHome}) cannot
+ * check again what it objected to, nor `prepare` it: every candidate it
+ * objected to in the plan, at any level, is `blocked`, and every one it owns
+ * is `gone`, each saying why.
+ *
  * `known` names every plugin this install has, skipped ones too; it defaults
  * to `plugins`' names. A candidate whose owner `known` lacks throws
  * {@link StalePlan} instead of being dropped as `gone`.
@@ -1162,10 +1248,23 @@ export async function recheck(
   const ignore = [...new Set([...(ctx.ignore ?? []), ...p.ignore])]
   const fresh = await survey(plugins, { ...ctx, ignore, allow: p.allow })
   const planned: Decision = { ...decided, run: [], dropped: [...decided.dropped] }
+  const guarded = new Set(fresh.guarded)
+  const skippedNow = (name: string): string => `${name} was ${fresh.notes[name] ?? 'skipped'}`
   for (const c of decided.run) {
     const dir = ignoredBy(c, ignore)
-    if (dir === undefined) planned.run.push(c)
-    else planned.dropped.push({ id: c.id, reason: 'ignored', detail: `inside ignored ${dir}` })
+    const by = [
+      ...new Set(
+        p.objections.filter((o) => o.candidate === c.id && guarded.has(o.by)).map((o) => o.by),
+      ),
+    ]
+    if (dir !== undefined) {
+      planned.dropped.push({ id: c.id, reason: 'ignored', detail: `inside ignored ${dir}` })
+    } else if (guarded.has(c.owner)) {
+      planned.dropped.push({ id: c.id, reason: 'gone', detail: `its owner ${skippedNow(c.owner)}` })
+    } else if (by.length > 0) {
+      const objected = by.map((b) => `${b} objected to it in the plan, and ${skippedNow(b)}`)
+      planned.dropped.push({ id: c.id, reason: 'blocked', detail: objected.join('; ') })
+    } else planned.run.push(c)
   }
   const now = decide(
     fresh.candidates,
@@ -1173,7 +1272,10 @@ export async function recheck(
     { select: planned.run.map((c) => c.id), pick: [], spare: [] },
     p.allow,
   )
-  const dropped = [...planned.dropped, ...now.dropped]
+  // A plan's allows are fixed: `clean --plan` takes no --allow, so say where it goes.
+  const dropped = [...planned.dropped, ...now.dropped].map((d): Dropped =>
+    d.reason === 'not-allowed' ? { ...d, detail: `${d.detail} when the plan is made` } : d,
+  )
   const kept = new Map<string, Candidate>()
   const plannedById = new Map(planned.run.map((q) => [q.id, q]))
   for (const c of now.run) {
