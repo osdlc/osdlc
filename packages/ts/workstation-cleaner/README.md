@@ -454,8 +454,16 @@ argument or `env` value may be an absolute path that is not built from `{path}`,
 and `env: { GOCACHE: / }` are refused; `'{path}/sub'` and `--cache-dir={path}/sub` are not).
 The command runs from the home folder, so no argument or `env` value that is not built from `{path}`
 may be `.` or `~`, or start with `./`, `.\`, `~/` or `~\`, an option's value after `=` too
-(so `[rm, -rf, '{path}', .]`, `--dir=~/x` and `env: { GOCACHE: . }` are refused; plain words
-such as `cache` or `--all` are not). `env` may not set `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS` or `BASH_ENV`.
+(so `[rm, -rf, '{path}', .]`, `--dir=~/x` and `env: { GOCACHE: . }` are refused).
+For the same reason, no argument or `env` value that is not built from `{path}` may have a `/` or `\` in it,
+an option's value too, and a URL is refused the same way
+(so `[rm, -rf, '{path}', Library/Caches]`, which would act on `~/Library/Caches`, `--dir=dev/x`
+and `env: { GOPROXY: 'https://proxy.golang.org' }` are refused).
+Plain words such as `cache`, `.cache` or `--all` are allowed.
+These checks catch paths, not every folder name.
+A single word such as `Documents` would still be read from the home folder, as `~/Documents`.
+A descriptor's command is code you are trusting, like a plugin, so load only descriptors you trust.
+`env` may not set `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS` or `BASH_ENV`.
 `paths`, `vars` and `inUse.locks` may use a `${VAR}` that `vars` declares or
 that is built in (`HOME` and the `XDG_*` folders); a `${` in any other string
 (such as a candidate's `command`, `env` or `glob`, `inUse.processes`,

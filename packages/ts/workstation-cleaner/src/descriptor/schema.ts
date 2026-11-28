@@ -56,6 +56,12 @@ const ABSOLUTE = /(^|=)([/\\]|[A-Za-z]:)/
 const RELATIVE_OR_HOME = /(^|=)[.~]([/\\]|$)/
 
 /**
+ * A folder in a path, as `Library/Caches` or `a\b`, which a command that runs
+ * from the home folder reads from there. A URL has one too.
+ */
+const HAS_FOLDER = /[/\\]/
+
+/**
  * A glob alternative that climbs or starts outside: a `..` segment, or a
  * leading `/`, `\`, `~/` or drive, at the start or after a brace's `{` or `,`.
  * Test it on each of {@link braceExpansions}' results too, for one that a brace
@@ -378,6 +384,14 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
     const elsewhere = outside(ABSOLUTE)
     // The command runs from the home folder, so `.` in `[rm, -rf, '{path}', .]` is home.
     const fromHome = outside(RELATIVE_OR_HOME)
+    // `Library/Caches` is `~/Library/Caches`; a value another check refuses is left to it.
+    const inHome = (v: unknown) =>
+      typeof v === 'string' &&
+      !v.includes('${') &&
+      outside(HAS_FOLDER)(v) &&
+      !climbs(v) &&
+      !elsewhere(v) &&
+      !fromHome(v)
     const args = Array.isArray(c['command']) ? c['command'].slice(1) : []
     if (args.some(elsewhere)) {
       at('command', 'must not have an absolute path as an argument, unless it is built from {path}')
@@ -388,6 +402,12 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
         'must not have a relative or ~ path as an argument, unless it is built from {path}',
       )
     }
+    if (args.some(inHome)) {
+      at(
+        'command',
+        'must not have a relative path with a folder in it as an argument, unless it is built from {path}',
+      )
+    }
     const values = isObject(c['env']) ? Object.values(c['env']) : []
     if (values.some(climbs)) at('env', 'must not have a .. segment in a value')
     if (values.some(elsewhere)) {
@@ -395,6 +415,12 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
     }
     if (values.some(fromHome)) {
       at('env', 'must not have a relative or ~ path as a value, unless it is built from {path}')
+    }
+    if (values.some(inHome)) {
+      at(
+        'env',
+        'must not have a relative path with a folder in it as a value, unless it is built from {path}',
+      )
     }
   } else {
     if (c['removes'] !== undefined) at('removes', 'only with command')
