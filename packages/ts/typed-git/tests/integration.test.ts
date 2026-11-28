@@ -113,6 +113,16 @@ describe('integration verbs — argv', () => {
     expect(calls[0]).toEqual(['ls-files', '-u', '-z'])
   })
 
+  test('lsFilesUnmerged keeps a path that holds a newline or a carriage return (final review)', () => {
+    const sha = 'a'.repeat(40)
+    const rows = [`100644 ${sha} 2\ta\nb.txt`, `100644 ${sha} 3\tc\rd.txt`, '']
+    const { runner } = recorder(res(0, rows.join('\0')))
+    expect(new Git('/repo', { runner }).lsFilesUnmerged().map((e) => e.path)).toEqual([
+      'a\nb.txt',
+      'c\rd.txt',
+    ])
+  })
+
   test('a structured forceWithLease pins the expected sha; true stays bare', () => {
     const { runner, calls } = recorder(res(0))
     const git = new Git('/repo', { runner })

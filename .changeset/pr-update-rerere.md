@@ -14,6 +14,8 @@ rebuilt by it; any other is listed in the result's new `replayed` field, the
 text report and the merge commit's message, and `verify` is its only check. A
 path counts as replayed only where git says it used a recorded resolution; a
 binary or `-merge` conflict, which rerere never tracks, is a plain conflict.
+git prints paths unquoted, so when any conflicted path holds a newline or a
+carriage return, nothing counts as replayed.
 
 The clone's `rr-cache/` lives for one run. It is emptied when the run takes
 the clone's rerere lock, before it integrates anything, which also clears what

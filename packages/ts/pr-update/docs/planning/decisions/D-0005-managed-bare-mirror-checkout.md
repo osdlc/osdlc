@@ -1262,7 +1262,12 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   - `rerere.autoUpdate=false`, so a replayed path stays conflicted in the
     index; a path counts as replayed only where git says so (its
     `Resolved '<path>' using previous resolution.` line) and the file has no
-    conflict markers. Working it out by subtraction from `git rerere
+    conflict markers. *Changed by the final review (S15): git prints that
+    path unquoted, so a PR's file whose name holds a newline could forge the
+    line for a `-merge` file. No line is believed when any conflicted path
+    holds a newline or a carriage return, and a named path must also have
+    regular files on both sides and hold something other than our side's
+    blob.* Working it out by subtraction from `git rerere
     remaining` was wrong: a binary or `-merge` conflict is never tracked by
     rerere, so it is missing from that list too and was taken for a replay. A
     replayed path a resolver claims is rebuilt by it; any other is reported in

@@ -3224,6 +3224,13 @@ export type IntegrationOutcome<Extra> =
    * `rerere.autoUpdate=false` such a path is still unmerged in the index, so
    * this is the only positive word that rerere replayed it. A path holding a
    * newline is not listed.
+   *
+   * The list is git's words as printed, and git prints a path unquoted. So a
+   * file whose name holds a newline, anywhere in the conflict, can put a line
+   * for another path on stderr. Before acting on the list, check the
+   * conflicted paths from a `-z` listing ({@link lsFilesUnmerged},
+   * `diffNameOnly({ diffFilter: "U" })`) and ignore the list when any holds a
+   * newline or a carriage return.
    */
   | { status: 'conflict'; conflicts: string[]; rerereReplayed?: string[] }
 
@@ -3510,8 +3517,8 @@ export interface UnmergedEntry {
   path: string
 }
 
-/** `<mode> <sha> <stage>\t<path>` */
-const UNMERGED_ROW = /^(\d+) ([0-9a-f]+) ([123])\t(.*)$/
+/** `<mode> <sha> <stage>\t<path>`. With `-z` a path may hold a newline or a carriage return. */
+const UNMERGED_ROW = /^(\d+) ([0-9a-f]+) ([123])\t(.*)$/s
 
 /**
  * `git ls-files -u`, parsed — the stage detail behind a conflict.

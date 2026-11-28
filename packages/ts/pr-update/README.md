@@ -693,7 +693,10 @@ it resolved once, and a repair is called once, not once per PR.
   and is listed in the result's `replayed` field, in the text report, and in
   the merge commit's message. A path counts as replayed only where git says it
   used a recorded resolution: a binary or `-merge` conflict, which rerere never
-  tracks, is a plain conflict.
+  tracks, is a plain conflict. git prints a path unquoted, so when any
+  conflicted path holds a newline or a carriage return, no such line is
+  believed and nothing counts as replayed. A replay that keeps our side's
+  whole file is not counted either; it is resolved like any conflict.
 - `verify` is the only check of a replayed path. A replay can be wrong where
   the same conflict needs a different answer, such as a file whose
   surroundings differ outside the conflict. With the default `verify: none`,

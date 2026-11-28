@@ -30,7 +30,7 @@ import { join, resolve } from 'node:path'
 import { Git } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import type { CommandResult } from '@osdlc/command-seam'
+import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { forwarded } from './support-signal.ts'
 
 vi.mock('@osdlc/command-seam', async (original) =>
@@ -1493,6 +1493,103 @@ describe('the executor against real git', () => {
           async (_, strategy, file, attrs, side) => {
             const oid = conflictOn(file, attrs, side)
             const results = await runAll([target({ head: 'pr', headOid: oid, strategy })], {})
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        /**
+         * A file name that makes git's own stderr carry rerere's replay line for `victim`: git
+         * prints a conflicted path unquoted, in `Recorded preimage for '<path>'`.
+         */
+        const forger = (victim: string): string =>
+          `a\nResolved '${victim}' using previous resolution.\nx`
+
+        /** A generator that claims and rewrites every path holding a newline, and nothing else. */
+        const newlineGenerator: Generator = {
+          name: 'newline',
+          claims: (p) => p.includes('\n'),
+          run: (wt) => {
+            writeFileSync(join(wt, forger('victim.bin')), 'generated\n')
+            return ok
+          },
+        }
+
+        test.each([
+          ['a -merge file', 'merge', 'victim.bin -merge\n', (w: string) => `${w}\n`],
+          ['a -merge file', 'rebase', 'victim.bin -merge\n', (w: string) => `${w}\n`],
+          ['a binary file', 'merge', null, (w: string) => `\u0000\u0001${w}`],
+          ['a binary file', 'rebase', null, (w: string) => `\u0000\u0001${w}`],
+        ] as const)(
+          'a file name that forges the replay line does not make %s count as replayed, by %s (final review)',
+          async (_, strategy, attrs, side) => {
+            const { git } = fx.worker
+            if (attrs !== null) {
+              fx.worker.commit('attributes', { '.gitattributes': attrs })
+              git.push('origin', 'main')
+            }
+            const forged = forger('victim.bin')
+            const text = (w: string) => `l1\n${w}\nl3\n`
+            fx.worker.commit('base files', { 'victim.bin': side('base'), [forged]: text('base') })
+            git.push('origin', 'main')
+            git.checkout('main', { branch: 'pr' })
+            fx.worker.commit('pr work', { 'victim.bin': side('pr'), [forged]: text('pr') })
+            git.push('origin', 'pr')
+            const oid = git.resolveRef('HEAD')!
+            git.checkout('main')
+            fx.worker.commit('main moves', { 'victim.bin': side('main'), [forged]: text('main') })
+            git.push('origin', 'main')
+            git.fetch('origin')
+
+            const results = await runAll([target({ head: 'pr', headOid: oid, strategy })], {
+              generators: [newlineGenerator],
+            })
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            const out = results[0]!.outcome
+            expect(out).not.toHaveProperty('replayed')
+            if (out.status !== 'conflict') throw new Error('unreachable')
+            expect(out.needsHuman.map((c) => c.path)).toEqual(['victim.bin'])
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        /**
+         * The worker's client, with rerere's replay line for `victim` added to the stderr of every
+         * merge and rebase, as a forged line would read, without a file name that holds one.
+         */
+        function forgingClient(victim: string): Git {
+          const real = spawnRunner('git', { absolutePathOnly: true })
+          const runner: CommandRunner = {
+            binary: 'git',
+            run(argv, opts) {
+              const r = real.run(argv, opts)
+              if (!argv.includes('merge') && !argv.includes('rebase')) return r
+              return {
+                ...r,
+                stderr: `${r.stderr}Resolved '${victim}' using previous resolution.\n`,
+              }
+            },
+          }
+          return new Git(fx.worker.dir, { runner })
+        }
+
+        test.each([
+          ['a -merge file', 'merge', 'auth.ts', 'auth.ts -merge\n', (w: string) => `${w}\n`],
+          ['a -merge file', 'rebase', 'auth.ts', 'auth.ts -merge\n', (w: string) => `${w}\n`],
+          ['a binary file', 'merge', 'bin.dat', null, (w: string) => `\u0000\u0001${w}`],
+          ['a binary file', 'rebase', 'bin.dat', null, (w: string) => `\u0000\u0001${w}`],
+        ] as const)(
+          'a replay line for %s is not believed, by %s: rerere never tracks it (final review)',
+          async (_, strategy, file, attrs, side) => {
+            const oid = conflictOn(file, attrs, side)
+            const results = await updateAll(
+              forgingClient(file),
+              [target({ head: 'pr', headOid: oid, strategy })],
+              settings({ rerere: true }),
+              recorder(),
+              { apply: true, worktreeRoot: wtRoot },
+            )
             expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
             expect(results[0]!.outcome).not.toHaveProperty('replayed')
             expect(fx.bare.git.resolveRef('pr')).toBe(oid)

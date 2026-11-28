@@ -65,6 +65,7 @@ import {
   type PushRefResult,
   type PushRejection,
   type PushReport,
+  type UnmergedEntry,
 } from '@osdlc/typed-git'
 
 import { NO_MAINTENANCE } from '../clone-maintenance.ts'
@@ -667,6 +668,8 @@ async function rebaseThroughRungs(
   const resolved: PathPlan[] = []
   const replayed: string[] = []
   const repaired: Repaired[] = []
+  // Every path conflicted at an earlier stop, for `planStop`.
+  const earlier: string[] = []
   let outcome
   try {
     outcome = git.rebase(base, {
@@ -682,7 +685,8 @@ async function rebaseThroughRungs(
     for (let stops = 0; outcome.status === 'conflict'; stops += 1) {
       if (stops >= limits.maxStops)
         return failed(`rebase ${base}: no progress after ${stops} stops`)
-      const stop = planStop(git, settings, worktree, limits.rerere ? outcome : null)
+      const stop = planStop(git, settings, worktree, limits.rerere ? outcome : null, earlier)
+      earlier.push(...stop.paths)
       const { plans } = stop
       const needsHuman = withGitlinkCommits(git, unclaimed(plans), true)
       const stuck = (humans: { path: string; why: string }[]): RebaseAttempt => {
@@ -1147,16 +1151,20 @@ function integrationEnv(rerere: boolean): Record<string, string> {
  * resolvers, less the paths rerere replayed that no resolver claims (`replayed`, in git's order).
  * A replayed path a resolver claims stays in `plans` and is rebuilt, so a generator's output is
  * never left to an old replay. `stopped` is the merge, rebase or `--continue` outcome that
- * stopped here, when rerere is on.
+ * stopped here, when rerere is on. `earlier` holds the paths that conflicted at this rebase's
+ * earlier stops, whose names a `--continue` prints again; `paths` are this stop's.
  */
 function planStop(
   git: Git,
   settings: UpdateSettings,
   worktree: string,
   stopped: { status: 'conflict'; rerereReplayed?: string[] | undefined } | null,
-): { plans: PathPlan[]; replayed: string[] } {
+  earlier: readonly string[] = [],
+): { plans: PathPlan[]; replayed: string[]; paths: string[] } {
   const paths = conflictedPaths(git)
-  const replays = new Set(stopped === null ? [] : replayedPaths(paths, worktree, stopped))
+  const replays = new Set(
+    stopped === null ? [] : replayedPaths(git, paths, earlier, worktree, stopped),
+  )
   const plans = planPaths(
     paths,
     settings.resolvers,
@@ -1164,8 +1172,11 @@ function planStop(
     settings.generators,
   ).filter((p) => !(p.kind === 'unclaimed' && replays.has(p.path)))
   const replayed = paths.filter((p) => replays.has(p) && !plans.some((q) => q.path === p))
-  return { plans, replayed }
+  return { plans, replayed, paths }
 }
+
+/** A newline or a carriage return: what lets a path forge a line of git's output. */
+const LINE_BREAK = /[\r\n]/
 
 /**
  * Which of the conflicted `paths` git's rerere replayed a recorded resolution into. Only a path
@@ -1176,18 +1187,56 @@ function planStop(
  * binary file or one `.gitattributes` marks `-merge`, is missing from it too, has no markers, and
  * would be taken for a replay and pushed as it was left.
  *
- * A named path whose file still holds conflict markers is not counted, nor one holding a newline
- * (git prints the path unquoted).
+ * git prints a path unquoted, so a file whose name holds a newline can put that line on stderr
+ * for another path. When any path conflicted at this stop or an earlier one of the same rebase
+ * holds a newline or a carriage return, no line is believed and nothing counts as replayed.
+ * `paths` comes from a `-z` listing, which a name cannot forge. Those are the only paths rerere
+ * names: the ones conflicted now, and at `--continue` the ones it records a resolution for.
+ *
+ * The printed line is necessary, not enough. A named path counts only when it is a conflict
+ * rerere can track (`rerereCouldTrack`), and when its file holds no conflict markers.
  */
 function replayedPaths(
+  git: Git,
   paths: readonly string[],
+  earlier: readonly string[],
   worktree: string,
   stopped: { rerereReplayed?: string[] | undefined },
 ): string[] {
   const named = new Set(stopped.rerereReplayed ?? [])
+  if (named.size === 0) return []
+  if (paths.some((p) => LINE_BREAK.test(p)) || earlier.some((p) => LINE_BREAK.test(p))) return []
+  const stages = git.lsFilesUnmerged()
   return paths.filter(
-    (p) => named.has(p) && !p.includes('\n') && !hasConflictMarkers(join(worktree, p)),
+    (p) =>
+      named.has(p) && rerereCouldTrack(git, p, stages) && !hasConflictMarkers(join(worktree, p)),
   )
+}
+
+/** A regular file's mode in the index: what rerere needs on both sides of a conflict. */
+const REGULAR_FILE = /^100(644|755)$/
+
+/**
+ * Whether `path`'s conflict is one rerere tracks and could have replayed into: both sides are
+ * regular files (rerere skips a deletion, a symbolic link and a submodule), and git's merge
+ * wrote something other than our side's blob into the file. A binary file or one marked
+ * `-merge` is left as our side's bytes, so it never counts. `MERGE_RR` cannot say this: a path
+ * rerere replays leaves it, and one it never tracks is never in it.
+ *
+ * The file is hashed with the filters `.gitattributes` names and without them, so a line-ending
+ * conversion cannot hide our side's bytes. A recorded resolution that keeps our side's whole
+ * file is not counted either; that path goes to the resolvers, a repair or a person, like any
+ * conflict.
+ */
+function rerereCouldTrack(git: Git, path: string, stages: readonly UnmergedEntry[]): boolean {
+  const side = (stage: 2 | 3) => stages.find((e) => e.path === path && e.stage === stage)
+  const ours = side(2)
+  const theirs = side(3)
+  if (ours === undefined || theirs === undefined) return false
+  if (!REGULAR_FILE.test(ours.mode) || !REGULAR_FILE.test(theirs.mode)) return false
+  const hash = (filters: boolean): string =>
+    git.rawChecked(['hash-object', ...(filters ? [] : ['--no-filters']), '--', path]).stdout.trim()
+  return hash(true) !== ours.sha && hash(false) !== ours.sha
 }
 
 /** The body of a merge commit that resolved conflicts: what resolved them. */

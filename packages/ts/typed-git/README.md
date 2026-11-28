@@ -479,6 +479,13 @@ so `lsFilesUnmerged()` cannot tell it apart, and neither can subtracting
 `git rerere remaining`: a binary or `-merge` conflict rerere never tracks is
 missing from that list too.
 
+The list is git's words as printed, and git prints a path unquoted. A file
+whose name holds a newline, anywhere in the conflict, can put a `Resolved`
+line for another path on stderr. Before acting on `rerereReplayed`, read the
+conflicted paths with `lsFilesUnmerged()` or `diffNameOnly({ diffFilter: "U"
+})`, which use `-z`, and ignore the list when any of them holds a newline or a
+carriage return.
+
 `merge`, `rebase` and `rebaseContinue` run with `LC_ALL=C`, over the client,
 backend and call `env`, so `fastForward`, `alreadyUpToDate` and `conflicts` do
 not change with the caller's locale. `push` does the same for its
