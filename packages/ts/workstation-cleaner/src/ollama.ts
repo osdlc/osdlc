@@ -29,6 +29,14 @@ import { hostname, networkInterfaces } from 'node:os'
 
 import { z } from 'zod'
 
+import {
+  ExplainedError,
+  explanationOf,
+  fromLegend,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+} from './explain.ts'
 import { errorText, failureReason, hoursText, objector } from './helpers.ts'
 import { idleHoursOr, idleHoursSetting, pluginKit, type Kit, type KitOptions } from './kit.ts'
 import {
@@ -58,6 +66,118 @@ export const OLLAMA_PS_FAILED = 'ollama-ps-failed'
 export const OLLAMA_UNREACHABLE = 'ollama-unreachable'
 
 const USE_UNKNOWN_REASON = 'ollama records when a model was pulled, not when it was last run'
+
+const SWEEP_AGAIN: TodoItem = {
+  text: 'Sweep again, so the plan shows how things are now',
+  flag: 'workstation-cleaner plan',
+}
+
+/** What each of the plugin's codes, holds, notes and failures means, for a person. */
+export const OLLAMA_LEGEND: Legend = {
+  [OLLAMA_USE_UNKNOWN]: {
+    title: 'Last use not known',
+    means:
+      'ollama records when a model was pulled, not when it was last run. A model you still use may be removed, so every model waits for your permission. Allow it only if you know you no longer use the models it would remove.',
+    todo: [
+      { text: 'Check which models you still run, for example with ollama ps while you work' },
+      { text: 'Pick only the models you know you no longer use', flag: '--pick <id>' },
+    ],
+  },
+  [OLLAMA_IN_USE]: {
+    title: 'Loaded in ollama',
+    means:
+      'ollama ps shows the model loaded in memory, so something is using it. It is not removed.',
+    todo: [
+      { text: 'Unload it when you are done with it', flag: 'ollama stop <model>' },
+      SWEEP_AGAIN,
+    ],
+  },
+  [OLLAMA_PS_FAILED]: {
+    title: 'Loaded models unknown',
+    means:
+      'ollama ps failed, so which models are loaded cannot be told. Every model is refused until it answers.',
+    todo: [{ text: 'Check that ollama serve runs and answers' }, SWEEP_AGAIN],
+  },
+  [OLLAMA_UNREACHABLE]: {
+    title: 'ollama server not reached',
+    means:
+      'The ollama server did not answer when its models were checked, so which are loaded cannot be told. Every model is refused.',
+    todo: [{ text: 'Start the server', flag: 'ollama serve' }, SWEEP_AGAIN],
+  },
+  'held:recent': {
+    title: 'Pulled or changed lately',
+    means:
+      'ollama list shows the model was pulled or changed within the idle threshold. It is held for review and runs only when you pick it.',
+    todo: [
+      { text: 'Wait until it is older, or pick it if you know it is unused', flag: '--pick <id>' },
+      { text: 'Or lower the threshold', flag: 'plugins.ollama.idleHours' },
+    ],
+  },
+  'held:unreadable': {
+    title: 'Age or size not readable',
+    means:
+      'ollama list shows a time or a size this plugin cannot read, so how old or big the model is cannot be told. It is held for review.',
+    todo: [{ text: 'Pick it if you know it is unused', flag: '--pick <id>' }],
+  },
+  'note:host': {
+    title: 'OLLAMA_HOST not usable',
+    means:
+      'OLLAMA_HOST names a server this plugin cannot read from, or one on another machine, whose models are not on this disk. The plugin was left out.',
+    todo: [
+      { text: 'Unset OLLAMA_HOST, or point it at the server on this machine, and sweep again' },
+    ],
+  },
+  'note:down': {
+    title: 'ollama server not running',
+    means:
+      'ollama is installed, but its server did not answer. Its models cannot be listed, so the plugin was left out.',
+    todo: [{ text: 'Start the server', flag: 'ollama serve' }, SWEEP_AGAIN],
+  },
+  'fail:changed': {
+    title: 'Model changed since the plan',
+    means: 'The name now points at another model than the plan showed, so it was not removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:loaded': {
+    title: 'Loaded at delete time',
+    means: 'Right before removing it, ollama ps showed it loaded, so it was not removed.',
+    todo: [
+      { text: 'Unload it when you are done with it', flag: 'ollama stop <model>' },
+      { text: 'Then run clean again' },
+    ],
+  },
+  'fail:still-listed': {
+    title: 'Still listed after removal',
+    means: 'ollama rm finished, but ollama list still shows the model. It may not be removed.',
+    todo: [
+      {
+        text: 'Check with ollama list, and remove it by hand if it is still there',
+        flag: 'ollama rm <model>',
+      },
+    ],
+  },
+  'fail:not-model': {
+    title: 'Not an ollama model',
+    means: "The step is not one of this plugin's models. This is a bug; nothing was removed.",
+  },
+}
+
+/**
+ * {@link OLLAMA_LEGEND}'s entry for `key` with this row's facts: `why`, and
+ * each `<name>` in a todo's flag replaced by `fill[name]`.
+ */
+const tell = (
+  key: string,
+  why?: string,
+  fill: Readonly<Record<string, string>> = {},
+): Explanation => {
+  const x = fromLegend(OLLAMA_LEGEND, key, why)!
+  const put = (flag: string): string =>
+    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
+  return x.todo === undefined
+    ? x
+    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
+}
 
 /** How long the server has to answer before it counts as down. */
 const PING_MS = 5_000
@@ -269,18 +389,17 @@ export function ollamaPlugin(
   /** Throws unless the server is on this machine and answers. Call it before any `ollama` command; the module doc says why. */
   const reach = async (ctx: Ctx): Promise<void> => {
     if (server === null) {
-      throw new Error(`OLLAMA_HOST is "${host}", which names no server it can read`)
+      const text = `OLLAMA_HOST is "${host}", which names no server it can read`
+      throw new ExplainedError(text, tell('note:host', text))
     }
     if (!isLocal(server)) {
-      throw new Error(
-        `OLLAMA_HOST points at ${server.host}, not this machine, so its models are not on this disk`,
-      )
+      const text = `OLLAMA_HOST points at ${server.host}, not this machine, so its models are not on this disk`
+      throw new ExplainedError(text, tell('note:host', text))
     }
     // ollama's Go client speaks only these; any other scheme fails there, and pings nothing here.
     if (server.protocol !== 'http:' && server.protocol !== 'https:') {
-      throw new Error(
-        `OLLAMA_HOST uses ${server.protocol}//, which ollama's client cannot reach a server by`,
-      )
+      const text = `OLLAMA_HOST uses ${server.protocol}//, which ollama's client cannot reach a server by`
+      throw new ExplainedError(text, tell('note:host', text))
     }
     const url = pingUrl(server)
     const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(PING_MS)])
@@ -296,7 +415,10 @@ export function ollamaPlugin(
         return false
       },
     )
-    if (!up) throw new Error(`ollama's server at ${server.host} does not answer`)
+    if (!up) {
+      const text = `ollama's server at ${server.host} does not answer`
+      throw new ExplainedError(text, tell('note:down', text))
+    }
   }
 
   /** The output of `ollama <args>`; throws with ollama's own message when it fails. */
@@ -321,13 +443,20 @@ export function ollamaPlugin(
 
   return builtIn({
     name: OLLAMA_PLUGIN,
+    legend: OLLAMA_LEGEND,
     readsOutsideHome: true,
     async detect(ctx) {
       if (!kit.onPath('ollama')) return false
       try {
         await reach(ctx)
       } catch (err) {
-        return { active: false, note: errorText(err) }
+        const note = errorText(err)
+        const told = explanationOf(err)
+        return {
+          active: false,
+          note,
+          explain: told ?? tell('note:down', note),
+        }
       }
       return true
     },
@@ -369,6 +498,13 @@ export function ollamaPlugin(
               ]
             : []),
         ]
+        const held = old
+          ? undefined
+          : tell(
+              hours !== null && m.bytes !== null ? 'held:recent' : 'held:unreadable',
+              why.join('; '),
+              { id: `${OLLAMA_MODEL}:${m.name}` },
+            )
         return kit.candidate({
           kind: OLLAMA_MODEL,
           ref: m.name,
@@ -376,7 +512,7 @@ export function ollamaPlugin(
           ...(m.bytes === null ? {} : { bytes: others.length > 0 && m !== counted ? 0 : m.bytes }),
           why: why.join('; '),
           costDescription: 're-download',
-          ...(old ? {} : { held: true }),
+          ...(held === undefined ? {} : { held: true, heldBecause: held }),
           // The MODIFIED text moves with the clock, so it stays out.
           evidence: { kind: OLLAMA_MODEL, name: m.name, id: m.id },
         })
@@ -389,7 +525,8 @@ export function ollamaPlugin(
       try {
         await reach(ctx)
       } catch (err) {
-        return mine.map((c) => objection(c, 'refuse', OLLAMA_UNREACHABLE, errorText(err)))
+        const why = errorText(err)
+        return mine.map((c) => objection(c, 'refuse', OLLAMA_UNREACHABLE, why))
       }
       let loaded: LoadedModel[]
       try {
@@ -399,21 +536,48 @@ export function ollamaPlugin(
       }
       return mine.map((c) => {
         const l = loadedAs(c.evidence as { name: string; id: string }, loaded)
-        return l === undefined
-          ? objection(c, 'protest', OLLAMA_USE_UNKNOWN, USE_UNKNOWN_REASON)
-          : objection(c, 'refuse', OLLAMA_IN_USE, `ollama ps shows ${l.name} loaded`)
+        if (l === undefined) {
+          return objection(
+            c,
+            'protest',
+            OLLAMA_USE_UNKNOWN,
+            USE_UNKNOWN_REASON,
+            tell(
+              OLLAMA_USE_UNKNOWN,
+              `${USE_UNKNOWN_REASON}. ${c.ref} may still be in use; allow its removal only if you know it is not.`,
+              { id: c.id },
+            ),
+          )
+        }
+        const reason = `ollama ps shows ${l.name} loaded`
+        return objection(
+          c,
+          'refuse',
+          OLLAMA_IN_USE,
+          reason,
+          tell(OLLAMA_IN_USE, reason, { model: l.name }),
+        )
       })
     },
     async delete(c, ctx) {
-      if (c.ref === undefined || !own(c)) throw new Error(`${c.id} is not an ollama model`)
+      if (c.ref === undefined || !own(c)) {
+        const text = `${c.id} is not an ollama model`
+        throw new ExplainedError(text, tell('fail:not-model', text))
+      }
       const { id } = c.evidence as { id: string }
       await reach(ctx)
       const now = (await listed(ctx)).find((m) => m.name === c.ref)
       if (now === undefined) return `already gone: ${c.ref}`
-      if (now.id !== id) throw new Error(`${c.ref} is now ${now.id}, not ${id}`)
+      if (now.id !== id) {
+        const text = `${c.ref} is now ${now.id}, not ${id}`
+        throw new ExplainedError(text, tell('fail:changed', text))
+      }
       // A run may have loaded it since the survey, and rm unloads a loaded model, so ps is read last.
       const l = loadedAs({ name: c.ref, id }, await loadedNow(ctx))
-      if (l !== undefined) throw new Error(`ollama ps now shows ${l.name} loaded`)
+      if (l !== undefined) {
+        const text = `ollama ps now shows ${l.name} loaded`
+        throw new ExplainedError(text, tell('fail:loaded', text, { model: l.name }))
+      }
       await ask(['rm', c.ref], ctx)
       let after: OllamaModel[]
       try {
@@ -423,7 +587,8 @@ export function ollamaPlugin(
         return `ollama rm removed ${c.ref}; could not list again to check: ${errorText(err)}`
       }
       if (after.some((m) => m.name === c.ref)) {
-        throw new Error(`ollama still lists ${c.ref} after ollama rm`)
+        const text = `ollama still lists ${c.ref} after ollama rm`
+        throw new ExplainedError(text, tell('fail:still-listed', text, { model: c.ref }))
       }
       const sharers = after.filter((m) => m.id === id).map((m) => m.name)
       const freed =
@@ -440,6 +605,7 @@ export const ollamaDefinition = definePlugin({
   name: OLLAMA_PLUGIN,
   api: PLUGIN_API,
   readsOutsideHome: true,
+  legend: OLLAMA_LEGEND,
   settings: z.strictObject({ idleHours: idleHoursSetting }),
   create: ({ settings, env, kit }) => ollamaPlugin({ idleHours: settings.idleHours, env }, kit),
 })

@@ -44,6 +44,7 @@ import {
   exporting,
   nodeModules,
 } from './fixtures/packages.ts'
+import { plain } from './plain.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -318,7 +319,7 @@ describe('status', () => {
     const doc = JSON.parse(r.out)
     const refusals = (id: string) =>
       doc.objections.filter((o: Objection) => o.candidate === id && o.code === 'agent-worktree')
-    expect(refusals(`worktree:${inside}`)).toEqual([
+    expect(plain(refusals(`worktree:${inside}`))).toEqual([
       {
         by: 'workstation-cleaner',
         candidate: `worktree:${inside}`,
@@ -3021,9 +3022,15 @@ describe('plan and clean', () => {
     expect((await preview(['--allow', 'discard-user-data'])).run).toEqual(['artifact:plain'])
     const picked = await preview(['--pick', 'artifact:lost'])
     expect(picked.run).toEqual(['artifact:plain'])
-    expect(picked.dropped).toEqual([
+    expect(plain(picked.dropped)).toEqual([
       { id: 'artifact:lost', reason: 'not-allowed', detail: 'needs --allow discard-user-data' },
     ])
+    expect(picked.dropped[0].explain).toMatchObject({
+      title: expect.any(String),
+      todo: expect.arrayContaining([
+        expect.objectContaining({ flag: '--allow discard-user-data' }),
+      ]),
+    })
     expect(
       (await preview(['--pick', 'artifact:lost', '--allow', 'discard-user-data'])).run,
     ).toEqual(['artifact:plain', 'artifact:lost'])
@@ -3211,6 +3218,52 @@ describe('plan and clean', () => {
     expect(b.removed).toEqual(['artifact:b'])
   })
 
+  test('a failure of several lines stays under its row in the receipt', async () => {
+    const { env, cwd } = setup()
+    const p = fake('multi')
+    p.delete = () => {
+      throw new Error('command failed (exit 1): tool rm x\nerror: first line\nerror: second line')
+    }
+    const r = await run(['clean', '--yes'], cwd, env, { plugins: [p] })
+    expect(r.code).toBe(11)
+    expect(r.out).toContain(
+      '  FAILED  artifact:multi\n' +
+        '          command failed (exit 1): tool rm x\n' +
+        '          error: first line\n' +
+        '          error: second line\n',
+    )
+  })
+
+  test('-i: a yes to a protest allows only the row asked about', async () => {
+    const { env, cwd } = setup()
+    const lossy = (id: string): Objection => ({
+      by: id,
+      candidate: `artifact:${id}`,
+      level: 'protest',
+      code: 'lossy',
+      reason: 'loses data',
+    })
+    const a = fake('a', { objections: [lossy('a')] })
+    const b = fake('b', { objections: [lossy('b')] })
+    const asked: string[] = []
+    const r = await run(['clean', '-i', '--yes'], cwd, env, {
+      plugins: [a, b],
+      checklist: () => [0, 1],
+      // Yes for a, no for b: b carries the same code but must not run on a's yes.
+      confirm: (q) => {
+        asked.push(q)
+        return q.startsWith('artifact:a ')
+      },
+    })
+    expect(r.code).toBe(0)
+    expect(asked).toEqual([
+      'artifact:a carries lossy (loses data): allow it?',
+      'artifact:b carries lossy (loses data): allow it?',
+    ])
+    expect(a.removed).toEqual(['artifact:a'])
+    expect(b.removed).toEqual([])
+  })
+
   test('a candidate blocked by one it requires names it and what it needs, in the preview and the checklist', async () => {
     const { env, cwd } = setup()
     const plugins = () => [
@@ -3345,7 +3398,7 @@ describe('plan and clean', () => {
       const r = await run([...argv, ...extra], cwd, env)
       expect(r.err, extra.join(' ')).not.toContain('sweep again')
       expect(r.code, extra.join(' ')).toBe(0)
-      expect(JSON.parse(r.out).dropped, extra.join(' ')).toEqual([gone])
+      expect(plain(JSON.parse(r.out).dropped), extra.join(' ')).toEqual([gone])
     }
     // With the given plugins no package is loaded: the candidate is gone too, and the run goes on.
     writeFileSync(config, JSON.stringify({ plugins: { podman } }))

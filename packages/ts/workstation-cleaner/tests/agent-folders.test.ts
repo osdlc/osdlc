@@ -18,6 +18,8 @@ import {
 } from '../src/index.ts'
 import { tempHome } from '../src/testing.ts'
 
+import { plain } from './plain.ts'
+
 const cleanups: Array<() => void> = []
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()!()
@@ -78,7 +80,9 @@ describe('agent folders', () => {
     const agents = join(dev, 'agents')
     const inside = join(agents, 'wt', 'node_modules')
     mkdirSync(inside, { recursive: true })
-    expect(await refusals([at(inside)], ctx({ agentFolders: [agents] }))).toEqual([
+    const refused = await refusals([at(inside)], ctx({ agentFolders: [agents] }))
+    expect(refused[0]?.explain).toMatchObject({ title: expect.any(String) })
+    expect(plain(refused)).toEqual([
       {
         by: 'workstation-cleaner',
         candidate: `artifact:${inside}`,

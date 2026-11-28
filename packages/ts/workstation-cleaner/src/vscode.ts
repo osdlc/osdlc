@@ -35,6 +35,14 @@ import { PS_LSTART_ENV, startMs } from '@osdlc/repo-cleaner'
 import { z } from 'zod'
 
 import {
+  CORE_LEGEND,
+  ExplainedError,
+  fromLegend,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+} from './explain.ts'
+import {
   DISCOVER_LIMIT_MS,
   isGitWorktree,
   isObject,
@@ -144,6 +152,97 @@ const CURSOR: Editor = {
   keepsChat: true,
   detectedBy: CURSOR_WORKTREES,
   agentUnnamed: true,
+}
+
+const SWEEP_AGAIN: TodoItem = {
+  text: 'Sweep again, so the plan shows how things are now',
+  flag: 'workstation-cleaner plan',
+}
+
+/** What each of `editor`'s codes, holds and failures means, for a person. */
+function legendOf(editor: Editor): Legend {
+  const P = editor.product
+  return {
+    [editor.codes.inUse]: {
+      title: `Open in ${P}`,
+      means: `${P} has it open, works in it, or may: a window, its storage or its agent names it. It is not removed while ${P} may use it.`,
+      todo: [{ text: `Close the ${P} window that has it open, or quit ${P}` }, SWEEP_AGAIN],
+    },
+    [editor.codes.stateUnreadable]: {
+      title: `${P}'s open windows unknown`,
+      means: `${P} runs, or may, and the files that say which folders its windows have open could not be read. A window may have this open, so it is not removed.`,
+      todo: [
+        { text: `Quit ${P}, so what it has open no longer counts, then sweep again` },
+        SWEEP_AGAIN,
+      ],
+    },
+    [editor.codes.unknownWorkspace]: {
+      title: 'Workspace record not understood',
+      means: `The workspace.json in this ${P} storage folder is of a shape this plugin does not know, so which folder it belongs to is not guessed. It is listed, and never removed.`,
+      todo: [{ text: 'Report the shape named, so the plugin can learn it' }],
+    },
+    [`${editor.name}-unchecked`]: {
+      title: `${P} not fully checked`,
+      means: `The processes working in this folder could not be listed, so whether ${P} works in it was not fully checked. This is a note only.`,
+      todo: [{ text: `Close ${P} windows on it before you clean, or sweep again` }],
+    },
+    [AGENT_WORKTREE]: CORE_LEGEND[AGENT_WORKTREE]!,
+    'held:unknown-workspace': {
+      title: 'Workspace record not understood',
+      means: `The workspace.json in this ${P} storage folder is of a shape this plugin does not know. It is listed so you can see it, and refused, so a pick does not run it.`,
+      todo: [{ text: 'Report the shape named, so the plugin can learn it' }],
+    },
+    'held:history': {
+      title: 'Chat history of a gone folder',
+      means: `${P} kept chat or agent history for a folder that no longer exists. Deleting it loses that history for good. It is held, and runs only when you pick it and allow the loss.`,
+      todo: [
+        {
+          text: 'Pick it and allow the loss, if you no longer need the history',
+          flag: '--pick <id> --allow discard-user-data',
+        },
+      ],
+    },
+    'fail:refused-now': {
+      title: `Open in ${P} now`,
+      means: `Right before the delete, ${P} had it open or may have, so it was not removed.`,
+      todo: [{ text: `Close the ${P} window on it, or quit ${P}, then run clean again` }],
+    },
+    'fail:not-storage': {
+      title: `Not ${P} storage`,
+      means: `The folder is not in ${P}'s workspaceStorage as this run sees it, so it was not removed.`,
+      todo: [SWEEP_AGAIN],
+    },
+    'fail:workspace-back': {
+      title: 'The workspace is back',
+      means: `The folder this ${P} storage was for exists again, or the storage changed, so it was not removed.`,
+      todo: [SWEEP_AGAIN],
+    },
+    'fail:history-now': {
+      title: 'Holds chat history now',
+      means: `This ${P} storage gained chat or agent history since the plan, which nothing brings back, so it was not removed.`,
+      todo: [SWEEP_AGAIN],
+    },
+  }
+}
+
+/**
+ * `legend`'s entry for `key` with this row's facts: `why`, and each `<name>`
+ * in a todo's flag replaced by `fill[name]`; `todo`, when given, in place of
+ * the legend's.
+ */
+const told = (
+  legend: Legend,
+  key: string,
+  why: string,
+  { fill = {}, todo }: { fill?: Readonly<Record<string, string>>; todo?: TodoItem[] } = {},
+): Explanation => {
+  const x = fromLegend(legend, key, why)!
+  const put = (flag: string): string =>
+    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
+  const list = todo ?? x.todo
+  return list === undefined
+    ? x
+    : { ...x, todo: list.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
 }
 
 /** A file's text, without the byte order mark VS Code accepts and `JSON.parse` does not. */
@@ -738,6 +837,26 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
   let entries = new Map<string, Entry>()
 
   const own = objector(editor.name)
+  const legend = legendOf(editor)
+  const P = editor.product
+  /** The objection, told by the legend's entry for `code` with `reason` as its why. */
+  const explained = (
+    c: Candidate,
+    level: Objection['level'],
+    code: string,
+    reason: string,
+  ): Objection => own(c, level, code, reason, told(legend, code, reason))
+  /** The in-use refusal of `c` for `reason`, with what to do about it first. */
+  const inUse = (c: Candidate, reason: string, first: string): Objection =>
+    own(
+      c,
+      'refuse',
+      editor.codes.inUse,
+      reason,
+      told(legend, editor.codes.inUse, reason, {
+        todo: [{ text: first }, SWEEP_AGAIN],
+      }),
+    )
 
   /** Whether the editor runs, or may, and while it does, what it may have open; `used` is read when `worktrees` are asked about. */
   const look = async (ctx: Pick<Ctx, 'signal'>, worktrees: boolean): Promise<Windows> => {
@@ -771,7 +890,7 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
     problems.length === 0
       ? []
       : [
-          own(
+          explained(
             c,
             'refuse',
             editor.codes.stateUnreadable,
@@ -791,16 +910,19 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
     )
     if (names.length > 0) {
       return [
-        own(c, 'refuse', editor.codes.inUse, `${editor.product} works in it: ${names.join(', ')}`),
+        inUse(
+          c,
+          `${editor.product} works in it: ${names.join(', ')}`,
+          `Close the ${P} window on it, or quit ${P}`,
+        ),
       ]
     }
     if (editor.agentUnnamed && here.processes.length > 0) {
       return [
-        own(
+        inUse(
           c,
-          'refuse',
-          editor.codes.inUse,
           `${editor.product}'s agent may work in it, under another program's name: ${here.names.join(', ')}`,
+          `Stop the ${P} agent, or the programs named, working in it`,
         ),
       ]
     }
@@ -810,7 +932,7 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
       here.unknown === undefined
         ? []
         : [
-            own(
+            explained(
               c,
               'note',
               `${editor.name}-unchecked`,
@@ -824,15 +946,14 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
       named.paths.some((p) => [real, c.path].some((d) => isUnder(p, d) || isUnder(d, p)))
     if (holds(w.open)) {
       return [
-        own(
+        inUse(
           c,
-          'refuse',
-          editor.codes.inUse,
           `a ${editor.product} window has it open (${stateFile})`,
+          `Close the ${P} window that has it open`,
         ),
       ]
     }
-    if (holds(w.used)) return [own(c, 'refuse', editor.codes.inUse, usedReason(w))]
+    if (holds(w.used)) return [inUse(c, usedReason(w), `Quit ${P}, then sweep again`)]
     const refused = unreadable(c, [...w.open.problems, ...w.used.problems])
     return refused.length > 0 ? refused : unchecked()
   }
@@ -842,17 +963,22 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
     if (!w.running) return []
     if (w.open.paths.includes(realOr(local))) {
       return [
-        own(c, 'refuse', editor.codes.inUse, `a ${editor.product} window still has ${local} open`),
+        inUse(
+          c,
+          `a ${editor.product} window still has ${local} open`,
+          `Close the ${P} window on ${local}`,
+        ),
       ]
     }
     if (c.path !== undefined && touchedSince(c.path, w.since)) {
-      return [own(c, 'refuse', editor.codes.inUse, usedReason(w))]
+      return [inUse(c, usedReason(w), `Quit ${P}, then sweep again`)]
     }
     return unreadable(c, w.open.problems)
   }
 
   return {
     name: editor.name,
+    legend,
     limits: { discover: DISCOVER_LIMIT_MS },
     // Detected even where its storage is not, as on a host with only the CLI, whose agent runs under another name.
     detect: () => storage() !== undefined || (marker !== undefined && isDir(realOr(marker))),
@@ -873,12 +999,17 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
         if (entry.state === 'skip') continue
         const c =
           entry.state === 'gone'
-            ? goneCandidate(editor, kit, dir, entry)
+            ? goneCandidate(editor, kit, dir, entry, legend)
             : kit.candidate({
                 kind: KIND,
                 path: dir,
                 why: `its workspace.json is not a shape this plugin knows: ${entry.problem}`,
                 held: true,
+                heldBecause: told(
+                  legend,
+                  'held:unknown-workspace',
+                  `${dir}/workspace.json: ${entry.problem}`,
+                ),
                 evidence: { kind: KIND, path: dir, problem: entry.problem },
               })
         found.set(c.id, entry)
@@ -893,7 +1024,7 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
       for (const c of all) {
         const e = c.owner === editor.name ? entries.get(c.id) : undefined
         if (e?.state === 'unknown')
-          out.push(own(c, 'refuse', editor.codes.unknownWorkspace, e.problem))
+          out.push(explained(c, 'refuse', editor.codes.unknownWorkspace, e.problem))
         if (e?.state === 'gone') gone.push({ c, local: e.local })
       }
       // The core refuses a worktree in its agent folders, so none is looked at here. One in the
@@ -904,7 +1035,7 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
         if (agentFolderAt(c.path, agents) !== undefined) continue
         const mine = marker === undefined ? undefined : agentFolderAt(c.path, [marker])
         if (mine !== undefined)
-          out.push(own(c, 'refuse', AGENT_WORKTREE, agentFolderReason(c, mine)))
+          out.push(explained(c, 'refuse', AGENT_WORKTREE, agentFolderReason(c, mine)))
         else if (!placeOnly) worktrees.push(c)
       }
       if (worktrees.length === 0 && gone.length === 0) return out
@@ -926,12 +1057,19 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
         if (local !== null) objections = goneCheck(c, local, await look(ctx, false))
       }
       const refusal = objections.find((o) => o.level === 'refuse')
-      if (refusal !== undefined) throw new Error(refusal.reason)
+      if (refusal !== undefined) {
+        throw new ExplainedError(refusal.reason, {
+          ...told(legend, 'fail:refused-now', refusal.reason),
+          ...(refusal.explain?.todo === undefined ? {} : { todo: refusal.explain.todo }),
+        })
+      }
     },
     delete(c, ctx) {
-      if (c.path === undefined) throw new Error(`${c.id} is not a storage folder`)
+      const fail = (key: string, text: string): ExplainedError =>
+        new ExplainedError(text, told(legend, key, text))
+      if (c.path === undefined) throw fail('fail:not-storage', `${c.id} is not a storage folder`)
       if (root === undefined || dirname(c.path) !== root) {
-        throw new Error(`${c.path} is not in ${editor.product}'s workspaceStorage`)
+        throw fail('fail:not-storage', `${c.path} is not in ${editor.product}'s workspaceStorage`)
       }
       if (lstatSync(c.path, { throwIfNoEntry: false }) === undefined) {
         return `already gone: ${c.path}`
@@ -939,11 +1077,17 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
       // Read again: its workspace may be back, or the folder no longer the editor's.
       const now = entryOf(c.path)
       if (now.state !== 'gone' || now.workspace !== c.evidence.workspace) {
-        throw new Error(`${c.path} is no longer storage for a workspace that is gone`)
+        throw fail(
+          'fail:workspace-back',
+          `${c.path} is no longer storage for a workspace that is gone`,
+        )
       }
       const history = c.costDescription === 'lost' ? [] : historyIn(c.path)
       if (history.length > 0) {
-        throw new Error(`${c.path} now holds chat or agent history (${history.join(', ')})`)
+        throw fail(
+          'fail:history-now',
+          `${c.path} now holds chat or agent history (${history.join(', ')})`,
+        )
       }
       return kit.remove(c.path, ctx)
     },
@@ -955,6 +1099,7 @@ function goneCandidate(
   kit: Kit,
   dir: string,
   e: Extract<Entry, { state: 'gone' }>,
+  legend: Legend,
 ): Candidate {
   const bytes = kit.size(dir)
   // Storage that always holds chat is `lost` anyway, so its history folders are not read.
@@ -965,13 +1110,21 @@ function goneCandidate(
     : hasHistory
       ? `, with chat or agent history in ${history.join(', ')}`
       : ''
+  const why = `${editor.product} kept state for ${e.local}, which no longer exists${historyNote}`
+  const lost = hasHistory || editor.keepsChat
   return kit.candidate({
     kind: KIND,
     path: dir,
-    why: `${editor.product} kept state for ${e.local}, which no longer exists${historyNote}`,
+    why,
     ...(bytes === null ? {} : { bytes }),
     // `lost` alone holds it; see Candidate.costDescription in types.ts.
-    costDescription: hasHistory || editor.keepsChat ? 'lost' : 're-download',
+    costDescription: lost ? 'lost' : 're-download',
+    // The core holds a `lost` one; this says what is lost.
+    ...(lost
+      ? {
+          heldBecause: told(legend, 'held:history', why, { fill: { id: `${KIND}:${dir}` } }),
+        }
+      : {}),
     evidence: {
       kind: KIND,
       path: dir,
@@ -992,11 +1145,18 @@ function pluginOf(
   return plugin
 }
 
+/** The `vscode` plugin's legend: what each of its codes, holds and failures means. */
+export const VSCODE_LEGEND: Legend = legendOf(VSCODE)
+
+/** The `cursor` plugin's legend. */
+export const CURSOR_LEGEND: Legend = legendOf(CURSOR)
+
 /** `editor`'s plugin as the command line builds it. No settings of its own. */
 const definitionOf = (editor: Editor) =>
   definePlugin({
     name: editor.name,
     api: PLUGIN_API,
+    legend: legendOf(editor),
     settings: z.strictObject({}),
     create: ({ kit, env }) => pluginOf(editor, { env }, kit),
   })

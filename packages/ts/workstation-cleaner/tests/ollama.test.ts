@@ -22,6 +22,7 @@ import {
   type Survey,
 } from '../src/index.ts'
 import {
+  OLLAMA_LEGEND,
   isLocal,
   leastHours,
   parseList,
@@ -546,6 +547,78 @@ describe('survey', () => {
   })
 })
 
+describe('explanations', () => {
+  const models: Model[] = [
+    { name: 'old:7b', modified: '3 weeks ago' },
+    { name: 'loaded:7b', modified: '2 months ago' },
+    { name: 'fresh:1b', modified: '5 hours ago' },
+    { name: 'odd:1b', modified: 'Never' },
+  ]
+
+  test('the legend covers every code it raises, and each objection carries an explanation', async () => {
+    for (const code of [OLLAMA_IN_USE, OLLAMA_USE_UNKNOWN, OLLAMA_PS_FAILED, OLLAMA_UNREACHABLE]) {
+      expect(OLLAMA_LEGEND[code], code).toBeDefined()
+    }
+    const surveys = [
+      await survey([fakeOllama(models, { loaded: ['loaded:7b'] }).plugin], ctx),
+      await survey([fakeOllama(models, { psFails: true }).plugin], ctx),
+    ]
+    const codes = new Set(surveys.flatMap((s) => s.objections.map((o) => o.code)))
+    expect(codes).toEqual(new Set([OLLAMA_IN_USE, OLLAMA_USE_UNKNOWN, OLLAMA_PS_FAILED]))
+    for (const o of surveys.flatMap((s) => s.objections)) {
+      expect(o.explain, o.code).toBeDefined()
+      expect(o.explain!.title).toBe(OLLAMA_LEGEND[o.code]!.title)
+    }
+  })
+
+  test('ollama-use-unknown says a model still in use may be removed, and how to allow it', async () => {
+    const s = await survey([fakeOllama([{ name: 'old:7b', modified: '3 weeks ago' }]).plugin], ctx)
+    const o = s.objections.find((x) => x.code === OLLAMA_USE_UNKNOWN)!
+    // The terminal line stays as it was; the explanation carries the consequence.
+    expect(o.reason).toBe('ollama records when a model was pulled, not when it was last run')
+    expect(o.explain!.means).toContain('A model you still use may be removed')
+    expect(o.explain!.means).toContain('Allow it only if you know')
+    expect(o.explain!.todo?.map((t) => t.flag)).toContain(`--allow ${OLLAMA_USE_UNKNOWN}`)
+  })
+
+  test('a loaded model is told how to unload it', async () => {
+    const s = await survey([fakeOllama(models, { loaded: ['loaded:7b'] }).plugin], ctx)
+    const o = s.objections.find((x) => x.code === OLLAMA_IN_USE)!
+    expect(o.explain).toMatchObject({
+      why: 'ollama ps shows loaded:7b loaded',
+      todo: expect.arrayContaining([expect.objectContaining({ flag: 'ollama stop loaded:7b' })]),
+    })
+  })
+
+  test('a held model carries why it is held and the pick that runs it', async () => {
+    const s = await survey([fakeOllama(models).plugin], ctx)
+    const fresh = s.candidates.find((c) => c.name === 'fresh:1b')!
+    expect(fresh.heldBecause).toMatchObject({
+      title: OLLAMA_LEGEND['held:recent']!.title,
+      why: fresh.why,
+      todo: expect.arrayContaining([
+        expect.objectContaining({ flag: '--pick ollama-model:fresh:1b' }),
+      ]),
+    })
+    const odd = s.candidates.find((c) => c.name === 'odd:1b')!
+    expect(odd.heldBecause?.title).toBe(OLLAMA_LEGEND['held:unreadable']!.title)
+    expect(s.candidates.find((c) => c.name === 'old:7b')!.heldBecause).toBeUndefined()
+  })
+
+  test('a note that leaves it out carries an explanation', async () => {
+    vi.stubEnv('OLLAMA_HOST', 'gpu-box:11434')
+    const s = await survey([fakeOllama(models).plugin], ctx)
+    expect(s.noteExplain['ollama']).toMatchObject({
+      title: OLLAMA_LEGEND['note:host']!.title,
+      why: s.notes['ollama'],
+    })
+    vi.stubEnv('OLLAMA_HOST', '')
+    server.mockImplementation(async () => ({ ok: false }))
+    const down = await survey([fakeOllama(models).plugin], ctx)
+    expect(down.noteExplain['ollama']?.title).toBe(OLLAMA_LEGEND['note:down']!.title)
+  })
+})
+
 describe('clean', () => {
   test('an old model is removed with ollama rm, after list and then ps are read again', async () => {
     const { plugin, calls, live } = fakeOllama([{ name: 'old:7b', modified: '3 weeks ago' }])
@@ -594,6 +667,11 @@ describe('clean', () => {
       error: expect.stringContaining('ollama ps now shows old:7b loaded'),
     })
     expect(fake.calls.map((c) => c.argv.join(' '))).not.toContain('ollama rm old:7b')
+    expect(receipt.steps[0]!.explain).toMatchObject({
+      title: OLLAMA_LEGEND['fail:loaded']!.title,
+      why: 'ollama ps now shows old:7b loaded',
+      todo: expect.arrayContaining([expect.objectContaining({ flag: 'ollama stop old:7b' })]),
+    })
   })
 
   test('a model already gone at the delete is not a failure', async () => {
@@ -709,6 +787,7 @@ describe('the contract', () => {
     )
     const imports = [...src.matchAll(/^(?:import|\}) .*from '([^']+)'$/gm)].map((m) => m[1]!)
     expect(imports.filter((i) => i !== 'zod' && !i.startsWith('node:')).sort()).toEqual([
+      './explain.ts',
       './helpers.ts',
       './kit.ts',
       './types.ts',

@@ -9,6 +9,8 @@ import {
   ACTION_LABELS,
   ACTIONS,
   type CandidateView,
+  type Explanation,
+  type LegendRow,
   type PlanView,
   type ReceiptView,
   type StepView,
@@ -69,14 +71,71 @@ const list = (xs: readonly string[]): string =>
     ? '<span class="muted">none</span>'
     : xs.map((x) => `<code>${h(x)}</code>`).join(', ')
 
-function warningsBlock(warnings: readonly string[], notes: Record<string, string> = {}): string {
-  const all = [...warnings, ...Object.entries(notes).map(([p, n]) => `${p}: ${n}`)]
-  if (all.length === 0) return ''
+/** A legend key as an HTML id. */
+const anchor = (key: string): string => `legend-${key.replace(/[^A-Za-z0-9_-]+/g, '-')}`
+
+/** What the reader can do, as a list; each flag in code. */
+function todoList(todo: Explanation['todo']): string {
+  if (todo === undefined || todo.length === 0) return ''
   return (
-    `<section class="card warn"><h3>Warnings and notes (${all.length})</h3><ul>` +
-    all.map((w) => `<li>${h(w)}</li>`).join('') +
-    '</ul></section>'
+    '<ul class="todo">' +
+    todo
+      .map(
+        (t) => `<li>${h(t.text)}${t.flag === undefined ? '' : ` <code>${h(t.flag)}</code>`}</li>`,
+      )
+      .join('') +
+    '</ul>'
   )
+}
+
+/**
+ * One state told for a person, folded: its title, then what it means, why
+ * this row is in it and what to do. `key`, when given, links to the legend.
+ */
+export function explainBlock(x: Explanation, key?: string, open = false): string {
+  const more =
+    key === undefined ? '' : ` <a class="legend-link" href="#${anchor(key)}">what this means</a>`
+  return (
+    `<details class="explain"${open ? ' open' : ''}><summary>${h(x.title)}</summary>` +
+    `<p class="means">${h(x.means)}${more}</p>` +
+    (x.why === undefined ? '' : `<p class="why-row"><strong>This one:</strong> ${h(x.why)}</p>`) +
+    (x.todo === undefined || x.todo.length === 0
+      ? ''
+      : `<p class="todo-head">What you can do:</p>${todoList(x.todo)}`) +
+    '</details>'
+  )
+}
+
+/** The "What these mean" card: every state the page shows, once. */
+export function legendBlock(rows: readonly LegendRow[]): string {
+  if (rows.length === 0) return ''
+  return (
+    `<section class="card legend"><h3>What these mean</h3><dl class="legend">` +
+    rows
+      .map(
+        (r) =>
+          `<dt id="${anchor(r.key)}" data-plugin="${h(r.by)}"><span class="badge l-${h(r.level)}">${h(r.level)}</span> ${h(r.title)} <span class="muted"><code>${h(r.code.replace(/^(held|drop|step):.*$/, '$1'))}</code> by ${h(r.by)}</span></dt>` +
+          `<dd data-plugin="${h(r.by)}">${h(r.means)}${todoList(r.todo)}</dd>`,
+      )
+      .join('') +
+    '</dl></section>'
+  )
+}
+
+function warningsBlock(
+  warnings: readonly string[],
+  notes: Record<string, string> = {},
+  noteExplain: Record<string, Explanation> = {},
+): string {
+  const all = [
+    ...warnings.map((w) => `<li>${h(w)}</li>`),
+    ...Object.entries(notes).map(([p, n]) => {
+      const x = noteExplain[p]
+      return `<li>${h(p)}: ${h(n)}${x === undefined ? '' : explainBlock({ ...x, why: undefined })}</li>`
+    }),
+  ]
+  if (all.length === 0) return ''
+  return `<section class="card warn"><h3>Warnings and notes (${all.length})</h3><ul>${all.join('')}</ul></section>`
 }
 
 const badge = (action: CandidateView['action']): string =>
@@ -94,7 +153,7 @@ function objectionsBlock(c: CandidateView): string {
     c.objections
       .map(
         (o) =>
-          `<li class="o-${h(o.level)}"><span class="level">${h(o.level)}</span> <code>${h(o.code)}</code> <span class="muted">by ${h(o.by)}</span>: ${h(o.reason)}</li>`,
+          `<li class="o-${h(o.level)}"><span class="level">${h(o.level)}</span> <a href="#${anchor(`${o.by}/${o.code}`)}"><code>${h(o.code)}</code></a> <span class="muted">by ${h(o.by)}</span>: ${h(o.reason)}</li>`,
       )
       .join('') +
     '</ul>'
@@ -104,11 +163,15 @@ function objectionsBlock(c: CandidateView): string {
 function candidateRow(c: CandidateView): string {
   const kind =
     c.subkind === null ? h(c.kind) : `${h(c.kind)}<br><span class="muted">${h(c.subkind)}</span>`
-  const detail = c.actionDetail === null ? '' : `<div class="detail">${h(c.actionDetail)}</div>`
+  const detail =
+    c.explain !== undefined || c.actionDetail === null
+      ? ''
+      : `<div class="detail">${h(c.actionDetail)}</div>`
+  const explained = c.explain === undefined ? '' : explainBlock(c.explain, c.explainKey)
   return (
     `<tr data-plugin="${h(c.owner)}" data-cost="${h(c.cost ?? 'not said')}" data-action="${h(c.action)}">` +
     `<td>${badge(c.action)}${detail}</td>` +
-    `<td class="path"><div title="${h(c.label)}">${h(c.where)}</div><div class="why">${h(c.why)}</div>${objectionsBlock(c)}</td>` +
+    `<td class="path"><div title="${h(c.label)}">${h(c.where)}</div><div class="why">${h(c.why)}</div>${objectionsBlock(c)}${explained}</td>` +
     `<td>${kind}</td>` +
     `<td>${costBadge(c.cost)}</td>` +
     `<td class="num">${c.bytes === null ? '<span class="muted">-</span>' : h(formatBytes(c.bytes))}</td>` +
@@ -174,7 +237,14 @@ export function renderPlan(view: PlanView): string {
     .join('')
   const none =
     view.total.count === 0 ? '<p class="card muted">No plugin proposed anything.</p>' : ''
-  return summary + warningsBlock(view.warnings, view.notes) + meta + none + groups
+  return (
+    summary +
+    warningsBlock(view.warnings, view.notes, view.noteExplain) +
+    meta +
+    none +
+    groups +
+    legendBlock(view.legend)
+  )
 }
 
 const RESULT_LABELS: Record<StepView['result'], string> = {
@@ -188,7 +258,14 @@ function stepRow(s: StepView): string {
   const c = s.candidate
   const said = [
     s.sentence === null ? '' : `<div>${h(s.sentence)}</div>`,
-    s.error === null ? '' : `<div class="error">${h(s.error)}</div>`,
+    s.explain !== undefined
+      ? explainBlock(s.explain, undefined, s.result === 'failed') +
+        (s.error === null
+          ? ''
+          : `<details class="exact"><summary>Exact message</summary><pre>${h(s.error)}</pre></details>`)
+      : s.error === null
+        ? ''
+        : `<div class="error">${h(s.error)}</div>`,
     ...s.prepared.map((p) => `<div class="muted">prepared: ${h(p)}</div>`),
     ...s.notifyErrors.map((n) => `<div class="error">${h(n.plugin)}: ${h(n.error)}</div>`),
   ].join('')
@@ -242,11 +319,11 @@ export function renderReceipt(view: ReceiptView): string {
         view.dropped
           .map(
             (d) =>
-              `<tr><td><span class="badge d-${h(d.reason)}">${h(d.reason)}</span></td><td class="path">${h(d.label)}</td><td>${h(d.detail)}</td></tr>`,
+              `<tr><td><span class="badge d-${h(d.reason)}">${h(d.reason)}</span></td><td class="path">${h(d.label)}</td><td>${d.explain === undefined ? h(d.detail) : explainBlock(d.explain)}</td></tr>`,
           )
           .join('') +
         '</tbody></table></div></section>'
-  return summary + warningsBlock(view.warnings) + steps + dropped
+  return summary + warningsBlock(view.warnings) + steps + dropped + legendBlock(view.legend)
 }
 
 /** The phases, in the README's words, for a person new to the tool. */

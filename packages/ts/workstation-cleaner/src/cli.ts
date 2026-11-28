@@ -34,6 +34,7 @@ import { mayContribute, type ArchiveOptions, type Kind } from '@osdlc/repo-clean
 import { stripControls } from '@osdlc/ux'
 
 import { DEFAULT_AGENT_FOLDERS } from './agent-folders.ts'
+import type { Explanation } from './explain.ts'
 import { errorText, homeFrom, realOr } from './helpers.ts'
 import { expandHome, ignorePaths } from './ignore.ts'
 import {
@@ -1560,6 +1561,8 @@ export interface SweptPlan {
   warnings: string[]
   /** Each plugin's `detect` note, by plugin. */
   notes: Record<string, string>
+  /** Each note told for a person, by plugin. */
+  noteExplain: Record<string, Explanation>
   /** The plugins the survey found active, in run order. */
   plugins: string[]
 }
@@ -1614,6 +1617,7 @@ export async function sweepPlan(
     plan,
     warnings: [...setup, ...surveyWarnings(s)],
     notes: s.notes,
+    noteExplain: s.noteExplain,
     plugins: s.plugins.map((p) => p.name),
   }
 }
@@ -1714,18 +1718,26 @@ function chooseCandidates(
   })
   const ticked = (deps.checklist ?? terminalChecklist)('Clean which candidates?', items)
   if (ticked === null) return null
-  const allow = [...plan.allow]
+  // Each ticked row is asked about its own protests. A plan's allow is one list
+  // of codes, so a row that said no to a code another row said yes to is not
+  // selected: a yes covers only the row it was asked about.
   const ask = deps.confirm ?? terminalConfirm
+  const granted = new Set<string>()
+  const declined = new Map<string, string[]>()
   for (const i of ticked) {
     const c = shown[i]!
     for (const o of plan.objections) {
-      if (o.candidate !== c.id || o.level !== 'protest' || allow.includes(o.code)) continue
+      if (o.candidate !== c.id || o.level !== 'protest' || plan.allow.includes(o.code)) continue
       if (ask(`${tildeId(c.id, home)} carries ${o.code} (${o.reason}): allow it?`) === true) {
-        allow.push(o.code)
-      }
+        granted.add(o.code)
+      } else declined.set(c.id, [...(declined.get(c.id) ?? []), o.code])
     }
   }
-  return { ...plan, select: ticked.map((i) => shown[i]!.id), pick: [], allow }
+  const allow = [...plan.allow, ...[...granted].filter((code) => !plan.allow.includes(code))]
+  const select = ticked
+    .map((i) => shown[i]!.id)
+    .filter((id) => !(declined.get(id) ?? []).some((code) => granted.has(code)))
+  return { ...plan, select, pick: [], allow }
 }
 
 /**
@@ -1763,19 +1775,22 @@ function renderPreview(d: Decision, home: string, archived: readonly string[]): 
   return block(lines) + push + `would delete: ${d.run.length} item(s)\n`
 }
 
+/** `text` under a receipt row: every line indented, as a `CommandFailed`'s stderr runs over several. */
+const underRow = (text: string): string => `          ${text.replace(/\n/g, '\n          ')}`
+
 function renderReceipt(r: Receipt, path: string, home: string): string {
   const lines: string[] = []
   for (const s of r.steps) {
     lines.push(
       `  ${s.result === 'ok' ? 'done' : s.result.toUpperCase().padEnd(7)} ${tildeId(s.id, home)}`,
-      `          ${s.delete ?? s.error ?? ''}`,
+      underRow(s.delete ?? s.error ?? ''),
     )
-    for (const p of s.prepared ?? []) lines.push(`          ${p}`)
+    for (const p of s.prepared ?? []) lines.push(underRow(p))
     for (const n of s.notified)
-      if (n.error !== null) lines.push(`          ${n.plugin}: ${n.error}`)
+      if (n.error !== null) lines.push(underRow(`${n.plugin}: ${n.error}`))
   }
   for (const x of r.dropped) {
-    lines.push(`  skip    ${tildeId(x.id, home)}`, `          ${x.reason}: ${x.detail}`)
+    lines.push(`  skip    ${tildeId(x.id, home)}`, underRow(`${x.reason}: ${x.detail}`))
   }
   return block(lines) + `receipt: ${stripControls(path)} (${r.status})\n`
 }
@@ -2203,7 +2218,12 @@ export function webData(
       }
       const answer = sweepPlan(values, positionals, ctx, deps, { onProgress }).then(
         (s) => {
-          const view = planView(s.plan, { tilde, notes: s.notes, plugins: s.plugins })
+          const view = planView(s.plan, {
+            tilde,
+            notes: s.notes,
+            noteExplain: s.noteExplain,
+            plugins: s.plugins,
+          })
           Object.assign(run, { state: 'done', tookMs: since(began) })
           return view
         },

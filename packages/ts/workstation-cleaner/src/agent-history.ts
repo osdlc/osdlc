@@ -26,6 +26,13 @@ import { nodeGuard } from '@osdlc/path-guard/node'
 import { z } from 'zod'
 
 import {
+  ExplainedError,
+  fromLegend,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+} from './explain.ts'
+import {
   DISCOVER_LIMIT_MS,
   checkAgain,
   errorText,
@@ -40,6 +47,82 @@ import { present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
 export const AGENT_HISTORY_PLUGIN = 'agent-history'
+
+const SWEEP_AGAIN: TodoItem = {
+  text: 'Sweep again, so the plan shows how things are now',
+  flag: 'workstation-cleaner plan',
+}
+
+/** What each of the plugin's codes, holds and failures means, for a person. */
+export const AGENT_HISTORY_LEGEND: Legend = {
+  'live-session': {
+    title: 'A Claude Code session runs',
+    means:
+      'A Claude Code session is running in this project, so its history is in use. It is not removed.',
+    todo: [{ text: 'End that Claude Code session, then sweep again' }, SWEEP_AGAIN],
+  },
+  'session-state-unreadable': {
+    title: 'Sessions could not be read',
+    means:
+      "A record in Claude Code's sessions folder could not be read, so a running session could be in any project. Every project folder is refused.",
+    todo: [
+      { text: 'Check the file or folder named, and its permissions, then sweep again' },
+      SWEEP_AGAIN,
+    ],
+  },
+  'live-process': {
+    title: 'Something runs in the project',
+    means:
+      'A process is working in a folder this history belongs to, so the project may be in use again. It is not removed.',
+    todo: [{ text: 'Stop the processes named, then sweep again' }, SWEEP_AGAIN],
+  },
+  'process-table-unreadable': {
+    title: 'Running programs unknown',
+    means:
+      'The list of running programs could not be read, so whether something works in the project is not known. It is not removed.',
+    todo: [{ text: 'Run the survey again' }, SWEEP_AGAIN],
+  },
+  'held:history': {
+    title: 'Chat history of a gone project',
+    means:
+      'Claude Code kept the chat history of a project whose folder no longer exists. Deleting it loses those transcripts for good. It is held, and runs only when you pick it and allow the loss.',
+    todo: [
+      {
+        text: 'Pick it and allow the loss, if you no longer need the history',
+        flag: '--pick <id> --allow discard-user-data',
+      },
+    ],
+  },
+  'fail:not-project': {
+    title: 'Not a project folder',
+    means:
+      "The folder is not one of Claude Code's project folders, so it was not removed. This is a bug, or the config folder moved since the plan.",
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:changed': {
+    title: 'History changed since the plan',
+    means:
+      'The project folder now records other paths or sessions than the plan showed, so it was not removed.',
+    todo: [SWEEP_AGAIN],
+  },
+}
+
+/**
+ * {@link AGENT_HISTORY_LEGEND}'s entry for `key` with this row's facts: `why`,
+ * and each `<name>` in a todo's flag replaced by `fill[name]`.
+ */
+const tell = (
+  key: string,
+  why?: string,
+  fill: Readonly<Record<string, string>> = {},
+): Explanation => {
+  const x = fromLegend(AGENT_HISTORY_LEGEND, key, why)!
+  const put = (flag: string): string =>
+    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
+  return x.todo === undefined
+    ? x
+    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
+}
 
 /** How much of a transcript is read at first for its first `cwd`; doubled while it is not found. */
 const HEAD_BYTES = 16 * 1024
@@ -385,13 +468,22 @@ function rowFor(kit: Kit, dir: string, seen: Seen, { sized = true } = {}): Row |
     })
   }
   const bytes = sized ? kit.size(dir) : null
+  const why = `Claude Code's history of ${record.paths.join(', ')}, which no longer ${record.paths.length === 1 ? 'exists' : 'exist'}`
+  const sessionCount = record.sessions.length
   return {
-    blockers,
+    // Each told, so a refusal at delete time explains itself too.
+    blockers: blockers.map((b) => ({ ...b, explain: tell(b.code, b.reason) })),
     candidate: kit.candidate({
       kind: 'claude-history',
       path: dir,
-      why: `Claude Code's history of ${record.paths.join(', ')}, which no longer ${record.paths.length === 1 ? 'exists' : 'exist'}`,
+      why,
       costDescription: 'lost',
+      // The core holds a `lost` one; this says what is lost.
+      heldBecause: tell(
+        'held:history',
+        `${why}; it holds ${sessionCount} session ${sessionCount === 1 ? 'transcript' : 'transcripts'}.`,
+        { id: `claude-history:${dir}` },
+      ),
       ...(bytes === null ? {} : { bytes }),
       evidence: {
         kind: 'claude-history',
@@ -428,6 +520,7 @@ function agentHistoryPlugin(kit: Kit, env: Readonly<Record<string, string | unde
 
   return builtIn({
     name: AGENT_HISTORY_PLUGIN,
+    legend: AGENT_HISTORY_LEGEND,
     limits: { discover: DISCOVER_LIMIT_MS },
     // `projects` may be a link, such as to a synced folder; the folders in it may not.
     detect: (ctx) => statSync(projectsOf(ctx), { throwIfNoEntry: false })?.isDirectory() === true,
@@ -458,14 +551,16 @@ function agentHistoryPlugin(kit: Kit, env: Readonly<Record<string, string | unde
     delete(c, ctx) {
       const projects = projectsOf(ctx)
       if (c.path === undefined || dirname(c.path) !== projects) {
-        throw new Error(`${c.id} is not a Claude Code project folder in ${projects}`)
+        const text = `${c.id} is not a Claude Code project folder in ${projects}`
+        throw new ExplainedError(text, tell('fail:not-project', text))
       }
       if (!present(c.path)) return `already gone: ${c.path}`
       // Not sized again: `kit.remove` sizes it.
       const now = rowFor(kit, c.path, lookAt(ctx), { sized: false })
       checkAgain(c, now)
       if (JSON.stringify(now.candidate.evidence) !== JSON.stringify(c.evidence)) {
-        throw new Error(`${c.path} changed since it was proposed`)
+        const text = `${c.path} changed since it was proposed`
+        throw new ExplainedError(text, tell('fail:changed', text))
       }
       return kit.remove(c.path, ctx)
     },
@@ -476,6 +571,7 @@ function agentHistoryPlugin(kit: Kit, env: Readonly<Record<string, string | unde
 export const agentHistoryDefinition = definePlugin({
   name: AGENT_HISTORY_PLUGIN,
   api: PLUGIN_API,
+  legend: AGENT_HISTORY_LEGEND,
   settings: z.strictObject({}),
   create: ({ kit, env }) => agentHistoryPlugin(kit, env),
 })

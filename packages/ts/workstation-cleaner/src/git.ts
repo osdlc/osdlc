@@ -6,6 +6,7 @@
 
 import { lstatSync } from 'node:fs'
 
+import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
 import {
   RISKS,
@@ -19,6 +20,7 @@ import {
   type ArchiveOptions,
   type BranchEvidence,
   type CandidateArchive,
+  type Blocker,
   type CleanCandidate,
   type Risk,
   type Runners,
@@ -28,6 +30,13 @@ import {
 import { Git } from '@osdlc/typed-git'
 import { z } from 'zod'
 
+import {
+  ExplainedError,
+  fromLegend,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+} from './explain.ts'
 import { DISCOVER_LIMIT_MS, objector } from './helpers.ts'
 import { linkedCheckouts } from './roots.ts'
 import { DELETE_LIMIT_MS } from './run.ts'
@@ -57,6 +66,244 @@ export interface GitPluginOptions extends Runners {
    * before the first `prepare` (see `RunCtx.run`).
    */
   archive?: ArchiveOptions | undefined
+}
+
+const SWEEP_AGAIN: TodoItem = {
+  text: 'Sweep again, so the plan shows how things are now',
+  flag: 'workstation-cleaner plan',
+}
+
+/** What each of the git plugin's codes, holds and failures means, for a person. */
+export const GIT_LEGEND: Legend = {
+  'locked-worktree': {
+    title: 'Worktree is locked',
+    means:
+      'It was locked with git worktree lock, so git will not remove it. A lock usually means a person or a tool still needs it. It is refused while locked.',
+    todo: [
+      { text: 'Unlock it once nothing needs it', flag: 'git worktree unlock <path>' },
+      SWEEP_AGAIN,
+    ],
+  },
+  'live-process': {
+    title: 'A program runs in the worktree',
+    means: 'A program is working in the worktree folder. It is refused while one runs.',
+    todo: [{ text: 'Stop the programs listed, or wait for them to finish' }, SWEEP_AGAIN],
+  },
+  'process-probe-failed': {
+    title: 'Running programs not known',
+    means:
+      'Whether a program runs in the worktree could not be checked, for example because lsof failed or timed out. Nobody can say it is unused, so it is refused.',
+    todo: [{ text: 'Check that lsof runs on this machine' }, SWEEP_AGAIN],
+  },
+  'hidden-index-flags': {
+    title: 'Files hidden from git status',
+    means:
+      'Some files are marked skip-worktree or assume-unchanged, so git status may hide edits to them. Whether the worktree is clean cannot be told, so it is refused.',
+    todo: [
+      {
+        text: 'Clear the flags and look at the files',
+        flag: 'git update-index --no-skip-worktree --no-assume-unchanged <path>',
+      },
+      SWEEP_AGAIN,
+    ],
+  },
+  'nested-repository': {
+    title: 'Holds another repository',
+    means:
+      'A folder in the worktree is a git repository of its own, with history this worktree does not track. Removing the worktree would delete it, so it is refused.',
+    todo: [{ text: 'Move the nested repositories out of the worktree' }, SWEEP_AGAIN],
+  },
+  'submodule-unreadable': {
+    title: 'Submodule could not be read',
+    means:
+      'The state of a submodule could not be read, so it may hold work no remote has. The worktree is refused.',
+    todo: [{ text: 'Check the submodules by hand', flag: 'git submodule status' }, SWEEP_AGAIN],
+  },
+  'branch-in-other-worktree': {
+    title: 'Branch checked out elsewhere',
+    means:
+      'Its branch is also checked out in another worktree. Removing this one with its branch would pull the branch from under the other, so it is refused.',
+    todo: [{ text: 'Deal with the other worktree first' }, SWEEP_AGAIN],
+  },
+  'no-remote': {
+    title: 'No remote for the archive',
+    means:
+      'With --archive, work is pushed to the repository’s remote before it is deleted. This repository has no remote, so its work cannot be archived and the row is refused.',
+    todo: [
+      { text: 'Add a remote to the repository', flag: 'git remote add origin <url>' },
+      { text: 'Or run clean without --archive' },
+    ],
+  },
+  'abandon-unmerged': {
+    title: 'Commits no remote has',
+    means:
+      'Deleting it drops commits that are not on the default branch or on a remote, so they cannot be fetched again. It needs your permission.',
+    todo: [
+      { text: 'Push or merge the commits first, then sweep again' },
+      { text: 'Or push them to an archive branch on the remote first', flag: '--archive' },
+    ],
+  },
+  'discard-changes': {
+    title: 'Files not committed',
+    means:
+      'The worktree has modified, staged or untracked files. Deleting it deletes them, and they cannot be got back. It needs your permission.',
+    todo: [
+      { text: 'Commit and push them, or copy them out, then sweep again' },
+      { text: 'Or push them to an archive branch on the remote first', flag: '--archive' },
+    ],
+  },
+  'discard-archived': {
+    title: 'Work held by the archive',
+    means:
+      'With --archive, work the archive pushed to the remote is deleted here. It can still be fetched from the archive branch.',
+  },
+  'confirm-open-pr': {
+    title: 'Open pull request',
+    means:
+      'Its branch has an open pull request, or pull requests could not be checked. The work may still be under review, and deleting a pull request’s remote branch closes it. It needs your permission.',
+    todo: [{ text: 'Merge or close the pull request first, then sweep again' }],
+  },
+  'held:blocked': {
+    title: 'Refused',
+    means: 'Something refuses removing it; its objections say what. Picking it does not remove it.',
+    todo: [{ text: 'Act on each objection' }, SWEEP_AGAIN],
+  },
+  'held:work': {
+    title: 'Holds work no remote has',
+    means:
+      'It has files not committed, or commits no remote has. It is held for review and runs only when you pick it and allow the loss.',
+  },
+  'held:gone': {
+    title: 'Gone, but its record keeps work',
+    means:
+      'The worktree folder is gone, but git still keeps its record, and that record holds commits or submodule work no branch or remote has. Pruning the record loses them. It is held for review.',
+  },
+  'held:review': {
+    title: 'No clear sign it is done',
+    means:
+      'The sweep found no clear sign the work is finished, such as a merge or a merged pull request. It is held for review and runs only when you pick it.',
+  },
+  'held:open-pr': {
+    title: 'Open pull request',
+    means:
+      'Its branch has an open pull request, so it is kept. It runs only when you pick it and allow confirm-open-pr.',
+  },
+  'fail:archive': {
+    title: 'Archive push failed',
+    means:
+      'The work could not be pushed to an archive branch on the remote, so the run stopped before deleting anything more.',
+    todo: [{ text: 'Check the remote and your access to it, then run clean again' }],
+  },
+  'fail:archive-incomplete': {
+    title: 'Archive does not hold it',
+    means:
+      'The archive pushed in this run does not hold this row’s work as it is now, for example because it changed after it was archived. It was not deleted.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:symlink': {
+    title: 'Worktree is now a link',
+    means:
+      'Its folder was replaced by a symbolic link. git worktree remove would follow it and empty the folder it leads to, so it was not removed.',
+    todo: [{ text: 'Check the link and where it leads' }, SWEEP_AGAIN],
+  },
+  'fail:not-prepared': {
+    title: 'Not archived first',
+    means:
+      'With --archive, each row is archived before it is deleted. This one was not, so it was not deleted. This is a bug.',
+  },
+  'fail:refused': {
+    title: 'The removal was refused',
+    means:
+      'Right before removing it, repo-cleaner checked it again and refused, or git failed. The message says why. Nothing was removed for it.',
+    todo: [{ text: 'Read the message and fix its cause' }, SWEEP_AGAIN],
+  },
+  'fail:not-discovered': {
+    title: 'Not found in this run',
+    means:
+      'The git plugin did not find it in this run, so it does not know how to remove it. Nothing was removed.',
+    todo: [SWEEP_AGAIN],
+  },
+}
+
+/** {@link GIT_LEGEND}'s entry for `key`, with this row's facts. */
+const tell = (key: string, why?: string, todo?: readonly TodoItem[]): Explanation =>
+  fromLegend(GIT_LEGEND, key, why, todo)!
+
+/** {@link GIT_LEGEND}'s entry for `key`, with this row's facts and `todo` in place of the legend's. */
+const tellOnly = (
+  key: string,
+  why: string | undefined,
+  todo: readonly TodoItem[],
+): Explanation => ({
+  ...tell(key, why),
+  todo: [...todo],
+})
+
+/** A failed archive push: it stops the run, as a {@link FatalRun}, and says why for a person. */
+class FatalArchive extends FatalRun {
+  readonly explain: Explanation = tell('fail:archive')
+}
+
+/** `text` ending in a full stop. */
+const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`)
+
+/** `row`'s facts as one text: its reason, then its notes. */
+const factsOf = (row: CleanCandidate): string => [sentence(row.why), ...(row.notes ?? [])].join(' ')
+
+/**
+ * The explanation of `row`'s blocker `b`: the note repo-cleaner wrote for it
+ * as `why` (on a blocked row, one per blocker in order), and the command to
+ * run with the row's own path where there is one.
+ */
+function blockerExplain(row: CleanCandidate, b: Blocker, index: number): Explanation {
+  const e = row.evidence as WorktreeEvidence
+  const note =
+    row.verdict === 'blocked' && row.notes?.length === row.blockers.length
+      ? row.notes[index]
+      : undefined
+  const why = note ?? `${row.why} (${b})`
+  if (b === 'locked-worktree') {
+    return tellOnly(b, why, [
+      {
+        text: 'Unlock it once nothing needs it',
+        flag: shellJoin(['git', '-C', row.repo, 'worktree', 'unlock', row.path]),
+      },
+      SWEEP_AGAIN,
+    ])
+  }
+  if (b === 'hidden-index-flags' && e.hiddenIndexPaths !== undefined) {
+    return tell(b, `${why} Flagged: ${e.hiddenIndexPaths.join(', ')}.`)
+  }
+  return tell(b, why)
+}
+
+/**
+ * Why the git plugin holds `row`, whose id is `id`: refused, holding work,
+ * gone with work in its record, kept for an open pull request, or with no
+ * clear sign it is done. One that is not refused says how to pick it, with
+ * each risk to allow.
+ */
+function heldBecauseOf(row: CleanCandidate, id: string, lost: boolean): Explanation {
+  const facts = factsOf(row)
+  if (row.verdict === 'blocked') return tell('held:blocked', facts)
+  const allow = row.risks.map((r) => ` --allow ${r}`).join('')
+  const pick: TodoItem = {
+    text:
+      row.risks.length === 0
+        ? 'Pick it, if you are sure'
+        : 'Pick it and allow what it risks, if you are sure',
+    flag: `--pick ${id}${allow}`,
+  }
+  const onDisk = (row.evidence as WorktreeEvidence).onDisk
+  const key =
+    row.kind === 'worktree' && onDisk === false
+      ? 'held:gone'
+      : lost
+        ? 'held:work'
+        : row.verdict === 'keep' && row.risks.includes('confirm-open-pr')
+          ? 'held:open-pr'
+          : 'held:review'
+  return tell(key, facts, [pick])
 }
 
 /**
@@ -141,11 +388,34 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
   const archives = new Map<string, CandidateArchive>()
   const runners = { git: opts.git, gh: opts.gh, glab: opts.glab, probe: opts.probe }
   const own = objector('git')
+
+  /**
+   * The explanation of `row`'s risk `r`: its facts, how to pick it when it is
+   * held, and, with `--archive`, that what the archive takes is pushed first.
+   */
+  const riskExplain = (row: CleanCandidate, r: Risk, c: Candidate): Explanation => {
+    const facts = row.kind === 'worktree' ? row.why : factsOf(row)
+    const archived =
+      opts.archive !== undefined &&
+      LOSES_WORK.includes(r) &&
+      row.remote !== null &&
+      mayContribute(row)
+        ? ` With --archive, the run first pushes this work to an archive branch on ${row.remote}; files the archive leaves out and work in submodules are not in it.`
+        : ''
+    const pick: TodoItem[] =
+      c.held === true
+        ? [{ text: 'Pick it, since it is held for review', flag: `--pick ${c.id}` }]
+        : []
+    return tell(r, `${sentence(facts)}${archived}`, pick)
+  }
   const isRisk = (code: string): code is Risk => (RISKS as readonly string[]).includes(code)
 
   const rowOf = (c: Candidate): CleanCandidate => {
     const row = rows.get(c.id)
-    if (row === undefined) throw new Error(`git: ${c.id} was not discovered in this run`)
+    if (row === undefined) {
+      const text = `git: ${c.id} was not discovered in this run`
+      throw new ExplainedError(text, tell('fail:not-discovered'))
+    }
     return row
   }
 
@@ -176,7 +446,7 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         allow: ctx.allow.filter(isRisk),
       })
     } catch (err) {
-      throw new FatalRun(`archive failed: ${err instanceof Error ? err.message : String(err)}`)
+      throw new FatalArchive(`archive failed: ${err instanceof Error ? err.message : String(err)}`)
     }
     archives.set(row.repo, made)
     return { made, pushed: made.record !== null }
@@ -200,6 +470,7 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
 
   return builtIn({
     name: 'git',
+    legend: GIT_LEGEND,
     // The sweep covers every repository in one call that nothing can stop part way,
     // and `prepare` pushes an archive, which may wait on the remote as long as a delete.
     limits: { discover: DISCOVER_LIMIT_MS, prepare: DELETE_LIMIT_MS },
@@ -230,6 +501,10 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
           ...(row.requires === undefined ? {} : { requires: row.requires }),
           // The default run skips what is not `delete`.
           ...(row.verdict !== 'delete' ? { held: true } : {}),
+          // A `lost` row the core holds too: said here, since its own protest names the loss.
+          ...(row.verdict !== 'delete' || cost === 'lost'
+            ? { heldBecause: heldBecauseOf(row, id, cost === 'lost') }
+            : {}),
         }
         // A branch has no folder of its own: it is a ref in its repository.
         return row.kind === 'worktree'
@@ -261,10 +536,12 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
             ? [own(c, 'refuse', 'no-remote', noRemote(row.repo))]
             : []
         return [
-          ...row.blockers.map((b) => own(c, 'refuse', b, `${row.why} (${b})`)),
+          ...row.blockers.map((b, i) =>
+            own(c, 'refuse', b, `${row.why} (${b})`, blockerExplain(row, b, i)),
+          ),
           ...unarchivable,
           ...row.risks.map((r) => ({
-            ...own(c, 'protest', r, `deleting it risks ${r}`),
+            ...own(c, 'protest', r, `deleting it risks ${r}`, riskExplain(row, r, c)),
             // It names the loss that makes the row `lost`, so the core adds no discard-user-data.
             ...(LOSES_WORK.includes(r) ? { coversLoss: true } : {}),
           })),
@@ -285,7 +562,10 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
       const archived = archiveRepo(row, ctx)
       const problem = archiveProblem(row, archived.made, runners)
       if (problem !== null) {
-        throw new Error([problem, ...sentence(archived)].join('; '))
+        throw new ExplainedError(
+          [problem, ...sentence(archived)].join('; '),
+          tell('fail:archive-incomplete'),
+        )
       }
       return archived.pushed ? sentence(archived)[0] : undefined
     },
@@ -293,11 +573,13 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
       const row = rowOf(c)
       // `git worktree remove` follows a link, and would empty the folder it leads to.
       if (c.path !== undefined && lstatSync(c.path, { throwIfNoEntry: false })?.isSymbolicLink()) {
-        throw new Error(`git: ${c.path} is now a symlink; its worktree is not removed through it`)
+        const text = `git: ${c.path} is now a symlink; its worktree is not removed through it`
+        throw new ExplainedError(text, tell('fail:symlink'))
       }
       const archived = archives.get(row.repo)
       if (opts.archive !== undefined && archived === undefined) {
-        throw new Error(`git: ${c.id} was not prepared, so its work is not archived`)
+        const text = `git: ${c.id} was not prepared, so its work is not archived`
+        throw new ExplainedError(text, tell('fail:not-prepared'))
       }
       const result = removeCandidate(row, {
         ...runners,
@@ -305,7 +587,7 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         archived,
         allow: ctx.allow.filter(isRisk),
       })
-      if (!result.ok) throw new Error(result.error ?? 'failed')
+      if (!result.ok) throw new ExplainedError(result.error ?? 'failed', tell('fail:refused'))
       const held = archived?.record?.parents.some((p) => p.rows.includes(row.id)) === true
       return [
         ...(held ? [listsLine(archived!.record!)] : []),
@@ -329,6 +611,7 @@ export function gitDefinitionWith(opts: GitPluginOptions = {}): PluginDefinition
     name: 'git',
     api: PLUGIN_API,
     settings: z.strictObject({}),
+    legend: GIT_LEGEND,
     create: () => gitPlugin(own),
   })
 }

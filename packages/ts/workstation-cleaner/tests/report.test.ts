@@ -265,6 +265,111 @@ describe('the receipt view', () => {
   })
 })
 
+describe('explanations', () => {
+  test('a held lost row explains itself, with the flags that would run it, and the legend lists it', () => {
+    const view = planView(thePlan(), { tilde })
+    const held = view.groups.find((g) => g.plugin === 'vscode')!.candidates[0]!
+    expect(held.explain?.title).toBeTruthy()
+    const flags = (held.explain?.todo ?? []).map((t) => t.flag ?? '').join(' ')
+    expect(flags).toContain('--pick workspace-storage:~/vscode/abc')
+    expect(flags).toContain('--allow discard-user-data')
+    const keys = view.legend.map((r) => r.key)
+    expect(held.explainKey).toBeDefined()
+    expect(keys).toContain(held.explainKey)
+    // The legend speaks of the state, not of one row.
+    for (const r of view.legend)
+      for (const t of r.todo) expect(t.flag ?? '').not.toContain('/home/me')
+  })
+
+  test('a held row whose own step already names the pick and allow does not get it twice', () => {
+    const plan = thePlan()
+    plan.candidates = plan.candidates.map((c) =>
+      c.id === 'workspace-storage:/home/me/vscode/abc'
+        ? {
+            ...c,
+            heldBecause: {
+              title: 'Chat history',
+              means: 'm',
+              todo: [
+                {
+                  text: 'Pick it and allow the loss',
+                  flag: '--pick workspace-storage:/home/me/vscode/abc --allow discard-user-data',
+                },
+              ],
+            },
+          }
+        : c,
+    )
+    const held = planView(plan, { tilde }).groups.find((g) => g.plugin === 'vscode')!.candidates[0]!
+    const picks = (held.explain?.todo ?? []).filter((t) => (t.flag ?? '').includes('--pick'))
+    expect(picks).toHaveLength(1)
+  })
+
+  test('the plan HTML folds each explanation under its row and ends with what these mean, escaped', () => {
+    const plan = thePlan()
+    plan.objections = plan.objections.map((o) =>
+      o.code === 'live-process'
+        ? {
+            ...o,
+            explain: {
+              title: 'Busy <b>',
+              means: 'A program & co works in it.',
+              todo: [{ text: 'Stop it', flag: 'kill "1"' }],
+            },
+          }
+        : o,
+    )
+    const html = renderPlan(planView(plan, { tilde }))
+    expect(html).toContain('<details class="explain">')
+    expect(html).toContain('What these mean')
+    expect(html).toContain('Busy &lt;b&gt;')
+    expect(html).toContain('A program &amp; co works in it.')
+    expect(html).toContain('<code>kill &quot;1&quot;</code>')
+    expect(html).not.toContain('Busy <b>')
+  })
+
+  test('a failed step and a dropped row show their explanation and keep the exact message', () => {
+    const r: Receipt = {
+      version: 1,
+      plan: '(swept)',
+      status: 'failed',
+      startedAt: '2026-11-28T12:00:00.000Z',
+      finishedAt: '2026-11-28T12:00:05.000Z',
+      warnings: [],
+      dropped: [
+        {
+          id: 'artifact:/home/me/x',
+          reason: 'not-allowed',
+          detail: 'needs --allow lossy',
+          explain: {
+            title: 'Needs your permission',
+            means: 'm',
+            todo: [{ text: 'Allow', flag: '--allow lossy' }],
+          },
+        },
+      ],
+      steps: [
+        {
+          id: 'artifact:/home/me/y',
+          owner: 'node',
+          preparedBy: [],
+          result: 'failed',
+          delete: null,
+          error: 'command failed (exit 1): rm y\nEACCES',
+          notified: [],
+          explain: { title: 'The delete failed', means: 'It did not finish.', why: 'EACCES' },
+        },
+      ],
+    }
+    const view = receiptView(r, undefined, { tilde })
+    const html = renderReceipt(view)
+    expect(html).toContain('The delete failed')
+    expect(html).toContain('Exact message')
+    expect(html).toContain('<code>--allow lossy</code>')
+    expect(view.legend.map((l) => l.title)).toEqual(['The delete failed', 'Needs your permission'])
+  })
+})
+
 describe('report', () => {
   const run = async (argv: string[], cwd: string) => {
     const ctx = captureContext({ cwd, env: { HOME: cwd, PATH: process.env['PATH'] ?? '' } })
@@ -282,7 +387,8 @@ describe('report', () => {
     expect(html).toContain('<style>')
     expect(html).toContain('--wc-bg-base')
     expect(html).toContain('prefers-color-scheme: dark')
-    expect(html).not.toMatch(/<(script|link|img|iframe)\b|\s(src|href)="|@import|url\(/i)
+    // In-page links to the legend (`href="#..."`) fetch nothing.
+    expect(html).not.toMatch(/<(script|link|img|iframe)\b|\s(src|href)="(?!#)|@import|url\(/i)
     expect(html).toContain('this file deletes nothing')
   })
 

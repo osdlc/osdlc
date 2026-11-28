@@ -31,6 +31,13 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 
 import {
+  ExplainedError,
+  fromLegend,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+} from './explain.ts'
+import {
   DISCOVER_LIMIT_MS,
   checkAgain,
   errorText,
@@ -45,6 +52,82 @@ import { attachKit, idleHoursOr, idleHoursSetting, present, type Kit } from './k
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
 export const JETBRAINS_PLUGIN = 'jetbrains'
+
+const SWEEP_AGAIN: TodoItem = {
+  text: 'Sweep again, so the plan shows how things are now',
+  flag: 'workstation-cleaner plan',
+}
+
+/** What each of the plugin's codes, holds and failures means, for a person. */
+export const JETBRAINS_LEGEND: Legend = {
+  'live-process': {
+    title: 'The IDE is running',
+    means:
+      'A JetBrains IDE of this product is running, and it may use this folder. Its folders are not removed while it runs.',
+    todo: [{ text: 'Quit the IDE, then sweep again' }, SWEEP_AGAIN],
+  },
+  'process-table-unreadable': {
+    title: 'Running programs unknown',
+    means:
+      'The list of running programs could not be read, so whether the IDE runs is not known. It is not removed.',
+    todo: [{ text: 'Run the survey again' }, SWEEP_AGAIN],
+  },
+  'installs-unreadable': {
+    title: 'Installed IDEs not known',
+    means:
+      "A record of the installed IDEs, such as the Toolbox's state or an IDE's product-info.json, could not be read. An install it names could use any version folder, so every version folder is refused.",
+    todo: [
+      {
+        text: 'Check the file named: repair or reinstall that IDE through the Toolbox, or fix its permissions',
+      },
+      SWEEP_AGAIN,
+    ],
+  },
+  'held:recent': {
+    title: 'Changed lately',
+    means:
+      'Something in the folder changed within the idle threshold, so an IDE or project may still use it. It is held for review and runs only when you pick it.',
+    todo: [
+      {
+        text: 'Wait until it has sat unused longer, or pick it if you know it is unused',
+        flag: '--pick <id>',
+      },
+      { text: 'Or lower the threshold', flag: 'plugins.jetbrains.idleHours' },
+    ],
+  },
+  'held:logs': {
+    title: 'Logs cannot come back',
+    means:
+      'These are the logs of an IDE version no longer installed. Nothing builds them again. They are held, and run only when you pick them and allow the loss.',
+    todo: [
+      {
+        text: 'Pick it and allow the loss, if you do not need the logs',
+        flag: '--pick <id> --allow discard-user-data',
+      },
+    ],
+  },
+  'fail:not-folder': {
+    title: 'Not a folder',
+    means: "The step names no folder of this plugin's. This is a bug; nothing was removed.",
+  },
+}
+
+/**
+ * {@link JETBRAINS_LEGEND}'s entry for `key` with this row's facts: `why`, and
+ * each `<name>` in a todo's flag replaced by `fill[name]`.
+ */
+const tell = (
+  key: string,
+  why?: string,
+  fill: Readonly<Record<string, string>> = {},
+): Explanation => {
+  const x = fromLegend(JETBRAINS_LEGEND, key, why)!
+  const put = (flag: string): string =>
+    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
+  return x.todo === undefined
+    ? x
+    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
+}
 
 /** A version folder: the product, then the version, as in `IntelliJIdea2025.1`. */
 const VERSION_DIR = /^([A-Za-z]+)(\d{4}\.\d+)$/
@@ -498,17 +581,24 @@ function runningOf(env: Env, product: string): Row['blockers'] {
     const r = env.kit.running({ name }, env.ctx)
     for (const n of r.names) running.add(n)
     if (r.unknown !== undefined) {
+      const reason = `process table unreadable: ${r.unknown}`
       blockers.push({
         code: 'process-table-unreadable',
-        reason: `process table unreadable: ${r.unknown}`,
+        reason,
+        explain: tell('process-table-unreadable', reason),
       })
       break
     }
   }
   if (running.size > 0) {
+    const reason = `${product} is running: ${[...running].join(', ')}`
     blockers.push({
       code: 'live-process',
-      reason: `${product} is running: ${[...running].join(', ')}`,
+      reason,
+      explain: {
+        ...tell('live-process', reason),
+        todo: [{ text: `Quit ${product}, then sweep again` }, SWEEP_AGAIN],
+      },
     })
   }
   env.running.set(product, blockers)
@@ -521,7 +611,13 @@ function rowOf(env: Env, f: Found, sized = true): Row | null {
   const blockers = [...runningOf(env, f.product)]
 
   if (f.kind === 'ide-version') {
-    for (const p of installs.problems) blockers.push({ code: 'installs-unreadable', reason: p })
+    for (const p of installs.problems) {
+      blockers.push({
+        code: 'installs-unreadable',
+        reason: p,
+        explain: tell('installs-unreadable', p),
+      })
+    }
   }
   // Held while in use: a project missing for a moment, on a share that is down or while re-cloned, still uses its cache.
   const what =
@@ -549,6 +645,12 @@ function rowOf(env: Env, f: Found, sized = true): Row | null {
         : `${what}; unchanged for ${hoursText(since.hours)} hours (threshold ${idleHours})`
   }
   const bytes = unmeasured || !sized ? null : kit.size(f.path)
+  const id = `${f.kind}:${f.path}`
+  const heldBecause = held
+    ? tell('held:recent', why, { id })
+    : f.log && !unmeasured
+      ? tell('held:logs', why, { id })
+      : undefined
   return {
     blockers,
     candidate: kit.candidate({
@@ -558,7 +660,9 @@ function rowOf(env: Env, f: Found, sized = true): Row | null {
       why,
       costDescription: f.log ? 'lost' : 'rebuild',
       ...(bytes === null ? {} : { bytes }),
+      // A `lost` log folder the core holds; only one not idle is held here.
       ...(held ? { held: true } : {}),
+      ...(heldBecause === undefined ? {} : { heldBecause }),
       ...(unmeasured ? { unmeasured: true } : {}),
       evidence: {
         kind: f.kind,
@@ -580,6 +684,7 @@ export function jetbrainsPlugin(opts: JetbrainsOptions, kit: Kit): Plugin {
   let rows = new Map<string, Row>()
   const plugin: Plugin = builtIn({
     name: JETBRAINS_PLUGIN,
+    legend: JETBRAINS_LEGEND,
     limits: { discover: DISCOVER_LIMIT_MS },
     detect: (ctx) => layoutOf(opts, ctx).roots.some(isDir),
     roots: (ctx) => layoutOf(opts, ctx).roots,
@@ -602,7 +707,10 @@ export function jetbrainsPlugin(opts: JetbrainsOptions, kit: Kit): Plugin {
           : []
       }),
     async delete(c, ctx) {
-      if (c.path === undefined) throw new Error(`${c.id} is not a folder`)
+      if (c.path === undefined) {
+        const text = `${c.id} is not a folder`
+        throw new ExplainedError(text, tell('fail:not-folder', text))
+      }
       if (!present(c.path)) return `already gone: ${c.path}`
       // Found and measured again, so an install, a project or a process that came back since the plan is seen.
       const env = envOf(ctx)
@@ -623,6 +731,7 @@ export function jetbrainsPlugin(opts: JetbrainsOptions, kit: Kit): Plugin {
 export const jetbrainsDefinition = definePlugin({
   name: JETBRAINS_PLUGIN,
   api: PLUGIN_API,
+  legend: JETBRAINS_LEGEND,
   settings: z.strictObject({ idleHours: idleHoursSetting }),
   create: ({ settings, kit, env }) => jetbrainsPlugin({ idleHours: settings.idleHours, env }, kit),
 })

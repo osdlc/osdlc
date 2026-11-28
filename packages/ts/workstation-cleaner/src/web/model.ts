@@ -5,7 +5,10 @@
  * Types only, so the browser bundle pulls in nothing of Node.
  */
 
+import type { Explanation } from '../explain.ts'
 import type { SurveyEvent } from '../run.ts'
+
+export type { Explanation }
 
 /**
  * What a candidate does by default, with nothing picked or allowed beyond the
@@ -34,6 +37,24 @@ export interface ObjectionView {
   level: 'refuse' | 'protest' | 'note'
   code: string
   reason: string
+  /** The objection told for a person, when its plugin or the core gave one. */
+  explain?: Explanation | undefined
+}
+
+/**
+ * One entry of the "What these mean" card: a state that shows on the page,
+ * keyed by who raised it and its code, as two plugins may use one code.
+ */
+export interface LegendRow {
+  /** `<by>/<code>`, the anchor rows link to. */
+  key: string
+  by: string
+  code: string
+  /** `refuse`, `protest`, `note`, `held`, a drop reason or a step result. */
+  level: string
+  title: string
+  means: string
+  todo: Array<{ text: string; flag?: string | undefined }>
 }
 
 /** One candidate, ready to show. */
@@ -57,6 +78,10 @@ export interface CandidateView {
   action: Action
   /** Why it does not run, or what would let it; null for one that runs. */
   actionDetail: string | null
+  /** Why it does not run, told for a person; absent for one that runs. */
+  explain?: Explanation | undefined
+  /** The legend key of `explain`. */
+  explainKey?: string | undefined
   objections: ObjectionView[]
   /** The ids that must go first. */
   requires: string[]
@@ -81,6 +106,10 @@ export interface PlanView {
   warnings: string[]
   /** Each plugin's `detect` note, when the view came from a live survey. */
   notes: Record<string, string>
+  /** Each note told for a person, when its plugin or the core gave one. */
+  noteExplain: Record<string, Explanation>
+  /** What each state on the page means. */
+  legend: LegendRow[]
   /** The plugins, in run order, each with its candidates. */
   groups: Array<{ plugin: string; candidates: CandidateView[]; total: Tally; runs: Tally }>
   /** Every candidate, by its default action. */
@@ -109,6 +138,8 @@ export interface StepView {
   /** The plugins told after the delete whose hook failed, with the error. */
   notifyErrors: Array<{ plugin: string; error: string }>
   candidate: CandidateView | null
+  /** Why it failed or was skipped, told for a person. */
+  explain?: Explanation | undefined
 }
 
 /** A receipt, ready to show. */
@@ -123,10 +154,18 @@ export interface ReceiptView {
   planFound: boolean
   warnings: string[]
   steps: StepView[]
-  dropped: Array<{ id: string; label: string; reason: string; detail: string }>
+  dropped: Array<{
+    id: string
+    label: string
+    reason: string
+    detail: string
+    explain?: Explanation | undefined
+  }>
   freed: Tally
   failed: number
   skipped: number
+  /** What each state on the page means. */
+  legend: LegendRow[]
 }
 
 /** One receipt in the state folder, as the history lists it. */

@@ -37,6 +37,7 @@ import {
   type VscodeOptions,
 } from '../src/index.ts'
 import { contractSuite, fakeContext, tempHome } from '../src/testing.ts'
+import { CURSOR_LEGEND, VSCODE_LEGEND } from '../src/vscode.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -680,7 +681,7 @@ describe('object', () => {
         probe: probeOf([CODE, { pid: 11, command: 'Code Helper (Plugin)', cwd: join(wt, 'src') }]),
       }),
     )
-    expect(await plugin.object!([worktree(wt)], fakeContext())).toEqual([
+    expect(await plugin.object!([worktree(wt)], fakeContext())).toMatchObject([
       {
         by: 'vscode',
         candidate: `worktree:${wt}`,
@@ -1044,7 +1045,7 @@ describe('cursor', () => {
     expect(byDefault.steps).toEqual([])
     const picked = await clean(plan(s, { pick: [id] }), [plugin], ctxOf(h.home))
     expect(picked.steps).toEqual([])
-    expect(picked.dropped).toEqual([
+    expect(picked.dropped).toMatchObject([
       {
         id,
         reason: 'not-allowed',
@@ -1139,7 +1140,7 @@ describe('cursor', () => {
     mkdirSync(join(wt, 'src'), { recursive: true })
     const helper = { pid: 21, command: 'Cursor Helper (Plugin)', cwd: join(wt, 'src') }
     const plugin = cursorPlugin(h.options({ probe: probeOf([CURSOR, helper]) }))
-    expect(await plugin.object!([worktree(wt)], fakeContext())).toEqual([
+    expect(await plugin.object!([worktree(wt)], fakeContext())).toMatchObject([
       {
         by: 'cursor',
         candidate: `worktree:${wt}`,
@@ -1239,7 +1240,7 @@ describe('cursor', () => {
     const wt = join(agents, 'repo', 'k3x')
     mkdirSync(wt, { recursive: true })
     const plugin = cursorPlugin(h.options())
-    expect(await agentRefusals([gitOf([wt]), plugin], h.home)).toEqual([
+    expect(await agentRefusals([gitOf([wt]), plugin], h.home)).toMatchObject([
       {
         by: 'workstation-cleaner',
         candidate: `worktree:${wt}`,
@@ -1262,7 +1263,7 @@ describe('cursor', () => {
     mkdirSync(wt, { recursive: true })
     // The run sets no home, so the core looks in the process's home; the plugin's HOME is h.home.
     const s = await survey([gitOf([wt]), cursorPlugin(h.options())], ctxOf(h.home))
-    expect(s.objections.filter((o) => o.code === AGENT_WORKTREE)).toEqual([
+    expect(s.objections.filter((o) => o.code === AGENT_WORKTREE)).toMatchObject([
       {
         by: 'cursor',
         candidate: `worktree:${wt}`,
@@ -1379,12 +1380,115 @@ describe('cursor', () => {
   })
 })
 
+describe('explanations', () => {
+  test('the legend covers every code it raises, and each objection carries an explanation', async () => {
+    const h = home()
+    const wt = join(h.projects, 'wt')
+    const other = join(h.projects, 'other')
+    mkdirSync(join(wt, 'pkg'), { recursive: true })
+    mkdirSync(other)
+    windows(h.user, [join(wt, 'pkg')])
+    const all = [worktree(wt), worktree(other)]
+    const got = [
+      ...(await vscodePlugin(h.options({ probe: probeOf([CODE]) })).object!(all, fakeContext())),
+      ...(await vscodePlugin(h.options({ probe: probeOf(new Error('no lsof')) })).object!(
+        all,
+        fakeContext(),
+      )),
+    ]
+    store(h.storage, 'odd', 'not json')
+    const s = await survey([vscodePlugin(h.options())], ctxOf(h.home))
+    got.push(...s.objections)
+    windowState(h.user, '{ broken')
+    got.push(
+      ...(await vscodePlugin(h.options({ probe: probeOf([CODE]) })).object!(
+        [worktree(other)],
+        fakeContext(),
+      )),
+    )
+    expect(new Set(got.map((o) => o.code))).toEqual(
+      new Set([
+        VSCODE_IN_USE,
+        'vscode-unchecked',
+        VSCODE_UNKNOWN_WORKSPACE,
+        VSCODE_STATE_UNREADABLE,
+      ]),
+    )
+    for (const o of got) {
+      expect(VSCODE_LEGEND[o.code], o.code).toBeDefined()
+      expect(o.explain).toMatchObject({ title: VSCODE_LEGEND[o.code]!.title, why: o.reason })
+    }
+    expect(got.find((o) => o.code === VSCODE_IN_USE)!.explain!.todo?.[0]?.text).toBe(
+      'Close the VS Code window that has it open',
+    )
+  })
+
+  test('cursor has its own codes in its legend, the agent folder among them', async () => {
+    for (const code of [
+      CURSOR_IN_USE,
+      'cursor-unknown-workspace',
+      'cursor-state-unreadable',
+      'cursor-unchecked',
+      AGENT_WORKTREE,
+    ]) {
+      expect(CURSOR_LEGEND[code], code).toBeDefined()
+    }
+    const h = home('Cursor')
+    const agents = join(h.home, '.cursor', 'worktrees')
+    const wt = join(agents, 'repo', 'k3x')
+    mkdirSync(wt, { recursive: true })
+    const s = await survey([gitOf([wt]), cursorPlugin(h.options())], ctxOf(h.home))
+    const o = s.objections.find((x) => x.code === AGENT_WORKTREE && x.by === 'cursor')!
+    expect(o.explain).toMatchObject({ title: CURSOR_LEGEND[AGENT_WORKTREE]!.title, why: o.reason })
+  })
+
+  test('a held row carries why it is held and what to do', async () => {
+    const h = home()
+    const odd = store(h.storage, 'odd', 'not json')
+    const dead = store(h.storage, 'bbb', folder(join(h.projects, 'dead')))
+    chat(dead, [whole([REQUEST])])
+    const s = await survey([vscodePlugin(h.options())], ctxOf(h.home))
+    const unknown = s.candidates.find((c) => c.path === odd)!
+    expect(unknown.heldBecause).toMatchObject({
+      title: VSCODE_LEGEND['held:unknown-workspace']!.title,
+      why: expect.stringContaining('workspace.json is not JSON'),
+    })
+    expect(unknown.heldBecause!.todo?.length).toBeGreaterThan(0)
+    const lost = s.candidates.find((c) => c.path === dead)!
+    expect(lost.heldBecause).toMatchObject({
+      title: VSCODE_LEGEND['held:history']!.title,
+      why: lost.why,
+      todo: [expect.objectContaining({ flag: `--pick ${lost.id} --allow ${DISCARD_USER_DATA}` })],
+    })
+  })
+
+  test('a refusal at prepare time keeps the message and carries an explanation', async () => {
+    const h = home()
+    const wt = join(h.projects, 'wt')
+    mkdirSync(wt)
+    const plugin = vscodePlugin(h.options({ probe: probeOf([CODE]) }))
+    windows(h.user, [wt])
+    await expect(
+      (async () => plugin.prepare!(worktree(wt), fakeContext()))(),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/^a VS Code window has it open/),
+      explain: {
+        title: VSCODE_LEGEND['fail:refused-now']!.title,
+        todo: [
+          expect.objectContaining({ text: 'Close the VS Code window that has it open' }),
+          expect.anything(),
+        ],
+      },
+    })
+  })
+})
+
 describe('the kit and the shared helpers are all it uses', () => {
   test('vscode imports nothing else of workstation-cleaner', () => {
     const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'vscode.ts')
     const own = [...readFileSync(src, 'utf8').matchAll(/^(?:import|\}) .*from '(\.[^']+)'$/gm)].map(
       (m) => m[1],
     )
-    expect(own.sort()).toEqual(['./helpers.ts', './kit.ts', './types.ts'])
+    expect(own.sort()).toEqual(['./explain.ts', './helpers.ts', './kit.ts', './types.ts'])
   })
 })

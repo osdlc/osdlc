@@ -31,6 +31,13 @@ import {
   type Checkout,
 } from '../artifacts.ts'
 import { hostDirs } from '../config.ts'
+import {
+  ExplainedError,
+  fromLegend,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+} from '../explain.ts'
 import { COST_DESCRIPTIONS, type CostDescription } from '../cost.ts'
 import { DISCOVER_LIMIT_MS, errorText, realAbove, runFailure, yieldToLimit } from '../helpers.ts'
 import { containsIgnored, coveredBy } from '../ignore.ts'
@@ -76,6 +83,214 @@ export const IN_USE = 'in-use'
 
 /** The refusal of a folder that two entries give, since which of them would delete it is not clear. */
 export const DUPLICATE_ENTRY = 'duplicate-entry'
+
+const SWEEP_AGAIN: TodoItem = {
+  text: 'Sweep again, so the plan shows how things are now',
+  flag: 'workstation-cleaner plan',
+}
+
+/**
+ * What each code, hold, note and failure of a descriptor plugin means, for a
+ * person; `<name>` in a flag stands for the plugin's name ({@link descriptorLegend}).
+ */
+const ENGINE_LEGEND: Legend = {
+  [IN_USE]: {
+    title: 'The tool is in use',
+    means:
+      'A program this plugin watches is running, or its lock file exists, so the tool may be writing its folders. Every folder of this plugin is refused while it is.',
+    todo: [{ text: 'Wait for the tool to finish, or quit it, then sweep again' }, SWEEP_AGAIN],
+  },
+  'in-use:lock': {
+    title: 'A lock file exists',
+    means:
+      "The tool's lock file exists, so it may be writing its folders. Every folder of this plugin is refused while it does.",
+    todo: [
+      { text: 'Wait for the tool to finish. If none runs, the lock may be stale: remove it' },
+      SWEEP_AGAIN,
+    ],
+  },
+  'in-use:lock-unknown': {
+    title: 'Lock not checked',
+    means:
+      "Where the tool's lock file is depends on a variable with no value, so the lock cannot be checked. Every folder of this plugin is refused.",
+    todo: [
+      {
+        text: "Set the variable to the tool's folder in the config",
+        flag: 'plugins.<name>.vars.<var>',
+      },
+      SWEEP_AGAIN,
+    ],
+  },
+  'process-table-unreadable': {
+    title: 'Running programs unknown',
+    means:
+      'The list of running programs could not be read, so whether the tool runs is not known. It is not removed.',
+    todo: [{ text: 'Run the survey again' }, SWEEP_AGAIN],
+  },
+  'live-process': {
+    title: 'Something runs in the checkout',
+    means:
+      'A process is working in the checkout this build folder belongs to, so it may be building into it. It is not removed.',
+    todo: [{ text: 'Stop the processes named, then sweep again' }, SWEEP_AGAIN],
+  },
+  [FOLDER_UNREADABLE]: {
+    title: 'Folder cannot be read',
+    means:
+      'Part of the folder could not be read, so when it last changed is not known and it may hide recent use. It is never removed while it cannot be read.',
+    todo: [{ text: "Check the folder's permissions, then sweep again" }, SWEEP_AGAIN],
+  },
+  [OUTSIDE_ROOTS]: {
+    title: 'Folder not allowed',
+    means:
+      "The folder this plugin would clean fails its checks: it is not inside the home folder, holds or sits in workstation-cleaner's own folders, or is a folder never cleaned, such as the home folder itself. It is listed and refused.",
+    todo: [
+      {
+        text: 'If the folder comes from a variable and you trust it, set that variable in the config',
+        flag: 'plugins.<name>.vars',
+      },
+    ],
+  },
+  [NO_PRUNE_TOOL]: {
+    title: 'Prune tool missing',
+    means:
+      'This folder is pruned by a program that removes only what nothing uses, and that program is not on PATH. Allowing it removes the whole folder instead.',
+    todo: [{ text: 'Install the program named, so only unused parts are removed' }],
+  },
+  [DUPLICATE_ENTRY]: {
+    title: 'Two entries give one folder',
+    means:
+      "Two entries of this plugin's descriptor give the same folder, so which rules delete it is not clear. Both are refused. This is a descriptor bug.",
+    todo: [{ text: 'Fix the descriptor, or leave the plugin out', flag: '--skip-plugin <name>' }],
+  },
+  'held:entry': {
+    title: 'Held by its descriptor',
+    means:
+      'The descriptor marks this kind of folder for review: it is never in the default run, even when idle. It runs only when you pick it.',
+    todo: [{ text: 'Pick it if you want it removed', flag: '--pick <id>' }],
+  },
+  'held:recent': {
+    title: 'Changed lately',
+    means:
+      'Something in the folder changed within the idle threshold, so it may be in use. It is held for review and runs only when you pick it.',
+    todo: [
+      {
+        text: 'Wait until it has sat unused longer, or pick it if you know it is unused',
+        flag: '--pick <id>',
+      },
+      { text: 'Or lower the threshold', flag: 'plugins.<name>.idleHours' },
+    ],
+  },
+  'held:rest': {
+    title: 'Some matches changed lately',
+    means:
+      'These are the matches past the most one run lists one by one, taken as one row. Some of them changed within the idle threshold, so the row is held for review.',
+    todo: [{ text: 'Pick it if you want them all removed', flag: '--pick <id>' }],
+  },
+  'held:unreadable': {
+    title: 'Folder cannot be read',
+    means:
+      'Part of the folder could not be read, so when it last changed is not known. It is listed and refused, so a pick does not run it.',
+    todo: [{ text: "Check the folder's permissions, then sweep again" }],
+  },
+  'held:refused': {
+    title: 'Folder not allowed',
+    means:
+      'The folder fails the checks every descriptor folder must pass, so nothing in it is measured or removed. It is listed so you see why.',
+    todo: [
+      {
+        text: 'If the folder comes from a variable and you trust it, set that variable in the config',
+        flag: 'plugins.<name>.vars',
+      },
+    ],
+  },
+  'note:system': {
+    title: 'Needs root',
+    means:
+      'This descriptor describes data that only root can clean (system: true). workstation-cleaner does not clean it, so the plugin never runs.',
+  },
+  'note:superseded': {
+    title: 'Another plugin runs instead',
+    means: 'A built-in plugin covers the same folders and runs, so this one is left out.',
+  },
+  'note:var-missing': {
+    title: 'A folder left out',
+    means:
+      'A folder or lock of this plugin depends on a variable with no value, so it is left out. The rest of the plugin runs.',
+    todo: [
+      { text: 'Set the variable to the folder in the config', flag: 'plugins.<name>.vars.<var>' },
+    ],
+  },
+  'fail:refused-now': {
+    title: 'Refused at delete time',
+    means:
+      'Right before the delete, the folder was looked at again and no longer passes: it changed, is in use, or its entry no longer gives it.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:symlink': {
+    title: 'Now a link',
+    means: 'The folder is now a symbolic link. Links are not followed, so it was not removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:rest-unlisted': {
+    title: 'Matches not listed',
+    means:
+      "The last survey did not list this row's matches as the plan had them, so none was removed.",
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:rest-partial': {
+    title: 'Some matches not removed',
+    means:
+      'Only part of the matches were removed. The message lists which were and why the others were not.',
+    todo: [{ text: 'Read the message, fix its cause, then sweep and clean again' }],
+  },
+  'fail:command': {
+    title: 'The prune command failed',
+    means:
+      'The command that prunes the folder did not succeed. The message says how it failed; it may have removed part of the folder.',
+    todo: [{ text: 'Run the command yourself to see its output, then clean again' }],
+  },
+  'fail:not-folder': {
+    title: 'Not a folder',
+    means: "The step names no folder of this plugin's. This is a bug; nothing was removed.",
+  },
+}
+
+/** `legend` with `<name>` in each flag as `name`. */
+const named = (legend: Legend, name: string): Legend =>
+  Object.fromEntries(
+    Object.entries(legend).map(([code, x]) => [
+      code,
+      x.todo === undefined
+        ? x
+        : {
+            ...x,
+            todo: x.todo.map((t) =>
+              t.flag === undefined ? t : { ...t, flag: t.flag.replaceAll('<name>', name) },
+            ),
+          },
+    ]),
+  )
+
+/** The legend of the descriptor plugin `name`: what each of its codes, holds, notes and failures means. */
+export const descriptorLegend = (name: string): Legend => named(ENGINE_LEGEND, name)
+
+/**
+ * `legend`'s entry for `key` with this row's facts: `why`, and each `<k>` in
+ * a todo's flag replaced by `fill[k]`.
+ */
+const tellOf = (
+  legend: Legend,
+  key: string,
+  why?: string,
+  fill: Readonly<Record<string, string>> = {},
+): Explanation => {
+  const x = fromLegend(legend, key, why)!
+  const put = (flag: string): string =>
+    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
+  return x.todo === undefined
+    ? x
+    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
+}
 
 /** Folders never walked into when looking for `project` build folders. */
 const NOT_WALKED = new Set(['.git', 'node_modules', 'target'])
@@ -263,7 +478,7 @@ type Evidence = {
 /** One candidate and what its owner objects to. */
 interface Row {
   candidate: Candidate
-  objections: Array<Pick<Objection, 'level' | 'code' | 'reason'>>
+  objections: Array<Pick<Objection, 'level' | 'code' | 'reason' | 'explain'>>
   /** For `project` rows: the checkout whose processes refuse it. */
   checkout?: string
   /** For the candidate of the glob matches past `maxEntries`: each of them. Kept out of the evidence, which a huge cache would flood. */
@@ -371,6 +586,7 @@ export function descriptorPlugin(
   return definePlugin({
     name,
     api: PLUGIN_API,
+    legend: descriptorLegend(name),
     settings: settingsFor(d),
     idleHoursOf: (idleHours, source) =>
       [
@@ -456,6 +672,15 @@ function missingText(key: string, missing: string, vars: Readonly<Vars>): string
 }
 
 function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
+  const legend = descriptorLegend(name)
+  const tell = (key: string, why?: string, fill?: Readonly<Record<string, string>>): Explanation =>
+    tellOf(legend, key, why, fill)
+  /** The error `message`, told as the legend's `key`. */
+  const failure = (key: string, message: string): ExplainedError =>
+    new ExplainedError(message, tell(key, message))
+  /** `c` with why it is held, as the legend's `key`, when it is held. */
+  const heldAs = (c: Candidate, key: string): Candidate =>
+    c.held === true ? { ...c, heldBecause: tell(key, c.why, { id: c.id }) } : c
   /** The run's home: the core's, else the one the plugin was created with. */
   const homeOf = (ctx: Pick<Ctx, 'home'>): string => ctx.home ?? at.home
 
@@ -474,10 +699,12 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
   let locks: string[] = []
   // Each lock whose variable has no value, and why: the in-use check cannot be
   // made, so it refuses every candidate.
-  let unknownLocks: string[] = []
+  let unknownLocks: Array<{ reason: string; variable: string }> = []
   let filledFor: string | undefined
   // Why the last survey left folders or locks out; undefined when it left none out.
   let leftOut: string | undefined
+  // The first variable with no value that left a folder out.
+  let leftOutVar: string | undefined
 
   /** Resolves the variables and fills the folders and locks with them; returns every variable's outcome. */
   const refresh = async (ctx: Ctx): Promise<Vars> => {
@@ -495,23 +722,30 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       only: used,
     })
     const why: string[] = []
+    const missingVars: string[] = []
     const next = new Map<string, Folder>()
     for (const [key, template] of pathTemplates) {
       const filled = fillTemplate(template, vars, home)
-      if ('missing' in filled) why.push(missingText(key, filled.missing, vars))
-      else next.set(key, filled)
+      if ('missing' in filled) {
+        why.push(missingText(key, filled.missing, vars))
+        missingVars.push(filled.missing)
+      } else next.set(key, filled)
     }
     folders = next
     const unknown: string[] = []
+    const unknownVars: string[] = []
     locks = lockTemplates.flatMap((lock) => {
       const filled = fillTemplate(lock, vars, home)
       if (!('missing' in filled)) return [filled.path]
       why.push(missingText(`the lock ${lock}`, filled.missing, vars))
       unknown.push(`the lock ${lock} cannot be checked: \${${filled.missing}} has no value`)
+      unknownVars.push(filled.missing)
+      missingVars.push(filled.missing)
       return []
     })
-    unknownLocks = unknown
+    unknownLocks = unknown.map((reason, i) => ({ reason, variable: unknownVars[i]! }))
     leftOut = why.length === 0 ? undefined : why.join('; ')
+    leftOutVar = missingVars[0]
     filledFor = home
     return vars
   }
@@ -636,11 +870,14 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       const bytes = kit.size(path)
       return {
         objections,
-        candidate: kit.candidate({
-          ...base,
-          why: `${entry.command!.join(' ')} removes only what nothing uses`,
-          ...(bytes === null ? {} : { bytes }),
-        }),
+        candidate: heldAs(
+          kit.candidate({
+            ...base,
+            why: `${entry.command!.join(' ')} removes only what nothing uses`,
+            ...(bytes === null ? {} : { bytes }),
+          }),
+          'held:entry',
+        ),
       }
     }
     const threshold = thresholdOf(entry)
@@ -649,11 +886,14 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     if ('unreadable' in m) {
       return {
         objections: [...objections, unreadableObjection(path, m.unreadable)],
-        candidate: kit.candidate({
-          ...base,
-          why: `when it last changed is not known: it cannot be read (${m.unreadable})`,
-          held: true,
-        }),
+        candidate: heldAs(
+          kit.candidate({
+            ...base,
+            why: `when it last changed is not known: it cannot be read (${m.unreadable})`,
+            held: true,
+          }),
+          'held:unreadable',
+        ),
       }
     }
     const how =
@@ -665,7 +905,10 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
         : sinceText(m.hours, m.idle, threshold, ['nothing changed in it for', 'it changed'])
     return {
       objections,
-      candidate: kit.candidate({ ...base, why: `${since}; ${how}`, ...idleFields(m) }),
+      candidate: heldAs(
+        kit.candidate({ ...base, why: `${since}; ${how}`, ...idleFields(m) }),
+        entry.held === true ? 'held:entry' : 'held:recent',
+      ),
     }
   }
 
@@ -727,11 +970,14 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       return {
         checkout,
         objections: [unreadableObjection(path, m.unreadable)],
-        candidate: kit.candidate({
-          ...base,
-          why: `a ${marker} build folder whose last change is not known: it cannot be read (${m.unreadable})`,
-          held: true,
-        }),
+        candidate: heldAs(
+          kit.candidate({
+            ...base,
+            why: `a ${marker} build folder whose last change is not known: it cannot be read (${m.unreadable})`,
+            held: true,
+          }),
+          'held:unreadable',
+        ),
       }
     }
     const since = m.unmeasured
@@ -742,11 +988,10 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     return {
       checkout,
       objections: [],
-      candidate: kit.candidate({
-        ...base,
-        why: `a ${marker} build folder ${since}`,
-        ...idleFields(m),
-      }),
+      candidate: heldAs(
+        kit.candidate({ ...base, why: `a ${marker} build folder ${since}`, ...idleFields(m) }),
+        'held:recent',
+      ),
     }
   }
 
@@ -767,14 +1012,17 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
         reported.add(folder)
         rows.push({
           objections: [{ level: 'refuse', code: OUTSIDE_ROOTS, reason: `${folder}: ${problem}` }],
-          candidate: kit.candidate({
-            kind: name,
-            path: folder,
-            why: `refused: ${problem}`,
-            costDescription: entry.costDescription,
-            held: true,
-            evidence: { path: folder, candidate: index, action },
-          }),
+          candidate: heldAs(
+            kit.candidate({
+              kind: name,
+              path: folder,
+              why: `refused: ${problem}`,
+              costDescription: entry.costDescription,
+              held: true,
+              evidence: { path: folder, candidate: index, action },
+            }),
+            'held:refused',
+          ),
         })
         continue
       }
@@ -883,16 +1131,19 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     return {
       objections: [],
       rest: [...matches],
-      candidate: kit.candidate({
-        kind: name,
-        path,
-        why: `${matches.length} matches of ${entry.glob} past the first ${max}, from this one on, as one; ${since}; each removed as a folder`,
-        costDescription: entry.costDescription,
-        evidence,
-        ...(bytes === null ? {} : { bytes }),
-        ...(unmeasured ? { unmeasured: true } : {}),
-        ...(entry.held === true || changed > 0 ? { held: true } : {}),
-      }),
+      candidate: heldAs(
+        kit.candidate({
+          kind: name,
+          path,
+          why: `${matches.length} matches of ${entry.glob} past the first ${max}, from this one on, as one; ${since}; each removed as a folder`,
+          costDescription: entry.costDescription,
+          evidence,
+          ...(bytes === null ? {} : { bytes }),
+          ...(unmeasured ? { unmeasured: true } : {}),
+          ...(entry.held === true || changed > 0 ? { held: true } : {}),
+        }),
+        entry.held === true ? 'held:entry' : 'held:rest',
+      ),
     }
   }
 
@@ -937,15 +1188,25 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       if (unknown !== undefined) break
     }
     if (names.size > 0) {
-      out.push({ level: 'refuse', code: IN_USE, reason: `running: ${[...names].join(', ')}` })
+      const reason = `running: ${[...names].join(', ')}`
+      out.push({ level: 'refuse', code: IN_USE, reason, explain: tell(IN_USE, reason) })
     }
     if (unknown !== undefined)
       out.push(...refusing(liveBlockers({ names: [], processes: [], unknown })))
     for (const file of locks) {
-      if (present(file))
-        out.push({ level: 'refuse', code: IN_USE, reason: `the lock ${file} exists` })
+      if (present(file)) {
+        const reason = `the lock ${file} exists`
+        out.push({ level: 'refuse', code: IN_USE, reason, explain: tell('in-use:lock', reason) })
+      }
     }
-    for (const reason of unknownLocks) out.push({ level: 'refuse', code: IN_USE, reason })
+    for (const { reason, variable } of unknownLocks) {
+      out.push({
+        level: 'refuse',
+        code: IN_USE,
+        reason,
+        explain: tell('in-use:lock-unknown', reason, { var: variable }),
+      })
+    }
     return out
   }
 
@@ -1077,14 +1338,19 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     const ev = c.evidence as Evidence
     const matches = rows.get(c.id)?.rest
     if (matches === undefined || digestOf(matches) !== ev.rest?.digest) {
-      throw new Error(`${c.id} was not deleted: the last survey did not list its matches`)
+      throw failure(
+        'fail:rest-unlisted',
+        `${c.id} was not deleted: the last survey did not list its matches`,
+      )
     }
     const left = matches.filter(present)
     if (left.length === 0) return `already gone: every match of ${c.id}`
     const link = left.find(isLink)
-    if (link !== undefined) throw new Error(`${link} is now a symlink; it is not followed`)
+    if (link !== undefined) {
+      throw failure('fail:symlink', `${link} is now a symlink; it is not followed`)
+    }
     const why = refusal(c, left, ctx)
-    if (why !== null) throw new Error(`${c.id} was not deleted: ${why}`)
+    if (why !== null) throw failure('fail:refused-now', `${c.id} was not deleted: ${why}`)
     const entry = d.candidates[ev.candidate!]!
     const threshold = thresholdOf(entry)
     const kept: string[] = []
@@ -1095,7 +1361,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       const changed = notIdle(c, p, threshold, entry.held === true)
       if (changed === null) idle.push(p)
       else if (changed === UNREADABLE) kept.push(`${p}: ${changed}`)
-      else throw new Error(`${c.id} was not deleted: ${p}: ${changed}`)
+      else throw failure('fail:refused-now', `${c.id} was not deleted: ${p}: ${changed}`)
     }
     // Every one went while it was checked.
     if (idle.length === 0 && kept.length === 0) return `already gone: every match of ${c.id}`
@@ -1123,7 +1389,8 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
     if (fails.length === 0 && done.length > 0) {
       return [...done, ...kept.map((k) => `left ${k}`)].join('; ')
     }
-    throw new Error(
+    throw failure(
+      'fail:rest-partial',
       [
         `removed ${done.length} of ${left.length} matches`,
         ...done,
@@ -1141,15 +1408,18 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
 
   return {
     name,
+    legend,
     limits: {
       discover: DISCOVER_LIMIT_MS,
       detect: Math.max(HOOK_LIMIT_MS, (slowSources + 1) * VAR_COMMAND_LIMIT_MS),
     },
     async detect(ctx) {
       const skip = skipReason(d)
-      if (skip !== undefined) return { active: false, note: skip }
+      if (skip !== undefined)
+        return { active: false, note: skip, explain: tell('note:system', skip) }
       if (d.supersededBy !== undefined && (await at.runs(d.supersededBy, ctx)) === true) {
-        return { active: false, note: `skipped: the plugin ${d.supersededBy} runs instead` }
+        const note = `skipped: the plugin ${d.supersededBy} runs instead`
+        return { active: false, note, explain: tell('note:superseded', note) }
       }
       // When the onPath conditions alone leave it inactive, no variable is resolved.
       const missingProgram = (c: { onPath?: string | undefined }): boolean =>
@@ -1173,9 +1443,13 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       }
       const none = Object.keys(vars).length === 0
       if (leftOut === undefined && none) return active()
+      const explain =
+        leftOut === undefined
+          ? undefined
+          : tell('note:var-missing', leftOut, leftOutVar === undefined ? {} : { var: leftOutVar })
       return {
         active: active(),
-        ...(leftOut === undefined ? {} : { note: leftOut }),
+        ...(leftOut === undefined ? {} : { note: leftOut, explain }),
         ...(none ? {} : { vars }),
       }
     },
@@ -1208,11 +1482,12 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       const ev = c.evidence as Evidence
       if (ev.rest !== undefined) return removeRest(c, ctx)
       const path = c.path
-      if (path === undefined) throw new Error(`${c.id} is not a folder`)
-      if (isLink(path)) throw new Error(`${path} is now a symlink; it is not followed`)
+      if (path === undefined) throw failure('fail:not-folder', `${c.id} is not a folder`)
+      if (isLink(path))
+        throw failure('fail:symlink', `${path} is now a symlink; it is not followed`)
       if (!present(path)) return `already gone: ${path}`
       const why = refusal(c, [path], ctx)
-      if (why !== null) throw new Error(`${path} was not deleted: ${why}`)
+      if (why !== null) throw failure('fail:refused-now', `${path} was not deleted: ${why}`)
       if (ev.action === 'command') {
         return runCommand(
           kit,
@@ -1221,6 +1496,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
           c.bytes ?? null,
           homeOf(ctx),
           ctx,
+          legend,
         )
       }
       return kit.remove(path, ctx)
@@ -1244,6 +1520,7 @@ async function runCommand(
   before: number | null,
   home: string,
   ctx: Ctx,
+  legend: Legend,
 ): Promise<string> {
   let real: string
   try {
@@ -1263,7 +1540,8 @@ async function runCommand(
       r.neverExited === true && r.reason !== 'spawn'
         ? '; it may have removed part of the folder'
         : ''
-    throw new Error(`${argv.join(' ')} failed (${how}${partial})${said === '' ? '' : `: ${said}`}`)
+    const text = `${argv.join(' ')} failed (${how}${partial})${said === '' ? '' : `: ${said}`}`
+    throw new ExplainedError(text, tellOf(legend, 'fail:command', text))
   }
   return `ran ${argv.join(' ')}; ${bytesText(before)} before, ${bytesText(kit.size(real))} after`
 }

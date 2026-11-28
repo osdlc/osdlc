@@ -385,3 +385,60 @@ ul.warnings {
   padding-left: 18px;
   font-size: 13px;
 }
+details.explain {
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-family: var(--wc-font-sans);
+  word-break: normal;
+}
+details.explain > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--wc-text-secondary);
+}
+details.explain p {
+  margin: 4px 0;
+}
+details.explain .means {
+  color: var(--wc-text-secondary);
+}
+ul.todo {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+ul.todo code {
+  word-break: break-all;
+}
+.legend-link {
+  font-size: 12px;
+  margin-left: 4px;
+}
+details.exact pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+dl.legend {
+  display: block;
+}
+dl.legend dt {
+  margin-top: 10px;
+  font-weight: 600;
+  color: var(--wc-text-primary);
+}
+dl.legend dd {
+  margin: 2px 0 0 0;
+  color: var(--wc-text-secondary);
+}
+.l-refuse {
+  border-color: var(--wc-text-secondary);
+}
+.l-protest,
+.l-held {
+  border-color: var(--wc-status-warning);
+  color: var(--wc-status-warning);
+}
+.l-failed {
+  border-color: var(--wc-status-error);
+  color: var(--wc-status-error);
+}

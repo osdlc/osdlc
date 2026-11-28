@@ -456,7 +456,7 @@ describe('the survey progress route', () => {
     expect(ended).toMatchObject({ found: 1 })
     expect(done.events.at(-1)).toMatchObject({ type: 'done', candidates: 1 })
     const all = [...status.events, ...done.events]
-    expect(all.map((e) => e.at)).toEqual([...all.map((e) => e.at)].sort((x, y) => x - y))
+    expect(all.map((e) => e.at)).toEqual(all.map((e) => e.at).sort((x, y) => x - y))
     const view = foldProgress(all)
     expect(view.plugins[0]).toMatchObject({ state: 'done', candidates: 1 })
     expect(view.warnings).toEqual(['fake: dropped 42, which is not a candidate'])

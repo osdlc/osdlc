@@ -373,6 +373,28 @@ A candidate whose delete takes whatever is there by then, as a prune does, sets
 `capped: true`. The re-check drops one whose `bytes` are more than the plan
 showed as `changed`; fewer are fine.
 
+### Explaining states
+
+Every held, refused, protested, skipped or failed state can carry an
+explanation for a person: `{ title, means, why?, todo? }`, where `todo` is
+what the reader can do, in order, each with its command-line `flag` when there
+is one (`--allow <code>`, `--pick <id>`, `--plugin <name>`). The terminal keeps
+its one-line reasons; the explanations ride in the plan and the receipt, and
+`report` and `serve` show them: folded under each row, and once more in a
+"What these mean" card at the end.
+
+A plugin gives a `legend` on its definition: one entry per code it raises,
+`{ title, means, todo? }`. The core fills an objection the plugin did not
+explain from that legend, with the objection's reason as `why`, and adds
+`--allow <code>` to a protest. A plugin explains a row itself where it knows
+more: `objector(by)(c, level, code, reason, explain)`, `explain` on a
+`blockers` entry, `heldBecause` beside `held: true`, `explain` beside a
+`detect` note, and a delete that throws `new ExplainedError(message, explain)`.
+`fromLegend(legend, code, why, todo)` builds one from the legend. The core
+explains its own states (`CORE_LEGEND`): its objections, a `lost` row it
+holds, each dropped row and each skipped or failed step. Every field is
+optional; a plugin without them shows its reasons as before.
+
 ### Testing a plugin
 
 `@osdlc/workstation-cleaner/testing` holds what a plugin's own tests need, and no test

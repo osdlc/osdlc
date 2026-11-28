@@ -124,6 +124,20 @@ const STATE_CLASS: Record<PluginProgressState, string> = {
   failed: 'p-failed',
 }
 
+/** What the survey does next, by the hook a plugin finished last. */
+const NEXT: Record<string, string> = {
+  detect: 'detected, waiting for discover',
+  scope: 'scoped, waiting for discover',
+  discover: 'found, waiting for roots',
+  roots: 'waiting for objections',
+  object: 'checked, waiting for the others',
+  objectOffline: 'checked, waiting for the others',
+}
+
+/** A plugin's state in words: a waiting one says what it waits for. */
+const stateLabel = (p: PluginProgress): string =>
+  p.state === 'waiting' ? (p.phase === null ? 'waiting' : (NEXT[p.phase] ?? 'waiting')) : p.state
+
 function stepText(s: StepProgress): string {
   const what =
     s.state === 'running'
@@ -160,7 +174,7 @@ export function renderProgress(status: SurveyStatus, view: ProgressView): string
     .map(
       (p) =>
         `<tr data-state="${h(p.state)}"><td>${h(p.name)}</td>` +
-        `<td><span class="badge ${STATE_CLASS[p.state]}">${h(p.state)}</span></td>` +
+        `<td><span class="badge ${STATE_CLASS[p.state]}">${h(stateLabel(p))}</span></td>` +
         `<td>${p.phase === null ? '<span class="muted">-</span>' : `<code>${h(p.phase)}</code>`}</td>` +
         `<td class="num">${p.steps.length === 0 ? '<span class="muted">-</span>' : h(seconds(p.ms))}</td>` +
         `<td class="num">${p.candidates}</td>` +

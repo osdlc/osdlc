@@ -19,6 +19,8 @@ import {
 import { accountHome, isAccountHome } from '../src/helpers.ts'
 import { settingsIssues } from '../src/settings.ts'
 
+import { plain } from './plain.ts'
+
 const tempDir = (): string => realpathSync(mkdtempSync(join(tmpdir(), 'wc-home-guard-')))
 
 /** A plugin that reads state outside home, and records every hook it is asked. */
@@ -254,7 +256,10 @@ describe('a plan made where the plugin ran, cleaned in a home that is not the ac
     const receipt = await clean(planned, [local(), p], fakeHome({ home }))
     expect(receipt.steps).toEqual([])
     const skipped = `daemon was ${outsideHomeNote()}`
-    expect(receipt.dropped).toEqual([
+    for (const d of receipt.dropped) {
+      expect(d.explain, d.id).toMatchObject({ title: expect.any(String) })
+    }
+    expect(plain(receipt.dropped)).toEqual([
       {
         id: 'thing:local',
         reason: 'blocked',
