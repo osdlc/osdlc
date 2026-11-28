@@ -85,6 +85,19 @@ export function workPhrase(w: HeldWork): string {
   return said === '' ? work : `${said}; ${work}`
 }
 
+/**
+ * Whether a local branch, a tag or a remote-tracking branch holds `head`;
+ * null when there is no `head`, or git cannot say (its commit is missing, say).
+ */
+function headOnRef(git: Git, head: string | null): boolean | null {
+  if (head === null) return null
+  const held = git.try.forEachRef(['refs/heads/', 'refs/tags/', 'refs/remotes/'], {
+    format: '%(refname)',
+    contains: head,
+  })
+  return held.ok ? held.value.length > 0 : null
+}
+
 /** The command line, not run, that removes the worktree at `path`. */
 export function worktreeRemoveCommand(
   root: string,
@@ -484,8 +497,16 @@ function classifyWorktree(opts: {
       }
     }
   }
+  // A gone worktree's HEAD is kept by its admin dir alone, which the prune
+  // deletes: on a branch that still exists the branch holds it, else only
+  // another ref can. One no ref holds, or one that cannot be read, is lost.
+  let headLost = false
+  if (!onDisk && !(branch && branchExists)) {
+    evidence.headOnRef = headOnRef(git.at(repo.root), head)
+    headLost = evidence.headOnRef !== true
+  }
   const risks = risksFor({
-    'abandon-unmerged': unlanded || submoduleWork,
+    'abandon-unmerged': unlanded || submoduleWork || headLost,
     'discard-changes': dirty,
     'confirm-open-pr': pr?.state === 'OPEN',
   })
@@ -506,6 +527,31 @@ function classifyWorktree(opts: {
       why: `blocked: ${kinds.join(', ')}`,
       blockers: kinds,
       notes: blockers.map(([, advice]) => advice),
+    })
+  }
+
+  if (!onDisk && headLost) {
+    const short = head === null ? null : head.slice(0, 12)
+    const held =
+      evidence.headOnRef === false
+        ? `its HEAD ${short} is on no branch, tag or remote branch`
+        : `no ref could be shown to hold its HEAD${short === null ? '' : ` ${short}`}`
+    const inSubmodules = submoduleWork
+      ? `; its git dir keeps work no remote has in ${submoduleWorkText}`
+      : ''
+    return row({
+      verdict: 'review',
+      action: 'prune',
+      why: `directory gone, but ${held}${inSubmodules}`,
+      commands: pruneOnly,
+      risks,
+      notes: [
+        `Worktree ${path} is gone, and ${held}: pruning it leaves ${head === null ? 'that HEAD' : head} unreachable.`,
+        ...(submoduleWork
+          ? [`Its git dir also keeps ${submoduleWorkText}; pruning it deletes them.`]
+          : []),
+        `Make a branch at it (\`git branch <name> ${head ?? '<sha>'}\`), or allow abandon-unmerged to prune it anyway.`,
+      ],
     })
   }
 

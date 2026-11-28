@@ -52,3 +52,69 @@ describe('untracked files a status config hides', () => {
     expect(row.why).toBe('1 dirty file')
   })
 })
+
+describe('a gone worktree whose HEAD is on no ref', () => {
+  /** A detached worktree at `wt` with one commit of its own, then its folder removed; its HEAD. */
+  function goneDetached(dir: string, wt: string): string {
+    sh(dir, ['worktree', 'add', '-q', '--detach', wt, 'main'])
+    const head = commitFile(wt, 'only-here.txt', 'x\n', 'work on no branch')
+    rmSync(wt, { recursive: true, force: true })
+    return head
+  }
+
+  test('its prune needs abandon-unmerged: the commit would be left unreachable', () => {
+    const { dir, parent } = repo()
+    const wt = join(parent, 'wt-gonedet')
+    const head = goneDetached(dir, wt)
+    const row = worktreeRow(dir, wt)
+    expect(row.action).toBe('prune')
+    expect(row.verdict).toBe('review')
+    expect(row.risks).toEqual(['abandon-unmerged'])
+    expect(row.evidence.headOnRef).toBe(false)
+    expect(row.why).toBe(
+      `directory gone, but its HEAD ${head.slice(0, 12)} is on no branch, tag or remote branch`,
+    )
+  })
+
+  test('a branch, a tag or a remote branch that holds the HEAD makes the prune safe', () => {
+    for (const keep of [
+      ['branch', 'kept'],
+      ['tag', 'kept'],
+    ]) {
+      const { dir, parent } = repo()
+      const wt = join(parent, 'wt-gonedet')
+      const head = goneDetached(dir, wt)
+      sh(dir, [...keep, head])
+      const row = worktreeRow(dir, wt)
+      expect(row.verdict).toBe('delete')
+      expect(row.risks).toEqual([])
+      expect(row.evidence.headOnRef).toBe(true)
+    }
+    const { dir, parent } = repo()
+    const wt = join(parent, 'wt-gonedet')
+    const head = goneDetached(dir, wt)
+    sh(dir, ['update-ref', 'refs/remotes/origin/kept', head])
+    expect(worktreeRow(dir, wt).verdict).toBe('delete')
+  })
+
+  test('a HEAD at a commit main has is safe to prune, as before', () => {
+    const { dir, parent } = repo()
+    const wt = join(parent, 'wt-gone')
+    sh(dir, ['worktree', 'add', '-q', '--detach', wt, 'main'])
+    rmSync(wt, { recursive: true, force: true })
+    expect(worktreeRow(dir, wt)).toMatchObject({ verdict: 'delete', risks: [] })
+  })
+
+  test('a HEAD that cannot be read is held the same way', () => {
+    const { dir, parent } = repo()
+    const wt = join(parent, 'wt-gonedet')
+    goneDetached(dir, wt)
+    // The commit's object is gone: nothing can say which ref holds it.
+    const admin = join(dir, '.git', 'worktrees', 'wt-gonedet')
+    writeFileSync(join(admin, 'HEAD'), `${'0'.repeat(39)}1\n`)
+    const row = worktreeRow(dir, wt)
+    expect(row.verdict).toBe('review')
+    expect(row.risks).toEqual(['abandon-unmerged'])
+    expect(row.evidence.headOnRef).toBeNull()
+  })
+})
