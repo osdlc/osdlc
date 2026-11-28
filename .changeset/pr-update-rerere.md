@@ -15,7 +15,10 @@ text report and the merge commit's message, and `verify` is its only check. A
 path counts as replayed only where git says it used a recorded resolution; a
 binary or `-merge` conflict, which rerere never tracks, is a plain conflict.
 git prints paths unquoted, so when any conflicted path holds a newline or a
-carriage return, nothing counts as replayed.
+carriage return, nothing counts as replayed. A replay that keeps our side's
+whole file is not counted either, since a binary or `-merge` conflict leaves
+the same bytes: such a path goes to a resolver, the repair or a person, so a
+sibling PR whose recorded resolution kept our side can cost a repair.
 
 The clone's `rr-cache/` lives for one run. It is emptied when the run takes
 the clone's rerere lock, before it integrates anything, which also clears what
