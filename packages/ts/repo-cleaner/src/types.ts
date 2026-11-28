@@ -183,6 +183,11 @@ export interface WorktreeEvidence extends LandingEvidence {
   unpushedCommits?: number
   /** What `unpushedCommits` was counted against: the upstream, or the default branch. */
   compareAgainst?: string
+  /**
+   * True when `compareAgainst` did not resolve (a remote never fetched), so
+   * `unpushedCommits` is not known; the row then carries `abandon-unmerged`.
+   */
+  aheadUnknown?: boolean
   branchExists?: boolean
   /** Set for a worktree merged by ancestry alone; null when its branch looks freshly made. */
   branchUsed?: BranchUse | null

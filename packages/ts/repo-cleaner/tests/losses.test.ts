@@ -118,3 +118,29 @@ describe('a gone worktree whose HEAD is on no ref', () => {
     expect(row.evidence.headOnRef).toBeNull()
   })
 })
+
+describe('commits ahead of a base that does not resolve', () => {
+  test('are not known, not none: the remove needs abandon-unmerged', () => {
+    const { dir, parent } = repo()
+    // A remote that was never fetched: origin/main names nothing.
+    sh(dir, ['remote', 'add', 'origin', join(parent, 'nowhere.git')])
+    const wt = join(parent, 'wt-det')
+    sh(dir, ['worktree', 'add', '-q', '--detach', wt, 'main'])
+    commitFile(wt, 'only-here.txt', 'x\n', 'work on no branch')
+    const row = worktreeRow(dir, wt)
+    expect(row.verdict).toBe('review')
+    expect(row.risks).toEqual(['abandon-unmerged'])
+    expect(row.evidence.aheadUnknown).toBe(true)
+    expect(row.why).toBe('commits ahead of origin/main not known: origin/main does not resolve')
+  })
+
+  test('a base that resolves counts them as before', () => {
+    const { dir, parent } = repo()
+    const wt = join(parent, 'wt-det')
+    sh(dir, ['worktree', 'add', '-q', '--detach', wt, 'main'])
+    commitFile(wt, 'only-here.txt', 'x\n', 'work on no branch')
+    const row = worktreeRow(dir, wt)
+    expect(row.evidence.aheadUnknown).toBeUndefined()
+    expect(row.why).toBe('1 commit ahead of main')
+  })
+})

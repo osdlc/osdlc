@@ -384,6 +384,12 @@ describe('workPhrase', () => {
     ).toBe('4 dirty files in submodules a, b, 1 commit ahead of origin/main')
   })
 
+  test('says a count it could not make is not known', () => {
+    expect(workPhrase({ ...none, dirtyFiles: 1, aheadUnknown: true })).toBe(
+      '1 dirty file, commits ahead of origin/main not known: origin/main does not resolve',
+    )
+  })
+
   test("a submodule's unpushed work alone, and after the counts", () => {
     const submoduleWork = 'submodule(s) sub (1 unpushed commit)'
     expect(workPhrase({ ...none, submoduleWork })).toBe(

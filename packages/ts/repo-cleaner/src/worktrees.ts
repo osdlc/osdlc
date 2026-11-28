@@ -57,6 +57,8 @@ export interface HeldWork {
   dirtySubmodules: readonly string[]
   /** Commits ahead of `against`. */
   ahead: number
+  /** `against` did not resolve, so `ahead` is not known. */
+  aheadUnknown?: boolean | undefined
   against: string
   /** `unpushedPhrase` of the submodules with work no remote has, or `''`. */
   submoduleWork: string
@@ -78,7 +80,11 @@ export function workPhrase(w: HeldWork): string {
         : `${files(w.submoduleDirtyFiles)} in ${where}`,
     )
   }
-  if (w.ahead > 0) parts.push(`${plural(w.ahead, 'commit', 'commits')} ahead of ${w.against}`)
+  if (w.aheadUnknown === true) {
+    parts.push(`commits ahead of ${w.against} not known: ${w.against} does not resolve`)
+  } else if (w.ahead > 0) {
+    parts.push(`${plural(w.ahead, 'commit', 'commits')} ahead of ${w.against}`)
+  }
   const said = parts.join(', ')
   if (w.submoduleWork === '') return said
   const work = `unpushed work in ${w.submoduleWork}`
@@ -431,9 +437,11 @@ function classifyWorktree(opts: {
       compareAgainst = landedOn
     }
     // `try`: `compareAgainst` is a guess — the fallback `origin/main` need not
-    // exist locally, and an unresolvable range renders as zero unpushed commits.
+    // exist locally (a remote never fetched). A range that does not resolve
+    // leaves the count unknown, which is not none.
     const range = git.at(path).try.logLines({ range: `${compareAgainst}..HEAD`, format: '%h %s' })
     if (range.ok) unpushed = range.value
+    else evidence.aheadUnknown = true
     evidence.compareAgainst = compareAgainst
   }
   evidence.dirtyFiles = dirtyFiles.length
@@ -456,7 +464,8 @@ function classifyWorktree(opts: {
       : judgeLanding({ root: repo.root, ref: landedOn }, head, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
-  let unlanded = unpushed.length > 0 && !landed && !landingConfirmed(patch)
+  let unlanded =
+    (unpushed.length > 0 || evidence.aheadUnknown === true) && !landed && !landingConfirmed(patch)
   if (onDisk && head !== null) {
     evidence.landedAgainst = landedOn
     // `soft`: a missing default ref reads as not merged.
@@ -589,6 +598,7 @@ function classifyWorktree(opts: {
         submoduleDirtyFiles: submoduleDirty,
         dirtySubmodules: submodules.dirty.map((s) => s.path),
         ahead: unpushed.length,
+        aheadUnknown: evidence.aheadUnknown === true,
         against: evidence.compareAgainst ?? landedOn,
         submoduleWork: submoduleWorkText,
       }),
@@ -608,6 +618,11 @@ function classifyWorktree(opts: {
             ]
           : []),
         ...(remoteNote !== null ? [remoteNote] : []),
+        ...(evidence.aheadUnknown === true
+          ? [
+              `${evidence.compareAgainst} does not resolve, so its commits could not be counted; \`--fetch\` may make it resolve.`,
+            ]
+          : []),
         'Decide whether to preserve, push, or discard.',
       ],
     })
