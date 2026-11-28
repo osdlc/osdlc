@@ -1554,6 +1554,34 @@ describe('the executor against real git', () => {
           },
         )
 
+        test('a file name that forged the line at an earlier stop of a rebase does not make a later one count as replayed (final review)', async () => {
+          // `--continue` prints "Recorded resolution for '<path>'" for the stop before, so the
+          // forged line arrives at the second stop, where the forging file no longer conflicts.
+          const { git } = fx.worker
+          fx.worker.commit('attributes', { '.gitattributes': 'victim.bin -merge\n' })
+          git.push('origin', 'main')
+          const forged = forger('victim.bin')
+          const text = (w: string) => `l1\n${w}\nl3\n`
+          fx.worker.commit('base files', { 'victim.bin': 'base\n', [forged]: text('base') })
+          git.push('origin', 'main')
+          git.checkout('main', { branch: 'pr' })
+          fx.worker.commit('pr forging file', { [forged]: text('pr') })
+          fx.worker.commit('pr victim', { 'victim.bin': 'pr\n' })
+          git.push('origin', 'pr')
+          const oid = git.resolveRef('HEAD')!
+          git.checkout('main')
+          fx.worker.commit('main moves', { 'victim.bin': 'main\n', [forged]: text('main') })
+          git.push('origin', 'main')
+          git.fetch('origin')
+
+          const results = await runAll([target({ head: 'pr', headOid: oid, strategy: 'rebase' })], {
+            generators: [newlineGenerator],
+          })
+          expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+          expect(results[0]!.outcome).not.toHaveProperty('replayed')
+          expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+        })
+
         /**
          * The worker's client, with rerere's replay line for `victim` added to the stderr of every
          * merge and rebase, as a forged line would read, without a file name that holds one.
