@@ -19,7 +19,9 @@
  *
  * Orca's records are the running app's, not the home folder's, so the plugin
  * is `readsOutsideHome`: the core leaves it out when `HOME` is not the
- * account's own, unless the run opts it in.
+ * account's own, unless the run opts it in. Then only `objectOffline` runs,
+ * which refuses every `git` worktree under {@link ORCA_WORKSPACES} with
+ * `orca-unreachable`, as when Orca cannot be asked, and asks Orca nothing.
  */
 
 import { existsSync } from 'node:fs'
@@ -296,6 +298,18 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
         return out
       })
     },
+    objectOffline: (all) =>
+      all
+        .filter(isGitWorktree)
+        .filter(inWorkspaces)
+        .map((c) =>
+          own(
+            c,
+            'refuse',
+            'orca-unreachable',
+            `Orca is not asked while the run's home is not your real one, and ${c.path} is under its workspaces folder`,
+          ),
+        ),
     prepare(c, ctx) {
       if (!isGitWorktree(c)) return
       if (down !== undefined) {
@@ -330,6 +344,7 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
 export const orcaDefinition = definePlugin({
   name: ORCA_PLUGIN,
   api: PLUGIN_API,
+  readsOutsideHome: true,
   settings: z.strictObject({
     repos: z
       .boolean()

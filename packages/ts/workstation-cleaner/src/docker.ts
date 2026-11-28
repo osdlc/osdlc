@@ -460,6 +460,7 @@ export function dockerPlugin(
 export const dockerDefinition = definePlugin({
   name: DOCKER_PLUGIN,
   api: PLUGIN_API,
+  readsOutsideHome: true,
   settings: z.strictObject({
     keepVolumes: z
       .array(z.string())

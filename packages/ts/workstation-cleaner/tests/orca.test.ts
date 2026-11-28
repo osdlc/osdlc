@@ -257,6 +257,66 @@ describe('objections to the git plugin worktrees', () => {
   })
 })
 
+describe('in a HOME that is not the account’s, where orca does not run', () => {
+  /** `ctx` in a throwaway home, against an account home elsewhere, with orca not named to run. */
+  const fakeHome = (ctx: Ctx): Ctx => ({
+    ...ctx,
+    home: mkdtempSync(join(tmpdir(), 'orca-home-')),
+    accountHome: mkdtempSync(join(tmpdir(), 'orca-account-')),
+    outsideHome: [],
+  })
+
+  test('a merged worktree under its workspaces folder is refused orca-unreachable, Orca is not asked, and clean keeps it', async () => {
+    const fx = fixture('orca/workspaces/wt1')
+    const orca = fakeOrca([{ path: fx.worktree, agents: ['working'], status: 'working' }])
+    const plugins = [fx.git, orcaPlugin({ orca: orca.orca })]
+    const ctx = fakeHome(fx.ctx)
+    const s = await survey(plugins, ctx)
+    const id = `worktree:${fx.worktree}`
+    expect(s.plugins.map((p) => p.name)).toEqual(['git'])
+    expect(s.candidates.map((c) => c.id)).toContain(id)
+    expect(objections(s)).toEqual([['refuse', 'orca-unreachable']])
+    const receipt = await clean(plan(s, { select: [id] }), plugins, ctx)
+    expect(receipt.steps).toEqual([])
+    expect(receipt.dropped).toEqual([expect.objectContaining({ id, reason: 'blocked' })])
+    expect(existsSync(fx.worktree)).toBe(true)
+    expect(orca.calls()).toEqual([])
+  })
+
+  test('a worktree elsewhere is left to git, as when Orca cannot be asked', async () => {
+    const fx = fixture()
+    const orca = fakeOrca([{ path: fx.worktree }])
+    const s = await survey([fx.git, orcaPlugin({ orca: orca.orca })], fakeHome(fx.ctx))
+    expect(objections(s)).toEqual([])
+    expect(orca.calls()).toEqual([])
+  })
+
+  test('a plan made with Orca running keeps the worktree it manages: clean refuses it, and asks Orca nothing', async () => {
+    const fx = fixture()
+    const orca = fakeOrca([{ path: fx.worktree }])
+    const plugins = [fx.git, orcaPlugin({ orca: orca.orca })]
+    const made = await survey(plugins, fx.ctx)
+    expect(objections(made)).toEqual([['note', 'orca-managed']])
+    const id = `worktree:${fx.worktree}`
+    const p = plan(made, { select: [id] })
+    const asked = orca.calls().length
+    const receipt = await clean(p, plugins, fakeHome(fx.ctx))
+    expect(receipt.steps).toEqual([])
+    expect(receipt.dropped).toEqual([
+      {
+        id,
+        reason: 'blocked',
+        detail:
+          'orca objected to it in the plan, and orca was skipped: HOME is not your real home, and this plugin reads state outside it; it still refuses what it can tell without reading outside it',
+      },
+    ])
+    expect(existsSync(fx.worktree)).toBe(true)
+    expect(orca.calls().length).toBe(asked)
+    expect(orca.closed).toEqual([])
+    expect(orca.removed).toEqual([])
+  })
+})
+
 describe('while Orca is installed but not running', () => {
   test('a worktree under its workspaces folder is refused orca-unreachable, and git does not delete it', async () => {
     const fx = fixture('orca/workspaces/repo/wt-a')

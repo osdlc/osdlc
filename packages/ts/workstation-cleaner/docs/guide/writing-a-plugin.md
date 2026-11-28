@@ -172,9 +172,14 @@ What it relies on:
   back to the current folder.
 - **`readsOutsideHome: true`** marks a plugin that reads or changes state
   outside the home folder that a throwaway `HOME` does not move, such as a
-  daemon's or a running app's. When the run's home is not the account's own,
-  the core leaves it out with a note and calls none of its hooks, unless the
-  person names it with `--plugin <name>` or sets `plugins.<name>.enabled: true`.
+  daemon's or a running app's; set it on the definition too, which adds the
+  `outsideHome` setting. When the run's home is not the account's own, the
+  core leaves it out with a note and calls none of its hooks but
+  `objectOffline`, unless the person names it with `--plugin <name>` or sets
+  `plugins.<name>.outsideHome: true`. `objectOffline(all, ctx)` makes the
+  objections it can without reading outside the home folder, such as refusing
+  another plugin's candidates it would guard; one that objects only to its own
+  candidates needs none.
   A test of such a plugin, `contractSuite` included, names it in the context's
   `outsideHome` (`{ outsideHome: ['<name>'] }`), since a test's `HOME` is not
   the account's. This plugin reads only its own folder, so it leaves the field

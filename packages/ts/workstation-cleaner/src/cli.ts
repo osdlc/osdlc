@@ -80,7 +80,12 @@ import {
   withPackages,
   type Loaded,
 } from './registry.ts'
-import { disabledByConfig, effectiveSettings, resolveSettings } from './settings.ts'
+import {
+  disabledByConfig,
+  effectiveSettings,
+  outsideHomeByConfig,
+  resolveSettings,
+} from './settings.ts'
 import {
   SelectionError,
   StalePlan,
@@ -922,7 +927,7 @@ export function untildePick(entry: string, home: string, cs: readonly Candidate[
 /**
  * Which plugins that read state outside the home folder run although the
  * run's home is not the account's own: those `--plugin` names (`want`) and
- * those the config sets `enabled: true`; and the account's home, when
+ * those the config sets `outsideHome: true` for; and the account's home, when
  * `deps` gives one.
  */
 const homeGuard = (
@@ -933,9 +938,7 @@ const homeGuard = (
   outsideHome: [
     ...new Set([
       ...(want ?? []),
-      ...Object.entries(config.plugins)
-        .filter(([, entry]) => entry.enabled === true)
-        .map(([name]) => name),
+      ...Object.keys(config.plugins).filter((name) => outsideHomeByConfig(name, config.plugins)),
     ]),
   ],
   ...(deps.accountHome === undefined ? {} : { accountHome: deps.accountHome }),
@@ -1014,10 +1017,27 @@ function writeWarnings(ctx: CliContext, name: string, warnings: readonly string[
   for (const w of warnings) ctx.io.stderr(renderError(w, name))
 }
 
+/** How a plugin left out for the home is run on `status`, `plan` and `clean`. */
+const outsideHomeHint = (name: string): string =>
+  `; run it with --plugin ${shellQuote(oneLine(name))}, or set plugins.${oneLine(name)}.outsideHome: true in the config`
+
+/** How a plugin left out for the home is run, for `plugins`, which takes no `--plugin`. */
+const outsideHomeConfigHint = (name: string): string =>
+  `; set plugins.${oneLine(name)}.outsideHome: true in the config to run it`
+
+/** `s.notes`, each note of a plugin left out for the home followed by how to run it. */
+const notesOf = (s: Pick<Survey, 'notes' | 'guarded'>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(s.notes).map(([name, note]) => [
+      name,
+      s.guarded.includes(name) ? note + outsideHomeHint(name) : note,
+    ]),
+  )
+
 /** The survey's warnings, then each plugin's `detect` note as `<plugin>: <note>`. */
-const surveyWarnings = (s: Pick<Survey, 'warnings' | 'notes'>): string[] => [
+const surveyWarnings = (s: Pick<Survey, 'warnings' | 'notes' | 'guarded'>): string[] => [
   ...s.warnings,
-  ...Object.entries(s.notes).map(([plugin, note]) => `${plugin}: ${note}`),
+  ...Object.entries(notesOf(s)).map(([plugin, note]) => `${plugin}: ${note}`),
 ]
 
 /** What a candidate would do by default, with nothing allowed. */
@@ -1080,7 +1100,7 @@ async function runStatus(
   const ignored = s.ctx.ignore ?? []
   if (v.format === 'json') {
     ctx.io.stdout(
-      `${JSON.stringify({ plugins: s.plugins.map((p) => p.name), ignore: ignored, warnings: [...warnings, ...s.warnings], notes: s.notes, candidates: s.candidates, objections: s.objections }, null, 2)}\n`,
+      `${JSON.stringify({ plugins: s.plugins.map((p) => p.name), ignore: ignored, warnings: [...warnings, ...s.warnings], notes: notesOf(s), candidates: s.candidates, objections: s.objections }, null, 2)}\n`,
     )
   } else {
     writeWarnings(ctx, name, [...warnings, ...surveyWarnings(s)])
@@ -1371,7 +1391,8 @@ async function runPlugins(
         roots: s.roots,
         rootsFailed: s.rootsFailed ?? null,
         selfRoots: s.selfRoots,
-        note: s.note ?? null,
+        note:
+          s.note === undefined ? null : s.note + (s.guarded ? outsideHomeConfigHint(s.name) : ''),
         vars: varRows(s.vars),
       }
     })
@@ -1728,7 +1749,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
       )
       const s = await survey(plugins, cctx)
       writeWarnings(ctx, name, surveyWarnings(s))
-      notes = s.notes
+      notes = notesOf(s)
       if (nothingFound(s)) return EXIT_NOTHING_TO_SWEEP
       // Its receipt records what the setup warned of, as a saved plan's does.
       plan = makePlan(withWarnings(s, run.warnings), {
@@ -1760,7 +1781,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
       }
       const checked = await recheck(plan, plugins, cctx, known)
       writeWarnings(ctx, name, surveyWarnings(checked.survey))
-      notes = checked.survey.notes
+      notes = notesOf(checked.survey)
       preview = checked.decision
       objections = checked.survey.objections
     }

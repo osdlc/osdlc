@@ -1030,6 +1030,7 @@ const byVersion = (a: string, b: string): number => {
 export const toolchainsDefinition = definePlugin({
   name: TOOLCHAINS_PLUGIN,
   api: PLUGIN_API,
+  readsOutsideHome: true,
   settings: z.strictObject({ idleHours: idleHoursSetting }),
   create: ({ settings, kit, env }) => toolchainsPlugin(kit, env, { idleHours: settings.idleHours }),
 })

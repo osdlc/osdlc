@@ -439,6 +439,7 @@ export function ollamaPlugin(
 export const ollamaDefinition = definePlugin({
   name: OLLAMA_PLUGIN,
   api: PLUGIN_API,
+  readsOutsideHome: true,
   settings: z.strictObject({ idleHours: idleHoursSetting }),
   create: ({ settings, env, kit }) => ollamaPlugin({ idleHours: settings.idleHours, env }, kit),
 })

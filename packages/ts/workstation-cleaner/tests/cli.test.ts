@@ -367,8 +367,9 @@ describe('status', () => {
   })
 
   describe('a plugin that reads state outside home, in a HOME that is not the account’s', () => {
-    const NOTE =
-      'skipped: HOME is not your real home, and this plugin reads state outside it; enable it with --plugin daemon, or plugins.daemon.enabled: true in the config'
+    const HINT =
+      '; run it with --plugin daemon, or set plugins.daemon.outsideHome: true in the config'
+    const NOTE = `skipped: HOME is not your real home, and this plugin reads state outside it${HINT}`
     const daemon = (asked: string[]): Plugin => ({
       ...fake('daemon'),
       readsOutsideHome: true,
@@ -402,10 +403,10 @@ describe('status', () => {
       expect(asked).toEqual(['detect'])
     })
 
-    test('enabled: true in the config runs it beside the others, in status and plugins', async () => {
+    test('outsideHome: true in the config runs it beside the others, in status and plugins', async () => {
       const { env, cwd, home } = setup()
       const file = join(home, 'c.json')
-      writeFileSync(file, JSON.stringify({ plugins: { daemon: { enabled: true } } }))
+      writeFileSync(file, JSON.stringify({ plugins: { daemon: { outsideHome: true } } }))
       const asked: string[] = []
       const plugins = [fake(), daemon(asked)]
       const r = await run(['status', '--config', file, '--format', 'json'], cwd, env, { plugins })
@@ -418,16 +419,39 @@ describe('status', () => {
       expect(asked).toEqual(['detect', 'detect'])
     })
 
-    test('enabled left at its default does not run it', async () => {
+    test('enabled: true, as config --format json prints it, does not run it', async () => {
       const { env, cwd, home } = setup()
       const file = join(home, 'c.json')
-      writeFileSync(file, JSON.stringify({ plugins: { daemon: {} } }))
+      writeFileSync(file, JSON.stringify({ plugins: { daemon: { enabled: true } } }))
       const asked: string[] = []
       const r = await run(['status', '--config', file, '--format', 'json'], cwd, env, {
         plugins: [fake(), daemon(asked)],
       })
       expect(JSON.parse(r.out).plugins).toEqual(['fake'])
       expect(asked).toEqual([])
+    })
+
+    test('the plugins settings config --format json prints, written back as the config, keep orca out', async () => {
+      const { env, cwd, home } = setup()
+      const printed = JSON.parse((await run(['config', '--format', 'json'], cwd, env)).out)
+      expect(printed.plugins.orca).toEqual({ enabled: true, outsideHome: false, repos: true })
+      expect(printed.plugins.git).toEqual({ enabled: true })
+      const file = join(home, 'c.json')
+      writeFileSync(file, JSON.stringify({ plugins: printed.plugins }))
+      const cli = fakeRunner(() => ({ stdout: '{"ok":true,"result":{}}' }))
+      const r = await run(['status', '--config', file, '--format', 'json'], cwd, env, {
+        plugins: [fake(), orcaPlugin({ orca: cli.runner })],
+      })
+      expect(JSON.parse(r.out).plugins).toEqual(['fake'])
+      expect(cli.calls).toEqual([])
+    })
+
+    test('plugins says to set outsideHome in the config, since it takes no --plugin', async () => {
+      const { env, cwd } = setup()
+      const r = await run(['plugins'], cwd, env, { plugins: [daemon([])] })
+      expect(r.out).toContain(
+        '  daemon  given  not detected; note: skipped: HOME is not your real home, and this plugin reads state outside it; set plugins.daemon.outsideHome: true in the config to run it\n',
+      )
     })
 
     test('it runs when the account’s home is the run’s', async () => {
@@ -448,7 +472,9 @@ describe('status', () => {
         plugins: [daemon(asked)],
         accountHome: null,
       })
-      expect(JSON.parse(r.out).notes).toEqual({ daemon: NOTE })
+      expect(JSON.parse(r.out).notes).toEqual({
+        daemon: `skipped: your real home could not be found, and this plugin reads state outside it${HINT}`,
+      })
       expect(asked).toEqual([])
     })
   })
@@ -697,7 +723,7 @@ describe('plugins', () => {
   /** A config that runs orca although the test's HOME is not the account's. */
   const orcaOn = (home: string, plugins: Record<string, unknown> = {}): string => {
     const file = join(home, 'orca-on.json')
-    writeFileSync(file, JSON.stringify({ plugins: { orca: { enabled: true }, ...plugins } }))
+    writeFileSync(file, JSON.stringify({ plugins: { orca: { outsideHome: true }, ...plugins } }))
     return file
   }
 
@@ -710,7 +736,7 @@ describe('plugins', () => {
     expect(r.out).toBe(
       [
         `targets: ${cwd}`,
-        '  orca  built-in  not detected; note: skipped: HOME is not your real home, and this plugin reads state outside it; enable it with --plugin orca, or plugins.orca.enabled: true in the config',
+        '  orca  built-in  not detected; note: skipped: HOME is not your real home, and this plugin reads state outside it; it still refuses what it can tell without reading outside it; set plugins.orca.outsideHome: true in the config to run it',
         '',
       ].join('\n'),
     )
