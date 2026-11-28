@@ -1612,11 +1612,27 @@ describe('the executor against real git', () => {
          */
         const LONG_MARKERS = 'victim.txt conflict-marker-size=8\n'
 
-        test.each(['merge', 'rebase'] as const)(
-          'a file name that forges the replay line at the same stop does not make a text file with longer markers count as replayed, by %s (round 1)',
-          async (strategy) => {
+        /**
+         * A text file a merge driver resolves to the side being brought in, and still reports as a
+         * conflict. It holds no markers, both sides are regular files and it is not our side's
+         * blob, so only the line-break checks stop a forged line for it.
+         */
+        const THEIRS_DRIVER = 'victim.txt merge=theirsfail\n'
+        const addTheirsDriver = (): void => {
+          fx.worker.git.rawChecked(['config', 'merge.theirsfail.driver', 'cp %B %A; exit 1'])
+        }
+
+        test.each([
+          ['with longer markers', 'merge', LONG_MARKERS],
+          ['with longer markers', 'rebase', LONG_MARKERS],
+          ['a merge driver resolves', 'merge', THEIRS_DRIVER],
+          ['a merge driver resolves', 'rebase', THEIRS_DRIVER],
+        ] as const)(
+          'a file name that forges the replay line at the same stop does not make a text file %s count as replayed, by %s (round 1, round 2)',
+          async (_, strategy, attributes) => {
             const { git } = fx.worker
-            fx.worker.commit('attributes', { '.gitattributes': LONG_MARKERS })
+            addTheirsDriver()
+            fx.worker.commit('attributes', { '.gitattributes': attributes })
             git.push('origin', 'main')
             const forged = forger('victim.txt')
             const text = (w: string) => `l1\n${w}\nl3\n`
@@ -1643,33 +1659,43 @@ describe('the executor against real git', () => {
           },
         )
 
-        test('a file name that forged the line at an earlier stop of a rebase does not make a text file with longer markers count as replayed at a later one (round 1)', async () => {
-          // At the second stop only `victim.txt` conflicts. The forged line comes from the
-          // "Recorded resolution for '<forging name>'." that `--continue` prints for the first.
-          const { git } = fx.worker
-          fx.worker.commit('attributes', { '.gitattributes': LONG_MARKERS })
-          git.push('origin', 'main')
-          const forged = forger('victim.txt')
-          const text = (w: string) => `l1\n${w}\nl3\n`
-          fx.worker.commit('base files', { 'victim.txt': text('base'), [forged]: text('base') })
-          git.push('origin', 'main')
-          git.checkout('main', { branch: 'pr' })
-          fx.worker.commit('pr forging file', { [forged]: text('pr') })
-          fx.worker.commit('pr victim', { 'victim.txt': text('pr') })
-          git.push('origin', 'pr')
-          const oid = git.resolveRef('HEAD')!
-          git.checkout('main')
-          fx.worker.commit('main moves', { 'victim.txt': text('main'), [forged]: text('main') })
-          git.push('origin', 'main')
-          git.fetch('origin')
+        test.each([
+          ['with longer markers', LONG_MARKERS],
+          ['a merge driver resolves', THEIRS_DRIVER],
+        ])(
+          'a file name that forged the line at an earlier stop of a rebase does not make a text file %s count as replayed at a later one (round 1, round 2)',
+          async (_, attributes) => {
+            // At the second stop only `victim.txt` conflicts. The forged line comes from the
+            // "Recorded resolution for '<forging name>'." that `--continue` prints for the first.
+            const { git } = fx.worker
+            addTheirsDriver()
+            fx.worker.commit('attributes', { '.gitattributes': attributes })
+            git.push('origin', 'main')
+            const forged = forger('victim.txt')
+            const text = (w: string) => `l1\n${w}\nl3\n`
+            fx.worker.commit('base files', { 'victim.txt': text('base'), [forged]: text('base') })
+            git.push('origin', 'main')
+            git.checkout('main', { branch: 'pr' })
+            fx.worker.commit('pr forging file', { [forged]: text('pr') })
+            fx.worker.commit('pr victim', { 'victim.txt': text('pr') })
+            git.push('origin', 'pr')
+            const oid = git.resolveRef('HEAD')!
+            git.checkout('main')
+            fx.worker.commit('main moves', { 'victim.txt': text('main'), [forged]: text('main') })
+            git.push('origin', 'main')
+            git.fetch('origin')
 
-          const results = await runAll([target({ head: 'pr', headOid: oid, strategy: 'rebase' })], {
-            generators: [newlineGenerator('victim.txt')],
-          })
-          expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
-          expect(results[0]!.outcome).not.toHaveProperty('replayed')
-          expect(fx.bare.git.resolveRef('pr')).toBe(oid)
-        })
+            const results = await runAll(
+              [target({ head: 'pr', headOid: oid, strategy: 'rebase' })],
+              {
+                generators: [newlineGenerator('victim.txt')],
+              },
+            )
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
 
         /**
          * The worker's client, with rerere's replay line for `victim` added to the stderr of every
