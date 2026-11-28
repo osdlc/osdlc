@@ -170,6 +170,20 @@ What it relies on:
   unset, or the root cannot be read; nor when the root is not a folder.
   `ctx.targetsGiven` says whether the person gave targets or the run fell
   back to the current folder.
+- **`readsOutsideHome: true`** marks a plugin that reads or changes state
+  outside the home folder that a throwaway `HOME` does not move, such as a
+  daemon's or a running app's; set it on the definition too, which adds the
+  `outsideHome` setting. When the run's home is not the account's own, the
+  core leaves it out with a note and calls none of its hooks but
+  `objectOffline`, unless the person names it with `--plugin <name>` or sets
+  `plugins.<name>.outsideHome: true`. `objectOffline(all, ctx)` makes the
+  objections it can without reading outside the home folder, such as refusing
+  another plugin's candidates it would guard; one that objects only to its own
+  candidates needs none.
+  A test of such a plugin, `contractSuite` included, names it in the context's
+  `outsideHome` (`{ outsideHome: ['<name>'] }`), since a test's `HOME` is not
+  the account's. This plugin reads only its own folder, so it leaves the field
+  out.
 - **`discover`** skips the folders `ctx.ignore` covers. `kit.idle` throws on
   a folder it cannot read, since what it hides may be recent, so the plugin
   leaves that folder out and still proposes the others. A root removed since
