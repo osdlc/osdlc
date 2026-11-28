@@ -55,8 +55,16 @@ turns it on, so it neither replays nor records a resolution. An `--apply` run
 turns it off too, except in a managed clone (below).
 
 Everything a run makes lives in pr-update's own directories, the project
-root's included (see [Where each thing lives](#where-each-thing-lives)); a
-checkout gets only git's worktree records and `pr-update/*` branches. An old
+root's included (see [Where each thing lives](#where-each-thing-lives)). In a
+checkout's git directory a run writes git's worktree records, `pr-update/*`
+branches, the objects it builds, `origin/*` refs and, with a `git-ref` store,
+`refs/pr-update/*`. Two writes are not git records: a kept tree with a verify
+log adds `/.pr-update-verify.log` to `info/exclude` once
+(`update/kept.ts:492-502`), and with submodules the PR's `submodule.*.url` and
+`.active` are set in its config for the update and put back after it
+(`update/execute.ts:460-472`), so a killed run can leave them. The README's
+[A checkout found on this machine](../../README.md#a-checkout-found-on-this-machine)
+lists it all. An old
 `<projectRoot>/.pr-update/` is not read; the run notes it once
 (`noteOldPlace`, `commands.ts:400-407`).
 
@@ -246,7 +254,7 @@ helpers.
 | Records | `update/attempts.ts`, `update/ref-attempts.ts`, `update/lease.ts` | 113 (117), 153 (150), 118 (115) | attempt stores and the branch lease |
 | Kept trees | `update/kept.ts`, `update/registrations.ts` | 530 (204), 138 (new) | kept-tree records, checks, keep and discard; how a worktree is removed and forgotten |
 | Repair | `repair/agents.ts`, `repair/seat.ts`, `repair/prompt.ts` | 155 (152), 97 (89), 58 | headless agent, interactive and tmux repair, the prompt |
-| Ports | `ports.ts`, `defaults.ts`, `index.ts` | 286 (179), 288 (158), 162 (153) | the `Ports` contract, the standalone ports, library exports |
+| Ports | `ports.ts`, `defaults.ts`, `index.ts` | 290 (179), 290 (158), 162 (153) | the `Ports` contract, the standalone ports, library exports |
 | Targets | `locate.ts`, `trust.ts`, `machine.ts` | 314 (new), 203 (127), 170 (new) | finding a checkout and checking its folders and port, trust gates, the machine file and directories |
 | Clones | `mirror.ts`, `mirror-cli.ts`, `clone-maintenance.ts` | 1,188, 309, 44 (all new) | consent, locks, making and checking clones, `mirror` commands; the clone marker |
 | Cleanup | `prune.ts`, `folders.ts`, `run-trees.ts`, `process-lock.ts` | 1,172, 209, 188, 44 (all new) | `mirror list` and `mirror prune`, the folder rule; whether a run is alive, who owns a worktree, and what a record may lead a removal to; the process lock the clone and rerere locks use |

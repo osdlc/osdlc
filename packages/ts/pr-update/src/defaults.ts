@@ -108,7 +108,9 @@ export interface StandalonePortsOptions {
  * in pr-update's osdlc directories (`machine.ts`), under `<host>/<owner>/<name>` with the host's
  * port left out: run worktrees, and the failed ones kept as evidence, in the cache's
  * `worktrees/`; the records of kept ones in the state's `kept/`; and file attempts in the
- * state's `attempts/`. Its checkout gets only git records.
+ * state's `attempts/`. Its checkout's git directory gets git records, an `info/exclude` line
+ * for a kept tree's verify log and, with submodules, `submodule.*` config put back after the
+ * update (`TargetHome`).
  * With `attempts.store: git-ref`, its record and lease are refs on its own checkout's remote,
  * written with git's hooks off, as every git call in that checkout is: the project root's on
  * `remote` (default `origin`), as `Ports.attempts` and `Ports.lease`.

@@ -287,7 +287,7 @@ host, owner and name, as do a managed clone's:
 `OSDLC_ROOT` moves all of them, as it moves the machine file
 (`OSDLC_CACHE_DIR` and `OSDLC_STATE_DIR` move one directory each). A host whose
 remote names none is filed under `github.com`. In the checkout's
-git directory the run writes only git records: a `worktrees/` entry for each
+git directory the run writes git records: a `worktrees/` entry for each
 run or kept worktree, the run's scratch branch (deleted at the end, and made
 with `--no-track`, so it adds no `branch.*` keys to your config) and a kept
 tree's branch, the objects the update builds, the `origin/*` refs its fetch
