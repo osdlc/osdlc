@@ -1358,16 +1358,26 @@ describe('the executor against real git', () => {
       expect(git.showAtRev('origin/divider', 'shared.ts')).toBe('both\n>>>>>>>>>>>>\nend\n')
     })
 
-    test('a repair that leaves markers of the length `conflict-marker-size` gives is rejected (round 2)', async () => {
-      const { git } = fx.worker
-      fx.worker.commit('attributes', { '.gitattributes': 'shared.ts conflict-marker-size=9\n' })
-      git.push('origin', 'main')
-      const r = await repairConflict(
-        'sized',
-        fakeRepair(writeShared('<<<<<<<<< HEAD\nboth\n=========\nmain\n>>>>>>>>> main\n')),
-      )
-      expectFailedUnpushed(r, 'sized', 'conflict markers in shared.ts')
-    })
+    test.each([
+      ['9', 9],
+      // git 2.47 and earlier read `8abc` with atoi and write 8-character markers; 2.48 writes 7.
+      ['8abc', 8],
+    ])(
+      'a repair that leaves markers of a length `conflict-marker-size=%s` gives is rejected (round 2, round 3)',
+      async (value, length) => {
+        const { git } = fx.worker
+        fx.worker.commit('attributes', {
+          '.gitattributes': `shared.ts conflict-marker-size=${value}\n`,
+        })
+        git.push('origin', 'main')
+        const [open, mid, close] = ['<', '=', '>'].map((c) => c.repeat(length))
+        const r = await repairConflict(
+          'sized',
+          fakeRepair(writeShared(`${open} HEAD\nboth\n${mid}\nmain\n${close} main\n`)),
+        )
+        expectFailedUnpushed(r, 'sized', 'conflict markers in shared.ts')
+      },
+    )
 
     test('a repair planned under rebase lands on a merge', async () => {
       const r = await repairConflict('rebrep', fakeRepair(writeShared('both\n')), 'rebase')
@@ -1777,7 +1787,7 @@ describe('the executor against real git', () => {
           ['unset', 'victim.txt -conflict-marker-size\n'],
           ['0', 'victim.txt conflict-marker-size=0\n'],
         ])(
-          'a replay line is not believed for a text file whose `conflict-marker-size` is %s, where git writes 7-character markers (round 2)',
+          'a replay line is not believed for a text file whose `conflict-marker-size` is %s, however the git in use reads it (round 2, round 3)',
           async (_, attributes) => {
             const oid = conflictOn('victim.txt', attributes, (w) => `l1\n${w}\nl3\n`)
             const results = await updateAll(

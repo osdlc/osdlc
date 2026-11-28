@@ -765,6 +765,11 @@ rejects it if HEAD moved or a ref was created, or if conflict markers or `git di
 remain. Otherwise `update` stages, commits, re-runs `verify` and pushes. The result lists each fix
 under `repaired`. A rehearsal never calls the repair.
 
+A conflict marker, here and for a replayed path, is a line that starts with a run of exactly the
+marker size of `<` or `>`. The size comes from the file's `conflict-marker-size`, read as any
+supported git reads it: git 2.48 and later take only a whole number, and earlier git takes the
+leading digits, so `8abc` is 8 there and 7 from 2.48. 7 is always checked as well.
+
 `repair.command` runs a shell command in the update worktree. It gets the
 request as JSON on stdin and as `PR_UPDATE_KIND`, `PR_UPDATE_PR`,
 `PR_UPDATE_BASE`, `PR_UPDATE_HEAD`, `PR_UPDATE_WORKTREE`, `PR_UPDATE_PATHS`

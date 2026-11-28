@@ -1195,7 +1195,7 @@ const LINE_BREAK = /[\r\n]/
  *
  * The printed line is necessary, not enough. A named path counts only when it is a conflict
  * rerere can track (`rerereCouldTrack`), and when its file holds no conflict markers, read at
- * the length its `conflict-marker-size` gives.
+ * each length its `conflict-marker-size` can give.
  */
 function replayedPaths(
   git: Git,
@@ -1299,41 +1299,51 @@ const DEFAULT_MARKER_SIZE = 7
 /** The largest `conflict-marker-size` git takes: a C `int`. */
 const MAX_MARKER_SIZE = 2147483647
 
+/** `n` when it is a size git can use, from 1 to {@link MAX_MARKER_SIZE}. */
+const inRange = (n: number): boolean => n >= 1 && n <= MAX_MARKER_SIZE
+
 /**
- * A `conflict-marker-size` value as git reads it: digits with an optional sign and nothing else,
- * from 1 to {@link MAX_MARKER_SIZE}. Anything else, `8abc`, `0`, a value out of range, `unset`
- * or `set`, gives {@link DEFAULT_MARKER_SIZE}, and git writes 7-character markers.
+ * Every marker size a `conflict-marker-size` value gives, for each git this may run on
+ * (`ll_merge_marker_size`, in `merge-ll.c`, before that `ll-merge.c`):
+ * - git 2.48 and later read it strictly (`strtol_i`): digits with an optional sign and nothing
+ *   else, in range.
+ * - git 2.47 and earlier read it with `atoi`: the leading digits, whatever follows. So `8abc` is 8
+ *   there and 7 from 2.48. A value past an `int` is undefined for `atoi` and is left out.
+ * Anything else, `0`, `unset` or `set`, is {@link DEFAULT_MARKER_SIZE}, which is always included.
  */
-function markerSize(value: string): number {
-  if (!/^[+-]?[0-9]+$/.test(value)) return DEFAULT_MARKER_SIZE
-  const size = Number(value)
-  return size >= 1 && size <= MAX_MARKER_SIZE ? size : DEFAULT_MARKER_SIZE
+function markerSizesOf(value: string): number[] {
+  const sizes = new Set([DEFAULT_MARKER_SIZE])
+  if (/^[+-]?[0-9]+$/.test(value) && inRange(Number(value))) sizes.add(Number(value))
+  const leading = /^[+-]?[0-9]+/.exec(value)
+  if (leading !== null && inRange(Number(leading[0]))) sizes.add(Number(leading[0]))
+  return [...sizes]
 }
 
 /**
- * The `conflict-marker-size` `.gitattributes` gives each of `paths` (`git check-attr`), which is
- * how long git makes their markers ({@link markerSize}).
+ * The marker sizes `.gitattributes` gives each of `paths` (`git check-attr`), which is how long
+ * git makes their markers ({@link markerSizesOf}).
  */
-function markerSizes(git: Git, paths: readonly string[]): Map<string, number> {
+function markerSizes(git: Git, paths: readonly string[]): Map<string, number[]> {
   return new Map(
-    git.checkAttr(['conflict-marker-size'], [...paths]).map((a) => [a.path, markerSize(a.value)]),
+    git
+      .checkAttr(['conflict-marker-size'], [...paths])
+      .map((a) => [a.path, markerSizesOf(a.value)]),
   )
 }
 
 /**
- * A line that opens or closes a conflict whose markers are `size` long: a run of exactly that many
- * `<` or `>`, then a space or the end of the line, as `git diff --check` reads one. A nested
- * conflict's inner markers are longer, but its outer ones are still `size`, so a longer run, such
- * as a `>>>>>>>>>>>>` divider, is ordinary text. The default 7 is matched too, in case `size`
- * was read differently from how git read it.
+ * A line that opens or closes a conflict whose markers are one of `sizes` long: a run of exactly
+ * that many `<` or `>`, then a space or the end of the line, as `git diff --check` reads one. A
+ * nested conflict's inner markers are longer, but its outer ones are still the size, so a longer
+ * run, such as a `>>>>>>>>>>>>` divider, is ordinary text.
  */
-function conflictMarker(size = DEFAULT_MARKER_SIZE): RegExp {
-  const d = DEFAULT_MARKER_SIZE
-  return new RegExp(`^(<{${d}}|>{${d}}|<{${size}}|>{${size}})( |$)`, 'm')
+function conflictMarker(sizes: readonly number[] = [DEFAULT_MARKER_SIZE]): RegExp {
+  const runs = sizes.flatMap((n) => [`<{${n}}`, `>{${n}}`])
+  return new RegExp(`^(${runs.join('|')})( |$)`, 'm')
 }
 
-function hasConflictMarkers(file: string, size = DEFAULT_MARKER_SIZE): boolean {
-  return existsSync(file) && conflictMarker(size).test(readFileSync(file, 'utf8'))
+function hasConflictMarkers(file: string, sizes?: readonly number[]): boolean {
+  return existsSync(file) && conflictMarker(sizes).test(readFileSync(file, 'utf8'))
 }
 
 function refNames(git: Git): Set<string> {
