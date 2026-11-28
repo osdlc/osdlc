@@ -32,7 +32,8 @@ interface CandidateBase {
   held?: boolean | undefined
   /**
    * What deleting it costs. The core holds a `lost` one for review and adds a
-   * `discard-user-data` protest, so it runs only when picked and allowed.
+   * `discard-user-data` protest, so it runs only when picked and allowed,
+   * unless its owner protests the loss by name (see `Objection.coversLoss`).
    */
   costDescription?: CostDescription | undefined
   /**
@@ -95,6 +96,13 @@ export interface Objection {
   /** `refuse`: the blocker, e.g. `live-process`. `protest`: the name `--allow` takes. */
   code: string
   reason: string
+  /**
+   * True on a protest by the candidate's owner that names what deleting a
+   * `lost` candidate loses, as git's `abandon-unmerged` does: the core then
+   * adds no `discard-user-data` protest of its own, so the person allows the
+   * named loss alone. Ignored on any other objection.
+   */
+  coversLoss?: boolean | undefined
 }
 
 /** What a run was asked to do: what `survey`, `recheck` and `clean` take. */
@@ -119,6 +127,21 @@ export interface RunCtx {
   targetsGiven?: boolean | undefined
   /** The home folder, which no root may be or hold; the process's when unset. The CLI sets it from `HOME`, as it expands `~`. */
   home?: string | undefined
+  /**
+   * The account's own home folder, which `home` is checked against for the
+   * plugins that read state outside it ({@link Plugin.readsOutsideHome}); null
+   * when it is not known, which counts as another home. Unset: the password
+   * entry's (`os.userInfo().homedir`), which `HOME` does not change. Set it in
+   * a test that must not depend on the home it runs in.
+   */
+  accountHome?: string | null | undefined
+  /**
+   * The plugins that read state outside the home folder
+   * ({@link Plugin.readsOutsideHome}) that run although `home` is not the
+   * account's own. The CLI names those `--plugin` gives and those the config
+   * sets `outsideHome: true` for.
+   */
+  outsideHome?: readonly string[] | undefined
   /**
    * In `detect`, the plugins survey has found active so far, in run order: a
    * plugin whose `detect` failed or ran past its limit is not among them.
@@ -228,6 +251,7 @@ export const HOOKS = [
   'roots',
   'discover',
   'object',
+  'objectOffline',
   'prepare',
   'delete',
   'deleted',
@@ -253,6 +277,16 @@ export interface Plugin {
    */
   limits?: Partial<Record<Hook, number>> | undefined
   /**
+   * True: it reads or changes state outside the home folder that a throwaway
+   * `HOME` does not move, such as a running app's, a daemon's or a
+   * system-wide install's. When the run's home is not the account's own
+   * ({@link RunCtx.accountHome}), the core leaves it out with a note and runs
+   * none of its hooks, `detect` included, but {@link Plugin.objectOffline},
+   * unless {@link RunCtx.outsideHome} names it. A `clean` from a plan then
+   * refuses every candidate it objected to in the plan, and drops those it owns.
+   */
+  readsOutsideHome?: boolean | undefined
+  /**
    * Whether the plugin runs this time: `true`, `false`, or a {@link Detection}
    * that adds a note, such as why a plugin that still runs is degraded.
    */
@@ -270,6 +304,15 @@ export interface Plugin {
   discover?(ctx: Ctx): MaybePromise<Candidate[]>
   /** Objections to any candidate in `all`. It sees no other plugin's objections. */
   object?(all: readonly Candidate[], ctx: Ctx): MaybePromise<Objection[]>
+  /**
+   * For a plugin that {@link Plugin.readsOutsideHome}: the objections it can
+   * make without reading anything outside the home folder, asked in place of
+   * `object` when the core leaves the plugin out for the home. Its refusals
+   * keep other plugins' candidates it would guard, such as orca's of the
+   * worktrees under Orca's workspaces folder, from being deleted while it
+   * does not run. As `object`, it may throw, which refuses every candidate.
+   */
+  objectOffline?(all: readonly Candidate[], ctx: Ctx): MaybePromise<Objection[]>
   /**
    * Before `c` is deleted, on every plugin. A throw stops only `c`; a {@link FatalRun} stops the run.
    * Returns a receipt sentence when it did something the receipt must record, even if `c` then fails.
@@ -321,6 +364,12 @@ export interface PluginDefinition<S extends z.ZodObject = z.ZodObject> {
   settings: S
   create(init: PluginInit<z.output<S>>): Plugin
   /**
+   * True: the plugin it builds {@link Plugin.readsOutsideHome}. The core adds
+   * an `outsideHome` setting to its schema, which runs it although the run's
+   * home is not the account's own, and {@link definePlugin} marks the plugin.
+   */
+  readsOutsideHome?: boolean | undefined
+  /**
    * The idle threshold the run uses for each part, given the `idleHours`
    * setting and where it came from, for `config` to show: only the parts whose
    * threshold, once the setting is applied to their own, differs from the
@@ -342,6 +391,7 @@ export const definePlugin = <S extends z.ZodObject>(
   create(init) {
     const plugin = def.create(init)
     attachKit(plugin, init.kit)
+    if (def.readsOutsideHome === true) plugin.readsOutsideHome = true
     return plugin
   },
 })

@@ -284,7 +284,7 @@ describe('pnpm missing from PATH (D12)', () => {
     const picked = await clean(plan(await survey([b.plugin], ctx), { pick: [id] }), [b.plugin], ctx)
     expect(picked.steps).toEqual([])
     expect(picked.dropped).toEqual([
-      { id, reason: 'not-allowed', detail: `needs --allow ${NO_PRUNE_TOOL}` },
+      { id, reason: 'not-allowed', detail: `needs --allow ${NO_PRUNE_TOOL} when the plan is made` },
     ])
     expect(existsSync(join(b.folder('store'), 'blob'))).toBe(true)
   })

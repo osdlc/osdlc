@@ -45,7 +45,64 @@ import {
   type WorktreeEvidence,
   type WorktreeRow,
 } from './types.ts'
-import { isDir } from './util.ts'
+import { isDir, plural } from './util.ts'
+
+/** What {@link workPhrase} words. */
+export interface HeldWork {
+  /** Modified, staged and untracked files in the worktree itself. */
+  dirtyFiles: number
+  /** The same, summed over its submodules. */
+  submoduleDirtyFiles: number
+  /** The submodules those are in. */
+  dirtySubmodules: readonly string[]
+  /** Commits ahead of `against`. */
+  ahead: number
+  /** Set when `ahead` is not known: what did not resolve, `against` or `HEAD`. */
+  unresolved?: string | undefined
+  against: string
+  /** `unpushedPhrase` of the submodules with work no remote has, or `''`. */
+  submoduleWork: string
+}
+
+/**
+ * The reason of a worktree that holds work: `1 dirty file, 2 commits ahead of
+ * origin/main`. A count of zero is left out.
+ */
+export function workPhrase(w: HeldWork): string {
+  const files = (n: number) => plural(n, 'dirty file', 'dirty files')
+  const parts: string[] = []
+  if (w.dirtyFiles > 0) parts.push(files(w.dirtyFiles))
+  if (w.submoduleDirtyFiles > 0) {
+    const where = `${w.dirtySubmodules.length === 1 ? 'submodule' : 'submodules'} ${w.dirtySubmodules.join(', ')}`
+    parts.push(
+      w.dirtyFiles > 0
+        ? `${w.submoduleDirtyFiles} in ${where}`
+        : `${files(w.submoduleDirtyFiles)} in ${where}`,
+    )
+  }
+  if (w.unresolved !== undefined) {
+    parts.push(`commits ahead of ${w.against} not known: ${w.unresolved} does not resolve`)
+  } else if (w.ahead > 0) {
+    parts.push(`${plural(w.ahead, 'commit', 'commits')} ahead of ${w.against}`)
+  }
+  const said = parts.join(', ')
+  if (w.submoduleWork === '') return said
+  const work = `unpushed work in ${w.submoduleWork}`
+  return said === '' ? work : `${said}; ${work}`
+}
+
+/**
+ * Whether a local branch, a tag or a remote-tracking branch holds `head`;
+ * null when there is no `head`, or git cannot say (its commit is missing, say).
+ */
+function headOnRef(git: Git, head: string | null): boolean | null {
+  if (head === null) return null
+  const held = git.try.forEachRef(['refs/heads/', 'refs/tags/', 'refs/remotes/'], {
+    format: '%(refname)',
+    contains: head,
+  })
+  return held.ok ? held.value.length > 0 : null
+}
 
 /** The command line, not run, that removes the worktree at `path`. */
 export function worktreeRemoveCommand(
@@ -366,6 +423,8 @@ function classifyWorktree(opts: {
 
   let dirtyFiles: string[] = []
   let unpushed: string[] = []
+  /** What did not resolve when the commits ahead could not be counted. */
+  let unresolved: string | undefined
   if (onDisk) {
     dirtyFiles = git.at(path).statusPorcelain()
 
@@ -380,9 +439,15 @@ function classifyWorktree(opts: {
       compareAgainst = landedOn
     }
     // `try`: `compareAgainst` is a guess — the fallback `origin/main` need not
-    // exist locally, and an unresolvable range renders as zero unpushed commits.
+    // exist locally (a remote never fetched). A range that does not resolve
+    // leaves the count unknown, which is not none.
     const range = git.at(path).try.logLines({ range: `${compareAgainst}..HEAD`, format: '%h %s' })
     if (range.ok) unpushed = range.value
+    else {
+      evidence.aheadUnknown = true
+      // A deleted branch leaves HEAD unborn while the base resolves.
+      unresolved = git.at(path).resolveRef(compareAgainst) === null ? compareAgainst : 'HEAD'
+    }
     evidence.compareAgainst = compareAgainst
   }
   evidence.dirtyFiles = dirtyFiles.length
@@ -405,7 +470,8 @@ function classifyWorktree(opts: {
       : judgeLanding({ root: repo.root, ref: landedOn }, head, pr, gap, git)
   if (patch !== null) recordLanding(evidence, patch)
   const patchLanded = patch !== null && patch.check !== null
-  let unlanded = unpushed.length > 0 && !landed && !landingConfirmed(patch)
+  let unlanded =
+    (unpushed.length > 0 || evidence.aheadUnknown === true) && !landed && !landingConfirmed(patch)
   if (onDisk && head !== null) {
     evidence.landedAgainst = landedOn
     // `soft`: a missing default ref reads as not merged.
@@ -446,8 +512,16 @@ function classifyWorktree(opts: {
       }
     }
   }
+  // A gone worktree's HEAD is kept by its admin dir alone, which the prune
+  // deletes: on a branch that still exists the branch holds it, else only
+  // another ref can. One no ref holds, or one that cannot be read, is lost.
+  let headLost = false
+  if (!onDisk && !(branch && branchExists)) {
+    evidence.headOnRef = headOnRef(git.at(repo.root), head)
+    headLost = evidence.headOnRef !== true
+  }
   const risks = risksFor({
-    'abandon-unmerged': unlanded || submoduleWork,
+    'abandon-unmerged': unlanded || submoduleWork || headLost,
     'discard-changes': dirty,
     'confirm-open-pr': pr?.state === 'OPEN',
   })
@@ -468,6 +542,31 @@ function classifyWorktree(opts: {
       why: `blocked: ${kinds.join(', ')}`,
       blockers: kinds,
       notes: blockers.map(([, advice]) => advice),
+    })
+  }
+
+  if (!onDisk && headLost) {
+    const short = head === null ? null : head.slice(0, 12)
+    const held =
+      evidence.headOnRef === false
+        ? `its HEAD ${short} is on no branch, tag or remote branch`
+        : `no ref could be shown to hold its HEAD${short === null ? '' : ` ${short}`}`
+    const inSubmodules = submoduleWork
+      ? `; its git dir keeps work no remote has in ${submoduleWorkText}`
+      : ''
+    return row({
+      verdict: 'review',
+      action: 'prune',
+      why: `directory gone, but ${held}${inSubmodules}`,
+      commands: pruneOnly,
+      risks,
+      notes: [
+        `Worktree ${path} is gone, and ${held}: pruning it leaves ${head === null ? 'that HEAD' : head} unreachable.`,
+        ...(submoduleWork
+          ? [`Its git dir also keeps ${submoduleWorkText}; pruning it deletes them.`]
+          : []),
+        `Make a branch at it (\`git branch <name> ${head ?? '<sha>'}\`), or allow abandon-unmerged to prune it anyway.`,
+      ],
     })
   }
 
@@ -497,15 +596,18 @@ function classifyWorktree(opts: {
   }
 
   if (dirty || unlanded || submoduleWork) {
-    const inSubmodules =
-      submoduleDirty > 0
-        ? `, ${submoduleDirty} in submodule(s) ${submodules.dirty.map((s) => s.path).join(', ')}`
-        : ''
-    const workInSubmodules = submoduleWork ? `; unpushed work in ${submoduleWorkText}` : ''
     return row({
       verdict: 'review',
       action: 'remove',
-      why: `${dirtyFiles.length} dirty file(s)${inSubmodules}, ${unpushed.length} commit(s) ahead of ${evidence.compareAgainst}${workInSubmodules}`,
+      why: workPhrase({
+        dirtyFiles: dirtyFiles.length,
+        submoduleDirtyFiles: submoduleDirty,
+        dirtySubmodules: submodules.dirty.map((s) => s.path),
+        ahead: unpushed.length,
+        unresolved,
+        against: evidence.compareAgainst ?? landedOn,
+        submoduleWork: submoduleWorkText,
+      }),
       commands: removes,
       risks,
       notes: [
@@ -522,6 +624,13 @@ function classifyWorktree(opts: {
             ]
           : []),
         ...(remoteNote !== null ? [remoteNote] : []),
+        ...(unresolved === undefined
+          ? []
+          : [
+              unresolved === 'HEAD'
+                ? 'Its HEAD does not resolve, so its commits could not be counted.'
+                : `${unresolved} does not resolve, so its commits could not be counted; \`--fetch\` may make it resolve.`,
+            ]),
         'Decide whether to preserve, push, or discard.',
       ],
     })

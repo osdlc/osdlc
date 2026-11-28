@@ -281,7 +281,8 @@ describe('status', () => {
     expect(r.code).toBe(0)
     expect(r.out).toContain('plugins: git')
     expect(r.out).toMatch(/delete\s+-\s+branch:.*:merged-a/)
-    expect(r.out).toMatch(/review\s+-\s+branch:.*:topic/)
+    // Its commits are on no remote and no other branch: lost.
+    expect(r.out).toMatch(/review\s+lost\s+branch:.*:topic/)
     expect(r.out).toContain('protest abandon-unmerged (git)')
   })
 
@@ -363,6 +364,119 @@ describe('status', () => {
     expect(doc.notes).toEqual({
       orcish: 'installed but not running; its worktrees are refused',
       sleepy: 'not set up',
+    })
+  })
+
+  describe('a plugin that reads state outside home, in a HOME that is not the account’s', () => {
+    const HINT =
+      '; run it with --plugin daemon, or set plugins.daemon.outsideHome: true in the config'
+    const NOTE = `skipped: HOME is not your real home, and this plugin reads state outside it${HINT}`
+    const daemon = (asked: string[]): Plugin => ({
+      ...fake('daemon'),
+      readsOutsideHome: true,
+      detect: () => (asked.push('detect'), true),
+    })
+
+    test('status leaves it out with the note as a warning, and never asks its detect', async () => {
+      const { env, cwd } = setup()
+      const asked: string[] = []
+      const plugins = [fake(), daemon(asked)]
+      const text = await run(['status'], cwd, env, { plugins })
+      expect(text.code).toBe(0)
+      expect(text.err).toContain(`daemon: ${NOTE}`)
+      expect(text.out).toContain('plugins: fake\n')
+      const doc = JSON.parse((await run(['status', '--format', 'json'], cwd, env, { plugins })).out)
+      expect(doc.plugins).toEqual(['fake'])
+      expect(doc.notes).toEqual({ daemon: NOTE })
+      expect(doc.candidates.map((c: Candidate) => c.id)).toEqual(['artifact:fake'])
+      expect(asked).toEqual([])
+    })
+
+    test('--plugin runs it', async () => {
+      const { env, cwd } = setup()
+      const asked: string[] = []
+      const r = await run(['status', '--plugin', 'daemon', '--format', 'json'], cwd, env, {
+        plugins: [fake(), daemon(asked)],
+      })
+      const doc = JSON.parse(r.out)
+      expect(doc.plugins).toEqual(['daemon'])
+      expect(doc.notes).toEqual({})
+      expect(asked).toEqual(['detect'])
+    })
+
+    test('outsideHome: true in the config runs it beside the others, in status and plugins', async () => {
+      const { env, cwd, home } = setup()
+      const file = join(home, 'c.json')
+      writeFileSync(file, JSON.stringify({ plugins: { daemon: { outsideHome: true } } }))
+      const asked: string[] = []
+      const plugins = [fake(), daemon(asked)]
+      const r = await run(['status', '--config', file, '--format', 'json'], cwd, env, { plugins })
+      expect(JSON.parse(r.out).plugins).toEqual(['fake', 'daemon'])
+      const listed = await run(['plugins', '--config', file, '--format', 'json'], cwd, env, {
+        plugins,
+      })
+      const row = JSON.parse(listed.out).plugins.find((x: { name: string }) => x.name === 'daemon')
+      expect(row).toMatchObject({ enabled: true, detected: true, note: null })
+      expect(asked).toEqual(['detect', 'detect'])
+    })
+
+    test('enabled: true, as config --format json prints it, does not run it', async () => {
+      const { env, cwd, home } = setup()
+      const file = join(home, 'c.json')
+      writeFileSync(file, JSON.stringify({ plugins: { daemon: { enabled: true } } }))
+      const asked: string[] = []
+      const r = await run(['status', '--config', file, '--format', 'json'], cwd, env, {
+        plugins: [fake(), daemon(asked)],
+      })
+      expect(JSON.parse(r.out).plugins).toEqual(['fake'])
+      expect(asked).toEqual([])
+    })
+
+    test('the plugins settings config --format json prints, written back as the config, keep orca out', async () => {
+      const { env, cwd, home } = setup()
+      const printed = JSON.parse((await run(['config', '--format', 'json'], cwd, env)).out)
+      expect(printed.plugins.orca).toEqual({ enabled: true, outsideHome: false, repos: true })
+      expect(printed.plugins.git).toEqual({ enabled: true })
+      const file = join(home, 'c.json')
+      writeFileSync(file, JSON.stringify({ plugins: printed.plugins }))
+      const cli = fakeRunner(() => ({ stdout: '{"ok":true,"result":{}}' }))
+      const r = await run(['status', '--config', file, '--format', 'json'], cwd, env, {
+        plugins: [fake(), orcaPlugin({ orca: cli.runner })],
+      })
+      expect(JSON.parse(r.out).plugins).toEqual(['fake'])
+      expect(cli.calls).toEqual([])
+    })
+
+    test('plugins says to set outsideHome in the config, since it takes no --plugin', async () => {
+      const { env, cwd } = setup()
+      const r = await run(['plugins'], cwd, env, { plugins: [daemon([])] })
+      expect(r.out).toContain(
+        '  daemon  given  not detected; note: skipped: HOME is not your real home, and this plugin reads state outside it; set plugins.daemon.outsideHome: true in the config to run it\n',
+      )
+    })
+
+    test('it runs when the account’s home is the run’s', async () => {
+      const { env, cwd, home } = setup()
+      const asked: string[] = []
+      const r = await run(['status', '--format', 'json'], cwd, env, {
+        plugins: [fake(), daemon(asked)],
+        accountHome: home,
+      })
+      expect(JSON.parse(r.out).plugins).toEqual(['fake', 'daemon'])
+      expect(asked).toEqual(['detect'])
+    })
+
+    test('an account home that cannot be read counts as another one', async () => {
+      const { env, cwd } = setup()
+      const asked: string[] = []
+      const r = await run(['status', '--format', 'json'], cwd, env, {
+        plugins: [daemon(asked)],
+        accountHome: null,
+      })
+      expect(JSON.parse(r.out).notes).toEqual({
+        daemon: `skipped: your real home could not be found, and this plugin reads state outside it${HINT}`,
+      })
+      expect(asked).toEqual([])
     })
   })
 
@@ -607,9 +721,32 @@ describe('plugins', () => {
     orcaDown(),
   ]
 
-  test('Orca not running shows as detected with its note, beside each plugin’s own source (orca built in, though main was handed it), detection and roots', async () => {
+  /** A config that runs orca although the test's HOME is not the account's. */
+  const orcaOn = (home: string, plugins: Record<string, unknown> = {}): string => {
+    const file = join(home, 'orca-on.json')
+    writeFileSync(file, JSON.stringify({ plugins: { orca: { outsideHome: true }, ...plugins } }))
+    return file
+  }
+
+  test('in a HOME that is not the account’s, orca is not detected, with the note saying how to run it, and Orca is not asked', async () => {
     const { env, cwd } = setup()
-    const r = await run(['plugins'], cwd, env, { plugins: plugins() })
+    const ok = (result: unknown) => ({ stdout: JSON.stringify({ id: 'x', ok: true, result }) })
+    const cli = fakeRunner(() => ok({ runtime: { reachable: true } }))
+    const r = await run(['plugins'], cwd, env, { plugins: [orcaPlugin({ orca: cli.runner })] })
+    expect(r.code).toBe(0)
+    expect(r.out).toBe(
+      [
+        `targets: ${cwd}`,
+        '  orca  built-in  not detected; note: skipped: HOME is not your real home, and this plugin reads state outside it; it still refuses what it can tell without reading outside it; set plugins.orca.outsideHome: true in the config to run it',
+        '',
+      ].join('\n'),
+    )
+    expect(cli.calls).toEqual([])
+  })
+
+  test('Orca not running shows as detected with its note, beside each plugin’s own source (orca built in, though main was handed it), detection and roots', async () => {
+    const { env, cwd, home } = setup()
+    const r = await run(['plugins', '--config', orcaOn(home)], cwd, env, { plugins: plugins() })
     expect(r.code).toBe(0)
     expect(r.err).toBe('')
     expect(r.out).toBe(
@@ -626,8 +763,7 @@ describe('plugins', () => {
 
   test('json carries every plugin, and one the config disables is listed without running detect', async () => {
     const { env, cwd, home } = setup()
-    const file = join(home, 'c.json')
-    writeFileSync(file, JSON.stringify({ plugins: { cargo: { enabled: false } } }))
+    const file = orcaOn(home, { cargo: { enabled: false } })
     const all = plugins()
     let asked = false
     all[1] = { ...all[1]!, detect: () => (asked = true) }
@@ -2694,6 +2830,19 @@ describe('plan and clean', () => {
     const left = git(dir, ['branch', '--format=%(refname:short)'])
     expect(left).not.toContain('topic')
     expect(left).not.toContain('other')
+  })
+
+  test('clean --plan names a protest the plan did not allow, and says it is allowed when the plan is made', async () => {
+    const { env, home } = setup()
+    const dir = repo()
+    const planFile = join(home, 'plan.json')
+    const planned = ['plan', '--pick', `branch:${dir}:topic`, '-o', planFile]
+    expect((await run(planned, dir, env)).code).toBe(0)
+    const r = await run(['clean', '--plan', planFile, '--dry-run'], dir, env)
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('not-allowed: needs --allow abandon-unmerged when the plan is made')
+    // The generic protest is not asked for: git's names the loss.
+    expect(r.out).not.toContain('discard-user-data')
   })
 
   test('--archive applies to a clean from a saved plan', async () => {

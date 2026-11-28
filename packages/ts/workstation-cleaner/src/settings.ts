@@ -1,7 +1,8 @@
 /**
  * What each plugin's entry in the config's `plugins` may hold: the settings
  * schema of its definition, a built-in's, a package's or a descriptor's, made
- * strict, with the core's `enabled` added and its own refinements kept (a
+ * strict, with the core's `enabled` added (and `outsideHome`, for a plugin
+ * that reads state outside the home folder) and its own refinements kept (a
  * package's definition already holds `package`; see `checked` in ./load.ts).
  * It is validated when the config loads with
  * `@osdlc/config-layers`' `validateStandard`, so a misspelt key or a wrong type
@@ -21,20 +22,31 @@ const enabled = z
   .default(true)
   .describe('Run this plugin. `--plugin <name>` runs it even when this is false.')
 
+const outsideHome = z
+  .boolean()
+  .default(false)
+  .describe(
+    'Run this plugin although HOME is not your real home. It reads state outside the home folder, which a throwaway HOME does not move. `--plugin <name>` runs it too.',
+  )
+
 type Entries = Readonly<Record<string, Record<string, unknown>>>
 
 type Definitions = readonly PluginDefinition[]
 
 /**
  * The settings schema of the plugin `name` in `defs`, with the core's
- * `enabled` added, made strict, its refinements kept; undefined for a name no
+ * `enabled` added (and `outsideHome`, when it `readsOutsideHome`), made
+ * strict, its refinements kept; undefined for a name no
  * definition has.
  */
-const schemaOf = (name: string, defs: Definitions = BUILT_IN_PLUGINS): z.ZodObject | undefined =>
-  defs
-    .find((d) => d.name === name)
-    ?.settings.safeExtend({ enabled })
-    .strict()
+const schemaOf = (name: string, defs: Definitions = BUILT_IN_PLUGINS): z.ZodObject | undefined => {
+  const def = defs.find((d) => d.name === name)
+  if (def === undefined) return undefined
+  const withEnabled = def.settings.safeExtend({ enabled })
+  return (
+    def.readsOutsideHome === true ? withEnabled.safeExtend({ outsideHome }) : withEnabled
+  ).strict()
+}
 
 /** One line per problem in `plugins`, each starting `<prefix>.<name>[.<key>]`; `defs` are the plugins it knows. */
 export function settingsIssues(
@@ -85,6 +97,10 @@ export function resolveSettings(
   }
 }
 
+/** Whether the config runs `name` although HOME is not the account's, with `outsideHome: true`. */
+export const outsideHomeByConfig = (name: string, plugins: Entries): boolean =>
+  plugins[name]?.outsideHome === true
+
 /** Whether the config switches `name` off with `enabled: false`. */
 export const disabledByConfig = (name: string, plugins: Entries): boolean =>
   plugins[name]?.enabled === false
@@ -112,8 +128,9 @@ export function effectiveSettings(
     const raw = plugins[name] ?? {}
     const { settings: value, sources } = resolveSettings(name, raw, shared, defs)
     const fields = configFields({ [name]: schemaOf(name, defs)! })
-    // The core's `enabled` first, ahead of the plugin's own settings.
-    fields.sort((a, b) => Number(b.path[1] === 'enabled') - Number(a.path[1] === 'enabled'))
+    // The core's `enabled`, then `outsideHome`, ahead of the plugin's own settings.
+    const rank = (key: unknown): number => (key === 'enabled' ? 0 : key === 'outsideHome' ? 1 : 2)
+    fields.sort((a, b) => rank(a.path[1]) - rank(b.path[1]))
     out[name] = fields.map((f) => {
       const at = f.path.slice(1)
       const key = at.join('.')
