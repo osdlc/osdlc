@@ -280,6 +280,18 @@ describe("the system description's examples", () => {
     }
   })
 
+  test('a command argument or env value that is a plain word, or built from {path}, is accepted', () => {
+    const command = "[go, clean, -cache, cache, clean, -rf, --all, '{path}/x', '--dir={path}/x']"
+    const env = "{ GOCACHE: '{path}', GOTOOLCHAIN: local, GO111MODULE: 'off', X: '{path}/x' }"
+    expect(
+      issues(
+        hfWith(
+          `{ path: hub, costDescription: rebuild, command: ${command}, env: ${env}, removes: all }`,
+        ),
+      ),
+    ).toEqual([])
+  })
+
   // 800 braces are 4000 characters, under the length limit.
   test.each([11, 800])('a glob or marker with %i {a,b} braces is refused, not a crash', (n) => {
     const glob = '{a,b}'.repeat(n)
@@ -449,6 +461,39 @@ describe('a bad descriptor names the field path', () => {
       hfWith(`{ path: hub, costDescription: rebuild, command: ${command}, removes: all }`),
       'line 5: candidates.0.command: must not have an absolute path as an argument, unless it is built from {path}',
     ]),
+    // The command runs from the home folder, so `.` is the home folder.
+    ...[
+      "[rm, -rf, '{path}', .]",
+      "[rm, -rf, '{path}', ./x]",
+      "[rm, -rf, '{path}', '.\\x']",
+      "[rm, -rf, '{path}', '~']",
+      "[rm, -rf, '{path}', '~/x']",
+      "[rm, -rf, '{path}', '~\\x']",
+      "[tool, clean, '{path}', '--dir=.']",
+      "[tool, clean, '{path}', '--dir=./x']",
+      "[tool, clean, '{path}', '--dir=~']",
+      "[tool, clean, '{path}', '--dir=~/x']",
+    ].map((command): [string, string, string] => [
+      `a command argument that is a relative or ~ path not built from {path}, ${command}`,
+      hfWith(`{ path: hub, costDescription: rebuild, command: ${command}, removes: all }`),
+      'line 5: candidates.0.command: must not have a relative or ~ path as an argument, unless it is built from {path}',
+    ]),
+    ...['/', '/var/cache', 'C:\\x', '--dir=/'].map((value): [string, string, string] => [
+      `an env value that is an absolute path not built from {path}, ${value}`,
+      hfWith(
+        `{ path: hub, costDescription: rebuild, command: [go, clean, -cache], env: { GOCACHE: '${value}', GOMODCACHE: '{path}' }, removes: all }`,
+      ),
+      'line 5: candidates.0.env: must not have an absolute path as a value, unless it is built from {path}',
+    ]),
+    ...['.', './x', '.\\x', '~', '~/x', '~\\x', '--dir=.', '--dir=./x', '--dir=~', '--dir=~/x'].map(
+      (value): [string, string, string] => [
+        `an env value that is a relative or ~ path not built from {path}, ${value}`,
+        hfWith(
+          `{ path: hub, costDescription: rebuild, command: [go, clean, -cache], env: { GOCACHE: '${value}', GOMODCACHE: '{path}' }, removes: all }`,
+        ),
+        'line 5: candidates.0.env: must not have a relative or ~ path as a value, unless it is built from {path}',
+      ],
+    ),
     [
       'a command option whose value climbs above the folder',
       hfWith(

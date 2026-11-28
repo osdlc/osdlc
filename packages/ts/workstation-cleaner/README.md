@@ -418,9 +418,13 @@ glob names entries inside its path, in every `{a,b}` alternative too, and a
 project `marker` names a file in every alternative. A tool's
 `command` must name the checked folder, as a `{path}` argument or in `env`, no
 argument or `env` value may have a `..` segment (an option's value after `=` too, as in `--dir=..`), no
-argument may be an absolute path that is not built from `{path}`, an option's value after `=` too
-(so `[rm, -rf, '{path}', /]`, `[tool, --cache-dir, /var/cache, '{path}']` and `--cache-dir=/`
-are refused; `'{path}/sub'` and `--cache-dir={path}/sub` are not), and `env` may not set `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS` or `BASH_ENV`.
+argument or `env` value may be an absolute path that is not built from `{path}`, an option's value after `=` too
+(so `[rm, -rf, '{path}', /]`, `[tool, --cache-dir, /var/cache, '{path}']`, `--cache-dir=/`
+and `env: { GOCACHE: / }` are refused; `'{path}/sub'` and `--cache-dir={path}/sub` are not).
+The command runs from the home folder, so no argument or `env` value that is not built from `{path}`
+may be `.` or `~`, or start with `./`, `.\`, `~/` or `~\`, an option's value after `=` too
+(so `[rm, -rf, '{path}', .]`, `--dir=~/x` and `env: { GOCACHE: . }` are refused; plain words
+such as `cache` or `--all` are not). `env` may not set `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS` or `BASH_ENV`.
 `paths`, `vars` and `inUse.locks` may use a `${VAR}` that `vars` declares or
 that is built in (`HOME` and the `XDG_*` folders); a `${` in any other string
 (such as a candidate's `command`, `env` or `glob`, `inUse.processes`,
