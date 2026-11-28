@@ -94,22 +94,31 @@ export const SWEEP_AGAIN: TodoItem = {
   flag: 'workstation-cleaner plan',
 }
 
+/** Whether this runs on Windows, where a bare `\` in a path is a separator and not a shell escape. */
+const onWindows = (): boolean =>
+  (globalThis as { process?: { platform?: string } }).process?.platform === 'win32'
+
 /**
  * `word` for advice to type in a shell: as it is when it has only characters
- * no shell reads specially (a `~` only past its start, a `\` for Windows
- * paths), else in single quotes as a POSIX shell reads them. Every id, path
- * or name put into a todo's `flag` goes through this.
+ * no shell reads specially (a `~` only past its start), else in single
+ * quotes as a POSIX shell reads them. A `\` stays bare only on Windows: a
+ * POSIX shell drops it from a bare word. Every id, path or name put into a
+ * todo's `flag` goes through this.
  */
-export const shellQuote = (word: string): string =>
-  /^[\w./:@%+=,\\-][\w./:@%+=,~\\-]*$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`
+export const shellQuote = (word: string, windows: boolean = onWindows()): string =>
+  (windows ? /^[\w./:@%+=,\\-][\w./:@%+=,~\\-]*$/ : /^[\w./:@%+=,-][\w./:@%+=,~-]*$/).test(word)
+    ? word
+    : `'${word.replace(/'/g, `'\\''`)}'`
 
 /**
  * The words of `line` as a POSIX shell splits them, for the forms
- * {@link shellQuote} writes: plain words and single-quoted parts. Undefined
+ * {@link shellQuote} writes: plain words, single-quoted parts and a
+ * backslash escape, read as a POSIX shell reads it (on Windows, as
+ * shellQuote leaves a path's backslashes). Undefined
  * for anything else (a double quote, `$`, a backquote or an open quote), so
  * a caller never guesses.
  */
-export function shellWords(line: string): string[] | undefined {
+export function shellWords(line: string, windows: boolean = onWindows()): string[] | undefined {
   const words: string[] = []
   let word: string | undefined
   for (let i = 0; i < line.length; i++) {
@@ -122,10 +131,12 @@ export function shellWords(line: string): string[] | undefined {
       if (end < 0) return undefined
       word = (word ?? '') + line.slice(i + 1, end)
       i = end
-    } else if (ch === '\\' && line[i + 1] === "'") {
-      // The escaped quote shellQuote writes between two quoted parts. Any
-      // other backslash is a character, as in the Windows paths it leaves bare.
-      word = (word ?? '') + "'"
+    } else if (ch === '\\' && (!windows || line[i + 1] === "'")) {
+      // Outside quotes a POSIX shell takes the next character as it is and
+      // drops the backslash. On Windows only the escaped quote shellQuote
+      // writes is read so; any other backslash is part of a path.
+      if (i + 1 >= line.length) return undefined
+      word = (word ?? '') + line[i + 1]!
       i += 1
     } else if ('"$`;|&<>()'.includes(ch)) return undefined
     else word = (word ?? '') + ch

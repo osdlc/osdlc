@@ -107,6 +107,7 @@ import {
   clean,
   decidePlan,
   inspect,
+  onlyGranted,
   plan as makePlan,
   recheck,
   survey,
@@ -1771,49 +1772,11 @@ function answeredNo(id: string, codes: readonly string[]): Dropped {
   }
 }
 
-/**
- * `d` without each row that carries a protest whose code the checklist
- * granted for other rows only: it was never asked about, as when it gained
- * the protest after the checklist. Each goes to `dropped`.
- */
+/** `onlyGranted` over `d`, then the rows the checklist itself left out. */
 function onlyAsked(d: Decision, objections: readonly Objection[], chosen: Chosen): Decision {
-  const unasked = (id: string): string[] => [
-    ...new Set(
-      objections
-        .filter(
-          (o) =>
-            o.candidate === id &&
-            o.level === 'protest' &&
-            chosen.granted.has(o.code) &&
-            chosen.granted.get(o.code)!.has(id) !== true,
-        )
-        .map((o) => o.code),
-    ),
-  ]
-  const dropped: Dropped[] = []
-  const run = d.run.filter((c) => {
-    const codes = unasked(c.id)
-    if (codes.length === 0) return true
-    const detail = `carries ${codes.join(', ')}, which the checklist allowed for other rows and did not ask about for this one`
-    dropped.push({
-      id: c.id,
-      reason: 'not-allowed',
-      detail,
-      explain: core('drop:not-allowed', detail, [
-        { text: 'Run clean -i again, so it is asked about', flag: 'workstation-cleaner clean -i' },
-      ]),
-    })
-    return false
-  })
-  const known = new Set(d.dropped.map((x) => x.id))
-  return {
-    run,
-    dropped: [
-      ...d.dropped,
-      ...dropped,
-      ...chosen.dropped.filter((x) => !known.has(x.id) && !dropped.some((y) => y.id === x.id)),
-    ],
-  }
+  const kept = onlyGranted(d, objections, chosen.granted)
+  const known = new Set(kept.dropped.map((x) => x.id))
+  return { ...kept, dropped: [...kept.dropped, ...chosen.dropped.filter((x) => !known.has(x.id))] }
 }
 
 /**
@@ -1964,6 +1927,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   let preview: Decision
   let objections: readonly Objection[]
   let fromSaved = false
+  let granted: Chosen['granted'] | undefined
   let notes: Record<string, string>
   try {
     const archive = v.archive ? { exclude: v.archiveExclude } : undefined
@@ -2042,6 +2006,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
     const chosen = chooseCandidates(plan, preview, objections, deps, home)
     if (chosen === null) return usageError(ctx, name, NO_TERMINAL_FOR_I)
     plan = chosen.plan
+    granted = chosen.granted
     if (!fromSaved) preview = decidePlan(plan)
     else {
       // A saved plan's own objections may be stale: what runs is decided against now.
@@ -2101,6 +2066,8 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
       receiptPath,
       dropped: preview.dropped,
       known,
+      // A yes in the checklist covers only its row, at delete time too.
+      ...(granted === undefined ? {} : { grantedFor: granted }),
     })
   } catch (err) {
     logRun(dirs.logs, { at: now.toISOString(), source, receipt: receiptPath, status: 'failed' })

@@ -1485,6 +1485,67 @@ export interface CleanOptions {
   /** Every plugin name this install has, as {@link recheck} takes it. */
   known?: Iterable<string> | undefined
   now?: () => Date
+  /**
+   * Per protest code, the rows a person allowed it for, as `clean -i` asks
+   * row by row. A plan's `allow` is one list, so at delete time a row that
+   * carries one of these codes and was not asked about it is dropped.
+   */
+  grantedFor?: GrantedFor
+}
+
+/** Per protest code, the ids it was allowed for. */
+export type GrantedFor = ReadonlyMap<string, ReadonlySet<string>>
+
+/**
+ * `d` without each row that carries a protest whose code `granted` allowed
+ * for other rows only, and without any row that requires one left out; each
+ * goes to `dropped`. A yes given for one row never covers another.
+ */
+export function onlyGranted(
+  d: Decision,
+  objections: readonly Objection[],
+  granted: GrantedFor,
+): Decision {
+  const unasked = (id: string): string[] => [
+    ...new Set(
+      objections
+        .filter(
+          (o) =>
+            o.candidate === id &&
+            o.level === 'protest' &&
+            granted.has(o.code) &&
+            granted.get(o.code)!.has(id) !== true,
+        )
+        .map((o) => o.code),
+    ),
+  ]
+  const dropped: Dropped[] = []
+  const out = new Set<string>()
+  let run = d.run.filter((c) => {
+    const codes = unasked(c.id)
+    if (codes.length === 0) return true
+    const detail = `carries ${codes.join(', ')}, which was allowed for other rows and not asked about for this one`
+    dropped.push({
+      id: c.id,
+      reason: 'not-allowed',
+      detail,
+      explain: core('drop:not-allowed', detail, [
+        { text: 'Run clean -i again, so it is asked about', flag: 'workstation-cleaner clean -i' },
+      ]),
+    })
+    out.add(c.id)
+    return false
+  })
+  // What requires a row left out does not run either; `run` lists requirements first.
+  run = run.filter((c) => {
+    const gone = (c.requires ?? []).find((r) => out.has(r))
+    if (gone === undefined) return true
+    const detail = `requires ${gone}, which was left out`
+    dropped.push({ id: c.id, reason: 'blocked', detail, explain: core('drop:requires', detail) })
+    out.add(c.id)
+    return false
+  })
+  return { run, dropped: [...d.dropped, ...dropped] }
 }
 
 /**
@@ -1540,7 +1601,10 @@ async function cleanBound(
     }
     throw err
   }
-  const { decision } = checked
+  const decision =
+    opts.grantedFor === undefined
+      ? checked.decision
+      : onlyGranted(checked.decision, checked.survey.objections, opts.grantedFor)
   const s: Survey = { ...checked.survey, ctx: { ...checked.survey.ctx, run: [...decision.run] } }
   const receipt: Receipt = {
     ...head,

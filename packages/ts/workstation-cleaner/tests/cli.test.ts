@@ -3295,6 +3295,43 @@ describe('plan and clean', () => {
     ])
   })
 
+  test('-i: a row that gains a protest while the delete prompt waits is not covered by a yes to another row', async () => {
+    const { env, cwd } = setup()
+    const lossy = (id: string): Objection => ({
+      by: id,
+      candidate: `artifact:${id}`,
+      level: 'protest',
+      code: 'lossy',
+      reason: 'loses data',
+    })
+    const cNow: Objection[] = []
+    const a = fake('a', { objections: [lossy('a')] })
+    const c = fake('c', { objections: cNow })
+    const receipt = join(cwd, 'receipt.json')
+    const asked: string[] = []
+    const r = await run(['clean', '-i', '--receipt', receipt], cwd, env, {
+      plugins: [a, c],
+      checklist: (_q, items) => items.map((_, i) => i),
+      confirm: (q) => {
+        asked.push(q)
+        // c gains the code a was allowed, while the person reads the preview.
+        if (q.startsWith('Delete')) {
+          cNow.push(lossy('c'))
+          return true
+        }
+        return q.startsWith('artifact:a ')
+      },
+    })
+    expect(r.code).toBe(0)
+    expect(asked).toEqual(['artifact:a carries lossy (loses data): allow it?', 'Delete 2 items?'])
+    expect(a.removed).toEqual(['artifact:a'])
+    expect(c.removed).toEqual([])
+    const saved = JSON.parse(readFileSync(receipt, 'utf8')) as Receipt
+    expect(saved.dropped).toContainEqual(
+      expect.objectContaining({ id: 'artifact:c', reason: 'not-allowed' }),
+    )
+  })
+
   test('-i on a saved plan asks about the protests as they are now, not as the plan saw them', async () => {
     const { env, cwd } = setup()
     const lossy = (id: string): Objection => ({

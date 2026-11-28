@@ -3,6 +3,7 @@
  * list for the whole plan, so a step given for row A must never run row B.
  */
 import { describe, expect, test } from 'vitest'
+import { execFileSync } from 'node:child_process'
 
 import { shellQuote, shellWords } from '../src/explain.ts'
 import { plan, survey, type Candidate, type Plugin, type RunCtx } from '../src/index.ts'
@@ -125,10 +126,28 @@ describe('ids in a step are shell-quoted', () => {
     expect(shellWords(`--pick ${shellQuote(id)}`)).toEqual(['--pick', id])
   })
 
-  test('a plain id is left as it is, a Windows path too', () => {
+  test('a plain id is left as it is; a backslash stays bare only on Windows', () => {
     expect(shellQuote('worktree:/home/me/dev/app-wt')).toBe('worktree:/home/me/dev/app-wt')
     const win = 'worktree:C:\\Users\\me\\app-wt'
-    expect(shellQuote(win)).toBe(win)
-    expect(shellWords(`--pick ${shellQuote(win)}`)).toEqual(['--pick', win])
+    expect(shellQuote(win, true)).toBe(win)
+    expect(shellWords(`--pick ${shellQuote(win, true)}`, true)).toEqual(['--pick', win])
+    // A POSIX shell drops a bare backslash, so there the word is quoted, and read as the shell reads it.
+    const posix = 'cargo-target:/w/b\\c/target'
+    expect(shellQuote(posix, false)).toBe(`'${posix}'`)
+    expect(shellWords(`--spare ${shellQuote(posix, false)}`, false)).toEqual(['--spare', posix])
+    expect(shellWords('--spare b\\c', false)).toEqual(['--spare', 'bc'])
+  })
+
+  test('a step that spares a folder with a backslash in its name spares it in a POSIX shell too', async () => {
+    const odd = 'm:/w/b\\c/target'
+    const s = await survey(
+      [plugin([cand('m:a'), cand(odd)], { 'm:a': 'lossy', [odd]: 'lossy' })],
+      ctx,
+    )
+    const p = plan(s)
+    expect(stepsThatWiden(p)).toEqual([])
+    const step = stepsOf(p).find((x) => x.row === 'm:a' && x.flag.includes('--spare'))!
+    const out = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${step.flag}`], { encoding: 'utf8' })
+    expect(out.split('\n')).toContain(odd)
   })
 })
