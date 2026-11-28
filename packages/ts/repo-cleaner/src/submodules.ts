@@ -338,7 +338,8 @@ export function submoduleHazards(
   if (report.unreadable.length > 0)
     out.push(`could not read ${unreadablePhrase(report.unreadable)}`)
   if (opts.abandon !== true && report.unpushed.length > 0) {
-    out.push(`${unpushedPhrase(report.unpushed)} hold work no remote has`)
+    const hold = report.unpushed.length === 1 ? 'holds' : 'hold'
+    out.push(`${unpushedPhrase(report.unpushed)} ${hold} work no remote has`)
   }
   const hidden = report.submodules.filter((s) => s.hiddenIndexPaths.length > 0)
   if (hidden.length > 0) out.push(`submodule(s) ${names(hidden)} hide edits behind index flags`)
@@ -350,9 +351,10 @@ export function submoduleHazards(
   return out
 }
 
-/** `submodule(s) sub (1 unpushed commit), deps/x (2 stashes)`. */
+/** `submodule sub (1 unpushed commit)`, or `submodules sub (1 unpushed commit), deps/x (2 stashes)`. */
 export function unpushedPhrase(subs: readonly Submodule[]): string {
-  return `submodule(s) ${subs.map((s) => `${s.path} (${unsharedPhrase(s)})`).join(', ')}`
+  const which = subs.length === 1 ? 'submodule' : 'submodules'
+  return `${which} ${subs.map((s) => `${s.path} (${unsharedPhrase(s)})`).join(', ')}`
 }
 
 /** `submodule(s) sub (<why it could not be read>)`. */

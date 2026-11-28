@@ -391,12 +391,12 @@ describe('workPhrase', () => {
   })
 
   test("a submodule's unpushed work alone, and after the counts", () => {
-    const submoduleWork = 'submodule(s) sub (1 unpushed commit)'
+    const submoduleWork = 'submodule sub (1 unpushed commit)'
     expect(workPhrase({ ...none, submoduleWork })).toBe(
-      'unpushed work in submodule(s) sub (1 unpushed commit)',
+      'unpushed work in submodule sub (1 unpushed commit)',
     )
     expect(workPhrase({ ...none, ahead: 2, submoduleWork })).toBe(
-      '2 commits ahead of origin/main; unpushed work in submodule(s) sub (1 unpushed commit)',
+      '2 commits ahead of origin/main; unpushed work in submodule sub (1 unpushed commit)',
     )
   })
 })
