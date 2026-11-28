@@ -26,7 +26,14 @@ import { main, webData } from '../src/cli.ts'
 import { hostDirs } from '../src/config.ts'
 import type { Plugin } from '../src/index.ts'
 import { startServer, type WebServer } from '../src/serve/index.ts'
-import type { HistoryView, PlanView, ReceiptView } from '../src/web/model.ts'
+import type {
+  HistoryView,
+  PlanView,
+  ProgressEvent,
+  ReceiptView,
+  SurveyStatus,
+} from '../src/web/model.ts'
+import { foldProgress, renderProgress } from '../src/web/progress.ts'
 
 const cleanups: Array<() => void | Promise<void>> = []
 afterEach(async () => {
@@ -350,6 +357,138 @@ describe('the web view server', () => {
     ])
     expect([a.status, b.status]).toEqual([200, 200])
     expect(discovers).toBe(1)
+  })
+})
+
+/** An event in a word or three, to compare orders. */
+const line = (e: ProgressEvent): string =>
+  e.type === 'hook'
+    ? `${e.plugin} ${e.hook} ${e.state}`
+    : e.type === 'warning'
+      ? `warning ${e.text}`
+      : e.type === 'start'
+        ? `start ${e.plugins.join(',')}`
+        : e.type === 'skipped'
+          ? `skipped ${e.plugin}`
+          : 'done'
+
+describe('the survey progress route', () => {
+  const progress = async (
+    s: Started,
+    auth: { headers: Record<string, string> },
+    run: number,
+    since: number,
+  ): Promise<SurveyStatus> => {
+    const r = await s.call('GET', `/api/survey/progress?run=${run}&since=${since}`, auth)
+    expect(r.status).toBe(200)
+    return JSON.parse(r.body) as SurveyStatus
+  }
+
+  test('needs the token, and is idle before the first survey', async () => {
+    const s = await start()
+    expect((await s.call('GET', '/api/survey/progress')).status).toBe(401)
+    const auth = { headers: bearer(await s.signIn()) }
+    expect((await s.call('POST', '/api/survey/progress', auth)).status).toBe(405)
+    expect(await progress(s, auth, 0, 0)).toEqual({
+      run: 0,
+      state: 'idle',
+      startedAt: null,
+      elapsedMs: 0,
+      events: [],
+      next: 0,
+    })
+  })
+
+  test('a slow survey shows each step in order while it runs; every viewer sees the one run', async () => {
+    const s = await start()
+    const auth = { headers: bearer(await s.signIn()) }
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let discovers = 0
+    const original = s.plugin.discover!
+    s.plugin.discover = async (ctx) => {
+      discovers += 1
+      await gate
+      // 42 is not a candidate: the survey warns and drops it.
+      return [...(await original(ctx)), 42 as never]
+    }
+    const first = s.call('POST', '/api/survey', auth)
+    let status = await progress(s, auth, 0, 0)
+    for (
+      let i = 0;
+      i < 300 && !status.events.some((e) => line(e) === 'fake discover running');
+      i++
+    ) {
+      await new Promise((r) => setTimeout(r, 10))
+      status = await progress(s, auth, 0, 0)
+    }
+    expect(status.state).toBe('running')
+    expect(status.run).toBe(1)
+    expect(status.events.map(line)).toEqual([
+      'start fake',
+      'fake detect running',
+      'fake detect done',
+      'fake discover running',
+    ])
+    const running = foldProgress(status.events)
+    expect(running.plugins[0]).toMatchObject({ name: 'fake', state: 'running', phase: 'discover' })
+    expect(renderProgress(status, running)).toContain('Survey running')
+
+    // A second viewer: its survey joins this one, and it reads the same events.
+    const second = s.call('POST', '/api/survey', auth)
+    expect((await progress(s, auth, 7, 0)).events.map(line)).toEqual(status.events.map(line))
+    expect((await progress(s, auth, 1, status.next)).events).toEqual([])
+
+    release()
+    const [a, b] = await Promise.all([first, second])
+    expect([a.status, b.status]).toEqual([200, 200])
+    expect(a.body).toBe(b.body)
+    expect(discovers).toBe(1)
+
+    const done = await progress(s, auth, 1, status.next)
+    expect(done.state).toBe('done')
+    expect(done.events.map(line)).toEqual([
+      'warning fake: dropped 42, which is not a candidate',
+      'fake discover done',
+      'done',
+    ])
+    const ended = done.events.find((e) => e.type === 'hook')
+    expect(ended).toMatchObject({ found: 1 })
+    expect(done.events.at(-1)).toMatchObject({ type: 'done', candidates: 1 })
+    const all = [...status.events, ...done.events]
+    expect(all.map((e) => e.at)).toEqual([...all.map((e) => e.at)].sort((x, y) => x - y))
+    const view = foldProgress(all)
+    expect(view.plugins[0]).toMatchObject({ state: 'done', candidates: 1 })
+    expect(view.warnings).toEqual(['fake: dropped 42, which is not a candidate'])
+
+    // The next survey is a new run, read from its first event.
+    expect((await s.call('POST', '/api/survey', auth)).status).toBe(200)
+    const next = await progress(s, auth, 1, done.next)
+    expect(next.run).toBe(2)
+    expect(next.events[0]).toMatchObject({ type: 'start' })
+  })
+
+  test('a hook that fails is a failed step with its error, and a warning', async () => {
+    const s = await start()
+    const auth = { headers: bearer(await s.signIn()) }
+    s.plugin.discover = () => {
+      throw new Error('boom <b>')
+    }
+    expect((await s.call('POST', '/api/survey', auth)).status).toBe(200)
+    const status = await progress(s, auth, 0, 0)
+    expect(status.events.map(line)).toEqual([
+      'start fake',
+      'fake detect running',
+      'fake detect done',
+      'fake discover running',
+      'warning fake: discover failed: boom <b>',
+      'fake discover failed',
+      'done',
+    ])
+    const html = renderProgress(status, foldProgress(status.events))
+    expect(html).toContain('discover failed')
+    expect(html).toContain('boom &lt;b&gt;')
+    expect(html).not.toContain('<b>')
   })
 })
 

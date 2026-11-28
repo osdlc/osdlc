@@ -962,7 +962,11 @@ it names, when that file is still there, or from `--plan`.
 once, as wayfinder's is. It shows each plugin (`plugins` and `config`), runs the
 survey `status` and `plan` run on a button and shows it as `report` does, with
 filters by plugin, cost and default action, and lists the receipts and the run
-log in the state folder. It has no clean: nothing on the page deletes. It takes
+log in the state folder. While the survey runs, the page shows each plugin's
+phase, how long each hook took, what it found so far and each warning as it
+comes; it asks the server every quarter second. Two viewers, or two presses,
+share one survey and see the same progress. A library caller gets the same
+steps from `survey(plugins, ctx, { onProgress })`. It has no clean: nothing on the page deletes. It takes
 `status`'s flags for which plugins and targets it surveys.
 `node scripts/demo-home.mjs <folder>` in this package builds a demo home with
 repositories, worktrees, build folders and editor state to try it on.

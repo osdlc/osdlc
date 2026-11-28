@@ -270,6 +270,86 @@ function nest(cs: readonly Candidate[]): Candidate[] {
   })
 }
 
+/**
+ * One step of a {@link survey} as it happens, for a progress display. A hook
+ * is `running`, then `done` or `failed` with how long it took and, for
+ * `discover`, `scope`, `roots` and `object`, how many it found. Warnings come
+ * as they are made, before the step that made them ends.
+ */
+export type SurveyEvent =
+  | { type: 'start'; plugins: string[] }
+  | { type: 'skipped'; plugin: string }
+  | { type: 'hook'; plugin: string; hook: Hook; state: 'running' }
+  | {
+      type: 'hook'
+      plugin: string
+      hook: Hook
+      state: 'done' | 'failed'
+      ms: number
+      /** What it found: candidates, targets, roots or objections. */
+      found?: number | undefined
+      /** For `detect`: whether the plugin runs here. */
+      detected?: boolean | undefined
+      error?: string | undefined
+    }
+  | { type: 'warning'; text: string }
+  | { type: 'done'; candidates: number; ms: number }
+
+export interface SurveyOptions {
+  /** Called with each {@link SurveyEvent}; what it throws is ignored. */
+  onProgress?: ((event: SurveyEvent) => void) | undefined
+}
+
+/** The end of one hook's step: `done` or `failed`, with what it found. */
+type EndStep = (
+  end: { state: 'done'; found?: number; detected?: boolean } | { state: 'failed'; error: string },
+) => void
+
+/** Sends a survey's {@link SurveyEvent}s, each new warning first. Does nothing without a listener. */
+class Progress {
+  private sent = 0
+  private readonly began = performance.now()
+  private readonly warnings: readonly string[]
+  private readonly on: SurveyOptions['onProgress']
+  constructor(warnings: readonly string[], on: SurveyOptions['onProgress']) {
+    this.warnings = warnings
+    this.on = on
+  }
+
+  emit(event: SurveyEvent): void {
+    if (this.on === undefined) return
+    while (this.sent < this.warnings.length) {
+      this.send({ type: 'warning', text: this.warnings[this.sent++]! })
+    }
+    this.send(event)
+  }
+
+  /** Marks `hook` of `p` running; the answer ends it. */
+  step(p: Plugin, hook: Hook): EndStep {
+    const t = performance.now()
+    this.emit({ type: 'hook', plugin: p.name, hook, state: 'running' })
+    return (end) => {
+      const ms = Math.round(performance.now() - t)
+      this.emit({ type: 'hook', plugin: p.name, hook, ms, ...end })
+    }
+  }
+
+  /** Milliseconds since the survey began. */
+  elapsed(): number {
+    return Math.round(performance.now() - this.began)
+  }
+
+  private send(event: SurveyEvent): void {
+    try {
+      this.on?.(event)
+    } catch {
+      // A broken display does not stop the survey.
+    }
+  }
+}
+
+const silent = (warnings: readonly string[]): Progress => new Progress(warnings, undefined)
+
 /** Calls one hook; a throw or a timeout, other than {@link FatalRun}, is `failed`, its text. */
 async function tryHook<T>(
   p: Plugin,
@@ -284,22 +364,6 @@ async function tryHook<T>(
     return { failed: errorText(err) }
   }
 }
-
-/** Calls one hook; a throw or a timeout, other than {@link FatalRun}, is a warning and the fallback. */
-const guard =
-  (warnings: string[]) =>
-  async <T>(
-    p: Plugin,
-    hook: Hook,
-    fallback: T,
-    at: RunCtx,
-    f: (ctx: Ctx) => MaybePromise<T>,
-  ): Promise<T> => {
-    const r = await tryHook(p, hook, at, f)
-    if ('value' in r) return r.value
-    warnings.push(`${p.name}: ${hook} failed: ${r.failed}`)
-    return fallback
-  }
 
 /** `answer` when it is a list; otherwise none, with a warning. */
 const listFrom = (p: Plugin, hook: Hook, answer: unknown, warnings: string[]): unknown[] => {
@@ -335,7 +399,15 @@ async function detectAll(
   all: readonly Plugin[],
   ctx: RunCtx,
   warnings: string[],
-  { warnFailures, skip }: { warnFailures: boolean; skip?: ((p: Plugin) => boolean) | undefined },
+  {
+    warnFailures,
+    skip,
+    progress = silent(warnings),
+  }: {
+    warnFailures: boolean
+    skip?: ((p: Plugin) => boolean) | undefined
+    progress?: Progress | undefined
+  },
 ): Promise<Detected[]> {
   // No kit keeps an earlier run's bounds while this one's hooks run.
   for (const p of all) bindKit(p, undefined)
@@ -349,6 +421,7 @@ async function detectAll(
     names.add(p.name)
     if (skip?.(p) === true) {
       detections.push({ plugin: p, detected: false, skipped: true })
+      progress.emit({ type: 'skipped', plugin: p.name })
       continue
     }
     for (const [hook, ms] of Object.entries(p.limits ?? {})) {
@@ -359,10 +432,12 @@ async function detectAll(
       }
     }
     const running = detections.filter((d) => d.detected).map((d) => d.plugin.name)
+    const end = progress.step(p, 'detect')
     const r = await tryHook<unknown>(p, 'detect', { ...ctx, running }, (x) => p.detect(x))
     if ('failed' in r) {
       if (warnFailures) warnings.push(`${p.name}: detect failed: ${r.failed}`)
       detections.push({ plugin: p, detected: false, error: r.failed })
+      end({ state: 'failed', error: r.failed })
       continue
     }
     const answer = r.value
@@ -371,9 +446,11 @@ async function detectAll(
       const error = `detect answered ${JSON.stringify(answer) ?? String(answer)}, which is neither a boolean nor { active, note?, vars? }`
       if (warnFailures) warnings.push(`${p.name}: ${error}; it was left out`)
       detections.push({ plugin: p, detected: false, error })
+      end({ state: 'failed', error })
       continue
     }
     detections.push({ plugin: p, detected: found.active, note: found.note, vars: found.vars })
+    end({ state: 'done', detected: found.active })
   }
   return detections
 }
@@ -387,15 +464,22 @@ async function scopeOf(
   plugins: readonly Plugin[],
   ctx: RunCtx,
   warnings: string[],
+  progress: Progress = silent(warnings),
 ): Promise<RunCtx & { ignore: readonly string[] }> {
-  const guarded = guard(warnings)
   const ignore = ctx.ignore ?? []
   const targets = ctx.targets.filter((t) => coveredBy(t, ignore) === undefined)
   const home = ctx.home ?? homedir()
   for (const p of plugins) {
     if (p.scope === undefined) continue
-    const answer = await guarded<unknown>(p, 'scope', [], ctx, (x) => p.scope!(x))
-    for (const root of listFrom(p, 'scope', answer, warnings)) {
+    const end = progress.step(p, 'scope')
+    const r = await tryHook<unknown>(p, 'scope', ctx, (x) => p.scope!(x))
+    if ('failed' in r) {
+      warnings.push(`${p.name}: scope failed: ${r.failed}`)
+      end({ state: 'failed', error: r.failed })
+      continue
+    }
+    const before = targets.length
+    for (const root of listFrom(p, 'scope', r.value, warnings)) {
       if (typeof root !== 'string') {
         warnings.push(`${p.name}: scope: left out ${JSON.stringify(root)}, which is not a path`)
         continue
@@ -407,6 +491,7 @@ async function scopeOf(
       }
       if (!targets.includes(root) && coveredBy(root, ignore) === undefined) targets.push(root)
     }
+    end({ state: 'done', found: targets.length - before })
   }
   return { ...ctx, targets, ignore }
 }
@@ -434,16 +519,19 @@ async function askRoots(
   plugins: readonly Plugin[],
   scoped: RunCtx,
   warnings: string[],
+  progress: Progress = silent(warnings),
 ): Promise<{ rootsOf: Map<string, AskedRoots>; linked: string[] | undefined; home: string }> {
   let linked: string[] | undefined
   const home = scoped.home ?? homedir()
   const rootsOf = new Map<string, AskedRoots>()
   for (const p of plugins) {
     if (p.roots === undefined) continue
+    const end = progress.step(p, 'roots')
     const r = await tryHook<unknown>(p, 'roots', scoped, (x) => p.roots!(x))
     if ('failed' in r) {
       warnings.push(`${p.name}: roots failed: ${r.failed}`)
       rootsOf.set(p.name, { roots: [], self: [], failed: `roots failed: ${r.failed}` })
+      end({ state: 'failed', error: r.failed })
       continue
     }
     if (Array.isArray(r.value) && r.value.length > 0) linked ??= linkedCheckouts(scoped.targets)
@@ -455,6 +543,7 @@ async function askRoots(
       self: accepted.self,
       ...(none ? { failed: `roots: ${accepted.problems.join('; ')}` } : {}),
     })
+    end({ state: 'done', found: accepted.roots.length })
   }
   return { rootsOf, linked, home }
 }
@@ -563,16 +652,21 @@ export async function inspect(
  * inside it requires them, so they go first, and one of them that does not
  * run blocks it.
  */
-export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Survey> {
+export async function survey(
+  all: readonly Plugin[],
+  ctx: RunCtx,
+  options: SurveyOptions = {},
+): Promise<Survey> {
   const warnings: string[] = []
-  const guarded = guard(warnings)
-  const detections = await detectAll(all, ctx, warnings, { warnFailures: true })
+  const progress = new Progress(warnings, options.onProgress)
+  progress.emit({ type: 'start', plugins: all.map((p) => p.name) })
+  const detections = await detectAll(all, ctx, warnings, { warnFailures: true, progress })
   const notes: Record<string, string> = {}
   for (const d of detections) {
     if (d.note !== undefined) notes[d.plugin.name] = d.note
   }
   const plugins = detectedOf(detections)
-  const scoped = await scopeOf(plugins, ctx, warnings)
+  const scoped = await scopeOf(plugins, ctx, warnings, progress)
   const targets = scoped.targets
   const ignore = scoped.ignore
 
@@ -581,8 +675,15 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
   const atReal = new Map<string, Candidate>()
   for (const p of plugins) {
     if (p.discover === undefined) continue
-    const answer = await guarded<unknown>(p, 'discover', [], scoped, (x) => p.discover!(x))
-    for (const entry of listFrom(p, 'discover', answer, warnings)) {
+    const end = progress.step(p, 'discover')
+    const r = await tryHook<unknown>(p, 'discover', scoped, (x) => p.discover!(x))
+    if ('failed' in r) {
+      warnings.push(`${p.name}: discover failed: ${r.failed}`)
+      end({ state: 'failed', error: r.failed })
+      continue
+    }
+    const before = discovered.length
+    for (const entry of listFrom(p, 'discover', r.value, warnings)) {
       if (typeof entry !== 'object' || entry === null) {
         warnings.push(`${p.name}: dropped ${JSON.stringify(entry)}, which is not a candidate`)
         continue
@@ -609,6 +710,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
         discovered.push(c.costDescription === 'lost' ? { ...c, held: true } : c)
       }
     }
+    end({ state: 'done', found: discovered.length - before })
   }
   const left = new Map<string, number>()
   const candidates = nest(
@@ -623,7 +725,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
   const known = new Set(candidates.map((c) => c.id))
   const objections: Objection[] = []
   // Asked after `discover`, so a plugin may root what it found (git's gone worktrees).
-  const asked = await askRoots(plugins, scoped, warnings)
+  const asked = await askRoots(plugins, scoped, warnings, progress)
   const { rootsOf, home } = asked
   const linked = asked.linked ?? linkedCheckouts(targets)
   const boundsOf = (name: string): Bounds => ({
@@ -680,6 +782,8 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
   }
   for (const p of plugins) {
     if (p.object === undefined) continue
+    const end = progress.step(p, 'object')
+    const before = objections.length
     try {
       for (const o of await callHook(p, 'object', scoped, (x) => p.object!(candidates, x))) {
         if (!known.has(o.candidate)) continue
@@ -701,10 +805,12 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
           reason,
         })
       }
+      end({ state: 'done', found: objections.length - before })
     } catch (err) {
       if (err instanceof FatalRun) throw err
       const reason = `${p.name}: object failed: ${errorText(err)}`
       warnings.push(reason)
+      end({ state: 'failed', error: errorText(err) })
       for (const c of candidates) {
         objections.push({
           by: p.name,
@@ -718,6 +824,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
   }
   const roots = Object.fromEntries(plugins.map((p) => [p.name, boundsOf(p.name).roots]))
   const selfRoots = Object.fromEntries(plugins.map((p) => [p.name, boundsOf(p.name).self]))
+  progress.emit({ type: 'done', candidates: candidates.length, ms: progress.elapsed() })
   return {
     plugins,
     ctx: scoped,

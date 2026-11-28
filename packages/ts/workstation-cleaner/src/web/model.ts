@@ -5,6 +5,8 @@
  * Types only, so the browser bundle pulls in nothing of Node.
  */
 
+import type { SurveyEvent } from '../run.ts'
+
 /**
  * What a candidate does by default, with nothing picked or allowed beyond the
  * plan: `run` is deleted, `review` waits for a person (held by its owner, or a
@@ -155,4 +157,25 @@ export interface HistoryView {
   logFile: string | null
   receipts: ReceiptEntry[]
   log: LogEntry[]
+}
+
+/** One survey step as the page gets it: a {@link SurveyEvent} and when it came, in milliseconds since the survey began. */
+export type ProgressEvent = SurveyEvent & { at: number }
+
+/**
+ * The survey the server runs, or ran last, as `GET /api/survey/progress`
+ * answers: its events from `since` on, and where to ask from next. Every
+ * viewer sees the same run; `run` counts the runs since the server started.
+ */
+export interface SurveyStatus {
+  /** 0 before the first survey. */
+  run: number
+  state: 'idle' | 'running' | 'done' | 'failed'
+  startedAt: string | null
+  /** How long it has run, or ran. */
+  elapsedMs: number
+  events: ProgressEvent[]
+  /** The `since` to ask with next. */
+  next: number
+  error?: string | undefined
 }

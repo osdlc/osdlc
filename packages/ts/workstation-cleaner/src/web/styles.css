@@ -4,6 +4,9 @@
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 body {
   margin: 0;
   background: var(--wc-bg-base);
@@ -335,4 +338,50 @@ details > summary {
 table.rows.history,
 table.rows.log {
   table-layout: auto;
+}
+#progress-out > summary {
+  font-weight: 600;
+}
+.progress-head {
+  margin: 8px 0;
+}
+table.rows.progress {
+  table-layout: auto;
+}
+.steps {
+  font-size: 12px;
+}
+.step {
+  display: inline-block;
+  margin: 0 8px 2px 0;
+  white-space: nowrap;
+  color: var(--wc-text-secondary);
+}
+.step.st-running {
+  color: var(--wc-accent);
+  font-weight: 600;
+}
+.step.st-failed {
+  color: var(--wc-status-error);
+}
+.p-running {
+  border-color: var(--wc-accent);
+  color: var(--wc-accent);
+}
+.p-done {
+  border-color: var(--wc-status-success);
+  color: var(--wc-status-success);
+}
+.p-waiting,
+.p-off {
+  color: var(--wc-text-muted);
+}
+.p-failed {
+  border-color: var(--wc-status-error);
+  color: var(--wc-status-error);
+}
+ul.warnings {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
 }

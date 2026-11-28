@@ -10,8 +10,11 @@ import {
   ACTIONS,
   type HistoryView,
   type PlanView,
+  type ProgressEvent,
   type ReceiptView,
+  type SurveyStatus,
 } from './model.ts'
+import { foldProgress, renderProgress } from './progress.ts'
 import { escapeHtml as h, HOW_IT_WORKS, renderPlan, renderReceipt, tallyText } from './render.ts'
 
 const TOKEN_KEY = 'workstation-cleaner.token'
@@ -112,13 +115,50 @@ function applyFilters(): void {
   $('f-count').textContent = `${shown} shown`
 }
 
+/** The events of the survey the server runs, or ran last, as far as this page has them. */
+const seen: { run: number; events: ProgressEvent[]; next: number } = {
+  run: -1,
+  events: [],
+  next: 0,
+}
+
+/** Asks for the survey's events since the last ask, and draws them. */
+async function pollProgress(): Promise<SurveyStatus> {
+  const status = await api<SurveyStatus>(`/api/survey/progress?run=${seen.run}&since=${seen.next}`)
+  if (status.run !== seen.run) {
+    seen.run = status.run
+    seen.events = []
+  }
+  seen.events.push(...status.events)
+  seen.next = status.next
+  const box = $('progress-out') as HTMLDetailsElement
+  box.hidden = status.state === 'idle'
+  if (status.state === 'running') box.open = true
+  $('progress-body').innerHTML = renderProgress(status, foldProgress(seen.events))
+  return status
+}
+
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
 async function runSurvey(): Promise<void> {
   const button = $('run') as HTMLButtonElement
   button.disabled = true
   $('run-state').textContent = 'Surveying...'
+  // The survey answers once, at its end; meanwhile its progress is polled.
+  let ended = false
+  const answer = api<PlanView>('/api/survey', 'POST').finally(() => {
+    ended = true
+  })
+  const polling = (async () => {
+    while (!ended) {
+      await pollProgress().catch(() => undefined)
+      await pause(250)
+    }
+    await pollProgress().catch(() => undefined)
+  })()
   try {
     const started = Date.now()
-    const view = await api<PlanView>('/api/survey', 'POST')
+    const view = await answer
     $('status-out').innerHTML = renderPlan(view)
     options(
       $('f-plugin') as HTMLSelectElement,
@@ -140,6 +180,9 @@ async function runSurvey(): Promise<void> {
     $('status-out').innerHTML = errorCard(err)
     $('run-state').textContent = 'The survey failed.'
   } finally {
+    await polling
+    // Folded away once it ends; open it to see each plugin's timings.
+    ;($('progress-out') as HTMLDetailsElement).open = false
     button.disabled = false
   }
 }

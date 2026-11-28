@@ -109,6 +109,8 @@ import {
   survey,
   type Decision,
   type Survey,
+  type SurveyEvent,
+  type SurveyOptions,
 } from './run.ts'
 import {
   COST_DESCRIPTIONS,
@@ -119,7 +121,13 @@ import {
   type RunCtx,
 } from './types.ts'
 import { planView, receiptView } from './view.ts'
-import type { HistoryView, LogEntry, ReceiptEntry } from './web/model.ts'
+import type {
+  HistoryView,
+  LogEntry,
+  ProgressEvent,
+  ReceiptEntry,
+  SurveyStatus,
+} from './web/model.ts'
 
 const NAME = 'workstation-cleaner'
 const EXIT_NOTHING_TO_SWEEP = 10
@@ -1514,12 +1522,13 @@ export async function sweepPlan(
   positionals: readonly string[],
   ctx: CliContext,
   deps: MainDeps = {},
+  options: SurveyOptions = {},
 ): Promise<SweptPlan> {
   const { config, plugins, descriptors, failed, warnings, unknown } = await setUp(v, ctx, deps, {
     dirs: resolveDirs(ctx),
   })
   const cctx = contextFor(positionals, config, ctx, v.allow, v.ignore)
-  const s = await survey(plugins, cctx)
+  const s = await survey(plugins, cctx, options)
   const setup = [...warnings, ...failed.map(notLoaded)]
   // A receipt copies the plan's warnings: it keeps what was true of this sweep, not what clean will do.
   const swept = unknown.map(
@@ -2076,8 +2085,22 @@ export function webData(
   const tilde = (id: string): string => tildeId(id, home)
   const receipts = dirs === undefined ? null : join(dirs.state, 'receipts')
   const logFile = dirs === undefined ? null : join(dirs.logs, `${NAME}.log`)
-  // One survey at a time: a second press waits on the one running.
-  let running: Promise<unknown> | undefined
+  // One survey at a time: a second press, or a second viewer, joins the one
+  // running. The last run's events stay for `progress` until the next starts.
+  let runs = 0
+  let current:
+    | {
+        run: number
+        began: number
+        startedAt: string
+        events: ProgressEvent[]
+        state: 'running' | 'done' | 'failed'
+        tookMs?: number
+        error?: string
+        answer: Promise<unknown>
+      }
+    | undefined
+  const since = (began: number): number => Math.round(performance.now() - began)
   return {
     async plugins() {
       const r = await pluginsReport(v, positionals, ctx, deps)
@@ -2100,12 +2123,50 @@ export function webData(
       return { document: r.document, settings: r.settings, warnings: r.warnings }
     },
     survey() {
-      running ??= sweepPlan({ ...v, pick: [], spare: [], allow: [] }, positionals, ctx, deps)
-        .then((s) => planView(s.plan, { tilde, notes: s.notes, plugins: s.plugins }))
-        .finally(() => {
-          running = undefined
-        })
-      return running
+      if (current?.state === 'running') return current.answer
+      const began = performance.now()
+      const events: ProgressEvent[] = []
+      const values = { ...v, pick: [], spare: [], allow: [] }
+      const onProgress = (e: SurveyEvent): void => {
+        events.push({ ...e, at: since(began) })
+      }
+      const answer = sweepPlan(values, positionals, ctx, deps, { onProgress }).then(
+        (s) => {
+          const view = planView(s.plan, { tilde, notes: s.notes, plugins: s.plugins })
+          Object.assign(run, { state: 'done', tookMs: since(began) })
+          return view
+        },
+        (err: unknown) => {
+          Object.assign(run, { state: 'failed', tookMs: since(began), error: errorText(err) })
+          throw err
+        },
+      )
+      const run = {
+        run: ++runs,
+        began,
+        startedAt: new Date().toISOString(),
+        events,
+        state: 'running' as 'running' | 'done' | 'failed',
+        answer,
+      }
+      current = run
+      return answer
+    },
+    async progress(from: number, run: number | undefined): Promise<SurveyStatus> {
+      if (current === undefined) {
+        return { run: 0, state: 'idle', startedAt: null, elapsedMs: 0, events: [], next: 0 }
+      }
+      // A viewer that asks about an earlier run starts this one from its first event.
+      const start = run === current.run ? Math.max(0, from) : 0
+      return {
+        run: current.run,
+        state: current.state,
+        startedAt: current.startedAt,
+        elapsedMs: current.tookMs ?? since(current.began),
+        events: current.events.slice(start),
+        next: current.events.length,
+        ...(current.error === undefined ? {} : { error: current.error }),
+      }
     },
     async history(): Promise<HistoryView> {
       return {

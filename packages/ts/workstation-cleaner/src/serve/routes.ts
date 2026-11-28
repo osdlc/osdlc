@@ -7,7 +7,8 @@
  * | `POST /session` | the bearer token, once, for the boot token (see `auth.ts`) |
  * | `GET /api/plugins` | what `plugins --format json` prints |
  * | `GET /api/config` | what `config --format json` prints, with each setting's source |
- * | `POST /api/survey` | a sweep, as `plan` makes it, shown as the plan report shows it |
+ * | `POST /api/survey` | a sweep, as `plan` makes it, shown as the plan report shows it; joins the one running |
+ * | `GET /api/survey/progress?run=<n>&since=<i>` | the running or last survey: each plugin's steps so far |
  * | `GET /api/history` | the receipts in the state folder and the run log, newest first |
  * | `GET /api/receipt?name=<file>` | one receipt from the state folder, as the report shows it |
  *
@@ -62,6 +63,8 @@ export interface DataSource {
   plugins(): Promise<unknown>
   config(): Promise<unknown>
   survey(): Promise<unknown>
+  /** The running or last survey's events from `since` on; from the first when `run` is not that survey's. */
+  progress(since: number, run: number | undefined): Promise<unknown>
   history(): Promise<unknown>
   /** The receipt in the state folder's `receipts/` named `name`, or null when there is none. */
   receipt(name: string): Promise<unknown>
@@ -104,6 +107,12 @@ export function hasToken(request: Request, token: string): boolean {
   return match !== null && tokenEquals(match[1]!, token)
 }
 
+/** The query parameter `name` as a whole number, or undefined. */
+const count = (url: URL, name: string): number | undefined => {
+  const raw = url.searchParams.get(name)
+  return raw !== null && /^\d{1,9}$/.test(raw) ? Number(raw) : undefined
+}
+
 /** What each `/api` path answers, with its one method. */
 const API: Record<
   string,
@@ -112,6 +121,10 @@ const API: Record<
   '/api/plugins': { method: 'GET', call: (d) => d.plugins() },
   '/api/config': { method: 'GET', call: (d) => d.config() },
   '/api/survey': { method: 'POST', call: (d) => d.survey() },
+  '/api/survey/progress': {
+    method: 'GET',
+    call: (d, url) => d.progress(count(url, 'since') ?? 0, count(url, 'run')),
+  },
   '/api/history': { method: 'GET', call: (d) => d.history() },
   '/api/receipt': {
     method: 'GET',
