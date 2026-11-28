@@ -139,8 +139,11 @@ only, from the `o+w` bit, sticky or not).
 `new CheckoutLocator(opts)` resolves the roots at once, so `roots`, `source`
 (`file` or `default`) and `file` are there for a caller's messages. The first
 `locate(target)` walks the roots with typed-git's `scanForCheckouts`, reads
-each checkout's `origin` with `readRemote`, and keeps the index for every
-later call. `locateCheckout(target, opts)` is the one-shot form.
+each checkout's `origin` as written, and keeps the index for every later
+call. An SSH config alias in an `origin` is resolved with `readRemote` only
+for a checkout whose owner and name match the target, so the hosts of
+checkouts that name another repository never reach `ssh -G`. `checkouts()`
+lists them all, and resolves every alias. `locateCheckout(target, opts)` is the one-shot form.
 `depthLimited` counts the directories the walk left unopened at `maxDepth`
 (three levels by default), so a caller can say a checkout may sit deeper.
 

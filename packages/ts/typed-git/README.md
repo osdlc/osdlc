@@ -1139,7 +1139,12 @@ its own name.
 
 The second argument is the resolver. `sshAliasResolver(runner?)` builds one
 that runs `ssh -G -- <alias>` from the home directory with a 5 s limit, and
-caches each answer for its own life. `runner` defaults to command-seam's
+caches each answer for its own life. It passes ssh only a plain host name:
+DNS labels of letters, digits and `-`, joined by `.`. Any other alias, such
+as one holding `$(…)`, `;`, `%` or `_`, keeps its own name with no ssh call.
+`ssh -G` reads your SSH config, and an OpenSSH before 9.6 puts the host into
+a `Match exec` command unchecked, while a checkout's own config chooses its
+remote's host. `runner` defaults to command-seam's
 `spawnRunner("ssh")`, found on absolute `PATH` entries only; pass a fake to
 test without ssh. Without a resolver, `readRemote` uses one built that way,
 shared by the process.

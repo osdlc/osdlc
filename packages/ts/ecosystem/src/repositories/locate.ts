@@ -38,6 +38,16 @@ export interface LocateOptions extends RootsOptions {
   maxDepth?: number | undefined
 }
 
+/** A checkout the scan found: its main checkout, and its `origin` read as written. */
+interface ScannedCheckout {
+  path: string
+  url: string
+  /** `origin` with its host as written, an SSH config alias not yet resolved. */
+  asWritten: RemoteRepo
+  /** `origin` with an alias resolved, once something has asked for it. */
+  origin?: RemoteRepo | null | undefined
+}
+
 /**
  * Finds checkouts by their `origin`, scanning the roots once.
  *
@@ -45,11 +55,17 @@ export interface LocateOptions extends RootsOptions {
  * {@link file} are there for a caller's messages before any scan. The scan
  * runs on the first {@link locate} and builds one index, which every later
  * call reads: a run with many targets makes one locator and scans once.
+ *
+ * The scan reads each `origin` as written. An SSH config alias in it is
+ * resolved, through `resolveAlias` or `ssh -G`, only for a checkout that
+ * {@link locate} finds by owner and name, or when {@link checkouts} lists
+ * them all. So the hosts of checkouts that name another repository never
+ * reach ssh.
  */
 export class CheckoutLocator {
   private readonly opts: LocateOptions
   private readonly resolved: ResolvedRoots
-  private index: LocatedCheckout[] | undefined
+  private index: ScannedCheckout[] | undefined
   private limited = 0
 
   /** Resolves the roots. Throws when `OSDLC_REPOSITORIES` is relative. */
@@ -80,7 +96,7 @@ export class CheckoutLocator {
    * deeper, and to raise `maxDepth`.
    */
   get depthLimited(): number {
-    this.checkouts()
+    this.scanned()
     return this.limited
   }
 
@@ -91,22 +107,41 @@ export class CheckoutLocator {
    *
    * `target` is a {@link RepoCoordinate} or a string `owner/name` or
    * `host/owner/name` (see {@link parseRepoTarget}).
+   *
+   * Only a checkout whose `origin`, read as written, could name `target` has
+   * an SSH config alias in it resolved.
    */
   locate(target: string | RepoCoordinate): LocatedCheckout[] {
     const want = typeof target === 'string' ? parseRepoTarget(target) : target
-    return this.checkouts().filter((c) => sameRepo(c.origin, want))
+    return this.scanned()
+      .filter((c) => mayName(c.asWritten, want))
+      .flatMap((c) => this.located(c))
+      .filter((c) => sameRepo(c.origin, want))
   }
 
-  /** Every checkout under the roots that has a readable `origin`, one per main checkout. */
+  /**
+   * Every checkout under the roots that has a readable `origin`, one per main
+   * checkout. This resolves the SSH config alias of every one.
+   */
   checkouts(): readonly LocatedCheckout[] {
+    return this.scanned().flatMap((c) => this.located(c))
+  }
+
+  private scanned(): readonly ScannedCheckout[] {
     this.index ??= this.scan()
     return this.index
   }
 
-  private scan(): LocatedCheckout[] {
-    const { maxDepth, onWarn, resolveAlias } = this.opts
+  /** `c` with its `origin`'s alias resolved, once; none when it then names no repository. */
+  private located(c: ScannedCheckout): LocatedCheckout[] {
+    if (c.origin === undefined) c.origin = readRemote(c.url, this.opts.resolveAlias)
+    return c.origin === null ? [] : [{ path: c.path, origin: c.origin }]
+  }
+
+  private scan(): ScannedCheckout[] {
+    const { maxDepth, onWarn } = this.opts
     const runner = withoutRepositoryVars(this.opts.runner)
-    const index: LocatedCheckout[] = []
+    const index: ScannedCheckout[] = []
     const seen = new Set<string>()
     let depthLimited = 0
     for (const root of this.resolved.roots) {
@@ -136,13 +171,31 @@ export class CheckoutLocator {
         seen.add(path)
         const url = gitAt(path, runner).try.remoteGetUrl('origin')
         if (!url.ok || url.value === null) continue
-        const origin = readRemote(url.value, resolveAlias)
-        if (origin !== null) index.push({ path, origin })
+        const asWritten = readRemote(url.value, AS_WRITTEN)
+        if (asWritten !== null) index.push({ path, url: url.value, asWritten })
       }
     }
     this.limited = depthLimited
     return index.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   }
+}
+
+/** A resolver that resolves nothing, so `readRemote` reads a host as written. */
+const AS_WRITTEN = (): null => null
+
+/**
+ * Whether `remote`, read with its host as written, could name `want` once an
+ * SSH config alias in it is resolved: the same name, and the same owner, in
+ * any letter case. Resolving an alias changes the host, and on a host that
+ * keeps a nested group whole (`group/sub`) the owner too, from the last
+ * segment of the path to all of it. So an owner that ends in `/<owner>`
+ * passes as well.
+ */
+function mayName(remote: RemoteRepo, want: RepoCoordinate): boolean {
+  if (remote.repo.toLowerCase() !== want.repo.toLowerCase()) return false
+  const owner = remote.owner.toLowerCase()
+  const wanted = want.owner.toLowerCase()
+  return wanted === owner || wanted.endsWith(`/${owner}`)
 }
 
 /**
