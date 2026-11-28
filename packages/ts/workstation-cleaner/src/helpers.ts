@@ -5,8 +5,8 @@
  */
 
 import { realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { basename, dirname, join, sep } from 'node:path'
+import { homedir, userInfo } from 'node:os'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import { failureText, firstLine, type CommandResult } from '@osdlc/command-seam'
@@ -134,6 +134,38 @@ export function checkAgain(c: Candidate, now: Row | undefined): asserts now is R
 /** The home folder `HOME` names, or the process's, without a trailing slash, as `~` expands. */
 export const homeFrom = (home: string | undefined): string =>
   (home ?? homedir()).replace(/(.)\/+$/, '$1')
+
+/**
+ * The account's own home folder, from its password entry (on Windows, its
+ * profile folder), which `HOME` and `USERPROFILE` do not change; null when it
+ * cannot be read.
+ */
+export function accountHome(): string | null {
+  try {
+    const home = userInfo().homedir
+    return home === '' ? null : home
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether `home` is the folder `account` names, by real path (macOS's `/var`
+ * is `/private/var`), ignoring case on Windows. Never when `account` is null:
+ * a home that cannot be checked counts as another one.
+ */
+export function isAccountHome(
+  home: string,
+  account: string | null,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (account === null || home === '') return false
+  const norm = (path: string): string => {
+    const real = resolve(realOr(path))
+    return platform === 'win32' ? real.toLowerCase() : real
+  }
+  return norm(home) === norm(account)
+}
 
 /** The time limit of a `discover` that walks or asks about many folders, for a plugin's `limits`. */
 export const DISCOVER_LIMIT_MS = 10 * 60_000

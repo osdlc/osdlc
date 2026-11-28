@@ -62,6 +62,7 @@ export default definePlugin({
 | scope | each plugin | adds roots to look in; the only way a plugin adds a repository |
 | discover | each plugin | proposes candidates; two with the same id, or path candidates with the same real path, are one: the first plugin's stands, with a warning naming both |
 | object | each plugin | objects to any candidate; sees no other plugin's objections |
+| object, offline | each plugin left out because it reads state outside home | `objectOffline`, in place of `object`: the objections it can make without reading outside the home folder (see below) |
 | decide | core | `refuse` blocks, `protest` needs `--allow <code>`, `note` does not gate |
 | re-check | core | discovers and objects again; a candidate now refused is `blocked`, a protest not granted `not-allowed`, a vanished one `gone`, one whose evidence moved, that its owner holds now and did not in the plan, or a `capped` one that grew, `changed`; a plan with a candidate whose owner is no known plugin throws `StalePlan` |
 | prepare | every plugin | before the delete; a throw stops only that candidate, a `FatalRun` stops the run. `ctx.run` holds the candidates the run deletes. A returned sentence is kept in the step's `prepared`, even if the candidate then fails |
@@ -111,6 +112,36 @@ plugins found active so far, in run order.
 A `RunCtx` may name `home`, the home folder no root may be or hold (see the
 roots rules); unset, it is the process's. The CLI sets it from `HOME`, the
 same home it expands `~` with.
+
+A plugin that reads or changes state outside the home folder, which a
+throwaway `HOME` does not move (a running app, a daemon, a system-wide
+install), sets `readsOutsideHome: true`, on the plugin and on its definition;
+`orca`, `docker`, `ollama` and `toolchains` do. When the run's home is not the
+account's own, such as a test's or a demo's temporary `HOME`, the core leaves
+such a plugin out, unless the `RunCtx`'s `outsideHome` names it. None of its
+hooks run, `detect` included, but one: `objectOffline`, asked in place of
+`object`, which makes the objections the plugin can make without reading
+outside the home folder, so a candidate of another plugin it would refuse is
+still refused. `orca` refuses there every `git` worktree under Orca's
+workspaces folder, as when Orca cannot be asked; the other three object only
+to their own candidates, which are not proposed while they do not run, so they
+have none. The survey lists such plugins in `guarded`, and its note says why
+(`outsideHomeNote`): `skipped: HOME is not your real home, and this plugin
+reads state outside it`, or `skipped: your real home could not be found, …`,
+followed by `; it still refuses what it can tell without reading outside it`
+for one with `objectOffline`. A `recheck` or `clean` of a plan made where such
+a plugin ran, in a home where it does not, cannot check again or `prepare`
+what the plugin objected to: each candidate it objected to in the plan, at any
+level (an Orca worktree's `orca-managed` note too), is `blocked`, and each it
+owns is `gone`, both saying the plugin was skipped. The account's home is the one its
+password entry gives (`os.userInfo().homedir`; on Windows the profile folder),
+which neither `HOME` nor `USERPROFILE` changes, and the two are compared by
+real path, so `/var` and `/private/var` on macOS are one. When the password
+entry cannot be read, the home counts as another one. A `RunCtx` may give
+`accountHome` instead, for a test that must not depend on the home it runs in;
+`null` is an account home that is not known. This holds for `survey`,
+`inspect`, `recheck` and `clean` alike, so a program calling the library gets
+it too.
 
 A candidate's `requires` lists the candidates that must go first. If one is
 refused, dropped or fails, the candidate is too; requirements are deleted
@@ -662,6 +693,16 @@ adds no repositories and proposes no records, and `detect` gives the reason as
 its note. It never fails the run. Every call goes through
 `@osdlc/command-seam` with `--json`.
 
+Orca's records and repositories are the running app's, not the home folder's,
+so a run whose `HOME` is not your real home would still list your real
+worktrees. There the plugin does not run, and `orca status` is not asked,
+unless you name it with `--plugin orca` or set `plugins.orca.outsideHome: true`
+in the config (see [Which plugins run here](#which-plugins-run-here)). It still
+refuses, with `orca-unreachable`, every `git` worktree whose real path is under
+`/orca/workspaces/`, as when Orca cannot be asked; and a plan made where it ran
+keeps every worktree it objected to (`orca-managed` included), since its
+`prepare` and `deleted` cannot run.
+
 | Phase | What it does |
 | --- | --- |
 | scope | Adds each repository `orca repo list` names (`plugins.orca.repos: false` turns this off). |
@@ -682,7 +723,11 @@ it itself. The data folder is never touched.
 
 Detected when `docker` is on `PATH` and `docker info` answers. Docker missing is
 silent; installed but not running adds a note with Docker's reason, and the
-plugin stays out of the run.
+plugin stays out of the run. Docker's daemon is the machine's, not the home
+folder's, so when `HOME` is not your real home the plugin does not run and
+Docker is not asked, unless you name it with `--plugin docker` or set
+`plugins.docker.outsideHome: true` in the config (see [Which plugins run
+here](#which-plugins-run-here)).
 
 | Candidate | Found by | Deleted by | Cost |
 | --- | --- | --- | --- |
@@ -724,6 +769,10 @@ note. This machine is a loopback or unspecified
 address (IPv4-mapped too), its host name, or an address of one of its network
 interfaces. The ping goes straight to the server: it does not read
 `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY`, which ollama's own client honours.
+The server's models are the machine's, not the home folder's, so when `HOME`
+is not your real home the plugin does not run and the server is not asked,
+unless you name it with `--plugin ollama` or set
+`plugins.ollama.outsideHome: true` in the config (see [Which plugins run here](#which-plugins-run-here)).
 
 | Phase | What it does |
 | --- | --- |
@@ -857,6 +906,13 @@ a Node version holding global packages npm installed (other than `npm` and
 it: it is held, and runs only when picked and with `--allow discard-user-data`.
 Settings: `plugins.toolchains.idleHours`, which inherits the top-level
 `idleHours` (default 24).
+
+It runs the `rustup` and `node` found on `PATH`, reads the mount options of
+the versions folders, and takes those folders from `RUSTUP_HOME`, `NVM_DIR` and
+`VOLTA_HOME`, none of which a throwaway `HOME` moves. So when `HOME` is not
+your real home the plugin does not run, unless you name it with
+`--plugin toolchains` or set `plugins.toolchains.outsideHome: true` in the config
+(see [Which plugins run here](#which-plugins-run-here)).
 
 - Nothing is proposed unless you gave the targets, in the config or on the
   command line. When the command line falls back to the folder you run from,
@@ -1275,6 +1331,7 @@ the key.
 | Setting | Plugins | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway. |
+| `outsideHome` | `orca`, `docker`, `ollama`, `toolchains` | `false` | `true` runs the plugin although `HOME` is not your real home; `--plugin <name>` does too (see [Which plugins run here](#which-plugins-run-here)). `enabled` alone does not, so a config copied from `config --format json` keeps them out. |
 | `package` | a plugin loaded from a package | none | The npm package it is loaded from. A package whose settings declare `package` themselves is refused. |
 | `idleHours` | `cargo`, `node`, `ollama`, `jetbrains`, `toolchains`, every descriptor | the top-level `idleHours`, else `24` | Hours an artifact must have sat unused before it is a candidate; `0` or more, fractions included (`0.5` is half an hour), and `0` takes every artifact. |
 | `vars.<NAME>` | descriptors that declare `vars` | none | A folder (`~/…` or absolute) for one of the descriptor's variables. It wins over every source and may sit outside home. A name the descriptor does not declare is an error. It wins over the sources of the variables built from it too: `GOPATH` (go) moves the module cache even with go on PATH. |
@@ -1362,6 +1419,41 @@ warning alone, as a config entry that names no plugin is, as in `config`.
 `plugins` loads the packages the config does not disable; a package that did
 not load has a row too, not detected, with why as the reason, and a disabled
 one is listed as `disabled`.
+
+Some plugins read or change state outside the home folder, which a throwaway
+`HOME` does not move: `orca` asks the running Orca app for its repositories and
+worktrees, `docker` and `ollama` ask their daemon or server, and `toolchains`
+runs the `rustup` and `node` on `PATH` and takes its folders from
+`RUSTUP_HOME`, `NVM_DIR` and `VOLTA_HOME`. A run whose `HOME` is not your real
+home, as in a test or a demo, would still see, and could delete, your real
+data through them. So when the home the run uses is not your account's (the one
+your password entry gives, compared by real path; on Windows the profile
+folder, whatever `USERPROFILE` says), these plugins do not run and none of
+their hooks are called, but for the refusals they can make without reading
+outside: `orca` still refuses every `git` worktree under `/orca/workspaces/`.
+`status`, `plan` and `clean` print a warning such as `orca: skipped: HOME is not
+your real home, and this plugin reads state outside it; it still refuses what
+it can tell without reading outside it; run it with --plugin orca, or set
+plugins.orca.outsideHome: true in the config`, and `plugins` lists each as `not
+detected` with the same note, ending `; set plugins.<name>.outsideHome: true in
+the config to run it`, since it takes no `--plugin`. When the account's home
+cannot be read, the note says `your real home could not be found` and the home
+counts as not yours. To run one anyway, name it with `--plugin <name>` on
+`status`, `plan` or `clean` (which runs only the plugins named), or set
+`plugins.<name>.outsideHome: true` in the config, which `plugins` honours too.
+`enabled: true` does not, so a config copied from `config --format json`
+keeps them out. Their other objections go with them: in a target outside the
+throwaway home, such as a real checkout you run from, a worktree Orca manages
+outside its workspaces folder is swept without Orca's refusal of a worktree an
+agent works in, so point such a run at folders inside it. A plan made where
+they ran is safe to clean there: what they objected to is `blocked`, and what
+they own is `gone`, each saying they were skipped. With your real home nothing
+changes. The other built-in
+plugins and the descriptors delete only in the home folder, the folders the
+environment names (`XDG_*`, `VSCODE_APPDATA`, `CLAUDE_CONFIG_DIR`) and the
+targets and their repositories; `jetbrains` reads the application
+folders and `vscode` and `cursor` the process table only to keep or refuse
+what they find there.
 
 Under a descriptor with variables, one line per variable its folders and locks
 use on this OS, built in or declared: its value and the source that gave it,
