@@ -175,7 +175,10 @@ What it relies on:
   daemon's or a running app's. When the run's home is not the account's own,
   the core leaves it out with a note and calls none of its hooks, unless the
   person names it with `--plugin <name>` or sets `plugins.<name>.enabled: true`.
-  This plugin reads only its own folder, so it leaves the field out.
+  A test of such a plugin, `contractSuite` included, names it in the context's
+  `outsideHome` (`{ outsideHome: ['<name>'] }`), since a test's `HOME` is not
+  the account's. This plugin reads only its own folder, so it leaves the field
+  out.
 - **`discover`** skips the folders `ctx.ignore` covers. `kit.idle` throws on
   a folder it cannot read, since what it hides may be recent, so the plugin
   leaves that folder out and still proposes the others. A root removed since
