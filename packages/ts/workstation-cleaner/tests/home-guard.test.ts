@@ -147,6 +147,15 @@ describe('a plugin that reads state outside home', () => {
     expect(p.asked).toEqual([])
   })
 
+  test('the advice for a skipped plugin names the config key first, and a --plugin list of this run with it', async () => {
+    // Two plugins are guarded: the list for one names the run's others, not the other guarded one.
+    const s = await survey([local(), outside('daemon'), outside('agent')], fakeHome())
+    const flags = (name: string): Array<string | undefined> =>
+      (s.noteExplain[name]?.todo ?? []).map((t) => t.flag)
+    expect(flags('daemon')).toEqual(['plugins.daemon.outsideHome: true', '--plugin local,daemon'])
+    expect(flags('agent')).toEqual(['plugins.agent.outsideHome: true', '--plugin local,agent'])
+  })
+
   test('a plugin the config disables is listed as skipped before the home is looked at', async () => {
     const p = outside()
     const found = await inspect([p], fakeHome(), { skip: () => true })

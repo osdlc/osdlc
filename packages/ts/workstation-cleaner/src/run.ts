@@ -494,7 +494,9 @@ async function detectAll(
         const offline = p.objectOffline !== undefined
         const note = outsideHomeNote({ found: home === 'no', offline })
         // --plugin runs only what it names, and opts in each one it names: this run's others, and this one.
-        const others = [...new Set(all.filter((q) => !guardedHere(q)).map((q) => q.name))]
+        const others = [
+          ...new Set(all.filter((q) => skip?.(q) !== true && !guardedHere(q)).map((q) => q.name)),
+        ]
         const explain = core('outside-home-skip', note, [
           {
             text: 'Run it with this HOME and keep the other plugins: set this in the config',

@@ -67,7 +67,8 @@ class LegendCollector {
     if (!this.rows.has(key)) {
       // The legend says what the state means for any row, so a step naming one row's id or path is left out.
       const todo = (x.todo ?? []).filter(
-        (i) => !/[:/]\/|--pick |--spare /.test(`${i.flag ?? ''} ${i.text}`),
+        (i) =>
+          !/[:/]\/|--pick |--spare /.test(`${i.flag ?? ''} ${i.text}`) && !i.text.startsWith(WIDE),
       )
       this.rows.set(key, { key, by, code, level, title: x.title, means: x.means, todo })
     }
@@ -142,6 +143,9 @@ export function runsWith(
   return new Set(decided.run.map((c) => c.id))
 }
 
+/** How the step that points to `clean -i` begins; the legend leaves it out, as it counts one row's plan. */
+const WIDE = 'An --allow covers every row with that code:'
+
 /** The most `--spare` entries a step lists before it points to `clean -i` instead. */
 const MAX_SPARES = 5
 
@@ -180,7 +184,7 @@ function scoped(x: Explanation, id: string, plan: Plan, base: ReadonlySet<string
   }
   if (wide > 0) {
     todo.push({
-      text: `An --allow covers every row with that code: here it would run ${wide} rows, not only this one. To run only this one, tick it in the checklist and answer for it alone`,
+      text: `${WIDE} here it would run ${wide} rows, not only this one. To run only this one, tick it in the checklist and answer for it alone`,
       flag: 'workstation-cleaner clean -i',
     })
   }

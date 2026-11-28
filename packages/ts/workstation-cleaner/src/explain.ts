@@ -122,10 +122,10 @@ export function shellWords(line: string): string[] | undefined {
       if (end < 0) return undefined
       word = (word ?? '') + line.slice(i + 1, end)
       i = end
-    } else if (ch === '\\') {
-      // Outside quotes a backslash takes the next character as it is.
-      if (i + 1 >= line.length) return undefined
-      word = (word ?? '') + line[i + 1]!
+    } else if (ch === '\\' && line[i + 1] === "'") {
+      // The escaped quote shellQuote writes between two quoted parts. Any
+      // other backslash is a character, as in the Windows paths it leaves bare.
+      word = (word ?? '') + "'"
       i += 1
     } else if ('"$`;|&<>()'.includes(ch)) return undefined
     else word = (word ?? '') + ch

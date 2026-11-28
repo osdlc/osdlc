@@ -125,7 +125,10 @@ describe('ids in a step are shell-quoted', () => {
     expect(shellWords(`--pick ${shellQuote(id)}`)).toEqual(['--pick', id])
   })
 
-  test('a plain id is left as it is', () => {
+  test('a plain id is left as it is, a Windows path too', () => {
     expect(shellQuote('worktree:/home/me/dev/app-wt')).toBe('worktree:/home/me/dev/app-wt')
+    const win = 'worktree:C:\\Users\\me\\app-wt'
+    expect(shellQuote(win)).toBe(win)
+    expect(shellWords(`--pick ${shellQuote(win)}`)).toEqual(['--pick', win])
   })
 })
