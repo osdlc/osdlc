@@ -3230,7 +3230,10 @@ export type IntegrationOutcome<Extra> =
    * for another path on stderr. Before acting on the list, check the
    * conflicted paths from a `-z` listing ({@link lsFilesUnmerged},
    * `diffNameOnly({ diffFilter: "U" })`) and ignore the list when any holds a
-   * newline or a carriage return.
+   * newline or a carriage return. For `rebaseContinue`, check the paths that
+   * conflicted at the rebase's earlier stops too: `--continue` prints rerere's
+   * `Recorded resolution for '<path>'.` for the stop before, whose paths no
+   * longer conflict, before it stops again.
    */
   | { status: 'conflict'; conflicts: string[]; rerereReplayed?: string[] }
 

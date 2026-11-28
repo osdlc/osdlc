@@ -11,8 +11,9 @@ and a binary or `-merge` conflict rerere never tracks is also absent from
 
 The list is git's words as printed, and git prints paths unquoted, so a file
 whose name holds a newline can put a line for another path on stderr. The doc
-says to check the conflicted paths from a `-z` listing first and ignore the
-list when any holds a newline or a carriage return.
+says to check the conflicted paths from a `-z` listing first, and after
+`rebaseContinue` the paths that conflicted at the rebase's earlier stops too,
+and to ignore the list when any holds a newline or a carriage return.
 
 `lsFilesUnmerged` no longer drops a row whose path holds a newline or a
 carriage return.

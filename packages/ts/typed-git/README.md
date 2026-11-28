@@ -484,7 +484,10 @@ whose name holds a newline, anywhere in the conflict, can put a `Resolved`
 line for another path on stderr. Before acting on `rerereReplayed`, read the
 conflicted paths with `lsFilesUnmerged()` or `diffNameOnly({ diffFilter: "U"
 })`, which use `-z`, and ignore the list when any of them holds a newline or a
-carriage return.
+carriage return. After `rebaseContinue`, check the paths that conflicted at
+the rebase's earlier stops too. `--continue` prints rerere's `Recorded
+resolution for '<path>'.` for the stop before, whose paths no longer
+conflict, before it stops again.
 
 `merge`, `rebase` and `rebaseContinue` run with `LC_ALL=C`, over the client,
 backend and call `env`, so `fastForward`, `alreadyUpToDate` and `conflicts` do
