@@ -205,7 +205,10 @@ A candidate may say what deleting it costs, in `costDescription`:
 `lost` (it is gone for good). The core applies one rule to every plugin's
 candidates: a `lost` one is held for review and carries a `discard-user-data`
 protest (by `workstation-cleaner`), so it runs only when it is picked and
-`--allow discard-user-data` is given. A candidate with any other value is
+`--allow discard-user-data` is given. When the candidate's own plugin already
+protests that loss by name, its protest says so (`coversLoss: true` on the
+objection) and the core adds none: the named protest alone is allowed, as
+with git's `abandon-unmerged`. A candidate with any other value is
 dropped with a warning. `status` shows the cost in a column of its own, `-`
 when a candidate does not say. Which candidates say what is in each plugin's
 section: `git`'s work no remote holds is `lost`, `cargo`'s folders are
@@ -552,17 +555,26 @@ repository in one synchronous call, so it has a 10 minute limit, as its
 
 A worktree or branch whose risks include `abandon-unmerged` or
 `discard-changes` holds work no remote has (commits not landed, files not
-committed, a submodule's unpushed work), so it is `costDescription: lost`. The
-core then protests it `discard-user-data` as well, so picking one takes
-`--allow discard-user-data` beside its own risk. Every other row says no cost:
-a merged branch, a clean worktree whose work landed or is on a remote branch,
-and the prune of a stale record lose nothing that is not in the repository or
-on the remote, which none of the three costs names. `confirm-open-pr` alone
-does not make a row `lost`: the pull request's branch is on the remote. A
-blocked row is never deleted, and says no cost. A worktree's ignored files
-(build output, a local `.env`) go with it and are not judged, so a row with no
-cost is not a promise that nothing in its folder is lost. With `archive` the
-rows are still `lost`, as the `discard-archived` cover is not offered.
+committed, a submodule's unpushed work, the HEAD of a gone worktree that no
+ref holds), so it is `costDescription: lost`. A local or remote branch is
+`lost` only when no other local branch or remote-tracking branch holds its
+tip: one pushed but not merged, or merged into a branch other than the base,
+loses no commit by itself, so it says no cost, though it still carries
+`abandon-unmerged`. Deleting the branch that holds it in the same run loses
+the commits all the same, which the label does not say. Remote-tracking
+branches are as of the last fetch, so `--fetch` makes that check current. The risk's own protest names the loss (`coversLoss`), so the
+core adds no `discard-user-data` protest: picking such a row takes
+`--allow abandon-unmerged` (or `discard-changes`) and nothing more.
+
+No cost on a git row means only that no risk the sweep checks applies: no
+commit outside a ref, and no modified, staged or untracked file. It does not
+cover what `git worktree remove` deletes without looking: ignored files, such
+as build output, `node_modules`, a local `.env` or the benchmark baselines
+under `target/`. (Stashes are the repository's, and stay.) A merged branch, a clean worktree
+whose work landed or is on a remote branch, the prune of a gone worktree whose
+HEAD a ref holds, a row with only `confirm-open-pr` and a blocked row say no
+cost. With `archive` the rows are still `lost`, as the `discard-archived`
+cover is not offered.
 
 `BUILT_IN_PLUGINS` holds git as `gitDefinitionWith()`, sweeping worktrees and
 local branches. A program that wants other kinds, as `--worktrees` and
@@ -575,7 +587,7 @@ Build caches fill agent machines, so two plugins list them. Both are built
 on the plugin kit alone and propose `artifact:<absolute path>` candidates with
 their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
 
-- `cargo`: `costDescription: rebuild`, since cargo builds it again. A `target/` with a `CACHEDIR.TAG` whose newest file under
+- `cargo`: `costDescription: rebuild`, since cargo builds it again; anything else kept under `target/`, such as criterion's benchmark baselines, does not come back with a build. A `target/` with a `CACHEDIR.TAG` whose newest file under
   `target/*/.fingerprint/` is at least `idleHours` old. Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
@@ -973,7 +985,7 @@ workstation-cleaner plugins [target...] [--format json]   # every plugin: where 
 | `--spare <id\|name\|glob>` | Leave these alone: an id, a path, a branch name (its worktree too) or a glob. |
 | `-i` | Choose from a checklist, the default candidates ticked; each ticked protest is asked for by code. Needs a terminal. |
 | `--allow <code>` | Accept a protest by its code. |
-| `--archive` | `clean`: before deleting unlanded work, push it to `archive/<repo>-local-<date>` (`<date>` is the UTC date) on the repository's remote, as repo-cleaner does. `abandon-unmerged` and `discard-changes` still need `--allow` by name, and so does `discard-user-data`, since such a row is `lost`. |
+| `--archive` | `clean`: before deleting unlanded work, push it to `archive/<repo>-local-<date>` (`<date>` is the UTC date) on the repository's remote, as repo-cleaner does. `abandon-unmerged` and `discard-changes` still need `--allow` by name. |
 | `--archive-exclude <glob>` | With `--archive`, leave files matching this glob out of a worktree's snapshot. Repeatable. |
 | `--worktrees`, `--branches` | Only the git plugin's worktrees, or only its local branches. Remote branches are repo-cleaner's. |
 | `--all-rows` | `status`: also show candidates a plugin refuses. |
@@ -1017,7 +1029,7 @@ archived, so the git plugin refuses (`no-remote`) its candidates that hold
 unlanded work, and the preview shows them skipped.
 
 ```sh
-workstation-cleaner clean --archive --pick branch:/path/to/repo:topic --allow abandon-unmerged --allow discard-user-data
+workstation-cleaner clean --archive --pick branch:/path/to/repo:topic --allow abandon-unmerged
 ```
 
 Descriptors (plugins written as YAML or JSON files) come from three places,

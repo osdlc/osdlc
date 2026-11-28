@@ -32,7 +32,8 @@ interface CandidateBase {
   held?: boolean | undefined
   /**
    * What deleting it costs. The core holds a `lost` one for review and adds a
-   * `discard-user-data` protest, so it runs only when picked and allowed.
+   * `discard-user-data` protest, so it runs only when picked and allowed,
+   * unless its owner protests the loss by name (see `Objection.coversLoss`).
    */
   costDescription?: CostDescription | undefined
   /**
@@ -95,6 +96,13 @@ export interface Objection {
   /** `refuse`: the blocker, e.g. `live-process`. `protest`: the name `--allow` takes. */
   code: string
   reason: string
+  /**
+   * True on a protest by the candidate's owner that names what deleting a
+   * `lost` candidate loses, as git's `abandon-unmerged` does: the core then
+   * adds no `discard-user-data` protest of its own, so the person allows the
+   * named loss alone. Ignored on any other objection.
+   */
+  coversLoss?: boolean | undefined
 }
 
 /** What a run was asked to do: what `survey`, `recheck` and `clean` take. */

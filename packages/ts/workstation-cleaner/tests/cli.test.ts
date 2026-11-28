@@ -207,17 +207,7 @@ async function run(argv: string[], cwd: string, env: Record<string, string>, dep
 /** `clean --yes` of `dir`'s unmerged branch `topic`, with `flags` such as `--archive`. */
 const cleanTopic = (dir: string, env: Record<string, string>, ...flags: string[]) =>
   run(
-    [
-      'clean',
-      ...flags,
-      '--pick',
-      `branch:${dir}:topic`,
-      '--allow',
-      'abandon-unmerged',
-      '--allow',
-      'discard-user-data',
-      '--yes',
-    ],
+    ['clean', ...flags, '--pick', `branch:${dir}:topic`, '--allow', 'abandon-unmerged', '--yes'],
     dir,
     env,
   )
@@ -291,7 +281,7 @@ describe('status', () => {
     expect(r.code).toBe(0)
     expect(r.out).toContain('plugins: git')
     expect(r.out).toMatch(/delete\s+-\s+branch:.*:merged-a/)
-    // Its commits are on no remote: lost.
+    // Its commits are on no remote and no other branch: lost.
     expect(r.out).toMatch(/review\s+lost\s+branch:.*:topic/)
     expect(r.out).toContain('protest abandon-unmerged (git)')
   })
@@ -2611,8 +2601,7 @@ describe('plan and clean', () => {
     // Picks run in the order given: the failing one first.
     const picks = [`branch:${dir}:topic`, `branch:${other}:topic`]
     const argv = ['clean', '--archive', ...picks.flatMap((p) => ['--pick', p])]
-    const allow = ['--allow', 'abandon-unmerged', '--allow', 'discard-user-data']
-    const r = await run([...argv, ...allow, '--yes', dir, other], dir, env)
+    const r = await run([...argv, '--allow', 'abandon-unmerged', '--yes', dir, other], dir, env)
     expect(r.code).toBe(11)
     expect(r.out).toContain('archive failed')
     expect(git(dir, ['branch', '--format=%(refname:short)'])).toContain('topic')
@@ -2623,8 +2612,7 @@ describe('plan and clean', () => {
   test('--archive refuses unlanded work in a repository with no remote, in the preview', async () => {
     const { env } = setup()
     const dir = repo()
-    const allow = ['--allow', 'abandon-unmerged', '--allow', 'discard-user-data']
-    const flags = ['--archive', '--pick', `branch:${dir}:topic`, ...allow]
+    const flags = ['--archive', '--pick', `branch:${dir}:topic`, '--allow', 'abandon-unmerged']
     const r = await run(['clean', ...flags, '--dry-run'], dir, env)
     expect(r.code).toBe(0)
     expect(r.out).toContain(`skip    branch:${dir}:topic`)
@@ -2635,8 +2623,7 @@ describe('plan and clean', () => {
   test('--archive --dry-run says unlanded work would be pushed; without --archive it does not', async () => {
     const { env } = setup()
     const { dir, bare } = pushedRepo()
-    const allow = ['--allow', 'abandon-unmerged', '--allow', 'discard-user-data']
-    const flags = ['--pick', `branch:${dir}:topic`, ...allow, '--dry-run']
+    const flags = ['--pick', `branch:${dir}:topic`, '--allow', 'abandon-unmerged', '--dry-run']
     const r = await run(['clean', '--archive', ...flags], dir, env)
     expect(r.code).toBe(0)
     expect(r.out).toContain(`delete  branch:${dir}:topic`)
@@ -2671,8 +2658,7 @@ describe('plan and clean', () => {
     sh(join(wt, 'sub'), ['commit', '--allow-empty', '-m', 'only here'])
     // Its git dir keeps the submodule's commit, which no archive holds.
     rmSync(wt, { recursive: true })
-    const allow = ['--allow', 'abandon-unmerged', '--allow', 'discard-user-data']
-    const flags = ['--pick', `worktree:${wt}`, ...allow, '--dry-run']
+    const flags = ['--pick', `worktree:${wt}`, '--allow', 'abandon-unmerged', '--dry-run']
     const r = await run(['clean', '--archive', ...flags], dir, env)
     expect(r.out).toContain(`delete  worktree:${wt}`)
     expect(r.out).not.toContain('archive:')
@@ -2692,8 +2678,7 @@ describe('plan and clean', () => {
     const tips = ['topic', 'other', 'later'].map((b) => git(dir, ['rev-parse', b]))
     const cleaned = async (...names: string[]) => {
       const picks = names.flatMap((n) => ['--pick', `branch:${dir}:${n}`])
-      const allow = ['--allow', 'abandon-unmerged', '--allow', 'discard-user-data']
-      const argv = ['clean', '--archive', ...picks, ...allow, '--yes']
+      const argv = ['clean', '--archive', ...picks, '--allow', 'abandon-unmerged', '--yes']
       return (await run(argv, dir, env)).code
     }
     expect(await cleaned('topic', 'other')).toBe(0)
@@ -2712,13 +2697,25 @@ describe('plan and clean', () => {
     expect(left).not.toContain('other')
   })
 
+  test('clean --plan names a protest the plan did not allow, and says it is allowed when the plan is made', async () => {
+    const { env, home } = setup()
+    const dir = repo()
+    const planFile = join(home, 'plan.json')
+    const planned = ['plan', '--pick', `branch:${dir}:topic`, '-o', planFile]
+    expect((await run(planned, dir, env)).code).toBe(0)
+    const r = await run(['clean', '--plan', planFile, '--dry-run'], dir, env)
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('not-allowed: needs --allow abandon-unmerged when the plan is made')
+    // The generic protest is not asked for: git's names the loss.
+    expect(r.out).not.toContain('discard-user-data')
+  })
+
   test('--archive applies to a clean from a saved plan', async () => {
     const { env, home } = setup()
     const { dir, bare } = pushedRepo()
     const wip = git(dir, ['rev-parse', 'topic'])
     const planFile = join(home, 'plan.json')
-    const allow = ['--allow', 'abandon-unmerged', '--allow', 'discard-user-data']
-    const planned = ['plan', '--pick', `branch:${dir}:topic`, ...allow]
+    const planned = ['plan', '--pick', `branch:${dir}:topic`, '--allow', 'abandon-unmerged']
     expect((await run([...planned, '-o', planFile], dir, env)).code).toBe(0)
     const r = await run(['clean', '--plan', planFile, '--archive', '--yes'], dir, env)
     expect(r.code).toBe(0)
@@ -2737,16 +2734,7 @@ describe('plan and clean', () => {
     writeFileSync(join(wt, 'notes.log'), 'left out\n')
     const argv = ['clean', '--archive', '--archive-exclude', '*.log', '--yes']
     const r = await run(
-      [
-        ...argv,
-        '--pick',
-        `worktree:${wt}`,
-        '--allow',
-        'discard-changes',
-        '--allow',
-        'discard-user-data',
-        '--worktrees',
-      ],
+      [...argv, '--pick', `worktree:${wt}`, '--allow', 'discard-changes', '--worktrees'],
       dir,
       env,
     )

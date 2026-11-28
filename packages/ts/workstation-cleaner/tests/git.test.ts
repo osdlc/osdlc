@@ -189,6 +189,15 @@ describe('the git plugin', () => {
   test('work no remote holds is lost; merged, clean and stale rows say no cost', async () => {
     const fx = fixture()
     sh(fx.root, ['branch', 'merged', 'main'])
+    // Unmerged, but its tip is on a remote branch, or on another local branch.
+    sh(fx.root, ['checkout', '-q', '-b', 'pushed', 'main'])
+    sh(fx.root, ['commit', '--allow-empty', '-m', 'pushed'])
+    sh(fx.root, ['push', '-q', 'origin', 'pushed'])
+    sh(fx.root, ['checkout', '-q', '-b', 'feat', 'main'])
+    sh(fx.root, ['commit', '--allow-empty', '-m', 'feat'])
+    sh(fx.root, ['checkout', '-q', '-b', 'other', 'main'])
+    sh(fx.root, ['merge', '-q', '--no-ff', '-m', 'Merge feat', 'feat'])
+    sh(fx.root, ['checkout', '-q', 'main'])
     const base = dirname(fx.worktree)
     const dirty = join(base, 'wt-dirty')
     sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-dirty', dirty, 'main'])
@@ -210,25 +219,49 @@ describe('the git plugin', () => {
     expect(cost(`worktree:${dirty}`)).toBe('lost')
     expect(cost(`worktree:${ahead}`)).toBe('lost')
     expect(cost(`branch:${root}:merged`)).toBeUndefined()
+    expect(cost(`branch:${root}:pushed`)).toBeUndefined()
+    expect(cost(`branch:${root}:feat`)).toBeUndefined()
+    // The remote branch's tip is on the local branch.
+    expect(cost(`remote:${root}:origin/pushed`)).toBeUndefined()
+    // Its merge commit is on no other ref.
+    expect(cost(`branch:${root}:other`)).toBe('lost')
     expect(cost(`worktree:${fx.worktree}`)).toBeUndefined()
     expect(cost(`worktree:${gone}`)).toBeUndefined()
-    // The core holds a lost row and protests it, beside its own risk.
+    // Held, and protested by its own risk alone, which names the loss.
     const lost = s.candidates.filter((c) => c.costDescription === 'lost')
+    expect(lost.map((c) => c.id).sort()).toEqual(
+      [
+        `branch:${root}:other`,
+        `branch:${root}:unmerged`,
+        `worktree:${ahead}`,
+        `worktree:${dirty}`,
+      ].sort(),
+    )
     for (const c of lost) {
       expect(c.held).toBe(true)
-      expect(s.objections).toContainEqual(
-        expect.objectContaining({ candidate: c.id, level: 'protest', code: 'discard-user-data' }),
-      )
+      const own = s.objections.filter((o) => o.candidate === c.id && o.level === 'protest')
+      expect(own.map((o) => [o.by, o.coversLoss])).toEqual([['git', true]])
     }
-    expect(s.objections.filter((o) => o.code === 'discard-user-data')).toHaveLength(lost.length)
+    expect(s.objections.filter((o) => o.code === 'discard-user-data')).toEqual([])
+    // Not lost, and still needing abandon-unmerged by name.
+    expect(s.objections).toContainEqual(
+      expect.objectContaining({ candidate: `branch:${root}:pushed`, code: 'abandon-unmerged' }),
+    )
   })
 
-  test('costOf: only the risks that drop work no remote holds are lost', () => {
-    expect(costOf({ risks: [] })).toBeUndefined()
-    expect(costOf({ risks: ['confirm-open-pr'] })).toBeUndefined()
-    expect(costOf({ risks: ['abandon-unmerged'] })).toBe('lost')
-    expect(costOf({ risks: ['discard-changes'] })).toBe('lost')
-    expect(costOf({ risks: ['abandon-unmerged', 'confirm-open-pr'] })).toBe('lost')
+  test('costOf: only the risks that drop work no remote holds are lost, unless another ref holds the tip', () => {
+    const wt = { kind: 'worktree' as const }
+    const br = { kind: 'branch' as const }
+    expect(costOf({ ...wt, risks: [] })).toBeUndefined()
+    expect(costOf({ ...br, risks: ['confirm-open-pr'] })).toBeUndefined()
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] })).toBe('lost')
+    expect(costOf({ ...wt, risks: ['discard-changes'] })).toBe('lost')
+    expect(costOf({ ...br, risks: ['abandon-unmerged', 'confirm-open-pr'] })).toBe('lost')
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] }, true)).toBeUndefined()
+    // Not known is not held.
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] }, null)).toBe('lost')
+    // A worktree's files are not on any ref.
+    expect(costOf({ ...wt, risks: ['discard-changes'] }, true)).toBe('lost')
   })
 
   test('cleans a worktree, then the branch it freed, through one receipt', async () => {
@@ -313,7 +346,7 @@ describe('the git plugin', () => {
     expect(read).toBe(0)
   })
 
-  test('an unmerged branch needs abandon-unmerged and discard-user-data granted by name', async () => {
+  test('an unmerged branch needs abandon-unmerged granted by name, and nothing more', async () => {
     const fx = fixture()
     const unmerged = (await survey([fx.plugin], fx.ctx)).candidates.find(
       (c) => c.ref === 'unmerged',
@@ -322,11 +355,9 @@ describe('the git plugin', () => {
     expect((await clean(p, [fx.plugin], fx.ctx)).dropped[0]).toMatchObject({
       reason: 'not-allowed',
     })
-    const risk = { ...p, allow: ['abandon-unmerged'] }
-    expect(
-      (await clean(risk, [fx.plugin], { ...fx.ctx, allow: risk.allow })).dropped[0],
-    ).toMatchObject({ reason: 'not-allowed', detail: 'needs --allow discard-user-data' })
-    const allow = ['abandon-unmerged', 'discard-user-data']
+    // Lost, but its own protest names the loss: no discard-user-data besides.
+    expect(unmerged.costDescription).toBe('lost')
+    const allow = ['abandon-unmerged']
     const granted = { ...fx.ctx, allow }
     const receipt = await clean({ ...p, allow }, [fx.plugin], granted)
     expect(receipt.steps[0]!.result).toBe('ok')
@@ -399,7 +430,7 @@ describe('the git plugin', () => {
     const plugin = archiving()
     const other = acting()
     const pick = [`branch:${realpathSync(fx.root)}:merged`, `worktree:${fx.worktree}`]
-    const allow = ['discard-changes', 'discard-user-data']
+    const allow = ['discard-changes']
     const p = plan(await survey([plugin, other], fx.ctx), { select: pick, allow })
     const receipt = await clean(p, [plugin, other], { ...fx.ctx, allow })
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
@@ -420,7 +451,7 @@ describe('the git plugin', () => {
     const of = (name: string) => `branch:${realpathSync(fx.root)}:${name}`
     const pick = [`worktree:${fx.worktree}`, of('unmerged'), of('copy')]
     const tips = ['wt-branch', 'unmerged'].map((b) => sh(fx.root, ['rev-parse', b]))
-    const allow = ['abandon-unmerged', 'discard-user-data']
+    const allow = ['abandon-unmerged']
     const p = plan(await survey([plugin], fx.ctx), { select: pick, allow })
     const receipt = await clean(p, [plugin], { ...fx.ctx, allow })
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual(pick.map((id) => [id, 'ok']))
@@ -434,7 +465,7 @@ describe('the git plugin', () => {
     const plugin = archiving()
     const pick = [`branch:${realpathSync(fx.root)}:unmerged`]
     const tip = sh(fx.root, ['rev-parse', 'unmerged'])
-    const allow = ['abandon-unmerged', 'discard-changes', 'discard-user-data']
+    const allow = ['abandon-unmerged', 'discard-changes']
     const p = plan(await survey([plugin], fx.ctx), { select: pick, allow })
     expect((await clean(p, [plugin], { ...fx.ctx, allow })).status).toBe('complete')
     expect(archives(fx.bare)).toEqual([[tip]])
@@ -447,7 +478,7 @@ describe('the git plugin', () => {
     // The branch is first, so the archive of both is already pushed when this writes.
     const other = acting(() => writeFileSync(join(fx.worktree, 'late.txt'), 'late\n'))
     const pick = [`branch:${realpathSync(fx.root)}:unmerged`, `worktree:${fx.worktree}`]
-    const allow = ['abandon-unmerged', 'discard-changes', 'discard-user-data']
+    const allow = ['abandon-unmerged', 'discard-changes']
     const p = plan(await survey([plugin, other], fx.ctx), { select: pick, allow })
     const receipt = await clean(p, [plugin, other], { ...fx.ctx, allow })
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
@@ -464,7 +495,7 @@ describe('the git plugin', () => {
     writeFileSync(join(fx.worktree, 'wip.txt'), 'wip\n')
     const plugin = archiving()
     const other = acting(() => writeFileSync(join(fx.worktree, 'late.txt'), 'late\n'))
-    const allow = ['discard-changes', 'discard-user-data']
+    const allow = ['discard-changes']
     const p = plan(await survey([plugin, other], fx.ctx), {
       select: [`worktree:${fx.worktree}`],
       allow,
@@ -512,7 +543,7 @@ describe('the git plugin', () => {
       sweep: { remotes: [''], offline: true, provider: 'none' },
     })
     const id = `branch:${realpathSync(fx.root)}:unmerged`
-    const allow = ['abandon-unmerged', 'discard-user-data']
+    const allow = ['abandon-unmerged']
     const p = plan(await survey([plugin], fx.ctx), { select: [id], allow })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     cleanups.push(() => vi.useRealTimers())
@@ -535,7 +566,7 @@ describe('the git plugin', () => {
         if (c.id === id) throw new Error('will not')
       },
     }
-    const allow = ['abandon-unmerged', 'discard-user-data']
+    const allow = ['abandon-unmerged']
     const p = plan(await survey([plugin, failing], fx.ctx), { select: [id], allow })
     const receipt = await clean(p, [plugin, failing], { ...fx.ctx, allow })
     expect(receipt.steps[0]).toMatchObject({ result: 'failed', preparedBy: ['git'] })
@@ -573,7 +604,7 @@ describe('the git plugin', () => {
         return `removed ${c.id}`
       },
     }
-    const allow = ['discard-changes', 'discard-user-data']
+    const allow = ['discard-changes']
     const s = await survey([plugin, inside], fx.ctx)
     const p = plan(s, { select: ['inside:wip', `worktree:${fx.worktree}`], allow })
     const receipt = await clean(p, [plugin, inside], { ...fx.ctx, allow })
@@ -600,8 +631,7 @@ describe('the git plugin', () => {
     sh(fx.root, ['remote', 'remove', 'origin'])
     const s = await survey([archiving()], fx.ctx)
     const codes = s.objections.filter((o) => o.candidate === `worktree:${wt}`).map((o) => o.code)
-    // Lost, so the core protests it too; nothing refuses it.
-    expect(codes.sort()).toEqual(['abandon-unmerged', 'discard-user-data'])
+    expect(codes).toEqual(['abandon-unmerged'])
   })
 
   test('with archive, unlanded work in a repository with no remote is refused, merged work is not', async () => {

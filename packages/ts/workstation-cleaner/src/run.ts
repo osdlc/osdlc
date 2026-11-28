@@ -648,6 +648,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
         reason: agentFolderReason(c, agents),
       })
     }
+    // Taken out again below when its owner protests the loss by name.
     if (c.costDescription === 'lost') {
       objections.push({
         by: 'workstation-cleaner',
@@ -716,13 +717,33 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
       }
     }
   }
+  // A loss its owner already protests by name needs no second, generic protest.
+  const ownerOf = new Map(candidates.map((c) => [c.id, c.owner]))
+  const named = new Set(
+    objections
+      .filter(
+        (o) => o.coversLoss === true && o.level === 'protest' && ownerOf.get(o.candidate) === o.by,
+      )
+      .map((o) => o.candidate),
+  )
+  const kept =
+    named.size === 0
+      ? objections
+      : objections.filter(
+          (o) =>
+            !(
+              o.by === 'workstation-cleaner' &&
+              o.code === DISCARD_USER_DATA &&
+              named.has(o.candidate)
+            ),
+        )
   const roots = Object.fromEntries(plugins.map((p) => [p.name, boundsOf(p.name).roots]))
   const selfRoots = Object.fromEntries(plugins.map((p) => [p.name, boundsOf(p.name).self]))
   return {
     plugins,
     ctx: scoped,
     candidates,
-    objections,
+    objections: kept,
     warnings,
     linked,
     roots,
@@ -1066,7 +1087,10 @@ export async function recheck(
     { select: planned.run.map((c) => c.id), pick: [], spare: [] },
     p.allow,
   )
-  const dropped = [...planned.dropped, ...now.dropped]
+  // A plan's allows are fixed: `clean --plan` takes no --allow, so say where it goes.
+  const dropped = [...planned.dropped, ...now.dropped].map((d): Dropped =>
+    d.reason === 'not-allowed' ? { ...d, detail: `${d.detail} when the plan is made` } : d,
+  )
   const kept = new Map<string, Candidate>()
   const plannedById = new Map(planned.run.map((q) => [q.id, q]))
   for (const c of now.run) {

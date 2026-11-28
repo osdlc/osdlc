@@ -17,6 +17,7 @@ import {
   removeCandidate,
   sweep,
   type ArchiveOptions,
+  type BranchEvidence,
   type CandidateArchive,
   type CleanCandidate,
   type Risk,
@@ -24,6 +25,7 @@ import {
   type SweepOptions,
   type WorktreeEvidence,
 } from '@osdlc/repo-cleaner'
+import { Git } from '@osdlc/typed-git'
 import { z } from 'zod'
 
 import { DISCOVER_LIMIT_MS, objector } from './helpers.ts'
@@ -68,14 +70,37 @@ function candidateId(c: CleanCandidate): string {
 /** The risks whose work no remote holds: commits not landed, and files not committed. */
 const LOSES_WORK: readonly Risk[] = ['abandon-unmerged', 'discard-changes']
 
+/** A row that is a ref, a local or remote branch, rather than a folder. */
+const isBranch = (row: Pick<CleanCandidate, 'kind'>): boolean => row.kind !== 'worktree'
+
 /**
- * What deleting `row` costs: `lost` when it drops work no remote holds.
- * Anything else, such as a merged branch, a clean worktree whose work landed
- * or a stale record, loses nothing that is not in the repository or on the
- * remote, so it says nothing. A blocked row is never deleted, and says nothing.
+ * What deleting `row` costs: `lost` when one of its risks drops work no
+ * remote holds, except a branch whose tip another ref holds (`tipHeld` true):
+ * deleting its name loses no commit. Every other row says nothing; see the
+ * README for what that does not promise. A blocked row is never deleted, and
+ * says nothing.
  */
-export const costOf = (row: Pick<CleanCandidate, 'risks'>): CostDescription | undefined =>
-  row.risks.some((r) => LOSES_WORK.includes(r)) ? 'lost' : undefined
+export const costOf = (
+  row: Pick<CleanCandidate, 'kind' | 'risks'>,
+  tipHeld: boolean | null = null,
+): CostDescription | undefined =>
+  row.risks.some((r) => LOSES_WORK.includes(r)) && !(isBranch(row) && tipHeld === true)
+    ? 'lost'
+    : undefined
+
+/**
+ * Whether a remote-tracking branch, or a local branch, other than branch
+ * `row` itself holds its tip, as the refs stood at the last fetch; null when
+ * git cannot say.
+ */
+function tipHeld(row: CleanCandidate, runner: GitPluginOptions['git']): boolean | null {
+  const name = row.kind === 'branch' ? `refs/heads/${row.path}` : `refs/remotes/${row.path}`
+  const held = new Git(row.repo, { runner }).try.forEachRef(['refs/remotes/', 'refs/heads/'], {
+    format: '%(refname)',
+    contains: (row.evidence as BranchEvidence).sha,
+  })
+  return held.ok ? held.value.some((ref) => ref !== name) : null
+}
 
 /** The sentence that names an archive pushed: its ref and the commit it lists. */
 const listsLine = (record: NonNullable<CandidateArchive['record']>): string =>
@@ -190,7 +215,9 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
       archives.clear()
       return found.map((row): Candidate => {
         const id = candidateId(row)
-        const cost = costOf(row)
+        // A tip is looked up only for a branch that would otherwise be lost.
+        const tip = isBranch(row) && costOf(row) === 'lost' ? tipHeld(row, opts.git) : null
+        const cost = costOf(row, tip)
         const common = {
           id,
           kind: row.kind,
@@ -198,7 +225,7 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
           owner: 'git',
           why: row.why,
           evidence: row.fingerprint,
-          // `lost` also makes the core hold it and protest `discard-user-data`.
+          // `lost` also makes the core hold it; the risk's own protest names the loss.
           ...(cost === undefined ? {} : { costDescription: cost }),
           ...(row.requires === undefined ? {} : { requires: row.requires }),
           // The default run skips what is not `delete`.
@@ -236,7 +263,11 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         return [
           ...row.blockers.map((b) => own(c, 'refuse', b, `${row.why} (${b})`)),
           ...unarchivable,
-          ...row.risks.map((r) => own(c, 'protest', r, `deleting it risks ${r}`)),
+          ...row.risks.map((r) => ({
+            ...own(c, 'protest', r, `deleting it risks ${r}`),
+            // It names the loss that makes the row `lost`, so the core adds no discard-user-data.
+            ...(LOSES_WORK.includes(r) ? { coversLoss: true } : {}),
+          })),
         ]
       })
     },
