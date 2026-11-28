@@ -1296,10 +1296,23 @@ export const UNSET_REPOSITORY_VARS: Readonly<Record<string, undefined>> = Object
 /** git's `conflict-marker-size` when `.gitattributes` names none. */
 const DEFAULT_MARKER_SIZE = 7
 
+/** The largest `conflict-marker-size` git takes: a C `int`. */
+const MAX_MARKER_SIZE = 2147483647
+
+/**
+ * A `conflict-marker-size` value as git reads it: digits with an optional sign and nothing else,
+ * from 1 to {@link MAX_MARKER_SIZE}. Anything else, `8abc`, `0`, a value out of range, `unset`
+ * or `set`, gives {@link DEFAULT_MARKER_SIZE}, and git writes 7-character markers.
+ */
+function markerSize(value: string): number {
+  if (!/^[+-]?[0-9]+$/.test(value)) return DEFAULT_MARKER_SIZE
+  const size = Number(value)
+  return size >= 1 && size <= MAX_MARKER_SIZE ? size : DEFAULT_MARKER_SIZE
+}
+
 /**
  * The `conflict-marker-size` `.gitattributes` gives each of `paths` (`git check-attr`), which is
- * how long git makes their markers: a positive whole number, or {@link DEFAULT_MARKER_SIZE}
- * where the attribute is unset or not a number, as git reads it.
+ * how long git makes their markers ({@link markerSize}).
  */
 function markerSizes(git: Git, paths: readonly string[]): Map<string, number> {
   const sizes = new Map<string, number>()
@@ -1307,8 +1320,7 @@ function markerSizes(git: Git, paths: readonly string[]): Map<string, number> {
   const out = git.rawChecked(['check-attr', '-z', 'conflict-marker-size', '--', ...paths]).stdout
   const fields = out.split('\0')
   for (let i = 0; i + 2 < fields.length; i += 3) {
-    const size = Number.parseInt(fields[i + 2]!, 10)
-    sizes.set(fields[i]!, Number.isInteger(size) && size > 0 ? size : DEFAULT_MARKER_SIZE)
+    sizes.set(fields[i]!, markerSize(fields[i + 2]!))
   }
   return sizes
 }
@@ -1317,10 +1329,12 @@ function markerSizes(git: Git, paths: readonly string[]): Map<string, number> {
  * A line that opens or closes a conflict whose markers are `size` long: a run of exactly that many
  * `<` or `>`, then a space or the end of the line, as `git diff --check` reads one. A nested
  * conflict's inner markers are longer, but its outer ones are still `size`, so a longer run, such
- * as a `>>>>>>>>>>>>` divider, is ordinary text.
+ * as a `>>>>>>>>>>>>` divider, is ordinary text. The default 7 is matched too, in case `size`
+ * was read differently from how git read it.
  */
 function conflictMarker(size = DEFAULT_MARKER_SIZE): RegExp {
-  return new RegExp(`^(<{${size}}|>{${size}})( |$)`, 'm')
+  const d = DEFAULT_MARKER_SIZE
+  return new RegExp(`^(<{${d}}|>{${d}}|<{${size}}|>{${size}})( |$)`, 'm')
 }
 
 function hasConflictMarkers(file: string, size = DEFAULT_MARKER_SIZE): boolean {
