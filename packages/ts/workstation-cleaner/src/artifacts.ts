@@ -33,11 +33,18 @@ import {
   type KitOptions,
   type Running,
 } from './kit.ts'
-import type { Candidate, Ctx, MaybePromise, Plugin } from './types.ts'
+import type { Candidate, CostDescription, Ctx, MaybePromise, Plugin } from './types.ts'
 
 export { hoursText, objectionsTo, type Row } from './helpers.ts'
 
 export type ArtifactKind = 'cargo-target' | 'cargo-incremental' | 'node-modules'
+
+/** What deleting each kind costs: cargo builds `target/` again, an install fetches `node_modules` again. */
+export const ARTIFACT_COSTS: Readonly<Record<ArtifactKind, CostDescription>> = {
+  'cargo-target': 'rebuild',
+  'cargo-incremental': 'rebuild',
+  'node-modules': 're-download',
+}
 
 /** A checkout a run covers: a repository's primary checkout or one of its linked worktrees. */
 export interface Checkout {
@@ -141,6 +148,7 @@ export function artifactRow({ kit, unsized }: Pick<Env, 'kit' | 'unsized'>, f: A
       kind: 'artifact',
       path: f.path,
       why: f.why,
+      costDescription: ARTIFACT_COSTS[f.kind],
       ...(bytes === null ? {} : { bytes }),
       ...(f.idle || f.unmeasured === true ? {} : { held: true }),
       ...(f.unmeasured === true ? { unmeasured: true } : {}),
@@ -180,6 +188,7 @@ export function unreadableRow(
       kind: 'artifact',
       path,
       why: `when it last changed is not known: ${why}`,
+      costDescription: ARTIFACT_COSTS[kind],
       held: true,
       evidence: { kind, path, checkout },
     }),

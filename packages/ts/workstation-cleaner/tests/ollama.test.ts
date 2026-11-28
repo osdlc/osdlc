@@ -99,7 +99,8 @@ function fakeOllama(
   return { plugin, calls, live }
 }
 
-const ctx = fakeContext()
+// HOME is the test's, not the account's: ollama asks a server outside it, so it is named to run.
+const ctx = fakeContext({ outsideHome: ['ollama'] })
 
 /** The server's answer to `/api/version`; every test starts with it up. */
 const server = vi.fn(async (_url: string, _init?: unknown) => ({ ok: true }))
@@ -675,7 +676,7 @@ describe('the contract', () => {
       { name: 'old:7b', modified: '3 weeks ago' },
       { name: 'fresh:1b', modified: '5 hours ago' },
     ])
-    expect(await contractSuite(plugin)).toEqual([])
+    expect(await contractSuite(plugin, { outsideHome: ['ollama'] })).toEqual([])
     expect(calls()).not.toContain('ollama rm old:7b')
   })
 

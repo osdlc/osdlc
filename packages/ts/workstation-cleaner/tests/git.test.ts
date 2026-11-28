@@ -40,6 +40,7 @@ import {
   type GitPluginOptions,
   type Plugin,
 } from '../src/index.ts'
+import { costOf } from '../src/git.ts'
 import { contractSuite, fakeContext, fakeRunner } from '../src/testing.ts'
 
 const cleanups: Array<() => void> = []
@@ -185,6 +186,84 @@ describe('the git plugin', () => {
     )
   })
 
+  test('work no remote holds is lost; merged, clean and stale rows say no cost', async () => {
+    const fx = fixture()
+    sh(fx.root, ['branch', 'merged', 'main'])
+    // Unmerged, but its tip is on a remote branch, or on another local branch.
+    sh(fx.root, ['checkout', '-q', '-b', 'pushed', 'main'])
+    sh(fx.root, ['commit', '--allow-empty', '-m', 'pushed'])
+    sh(fx.root, ['push', '-q', 'origin', 'pushed'])
+    sh(fx.root, ['checkout', '-q', '-b', 'feat', 'main'])
+    sh(fx.root, ['commit', '--allow-empty', '-m', 'feat'])
+    sh(fx.root, ['checkout', '-q', '-b', 'other', 'main'])
+    sh(fx.root, ['merge', '-q', '--no-ff', '-m', 'Merge feat', 'feat'])
+    sh(fx.root, ['checkout', '-q', 'main'])
+    const base = dirname(fx.worktree)
+    const dirty = join(base, 'wt-dirty')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-dirty', dirty, 'main'])
+    writeFileSync(join(dirty, 'wip.txt'), 'wip\n')
+    const ahead = join(base, 'wt-ahead')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-ahead', ahead, 'main'])
+    sh(ahead, ['commit', '--allow-empty', '-m', 'ahead'])
+    const gone = join(base, 'wt-gone')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-gone', gone, 'main'])
+    rmSync(gone, { recursive: true })
+    const s = await survey([fx.plugin], fx.ctx)
+    const root = realpathSync(fx.root)
+    const cost = (id: string) => {
+      const c = s.candidates.find((x) => x.id === id)
+      expect(c, id).toBeDefined()
+      return c!.costDescription
+    }
+    expect(cost(`branch:${root}:unmerged`)).toBe('lost')
+    expect(cost(`worktree:${dirty}`)).toBe('lost')
+    expect(cost(`worktree:${ahead}`)).toBe('lost')
+    expect(cost(`branch:${root}:merged`)).toBeUndefined()
+    expect(cost(`branch:${root}:pushed`)).toBeUndefined()
+    expect(cost(`branch:${root}:feat`)).toBeUndefined()
+    // The remote branch's tip is on the local branch.
+    expect(cost(`remote:${root}:origin/pushed`)).toBeUndefined()
+    // Its merge commit is on no other ref.
+    expect(cost(`branch:${root}:other`)).toBe('lost')
+    expect(cost(`worktree:${fx.worktree}`)).toBeUndefined()
+    expect(cost(`worktree:${gone}`)).toBeUndefined()
+    // Held, and protested by its own risk alone, which names the loss.
+    const lost = s.candidates.filter((c) => c.costDescription === 'lost')
+    expect(lost.map((c) => c.id).sort()).toEqual(
+      [
+        `branch:${root}:other`,
+        `branch:${root}:unmerged`,
+        `worktree:${ahead}`,
+        `worktree:${dirty}`,
+      ].sort(),
+    )
+    for (const c of lost) {
+      expect(c.held).toBe(true)
+      const own = s.objections.filter((o) => o.candidate === c.id && o.level === 'protest')
+      expect(own.map((o) => [o.by, o.coversLoss])).toEqual([['git', true]])
+    }
+    expect(s.objections.filter((o) => o.code === 'discard-user-data')).toEqual([])
+    // Not lost, and still needing abandon-unmerged by name.
+    expect(s.objections).toContainEqual(
+      expect.objectContaining({ candidate: `branch:${root}:pushed`, code: 'abandon-unmerged' }),
+    )
+  })
+
+  test('costOf: only the risks that drop work no remote holds are lost, unless another ref holds the tip', () => {
+    const wt = { kind: 'worktree' as const }
+    const br = { kind: 'branch' as const }
+    expect(costOf({ ...wt, risks: [] })).toBeUndefined()
+    expect(costOf({ ...br, risks: ['confirm-open-pr'] })).toBeUndefined()
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] })).toBe('lost')
+    expect(costOf({ ...wt, risks: ['discard-changes'] })).toBe('lost')
+    expect(costOf({ ...br, risks: ['abandon-unmerged', 'confirm-open-pr'] })).toBe('lost')
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] }, true)).toBeUndefined()
+    // Not known is not held.
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] }, null)).toBe('lost')
+    // A worktree's files are not on any ref.
+    expect(costOf({ ...wt, risks: ['discard-changes'] }, true)).toBe('lost')
+  })
+
   test('cleans a worktree, then the branch it freed, through one receipt', async () => {
     const fx = fixture()
     const dir = mkdtempSync(join(tmpdir(), 'hc-receipt-'))
@@ -267,7 +346,7 @@ describe('the git plugin', () => {
     expect(read).toBe(0)
   })
 
-  test('an unmerged branch needs abandon-unmerged granted by name', async () => {
+  test('an unmerged branch needs abandon-unmerged granted by name, and nothing more', async () => {
     const fx = fixture()
     const unmerged = (await survey([fx.plugin], fx.ctx)).candidates.find(
       (c) => c.ref === 'unmerged',
@@ -276,8 +355,11 @@ describe('the git plugin', () => {
     expect((await clean(p, [fx.plugin], fx.ctx)).dropped[0]).toMatchObject({
       reason: 'not-allowed',
     })
-    const granted = { ...fx.ctx, allow: ['abandon-unmerged'] }
-    const receipt = await clean({ ...p, allow: ['abandon-unmerged'] }, [fx.plugin], granted)
+    // Lost, but its own protest names the loss: no discard-user-data besides.
+    expect(unmerged.costDescription).toBe('lost')
+    const allow = ['abandon-unmerged']
+    const granted = { ...fx.ctx, allow }
+    const receipt = await clean({ ...p, allow }, [fx.plugin], granted)
     expect(receipt.steps[0]!.result).toBe('ok')
     expect(branches(fx.root)).not.toContain('unmerged')
   })

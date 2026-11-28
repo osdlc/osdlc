@@ -986,9 +986,10 @@ describe('Git — argv construction (fake runner)', () => {
     git.statusPorcelain()
     git.statusPorcelain({ paths: ['docs', 'a b.md'] })
     git.statusPorcelain({ paths: [] })
-    expect(calls[0]!.argv).toEqual(['status', '--porcelain'])
-    expect(calls[1]!.argv).toEqual(['status', '--porcelain', '--', 'docs', 'a b.md'])
-    expect(calls[2]!.argv).toEqual(['status', '--porcelain'])
+    const bare = ['status', '--porcelain', '--untracked-files=normal']
+    expect(calls[0]!.argv).toEqual(bare)
+    expect(calls[1]!.argv).toEqual([...bare, '--', 'docs', 'a b.md'])
+    expect(calls[2]!.argv).toEqual(bare)
   })
 
   test('add/commit/lsRemote keep their argv without the new options', () => {
@@ -1584,6 +1585,7 @@ describe('Git — argv construction (fake runner)', () => {
       '--work-tree=/tree',
       'status',
       '--porcelain',
+      '--untracked-files=normal',
     ])
     expect(calls[1]!.argv).toEqual(['--git-dir=/store/.git', '--work-tree=/tree', 'status'])
     expect(calls[2]!.argv).toEqual([

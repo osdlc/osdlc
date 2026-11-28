@@ -576,7 +576,13 @@ A **verdict** is what the sweep concluded about a row:
 | `keep` | Structural (the default branch, the current checkout, the primary worktree), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 The report shows `prune` for a `delete` row whose worktree directory is
-already gone: only the stale record goes.
+already gone: only the stale record goes. The record holds the worktree's
+HEAD, so one on a branch that still exists, or at a commit a local branch, a
+tag or a remote-tracking branch holds, is a `delete`. A detached one with its
+own commits, or one whose branch was deleted, would leave its HEAD on no ref:
+its prune is a `review` that carries `abandon-unmerged`, and
+`evidence.headOnRef` is `false`. One whose HEAD git cannot place (`null`) is
+held the same way.
 
 A **risk** is what deleting a row would lose. Each row lists its risks, and
 you approve them by name with `--allow`:
@@ -705,7 +711,12 @@ Everything else is held back. A branch that is neither merged nor an ancestor
 is `review` with the reasons spelled out, not a guess. A worktree
 holding uncommitted or unpushed work is never proposed for removal whatever
 else is true of it — losing an hour of someone's work costs more than any
-amount of clutter.
+amount of clutter. A worktree's commits are counted against its upstream, else
+`<remote>/<default>`; when that does not resolve (a remote never fetched), or
+the worktree's HEAD does not (its branch deleted), the count is not known,
+which is not none: `evidence.aheadUnknown` is set, the reason names what did
+not resolve, and the row carries `abandon-unmerged`. Untracked files count whatever
+`status.showUntrackedFiles` says, since `git worktree remove` deletes them.
 
 A clean worktree whose HEAD is merged by ancestry alone, with no merged PR
 or patch match, needs one more sign, because a worktree that `git worktree

@@ -199,6 +199,8 @@ function fixture(
       targets: opts.targets?.(dev) ?? [dev],
       targetsGiven: opts.targetsGiven ?? true,
       allow: [],
+      // HOME is the test's, not the account's: toolchains reads state outside it, so it is named to run.
+      outsideHome: ['toolchains'],
       signal: new AbortController().signal,
     },
   }
@@ -838,7 +840,13 @@ describe('nvm and Volta Node versions', () => {
         platform: 'linux',
       })
       attachKit(plugin, kit)
-      const s = await survey([plugin], { cwd, targets: [dev], targetsGiven: true, allow: [] })
+      const s = await survey([plugin], {
+        cwd,
+        targets: [dev],
+        targetsGiven: true,
+        allow: [],
+        outsideHome: ['toolchains'],
+      })
       expect(s.objections.filter((o) => o.level === 'refuse')).toEqual([])
       return s.candidates.map((c) => c.name)
     }
@@ -1106,6 +1114,7 @@ describe('reading mount options', () => {
       targets: [dev],
       targetsGiven: true,
       allow: [],
+      outsideHome: ['toolchains'],
     })
     // With df failing, macOS's and Linux's access times are not trusted, and those elsewhere are.
     if (process.platform === 'darwin') {
