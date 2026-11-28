@@ -360,8 +360,10 @@ test('./plugin exports what a plugin is written with, and nothing of the run', (
     'fromLegend',
     'idleHoursOr',
     'idleHoursSetting',
+    'legendEntry',
     'pluginKit',
     'present',
+    'shellQuote',
     'withTodo',
     'z',
   ])

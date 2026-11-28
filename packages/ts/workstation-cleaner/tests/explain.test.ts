@@ -46,7 +46,10 @@ describe('the core explains', () => {
       why: 'pid 7',
       todo: [
         { text: 'Wait' },
-        { text: 'Allow it when the plan is made, if you accept it', flag: '--allow busy' },
+        {
+          text: 'Allow it when the plan is made, if you accept it. An --allow covers every row with that code in the plan, not only this one',
+          flag: '--allow busy',
+        },
       ],
     })
   })

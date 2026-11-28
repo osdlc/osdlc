@@ -27,10 +27,10 @@ import { z } from 'zod'
 
 import {
   ExplainedError,
-  fromLegend,
   type Explanation,
   type Legend,
-  type TodoItem,
+  legendEntry,
+  SWEEP_AGAIN,
 } from './explain.ts'
 import {
   DISCOVER_LIMIT_MS,
@@ -47,11 +47,6 @@ import { present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
 export const AGENT_HISTORY_PLUGIN = 'agent-history'
-
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
 
 /** What each of the plugin's codes, holds and failures means, for a person. */
 export const AGENT_HISTORY_LEGEND: Legend = {
@@ -115,14 +110,7 @@ const tell = (
   key: string,
   why?: string,
   fill: Readonly<Record<string, string>> = {},
-): Explanation => {
-  const x = fromLegend(AGENT_HISTORY_LEGEND, key, why)!
-  const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
-  return x.todo === undefined
-    ? x
-    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
-}
+): Explanation => legendEntry(AGENT_HISTORY_LEGEND, key, why, { fill })
 
 /** How much of a transcript is read at first for its first `cwd`; doubled while it is not found. */
 const HEAD_BYTES = 16 * 1024

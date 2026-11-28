@@ -88,10 +88,75 @@ export function withTodo(x: Explanation, more: readonly TodoItem[]): Explanation
   return add.length === 0 ? x : { ...x, todo: [...(x.todo ?? []), ...add] }
 }
 
-const SWEEP_AGAIN: TodoItem = {
+/** The step every "it changed, look again" state ends with. */
+export const SWEEP_AGAIN: TodoItem = {
   text: 'Sweep again, so the plan shows how things are now',
   flag: 'workstation-cleaner plan',
 }
+
+/**
+ * `word` for advice to type in a shell: as it is when it has only characters
+ * no shell reads specially (a `~` only past its start, a `\` for Windows
+ * paths), else in single quotes as a POSIX shell reads them. Every id, path
+ * or name put into a todo's `flag` goes through this.
+ */
+export const shellQuote = (word: string): string =>
+  /^[\w./:@%+=,\\-][\w./:@%+=,~\\-]*$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`
+
+/**
+ * The words of `line` as a POSIX shell splits them, for the forms
+ * {@link shellQuote} writes: plain words and single-quoted parts. Undefined
+ * for anything else (a double quote, `$`, a backquote or an open quote), so
+ * a caller never guesses.
+ */
+export function shellWords(line: string): string[] | undefined {
+  const words: string[] = []
+  let word: string | undefined
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!
+    if (ch === ' ') {
+      if (word !== undefined) words.push(word)
+      word = undefined
+    } else if (ch === "'") {
+      const end = line.indexOf("'", i + 1)
+      if (end < 0) return undefined
+      word = (word ?? '') + line.slice(i + 1, end)
+      i = end
+    } else if (ch === '\\') {
+      // Outside quotes a backslash takes the next character as it is.
+      if (i + 1 >= line.length) return undefined
+      word = (word ?? '') + line[i + 1]!
+      i += 1
+    } else if ('"$`;|&<>()'.includes(ch)) return undefined
+    else word = (word ?? '') + ch
+  }
+  if (word !== undefined) words.push(word)
+  return words
+}
+
+/**
+ * `legend[key]` with this row's facts: `why`, and each `<k>` in a todo's flag
+ * replaced by `fill[k]`, shell-quoted; `todo`, when given, in place of the
+ * legend's. `key` must be in the legend.
+ */
+export function legendEntry(
+  legend: Legend,
+  key: string,
+  why?: string,
+  { fill = {}, todo }: { fill?: Readonly<Record<string, string>>; todo?: TodoItem[] } = {},
+): Explanation {
+  const x = fromLegend(legend, key, why)!
+  const put = (flag: string): string =>
+    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, shellQuote(v)), flag)
+  const list = todo ?? x.todo
+  return list === undefined
+    ? x
+    : { ...x, todo: list.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
+}
+
+/** What every `--allow` step says: it is one list for the whole plan. */
+export const ALLOW_COVERS_ALL =
+  'An --allow covers every row with that code in the plan, not only this one'
 
 /**
  * The core's own codes, as raised by `workstation-cleaner`: objections, why
@@ -119,8 +184,9 @@ export const CORE_LEGEND: Legend = {
     means:
       'How long it sat unused could not be measured in the time allowed, so it is not known to be idle. It may still be in use.',
     todo: [
+      { text: 'Run the plan again on a quieter machine' },
       {
-        text: 'Run the plan again on a quieter machine, or allow it if you know it is unused',
+        text: `Or allow it, only if you know every unmeasured row is unused. ${ALLOW_COVERS_ALL}`,
         flag: '--allow unmeasured',
       },
     ],
@@ -143,7 +209,10 @@ export const CORE_LEGEND: Legend = {
       'A plugin failed while checking candidates, or answered something the core cannot use. Its objections are unknown, so the core refuses what it could not check. This does not mean that plugin owns the row.',
     todo: [
       { text: 'Run the survey again; a time-out may pass' },
-      { text: 'Leave the failing plugin out of the run', flag: '--skip-plugin <name>' },
+      {
+        text: 'Or leave the failing plugin out of the run. Its checks are then not made at all: what it would refuse, such as a worktree open in an editor, can then be deleted',
+        flag: '--skip-plugin <name>',
+      },
     ],
   },
   'owner-skipped': {
@@ -181,7 +250,7 @@ export const CORE_LEGEND: Legend = {
   'drop:not-allowed': {
     title: 'Needs your permission',
     means:
-      'A plugin protests deleting it. It runs only when the plan is made with --allow and the protest code.',
+      'A plugin protests deleting it. It runs only when the plan is made with --allow and the protest code, and that --allow covers every row with the same code.',
   },
   'drop:changed': {
     title: 'Changed since the plan',
@@ -199,7 +268,7 @@ export const CORE_LEGEND: Legend = {
   'drop:requires': {
     title: 'Needs another item first',
     means:
-      'It contains, or depends on, another item that must be deleted first, and that item does not run. Deleting this one would take the other with it.',
+      'It needs another item deleted first, such as a folder inside it or the worktree of a branch, and that item does not run, so this one does not either.',
   },
   'drop:cycle': {
     title: 'Requirements form a loop',
@@ -266,8 +335,9 @@ export const CORE_LEGEND: Legend = {
     means:
       'Right before deleting, how long it sat unused could not be measured in time, so it was not deleted.',
     todo: [
+      { text: 'Run clean again later' },
       {
-        text: 'Run clean again later, or make a new plan with --allow unmeasured',
+        text: `Or make a new plan with --allow unmeasured, only if you know every unmeasured row is unused. ${ALLOW_COVERS_ALL}`,
         flag: '--allow unmeasured',
       },
     ],

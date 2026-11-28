@@ -5,12 +5,14 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,8 +43,9 @@ import {
   type GitPluginOptions,
   type Plugin,
 } from '../src/index.ts'
-import { explanationOf } from '../src/explain.ts'
+import { explanationOf, shellWords } from '../src/explain.ts'
 import { GIT_LEGEND, costOf } from '../src/git.ts'
+import { planView } from '../src/view.ts'
 import { contractSuite, fakeContext, fakeRunner } from '../src/testing.ts'
 
 const cleanups: Array<() => void> = []
@@ -705,6 +708,39 @@ describe('explanations', () => {
     expect(protest.explain!.todo!.map((t) => t.flag)).toEqual(
       expect.arrayContaining([`--pick ${wip.id}`, '--allow discard-changes']),
     )
+  })
+
+  test('a branch name that is shell code is quoted in every step, so pasting it runs nothing', async () => {
+    const fx = fixture()
+    const name = 'topic$(id>PWNED)'
+    const dir = join(dirname(fx.worktree), 'wt-topic')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', name, dir, 'main'])
+    sh(dir, ['commit', '-q', '--allow-empty', '-m', 'not landed'])
+    sh(fx.root, ['worktree', 'remove', dir])
+    const s = await survey([fx.plugin], fx.ctx)
+    const row = s.candidates.find((c) => c.kind === 'branch' && c.ref === name)!
+    expect(row).toBeDefined()
+    const view = planView(plan(s))
+    const shown = view.groups.flatMap((g) => g.candidates).find((c) => c.id === row.id)!
+    const flags = [
+      ...(row.heldBecause?.todo ?? []),
+      ...s.objections.flatMap((o) => (o.candidate === row.id ? (o.explain?.todo ?? []) : [])),
+      ...(shown.explain?.todo ?? []),
+    ].flatMap((t) => (t.flag === undefined ? [] : [t.flag]))
+    const picks = flags.filter((f) => f.includes('--pick'))
+    expect(picks.length).toBeGreaterThan(0)
+    // Pasted into a POSIX shell, each step is the words it shows and runs nothing.
+    const paste = mkdtempSync(join(tmpdir(), 'wc-paste-'))
+    cleanups.push(() => rmSync(paste, { recursive: true, force: true }))
+    for (const f of picks) {
+      expect(shellWords(f), f).toContain(row.id)
+      const out = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${f}`], {
+        cwd: paste,
+        encoding: 'utf8',
+      })
+      expect(out.split('\n'), f).toContain(row.id)
+    }
+    expect(readdirSync(paste)).toEqual([])
   })
 
   test('a locked worktree is refused with its own note and the unlock command for its path', async () => {

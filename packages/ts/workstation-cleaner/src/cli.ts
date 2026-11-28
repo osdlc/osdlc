@@ -34,7 +34,7 @@ import { mayContribute, type ArchiveOptions, type Kind } from '@osdlc/repo-clean
 import { stripControls } from '@osdlc/ux'
 
 import { DEFAULT_AGENT_FOLDERS } from './agent-folders.ts'
-import type { Explanation } from './explain.ts'
+import { core, shellQuote, type Explanation } from './explain.ts'
 import { errorText, homeFrom, realOr } from './helpers.ts'
 import { expandHome, ignorePaths } from './ignore.ts'
 import {
@@ -81,6 +81,7 @@ import {
   readPlan,
   writePlan,
   type DescriptorRecord,
+  type Dropped,
   ReceiptSchema,
   type Plan,
   type Receipt,
@@ -662,14 +663,6 @@ const leftOut = (name: string, naming: Naming, config: Config): boolean =>
     ? !naming.want.includes(name)
     : disabledByConfig(name, config.plugins))
 
-/**
- * `word` for advice to type in a shell: as it is when it has only characters
- * no shell reads specially (a `~` only past its start, a `\` for Windows
- * paths), else in single quotes as a POSIX shell reads them.
- */
-const shellQuote = (word: string): string =>
-  /^[\w./:@%+=,\\-][\w./:@%+=,~\\-]*$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`
-
 /** The warning for a package that did not load, as `status`, `plan` and `config` write it. */
 const notLoaded = (f: PackageFailure): string => `${f.reason}; going on without ${f.name}`
 
@@ -1096,7 +1089,7 @@ function writeWarnings(ctx: CliContext, name: string, warnings: readonly string[
 
 /** How a plugin left out for the home is run on `status`, `plan` and `clean`. */
 const outsideHomeHint = (name: string): string =>
-  `; run it with --plugin ${shellQuote(oneLine(name))}, or set plugins.${oneLine(name)}.outsideHome: true in the config`
+  `; set plugins.${oneLine(name)}.outsideHome: true in the config to run it, or name it in --plugin with every other plugin to run (--plugin runs only those)`
 
 /** How a plugin left out for the home is run, for `plugins`, which takes no `--plugin`. */
 const outsideHomeConfigHint = (name: string): string =>
@@ -1412,7 +1405,7 @@ const pathLine = (path: string): string => path.replace(/[\r\n]+/g, ' ')
 
 /** How to run a disabled plugin; `plugins` itself takes no `--plugin`. */
 const runsAnyway = (name: string): string =>
-  `; status, plan or clean with --plugin ${shellQuote(oneLine(name))} runs it anyway`
+  `; status, plan or clean with --plugin ${shellQuote(oneLine(name))} runs it anyway (--plugin runs only the plugins it names)`
 
 /** What `--plugin` does when a descriptor that can't be used has the name: `setUp` throws its error. */
 const stopsOnError = (name: string): string =>
@@ -1686,29 +1679,40 @@ function cleanConflict(v: CleanValues, targets: readonly string[]): string | nul
 const NO_TERMINAL_FOR_I =
   '-i needs a terminal to show the checklist; name the candidates with --pick and --spare instead'
 
+/** What `-i` chose: the plan to run, and each ticked row it left out, with why. */
+interface Chosen {
+  plan: Plan
+  /** Rows ticked and then left out: a no to a code that another row got a yes to. */
+  dropped: Dropped[]
+  /** Per code granted in the checklist, the rows it was granted for. */
+  granted: Map<string, Set<string>>
+}
+
 /**
  * `-i`: the plan's candidates as a checklist, those the preview would run
  * ticked, refused ones shown but not selectable, spared ones left out, and
  * one the preview blocks with why (a candidate inside it that does not run); then
  * each ticked candidate's protests not yet allowed, asked for by code. The
- * answer is the plan selecting exactly the ticked candidates, or null when
- * there is no one to ask.
+ * objections are `objections`, as checked now: a saved plan's own may be
+ * stale. The answer is the plan selecting the ticked candidates, or null
+ * when there is no one to ask.
  */
 function chooseCandidates(
   plan: Plan,
   preview: Decision,
+  objections: readonly Objection[],
   deps: MainDeps,
   home: string,
-): Plan | null {
+): Chosen | null {
   const spared = new Set(preview.dropped.filter((d) => d.reason === 'spared').map((d) => d.id))
   const shown = plan.candidates.filter((c) => !spared.has(c.id))
-  if (shown.length === 0) return plan
+  if (shown.length === 0) return { plan, dropped: [], granted: new Map() }
   const runs = new Set(preview.run.map((c) => c.id))
   const blocked = new Map(
     preview.dropped.filter((d) => d.reason === 'blocked').map((d) => [d.id, d.detail]),
   )
   const items: ChecklistItem[] = shown.map((c) => {
-    const how = standing(c, plan.objections)
+    const how = standing(c, objections)
     const why = how === 'refused' ? undefined : blocked.get(c.id)
     return {
       label: `${tildeId(c.id, home)}  ${how}: ${c.why}${why === undefined ? '' : ` (blocked: ${why})`}`,
@@ -1722,22 +1726,94 @@ function chooseCandidates(
   // of codes, so a row that said no to a code another row said yes to is not
   // selected: a yes covers only the row it was asked about.
   const ask = deps.confirm ?? terminalConfirm
-  const granted = new Set<string>()
+  const granted = new Map<string, Set<string>>()
   const declined = new Map<string, string[]>()
   for (const i of ticked) {
     const c = shown[i]!
-    for (const o of plan.objections) {
+    const asked = new Set<string>()
+    for (const o of objections) {
       if (o.candidate !== c.id || o.level !== 'protest' || plan.allow.includes(o.code)) continue
+      if (asked.has(o.code)) continue
+      asked.add(o.code)
       if (ask(`${tildeId(c.id, home)} carries ${o.code} (${o.reason}): allow it?`) === true) {
-        granted.add(o.code)
+        granted.set(o.code, (granted.get(o.code) ?? new Set()).add(c.id))
       } else declined.set(c.id, [...(declined.get(c.id) ?? []), o.code])
     }
   }
-  const allow = [...plan.allow, ...[...granted].filter((code) => !plan.allow.includes(code))]
+  const allow = [...plan.allow, ...[...granted.keys()].filter((code) => !plan.allow.includes(code))]
+  const dropped: Dropped[] = []
   const select = ticked
     .map((i) => shown[i]!.id)
-    .filter((id) => !(declined.get(id) ?? []).some((code) => granted.has(code)))
-  return { ...plan, select, pick: [], allow }
+    .filter((id) => {
+      const codes = (declined.get(id) ?? []).filter((code) => granted.has(code))
+      if (codes.length > 0) dropped.push(answeredNo(id, codes))
+      return codes.length === 0
+    })
+  return { plan: { ...plan, select, pick: [], allow }, dropped, granted }
+}
+
+/**
+ * The dropped entry for a ticked row whose `codes` were answered no for it
+ * and yes for another row: a plan's --allow is one list, so it is left out.
+ */
+function answeredNo(id: string, codes: readonly string[]): Dropped {
+  const detail = `you said no to ${codes.join(', ')} for this row and yes for another; an --allow covers the whole plan, so it is left out`
+  return {
+    id,
+    reason: 'not-allowed',
+    detail,
+    explain: core('drop:not-allowed', detail, [
+      {
+        text: 'Run clean -i again and answer yes for this row too, if you accept it',
+        flag: 'workstation-cleaner clean -i',
+      },
+    ]),
+  }
+}
+
+/**
+ * `d` without each row that carries a protest whose code the checklist
+ * granted for other rows only: it was never asked about, as when it gained
+ * the protest after the checklist. Each goes to `dropped`.
+ */
+function onlyAsked(d: Decision, objections: readonly Objection[], chosen: Chosen): Decision {
+  const unasked = (id: string): string[] => [
+    ...new Set(
+      objections
+        .filter(
+          (o) =>
+            o.candidate === id &&
+            o.level === 'protest' &&
+            chosen.granted.has(o.code) &&
+            chosen.granted.get(o.code)!.has(id) !== true,
+        )
+        .map((o) => o.code),
+    ),
+  ]
+  const dropped: Dropped[] = []
+  const run = d.run.filter((c) => {
+    const codes = unasked(c.id)
+    if (codes.length === 0) return true
+    const detail = `carries ${codes.join(', ')}, which the checklist allowed for other rows and did not ask about for this one`
+    dropped.push({
+      id: c.id,
+      reason: 'not-allowed',
+      detail,
+      explain: core('drop:not-allowed', detail, [
+        { text: 'Run clean -i again, so it is asked about', flag: 'workstation-cleaner clean -i' },
+      ]),
+    })
+    return false
+  })
+  const known = new Set(d.dropped.map((x) => x.id))
+  return {
+    run,
+    dropped: [
+      ...d.dropped,
+      ...dropped,
+      ...chosen.dropped.filter((x) => !known.has(x.id) && !dropped.some((y) => y.id === x.id)),
+    ],
+  }
 }
 
 /**
@@ -1887,6 +1963,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   let cctx: RunCtx
   let preview: Decision
   let objections: readonly Objection[]
+  let fromSaved = false
   let notes: Record<string, string>
   try {
     const archive = v.archive ? { exclude: v.archiveExclude } : undefined
@@ -1896,6 +1973,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
     dirs = resolveDirs(ctx)
     if (!v.dryRun) refuseUnread(v, ctx, dirs)
     const saved = v.plan === undefined ? undefined : savedPlan(v.plan, v, ctx, deps)
+    fromSaved = saved !== undefined
     const run = await setUp(v, ctx, deps, { dirs, strict: true, archive })
     refuseFailed(run.failed)
     if (saved !== undefined) refuseChangedDescriptors(saved.plan, run.loaded)
@@ -1961,10 +2039,21 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   if (v.interactive) {
     // A run that deletes needs the folders for its receipt (below): refused before anyone chooses.
     if (!v.dryRun && dirs === undefined) return refusal(ctx, name, new Error(NO_HOME))
-    const chosen = chooseCandidates(plan, preview, deps, home)
+    const chosen = chooseCandidates(plan, preview, objections, deps, home)
     if (chosen === null) return usageError(ctx, name, NO_TERMINAL_FOR_I)
-    plan = chosen
-    preview = decidePlan(plan)
+    plan = chosen.plan
+    if (!fromSaved) preview = decidePlan(plan)
+    else {
+      // A saved plan's own objections may be stale: what runs is decided against now.
+      try {
+        const checked = await recheck(plan, plugins, cctx, known)
+        preview = checked.decision
+        objections = checked.survey.objections
+      } catch (err) {
+        return refusal(ctx, name, err)
+      }
+    }
+    preview = onlyAsked(preview, objections, chosen)
   }
 
   const count = preview.run.length

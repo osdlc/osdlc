@@ -53,6 +53,8 @@ export {
   CORE_LEGEND,
   ExplainedError,
   fromLegend,
+  legendEntry,
+  shellQuote,
   withTodo,
   type Explanation,
   type Legend,

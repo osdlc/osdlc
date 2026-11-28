@@ -31,6 +31,7 @@ import {
   serverUrl,
   sizeBound,
 } from '../src/ollama.ts'
+import { stepsOf, stepsThatWiden } from './advice.ts'
 import { contractSuite, fakeContext, fakeRunner } from '../src/testing.ts'
 
 interface Model {
@@ -577,8 +578,17 @@ describe('explanations', () => {
     // The terminal line stays as it was; the explanation carries the consequence.
     expect(o.reason).toBe('ollama records when a model was pulled, not when it was last run')
     expect(o.explain!.means).toContain('A model you still use may be removed')
-    expect(o.explain!.means).toContain('Allow it only if you know')
+    expect(o.explain!.means).toContain('covers every model in the plan')
     expect(o.explain!.todo?.map((t) => t.flag)).toContain(`--allow ${OLLAMA_USE_UNKNOWN}`)
+  })
+
+  test('no step for one idle model removes the others: an --allow covers every model', async () => {
+    const idle = ['a:7b', 'b:7b', 'c:7b'].map((name) => ({ name, modified: '3 weeks ago' }))
+    const p = plan(await survey([fakeOllama(idle).plugin], ctx))
+    expect(stepsOf(p).length).toBeGreaterThan(0)
+    expect(stepsThatWiden(p)).toEqual([])
+    // A pick alone does nothing for a model that is not held, so no step offers one.
+    expect(stepsOf(p).filter((x) => !x.flag.includes('--allow'))).toEqual([])
   })
 
   test('a loaded model is told how to unload it', async () => {
@@ -597,7 +607,9 @@ describe('explanations', () => {
       title: OLLAMA_LEGEND['held:recent']!.title,
       why: fresh.why,
       todo: expect.arrayContaining([
-        expect.objectContaining({ flag: '--pick ollama-model:fresh:1b' }),
+        expect.objectContaining({
+          flag: `--pick ollama-model:fresh:1b --allow ${OLLAMA_USE_UNKNOWN}`,
+        }),
       ]),
     })
     const odd = s.candidates.find((c) => c.name === 'odd:1b')!

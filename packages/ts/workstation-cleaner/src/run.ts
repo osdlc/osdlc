@@ -18,7 +18,11 @@ import {
   core,
   explanationOf,
   ExplanationSchema,
+  ALLOW_COVERS_ALL,
+  CORE_LEGEND,
+  legendEntry,
   fromLegend,
+  shellQuote,
   withTodo,
   type Explanation,
   type Legend,
@@ -470,6 +474,8 @@ async function detectAll(
   const names = new Set<string>()
   const detections: Detected[] = []
   let home: ReturnType<typeof atAccountHome> | undefined
+  const guardedHere = (q: Plugin): boolean =>
+    q.readsOutsideHome === true && ctx.outsideHome?.includes(q.name) !== true
   for (const p of all) {
     if (names.has(p.name)) {
       warnings.push(`${p.name}: a second plugin of that name was left out`)
@@ -487,11 +493,16 @@ async function detectAll(
       if (home !== 'yes') {
         const offline = p.objectOffline !== undefined
         const note = outsideHomeNote({ found: home === 'no', offline })
+        // --plugin runs only what it names, and opts in each one it names: this run's others, and this one.
+        const others = [...new Set(all.filter((q) => !guardedHere(q)).map((q) => q.name))]
         const explain = core('outside-home-skip', note, [
-          { text: 'Run it anyway this time', flag: `--plugin ${p.name}` },
           {
-            text: 'Or always run it with this HOME, in the config',
+            text: 'Run it with this HOME and keep the other plugins: set this in the config',
             flag: `plugins.${p.name}.outsideHome: true`,
+          },
+          {
+            text: 'Or run it this time only. --plugin runs only the plugins it names, so this names the ones this run used as well',
+            flag: `--plugin ${shellQuote([...others, p.name].join(','))}`,
           },
         ])
         detections.push({ plugin: p, detected: false, guarded: true, note, explain })
@@ -712,9 +723,7 @@ export async function inspect(
 
 /** A `plugin-error` refusal told for a person: the plugin could not check, so the core refuses. */
 const pluginError = (name: string, reason: string): Explanation => ({
-  ...core('plugin-error', reason, [
-    { text: `Leave ${name} out of the run`, flag: `--skip-plugin ${name}` },
-  ]),
+  ...legendEntry(CORE_LEGEND, 'plugin-error', reason, { fill: { name } }),
   title: `${name} could not check it`,
 })
 
@@ -727,7 +736,12 @@ function explained(o: Objection, legend: Legend | undefined): Objection {
   if (own === undefined) return o
   const allow =
     o.level === 'protest'
-      ? [{ text: 'Allow it when the plan is made, if you accept it', flag: `--allow ${o.code}` }]
+      ? [
+          {
+            text: `Allow it when the plan is made, if you accept it. ${ALLOW_COVERS_ALL}`,
+            flag: `--allow ${shellQuote(o.code)}`,
+          },
+        ]
       : []
   return { ...o, explain: withTodo(own, allow) }
 }
@@ -825,7 +839,7 @@ export async function survey(
                   core('held:lost', c.why, [
                     {
                       text: 'Pick it and allow the loss, if you are sure',
-                      flag: `--pick ${c.id} --allow discard-user-data`,
+                      flag: `--pick ${shellQuote(c.id)} --allow discard-user-data`,
                     },
                   ]),
               }
@@ -885,7 +899,7 @@ export async function survey(
         explain: core('discard-user-data', c.why, [
           {
             text: 'Pick it and allow the loss, both when the plan is made',
-            flag: `--pick ${c.id} --allow discard-user-data`,
+            flag: `--pick ${shellQuote(c.id)} --allow discard-user-data`,
           },
         ]),
       })
@@ -1191,8 +1205,8 @@ export function decide(
         detail,
         explain: withTodo(firstOf(missing, 'drop:not-allowed', detail), [
           {
-            text: 'Allow it when the plan is made, if you accept it',
-            flag: codes.map((code) => `--allow ${code}`).join(' '),
+            text: `Allow it when the plan is made, if you accept it. ${ALLOW_COVERS_ALL}`,
+            flag: codes.map((code) => `--allow ${shellQuote(code)}`).join(' '),
           },
         ]),
       })
@@ -1253,7 +1267,7 @@ function explainer(
       (selection.select === null ? c.held !== true : selection.select.includes(id))
     const codes = [...new Set(unmet(id).map((o) => o.code))]
     const needs = [
-      ...(chosen ? [] : [`--pick ${id}`]),
+      ...(chosen ? [] : [`--pick ${shellQuote(id)}`]),
       ...(codes.length > 0 ? [`--allow ${codes.join(', ')}`] : []),
     ]
     // A saved plan takes no --pick or --allow at `clean --plan`: they go where it is made.

@@ -33,6 +33,8 @@ import { z } from 'zod'
 import {
   ExplainedError,
   fromLegend,
+  shellQuote,
+  SWEEP_AGAIN,
   type Explanation,
   type Legend,
   type TodoItem,
@@ -66,11 +68,6 @@ export interface GitPluginOptions extends Runners {
    * before the first `prepare` (see `RunCtx.run`).
    */
   archive?: ArchiveOptions | undefined
-}
-
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
 }
 
 /** What each of the git plugin's codes, holds and failures means, for a person. */
@@ -286,13 +283,13 @@ function blockerExplain(row: CleanCandidate, b: Blocker, index: number): Explana
 function heldBecauseOf(row: CleanCandidate, id: string, lost: boolean): Explanation {
   const facts = factsOf(row)
   if (row.verdict === 'blocked') return tell('held:blocked', facts)
-  const allow = row.risks.map((r) => ` --allow ${r}`).join('')
+  const allow = row.risks.map((r) => ` --allow ${shellQuote(r)}`).join('')
   const pick: TodoItem = {
     text:
       row.risks.length === 0
         ? 'Pick it, if you are sure'
         : 'Pick it and allow what it risks, if you are sure',
-    flag: `--pick ${id}${allow}`,
+    flag: `--pick ${shellQuote(id)}${allow}`,
   }
   const onDisk = (row.evidence as WorktreeEvidence).onDisk
   const key =
@@ -404,7 +401,7 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         : ''
     const pick: TodoItem[] =
       c.held === true
-        ? [{ text: 'Pick it, since it is held for review', flag: `--pick ${c.id}` }]
+        ? [{ text: 'Pick it, since it is held for review', flag: `--pick ${shellQuote(c.id)}` }]
         : []
     return tell(r, `${sentence(facts)}${archived}`, pick)
   }

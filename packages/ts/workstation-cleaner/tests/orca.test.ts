@@ -309,7 +309,11 @@ describe('in a HOME that is not the account’s, where orca does not run', () =>
         detail:
           'orca objected to it in the plan, and orca was skipped: HOME is not your real home, and this plugin reads state outside it; it still refuses what it can tell without reading outside it',
         explain: expect.objectContaining({
-          todo: expect.arrayContaining([expect.objectContaining({ flag: '--plugin orca' })]),
+          todo: expect.arrayContaining([
+            expect.objectContaining({ flag: 'plugins.orca.outsideHome: true' }),
+            // --plugin runs only what it names: this run's git, and orca.
+            expect.objectContaining({ flag: '--plugin git,orca' }),
+          ]),
         }),
       },
     ])
@@ -529,8 +533,8 @@ describe('explanations', () => {
       ORCA_LEGEND['orca-unreachable:offline']!.title,
     ])
     expect(unreachable[1]!.todo?.map((t) => t.flag)).toEqual([
-      '--plugin orca',
       'plugins.orca.outsideHome: true',
+      '--plugin git,orca',
     ])
     expect(
       mine.find((x) => x.code === CLOSE_TERMINALS)!.explain!.todo?.map((t) => t.flag),

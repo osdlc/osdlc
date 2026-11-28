@@ -4,7 +4,14 @@
  * report and the web view say what `clean` would do with nothing more given.
  */
 
-import { core, withTodo, type Explanation } from './explain.ts'
+import {
+  core,
+  shellQuote,
+  shellWords,
+  withTodo,
+  type Explanation,
+  type TodoItem,
+} from './explain.ts'
 import type { Plan, Receipt } from './plan.ts'
 import { decidePlan } from './run.ts'
 import type { Candidate, Objection } from './types.ts'
@@ -58,8 +65,10 @@ class LegendCollector {
     if (x === undefined) return undefined
     const key = `${by}/${code}`
     if (!this.rows.has(key)) {
-      // The legend says what the state means for any row, so a step naming one row's id is left out.
-      const todo = (x.todo ?? []).filter((i) => !/[:/]\//.test(`${i.flag ?? ''} ${i.text}`))
+      // The legend says what the state means for any row, so a step naming one row's id or path is left out.
+      const todo = (x.todo ?? []).filter(
+        (i) => !/[:/]\/|--pick |--spare /.test(`${i.flag ?? ''} ${i.text}`),
+      )
       this.rows.set(key, { key, by, code, level, title: x.title, means: x.means, todo })
     }
     return key
@@ -97,9 +106,91 @@ function whereOf(c: Candidate, tilde: Tilde): string {
   return tilde(`x:${raw}`).slice(2)
 }
 
+/** What a step's flag adds to a plan: only `--pick`, `--allow` and `--spare`; undefined for any other command. */
+export interface Added {
+  pick: string[]
+  allow: string[]
+  spare: string[]
+}
+
+/** `flag` read as {@link Added}; undefined when it is any other command or names none of them. */
+export function addedBy(flag: string): Added | undefined {
+  const words = shellWords(flag)
+  if (words === undefined || words.length === 0 || words.length % 2 !== 0) return undefined
+  const out: Added = { pick: [], allow: [], spare: [] }
+  for (let i = 0; i < words.length; i += 2) {
+    const value = words[i + 1]!
+    if (words[i] === '--pick') out.pick.push(value)
+    else if (words[i] === '--allow') out.allow.push(value)
+    else if (words[i] === '--spare') out.spare.push(value)
+    else return undefined
+  }
+  return out
+}
+
+/** The ids `plan` runs when it is made with `more` as well. */
+export function runsWith(
+  plan: Plan,
+  more: Added = { pick: [], allow: [], spare: [] },
+): Set<string> {
+  const decided = decidePlan({
+    ...plan,
+    pick: [...plan.pick, ...more.pick],
+    allow: [...plan.allow, ...more.allow],
+    spare: [...plan.spare, ...more.spare],
+  })
+  return new Set(decided.run.map((c) => c.id))
+}
+
+/** The most `--spare` entries a step lists before it points to `clean -i` instead. */
+const MAX_SPARES = 5
+
+/**
+ * `x` with each step that picks or allows checked against the plan: one that
+ * would not run row `id` is left out; one that would also run other rows gets
+ * a `--spare` for each, or, past {@link MAX_SPARES} or when sparing them
+ * stops `id` too, gives way to `clean -i`. An `--allow` is one list for the
+ * whole plan, so a step for one row must not delete another.
+ */
+function scoped(x: Explanation, id: string, plan: Plan, base: ReadonlySet<string>): Explanation {
+  if (x.todo === undefined) return x
+  const todo: TodoItem[] = []
+  let wide = 0
+  for (const t of x.todo) {
+    const more = t.flag === undefined ? undefined : addedBy(t.flag)
+    if (more === undefined) {
+      todo.push(t)
+      continue
+    }
+    const added = [...runsWith(plan, more)].filter((r) => !base.has(r))
+    if (!added.includes(id)) continue
+    const others = added.filter((r) => r !== id)
+    if (others.length === 0) {
+      todo.push(t)
+      continue
+    }
+    const spare = { ...more, spare: [...more.spare, ...others] }
+    const after = [...runsWith(plan, spare)].filter((r) => !base.has(r))
+    if (others.length <= MAX_SPARES && after.length === 1 && after[0] === id) {
+      todo.push({
+        text: `To run only this row, if you are sure of it: an --allow covers every row with that code, so this also spares the ${others.length} other${others.length === 1 ? '' : 's'} it would run`,
+        flag: `${t.flag} ${others.map((o) => `--spare ${shellQuote(o)}`).join(' ')}`,
+      })
+    } else wide = Math.max(wide, added.length)
+  }
+  if (wide > 0) {
+    todo.push({
+      text: `An --allow covers every row with that code: here it would run ${wide} rows, not only this one. To run only this one, tick it in the checklist and answer for it alone`,
+      flag: 'workstation-cleaner clean -i',
+    })
+  }
+  return todo.length === 0 ? { ...x, todo: undefined } : { ...x, todo }
+}
+
 /** Each candidate's default action and why, from the plan's own decision. */
 function actionsOf(plan: Plan, tilde: Tilde): Map<string, Acted> {
   const decision = decidePlan(plan)
+  const running: ReadonlySet<string> = new Set(decision.run.map((c) => c.id))
   const out = new Map<string, Acted>()
   for (const c of decision.run) out.set(c.id, { action: 'run', detail: null })
   for (const d of decision.dropped) {
@@ -148,10 +239,9 @@ function actionsOf(plan: Plan, tilde: Tilde): Map<string, Acted> {
           .map((o) => o.code),
       ),
     ]
-    const needs = [
-      ...(c.held === true ? [`--pick ${tilde(c.id)}`] : []),
-      ...(codes.length > 0 ? [`--allow ${codes.join(' --allow ')}`] : []),
-    ]
+    const allows = codes.map((code) => `--allow ${shellQuote(code)}`)
+    const needs = [...(c.held === true ? [`--pick ${shellQuote(tilde(c.id))}`] : []), ...allows]
+    const flag = [...(c.held === true ? [`--pick ${shellQuote(c.id)}`] : []), ...allows].join(' ')
     const protest = mine.find(
       (o) => o.level === 'protest' && !plan.allow.includes(o.code) && o.explain !== undefined,
     )
@@ -173,27 +263,26 @@ function actionsOf(plan: Plan, tilde: Tilde): Map<string, Acted> {
       action: 'review',
       detail: needs.length > 0 ? `runs with ${needs.join(' ')}` : null,
       explain:
-        needs.length === 0 || saysAlready(base, c.id, tilde(c.id), codes, c.held === true)
+        needs.length === 0 || saysAlready(base, c.id, codes, c.held === true)
           ? base
-          : withTodo(base, [{ text: 'To delete it, make the plan with', flag: needs.join(' ') }]),
+          : withTodo(base, [{ text: 'To delete it, make the plan with', flag }]),
       key,
     })
+  }
+  // Every step that picks or allows, checked against what it would run.
+  for (const [id, act] of out) {
+    if (act.explain !== undefined)
+      out.set(id, { ...act, explain: scoped(act.explain, id, plan, running) })
   }
   return out
 }
 
 /** True when one of `x`'s steps already names the pick (when held) and every allow it needs. */
-function saysAlready(
-  x: Explanation,
-  id: string,
-  shown: string,
-  codes: readonly string[],
-  held: boolean,
-): boolean {
+function saysAlready(x: Explanation, id: string, codes: readonly string[], held: boolean): boolean {
   return (x.todo ?? []).some((t) => {
-    const f = t.flag ?? ''
-    const picks = !held || f.includes(`--pick ${id}`) || f.includes(`--pick ${shown}`)
-    return picks && codes.every((code) => f.includes(`--allow ${code}`))
+    const more = t.flag === undefined ? undefined : addedBy(t.flag)
+    if (more === undefined) return false
+    return (!held || more.pick.includes(id)) && codes.every((code) => more.allow.includes(code))
   })
 }
 
@@ -358,18 +447,22 @@ export function receiptView(
     warnings: [...receipt.warnings],
     steps,
     dropped: receipt.dropped.map((d) => {
+      const explain =
+        d.explain === undefined || plan === undefined
+          ? d.explain
+          : scoped(d.explain, d.id, plan, runsWith(plan))
       legend.add(
         'workstation-cleaner',
-        `drop:${d.reason}:${d.explain?.title ?? ''}`,
+        `drop:${d.reason}:${explain?.title ?? ''}`,
         d.reason,
-        d.explain,
+        explain,
       )
       return {
         id: d.id,
         label: tilde(d.id),
         reason: d.reason,
         detail: d.detail,
-        ...(d.explain === undefined ? {} : { explain: tildeExplain(d.explain, tilde) }),
+        ...(explain === undefined ? {} : { explain: tildeExplain(explain, tilde) }),
       }
     }),
     freed,

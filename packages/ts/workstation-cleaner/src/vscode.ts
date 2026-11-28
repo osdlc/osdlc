@@ -34,14 +34,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { PS_LSTART_ENV, startMs } from '@osdlc/repo-cleaner'
 import { z } from 'zod'
 
-import {
-  CORE_LEGEND,
-  ExplainedError,
-  fromLegend,
-  type Explanation,
-  type Legend,
-  type TodoItem,
-} from './explain.ts'
+import { CORE_LEGEND, ExplainedError, type Legend, legendEntry, SWEEP_AGAIN } from './explain.ts'
 import {
   DISCOVER_LIMIT_MS,
   isGitWorktree,
@@ -154,11 +147,6 @@ const CURSOR: Editor = {
   agentUnnamed: true,
 }
 
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
-
 /** What each of `editor`'s codes, holds and failures means, for a person. */
 function legendOf(editor: Editor): Legend {
   const P = editor.product
@@ -230,20 +218,7 @@ function legendOf(editor: Editor): Legend {
  * in a todo's flag replaced by `fill[name]`; `todo`, when given, in place of
  * the legend's.
  */
-const told = (
-  legend: Legend,
-  key: string,
-  why: string,
-  { fill = {}, todo }: { fill?: Readonly<Record<string, string>>; todo?: TodoItem[] } = {},
-): Explanation => {
-  const x = fromLegend(legend, key, why)!
-  const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
-  const list = todo ?? x.todo
-  return list === undefined
-    ? x
-    : { ...x, todo: list.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
-}
+const told = legendEntry
 
 /** A file's text, without the byte order mark VS Code accepts and `JSON.parse` does not. */
 const readText = (file: string): string => readFileSync(file, 'utf8').replace(/^\uFEFF/, '')

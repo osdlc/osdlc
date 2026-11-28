@@ -32,10 +32,10 @@ import { z } from 'zod'
 
 import {
   ExplainedError,
-  fromLegend,
   type Explanation,
   type Legend,
-  type TodoItem,
+  legendEntry,
+  SWEEP_AGAIN,
 } from './explain.ts'
 import {
   DISCOVER_LIMIT_MS,
@@ -52,11 +52,6 @@ import { attachKit, idleHoursOr, idleHoursSetting, present, type Kit } from './k
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
 export const JETBRAINS_PLUGIN = 'jetbrains'
-
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
 
 /** What each of the plugin's codes, holds and failures means, for a person. */
 export const JETBRAINS_LEGEND: Legend = {
@@ -120,14 +115,7 @@ const tell = (
   key: string,
   why?: string,
   fill: Readonly<Record<string, string>> = {},
-): Explanation => {
-  const x = fromLegend(JETBRAINS_LEGEND, key, why)!
-  const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
-  return x.todo === undefined
-    ? x
-    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
-}
+): Explanation => legendEntry(JETBRAINS_LEGEND, key, why, { fill })
 
 /** A version folder: the product, then the version, as in `IntelliJIdea2025.1`. */
 const VERSION_DIR = /^([A-Za-z]+)(\d{4}\.\d+)$/

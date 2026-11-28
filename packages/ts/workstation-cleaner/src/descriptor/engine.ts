@@ -33,10 +33,10 @@ import {
 import { hostDirs } from '../config.ts'
 import {
   ExplainedError,
-  fromLegend,
   type Explanation,
   type Legend,
-  type TodoItem,
+  legendEntry,
+  SWEEP_AGAIN,
 } from '../explain.ts'
 import { COST_DESCRIPTIONS, type CostDescription } from '../cost.ts'
 import { DISCOVER_LIMIT_MS, errorText, realAbove, runFailure, yieldToLimit } from '../helpers.ts'
@@ -83,11 +83,6 @@ export const IN_USE = 'in-use'
 
 /** The refusal of a folder that two entries give, since which of them would delete it is not clear. */
 export const DUPLICATE_ENTRY = 'duplicate-entry'
-
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
 
 /**
  * What each code, hold, note and failure of a descriptor plugin means, for a
@@ -153,7 +148,7 @@ const ENGINE_LEGEND: Legend = {
   [NO_PRUNE_TOOL]: {
     title: 'Prune tool missing',
     means:
-      'This folder is pruned by a program that removes only what nothing uses, and that program is not on PATH. Allowing it removes the whole folder instead.',
+      'This folder is pruned by a program that removes only what nothing uses, and that program is not on PATH. Allowing it removes the whole folder instead, for every folder in the plan with this code.',
     todo: [{ text: 'Install the program named, so only unused parts are removed' }],
   },
   [DUPLICATE_ENTRY]: {
@@ -283,14 +278,7 @@ const tellOf = (
   key: string,
   why?: string,
   fill: Readonly<Record<string, string>> = {},
-): Explanation => {
-  const x = fromLegend(legend, key, why)!
-  const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
-  return x.todo === undefined
-    ? x
-    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
-}
+): Explanation => legendEntry(legend, key, why, { fill })
 
 /** Folders never walked into when looking for `project` build folders. */
 const NOT_WALKED = new Set(['.git', 'node_modules', 'target'])

@@ -23,10 +23,11 @@ import { z } from 'zod'
 
 import {
   ExplainedError,
-  fromLegend,
   type Explanation,
   type Legend,
   type TodoItem,
+  legendEntry,
+  SWEEP_AGAIN,
 } from './explain.ts'
 import {
   DISCOVER_LIMIT_MS,
@@ -47,11 +48,6 @@ import { containedIn } from './roots.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
 export const TOOLCHAINS_PLUGIN = 'toolchains'
-
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
 
 const NO_ATIME_TODO: TodoItem[] = [
   { text: 'Mount the volume with strictatime or relatime, so last use is recorded' },
@@ -108,7 +104,10 @@ export const TOOLCHAINS_LEGEND: Legend = {
     means:
       'A version is kept when a checkout asks for it, and with no targets there are no checkouts to ask. It proposes nothing.',
     todo: [
-      { text: 'Name the folders that hold your checkouts as targets', flag: '--target <dir>' },
+      {
+        text: 'Name the folders that hold your checkouts as targets: as arguments, or under targets in the config',
+        flag: 'workstation-cleaner plan <dir>...',
+      },
     ],
   },
   'note:noatime': {
@@ -166,14 +165,7 @@ const tell = (
   key: string,
   why?: string,
   fill: Readonly<Record<string, string>> = {},
-): Explanation => {
-  const x = fromLegend(TOOLCHAINS_LEGEND, key, why)!
-  const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
-  return x.todo === undefined
-    ? x
-    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
-}
+): Explanation => legendEntry(TOOLCHAINS_LEGEND, key, why, { fill })
 
 /** The error `message`, told as {@link TOOLCHAINS_LEGEND}'s `key`. */
 const failure = (key: string, message: string): ExplainedError =>

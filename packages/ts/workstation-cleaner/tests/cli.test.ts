@@ -34,6 +34,7 @@ import {
   type Candidate,
   type Objection,
   type Plugin,
+  type Receipt,
   type RefCandidate,
 } from '../src/index.ts'
 import { fakeRunner as kitRunner, tempHome } from '../src/testing.ts'
@@ -370,7 +371,7 @@ describe('status', () => {
 
   describe('a plugin that reads state outside home, in a HOME that is not the account’s', () => {
     const HINT =
-      '; run it with --plugin daemon, or set plugins.daemon.outsideHome: true in the config'
+      '; set plugins.daemon.outsideHome: true in the config to run it, or name it in --plugin with every other plugin to run (--plugin runs only those)'
     const NOTE = `skipped: HOME is not your real home, and this plugin reads state outside it${HINT}`
     const daemon = (asked: string[]): Plugin => ({
       ...fake('daemon'),
@@ -1224,7 +1225,7 @@ candidates:
     expect(r.out).toBe(
       [
         `targets: ${cwd}`,
-        '  x  given  disabled: plugins.x.enabled is false; status, plan or clean with --plugin x runs it anyway',
+        '  x  given  disabled: plugins.x.enabled is false; status, plan or clean with --plugin x runs it anyway (--plugin runs only the plugins it names)',
         '',
       ].join('\n'),
     )
@@ -3262,6 +3263,78 @@ describe('plan and clean', () => {
     ])
     expect(a.removed).toEqual(['artifact:a'])
     expect(b.removed).toEqual([])
+  })
+
+  test('-i: a row left out for a no to a code another row got a yes to is listed as dropped, in the preview and the receipt', async () => {
+    const { env, cwd } = setup()
+    const lossy = (id: string): Objection => ({
+      by: id,
+      candidate: `artifact:${id}`,
+      level: 'protest',
+      code: 'lossy',
+      reason: 'loses data',
+    })
+    const a = fake('a', { objections: [lossy('a')] })
+    const b = fake('b', { objections: [lossy('b')] })
+    const receipt = join(cwd, 'receipt.json')
+    const r = await run(['clean', '-i', '--yes', '--receipt', receipt], cwd, env, {
+      plugins: [a, b],
+      checklist: () => [0, 1],
+      confirm: (q) => q.startsWith('artifact:a '),
+    })
+    expect(r.code).toBe(0)
+    expect(b.removed).toEqual([])
+    expect(r.out).toContain('  skip    artifact:b\n          not-allowed: you said no to lossy')
+    const saved = JSON.parse(readFileSync(receipt, 'utf8')) as Receipt
+    expect(saved.dropped).toEqual([
+      expect.objectContaining({
+        id: 'artifact:b',
+        reason: 'not-allowed',
+        explain: expect.objectContaining({ title: expect.any(String) }),
+      }),
+    ])
+  })
+
+  test('-i on a saved plan asks about the protests as they are now, not as the plan saw them', async () => {
+    const { env, cwd } = setup()
+    const lossy = (id: string): Objection => ({
+      by: id,
+      candidate: `artifact:${id}`,
+      level: 'protest',
+      code: 'lossy',
+      reason: 'loses data',
+    })
+    // c has no protest when the plan is made, and gains one before the clean.
+    const cNow: Objection[] = []
+    const a = fake('a', { objections: [lossy('a')] })
+    const c = fake('c', { objections: cNow })
+    const saved = join(cwd, 'plan.json')
+    expect((await run(['plan', '-o', saved], cwd, env, { plugins: [a, c] })).code).toBe(0)
+    cNow.push(lossy('c'))
+    const asked: string[] = []
+    const labels: string[] = []
+    const r = await run(['clean', '--plan', saved, '-i', '--yes'], cwd, env, {
+      plugins: [a, c],
+      checklist: (_q, items) => {
+        labels.push(...items.map((i) => i.label))
+        return items.map((_, i) => i)
+      },
+      confirm: (q) => {
+        asked.push(q)
+        return q.startsWith('artifact:a ')
+      },
+    })
+    expect(r.code).toBe(0)
+    expect(labels).toEqual([
+      expect.stringContaining('artifact:a  review'),
+      expect.stringContaining('artifact:c  review'),
+    ])
+    expect(asked).toEqual([
+      'artifact:a carries lossy (loses data): allow it?',
+      'artifact:c carries lossy (loses data): allow it?',
+    ])
+    expect(a.removed).toEqual(['artifact:a'])
+    expect(c.removed).toEqual([])
   })
 
   test('a candidate blocked by one it requires names it and what it needs, in the preview and the checklist', async () => {

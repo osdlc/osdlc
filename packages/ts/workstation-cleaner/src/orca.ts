@@ -31,10 +31,11 @@ import { z } from 'zod'
 
 import {
   ExplainedError,
-  fromLegend,
   type Explanation,
   type Legend,
   type TodoItem,
+  legendEntry,
+  SWEEP_AGAIN,
 } from './explain.ts'
 import {
   errorText,
@@ -75,11 +76,6 @@ const QUIET_STATUS = new Set(['', 'inactive', 'active', 'idle', 'done'])
 
 const RECORD_LIMIT = 1000
 
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
-
 const START_ORCA: TodoItem = {
   text: 'Start the Orca app, then sweep again',
   flag: 'workstation-cleaner plan',
@@ -104,10 +100,13 @@ export const ORCA_LEGEND: Legend = {
     means:
       "With HOME set to another folder, the orca plugin does not ask the running app. A worktree under Orca's workspaces folder may be one it holds, so it is refused.",
     todo: [
-      { text: 'Run the orca plugin anyway this time', flag: '--plugin orca' },
       {
-        text: 'Or always run it with this HOME, in the config',
+        text: 'Run the orca plugin with this HOME and keep the other plugins: set this in the config',
         flag: 'plugins.orca.outsideHome: true',
+      },
+      {
+        text: 'Or run it this time only, naming every plugin to run (--plugin runs only the ones it names), such as git and orca',
+        flag: '--plugin git,orca',
       },
     ],
   },
@@ -131,7 +130,11 @@ export const ORCA_LEGEND: Legend = {
     title: 'Closes open Orca terminals',
     means:
       'Orca has terminals open in this worktree. Deleting it closes them first, and anything running in them stops.',
-    todo: [{ text: 'Close the terminals in Orca yourself, or allow the plugin to close them' }],
+    todo: [
+      {
+        text: 'Close the terminals in Orca yourself, or allow the plugin to close them. That --allow covers every worktree in the plan with open terminals',
+      },
+    ],
   },
   'held:record': {
     title: 'Orca record of a gone folder',
@@ -183,14 +186,7 @@ const tell = (
   key: string,
   why?: string,
   fill: Readonly<Record<string, string>> = {},
-): Explanation => {
-  const x = fromLegend(ORCA_LEGEND, key, why)!
-  const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
-  return x.todo === undefined
-    ? x
-    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
-}
+): Explanation => legendEntry(ORCA_LEGEND, key, why, { fill })
 
 /**
  * The time limit of `orca status`, in milliseconds, below `detect`'s own: a

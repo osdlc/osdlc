@@ -15,7 +15,14 @@ import type { CommandRunner } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
 import { Git } from '@osdlc/typed-git'
 
-import { fromLegend, type Explanation, type Legend, type TodoItem } from './explain.ts'
+import {
+  fromLegend,
+  shellQuote,
+  SWEEP_AGAIN,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+} from './explain.ts'
 import {
   DISCOVER_LIMIT_MS,
   checkAgain,
@@ -130,11 +137,6 @@ export interface ArtifactFacts {
  * `node` and descriptor plugins give it.
  */
 export const FOLDER_UNREADABLE = 'folder-unreadable'
-
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
 
 const legends = new Map<string, Legend>()
 
@@ -253,7 +255,7 @@ export function artifactRow(
           ? '; it holds no file, so when it was last used is not known'
           : `; it changed ${hoursText(f.hours)} hours ago${idleHours === undefined ? '' : ` (threshold ${idleHours})`}`
     candidate.heldBecause = tell(kit, 'held:not-idle', `${f.why}${since}`, [
-      { text: 'Pick it, if you know nothing uses it', flag: `--pick ${candidate.id}` },
+      { text: 'Pick it, if you know nothing uses it', flag: `--pick ${shellQuote(candidate.id)}` },
     ])
   }
   return { blockers, candidate }

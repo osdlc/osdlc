@@ -32,10 +32,11 @@ import { z } from 'zod'
 import {
   ExplainedError,
   explanationOf,
-  fromLegend,
   type Explanation,
   type Legend,
-  type TodoItem,
+  ALLOW_COVERS_ALL,
+  legendEntry,
+  SWEEP_AGAIN,
 } from './explain.ts'
 import { errorText, failureReason, hoursText, objector } from './helpers.ts'
 import { idleHoursOr, idleHoursSetting, pluginKit, type Kit, type KitOptions } from './kit.ts'
@@ -67,20 +68,22 @@ export const OLLAMA_UNREACHABLE = 'ollama-unreachable'
 
 const USE_UNKNOWN_REASON = 'ollama records when a model was pulled, not when it was last run'
 
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
-
 /** What each of the plugin's codes, holds, notes and failures means, for a person. */
 export const OLLAMA_LEGEND: Legend = {
   [OLLAMA_USE_UNKNOWN]: {
     title: 'Last use not known',
     means:
-      'ollama records when a model was pulled, not when it was last run. A model you still use may be removed, so every model waits for your permission. Allow it only if you know you no longer use the models it would remove.',
+      'ollama records when a model was pulled, not when it was last run. A model you still use may be removed, so every model waits for your permission. An --allow of this code covers every model in the plan at once.',
     todo: [
       { text: 'Check which models you still run, for example with ollama ps while you work' },
-      { text: 'Pick only the models you know you no longer use', flag: '--pick <id>' },
+      {
+        text: 'To remove only some models, tick them in the checklist and answer for each one',
+        flag: 'workstation-cleaner clean -i',
+      },
+      {
+        text: `Or allow it for every model, only if you use none of them. ${ALLOW_COVERS_ALL}`,
+        flag: `--allow ${OLLAMA_USE_UNKNOWN}`,
+      },
     ],
   },
   [OLLAMA_IN_USE]: {
@@ -109,7 +112,11 @@ export const OLLAMA_LEGEND: Legend = {
     means:
       'ollama list shows the model was pulled or changed within the idle threshold. It is held for review and runs only when you pick it.',
     todo: [
-      { text: 'Wait until it is older, or pick it if you know it is unused', flag: '--pick <id>' },
+      { text: 'Wait until it is older' },
+      {
+        text: 'Or pick it and allow its unknown last use, if you know it is unused',
+        flag: `--pick <id> --allow ${OLLAMA_USE_UNKNOWN}`,
+      },
       { text: 'Or lower the threshold', flag: 'plugins.ollama.idleHours' },
     ],
   },
@@ -117,7 +124,12 @@ export const OLLAMA_LEGEND: Legend = {
     title: 'Age or size not readable',
     means:
       'ollama list shows a time or a size this plugin cannot read, so how old or big the model is cannot be told. It is held for review.',
-    todo: [{ text: 'Pick it if you know it is unused', flag: '--pick <id>' }],
+    todo: [
+      {
+        text: 'Pick it and allow its unknown last use, if you know it is unused',
+        flag: `--pick <id> --allow ${OLLAMA_USE_UNKNOWN}`,
+      },
+    ],
   },
   'note:host': {
     title: 'OLLAMA_HOST not usable',
@@ -170,14 +182,7 @@ const tell = (
   key: string,
   why?: string,
   fill: Readonly<Record<string, string>> = {},
-): Explanation => {
-  const x = fromLegend(OLLAMA_LEGEND, key, why)!
-  const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
-  return x.todo === undefined
-    ? x
-    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
-}
+): Explanation => legendEntry(OLLAMA_LEGEND, key, why, { fill })
 
 /** How long the server has to answer before it counts as down. */
 const PING_MS = 5_000
@@ -542,11 +547,7 @@ export function ollamaPlugin(
             'protest',
             OLLAMA_USE_UNKNOWN,
             USE_UNKNOWN_REASON,
-            tell(
-              OLLAMA_USE_UNKNOWN,
-              `${USE_UNKNOWN_REASON}. ${c.ref} may still be in use; allow its removal only if you know it is not.`,
-              { id: c.id },
-            ),
+            tell(OLLAMA_USE_UNKNOWN, `${USE_UNKNOWN_REASON}. ${c.ref} may still be in use.`),
           )
         }
         const reason = `ollama ps shows ${l.name} loaded`

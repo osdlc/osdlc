@@ -1458,7 +1458,8 @@ describe('explanations', () => {
     expect(lost.heldBecause).toMatchObject({
       title: VSCODE_LEGEND['held:history']!.title,
       why: lost.why,
-      todo: [expect.objectContaining({ flag: `--pick ${lost.id} --allow ${DISCARD_USER_DATA}` })],
+      // The id holds a space (Application Support), so it is quoted.
+      todo: [expect.objectContaining({ flag: `--pick '${lost.id}' --allow ${DISCARD_USER_DATA}` })],
     })
   })
 

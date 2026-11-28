@@ -387,10 +387,16 @@ A plugin gives a `legend` on its definition: one entry per code it raises,
 `{ title, means, todo? }`. The core fills an objection the plugin did not
 explain from that legend, with the objection's reason as `why`, and adds
 `--allow <code>` to a protest. A plugin explains a row itself where it knows
-more: `objector(by)(c, level, code, reason, explain)`, `explain` on a
-`blockers` entry, `heldBecause` beside `held: true`, `explain` beside a
-`detect` note, and a delete that throws `new ExplainedError(message, explain)`.
-`fromLegend(legend, code, why, todo)` builds one from the legend. The core
+more: `explain` on an `Objection` it returns, `heldBecause` on a candidate it
+holds, `explain` on a `Detection` beside its `note`, and a delete that throws
+`new ExplainedError(message, explain)`. `fromLegend(legend, code, why, todo)`
+builds one from the legend, and `legendEntry(legend, code, why, { fill })`
+does the same with each `<name>` in a todo's flag filled in, through
+`shellQuote`, so an id or a path cannot run as shell when pasted. Every id or
+path put into a `flag` goes through `shellQuote`. The web view checks each
+`--pick` and `--allow` step against the plan: an `--allow` covers every row
+with that code, so a step that would run other rows gets a `--spare` for
+each, or gives way to `clean -i`. The core
 explains its own states (`CORE_LEGEND`): its objections, a `lost` row it
 holds, each dropped row and each skipped or failed step. Every field is
 optional; a plugin without them shows its reasons as before.
@@ -1404,7 +1410,7 @@ the key.
 
 | Setting | Plugins | Default | Meaning |
 | --- | --- | --- | --- |
-| `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway. |
+| `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway, with only the plugins `--plugin` names. |
 | `outsideHome` | `orca`, `docker`, `ollama`, `toolchains` | `false` | `true` runs the plugin although `HOME` is not your real home; `--plugin <name>` does too (see [Which plugins run here](#which-plugins-run-here)). `enabled` alone does not, so a config copied from `config --format json` keeps them out. |
 | `package` | a plugin loaded from a package | none | The npm package it is loaded from. A package whose settings declare `package` themselves is refused. |
 | `idleHours` | `cargo`, `node`, `ollama`, `jetbrains`, `toolchains`, every descriptor | the top-level `idleHours`, else `24` | Hours an artifact must have sat unused before it is a candidate; `0` or more, fractions included (`0.5` is half an hour), and `0` takes every artifact. |
@@ -1507,8 +1513,9 @@ their hooks are called, but for the refusals they can make without reading
 outside: `orca` still refuses every `git` worktree under `/orca/workspaces/`.
 `status`, `plan` and `clean` print a warning such as `orca: skipped: HOME is not
 your real home, and this plugin reads state outside it; it still refuses what
-it can tell without reading outside it; run it with --plugin orca, or set
-plugins.orca.outsideHome: true in the config`, and `plugins` lists each as `not
+it can tell without reading outside it; set plugins.orca.outsideHome: true in
+the config to run it, or name it in --plugin with every other plugin to run
+(--plugin runs only those)`, and `plugins` lists each as `not
 detected` with the same note, ending `; set plugins.<name>.outsideHome: true in
 the config to run it`, since it takes no `--plugin`. When the account's home
 cannot be read, the note says `your real home could not be found` and the home
@@ -1546,7 +1553,7 @@ beside `targets`, `ignore` and `warnings`.
 targets: /Users/me/dev
   git    built-in  detected; roots: none, the targets alone
   cargo  built-in  detected; roots: none, the targets alone
-  node   built-in  disabled: plugins.node.enabled is false; status, plan or clean with --plugin node runs it anyway
+  node   built-in  disabled: plugins.node.enabled is false; status, plan or clean with --plugin node runs it anyway (--plugin runs only the plugins it names)
   orca   built-in  detected; roots: none, the targets alone; note: Orca is installed but not running
   go     user      detected; roots: /Users/me/go/pkg/mod (itself too)
     ${GOPATH}      = /Users/me/go  from value (tried env GOPATH: not set)

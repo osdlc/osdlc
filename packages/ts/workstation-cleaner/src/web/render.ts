@@ -340,7 +340,9 @@ receipt.</p>
 <li><strong>object</strong> - each plugin objects to any candidate: <code>refuse</code> blocks, <code>protest</code>
 needs <code>--allow &lt;code&gt;</code>, <code>note</code> does not gate.</li>
 <li><strong>plan</strong> - the default runs every candidate nothing refuses or protests and no owner holds for review.
-A <code>lost</code> candidate is always held and needs <code>--allow discard-user-data</code>.</li>
+A <code>lost</code> candidate is held: it runs only when picked with <code>--pick</code>, with <code>--allow</code> for the code that protests the loss
+(<code>discard-user-data</code>, or the owner's own, such as git's <code>abandon-unmerged</code>).
+An <code>--allow</code> covers every row with that code in the plan.</li>
 <li><strong>clean</strong>, in four steps:
 <ul>
 <li><strong>re-check</strong> - discovers and objects again; a vanished candidate is <code>gone</code>, one whose evidence moved is <code>changed</code>, a new refusal <code>blocked</code>.</li>

@@ -23,10 +23,10 @@ import { z } from 'zod'
 
 import {
   ExplainedError,
-  fromLegend,
   type Explanation,
   type Legend,
-  type TodoItem,
+  legendEntry,
+  SWEEP_AGAIN,
 } from './explain.ts'
 import { errorText, failureReason, isObject, objector, str } from './helpers.ts'
 import { pluginKit, type Kit, type KitOptions, type KitRunResult } from './kit.ts'
@@ -48,11 +48,6 @@ export const DOCKER_BUILD_CACHE = 'docker-build-cache'
 
 /** The note that one of Docker's listings failed, so what it would have listed is not proposed. */
 const NOT_LISTED = 'not-listed'
-
-const SWEEP_AGAIN: TodoItem = {
-  text: 'Sweep again, so the plan shows how things are now',
-  flag: 'workstation-cleaner plan',
-}
 
 /** What each of the plugin's codes, holds, notes and failures means, for a person. */
 export const DOCKER_LEGEND: Legend = {
@@ -110,14 +105,7 @@ const tell = (
   key: string,
   why?: string,
   fill: Readonly<Record<string, string>> = {},
-): Explanation => {
-  const x = fromLegend(DOCKER_LEGEND, key, why)!
-  const put = (flag: string): string =>
-    Object.entries(fill).reduce((f, [k, v]) => f.replaceAll(`<${k}>`, v), flag)
-  return x.todo === undefined
-    ? x
-    : { ...x, todo: x.todo.map((t) => (t.flag === undefined ? t : { ...t, flag: put(t.flag) })) }
-}
+): Explanation => legendEntry(DOCKER_LEGEND, key, why, { fill })
 
 /** The error `message`, told as {@link DOCKER_LEGEND}'s `key`. */
 const failure = (key: string, message: string): ExplainedError =>
