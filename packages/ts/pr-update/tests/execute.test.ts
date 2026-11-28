@@ -1348,7 +1348,10 @@ describe('the executor against real git', () => {
 
     test('a repair whose file holds a divider of twelve `>` is not rejected (round 2)', async () => {
       // `git diff --check` reads a marker as exactly seven characters, and so does this check.
-      const r = await repairConflict('divider', fakeRepair(writeShared('both\n>>>>>>>>>>>>\nend\n')))
+      const r = await repairConflict(
+        'divider',
+        fakeRepair(writeShared('both\n>>>>>>>>>>>>\nend\n')),
+      )
       expect(r.out).toMatchObject({ status: 'updated', pushed: true })
       const { git } = fx.worker
       git.fetch('origin')
