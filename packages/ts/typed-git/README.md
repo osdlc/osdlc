@@ -1143,8 +1143,9 @@ its own name.
 The second argument is the resolver. `sshAliasResolver(runner?)` builds one
 that runs `ssh -G -- <alias>` from the home directory with a 5 s limit, and
 caches each answer for its own life. It passes ssh only a plain host name:
-DNS labels of letters, digits and `-`, joined by `.`. Any other alias, such
-as one holding `$(…)`, `;`, `%` or `_`, keeps its own name with no ssh call.
+labels of letters, digits, `_` and `-`, joined by `.`, so `github_work`
+resolves. Any other alias, such as one holding `$(…)`, `;`, `%` or a space,
+keeps its own name with no ssh call.
 `ssh -G` reads your SSH config, and an OpenSSH before 9.6 puts the host into
 a `Match exec` command unchecked, while a checkout's own config chooses its
 remote's host. `runner` defaults to command-seam's

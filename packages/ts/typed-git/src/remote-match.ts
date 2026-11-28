@@ -21,15 +21,20 @@ export type RepoCoordinate = Pick<RemoteRepo, 'owner' | 'repo'> & { host?: strin
 /** Looks up the host an SSH config alias stands for; null when it stands for none. */
 export type SshAliasResolver = (alias: string) => string | null
 
-/** One DNS label: letters, digits and `-`, not at either end (trust-repo's `HOST_LABEL`). */
-const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
+/**
+ * One label of an alias: letters, digits, `_` and `-`, with `-` at neither end,
+ * at most 63 characters. trust-repo's DNS `HOST_LABEL`, plus `_`, which SSH
+ * config aliases such as `github_work` use and which is neither shell syntax
+ * nor option syntax.
+ */
+const ALIAS_LABEL = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/i
 
 /**
- * Whether `host` is a plain host name: at most 253 characters of DNS labels
- * joined by `.`. Only such a name is passed to ssh.
+ * Whether `host` is a plain host name: at most 253 characters of labels
+ * ({@link ALIAS_LABEL}) joined by `.`. Only such a name is passed to ssh.
  */
 function plainHostName(host: string): boolean {
-  return host.length <= 253 && host.split('.').every((label) => HOST_LABEL.test(label))
+  return host.length <= 253 && host.split('.').every((label) => ALIAS_LABEL.test(label))
 }
 
 /**
@@ -37,12 +42,11 @@ function plainHostName(host: string): boolean {
  * each answer for the life of the resolver. Null when ssh is missing, fails,
  * or maps the alias to itself.
  *
- * An alias that is not a plain host name (DNS labels of letters, digits and
+ * An alias that is not a plain host name (labels of letters, digits, `_` and
  * `-`, joined by `.`) is null with no ssh call, so a remote's host reaches
  * ssh only when it can hold no shell syntax. `ssh -G` reads the person's
  * config, and an OpenSSH before 9.6 expands the host into a `Match exec`
  * command there unchecked; a checkout's own config chooses its remote's host.
- * An alias with `_` in it is not resolved either.
  *
  * `runner` runs `ssh`. It defaults to command-seam's `spawnRunner`, which
  * finds `ssh` on absolute `PATH` entries only, as the git clients do for

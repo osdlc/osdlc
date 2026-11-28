@@ -46,7 +46,7 @@ We will credit you in the release notes if you want that.
   the person's SSH config; it opens no connection. A checkout's own config
   chooses that host, and an OpenSSH before 9.6 puts it into a `Match exec`
   command unchecked. So the alias reaches ssh only when it is a plain host
-  name (DNS labels of letters, digits and `-`), and `locate` resolves it
+  name (labels of letters, digits, `_` and `-`), and `locate` resolves it
   only for a checkout whose owner and name match the target. The hosts of
   checkouts that name another repository are never passed to ssh;
   `checkouts()`, which lists every checkout, resolves them all.

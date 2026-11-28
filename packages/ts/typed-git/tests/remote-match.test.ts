@@ -146,7 +146,6 @@ describe('sshAliasResolver', () => {
       '-oProxyCommand=x',
       '-forge',
       'forge-',
-      'a_b',
       'a..b',
       '.forge',
       'forge.',
@@ -161,9 +160,13 @@ describe('sshAliasResolver', () => {
       repo: 'widgets',
     })
     expect(ssh.calls).toEqual([])
-    // A plain name in any letter case still reaches ssh.
+    // A plain name in any letter case still reaches ssh, `_` included.
     expect(resolve('GitHub-Work.corp')).toBe('forge.example')
-    expect(ssh.calls.map((c) => c.argv)).toEqual([['-G', '--', 'GitHub-Work.corp']])
+    expect(resolve('github_work')).toBe('forge.example')
+    expect(ssh.calls.map((c) => c.argv)).toEqual([
+      ['-G', '--', 'GitHub-Work.corp'],
+      ['-G', '--', 'github_work'],
+    ])
   })
 
   test('runs from the home directory with a 5 s limit', () => {
