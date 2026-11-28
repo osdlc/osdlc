@@ -479,6 +479,16 @@ so `lsFilesUnmerged()` cannot tell it apart, and neither can subtracting
 `git rerere remaining`: a binary or `-merge` conflict rerere never tracks is
 missing from that list too.
 
+The list is git's words as printed, and git prints a path unquoted. A file
+whose name holds a newline, anywhere in the conflict, can put a `Resolved`
+line for another path on stderr. Before acting on `rerereReplayed`, read the
+conflicted paths with `lsFilesUnmerged()` or `diffNameOnly({ diffFilter: "U"
+})`, which use `-z`, and ignore the list when any of them holds a newline or a
+carriage return. After `rebaseContinue`, check the paths that conflicted at
+the rebase's earlier stops too. `--continue` prints rerere's `Recorded
+resolution for '<path>'.` for the stop before, whose paths no longer
+conflict, before it stops again.
+
 `merge`, `rebase` and `rebaseContinue` run with `LC_ALL=C`, over the client,
 backend and call `env`, so `fastForward`, `alreadyUpToDate` and `conflicts` do
 not change with the caller's locale. `push` does the same for its
@@ -741,7 +751,8 @@ A ref, remote, URL, path, ref pattern or config key argument that starts with
 `-` could be read by git as an option, for example `--upload-pack=...` or
 `--output=<file>`. Every verb that takes such an argument refuses it: they throw a `TypeError`
 before git runs. In `log` this covers `rev`, `range` and each `notRefs` entry.
-In `diffNameOnly` and `diffStat` it covers each `rangeArgs` token. The message is
+In `diffNameOnly` and `diffStat` it covers each `rangeArgs` token, and in `checkAttr`
+each attribute name, which `--stdin` leaves no `--` to fence off. The message is
 `typed-git: <verb>: <param> must not start with "-" (got "...")`. `try` and
 `soft` do not catch it, because it is a `TypeError`. On `AsyncGit` with
 `cliBackend` it is a rejection. A backend that is not the CLI gets the request
@@ -781,7 +792,7 @@ exit throws the classified failure.
 | `mainCheckout()` | the parent of `gitCommonDir()` when that is `<checkout>/.git`, else `core.worktree` or the main worktree | `null` outside a repository, or for a bare store |
 | `symbolicRef(ref)` | `symbolic-ref <ref>` | `128` → `null` |
 | `currentBranch()` | `branch --show-current` | none — `null` when detached |
-| `statusPorcelain({ paths })` | `status --porcelain` | none |
+| `statusPorcelain({ paths })` | `status --porcelain --untracked-files=normal`, so `status.showUntrackedFiles=no` hides nothing | none |
 | `statusEntries({ ignored })` | `status --porcelain -z --untracked-files=all [--ignored]` | none — `{ x, y, path }` rows; a rename is one row, with the source dropped; `ignored` adds each ignored file as a `!` row |
 | `isDirty({ paths })` | `statusPorcelain().length > 0` | none |
 | `hasStagedChanges()` | `diff --cached --quiet` | `1` → `true`, `0` → `false` — on an unborn HEAD the index is compared against the empty tree; outside a repository (`129`) it throws |
@@ -797,6 +808,7 @@ exit throws the classified failure.
 | `lsRemote(remote, pattern, { heads, tags })` | `ls-remote` | none |
 | `checkIgnore(paths)` | `check-ignore --stdin -z` | `1` → empty set (none ignored) |
 | `checkIgnoreVerbose(paths)` | `check-ignore -v --stdin -z` | `1` → empty list; rows are `{ path, source, line, pattern }`, a `!` pattern is a negation |
+| `checkAttr(attrs, paths)` | `check-attr --stdin -z <attr>...` | none — a `{ path, attr, value }` row per path and attribute; `value` is `set`, `unset`, `unspecified` or the text after `=` |
 | `lsFiles({ cached, others, excludeStandard, directory, paths })` | `ls-files -z` | none |
 | `lsFilesTagged()` | `ls-files -v -z` | none — `{ tag, path }` rows; `S` is skip-worktree, lowercase is assume-unchanged |
 | `submodules()` | `ls-files --stage -z` | none — `{ path, commit }` per gitlink in the index; whether one is checked out is on disk (its `.git`) |
@@ -1132,7 +1144,13 @@ its own name.
 
 The second argument is the resolver. `sshAliasResolver(runner?)` builds one
 that runs `ssh -G -- <alias>` from the home directory with a 5 s limit, and
-caches each answer for its own life. `runner` defaults to command-seam's
+caches each answer for its own life. It passes ssh only a plain host name:
+labels of letters, digits, `_` and `-`, joined by `.`, so `github_work`
+resolves. Any other alias, such as one holding `$(…)`, `;`, `%` or a space,
+keeps its own name with no ssh call.
+`ssh -G` reads your SSH config, and an OpenSSH before 9.6 puts the host into
+a `Match exec` command unchecked, while a checkout's own config chooses its
+remote's host. `runner` defaults to command-seam's
 `spawnRunner("ssh")`, found on absolute `PATH` entries only; pass a fake to
 test without ssh. Without a resolver, `readRemote` uses one built that way,
 shared by the process.

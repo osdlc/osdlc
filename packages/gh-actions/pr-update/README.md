@@ -237,7 +237,11 @@ pr-update writes a record (one file per repo, head and base branch, written
 atomically) for each PR that ends `conflict` or `failed`: in `.pr-update/attempts/`
 for pr-update 0.17 and earlier, and in `attempts/` in its state directory after.
 The action points that state directory at `$RUNNER_TEMP/pr-update-state`
-(`OSDLC_STATE_DIR`) and caches both places. The
+(`OSDLC_STATE_DIR`) and caches both places. When no entry saved with both is
+found, it restores the newest one saved by an earlier version of the action,
+with `.pr-update/attempts` alone. A pr-update after 0.17 does not read
+`.pr-update/attempts`, so the first run after moving `pr-update-version` past
+0.17 starts with no record. The
 next run skips that PR, and spends no agent tokens on it, until its head or
 base sha changes. The action restores the directory with `actions/cache/restore`
 and saves it with `actions/cache/save` under `pr-update-attempts-<run id>-<attempt>`

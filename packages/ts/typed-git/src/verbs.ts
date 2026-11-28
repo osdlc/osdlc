@@ -624,14 +624,20 @@ export interface StatusPorcelainOptions {
 }
 
 /**
- * `git status --porcelain` lines; empty array on a clean tree, and a throw
- * outside a repository (exit 128).
+ * `git status --porcelain --untracked-files=normal` lines; empty array on a
+ * clean tree, and a throw outside a repository (exit 128).
  *
  * Verbatim: the first two columns are the status, so ` M f.ts` (unstaged
  * modification) must not be trimmed down to `M f.ts` (staged one).
+ *
+ * `--untracked-files=normal` overrides a `status.showUntrackedFiles=no` in
+ * the user's config, which would hide untracked files from a dirty check
+ * while `git worktree remove` still deletes them. An untracked directory is
+ * one `?? dir/` line, as git shows it by default; {@link statusEntries}
+ * lists each file.
  */
 export function statusPorcelain(opts: StatusPorcelainOptions = {}): GitVerb<string[]> {
-  const argv = ['status', '--porcelain']
+  const argv = ['status', '--porcelain', '--untracked-files=normal']
   if (opts.paths !== undefined && opts.paths.length > 0) argv.push('--', ...opts.paths)
   return {
     argv,
@@ -978,6 +984,41 @@ export function checkIgnoreVerbose(relPaths: string[]): GitVerb<IgnoreMatch[]> {
       const out: IgnoreMatch[] = []
       for (let i = 0; i + 3 < f.length; i += 4) {
         out.push({ source: f[i]!, line: Number(f[i + 1]), pattern: f[i + 2]!, path: f[i + 3]! })
+      }
+      return out
+    },
+  }
+}
+
+/** One attribute of one path, as `git check-attr` reports it. */
+export interface AttrValue {
+  /** The path asked about, as given. */
+  path: string
+  /** The attribute's name. */
+  attr: string
+  /** `set`, `unset`, `unspecified`, or the value after `=` as written. */
+  value: string
+}
+
+/**
+ * Each of `attrs` for each of `relPaths`, from `git check-attr --stdin -z`. Paths go on stdin, so
+ * a name that holds a newline or starts with `-` is read as written, and every path gets a row
+ * per attribute, `unspecified` where nothing sets it. An attribute name that starts with `-` is
+ * refused ({@link positional}). Throws outside a repository.
+ */
+export function checkAttr(attrs: string[], relPaths: string[]): GitVerb<AttrValue[]> {
+  return {
+    // With `--stdin` there is no `--` to fence a name off, so `--all` or `--source=<rev>` given as
+    // an attribute would be read as an option.
+    argv: ['check-attr', '--stdin', '-z', ...attrs.map((a) => positional('checkAttr', 'attr', a))],
+    input: relPaths.join('\x00') + '\x00',
+    absent: NONE,
+    parse: (r) => {
+      // -z output is three NUL-terminated fields per row: path, attribute, value.
+      const f = r.stdout.split('\x00')
+      const out: AttrValue[] = []
+      for (let i = 0; i + 2 < f.length; i += 3) {
+        out.push({ path: f[i]!, attr: f[i + 1]!, value: f[i + 2]! })
       }
       return out
     },
@@ -3224,6 +3265,16 @@ export type IntegrationOutcome<Extra> =
    * `rerere.autoUpdate=false` such a path is still unmerged in the index, so
    * this is the only positive word that rerere replayed it. A path holding a
    * newline is not listed.
+   *
+   * The list is git's words as printed, and git prints a path unquoted. So a
+   * file whose name holds a newline, anywhere in the conflict, can put a line
+   * for another path on stderr. Before acting on the list, check the
+   * conflicted paths from a `-z` listing ({@link lsFilesUnmerged},
+   * `diffNameOnly({ diffFilter: "U" })`) and ignore the list when any holds a
+   * newline or a carriage return. For `rebaseContinue`, check the paths that
+   * conflicted at the rebase's earlier stops too: `--continue` prints rerere's
+   * `Recorded resolution for '<path>'.` for the stop before, whose paths no
+   * longer conflict, before it stops again.
    */
   | { status: 'conflict'; conflicts: string[]; rerereReplayed?: string[] }
 
@@ -3510,8 +3561,8 @@ export interface UnmergedEntry {
   path: string
 }
 
-/** `<mode> <sha> <stage>\t<path>` */
-const UNMERGED_ROW = /^(\d+) ([0-9a-f]+) ([123])\t(.*)$/
+/** `<mode> <sha> <stage>\t<path>`. With `-z` a path may hold a newline or a carriage return. */
+const UNMERGED_ROW = /^(\d+) ([0-9a-f]+) ([123])\t(.*)$/s
 
 /**
  * `git ls-files -u`, parsed — the stage detail behind a conflict.

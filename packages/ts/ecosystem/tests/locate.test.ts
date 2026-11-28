@@ -6,6 +6,8 @@
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import type { CommandRunner } from '@osdlc/command-seam'
+import { sshAliasResolver } from '@osdlc/typed-git'
 import { makeGitFixture } from '@osdlc/typed-git/testing'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -56,6 +58,54 @@ describe('locateCheckout', () => {
       { path: work.dir, origin: { host: 'github.com', owner: 'acme', repo: 'widgets' } },
     ])
     expect(resolveAlias).toHaveBeenCalledWith('github-work')
+  })
+
+  /** A fake ssh that answers `-G` from `aliases`, as `~/.ssh/config` might, and records each run. */
+  function recordingSsh(aliases: Record<string, string>) {
+    const calls: string[][] = []
+    const runner: CommandRunner = {
+      run(argv) {
+        calls.push(argv)
+        const alias = argv.at(-1)!
+        const host = aliases[alias]
+        return host === undefined
+          ? { exitCode: 0, stdout: `hostname ${alias}\n`, stderr: '' }
+          : { exitCode: 0, stdout: `hostname ${host}\n`, stderr: '' }
+      },
+    }
+    return { calls, resolveAlias: sshAliasResolver(runner) }
+  }
+
+  test('an alias is resolved through ssh only for a checkout whose owner and name match (final review)', () => {
+    const work = sb.checkout('dev/acme/widgets', 'git@github-work:acme/widgets.git')
+    sb.checkout('dev/acme/gadgets', 'git@forge-other:acme/gadgets.git')
+    sb.checkout('dev/other/widgets', 'git@forge-third:other/widgets.git')
+    const ssh = recordingSsh({ 'github-work': 'ssh.github.com' })
+    const found = locateCheckout('github.com/acme/widgets', {
+      ...sb.opts,
+      resolveAlias: ssh.resolveAlias,
+    })
+    expect(found).toEqual([
+      { path: work.dir, origin: { host: 'github.com', owner: 'acme', repo: 'widgets' } },
+    ])
+    expect(ssh.calls).toEqual([['-G', '--', 'github-work']])
+  })
+
+  test('a nested group behind an alias is still found by its whole owner (final review)', () => {
+    const work = sb.checkout('dev/group/repo', 'git@gitlab-work:group/sub/repo.git')
+    const ssh = recordingSsh({ 'gitlab-work': 'gitlab.com' })
+    const opts = { ...sb.opts, resolveAlias: ssh.resolveAlias }
+    expect(locateCheckout({ host: 'gitlab.com', owner: 'group/sub', repo: 'repo' }, opts)).toEqual([
+      { path: work.dir, origin: { host: 'gitlab.com', owner: 'group/sub', repo: 'repo' } },
+    ])
+  })
+
+  test("a checkout's origin host that is not a plain host name never reaches ssh (final review)", () => {
+    const planted = sb.checkout('dev/acme/widgets', 'git@x$(touch pwned)y:acme/widgets.git')
+    const ssh = recordingSsh({})
+    const found = locateCheckout('acme/widgets', { ...sb.opts, resolveAlias: ssh.resolveAlias })
+    expect(found.map((c) => c.path)).toEqual([planted.dir])
+    expect(ssh.calls).toEqual([])
   })
 
   test('a linked worktree under a root counts once, as its main checkout', () => {

@@ -22,9 +22,31 @@ export type RepoCoordinate = Pick<RemoteRepo, 'owner' | 'repo'> & { host?: strin
 export type SshAliasResolver = (alias: string) => string | null
 
 /**
+ * One label of an alias: letters, digits, `_` and `-`, with `-` at neither end,
+ * at most 63 characters. trust-repo's DNS `HOST_LABEL`, plus `_`, which SSH
+ * config aliases such as `github_work` use and which is neither shell syntax
+ * nor option syntax.
+ */
+const ALIAS_LABEL = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/i
+
+/**
+ * Whether `host` is a plain host name: at most 253 characters of labels
+ * ({@link ALIAS_LABEL}) joined by `.`. Only such a name is passed to ssh.
+ */
+function plainHostName(host: string): boolean {
+  return host.length <= 253 && host.split('.').every((label) => ALIAS_LABEL.test(label))
+}
+
+/**
  * A resolver that asks `ssh -G` for the host an alias stands for, and caches
  * each answer for the life of the resolver. Null when ssh is missing, fails,
  * or maps the alias to itself.
+ *
+ * An alias that is not a plain host name (labels of letters, digits, `_` and
+ * `-`, joined by `.`) is null with no ssh call, so a remote's host reaches
+ * ssh only when it can hold no shell syntax. `ssh -G` reads the person's
+ * config, and an OpenSSH before 9.6 expands the host into a `Match exec`
+ * command there unchecked; a checkout's own config chooses its remote's host.
  *
  * `runner` runs `ssh`. It defaults to command-seam's `spawnRunner`, which
  * finds `ssh` on absolute `PATH` entries only, as the git clients do for
@@ -38,7 +60,8 @@ export function sshAliasResolver(
   return (alias) => {
     const cached = cache.get(alias)
     if (cached !== undefined) return cached
-    // `--`: a host can start with `-`, which ssh would read as an option.
+    if (!plainHostName(alias)) return null
+    // `--`, though a plain host name never starts with `-`.
     const out = runner.run(['-G', '--', alias], { cwd: homedir(), timeoutMs: 5_000 })
     const named = out.exitCode === 0 ? /^hostname (\S+)$/m.exec(out.stdout)?.[1] : undefined
     const host = named === undefined || named.toLowerCase() === alias.toLowerCase() ? null : named
@@ -73,7 +96,8 @@ export function isSshRemote(url: string): boolean {
  *
  * ssh is asked only for an SSH remote whose host is not `github.com`. The
  * hosts of other URL schemes are taken as written, and an alias ssh cannot
- * resolve keeps its own name. Pass `resolveAlias` to answer without ssh; the
+ * resolve keeps its own name, as does one {@link sshAliasResolver} does not
+ * pass to ssh because it is not a plain host name. Pass `resolveAlias` to answer without ssh; the
  * default runs `ssh -G` through {@link sshAliasResolver}.
  */
 export function readRemote(

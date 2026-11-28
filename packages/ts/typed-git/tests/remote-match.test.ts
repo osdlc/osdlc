@@ -125,10 +125,48 @@ describe('sshAliasResolver', () => {
     expect(ssh.calls.map((c) => c.argv)).toEqual([['-G', '--', 'github-work']])
   })
 
-  test('passes the alias after `--`, so a leading dash is not an option', () => {
+  test('passes the alias after `--`', () => {
     const ssh = fakeSsh(0, 'hostname forge.example\n')
-    sshAliasResolver(ssh.runner)('-oProxyCommand=x')
-    expect(ssh.calls[0]?.argv).toEqual(['-G', '--', '-oProxyCommand=x'])
+    sshAliasResolver(ssh.runner)('forge')
+    expect(ssh.calls[0]?.argv).toEqual(['-G', '--', 'forge'])
+  })
+
+  test('never passes ssh a host that is not a plain host name; it reads as written (final review)', () => {
+    // An OpenSSH before 9.6 expands `%h` in a `Match exec` line into a shell command.
+    const ssh = fakeSsh(0, 'hostname forge.example\n')
+    const resolve = sshAliasResolver(ssh.runner)
+    for (const host of [
+      'x$(touch pwned)y',
+      'a`id`b',
+      'a;b',
+      'a|b',
+      'a%hb',
+      "a'b",
+      'a b',
+      '-oProxyCommand=x',
+      '-forge',
+      'forge-',
+      'a..b',
+      '.forge',
+      'forge.',
+      '',
+      `${'a'.repeat(64)}.example`,
+      Array.from({ length: 64 }, () => 'abc').join('.'),
+    ]) {
+      expect(resolve(host), host).toBeNull()
+    }
+    expect(readRemote('git@x$(touch pwned)y:acme/widgets.git', resolve)).toMatchObject({
+      owner: 'acme',
+      repo: 'widgets',
+    })
+    expect(ssh.calls).toEqual([])
+    // A plain name in any letter case still reaches ssh, `_` included.
+    expect(resolve('GitHub-Work.corp')).toBe('forge.example')
+    expect(resolve('github_work')).toBe('forge.example')
+    expect(ssh.calls.map((c) => c.argv)).toEqual([
+      ['-G', '--', 'GitHub-Work.corp'],
+      ['-G', '--', 'github_work'],
+    ])
   })
 
   test('runs from the home directory with a 5 s limit', () => {

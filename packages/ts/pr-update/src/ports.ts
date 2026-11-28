@@ -199,8 +199,12 @@ export interface TargetCheckout extends LocateTarget {
 
 /**
  * Where a run keeps what it makes for one repository, outside its checkout. Each directory is
- * that repository's own. The checkout itself gets only git records: the run's worktree
- * registrations, its `pr-update/*` branches and, with a `git-ref` store, refs on its remote.
+ * that repository's own. In the checkout's git directory the run writes git records (the run's
+ * worktree registrations, its `pr-update/*` branches, the objects it builds, `origin/*` refs and,
+ * with a `git-ref` store, `refs/pr-update/*` and refs on its remote) and two things that are not:
+ * the line `/.pr-update-verify.log` in `info/exclude` when a kept tree gets a verify log, and,
+ * with submodules, the PR's `submodule.*.url` and `.active` in its config, put back after the
+ * update but left by a killed run. The README's "A checkout found on this machine" lists it all.
  */
 export interface TargetHome {
   /**

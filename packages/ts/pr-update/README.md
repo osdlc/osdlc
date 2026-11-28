@@ -287,7 +287,7 @@ host, owner and name, as do a managed clone's:
 `OSDLC_ROOT` moves all of them, as it moves the machine file
 (`OSDLC_CACHE_DIR` and `OSDLC_STATE_DIR` move one directory each). A host whose
 remote names none is filed under `github.com`. In the checkout's
-git directory the run writes only git records: a `worktrees/` entry for each
+git directory the run writes git records: a `worktrees/` entry for each
 run or kept worktree, the run's scratch branch (deleted at the end, and made
 with `--no-track`, so it adds no `branch.*` keys to your config) and a kept
 tree's branch, the objects the update builds, the `origin/*` refs its fetch
@@ -693,7 +693,10 @@ it resolved once, and a repair is called once, not once per PR.
   and is listed in the result's `replayed` field, in the text report, and in
   the merge commit's message. A path counts as replayed only where git says it
   used a recorded resolution: a binary or `-merge` conflict, which rerere never
-  tracks, is a plain conflict.
+  tracks, is a plain conflict. git prints a path unquoted, so when any
+  conflicted path holds a newline or a carriage return, no such line is
+  believed and nothing counts as replayed. A replay that keeps our side's
+  whole file is not counted either; it is resolved like any conflict.
 - `verify` is the only check of a replayed path. A replay can be wrong where
   the same conflict needs a different answer, such as a file whose
   surroundings differ outside the conflict. With the default `verify: none`,
@@ -761,6 +764,11 @@ lists `verify-failed` (for either strategy). It is async, because an agent run t
 rejects it if HEAD moved or a ref was created, or if conflict markers or `git diff --check` errors
 remain. Otherwise `update` stages, commits, re-runs `verify` and pushes. The result lists each fix
 under `repaired`. A rehearsal never calls the repair.
+
+A conflict marker, here and for a replayed path, is a line that starts with a run of exactly the
+marker size of `<` or `>`. The size comes from the file's `conflict-marker-size`, read as any
+supported git reads it: git 2.48 and later take only a whole number, and earlier git takes the
+leading digits, so `8abc` is 8 there and 7 from 2.48. 7 is always checked as well.
 
 `repair.command` runs a shell command in the update worktree. It gets the
 request as JSON on stdin and as `PR_UPDATE_KIND`, `PR_UPDATE_PR`,

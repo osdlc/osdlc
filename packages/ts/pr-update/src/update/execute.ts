@@ -65,6 +65,7 @@ import {
   type PushRefResult,
   type PushRejection,
   type PushReport,
+  type UnmergedEntry,
 } from '@osdlc/typed-git'
 
 import { NO_MAINTENANCE } from '../clone-maintenance.ts'
@@ -667,6 +668,8 @@ async function rebaseThroughRungs(
   const resolved: PathPlan[] = []
   const replayed: string[] = []
   const repaired: Repaired[] = []
+  // Every path conflicted at an earlier stop, for `planStop`.
+  const earlier: string[] = []
   let outcome
   try {
     outcome = git.rebase(base, {
@@ -682,7 +685,8 @@ async function rebaseThroughRungs(
     for (let stops = 0; outcome.status === 'conflict'; stops += 1) {
       if (stops >= limits.maxStops)
         return failed(`rebase ${base}: no progress after ${stops} stops`)
-      const stop = planStop(git, settings, worktree, limits.rerere ? outcome : null)
+      const stop = planStop(git, settings, worktree, limits.rerere ? outcome : null, earlier)
+      earlier.push(...stop.paths)
       const { plans } = stop
       const needsHuman = withGitlinkCommits(git, unclaimed(plans), true)
       const stuck = (humans: { path: string; why: string }[]): RebaseAttempt => {
@@ -1147,16 +1151,20 @@ function integrationEnv(rerere: boolean): Record<string, string> {
  * resolvers, less the paths rerere replayed that no resolver claims (`replayed`, in git's order).
  * A replayed path a resolver claims stays in `plans` and is rebuilt, so a generator's output is
  * never left to an old replay. `stopped` is the merge, rebase or `--continue` outcome that
- * stopped here, when rerere is on.
+ * stopped here, when rerere is on. `earlier` holds the paths that conflicted at this rebase's
+ * earlier stops, whose names a `--continue` prints again; `paths` are this stop's.
  */
 function planStop(
   git: Git,
   settings: UpdateSettings,
   worktree: string,
   stopped: { status: 'conflict'; rerereReplayed?: string[] | undefined } | null,
-): { plans: PathPlan[]; replayed: string[] } {
+  earlier: readonly string[] = [],
+): { plans: PathPlan[]; replayed: string[]; paths: string[] } {
   const paths = conflictedPaths(git)
-  const replays = new Set(stopped === null ? [] : replayedPaths(paths, worktree, stopped))
+  const replays = new Set(
+    stopped === null ? [] : replayedPaths(git, paths, earlier, worktree, stopped),
+  )
   const plans = planPaths(
     paths,
     settings.resolvers,
@@ -1164,8 +1172,11 @@ function planStop(
     settings.generators,
   ).filter((p) => !(p.kind === 'unclaimed' && replays.has(p.path)))
   const replayed = paths.filter((p) => replays.has(p) && !plans.some((q) => q.path === p))
-  return { plans, replayed }
+  return { plans, replayed, paths }
 }
+
+/** A newline or a carriage return: what lets a path forge a line of git's output. */
+const LINE_BREAK = /[\r\n]/
 
 /**
  * Which of the conflicted `paths` git's rerere replayed a recorded resolution into. Only a path
@@ -1176,18 +1187,63 @@ function planStop(
  * binary file or one `.gitattributes` marks `-merge`, is missing from it too, has no markers, and
  * would be taken for a replay and pushed as it was left.
  *
- * A named path whose file still holds conflict markers is not counted, nor one holding a newline
- * (git prints the path unquoted).
+ * git prints a path unquoted, so a file whose name holds a newline can put that line on stderr
+ * for another path. When any path conflicted at this stop or an earlier one of the same rebase
+ * holds a newline or a carriage return, no line is believed and nothing counts as replayed.
+ * `paths` comes from a `-z` listing, which a name cannot forge. Those are the only paths rerere
+ * names: the ones conflicted now, and at `--continue` the ones it records a resolution for.
+ *
+ * The printed line is necessary, not enough. A named path counts only when it is a conflict
+ * rerere can track (`rerereCouldTrack`), and when its file holds no conflict markers, read at
+ * each length its `conflict-marker-size` can give.
  */
 function replayedPaths(
+  git: Git,
   paths: readonly string[],
+  earlier: readonly string[],
   worktree: string,
   stopped: { rerereReplayed?: string[] | undefined },
 ): string[] {
   const named = new Set(stopped.rerereReplayed ?? [])
-  return paths.filter(
-    (p) => named.has(p) && !p.includes('\n') && !hasConflictMarkers(join(worktree, p)),
+  if (named.size === 0) return []
+  if (paths.some((p) => LINE_BREAK.test(p)) || earlier.some((p) => LINE_BREAK.test(p))) return []
+  const stages = git.lsFilesUnmerged()
+  const sizes = markerSizes(
+    git,
+    paths.filter((p) => named.has(p)),
   )
+  return paths.filter(
+    (p) =>
+      named.has(p) &&
+      rerereCouldTrack(git, p, stages) &&
+      !hasConflictMarkers(join(worktree, p), sizes.get(p)),
+  )
+}
+
+/** A regular file's mode in the index: what rerere needs on both sides of a conflict. */
+const REGULAR_FILE = /^100(644|755)$/
+
+/**
+ * Whether `path`'s conflict is one rerere tracks and could have replayed into: both sides are
+ * regular files (rerere skips a deletion, a symbolic link and a submodule), and git's merge
+ * wrote something other than our side's blob into the file. A binary file or one marked
+ * `-merge` is left as our side's bytes, so it never counts. `MERGE_RR` cannot say this: a path
+ * rerere replays leaves it, and one it never tracks is never in it.
+ *
+ * The file is hashed with the filters `.gitattributes` names and without them, so a line-ending
+ * conversion cannot hide our side's bytes. A recorded resolution that keeps our side's whole
+ * file is not counted either; that path goes to the resolvers, a repair or a person, like any
+ * conflict.
+ */
+function rerereCouldTrack(git: Git, path: string, stages: readonly UnmergedEntry[]): boolean {
+  const side = (stage: 2 | 3) => stages.find((e) => e.path === path && e.stage === stage)
+  const ours = side(2)
+  const theirs = side(3)
+  if (ours === undefined || theirs === undefined) return false
+  if (!REGULAR_FILE.test(ours.mode) || !REGULAR_FILE.test(theirs.mode)) return false
+  const hash = (filters: boolean): string =>
+    git.rawChecked(['hash-object', ...(filters ? [] : ['--no-filters']), '--', path]).stdout.trim()
+  return hash(true) !== ours.sha && hash(false) !== ours.sha
 }
 
 /** The body of a merge commit that resolved conflicts: what resolved them. */
@@ -1237,10 +1293,57 @@ export const UNSET_REPOSITORY_VARS: Readonly<Record<string, undefined>> = Object
   Object.fromEntries(REPOSITORY_VARS.map((name) => [name, undefined])),
 )
 
-const CONFLICT_MARKER = /^(<{7}|>{7})( |$)/m
+/** git's `conflict-marker-size` when `.gitattributes` names none. */
+const DEFAULT_MARKER_SIZE = 7
 
-function hasConflictMarkers(file: string): boolean {
-  return existsSync(file) && CONFLICT_MARKER.test(readFileSync(file, 'utf8'))
+/** The largest `conflict-marker-size` git takes: a C `int`. */
+const MAX_MARKER_SIZE = 2147483647
+
+/** `n` when it is a size git can use, from 1 to {@link MAX_MARKER_SIZE}. */
+const inRange = (n: number): boolean => n >= 1 && n <= MAX_MARKER_SIZE
+
+/**
+ * Every marker size a `conflict-marker-size` value gives, for each git this may run on
+ * (`ll_merge_marker_size`, in `merge-ll.c`, before that `ll-merge.c`):
+ * - git 2.48 and later read it strictly (`strtol_i`): digits with an optional sign and nothing
+ *   else, in range.
+ * - git 2.47 and earlier read it with `atoi`: the leading digits, whatever follows. So `8abc` is 8
+ *   there and 7 from 2.48. A value past an `int` is undefined for `atoi` and is left out.
+ * Anything else, `0`, `unset` or `set`, is {@link DEFAULT_MARKER_SIZE}, which is always included.
+ */
+function markerSizesOf(value: string): number[] {
+  const sizes = new Set([DEFAULT_MARKER_SIZE])
+  if (/^[+-]?[0-9]+$/.test(value) && inRange(Number(value))) sizes.add(Number(value))
+  const leading = /^[+-]?[0-9]+/.exec(value)
+  if (leading !== null && inRange(Number(leading[0]))) sizes.add(Number(leading[0]))
+  return [...sizes]
+}
+
+/**
+ * The marker sizes `.gitattributes` gives each of `paths` (`git check-attr`), which is how long
+ * git makes their markers ({@link markerSizesOf}).
+ */
+function markerSizes(git: Git, paths: readonly string[]): Map<string, number[]> {
+  return new Map(
+    git
+      .checkAttr(['conflict-marker-size'], [...paths])
+      .map((a) => [a.path, markerSizesOf(a.value)]),
+  )
+}
+
+/**
+ * A line that opens or closes a conflict whose markers are one of `sizes` long: a run of exactly
+ * that many `<` or `>`, then a space or the end of the line, as `git diff --check` reads one. A
+ * nested conflict's inner markers are longer, but its outer ones are still the size, so a longer
+ * run, such as a `>>>>>>>>>>>>` divider, is ordinary text.
+ */
+function conflictMarker(sizes: readonly number[] = [DEFAULT_MARKER_SIZE]): RegExp {
+  const runs = sizes.flatMap((n) => [`<{${n}}`, `>{${n}}`])
+  return new RegExp(`^(${runs.join('|')})( |$)`, 'm')
+}
+
+function hasConflictMarkers(file: string, sizes?: readonly number[]): boolean {
+  return existsSync(file) && conflictMarker(sizes).test(readFileSync(file, 'utf8'))
 }
 
 function refNames(git: Git): Set<string> {
@@ -1307,13 +1410,16 @@ async function tryRepair(
   // not a conflict the repair left behind. Only a `conflict` repair is
   // responsible for such files. HEAD is the commit before the repair (checked
   // unmoved above).
+  // Markers as long as each file's `conflict-marker-size` asks for.
+  const sizes = markerSizes(git, touched)
   const markedAtHead = (p: string): boolean => {
     const content = git.showAtRev('HEAD', p)
-    return content !== null && CONFLICT_MARKER.test(content)
+    return content !== null && conflictMarker(sizes.get(p)).test(content)
   }
   const marked = touched.filter(
     (p) =>
-      hasConflictMarkers(join(req.worktree, p)) && (req.kind === 'conflict' || !markedAtHead(p)),
+      hasConflictMarkers(join(req.worktree, p), sizes.get(p)) &&
+      (req.kind === 'conflict' || !markedAtHead(p)),
   )
   if (marked.length > 0) return rejected(`left conflict markers in ${marked.join(', ')}`)
   // Intent-to-add puts new files in `git diff`, so `--check` sees them too.

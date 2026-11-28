@@ -121,7 +121,12 @@ export function standaloneLocate(
       target === undefined ? repo : { host: target.host, owner: target.owner, repo: target.name },
     )
     const shallow: string[] = []
-    // Before anything else runs git there.
+    // Before pr-update's own git there, all with hooks off: `portProblem` (`remote get-url`),
+    // `isShallow` (`rev-parse --is-shallow-repository`), then the fetch, `worktree add` and push.
+    // The locator's read-only scan has already run git in it: `rev-parse` for the work tree's
+    // top, `mainCheckout` (`rev-parse`, and `config --get core.worktree` or `worktree list`) and
+    // `remote get-url`. Its `ssh -G` runs only for a checkout whose owner and name match, with a
+    // plain host name.
     const safe = matches.filter((m) => {
       const why = checkoutProblem(m.path, opts.git, opts.rule)
       if (why === null) return true
@@ -220,8 +225,12 @@ function notFound(locator: CheckoutLocator): string {
 /**
  * Why the located checkout at `path` may not be used, or null: its work tree, its git directory
  * or that directory's `config` belongs to another user or can be written by others
- * ({@link folderProblem}), or one of them cannot be read. The work tree is checked before git
- * runs in it at all.
+ * ({@link folderProblem}), or one of them cannot be read. The work tree is checked first, then
+ * git is asked for the git directory (`rev-parse --git-common-dir`, hooks off) and that is
+ * checked. All of it runs before pr-update's other git calls in the checkout (`portProblem`,
+ * `isShallow`, the fetch, `worktree add` and push), and after the locator's read-only scan
+ * (`rev-parse`, `mainCheckout`'s `config` and `worktree list`, `remote get-url`, and `ssh -G`
+ * for a matching checkout's alias).
  */
 function checkoutProblem(
   path: string,
@@ -260,7 +269,8 @@ function ownerCheck(rule: StandaloneLocateOptions['rule']): (p: string) => strin
 /**
  * Why a checkout's git directory `gitDir` may not be used, or null: it, or its `config`, belongs
  * to another user or can be written by others ({@link folderProblem}), or cannot be read.
- * Whoever can write that `config` chooses what git runs there. Asked before any git runs in it.
+ * Whoever can write that `config` chooses what git runs there. Asked before pr-update's own git
+ * calls there; for a located checkout, after the locator's read-only scan.
  */
 export function gitDirProblem(
   gitDir: string,

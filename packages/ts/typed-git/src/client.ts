@@ -87,6 +87,7 @@ export {
   type IntegrationOutcome,
   type LogOptions,
   type IgnoreMatch,
+  type AttrValue,
   type LsFilesOptions,
   type LsRemoteOptions,
   type LsTreeOptions,
