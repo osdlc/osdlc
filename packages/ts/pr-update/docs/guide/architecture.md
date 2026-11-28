@@ -66,7 +66,7 @@ checkout gets only git's worktree records and `pr-update/*` branches. An old
 | Project config | `commands.ts:204-216`, `config-file.ts:46-72` |
 | Project-root trust gate | `commands.ts:705-727`, `trust.ts:62-142` |
 | Preflight | `commands.ts:413-428`, `preflight.ts:61-85` |
-| Resolve targets, find checkouts | `survey.ts:673-744`, `999-1040`, `locate.ts:104-200`; the folder rule and the port for a located checkout `locate.ts:226-299` |
+| Resolve targets, find checkouts | `survey.ts:673-744`, `999-1040`, `locate.ts:104-202`; the folder rule and the port for a located checkout `locate.ts:229-303` |
 | Managed clones | `mirror.ts:766-1188` (`provide` `1041-1117`, `makeClone` `497-573`; the port a clone serves, `cloneHostProblem` `201-217`) |
 | Survey | `survey.ts:1060-1273`, `strategy.ts:107-164` |
 | Select PRs | `update.ts:163-283` |
@@ -242,12 +242,12 @@ helpers.
 | Preflight | `preflight.ts` | 122 (83) | tool and remote checks, the `GIT_DIR` refusal |
 | Survey | `survey.ts`, `strategy.ts`, `code-host.ts` | 1,353 (896), 164, 87 (44) | targets, PR listing, fetch, drift, stack order, strategy |
 | Update | `update.ts` | 1,356 (843) | the run: selection, grouping, trust, verify lists, kept trees, attempt routing, output |
-| Executor | `update/execute.ts`, `update/resolvers.ts`, `update/rerere.ts` | 1,647 (1,213), 156 (151), 103 (new) | per-repository worktree loop, per-PR rebase, merge, verify, repair, push; also the target git environment, and rerere in a clone for one run under the clone's rerere lock |
+| Executor | `update/execute.ts`, `update/resolvers.ts`, `update/rerere.ts` | 1,696 (1,213), 156 (151), 103 (new) | per-repository worktree loop, per-PR rebase, merge, verify, repair, push; also the target git environment, and rerere in a clone for one run under the clone's rerere lock |
 | Records | `update/attempts.ts`, `update/ref-attempts.ts`, `update/lease.ts` | 113 (117), 153 (150), 118 (115) | attempt stores and the branch lease |
 | Kept trees | `update/kept.ts`, `update/registrations.ts` | 530 (204), 138 (new) | kept-tree records, checks, keep and discard; how a worktree is removed and forgotten |
 | Repair | `repair/agents.ts`, `repair/seat.ts`, `repair/prompt.ts` | 155 (152), 97 (89), 58 | headless agent, interactive and tmux repair, the prompt |
 | Ports | `ports.ts`, `defaults.ts`, `index.ts` | 286 (179), 288 (158), 162 (153) | the `Ports` contract, the standalone ports, library exports |
-| Targets | `locate.ts`, `trust.ts`, `machine.ts` | 310 (new), 203 (127), 170 (new) | finding a checkout and checking its folders and port, trust gates, the machine file and directories |
+| Targets | `locate.ts`, `trust.ts`, `machine.ts` | 314 (new), 203 (127), 170 (new) | finding a checkout and checking its folders and port, trust gates, the machine file and directories |
 | Clones | `mirror.ts`, `mirror-cli.ts`, `clone-maintenance.ts` | 1,188, 309, 44 (all new) | consent, locks, making and checking clones, `mirror` commands; the clone marker |
 | Cleanup | `prune.ts`, `folders.ts`, `run-trees.ts`, `process-lock.ts` | 1,172, 209, 188, 44 (all new) | `mirror list` and `mirror prune`, the folder rule; whether a run is alive, who owns a worktree, and what a record may lead a removal to; the process lock the clone and rerere locks use |
 
@@ -410,10 +410,10 @@ kept.
     of its own (`cloneHostProblem`, `mirror.ts:201-217`), so a person cannot
     serve both ports from clones. A located checkout with an ssh `origin` is
     not used for a target that names a port (`portProblem`,
-    `locate.ts:280-299`).
+    `locate.ts:284-303`).
 29. A located checkout's folder rule covers its work tree, git directory and
-    `config` file (`checkoutProblem`, `locate.ts:226-242`, and `gitDirProblem`,
-    `265-271`, which `kept push` also asks of a kept tree's owner). A file that config
+    `config` file (`checkoutProblem`, `locate.ts:229-245`, and `gitDirProblem`,
+    `269-275`, which `kept push` also asks of a kept tree's owner). A file that config
     pulls in with `include.path` or `includeIf`, and the global and system
     config, are not checked.
 30. A located checkout's origin is read twice: by the locator's scan, and
