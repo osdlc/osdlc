@@ -45,8 +45,8 @@ const CLIMBS = /(^|[/\\])\.\.([/\\]|$)/
 /** A `..` segment in a command argument or env value, also as an option's value after `=`, as in `--dir=..`. */
 const ARG_CLIMBS = /(^|[/\\=])\.\.([/\\]|$)/
 
-/** An absolute path: from the root (`/`, `\`) or a drive (`C:`). */
-const ABSOLUTE = /^([/\\]|[A-Za-z]:)/
+/** An absolute path: from the root (`/`, `\`) or a drive (`C:`), also as an option's value after `=`, as in `--dir=/`. */
+const ABSOLUTE = /(^|=)([/\\]|[A-Za-z]:)/
 
 /**
  * A glob alternative that climbs or starts outside: a `..` segment, or a
