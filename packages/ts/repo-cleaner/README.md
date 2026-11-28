@@ -712,9 +712,10 @@ is `review` with the reasons spelled out, not a guess. A worktree
 holding uncommitted or unpushed work is never proposed for removal whatever
 else is true of it — losing an hour of someone's work costs more than any
 amount of clutter. A worktree's commits are counted against its upstream, else
-`<remote>/<default>`; when that does not resolve (a remote never fetched), the
-count is not known, which is not none: `evidence.aheadUnknown` is set and the
-row carries `abandon-unmerged`. Untracked files count whatever
+`<remote>/<default>`; when that does not resolve (a remote never fetched), or
+the worktree's HEAD does not (its branch deleted), the count is not known,
+which is not none: `evidence.aheadUnknown` is set, the reason names what did
+not resolve, and the row carries `abandon-unmerged`. Untracked files count whatever
 `status.showUntrackedFiles` says, since `git worktree remove` deletes them.
 
 A clean worktree whose HEAD is merged by ancestry alone, with no merged PR
