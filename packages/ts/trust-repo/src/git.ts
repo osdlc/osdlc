@@ -24,8 +24,7 @@ const GIT_CONFIG_VAR = /^GIT_CONFIG(?:$|_COUNT$|_PARAMETERS$|_KEY_\d+$|_VALUE_\d
  * - without typed-git's `REPOSITORY_VARS` (`GIT_DIR` and the others a git hook exports), which
  *   would point git at another repository (`withoutRepositoryVars`);
  * - without the inherited config variables above;
- * - with hooks off (typed-git's `hooksOffEnv`), as pr-update runs git in a repository it does not
- *   trust.
+ * - with hooks off (typed-git's `hooksOffEnv`): the repository is not trusted yet.
  *
  * Each variable is unset in the child only: command-seam drops a variable set to `undefined`.
  */
@@ -62,8 +61,9 @@ const SHORTCUT_REMOTE = /^(?:github|gitlab|bitbucket|gist|sourcehut):/i
  * (`github.com/acme`), or null when there is none we can read. The host is
  * part of the answer because the same owner name on another host is another
  * account.
- * Git runs in `root` with the caller's git location and config variables
- * removed, so they cannot point it at another repository, and with hooks off. Git still searches
+ * Git runs in `root` with the caller's location variables removed, so they
+ * cannot point it at another repository, and config variables removed, so they
+ * cannot rewrite the remote. Hooks are off. Git still searches
  * upward from `root`, so a directory without its own `.git` inside a
  * repository gets that repository's owner. A remote that is neither a URL nor
  * scp-style is a local path (`owner/repo` is one) and has no owner. A host

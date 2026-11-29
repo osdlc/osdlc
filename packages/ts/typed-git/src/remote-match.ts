@@ -108,12 +108,8 @@ export function readRemote(
   if (remote === null || remote.host === 'github.com' || !isSshRemote(url)) return remote
   const target = resolveAlias(remote.host)
   if (target === null) return remote
-  // Read the URL again with only the host replaced, so the result is what
-  // the same remote written with the real host reads as: the host normalised
-  // (lower case, `ssh.github.com` as `github.com`, `www.` dropped from a host
-  // hosted-git-info knows), and a nested group whole in `owner` on a host it
-  // knows. The alias host is unknown to it, so `remote` kept only the last
-  // two path segments.
+  // Read the URL again with only the host replaced: hosted-git-info did not
+  // know the alias host, so `remote` kept only the last two path segments.
   const path = sshPath(url)
   const parsed = path === null ? null : parseRemoteRepo(`ssh://git@${target}/${path}`)
   return parsed ?? { ...remote, host: canonicalHost(target) }
