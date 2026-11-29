@@ -15,8 +15,11 @@
  * The resolvers, in order:
  *
  *   0. rerere: git replayed a resolution recorded earlier in this run. It
- *      costs nothing, and it is why a stack of sibling PRs on one base needs
- *      one resolution, not one per PR.
+ *      costs nothing, and it is why sibling PRs on one base need one
+ *      resolution, not one per PR. A replayed path the resolvers below claim is still rebuilt by
+ *      them; one they do not claim keeps the replay, and is reported. When it
+ *      is on and what it may replay: `integrationEnv` and `planStop` in
+ *      `execute.ts`, and `./rerere.ts`.
  *   1. lockfile: built in, because every ecosystem has lockfiles and the
  *      resolution always has the same form: take a side, then regenerate from
  *      the merged manifest. Regenerating needs a command only the host knows

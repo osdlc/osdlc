@@ -131,6 +131,7 @@ describe('walkManifests', () => {
   })
 
   test('MANIFEST_FILES names the file of every manifest the walk finds', () => {
+    // `path` is absolute, in the platform's own separators: backslashes on Windows.
     const names = new Set(manifests.map((m) => basename(m.path)))
     expect([...names].sort()).toEqual([...MANIFEST_FILES].sort())
   })
