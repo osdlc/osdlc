@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 
 import {
+  artifactLegend,
   artifactPlugin,
   artifactRow,
   checkoutsOf,
@@ -30,6 +31,9 @@ import { idleHoursSetting, present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Plugin } from './types.ts'
 
 export const NODE_PLUGIN = 'node'
+
+/** What the `node` plugin's refusals and holds mean, for a person. */
+export const NODE_LEGEND = artifactLegend(NODE_PLUGIN)
 
 /** The folder the plugin cleans, and the file beside it that it needs. */
 export const NODE_PROJECT = { dir: 'node_modules', marker: 'package.json' } as const
@@ -89,5 +93,6 @@ export const nodeDefinition = definePlugin({
   name: NODE_PLUGIN,
   api: PLUGIN_API,
   settings: z.strictObject({ idleHours: idleHoursSetting }),
+  legend: NODE_LEGEND,
   create: ({ settings, kit }) => nodePlugin({ idleHours: settings.idleHours }, kit),
 })

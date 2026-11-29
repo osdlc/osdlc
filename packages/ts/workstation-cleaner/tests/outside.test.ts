@@ -342,9 +342,11 @@ test('./plugin re-exports zod as z, the one the core validates settings with', a
 
 test('./plugin exports what a plugin is written with, and nothing of the run', () => {
   expect(Object.keys(entry).sort()).toEqual([
+    'CORE_LEGEND',
     'COST_DESCRIPTIONS',
     'CommandFailed',
     'DEFAULT_IDLE_HOURS',
+    'ExplainedError',
     'FatalRun',
     'HOOKS',
     'LEVELS',
@@ -355,10 +357,14 @@ test('./plugin exports what a plugin is written with, and nothing of the run', (
     'containedIn',
     'coveredBy',
     'definePlugin',
+    'fromLegend',
     'idleHoursOr',
     'idleHoursSetting',
+    'legendEntry',
     'pluginKit',
     'present',
+    'shellQuote',
+    'withTodo',
     'z',
   ])
 })

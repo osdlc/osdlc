@@ -32,6 +32,8 @@ import {
   type RunCtx,
 } from '../src/index.ts'
 
+import { plain } from './plain.ts'
+
 const ctx: RunCtx = { cwd: '/work', targets: [], allow: [] }
 
 /** A ref candidate: the core makes no folder checks on it. */
@@ -487,13 +489,19 @@ describe('objection levels', () => {
 
   test('a selected refused candidate is blocked whatever is allowed', () => {
     const d = decide(cs, os, only(['a:2']), ['live', 'lossy'])
-    expect(d.dropped).toEqual([{ id: 'a:2', reason: 'blocked', detail: 'x: live reason' }])
+    expect(plain(d.dropped)).toEqual([{ id: 'a:2', reason: 'blocked', detail: 'x: live reason' }])
+    expect(d.dropped[0]!.explain).toMatchObject({ title: expect.any(String) })
   })
 
   test('a protest needs its code allowed', () => {
-    expect(decide(cs, os, only(['a:3']), []).dropped).toEqual([
+    const { dropped } = decide(cs, os, only(['a:3']), [])
+    expect(plain(dropped)).toEqual([
       { id: 'a:3', reason: 'not-allowed', detail: 'needs --allow lossy' },
     ])
+    expect(dropped[0]!.explain).toMatchObject({
+      title: expect.any(String),
+      todo: expect.arrayContaining([expect.objectContaining({ flag: '--allow lossy' })]),
+    })
     expect(decide(cs, os, only(['a:3']), ['lossy']).run.map((c) => c.id)).toEqual(['a:3'])
   })
 
@@ -556,7 +564,7 @@ describe('objection levels', () => {
       ['a:built', undefined],
       ['a:fetched', undefined],
     ])
-    expect(s.objections).toEqual([
+    expect(plain(s.objections)).toEqual([
       {
         by: 'workstation-cleaner',
         candidate: 'a:lost',
@@ -641,7 +649,7 @@ describe('objection levels', () => {
     const rec = cand('orca:1', 'orca', { at: '/home/me/orca/x' })
     const d = decide([rec], [], { select: null, pick: [], spare: ['/home/me/orca/x'] }, [])
     expect(d.run).toEqual([])
-    expect(d.dropped).toEqual([
+    expect(plain(d.dropped)).toEqual([
       { id: 'orca:1', reason: 'spared', detail: '--spare /home/me/orca/x' },
     ])
   })
@@ -726,7 +734,7 @@ describe('pick, select and spare', () => {
   test('a name spares every candidate of that name, a branch and the worktree that has it', () => {
     const d = ran({ spare: ['feat/x'] })
     expect(d.run.map((c) => c.id)).toEqual(['artifact:/r/target'])
-    expect(d.dropped).toEqual([
+    expect(plain(d.dropped)).toEqual([
       { id: 'branch:/r:feat/x', reason: 'spared', detail: '--spare feat/x' },
       { id: 'worktree:/w/x', reason: 'spared', detail: '--spare feat/x' },
     ])
@@ -750,7 +758,7 @@ describe('pick, select and spare', () => {
   })
 
   test('a branch is spared by its old path, `<repo>:<branch>`, and a glob over it', () => {
-    expect(ran({ spare: ['/r:feat/x'] }).dropped).toEqual([
+    expect(plain(ran({ spare: ['/r:feat/x'] }).dropped)).toEqual([
       { id: 'branch:/r:feat/x', reason: 'spared', detail: '--spare /r:feat/x' },
     ])
     expect(ran({ spare: ['/r:feat/*'] }).run.map((c) => c.id)).toEqual([
@@ -809,7 +817,7 @@ describe('requires', () => {
 
   test('a dependent whose requirement is not selected is blocked, and says to pick it', () => {
     const d = decide([tree, branch], [], only(['branch:b']), [])
-    expect(d.dropped).toEqual([
+    expect(plain(d.dropped)).toEqual([
       {
         id: 'branch:b',
         reason: 'blocked',
@@ -846,7 +854,7 @@ describe('requires', () => {
       'requires a:spared, which is spared (--spare a:spared)',
       'requires a:missing, which is gone',
     ].join('; ')
-    expect(d.dropped).toEqual([
+    expect(plain(d.dropped)).toEqual([
       { id: spared.id, reason: 'spared', detail: `--spare ${spared.id}` },
       { id: outer.id, reason: 'blocked', detail: why },
       { id: top.id, reason: 'blocked', detail: `requires a:outer, which is blocked: ${why}` },
@@ -931,7 +939,7 @@ describe('nested candidates', () => {
     expect(d.run.map((c) => c.id)).toEqual([deps.id])
     const d2 = decide(s.candidates, s.objections, only([tree.id, target.id]), [])
     expect(d2.run).toEqual([])
-    expect(d2.dropped).toEqual([
+    expect(plain(d2.dropped)).toEqual([
       { id: target.id, reason: 'blocked', detail: 'live: live-process reason' },
       {
         id: tree.id,
@@ -968,9 +976,10 @@ describe('re-check', () => {
     const items = [cand('a:1', 'git')]
     const p = await planWith(mutable(items))
     const r = await recheck(p, [mutable([])], ctx)
-    expect(r.decision.dropped).toEqual([
+    expect(plain(r.decision.dropped)).toEqual([
       { id: 'a:1', reason: 'gone', detail: 'no plugin proposes it now' },
     ])
+    expect(r.decision.dropped[0]!.explain).toMatchObject({ title: expect.any(String) })
   })
 
   test('a candidate whose owner is not known throws StalePlan; a known but skipped one is gone', async () => {
@@ -979,9 +988,9 @@ describe('re-check', () => {
     await expect(recheck(p, [other], ctx)).rejects.toThrow(StalePlan)
     await expect(recheck(p, [other], ctx)).rejects.toThrow('no plugin named git')
     const gone = [{ id: 'a:1', reason: 'gone', detail: 'no plugin proposes it now' }]
-    expect((await recheck(p, [other], ctx, ['git', 'cargo'])).decision.dropped).toEqual(gone)
+    expect(plain((await recheck(p, [other], ctx, ['git', 'cargo'])).decision.dropped)).toEqual(gone)
     await expect(clean(p, [other], ctx)).rejects.toThrow(StalePlan)
-    expect((await clean(p, [other], ctx, { known: ['git', 'cargo'] })).dropped).toEqual(gone)
+    expect(plain((await clean(p, [other], ctx, { known: ['git', 'cargo'] })).dropped)).toEqual(gone)
   })
 
   test('blocked: a refusal appeared since the plan', async () => {
@@ -1032,7 +1041,7 @@ describe('re-check', () => {
       mutable([cand('a:1', 'git', { bytes, capped })])
     const outcome = async (before: number | undefined, after: number | undefined, capped = true) =>
       (await recheck(await planWith(sized(before, capped)), [sized(after, capped)], ctx)).decision
-    expect((await outcome(10, 11)).dropped).toEqual([
+    expect(plain((await outcome(10, 11)).dropped)).toEqual([
       { id: 'a:1', reason: 'changed', detail: 'the plan showed 10 bytes, now 11 bytes' },
     ])
     expect((await outcome(10, 11)).run).toEqual([])
@@ -1059,7 +1068,7 @@ describe('re-check', () => {
     ])
     // The receipt names the requirement and why it no longer runs.
     const receipt = await clean(p, [mutable(items('b'))], ctx)
-    expect(receipt.dropped[1]).toEqual({
+    expect(plain(receipt.dropped[1])).toEqual({
       id: 'branch:b',
       reason: 'blocked',
       detail: 'requires worktree:/w, which is changed: its evidence moved since the plan',

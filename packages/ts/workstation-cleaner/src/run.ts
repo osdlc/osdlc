@@ -14,6 +14,19 @@ import {
   agentFolderReason,
   agentFoldersOf,
 } from './agent-folders.ts'
+import {
+  core,
+  explanationOf,
+  ExplanationSchema,
+  ALLOW_COVERS_ALL,
+  CORE_LEGEND,
+  legendEntry,
+  fromLegend,
+  shellQuote,
+  withTodo,
+  type Explanation,
+  type Legend,
+} from './explain.ts'
 import { accountHome, errorText, isAccountHome, realOr } from './helpers.ts'
 import { coveredBy, containsIgnored } from './ignore.ts'
 import { bindKit } from './kit.ts'
@@ -202,6 +215,8 @@ export interface Survey {
   selfRoots: Record<string, readonly string[]>
   /** The note each plugin's `detect` gave with its answer, by plugin name, whether it runs or not. */
   notes: Record<string, string>
+  /** Each note told for a person, by plugin name, when its plugin or the core gave one. */
+  noteExplain: Record<string, Explanation>
   /**
    * The plugins left out because they read state outside the home folder and
    * the run's home is not the account's own ({@link Plugin.readsOutsideHome}),
@@ -216,16 +231,21 @@ export interface Survey {
  * neither a boolean nor a {@link Detection} with a boolean `active` and a
  * string or no `note`.
  */
-function detection(answer: unknown): { active: boolean; note?: string; vars?: unknown } | null {
+function detection(
+  answer: unknown,
+): { active: boolean; note?: string; vars?: unknown; explain?: Explanation } | null {
   if (typeof answer === 'boolean') return { active: answer }
   if (typeof answer !== 'object' || answer === null) return null
-  const { active, note, vars } = answer as Partial<Record<keyof Detection, unknown>>
+  const { active, note, vars, explain } = answer as Partial<Record<keyof Detection, unknown>>
   if (typeof active !== 'boolean') return null
   if (note !== undefined && typeof note !== 'string') return null
+  // An explanation the core cannot read is left out; the note still shows.
+  const told = explain === undefined ? undefined : ExplanationSchema.safeParse(explain)
   return {
     active,
     ...(note === undefined ? {} : { note }),
     ...(vars === undefined ? {} : { vars }),
+    ...(told?.success === true ? { explain: told.data } : {}),
   }
 }
 
@@ -302,6 +322,86 @@ function nest(cs: readonly Candidate[]): Candidate[] {
   })
 }
 
+/**
+ * One step of a {@link survey} as it happens, for a progress display. A hook
+ * is `running`, then `done` or `failed` with how long it took and, for
+ * `discover`, `scope`, `roots` and `object`, how many it found. Warnings come
+ * as they are made, before the step that made them ends.
+ */
+export type SurveyEvent =
+  | { type: 'start'; plugins: string[] }
+  | { type: 'skipped'; plugin: string }
+  | { type: 'hook'; plugin: string; hook: Hook; state: 'running' }
+  | {
+      type: 'hook'
+      plugin: string
+      hook: Hook
+      state: 'done' | 'failed'
+      ms: number
+      /** What it found: candidates, targets, roots or objections. */
+      found?: number | undefined
+      /** For `detect`: whether the plugin runs here. */
+      detected?: boolean | undefined
+      error?: string | undefined
+    }
+  | { type: 'warning'; text: string }
+  | { type: 'done'; candidates: number; ms: number }
+
+export interface SurveyOptions {
+  /** Called with each {@link SurveyEvent}; what it throws is ignored. */
+  onProgress?: ((event: SurveyEvent) => void) | undefined
+}
+
+/** The end of one hook's step: `done` or `failed`, with what it found. */
+type EndStep = (
+  end: { state: 'done'; found?: number; detected?: boolean } | { state: 'failed'; error: string },
+) => void
+
+/** Sends a survey's {@link SurveyEvent}s, each new warning first. Does nothing without a listener. */
+class Progress {
+  private sent = 0
+  private readonly began = performance.now()
+  private readonly warnings: readonly string[]
+  private readonly on: SurveyOptions['onProgress']
+  constructor(warnings: readonly string[], on: SurveyOptions['onProgress']) {
+    this.warnings = warnings
+    this.on = on
+  }
+
+  emit(event: SurveyEvent): void {
+    if (this.on === undefined) return
+    while (this.sent < this.warnings.length) {
+      this.send({ type: 'warning', text: this.warnings[this.sent++]! })
+    }
+    this.send(event)
+  }
+
+  /** Marks `hook` of `p` running; the answer ends it. */
+  step(p: Plugin, hook: Hook): EndStep {
+    const t = performance.now()
+    this.emit({ type: 'hook', plugin: p.name, hook, state: 'running' })
+    return (end) => {
+      const ms = Math.round(performance.now() - t)
+      this.emit({ type: 'hook', plugin: p.name, hook, ms, ...end })
+    }
+  }
+
+  /** Milliseconds since the survey began. */
+  elapsed(): number {
+    return Math.round(performance.now() - this.began)
+  }
+
+  private send(event: SurveyEvent): void {
+    try {
+      this.on?.(event)
+    } catch {
+      // A broken display does not stop the survey.
+    }
+  }
+}
+
+const silent = (warnings: readonly string[]): Progress => new Progress(warnings, undefined)
+
 /** Calls one hook; a throw or a timeout, other than {@link FatalRun}, is `failed`, its text. */
 async function tryHook<T>(
   p: Plugin,
@@ -316,22 +416,6 @@ async function tryHook<T>(
     return { failed: errorText(err) }
   }
 }
-
-/** Calls one hook; a throw or a timeout, other than {@link FatalRun}, is a warning and the fallback. */
-const guard =
-  (warnings: string[]) =>
-  async <T>(
-    p: Plugin,
-    hook: Hook,
-    fallback: T,
-    at: RunCtx,
-    f: (ctx: Ctx) => MaybePromise<T>,
-  ): Promise<T> => {
-    const r = await tryHook(p, hook, at, f)
-    if ('value' in r) return r.value
-    warnings.push(`${p.name}: ${hook} failed: ${r.failed}`)
-    return fallback
-  }
 
 /** `answer` when it is a list; otherwise none, with a warning. */
 const listFrom = (p: Plugin, hook: Hook, answer: unknown, warnings: string[]): unknown[] => {
@@ -348,6 +432,8 @@ interface Detected {
   detected: boolean
   /** The note `detect` gave with its answer. */
   note?: string | undefined
+  /** The note told for a person. */
+  explain?: Explanation | undefined
   /** The variables `detect` gave with its answer, unchecked. */
   vars?: unknown
   /** What `detect` threw or timed out with, or why its answer was left out; absent when it answered a boolean or a {@link Detection}. */
@@ -373,13 +459,23 @@ async function detectAll(
   all: readonly Plugin[],
   ctx: RunCtx,
   warnings: string[],
-  { warnFailures, skip }: { warnFailures: boolean; skip?: ((p: Plugin) => boolean) | undefined },
+  {
+    warnFailures,
+    skip,
+    progress = silent(warnings),
+  }: {
+    warnFailures: boolean
+    skip?: ((p: Plugin) => boolean) | undefined
+    progress?: Progress | undefined
+  },
 ): Promise<Detected[]> {
   // No kit keeps an earlier run's bounds while this one's hooks run.
   for (const p of all) bindKit(p, undefined)
   const names = new Set<string>()
   const detections: Detected[] = []
   let home: ReturnType<typeof atAccountHome> | undefined
+  const guardedHere = (q: Plugin): boolean =>
+    q.readsOutsideHome === true && ctx.outsideHome?.includes(q.name) !== true
   for (const p of all) {
     if (names.has(p.name)) {
       warnings.push(`${p.name}: a second plugin of that name was left out`)
@@ -388,6 +484,7 @@ async function detectAll(
     names.add(p.name)
     if (skip?.(p) === true) {
       detections.push({ plugin: p, detected: false, skipped: true })
+      progress.emit({ type: 'skipped', plugin: p.name })
       continue
     }
     if (p.readsOutsideHome === true && ctx.outsideHome?.includes(p.name) !== true) {
@@ -396,7 +493,21 @@ async function detectAll(
       if (home !== 'yes') {
         const offline = p.objectOffline !== undefined
         const note = outsideHomeNote({ found: home === 'no', offline })
-        detections.push({ plugin: p, detected: false, guarded: true, note })
+        // --plugin runs only what it names, and opts in each one it names: this run's others, and this one.
+        const others = [
+          ...new Set(all.filter((q) => skip?.(q) !== true && !guardedHere(q)).map((q) => q.name)),
+        ]
+        const explain = core('outside-home-skip', note, [
+          {
+            text: 'Run it with this HOME and keep the other plugins: set this in the config',
+            flag: `plugins.${p.name}.outsideHome: true`,
+          },
+          {
+            text: 'Or run it this time only. --plugin runs only the plugins it names, so this names the ones this run used as well',
+            flag: `--plugin ${shellQuote([...others, p.name].join(','))}`,
+          },
+        ])
+        detections.push({ plugin: p, detected: false, guarded: true, note, explain })
         continue
       }
     }
@@ -408,10 +519,12 @@ async function detectAll(
       }
     }
     const running = detections.filter((d) => d.detected).map((d) => d.plugin.name)
+    const end = progress.step(p, 'detect')
     const r = await tryHook<unknown>(p, 'detect', { ...ctx, running }, (x) => p.detect(x))
     if ('failed' in r) {
       if (warnFailures) warnings.push(`${p.name}: detect failed: ${r.failed}`)
       detections.push({ plugin: p, detected: false, error: r.failed })
+      end({ state: 'failed', error: r.failed })
       continue
     }
     const answer = r.value
@@ -420,9 +533,17 @@ async function detectAll(
       const error = `detect answered ${JSON.stringify(answer) ?? String(answer)}, which is neither a boolean nor { active, note?, vars? }`
       if (warnFailures) warnings.push(`${p.name}: ${error}; it was left out`)
       detections.push({ plugin: p, detected: false, error })
+      end({ state: 'failed', error })
       continue
     }
-    detections.push({ plugin: p, detected: found.active, note: found.note, vars: found.vars })
+    detections.push({
+      plugin: p,
+      detected: found.active,
+      note: found.note,
+      vars: found.vars,
+      explain: found.explain,
+    })
+    end({ state: 'done', detected: found.active })
   }
   return detections
 }
@@ -436,15 +557,22 @@ async function scopeOf(
   plugins: readonly Plugin[],
   ctx: RunCtx,
   warnings: string[],
+  progress: Progress = silent(warnings),
 ): Promise<RunCtx & { ignore: readonly string[] }> {
-  const guarded = guard(warnings)
   const ignore = ctx.ignore ?? []
   const targets = ctx.targets.filter((t) => coveredBy(t, ignore) === undefined)
   const home = ctx.home ?? homedir()
   for (const p of plugins) {
     if (p.scope === undefined) continue
-    const answer = await guarded<unknown>(p, 'scope', [], ctx, (x) => p.scope!(x))
-    for (const root of listFrom(p, 'scope', answer, warnings)) {
+    const end = progress.step(p, 'scope')
+    const r = await tryHook<unknown>(p, 'scope', ctx, (x) => p.scope!(x))
+    if ('failed' in r) {
+      warnings.push(`${p.name}: scope failed: ${r.failed}`)
+      end({ state: 'failed', error: r.failed })
+      continue
+    }
+    const before = targets.length
+    for (const root of listFrom(p, 'scope', r.value, warnings)) {
       if (typeof root !== 'string') {
         warnings.push(`${p.name}: scope: left out ${JSON.stringify(root)}, which is not a path`)
         continue
@@ -456,6 +584,7 @@ async function scopeOf(
       }
       if (!targets.includes(root) && coveredBy(root, ignore) === undefined) targets.push(root)
     }
+    end({ state: 'done', found: targets.length - before })
   }
   return { ...ctx, targets, ignore }
 }
@@ -483,16 +612,19 @@ async function askRoots(
   plugins: readonly Plugin[],
   scoped: RunCtx,
   warnings: string[],
+  progress: Progress = silent(warnings),
 ): Promise<{ rootsOf: Map<string, AskedRoots>; linked: string[] | undefined; home: string }> {
   let linked: string[] | undefined
   const home = scoped.home ?? homedir()
   const rootsOf = new Map<string, AskedRoots>()
   for (const p of plugins) {
     if (p.roots === undefined) continue
+    const end = progress.step(p, 'roots')
     const r = await tryHook<unknown>(p, 'roots', scoped, (x) => p.roots!(x))
     if ('failed' in r) {
       warnings.push(`${p.name}: roots failed: ${r.failed}`)
       rootsOf.set(p.name, { roots: [], self: [], failed: `roots failed: ${r.failed}` })
+      end({ state: 'failed', error: r.failed })
       continue
     }
     if (Array.isArray(r.value) && r.value.length > 0) linked ??= linkedCheckouts(scoped.targets)
@@ -504,6 +636,7 @@ async function askRoots(
       self: accepted.self,
       ...(none ? { failed: `roots: ${accepted.problems.join('; ')}` } : {}),
     })
+    end({ state: 'done', found: accepted.roots.length })
   }
   return { rootsOf, linked, home }
 }
@@ -590,6 +723,31 @@ export async function inspect(
   return { plugins, ctx: scoped, warnings }
 }
 
+/** A `plugin-error` refusal told for a person: the plugin could not check, so the core refuses. */
+const pluginError = (name: string, reason: string): Explanation => ({
+  ...legendEntry(CORE_LEGEND, 'plugin-error', reason, { fill: { name } }),
+  title: `${name} could not check it`,
+})
+
+/**
+ * `o` with its explanation: its own, else its plugin's legend entry for its
+ * code with the reason as `why`. A protest says how to allow it.
+ */
+function explained(o: Objection, legend: Legend | undefined): Objection {
+  const own = o.explain ?? fromLegend(legend, o.code, o.reason)
+  if (own === undefined) return o
+  const allow =
+    o.level === 'protest'
+      ? [
+          {
+            text: `Allow it when the plan is made, if you accept it. ${ALLOW_COVERS_ALL}`,
+            flag: `--allow ${shellQuote(o.code)}`,
+          },
+        ]
+      : []
+  return { ...o, explain: withTodo(own, allow) }
+}
+
 /**
  * Scope, discover and object, one plugin at a time in the order of `all`,
  * each hook awaited under its time limit. A plugin that throws or times out
@@ -615,17 +773,24 @@ export async function inspect(
  * inside it requires them, so they go first, and one of them that does not
  * run blocks it.
  */
-export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Survey> {
+export async function survey(
+  all: readonly Plugin[],
+  ctx: RunCtx,
+  options: SurveyOptions = {},
+): Promise<Survey> {
   const warnings: string[] = []
-  const guarded = guard(warnings)
-  const detections = await detectAll(all, ctx, warnings, { warnFailures: true })
+  const progress = new Progress(warnings, options.onProgress)
+  progress.emit({ type: 'start', plugins: all.map((p) => p.name) })
+  const detections = await detectAll(all, ctx, warnings, { warnFailures: true, progress })
   const notes: Record<string, string> = {}
+  const noteExplain: Record<string, Explanation> = {}
   for (const d of detections) {
     if (d.note !== undefined) notes[d.plugin.name] = d.note
+    if (d.explain !== undefined) noteExplain[d.plugin.name] = d.explain
   }
   const plugins = detectedOf(detections)
   const leftOut = detections.filter((d) => d.guarded === true).map((d) => d.plugin)
-  const scoped = await scopeOf(plugins, ctx, warnings)
+  const scoped = await scopeOf(plugins, ctx, warnings, progress)
   const targets = scoped.targets
   const ignore = scoped.ignore
 
@@ -634,8 +799,15 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
   const atReal = new Map<string, Candidate>()
   for (const p of plugins) {
     if (p.discover === undefined) continue
-    const answer = await guarded<unknown>(p, 'discover', [], scoped, (x) => p.discover!(x))
-    for (const entry of listFrom(p, 'discover', answer, warnings)) {
+    const end = progress.step(p, 'discover')
+    const r = await tryHook<unknown>(p, 'discover', scoped, (x) => p.discover!(x))
+    if ('failed' in r) {
+      warnings.push(`${p.name}: discover failed: ${r.failed}`)
+      end({ state: 'failed', error: r.failed })
+      continue
+    }
+    const before = discovered.length
+    for (const entry of listFrom(p, 'discover', r.value, warnings)) {
       if (typeof entry !== 'object' || entry === null) {
         warnings.push(`${p.name}: dropped ${JSON.stringify(entry)}, which is not a candidate`)
         continue
@@ -659,9 +831,25 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
         }
         first.set(c.id, p.name)
         if (real !== undefined) atReal.set(real, c)
-        discovered.push(c.costDescription === 'lost' ? { ...c, held: true } : c)
+        discovered.push(
+          c.costDescription === 'lost'
+            ? {
+                ...c,
+                held: true,
+                heldBecause:
+                  c.heldBecause ??
+                  core('held:lost', c.why, [
+                    {
+                      text: 'Pick it and allow the loss, if you are sure',
+                      flag: `--pick ${shellQuote(c.id)} --allow discard-user-data`,
+                    },
+                  ]),
+              }
+            : c,
+        )
       }
     }
+    end({ state: 'done', found: discovered.length - before })
   }
   const left = new Map<string, number>()
   const candidates = nest(
@@ -676,7 +864,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
   const known = new Set(candidates.map((c) => c.id))
   const objections: Objection[] = []
   // Asked after `discover`, so a plugin may root what it found (git's gone worktrees).
-  const asked = await askRoots(plugins, scoped, warnings)
+  const asked = await askRoots(plugins, scoped, warnings, progress)
   const { rootsOf, home } = asked
   const linked = asked.linked ?? linkedCheckouts(targets)
   const boundsOf = (name: string): Bounds => ({
@@ -699,6 +887,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
         level: 'refuse',
         code: AGENT_WORKTREE,
         reason: agentFolderReason(c, agents),
+        explain: core('agent-worktree', agentFolderReason(c, agents)),
       })
     }
     // Taken out again below when its owner protests the loss by name.
@@ -709,6 +898,12 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
         level: 'protest',
         code: DISCARD_USER_DATA,
         reason: 'deleting it loses data that cannot be fetched or built again',
+        explain: core('discard-user-data', c.why, [
+          {
+            text: 'Pick it and allow the loss, both when the plan is made',
+            flag: `--pick ${shellQuote(c.id)} --allow discard-user-data`,
+          },
+        ]),
       })
     }
     if (c.unmeasured === true) {
@@ -718,6 +913,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
         level: 'protest',
         code: UNMEASURED,
         reason: 'how long it sat unused could not be measured in the time budget',
+        explain: core('unmeasured', c.why),
       })
     }
     if (c.path === undefined) continue
@@ -729,6 +925,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
         level: 'refuse',
         code: OUTSIDE_ROOTS,
         reason: why,
+        explain: core('outside-roots', why),
       })
     }
   }
@@ -740,6 +937,8 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
   for (const [p, hook] of objectors) {
     const ask = p[hook]?.bind(p)
     if (ask === undefined) continue
+    const end = progress.step(p, hook)
+    const before = objections.length
     try {
       for (const o of await callHook(p, hook, scoped, (x) => ask(candidates, x))) {
         if (!known.has(o.candidate)) continue
@@ -759,12 +958,15 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
           level: 'refuse',
           code: 'plugin-error',
           reason,
+          explain: pluginError(p.name, reason),
         })
       }
+      end({ state: 'done', found: objections.length - before })
     } catch (err) {
       if (err instanceof FatalRun) throw err
       const reason = `${p.name}: ${hook} failed: ${errorText(err)}`
       warnings.push(reason)
+      end({ state: 'failed', error: errorText(err) })
       for (const c of candidates) {
         objections.push({
           by: p.name,
@@ -772,6 +974,7 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
           level: 'refuse',
           code: 'plugin-error',
           reason,
+          explain: pluginError(p.name, reason),
         })
       }
     }
@@ -796,18 +999,24 @@ export async function survey(all: readonly Plugin[], ctx: RunCtx): Promise<Surve
               named.has(o.candidate)
             ),
         )
+  const legends = new Map<string, Legend | undefined>(
+    [...plugins, ...leftOut].map((p) => [p.name, p.legend]),
+  )
+  const told = kept.map((o) => explained(o, legends.get(o.by)))
   const roots = Object.fromEntries(plugins.map((p) => [p.name, boundsOf(p.name).roots]))
   const selfRoots = Object.fromEntries(plugins.map((p) => [p.name, boundsOf(p.name).self]))
+  progress.emit({ type: 'done', candidates: candidates.length, ms: progress.elapsed() })
   return {
     plugins,
     ctx: scoped,
     candidates,
-    objections: kept,
+    objections: told,
     warnings,
     linked,
     roots,
     selfRoots,
     notes,
+    noteExplain,
     guarded: leftOut.map((p) => p.name),
   }
 }
@@ -964,25 +1173,60 @@ export function decide(
     const c = byId.get(id)
     const spare = c === undefined ? undefined : selection.spare.find((e) => spares(e, c))
     if (spare !== undefined) {
-      dropped.push({ id, reason: 'spared', detail: `--spare ${spare}` })
+      dropped.push({
+        id,
+        reason: 'spared',
+        detail: `--spare ${spare}`,
+        explain: core('drop:spared', `--spare ${spare}`),
+      })
       continue
     }
     const refused = gating(id, 'refuse')
     const missing = unmet(id)
-    if (c === undefined) dropped.push({ id, reason: 'gone', detail: 'no plugin proposes it now' })
-    else if (refused.length > 0) {
+    if (c === undefined) {
+      dropped.push({
+        id,
+        reason: 'gone',
+        detail: 'no plugin proposes it now',
+        explain: core('drop:gone', `No plugin proposes ${id} now.`),
+      })
+    } else if (refused.length > 0) {
+      const detail = refused.map((o) => `${o.by}: ${o.reason}`).join('; ')
       dropped.push({
         id,
         reason: 'blocked',
-        detail: refused.map((o) => `${o.by}: ${o.reason}`).join('; '),
+        detail,
+        explain: firstOf(refused, 'drop:blocked', detail),
       })
     } else if (missing.length > 0) {
-      const codes = [...new Set(missing.map((o) => o.code))].join(', ')
-      dropped.push({ id, reason: 'not-allowed', detail: `needs --allow ${codes}` })
+      const codes = [...new Set(missing.map((o) => o.code))]
+      const detail = `needs --allow ${codes.join(', ')}`
+      dropped.push({
+        id,
+        reason: 'not-allowed',
+        detail,
+        explain: withTodo(firstOf(missing, 'drop:not-allowed', detail), [
+          {
+            text: `Allow it when the plan is made, if you accept it. ${ALLOW_COVERS_ALL}`,
+            flag: codes.map((code) => `--allow ${shellQuote(code)}`).join(' '),
+          },
+        ]),
+      })
     } else running.set(id, c)
   }
   const explain = explainer(byId, gating, unmet, selection, dropped)
   return { ...closeRequires(running, dropped, explain), dropped }
+}
+
+/**
+ * The explanation of the first of `objections` that has one, with every
+ * objection's reason as `why`; else the core's `key` with `detail`.
+ */
+function firstOf(objections: readonly Objection[], key: string, detail: string): Explanation {
+  const first = objections.find((o) => o.explain !== undefined)?.explain
+  if (first === undefined) return core(key, detail)
+  const why = objections.map((o) => o.explain?.why ?? o.reason).join(' ')
+  return { ...first, why }
 }
 
 /** Why a candidate does not run, worded to follow "which": what would let it run. */
@@ -1025,7 +1269,7 @@ function explainer(
       (selection.select === null ? c.held !== true : selection.select.includes(id))
     const codes = [...new Set(unmet(id).map((o) => o.code))]
     const needs = [
-      ...(chosen ? [] : [`--pick ${id}`]),
+      ...(chosen ? [] : [`--pick ${shellQuote(id)}`]),
       ...(codes.length > 0 ? [`--allow ${codes.join(', ')}`] : []),
     ]
     // A saved plan takes no --pick or --allow at `clean --plan`: they go where it is made.
@@ -1065,12 +1309,20 @@ function closeRequires(
       const cyclic = lacking.length === 0 && requiresItself(c, running)
       if (lacking.length === 0 && !cyclic) continue
       running.delete(c.id)
+      const detail = cyclic
+        ? 'its requirements form a cycle'
+        : lacking.map((r) => `requires ${r}, which ${explain(r)}`).join('; ')
       dropped.push({
         id: c.id,
         reason: 'blocked',
-        detail: cyclic
-          ? 'its requirements form a cycle'
-          : lacking.map((r) => `requires ${r}, which ${explain(r)}`).join('; '),
+        detail,
+        explain: cyclic
+          ? core('drop:cycle', detail)
+          : core(
+              'drop:requires',
+              detail,
+              lacking.map((r) => ({ text: `First let ${r} run: it ${explain(r)}` })),
+            ),
       })
       again = true
     }
@@ -1151,12 +1403,33 @@ export async function recheck(
       ),
     ]
     if (dir !== undefined) {
-      planned.dropped.push({ id: c.id, reason: 'ignored', detail: `inside ignored ${dir}` })
+      const detail = `inside ignored ${dir}`
+      planned.dropped.push({
+        id: c.id,
+        reason: 'ignored',
+        detail,
+        explain: core('drop:ignored', detail),
+      })
     } else if (guarded.has(c.owner)) {
-      planned.dropped.push({ id: c.id, reason: 'gone', detail: `its owner ${skippedNow(c.owner)}` })
+      const detail = `its owner ${skippedNow(c.owner)}`
+      planned.dropped.push({
+        id: c.id,
+        reason: 'gone',
+        detail,
+        explain: core('owner-skipped', detail, fresh.noteExplain[c.owner]?.todo),
+      })
     } else if (by.length > 0) {
       const objected = by.map((b) => `${b} objected to it in the plan, and ${skippedNow(b)}`)
-      planned.dropped.push({ id: c.id, reason: 'blocked', detail: objected.join('; ') })
+      planned.dropped.push({
+        id: c.id,
+        reason: 'blocked',
+        detail: objected.join('; '),
+        explain: core(
+          'owner-skipped',
+          objected.join('; '),
+          by.flatMap((b) => fresh.noteExplain[b]?.todo ?? []),
+        ),
+      })
     } else planned.run.push(c)
   }
   const now = decide(
@@ -1169,26 +1442,28 @@ export async function recheck(
   const dropped = [...planned.dropped, ...now.dropped].map((d): Dropped =>
     d.reason === 'not-allowed' ? { ...d, detail: `${d.detail} when the plan is made` } : d,
   )
+  const changed = (id: string, detail: string, explain = core('drop:changed', detail)): void => {
+    dropped.push({ id, reason: 'changed', detail, explain })
+  }
   const kept = new Map<string, Candidate>()
   const plannedById = new Map(planned.run.map((q) => [q.id, q]))
   for (const c of now.run) {
     const before = plannedById.get(c.id)
     if (before !== undefined && !sameFingerprint(before.evidence, c.evidence)) {
-      dropped.push({ id: c.id, reason: 'changed', detail: 'its evidence moved since the plan' })
+      changed(c.id, 'its evidence moved since the plan')
     } else if (before !== undefined && before.held !== true && c.held === true) {
       // Nobody chose it held, not even by a pick.
-      dropped.push({
-        id: c.id,
-        reason: 'changed',
-        detail: 'it is held for review now, and was not in the plan',
-      })
+      const detail = 'it is held for review now, and was not in the plan'
+      changed(
+        c.id,
+        detail,
+        c.heldBecause === undefined
+          ? core('drop:changed', detail)
+          : { ...c.heldBecause, title: `Held now: ${c.heldBecause.title}` },
+      )
     } else if (before !== undefined && outgrew(before, c)) {
       const size = (b: number | undefined): string => (b === undefined ? 'no size' : `${b} bytes`)
-      dropped.push({
-        id: c.id,
-        reason: 'changed',
-        detail: `the plan showed ${size(before.bytes)}, now ${size(c.bytes)}`,
-      })
+      changed(c.id, `the plan showed ${size(before.bytes)}, now ${size(c.bytes)}`)
     } else kept.set(c.id, c)
   }
   const explain: Explain = (id) => {
@@ -1210,6 +1485,67 @@ export interface CleanOptions {
   /** Every plugin name this install has, as {@link recheck} takes it. */
   known?: Iterable<string> | undefined
   now?: () => Date
+  /**
+   * Per protest code, the rows a person allowed it for, as `clean -i` asks
+   * row by row. A plan's `allow` is one list, so at delete time a row that
+   * carries one of these codes and was not asked about it is dropped.
+   */
+  grantedFor?: GrantedFor
+}
+
+/** Per protest code, the ids it was allowed for. */
+export type GrantedFor = ReadonlyMap<string, ReadonlySet<string>>
+
+/**
+ * `d` without each row that carries a protest whose code `granted` allowed
+ * for other rows only, and without any row that requires one left out; each
+ * goes to `dropped`. A yes given for one row never covers another.
+ */
+export function onlyGranted(
+  d: Decision,
+  objections: readonly Objection[],
+  granted: GrantedFor,
+): Decision {
+  const unasked = (id: string): string[] => [
+    ...new Set(
+      objections
+        .filter(
+          (o) =>
+            o.candidate === id &&
+            o.level === 'protest' &&
+            granted.has(o.code) &&
+            granted.get(o.code)!.has(id) !== true,
+        )
+        .map((o) => o.code),
+    ),
+  ]
+  const dropped: Dropped[] = []
+  const out = new Set<string>()
+  let run = d.run.filter((c) => {
+    const codes = unasked(c.id)
+    if (codes.length === 0) return true
+    const detail = `carries ${codes.join(', ')}, which was allowed for other rows and not asked about for this one`
+    dropped.push({
+      id: c.id,
+      reason: 'not-allowed',
+      detail,
+      explain: core('drop:not-allowed', detail, [
+        { text: 'Run clean -i again, so it is asked about', flag: 'workstation-cleaner clean -i' },
+      ]),
+    })
+    out.add(c.id)
+    return false
+  })
+  // What requires a row left out does not run either; `run` lists requirements first.
+  run = run.filter((c) => {
+    const gone = (c.requires ?? []).find((r) => out.has(r))
+    if (gone === undefined) return true
+    const detail = `requires ${gone}, which was left out`
+    dropped.push({ id: c.id, reason: 'blocked', detail, explain: core('drop:requires', detail) })
+    out.add(c.id)
+    return false
+  })
+  return { run, dropped: [...d.dropped, ...dropped] }
 }
 
 /**
@@ -1265,7 +1601,10 @@ async function cleanBound(
     }
     throw err
   }
-  const { decision } = checked
+  const decision =
+    opts.grantedFor === undefined
+      ? checked.decision
+      : onlyGranted(checked.decision, checked.survey.objections, opts.grantedFor)
   const s: Survey = { ...checked.survey, ctx: { ...checked.survey.ctx, run: [...decision.run] } }
   const receipt: Receipt = {
     ...head,
@@ -1306,6 +1645,7 @@ async function cleanBound(
       if (skip !== null) {
         step.result = 'skipped'
         step.error = skip
+        step.explain = core(fatal !== null ? 'step:stopped' : 'step:requires-failed', skip)
       } else if (opts.dryRun === true) {
         step.result = 'would-run'
       } else {
@@ -1343,14 +1683,18 @@ async function runOne(
   s: Survey,
   owner: Plugin | undefined,
 ): Promise<string | null> {
-  const fail = (err: unknown, prefix = ''): string | null => {
+  // The thrown explanation wins over the core's `key`, which says only where it failed.
+  const fail = (err: unknown, prefix = '', key = 'step:failed'): string | null => {
     step.result = 'failed'
     step.error = prefix + errorText(err)
+    const own = explanationOf(err)
+    step.explain =
+      own === undefined ? core(key, step.error) : { ...own, why: own.why ?? step.error }
     return err instanceof FatalRun ? step.error : null
   }
   // A folder made since the survey, or a link moved, may put it in an agent's folder now; checked before any prepare.
   const agents = agentFolderOf(c, agentFoldersOf(s.ctx))
-  if (agents !== undefined) return fail(agentFolderReason(c, agents))
+  if (agents !== undefined) return fail(agentFolderReason(c, agents), '', 'step:agent-worktree')
   for (const q of s.plugins) {
     if (q.prepare === undefined) continue
     try {
@@ -1358,11 +1702,11 @@ async function runOne(
       step.preparedBy.push(q.name)
       if (typeof said === 'string') (step.prepared ??= []).push(`${q.name}: ${said}`)
     } catch (err) {
-      return fail(err, `${q.name}: prepare failed: `)
+      return fail(err, `${q.name}: prepare failed: `, 'step:prepare-failed')
     }
   }
   if (owner?.delete === undefined) {
-    return fail(`${c.owner} cannot delete`)
+    return fail(`${c.owner} cannot delete`, '', 'step:cannot-delete')
   }
   // A ref has no folder to check; a path is checked again on its real path, which may have moved since the survey.
   let bounds: Bounds | undefined
@@ -1374,7 +1718,7 @@ async function runOne(
           ? []
           : await callHook(owner, 'roots', s.ctx, (x) => owner.roots!(x))
     } catch (err) {
-      return fail(err, `${c.owner}: roots failed: `)
+      return fail(err, `${c.owner}: roots failed: `, 'step:roots-failed')
     }
     // Git is asked afresh: a worktree made since the survey must still refuse the root that holds it.
     const linked = linkedCheckouts(s.ctx.targets)
@@ -1383,7 +1727,11 @@ async function runOne(
     bounds = { roots, self, ...at }
     const why = outside(c, bounds)
     if (why !== null) {
-      return fail(problems.length === 0 ? why : `${why}; roots refused: ${problems.join('; ')}`)
+      return fail(
+        problems.length === 0 ? why : `${why}; roots refused: ${problems.join('; ')}`,
+        '',
+        'step:outside-roots',
+      )
     }
   }
   // The owner's kit removes within what was just checked; a ref delete removes no folder.

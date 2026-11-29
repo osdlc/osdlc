@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 import { failureText, firstLine, type CommandResult } from '@osdlc/command-seam'
 
+import { core, ExplainedError, type Explanation } from './explain.ts'
 import type { Candidate, Ctx, Objection, PathCandidate } from './types.ts'
 
 /**
@@ -96,7 +97,15 @@ export const objector =
     level: Objection['level'],
     code: string,
     reason: string,
-  ): Objection => ({ by, candidate: c.id, level, code, reason })
+    explain?: Explanation,
+  ): Objection => ({
+    by,
+    candidate: c.id,
+    level,
+    code,
+    reason,
+    ...(explain === undefined ? {} : { explain }),
+  })
 
 /** Whether `c` is a git plugin's worktree row. */
 export const isGitWorktree = (c: Candidate): c is PathCandidate =>
@@ -106,11 +115,11 @@ export const isGitWorktree = (c: Candidate): c is PathCandidate =>
 export interface Row {
   candidate: Candidate
   /** Each becomes a `refuse` objection by the owner. */
-  blockers: Array<{ code: string; reason: string }>
+  blockers: Array<{ code: string; reason: string; explain?: Explanation | undefined }>
 }
 
 export const objectionsTo = (owner: string, row: Row): Objection[] =>
-  row.blockers.map((b) => objector(owner)(row.candidate, 'refuse', b.code, b.reason))
+  row.blockers.map((b) => objector(owner)(row.candidate, 'refuse', b.code, b.reason, b.explain))
 
 /**
  * Throws unless `c` may still be deleted as the plan ran it, judged by `now`,
@@ -121,14 +130,28 @@ export const objectionsTo = (owner: string, row: Row): Objection[] =>
  */
 export function checkAgain(c: Candidate, now: Row | undefined): asserts now is Row {
   const what = c.path ?? c.ref
-  if (now === undefined) throw new Error(`${what} is no longer a candidate`)
+  if (now === undefined) {
+    const text = `${what} is no longer a candidate`
+    throw new ExplainedError(text, core('step:no-longer-candidate', text))
+  }
   if (now.blockers.length > 0) {
-    throw new Error(`${what} is refused: ${now.blockers.map((b) => b.reason).join(', ')}`)
+    const reasons = now.blockers.map((b) => b.reason).join(', ')
+    const first = now.blockers.find((b) => b.explain !== undefined)?.explain
+    throw new ExplainedError(
+      `${what} is refused: ${reasons}`,
+      first === undefined
+        ? core('step:refused-now', reasons)
+        : { ...first, title: `Refused at delete time: ${first.title}` },
+    )
   }
   if (now.candidate.unmeasured === true && c.unmeasured !== true) {
-    throw new Error(`${what} could not be measured idle in the time budget now`)
+    const text = `${what} could not be measured idle in the time budget now`
+    throw new ExplainedError(text, core('step:unmeasured-now', text))
   }
-  if (now.candidate.held === true && c.held !== true) throw new Error(`${what} is no longer idle`)
+  if (now.candidate.held === true && c.held !== true) {
+    const text = `${what} is no longer idle`
+    throw new ExplainedError(text, now.candidate.heldBecause ?? core('step:in-use-now', text))
+  }
 }
 
 /** The home folder `HOME` names, or the process's, without a trailing slash, as `~` expands. */
