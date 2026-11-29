@@ -22,6 +22,7 @@ import {
   type CandidateArchive,
   type Blocker,
   type CleanCandidate,
+  type LandingEvidence,
   type Risk,
   type Runners,
   type SweepOptions,
@@ -170,6 +171,16 @@ export const GIT_LEGEND: Legend = {
     means:
       'It has files not committed, or commits no remote has. It is held for review and runs only when you pick it and allow the loss.',
   },
+  'held:squashed-unconfirmed': {
+    title: 'Looks squash-merged, not confirmed',
+    means:
+      'Its changes look merged into the default branch as one squashed commit, but git could not confirm the content matches, so its commits may be on no remote. It is held for review and runs only when you pick it and allow abandon-unmerged.',
+  },
+  'held:rebased-unconfirmed': {
+    title: 'Looks rebased onto the default branch, not confirmed',
+    means:
+      'Each of its commits looks to have a matching commit on the default branch, as a rebase merge or cherry-pick leaves, but git could not confirm the content matches, so its commits may be on no remote. It is held for review and runs only when you pick it and allow abandon-unmerged.',
+  },
   'held:gone': {
     title: 'Gone, but its record keeps work',
     means:
@@ -275,10 +286,39 @@ function blockerExplain(row: CleanCandidate, b: Blocker, index: number): Explana
 }
 
 /**
+ * The patch check that passed for `row` when merge-tree did not confirm its
+ * content and that is all the work it holds; null when it holds other work
+ * (files not committed, a submodule's commits, commits not counted) or no
+ * patch check passed.
+ */
+function unconfirmedLanding(row: CleanCandidate): LandingEvidence['landingCheck'] | null {
+  const e = row.evidence as LandingEvidence & Partial<WorktreeEvidence>
+  if (e.landing !== 'patch-equivalent' || e.landingContentConfirmed !== false) return null
+  if (e.landingCheck === undefined || row.risks.includes('discard-changes')) return null
+  if (e.aheadUnknown === true || (e.submodules ?? []).some((m) => m.unpushedCommits > 0)) {
+    return null
+  }
+  return e.landingCheck
+}
+
+/** The step that shows what `row` changes since it left the branch it looks landed on. */
+function compareStep(row: CleanCandidate): TodoItem {
+  const e = row.evidence as LandingEvidence & Partial<BranchEvidence & WorktreeEvidence>
+  const tip = e.sha ?? e.head ?? null
+  if (e.landedAgainst === undefined || tip === null) {
+    return { text: 'Check its changes against the default branch' }
+  }
+  return {
+    text: `Check that ${e.landedAgainst} has the changes it shows`,
+    flag: shellJoin(['git', '-C', row.repo, 'diff', `${e.landedAgainst}...${tip}`]),
+  }
+}
+
+/**
  * Why the git plugin holds `row`, whose id is `id`: refused, holding work,
- * gone with work in its record, kept for an open pull request, or with no
- * clear sign it is done. One that is not refused says how to pick it, with
- * each risk to allow.
+ * looking landed with its content not confirmed, gone with work in its
+ * record, kept for an open pull request, or with no clear sign it is done.
+ * One that is not refused says how to pick it, with each risk to allow.
  */
 function heldBecauseOf(row: CleanCandidate, id: string, lost: boolean): Explanation {
   const facts = factsOf(row)
@@ -292,14 +332,19 @@ function heldBecauseOf(row: CleanCandidate, id: string, lost: boolean): Explanat
     flag: `--pick ${shellQuote(id)}${allow}`,
   }
   const onDisk = (row.evidence as WorktreeEvidence).onDisk
-  const key =
-    row.kind === 'worktree' && onDisk === false
-      ? 'held:gone'
-      : lost
-        ? 'held:work'
-        : row.verdict === 'keep' && row.risks.includes('confirm-open-pr')
-          ? 'held:open-pr'
-          : 'held:review'
+  const gone = row.kind === 'worktree' && onDisk === false
+  const landing = !gone && lost ? unconfirmedLanding(row) : null
+  if (landing !== null) {
+    const key = landing === 'per-commit' ? 'held:rebased-unconfirmed' : 'held:squashed-unconfirmed'
+    return tell(key, facts, [compareStep(row), pick])
+  }
+  const key = gone
+    ? 'held:gone'
+    : lost
+      ? 'held:work'
+      : row.verdict === 'keep' && row.risks.includes('confirm-open-pr')
+        ? 'held:open-pr'
+        : 'held:review'
   return tell(key, facts, [pick])
 }
 
