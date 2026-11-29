@@ -1,5 +1,13 @@
 # @osdlc/workstation-cleaner
 
+## 0.6.2
+
+### Patch Changes
+
+- 0c73454: The web view and `report` can show the raw data. In `serve`, a Raw JSON button on the survey and on each receipt shows the plan (as `plan -o` would save it) or the receipt's data, pretty-printed, with Copy and Download .json; it is fetched only when asked for. Each row has a `raw` fold with its own JSON: a candidate with the objections to it, or a receipt's step. `report --raw` puts the same folds in the file and ends with the whole file's data; without `--raw` the report has no raw JSON. The raw JSON hides nothing, full paths included.
+- 3f7be38: The plan summary in `report` and `serve` ("What a plain `clean` would delete") is one table: each plugin with its items, size and the cost of deleting its rows. A plugin whose rows have more than one cost shows each with its count and size. One line under it gives the totals by cost. Before, a separate cost table sat beside the plugin table and its rows read as the plugins' costs.
+- 2dcac6f: A git branch or worktree whose commits look merged into the default branch, squashed or one by one, but whose content `git merge-tree` did not confirm, now explains itself as that (`held:squashed-unconfirmed` or `held:rebased-unconfirmed`) rather than as holding work no remote has. Its `heldBecause` gives a `git diff` to check it against the default branch, then the usual `--pick … --allow abandon-unmerged`. What is held, protested or deleted does not change.
+
 ## 0.6.1
 
 ### Patch Changes
