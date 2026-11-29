@@ -31,6 +31,8 @@ export const FOLDER_MODE = 0o755
 export interface FolderProblem {
   problem: string
   fix?: string
+  /** Set when the problem is that a folder could not be read: the error the read gave. */
+  readError?: unknown
 }
 
 /** A problem's fix as the end of a message, `; <fix>`, or `''` when it names none. */
@@ -122,8 +124,8 @@ export function foldersProblem(
     let st: Stats | null
     try {
       st = look(dir)
-    } catch {
-      return { problem: `${dir} cannot be read` }
+    } catch (e) {
+      return { problem: `${dir} cannot be read`, readError: e }
     }
     if (st === null) break
     if (st.isSymbolicLink()) return { problem: `${dir} is a symbolic link` }
@@ -137,6 +139,8 @@ export function foldersProblem(
  * What is wrong with the folders between `root` and `path` ({@link foldersProblem}), or with
  * `path` itself, which must be the person's own; null when nothing is. Every walk that removes
  * something asks it first: nothing is removed from a folder someone else could write to.
+ *
+ * A folder that cannot be read throws, as reading it would.
  *
  * `root` is compared by its real path (`realOr`), since `path` may come from git, which names a
  * worktree by its real path, while `root` is spelled as configured. A `path` spelled through
@@ -156,6 +160,8 @@ export function placeProblem(
   const between: string[] = []
   for (let d = dirname(at); within(real, d) && !same(d, real); d = dirname(d)) between.unshift(d)
   const folders = foldersProblem(real, between, owned, check)
+  // A removal walk reports what it cannot read as a failure, not as a folder it refused.
+  if (folders?.readError !== undefined) throw folders.readError
   if (folders !== null) return `${folders.problem}${fixSuffix(folders)}`
   const st = lstatOrNull(path)
   return st !== null && !owned(st) ? `${path} belongs to another user` : null

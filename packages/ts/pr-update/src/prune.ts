@@ -87,6 +87,7 @@ import {
   cloneLockHeld,
   cloneLockPath,
   loadMirrorSetting,
+  type CloneState,
 } from './mirror.ts'
 import { realOr } from './real-path.ts'
 import {
@@ -345,6 +346,21 @@ function claimsToBeClone(path: string): boolean {
   return lstatOrNull(join(path, CLONE_MARKER)) !== null
 }
 
+/**
+ * {@link checkClone}, but a clone that cannot be read throws, as reading it would: a prune
+ * reports what it cannot read under `failed`, never as a clone it refused.
+ */
+function cloneState(
+  root: string,
+  path: string,
+  owned: OwnedCheck,
+  group: GroupOptions | undefined,
+): CloneState {
+  const state = checkClone(root, path, owned, group)
+  if (typeof state === 'object' && state.readError !== undefined) throw state.readError
+  return state
+}
+
 /** The git client pruning uses in an owner, as for every target other than the root (`targetGitOptions`). */
 function gitAt(path: string, runner: CommandRunner | undefined): Git {
   return new Git(path, targetGitOptions(runner))
@@ -477,19 +493,19 @@ function clonesIn(
   owned: OwnedCheck,
   group: GroupOptions = {},
   unreadable: Unreadable = IGNORE,
-): { path: string; repo: string; state: ReturnType<typeof checkClone> }[] {
+): { path: string; repo: string; state: CloneState }[] {
   const marker = lstatOr(join(mirrorDir, MIRROR_MARKER), unreadable)
   if (marker === null || !marker.isFile() || !owned(marker)) return []
-  const out: { path: string; repo: string; state: ReturnType<typeof checkClone> }[] = []
+  const out: { path: string; repo: string; state: CloneState }[] = []
   for (const host of subdirs(mirrorDir, unreadable)) {
     for (const owner of subdirs(join(mirrorDir, host), unreadable)) {
       const dir = join(mirrorDir, host, owner)
       for (const n of namesIn(dir, unreadable)) {
         if (n.startsWith('.') || !n.endsWith('.git')) continue
         const path = join(dir, n)
-        let state: ReturnType<typeof checkClone>
+        let state: CloneState
         try {
-          state = checkClone(mirrorDir, path, owned, group)
+          state = cloneState(mirrorDir, path, owned, group)
         } catch (e) {
           unreadable(path, e)
           continue
@@ -792,7 +808,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     const clone = claimsToBeClone(owner.common)
     const foreign = (reason: string): { left: Left } => ({ left: { skip: 'foreign', reason } })
     if (clone) {
-      const state = checkClone(cloneRoot(owner.common), owner.common, owned, group)
+      const state = cloneState(cloneRoot(owner.common), owner.common, owned, group)
       if (state !== 'clone') {
         const why = state === 'missing' ? 'it is gone' : state.foreign
         return foreign(`its owner ${owner.common} is not a clone pr-update may change: ${why}`)
@@ -962,7 +978,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       const lock = cloneLockPath(path)
       const ran = underLock(lock, () => {
         // Under the lock, again: a run may have used it since the walk began.
-        if (checkClone(at.mirrorDir, path, owned, group) !== 'clone' || !old(path)) return
+        if (cloneState(at.mirrorDir, path, owned, group) !== 'clone' || !old(path)) return
         pruneClone(path, repo, entry)
       })
       if (!ran) skip({ ...entry, bytes: sizeOf(path) }, busy(lock))

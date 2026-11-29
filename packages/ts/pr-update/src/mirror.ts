@@ -156,7 +156,9 @@ export const cloneFolders: FolderCheckOptions = { fix: writableFix }
  *   belong to the person running pr-update ({@link OwnedCheck});
  * - `missing`: nothing, so one may be made there;
  * - `{ foreign }`: anything else, with why it is not used. It is never used or replaced, so a
- *   folder someone planted there cannot be adopted.
+ *   folder someone planted there cannot be adopted. `readError` is set, to the error the read
+ *   gave, when the reason is that the clone or a folder above it could not be read (one that
+ *   cannot be searched, say).
  *
  * Either way, `root` and the folders between it and the clone (`<host>`, `<host>/<owner>`), as
  * far as they exist, must be real folders the person owns that no one else can write to
@@ -171,14 +173,27 @@ export function checkClone(
   path: string,
   owned: OwnedCheck = ownedByMe,
   group: GroupOptions = {},
-): 'clone' | 'missing' | { foreign: string } {
+): CloneState {
   const folders = foldersProblem(root, [dirname(dirname(path)), dirname(path)], owned, {
     ...group,
     ...cloneFolders,
   })
   if (folders !== null) {
-    return { foreign: `${folders.problem}, so ${path} is not used${fixSuffix(folders)}` }
+    const foreign = `${folders.problem}, so ${path} is not used${fixSuffix(folders)}`
+    return folders.readError === undefined ? { foreign } : { foreign, readError: folders.readError }
   }
+  try {
+    return cloneAt(path, owned, group)
+  } catch (e) {
+    return { foreign: `${path} cannot be read, so it is not used`, readError: e }
+  }
+}
+
+/** What {@link checkClone} finds at a clone path. */
+export type CloneState = 'clone' | 'missing' | { foreign: string; readError?: unknown }
+
+/** {@link checkClone} once the folders above `path` passed; throws when something cannot be read. */
+function cloneAt(path: string, owned: OwnedCheck, group: GroupOptions): CloneState {
   const at = lstatOrNull(path)
   if (at === null) return 'missing'
   if (at.isSymbolicLink()) return { foreign: `${path} is a symbolic link, so it is not used` }
@@ -1059,7 +1074,15 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
       }
       if (state === 'clone') return path
       if (state !== 'missing') {
-        opts.notice(`${target.host}/${target.owner}/${target.name}: ${state.foreign}`)
+        const why = `${target.host}/${target.owner}/${target.name}: ${state.foreign}`
+        // `update --apply` would clone there, and cannot even look: the clone directory's setup
+        // is wrong, as when step 1 refuses it, whose message names the directory when it is the
+        // one at fault. A survey goes on without the clone.
+        if (state.readError !== undefined && opts.apply) {
+          checkMirrorDir(s.dir, opts.git, owned)
+          throw new MirrorDirError(why)
+        }
+        opts.notice(why)
       }
       return null
     },

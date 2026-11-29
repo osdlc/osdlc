@@ -652,6 +652,30 @@ describe('the clone steps', () => {
     },
   )
 
+  test.runIf(canDenyAccess)(
+    'a clone in an owner folder that can be listed but not searched: update exits 2, survey reads it as not used',
+    async () => {
+      const dir = join(scratch, 'clones')
+      const owner = dirname(cloneOf(dir))
+      mkdirSync(owner, { recursive: true, mode: 0o755 })
+      writeFileSync(join(dir, '.pr-update-mirror'), '')
+      chmodSync(owner, 0o600)
+      try {
+        const survey = await run('survey', '--repo', 'acme/api', '--mirror-dir', dir)
+        const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
+        const clone = cloneOf(dir)
+        expect(survey.code, survey.err).toBe(EXIT.ok)
+        expect(survey.err).toContain(`${clone} cannot be read, so it is not used`)
+        expect(r.code, r.err).toBe(EXIT.usage)
+        expect(r.err).toContain(`github.com/acme/api: ${clone} cannot be read, so it is not used`)
+        expect(`${survey.err}${r.err}`).not.toContain('EACCES')
+      } finally {
+        chmodSync(owner, 0o755)
+      }
+      expect(clonesMade()).toEqual([])
+    },
+  )
+
   test('step 2: a clone another run holds is skipped as mirror busy, after the wait', async () => {
     const dir = join(scratch, 'clones')
     mkdirSync(dirname(cloneOf(dir)), { recursive: true, mode: 0o755 })
