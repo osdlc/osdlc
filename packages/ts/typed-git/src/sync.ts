@@ -87,6 +87,7 @@ import {
   type InitOptions,
   type LogOptions,
   type IgnoreMatch,
+  type AttrValue,
   type LsFilesOptions,
   type LsRemoteOptions,
   type LsTreeOptions,
@@ -647,6 +648,15 @@ export class Git {
   checkIgnoreVerbose(relPaths: string[], opts: GitSyncCallOptions = {}): IgnoreMatch[] {
     if (relPaths.length === 0) return []
     return this.exec(v.checkIgnoreVerbose(relPaths), opts)
+  }
+
+  /**
+   * Each of `attrs` for each of `relPaths`, `.gitattributes` as git reads it; see `checkAttr` in
+   * `verbs.ts`. An empty list of either returns `[]` without calling git.
+   */
+  checkAttr(attrs: string[], relPaths: string[], opts: GitSyncCallOptions = {}): AttrValue[] {
+    if (attrs.length === 0 || relPaths.length === 0) return []
+    return this.exec(v.checkAttr(attrs, relPaths), opts)
   }
 
   /**
