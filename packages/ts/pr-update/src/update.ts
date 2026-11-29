@@ -719,12 +719,13 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
   }
   // A clone with no PR to update is let go before anything else is done, so another run that
   // needs it does not wait for this run's other targets. The rest are let go as each one's
-  // worktree is added.
+  // worktree is added. A group's path is the clone's real path (`servedTargets`), so a
+  // target's is compared resolved too.
   const releaseIdle = (): void => {
     if (env.clones === undefined) return
     const working = new Set([...groups.values()].map((g) => g.path))
     for (const t of repoTargets) {
-      if (t.source === 'clone' && t.path !== null && !working.has(t.path)) {
+      if (t.source === 'clone' && t.path !== null && !working.has(realOr(t.path))) {
         env.clones.release(t.path)
       }
     }

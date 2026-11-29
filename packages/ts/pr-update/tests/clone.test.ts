@@ -900,6 +900,42 @@ describe('review round 1', () => {
     expect(existsSync(webLock)).toBe(false)
   })
 
+  // `servedTargets` resolves a clone's path through symlinks; the lock must be held under that
+  // spelling too, or the run lets go of it before it adds its worktree.
+  test('a clone directory behind a symlink keeps the clone’s lock until the worktree is added', async () => {
+    const real = join(scratch, 'clones-real')
+    mkdirSync(real)
+    const dir = join(scratch, 'clones-link')
+    // A junction on Windows, which needs no privilege; the type is ignored elsewhere.
+    symlinkSync(real, dir, 'junction')
+    const lock = cloneLockPath(cloneOf(dir))
+    const git = spawnRunner('git')
+    const lockedAt: boolean[] = []
+    const watching: CommandRunner = {
+      run: (argv, opts) => {
+        const at = argv.indexOf('worktree')
+        if (at >= 0 && argv[at + 1] === 'add') lockedAt.push(existsSync(lock))
+        return git.run(argv, opts)
+      },
+    }
+    const r = await runWith(
+      { ...noTerminal, git: watching },
+      {},
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--trust',
+      '--json',
+    )
+    expect(r.code, r.err).toBe(EXIT.ok)
+    expect(JSON.parse(r.out).results).toMatchObject([{ repo: 'acme/api', status: 'updated' }])
+    expect(lockedAt).toEqual([true])
+    expect(existsSync(lock)).toBe(false)
+  })
+
   test.each([
     ['checkout: maybe\n', 'checkout: '],
     ['mirror_dir: clones\n', 'mirror_dir: '],

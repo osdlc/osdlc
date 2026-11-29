@@ -200,7 +200,8 @@ export interface ManagedClones {
   use<T>(clone: string, read: (mayFetch: boolean) => T, gone: (why: string) => T): T
   /**
    * Let go of the lock {@link provide} took for the clone at `clone`: the run has added its
-   * worktree there, or has nothing to do in it. Nothing when the run does not hold it.
+   * worktree there, or has nothing to do in it. Nothing when the run does not hold it. `clone`
+   * may be spelled through a symbolic link or resolved; either names the same lock.
    */
   release(clone: string): void
   /**

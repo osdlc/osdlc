@@ -32,7 +32,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
 import { shellJoin, stderrOrError, which, type CommandRunner } from '@osdlc/command-seam'
 import { ConfigInvalidError, type MachineConfigFile } from '@osdlc/config-layers'
@@ -77,6 +77,7 @@ import {
   type ProcessLockContent as CloneLockContent,
 } from './process-lock.ts'
 import { NO_MAINTENANCE, maintainClone } from './clone-maintenance.ts'
+import { realOr } from './real-path.ts'
 import { SurveyUsageError, hostKey, type ManagedClones, type RepoTarget } from './survey.ts'
 import { targetGitOptions } from './update/execute.ts'
 
@@ -790,15 +791,24 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     return setting
   }
   const misses = new Map<string, MissedCheckout>()
-  /** The locks this run holds, by clone path. */
+  /**
+   * The locks this run holds, by the clone's real path ({@link heldKey}): `update` names a clone
+   * by its real path (`servedTargets`), and the survey by its path under the clone directory as
+   * configured, which may be reached through a symbolic link.
+   */
   const held = new Map<string, string>()
+  /**
+   * `clone` with its folder resolved through symbolic links. The folder exists once
+   * `makeCloneFolders` has run, so a clone not made yet has the same key before and after.
+   */
+  const heldKey = (clone: string): string => join(realOr(dirname(clone)), basename(clone))
   /** Whether {@link ManagedClones.provide} ran for `update --apply`: a lock taken again waits. */
   let applying = false
 
   const release = (clone: string): void => {
-    const token = held.get(clone)
+    const token = held.get(heldKey(clone))
     if (token === undefined) return
-    held.delete(clone)
+    held.delete(heldKey(clone))
     releaseLock(cloneLockPath(clone), token)
   }
 
@@ -810,7 +820,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
    * when a folder above it may not be used or made (`makeCloneFolders`), with why in `unheld`.
    */
   const hold = (clone: string, wait: number): boolean => {
-    if (held.has(clone)) return true
+    if (held.has(heldKey(clone))) return true
     const why = makeCloneFolders(clone, owned)
     if (why !== null) {
       unheld.set(clone, why)
@@ -826,7 +836,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     }
     if (token === null) return false
     unheld.delete(clone)
-    held.set(clone, token)
+    held.set(heldKey(clone), token)
     return true
   }
 
@@ -841,7 +851,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     change: () => void,
     busyNote: (lock: string) => string,
   ): boolean => {
-    if (held.has(clone)) {
+    if (held.has(heldKey(clone))) {
       change()
       return true
     }
@@ -988,7 +998,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
       opts.notice(`${label}: ${where}; ${why}`)
       return { ...t, unserved: why }
     }
-    if (!held.has(final)) return unserved(busy(final))
+    if (!held.has(heldKey(final))) return unserved(busy(final))
     const state = checkClone(dir, final, owned)
     const other = state === 'clone' ? cloneHostProblem(final, t.host ?? 'github.com') : null
     if (other !== null) {
@@ -1090,7 +1100,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
             opts.notice(`${keyOf(t)}: ${why}`)
             return { ...t, path: null, source: null, found: null, unserved: why }
           }
-          if (!held.has(t.path)) return gone(busy(t.path))
+          if (!held.has(heldKey(t.path))) return gone(busy(t.path))
           // Looked at again under the lock: a prune may have removed it while this run waited.
           const root = cloneRoot(t.path)
           const state = checkClone(root, t.path, owned)
@@ -1128,7 +1138,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     },
 
     use(clone, read, gone) {
-      if (held.has(clone)) return read(true)
+      if (held.has(heldKey(clone))) return read(true)
       const lock = cloneLockPath(clone)
       const token = claim(lock, 0)
       if (token === null) {
