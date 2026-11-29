@@ -79,7 +79,13 @@ import {
 } from './process-lock.ts'
 import { NO_MAINTENANCE, maintainClone } from './clone-maintenance.ts'
 import { realOr } from './real-path.ts'
-import { SurveyUsageError, hostKey, type ManagedClones, type RepoTarget } from './survey.ts'
+import {
+  SurveyUsageError,
+  hostKey,
+  withoutCheckout,
+  type ManagedClones,
+  type RepoTarget,
+} from './survey.ts'
 import { targetGitOptions } from './update/execute.ts'
 
 /** The variable that names the clone directory for a run. Setting it is consent to clone. */
@@ -805,9 +811,10 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
   let applying = false
 
   const release = (clone: string): void => {
-    const token = held.get(heldKey(clone))
+    const key = heldKey(clone)
+    const token = held.get(key)
     if (token === undefined) return
-    held.delete(heldKey(clone))
+    held.delete(key)
     releaseLock(cloneLockPath(clone), token)
   }
 
@@ -1097,7 +1104,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
         if (t.source === 'clone' && t.path !== null) {
           const gone = (why: string): RepoTarget => {
             opts.notice(`${keyOf(t)}: ${why}`)
-            return { ...t, path: null, source: null, found: null, unserved: why }
+            return withoutCheckout(t, why)
           }
           if (!held.has(heldKey(t.path))) return gone(busy(t.path))
           // Looked at again under the lock: a prune may have removed it while this run waited.
@@ -1116,7 +1123,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
             opts.notice(
               `${keyOf(t)}: ${t.path} was removed (by a prune) before this run took its lock`,
             )
-            return serve({ ...t, path: null, source: null, found: null }, root)
+            return serve(withoutCheckout(t), root)
           }
           release(t.path)
           return gone(

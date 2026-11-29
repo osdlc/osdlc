@@ -162,6 +162,17 @@ export interface RepoTarget {
   unserved?: string | undefined
 }
 
+/** `t` with no checkout serving it: no path, source or found, and `unserved` when given. */
+export function withoutCheckout(t: RepoTarget, unserved?: string): RepoTarget {
+  return {
+    ...t,
+    path: null,
+    source: null,
+    found: null,
+    ...(unserved === undefined ? {} : { unserved }),
+  }
+}
+
 /** A worktree {@link ManagedClones.removing} takes out of a clone: the run's own, or a kept one. */
 export interface RemovedTree {
   path: string
@@ -1246,7 +1257,7 @@ export function surveyWithTargets(
         : read(true)
     if (unserved !== undefined) {
       // No checkout serves it now, and `update` skips its PRs with why.
-      goneTargets.set(target, { ...target, path: null, source: null, found: null, unserved })
+      goneTargets.set(target, withoutCheckout(target, unserved))
       repos.push({ repo: target.repo, measurable: false, checkout: null, fetched, cycles })
       allRows.push(...rows)
       continue

@@ -855,9 +855,10 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     // A tree a record names is kept, unless git lists it on a scratch branch: a keep puts its
     // tree on the PR's branch before it writes the record, so that record is not its own. Asked
     // before the tree is measured, since a kept tree is skipped and may be a large checkout.
+    const real = realOr(w.path)
     let kept: boolean
     try {
-      kept = keptTrees(w.repo).has(realOr(w.path)) && !listedOnScratch(w.path)
+      kept = keptTrees(w.repo).has(real) && !listedOnScratch(w.path)
     } catch (e) {
       fail({ kind: 'worktree', path: w.path, repo: w.repo, bytes: measure(w.path).bytes }, e)
       continue
@@ -865,7 +866,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     if (kept) continue
     const m = measure(w.path)
     const entry: PruneEntry = { kind: 'worktree', path: w.path, repo: w.repo, bytes: m.bytes }
-    realOf.set(entry, realOr(w.path))
+    realOf.set(entry, real)
     try {
       const check = checkRunWorktree(m)
       if (check.left !== null) {
@@ -1040,7 +1041,6 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     }
     for (const d of dead) {
       const again = reported.has(realOr(d.path))
-      if (dryRun && again) continue
       if (!dryRun) {
         // git would not remove it (a locked one, say): it stays, and so does the clone.
         dropRun(git, d.path, d.branch, records)
