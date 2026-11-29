@@ -901,8 +901,8 @@ describe('a run served from clones', () => {
   })
 
   // `servedTargets` resolves a clone's path through symlinks; the lock must be held under that
-  // spelling too, or the run lets go of it before it adds its worktree.
-  test('a clone directory behind a symlink keeps the clone’s lock until the worktree is added', async () => {
+  // spelling too, or the run lets go of it before it adds its worktree, or not until it ends.
+  test('a clone directory behind a symlink keeps the clone’s lock until the worktree is added, then lets go', async () => {
     const real = join(scratch, 'clones-real')
     mkdirSync(real)
     const dir = join(scratch, 'clones-link')
@@ -918,6 +918,15 @@ describe('a run served from clones', () => {
         return git.run(argv, opts)
       },
     }
+    // The verify step, after the worktree is added, records whether the lock is still held.
+    const seen = join(scratch, 'seen')
+    const probe =
+      `node -e "require('fs').writeFileSync(process.argv[1], ` +
+      `require('fs').existsSync(process.argv[2]) ? 'held' : 'free')" '${seen}' '${lock}'`
+    writeFileSync(
+      join(project, 'pr-update.local.yaml'),
+      `pr_update:\n  verify: test\n  test_command: ${JSON.stringify(probe)}\n`,
+    )
     const r = await runWith(
       { ...noTerminal, git: watching },
       {},
@@ -933,6 +942,7 @@ describe('a run served from clones', () => {
     expect(r.code, r.err).toBe(EXIT.ok)
     expect(JSON.parse(r.out).results).toMatchObject([{ repo: 'acme/api', status: 'updated' }])
     expect(lockedAt).toEqual([true])
+    expect(readFileSync(seen, 'utf8')).toBe('free')
     expect(existsSync(lock)).toBe(false)
   })
 
