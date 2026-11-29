@@ -38,7 +38,7 @@
  * the run keys its own bookkeeping by repository and number together.
  */
 
-import { existsSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { z } from 'zod'
@@ -80,7 +80,7 @@ import type {
   Ports,
   TargetCheckout,
 } from './ports.ts'
-import { CLONE_MARKER } from './mirror.ts'
+import { claimsToBeClone } from './mirror.ts'
 import { realOr } from './real-path.ts'
 import { terminalConfirmPush } from './update/confirm.ts'
 import {
@@ -1151,8 +1151,9 @@ function settleKept(
     if (s.target?.source === 'clone') clones.set(realOr(s.path), s.path)
   }
   /**
-   * Discard `record`. One that a managed clone owns is discarded only under the clone's lock
-   * (`ManagedClones.removing`): `busy` when the lock could not be had, and the tree stays. A
+   * Discard `record`. One whose owner is, or claims to be, a managed clone (`claimsToBeClone`) is
+   * discarded only under the clone's lock (`ManagedClones.removing`): `busy` when the lock could
+   * not be had, and the tree stays; `refused` when the run has no `ManagedClones` to take it. A
    * refused record is told to `onRefused`; why git would not remove the tree is returned.
    */
   const discard = (
@@ -1162,7 +1163,17 @@ function settleKept(
     record: KeptRecord,
   ): 'removed' | 'busy' | 'refused' | { left: string } => {
     const owner = record.gitDir ?? realOr(checkout)
-    const clone = clones.get(owner) ?? (existsSync(join(owner, CLONE_MARKER)) ? owner : undefined)
+    const clone = clones.get(owner) ?? (claimsToBeClone(owner) ? owner : undefined)
+    if (clone !== undefined && env.clones === undefined) {
+      onRefused(
+        keptRefusal(
+          place,
+          record,
+          `its owner ${owner} is a managed clone, whose lock this run cannot take`,
+        ),
+      )
+      return 'refused'
+    }
     try {
       if (clone === undefined || env.clones === undefined) discardKept(git, place, record)
       else if (

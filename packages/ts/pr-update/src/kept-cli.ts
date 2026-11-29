@@ -34,7 +34,7 @@ import { aliasResolver, checkCheckout, gitRunner, loadLayers, type CliSeams } fr
 import { standaloneTrees } from './defaults.ts'
 import { isGone } from './folders.ts'
 import { gitDirProblem } from './locate.ts'
-import { CLONE_MARKER, checkClone, cloneKeyOf, cloneRoot } from './mirror.ts'
+import { checkClone, claimsToBeClone, cloneKeyOf, cloneRoot } from './mirror.ts'
 import { SurveyUsageError, parsePrKey, surveyTargets } from './survey.ts'
 import { isScratchBranch, worktreeAt } from './run-trees.ts'
 import { targetGitOptions } from './update/execute.ts'
@@ -257,7 +257,7 @@ export function keptCommand(seams: CliSeams = {}): Group {
           // Whoever can write the owner's config chooses what git runs there, so the owner is
           // checked as a run checks it before any git runs in it: a managed clone as a clone, any
           // other git directory as a located checkout's.
-          const ownerProblem = existsSync(join(record.gitDir, CLONE_MARKER))
+          const ownerProblem = claimsToBeClone(record.gitDir)
             ? cloneProblem(record.gitDir)
             : gitDirProblem(record.gitDir)
           if (ownerProblem !== null) {

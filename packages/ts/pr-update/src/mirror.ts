@@ -98,6 +98,20 @@ export const MIRROR_MARKER = '.pr-update-mirror'
 /** The file inside a clone that says pr-update made it. A clone without one is never used or removed. */
 export const CLONE_MARKER = 'pr-update-clone.json'
 
+/**
+ * Whether the git directory at `gitDir` says it is a managed clone: something is at its
+ * {@link CLONE_MARKER}, in any form, a dangling symbolic link included. One that cannot be looked
+ * at counts as a claim too, so the caller takes the cautious path: such an owner is changed only
+ * under its lock, and used only when {@link checkClone} accepts it.
+ */
+export function claimsToBeClone(gitDir: string): boolean {
+  try {
+    return lstatOrNull(join(gitDir, CLONE_MARKER)) !== null
+  } catch {
+    return true
+  }
+}
+
 /** The file inside a clone that holds when a run last used it, as an ISO time. */
 export const CLONE_STAMP = 'pr-update-last-used'
 

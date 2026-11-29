@@ -82,6 +82,7 @@ import {
   MIRROR_MARKER,
   checkClone,
   claimCloneLock,
+  claimsToBeClone,
   cloneRoot,
   cloneFolders,
   cloneLockHeld,
@@ -336,14 +337,6 @@ function lastUsed(clone: string, unreadable: Unreadable): number {
   if (Number.isFinite(at)) return at
   // No stamp: the marker was written with it, when the clone was made.
   return lstatOrNull(join(clone, CLONE_MARKER))?.mtimeMs ?? 0
-}
-
-/**
- * Whether the git directory at `path` says it is a managed clone: it holds the clone marker. Such
- * an owner is changed only under its lock, and only when `checkClone` accepts it.
- */
-function claimsToBeClone(path: string): boolean {
-  return lstatOrNull(join(path, CLONE_MARKER)) !== null
 }
 
 /**

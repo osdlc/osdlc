@@ -31,6 +31,7 @@ import { prUpdateStandaloneSchema, type PrUpdateStandaloneConfig } from '../src/
 import { touchedCache } from '../src/commands.ts'
 import { standalonePorts } from '../src/defaults.ts'
 import { prUpdatePaths, type PrUpdatePaths } from '../src/machine.ts'
+import { CLONE_MARKER } from '../src/mirror.ts'
 import type { AttemptStore, FoundCheckout, Ports, TargetCheckout } from '../src/ports.ts'
 import type { ManagedClones } from '../src/survey.ts'
 import { targetTrustGate } from '../src/trust.ts'
@@ -429,6 +430,89 @@ describe('a clone a prune removed while the survey read it', () => {
     expect(out.results).toEqual([])
     expect(out.skipped).toEqual([{ repo: 'acme/api', number: 1, head: 'topic', reason: why }])
   })
+})
+
+describe('a kept tree whose owner claims to be a managed clone', () => {
+  /** Host clones whose `removing` records the clone it is asked for and says it is busy. */
+  function busyClones(asked: string[], then: () => void = () => {}): ManagedClones {
+    return {
+      provide: (targets) => [...targets],
+      use: (_clone, read) => read(true),
+      release: () => {},
+      removing: (clone) => {
+        then()
+        asked.push(clone)
+        return false
+      },
+      keeping: () => true,
+      close: () => {},
+    }
+  }
+
+  // A symbolic link needs a privilege on Windows.
+  test.skipIf(process.platform === 'win32')(
+    'with a dangling marker, --discard-kept removes it only under the clone’s lock',
+    async () => {
+      verifyOk = false
+      await update({ args: { keepFailed: true } })
+      const kept = keptTree()
+      symlinkSync(join(scratch, 'nowhere'), join(ownGitDir(), CLONE_MARKER))
+      const asked: string[] = []
+      await update({ args: { discardKept: true }, clones: busyClones(asked) })
+      expect(asked).toEqual([ownGitDir()])
+      expect(existsSync(kept)).toBe(true)
+    },
+  )
+
+  test.skipIf(process.platform === 'win32')(
+    'with a dangling marker and no clones to take its lock, --discard-kept refuses it',
+    async () => {
+      verifyOk = false
+      await update({ args: { keepFailed: true } })
+      const kept = keptTree()
+      symlinkSync(join(scratch, 'nowhere'), join(ownGitDir(), CLONE_MARKER))
+      const out = await update({ args: { discardKept: true } })
+      expect(existsSync(kept)).toBe(true)
+      expect(JSON.stringify(out)).toContain('is a managed clone')
+    },
+  )
+
+  test.runIf(canDenyAccess)(
+    'with a marker that cannot be read, --discard-kept removes it only under the clone’s lock',
+    async () => {
+      verifyOk = false
+      await update({ args: { keepFailed: true } })
+      const kept = keptTree()
+      const gitDir = ownGitDir()
+      // Its git directory stops being searchable once the run has listed its worktrees there,
+      // just before the discard asks whether it is a clone.
+      let armed = true
+      const runner: CommandRunner = {
+        run: (argv, opts) => {
+          const r = git.run(argv, opts)
+          const at = opts?.cwd === undefined ? null : realpathSync.native(opts.cwd)
+          if (armed && at === gitDir && argv.includes('worktree') && argv.includes('list')) {
+            armed = false
+            chmodSync(gitDir, 0o600)
+          }
+          return r
+        },
+      }
+      const asked: string[] = []
+      try {
+        await update({
+          args: { discardKept: true },
+          runner,
+          clones: busyClones(asked, () => chmodSync(gitDir, 0o755)),
+        })
+      } finally {
+        chmodSync(gitDir, 0o755)
+      }
+      expect(armed).toBe(false)
+      expect(asked).toEqual([gitDir])
+      expect(existsSync(kept)).toBe(true)
+    },
+  )
 })
 
 describe('a located target kept worktree', () => {

@@ -12,6 +12,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -316,6 +317,22 @@ describe('kept push', () => {
       expect(existsSync(marker)).toBe(false)
       expect(r.code).toBe(EXIT.error)
       expect(r.err).toContain(join(clone, 'config'))
+      expect(git(mine, 'for-each-ref')).toBe('')
+    },
+  )
+
+  // A symbolic link needs a privilege on Windows.
+  test.skipIf(process.platform === 'win32')(
+    'an owner whose clone marker is a dangling link is checked as a managed clone, and refused',
+    async () => {
+      const clone = join(scratch, 'clones', 'github.com', 'acme', 'api.git')
+      mkdirSync(join(clone, '..'), { recursive: true })
+      git(scratch, 'clone', '-q', '--bare', root, clone)
+      symlinkSync(join(scratch, 'nowhere'), join(clone, CLONE_MARKER))
+      keep(7, 'acme/api', clone)
+      const r = await run(root, 'kept', 'push', '7', '--to', 'mine')
+      expect(r.code).toBe(EXIT.error)
+      expect(r.err).toContain(`${join(clone, CLONE_MARKER)} is not a plain file`)
       expect(git(mine, 'for-each-ref')).toBe('')
     },
   )
