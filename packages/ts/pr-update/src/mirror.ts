@@ -269,12 +269,8 @@ function makeCloneFolders(clone: string, owned: OwnedCheck): string | null {
   const host = dirname(owner)
   const between = [host, owner]
   for (let i = 0; i <= between.length; i++) {
-    let folders: ReturnType<typeof foldersProblem>
-    try {
-      folders = foldersProblem(dirname(host), between.slice(0, i), owned, cloneFolders)
-    } catch (e) {
-      return `cannot read the folders above ${clone}: ${(e as Error).message}`
-    }
+    // A folder that cannot be read comes back as a problem, not a throw.
+    const folders = foldersProblem(dirname(host), between.slice(0, i), owned, cloneFolders)
     if (folders !== null) {
       return `${folders.problem}, so ${clone} is not used${fixSuffix(folders)}`
     }
@@ -392,18 +388,19 @@ export function checkMirrorDir(
   git?: CommandRunner | undefined,
   owned: OwnedCheck = ownedByMe,
 ): void {
+  // Up to the nearest folder there is. A path on the way that is neither there nor gone is under
+  // a folder that cannot be searched: that nearest folder.
   let at = dir
-  while (isGone(at)) {
+  let blocked = false
+  while (!existsSync(at)) {
+    blocked ||= !isGone(at)
     const up = dirname(at)
     if (up === at) break
     at = up
   }
-  if (!existsSync(at)) {
-    // Neither there nor gone: a folder above it cannot be searched. Name the nearest one there is.
-    let above = dirname(at)
-    while (!existsSync(above) && dirname(above) !== above) above = dirname(above)
+  if (blocked) {
     throw new MirrorDirError(
-      `the clone directory ${dir} cannot be checked: ${above} cannot be searched`,
+      `the clone directory ${dir} cannot be checked: ${at} cannot be searched`,
     )
   }
   const answer = new Git(at, targetGitOptions(git)).try.revParse(
