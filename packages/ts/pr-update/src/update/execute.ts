@@ -1302,11 +1302,15 @@ const inRange = (n: number): boolean => n >= 1 && n <= MAX_MARKER_SIZE
  *   else, in range.
  * - git 2.47 and earlier read it with `atoi`: the leading digits, whatever follows. So `8abc` is 8
  *   there and 7 from 2.48. A value past an `int` is undefined for `atoi` and is left out.
- * Anything else, `0`, `unset` or `set`, is {@link DEFAULT_MARKER_SIZE}, which is always included.
+ *
+ * A clean, in-range whole number is read the same by both, so it gives that one size. Any other
+ * value, `8abc`, `0`, `unset`, `unspecified` or one out of range, is
+ * {@link DEFAULT_MARKER_SIZE} for one of them at least, so 7 is included, with the `atoi` size
+ * when there is one.
  */
 function markerSizesOf(value: string): number[] {
+  if (/^[+-]?[0-9]+$/.test(value) && inRange(Number(value))) return [Number(value)]
   const sizes = new Set([DEFAULT_MARKER_SIZE])
-  if (/^[+-]?[0-9]+$/.test(value) && inRange(Number(value))) sizes.add(Number(value))
   const leading = /^[+-]?[0-9]+/.exec(value)
   if (leading !== null && inRange(Number(leading[0]))) sizes.add(Number(leading[0]))
   return [...sizes]

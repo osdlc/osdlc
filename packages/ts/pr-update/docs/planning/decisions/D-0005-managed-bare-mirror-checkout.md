@@ -1269,8 +1269,9 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
     a newline or a carriage return. A named path must also have regular
     files on both sides and hold something other than our side's blob, and
     its markers are looked for at every length its `conflict-marker-size`
-    can give on old or new git, as well as 7.* Working it out by subtraction from `git rerere
-    remaining` was wrong: a binary or `-merge` conflict is never tracked by
+    can give on old or new git: a whole number in range gives only its own
+    length, and any other value 7 as well.* Working it out by subtraction
+    from `git rerere remaining` was wrong: a binary or `-merge` conflict is never tracked by
     rerere, so it is missing from that list too and was taken for a replay. A
     replayed path a resolver claims is rebuilt by it; any other is reported in
     the outcome's `replayed`, the text report and the merge commit's message.

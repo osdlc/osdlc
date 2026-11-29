@@ -1362,8 +1362,9 @@ describe('the executor against real git', () => {
       ['9', 9],
       // git 2.47 and earlier read `8abc` with atoi and write 8-character markers; 2.48 writes 7.
       ['8abc', 8],
+      ['8abc', 7],
     ])(
-      'a repair that leaves markers of a length `conflict-marker-size=%s` gives is rejected (round 2, round 3)',
+      'a repair that leaves markers of a length `conflict-marker-size=%s` gives is rejected: %i characters (round 2, round 3)',
       async (value, length) => {
         const { git } = fx.worker
         fx.worker.commit('attributes', {
@@ -1378,6 +1379,19 @@ describe('the executor against real git', () => {
         expectFailedUnpushed(r, 'sized', 'conflict markers in shared.ts')
       },
     )
+
+    test('a 7-character line is not a marker in a file whose `conflict-marker-size` is a clean 20', async () => {
+      // Every supported git reads `20` the same way, so its markers are 20 long, and a project
+      // raises the size so that a file can hold 7-character lines like this one.
+      const { git } = fx.worker
+      fx.worker.commit('attributes', { '.gitattributes': 'shared.ts conflict-marker-size=20\n' })
+      git.push('origin', 'main')
+      const resolved = 'both\n<<<<<<< ours is a doc line\n'
+      const r = await repairConflict('clean20', fakeRepair(writeShared(resolved)))
+      expect(r.out).toMatchObject({ status: 'updated', pushed: true })
+      git.fetch('origin')
+      expect(git.showAtRev('origin/clean20', 'shared.ts')).toBe(resolved)
+    })
 
     test('a repair planned under rebase lands on a merge', async () => {
       const r = await repairConflict('rebrep', fakeRepair(writeShared('both\n')), 'rebase')
