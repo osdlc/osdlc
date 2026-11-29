@@ -1,5 +1,33 @@
 # @osdlc/workstation-cleaner
 
+## 0.6.0
+
+### Minor Changes
+
+- 93e864e: The `git`, `cargo` and `node` plugins now say what deleting their candidates costs. A `cargo` `target/` or `incremental` folder is `rebuild`, and a `node_modules` is `re-download`. A git worktree with `abandon-unmerged` or `discard-changes`, and a local or remote branch with `abandon-unmerged` whose tip no other local or remote-tracking branch holds, is `lost`, so the core holds it. No cost on a git row means no risk the sweep checks applies; it does not cover ignored files, which a worktree's remove also deletes.
+  
+  An objection may say `coversLoss: true`: its plugin protests by name what deleting a `lost` candidate loses, and the core then adds no `discard-user-data` protest. Git's `abandon-unmerged` and `discard-changes` protests say so, so picking such a row takes only that allow, as before. `clean --plan` words a protest the plan did not allow as `needs --allow <code> when the plan is made`, since `--plan` takes no `--allow`.
+  
+  A git worktree's reason in `status` and `plan` reads as repo-cleaner now words it, such as `1 commit ahead of origin/main`.
+- 1a9b3e1: Behaviour change in a throwaway `HOME`. The `orca`, `docker`, `ollama` and `toolchains` plugins read or change state outside the home folder that a throwaway `HOME` does not move: the running Orca app, the Docker daemon, the Ollama server, and the `rustup` and `node` on `PATH` with the folders `RUSTUP_HOME`, `NVM_DIR` and `VOLTA_HOME` name. When the run's home is not the account's own (its password entry's, by real path, which `HOME` and `USERPROFILE` do not change), they no longer run, and their note says `skipped: HOME is not your real home, and this plugin reads state outside it`, or `skipped: your real home could not be found, …` when the password entry cannot be read, which counts as another home. `--plugin <name>`, or the new setting `plugins.<name>.outsideHome: true`, runs one anyway; `enabled: true` does not, so a config copied from `config --format json` keeps them out. With the real home nothing changes.
+  
+  Refusals are kept. A plugin left out this way runs none of its hooks but the new `objectOffline`, asked in place of `object`, which makes the objections it can without reading outside the home folder: `orca` refuses every `git` worktree under Orca's workspaces folder with `orca-unreachable`, as when Orca cannot be asked, and asks Orca nothing. `docker`, `ollama` and `toolchains` object only to their own candidates, which are not proposed while they do not run. A `clean` from a plan made where such a plugin ran blocks every candidate it objected to in the plan (an `orca-managed` worktree too) and drops every one it owns as `gone`, each saying the plugin was skipped, so nothing goes without its `prepare` and `deleted`.
+  
+  New API: `Plugin.readsOutsideHome` and `Plugin.objectOffline` (and `objectOffline` in `HOOKS`), `PluginDefinition.readsOutsideHome`, which adds the `outsideHome` setting, `RunCtx.outsideHome` and `RunCtx.accountHome`, `Survey.guarded`, `PluginState.guarded`, `MainDeps.accountHome`, and `outsideHomeNote`.
+- 9e556f2: Close the remaining review items. A plan is now version 3: it records each descriptor behind the plugins it ran (`descriptors`: name, source, path and sha256), and `clean --plan` refuses (exit 2, sweep again) when one of them is replaced, edited or no longer loaded, or when a plugin the plan's candidates belong to is now a descriptor it does not record; a version 2 plan is refused as any other version is. A plan and its receipt keep the setup's warnings (a descriptor left out, a config not read) and the packages that did not load. New exports: `agentHistoryDefinition`, `FOLDER_UNREADABLE`, `OLLAMA_UNREACHABLE`, `VAR_FILE_LIMIT_BYTES`, `DescriptorRecordSchema` and `DescriptorRecord`. A folder whose idle time cannot be read, such as one with a folder in it that gives EACCES, is now listed and refused `folder-unreadable` by the `cargo`, `node` and descriptor plugins instead of giving no row. An Ollama that cannot be reached in `object` is refused `ollama-unreachable`, not `ollama-ps-failed`. A descriptor command argument that is an absolute path not built from `{path}`, such as `[rm, -rf, '{path}', /]`, is refused. A descriptor `file` source over 1 MiB gives its variable no value, with no later source tried, and an `env` source of an `XDG_*` folder that is not absolute gives none, as the built-in. On Linux, mount options that cannot be read make the `toolchains` plugin propose nothing for that folder, with a warning. Docker's build cache is labelled `rebuild`. `config` lists only the descriptor parts whose threshold is not the `idleHours` setting. The `vscode` and `cursor` plugins treat a `HOME` that is not absolute as no home. The podman example gives `podman info` 20 seconds.
+
+### Patch Changes
+
+- ccbebe2: A descriptor command runs from the home folder, so a command argument or `env` value that is not built from `{path}` is now refused when it has a `/` or `\` in it, such as `Library/Caches`, `--dir=dev/x` or a URL. Plain words such as `cache`, `.cache` or `--all` are still allowed. The README now says these checks catch paths, not every folder name, and that a descriptor's command is code you trust, like a plugin.
+- 8c48ab2: A descriptor command argument whose option value after `=` is an absolute path not built from `{path}`, such as `--cache-dir=/`, is refused, as `--cache-dir /` already was.
+- fd2c047: A descriptor command runs from the home folder, so a command argument that is not built from `{path}` is refused when it is `.` or `~`, or starts with `./`, `.\`, `~/` or `~\`, as is an option's value after `=`, such as `--dir=.`. An `env` value not built from `{path}` is refused when it is absolute, such as `GOCACHE: /`, or one of those relative or `~` paths. `stamp-version` now also writes the version range in the podman example and the plugin guide, so a release moves them with the version.
+- Updated dependencies [f75dee2]
+- Updated dependencies [b120464]
+- Updated dependencies [93e864e]
+- Updated dependencies [3b7fc6b]
+  - @osdlc/repo-cleaner@0.26.0
+  - @osdlc/typed-git@0.22.1
+
 ## 0.5.0
 
 ### Minor Changes
