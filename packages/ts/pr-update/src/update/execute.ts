@@ -1479,7 +1479,8 @@ export function describeOutcome(o: UpdateOutcome): string {
  *   leaves both, with a note, when it cannot be had (`ManagedClones.removing`).
  *
  * Taking it back waits only in `update --apply` and only when the run holds no other clone's
- * lock.
+ * lock. When `updateAll` throws before the worktree is added (`worktree add` fails, say), `added`
+ * is never called, and the lock stays held until the host's `ManagedClones.close`.
  */
 export interface CloneLock {
   added: () => void

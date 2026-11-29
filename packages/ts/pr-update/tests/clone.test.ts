@@ -629,7 +629,6 @@ describe('the clone steps', () => {
     expect(clonesMade()).toEqual([])
   })
 
-  // Mode 000 denies nothing to root, and Windows has no search bit.
   test.runIf(canDenyAccess)(
     'step 1: a clone directory under a folder that cannot be searched exits 2; survey reads it as no clone yet',
     async () => {
