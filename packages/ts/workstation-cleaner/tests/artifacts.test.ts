@@ -36,7 +36,9 @@ import {
   type PathCandidate,
   type Plugin,
 } from '../src/index.ts'
+import { CARGO_LEGEND, cargoDefinition } from '../src/cargo.ts'
 import { checkAgain, type Row } from '../src/helpers.ts'
+import { NODE_LEGEND, nodeDefinition } from '../src/node.ts'
 import * as entry from '../src/index.ts'
 import { contractSuite, fakeRunner } from '../src/testing.ts'
 
@@ -665,7 +667,8 @@ describe('the kit is all they use', () => {
     expect(imports('cargo.ts')).toEqual(expect.arrayContaining(['./artifacts.ts', './kit.ts']))
     for (const file of ['cargo.ts', 'node.ts', 'artifacts.ts']) {
       const own = imports(file).filter((i) => i.startsWith('.'))
-      const shared = ['./kit.ts', './types.ts', './artifacts.ts', './helpers.ts']
+      // `./explain.ts` is public: `./plugin.ts` exports what they use of it.
+      const shared = ['./kit.ts', './types.ts', './artifacts.ts', './helpers.ts', './explain.ts']
       expect(own.filter((i) => !shared.includes(i))).toEqual([])
     }
     for (const file of ['cargo.ts', 'node.ts']) {
@@ -704,5 +707,69 @@ describe('detection', () => {
     writeFileSync(join(root, 'Cargo.toml'), '[package]\n')
     const s = await survey([cargoPlugin(options(fakeCargo({ present: false })))], ctxOf(root))
     expect(s.plugins.map((p) => p.name)).toEqual(['cargo'])
+  })
+})
+
+describe('explanations', () => {
+  test('each legend covers every code and hold the plugin raises, and the plugin carries it', () => {
+    const keys = [
+      'live-process',
+      'process-table-unreadable',
+      FOLDER_UNREADABLE,
+      'outside-checkout',
+      'held:not-idle',
+      'held:unreadable',
+      'held:outside-checkout',
+    ]
+    for (const legend of [CARGO_LEGEND, NODE_LEGEND]) {
+      for (const key of keys) expect(legend[key]?.title, key).toBeTruthy()
+    }
+    expect(CARGO_LEGEND['held:not-idle']!.todo).toContainEqual(
+      expect.objectContaining({ flag: 'plugins.cargo.idleHours' }),
+    )
+    expect(cargoPlugin(options()).legend).toBe(CARGO_LEGEND)
+    expect(nodePlugin(options()).legend).toBe(NODE_LEGEND)
+    expect(cargoDefinition.legend).toBe(CARGO_LEGEND)
+    expect(nodeDefinition.legend).toBe(NODE_LEGEND)
+  })
+
+  test('a refusal says which programs run in which checkout', async () => {
+    const root = repo()
+    target(root, 48)
+    const s = await cargo(root, { probe: probeOf([{ pid: 7, command: 'cargo' } as ProcessHolder]) })
+    expect(s.refused[0]!.explain).toMatchObject({
+      title: CARGO_LEGEND['live-process']!.title,
+      why: expect.stringMatching(new RegExp(`cargo \\(pid 7\\).*checkout ${root}`)),
+    })
+  })
+
+  test('a held incremental/ says how long ago it changed and how to pick it', async () => {
+    const root = repo()
+    target(root, 1)
+    put(join(root, 'target', 'debug', 'incremental', 'c-1', 'work'), 1)
+    const [held] = (await cargo(root, fakeCargo({ incremental: false }))).candidates
+    expect(held!.held).toBe(true)
+    expect(held!.heldBecause).toMatchObject({
+      title: CARGO_LEGEND['held:not-idle']!.title,
+      why: expect.stringMatching(
+        /incremental builds are off.*changed 1 hours ago \(threshold \d+\)/,
+      ),
+    })
+    expect(held!.heldBecause!.todo).toContainEqual(
+      expect.objectContaining({ flag: `--pick ${held!.id}` }),
+    )
+  })
+
+  test('a refused row says why it is held, and offers no pick', async () => {
+    const root = repo()
+    const outside = tmp('workstation-cleaner-out-')
+    put(join(outside, 'CACHEDIR.TAG'), 100)
+    symlinkSync(outside, join(root, 'target'))
+    const [row] = (await cargo(root)).candidates
+    expect(row!.heldBecause).toMatchObject({
+      title: CARGO_LEGEND['held:outside-checkout']!.title,
+      why: `${join(root, 'target')} resolves outside ${root}`,
+    })
+    expect((row!.heldBecause!.todo ?? []).some((t) => t.flag?.startsWith('--pick'))).toBe(false)
   })
 })

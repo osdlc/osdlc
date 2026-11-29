@@ -16,7 +16,7 @@ A plugin's code uses two entries of `@osdlc/workstation-cleaner`, and no other:
 
 | Entry | Holds |
 | --- | --- |
-| `@osdlc/workstation-cleaner/plugin` | `definePlugin`, `PLUGIN_API`, the contract's types, the kit (`pluginKit`, `idleHoursSetting`, `idleHoursOr`, `commandHasName`, `coveredBy`, `present` and their types), the defaults and limits (`DEFAULT_IDLE_HOURS`, `MEASURE_BUDGET_MS`, `RUN_LIMIT_MS`), the contract's lists (`COST_DESCRIPTIONS`, `HOOKS`, `LEVELS`), `CommandFailed` (what `kit.run` throws with `check: true`), `containedIn`, `FatalRun`, and `z`. |
+| `@osdlc/workstation-cleaner/plugin` | `definePlugin`, `PLUGIN_API`, the contract's types, the kit (`pluginKit`, `idleHoursSetting`, `idleHoursOr`, `commandHasName`, `coveredBy`, `present` and their types), the defaults and limits (`DEFAULT_IDLE_HOURS`, `MEASURE_BUDGET_MS`, `RUN_LIMIT_MS`), the contract's lists (`COST_DESCRIPTIONS`, `HOOKS`, `LEVELS`), `CommandFailed` (what `kit.run` throws with `check: true`), `containedIn`, `FatalRun`, the explanation helpers (`CORE_LEGEND`, the core's own legend; `fromLegend` and `withTodo`, which build an `Explanation` from a `Legend`; `legendEntry`, which also fills each `<name>` in a todo's flag, shell-quoted; `shellQuote`, for any id or path put into a flag; `ExplainedError`, an error that carries one; and the types `Explanation`, `Legend` and `TodoItem`), and `z`. |
 | `@osdlc/workstation-cleaner/testing` | `fakeContext`, `fakeRunner`, `tempHome` and `contractSuite`, for the plugin's own tests. |
 
 Its tests may also import `survey`, `plan` and `clean`, with their types

@@ -92,14 +92,22 @@ export function workPhrase(w: HeldWork): string {
 }
 
 /**
+ * `head` as a commit, or null when git names none: no HEAD, or the all-zero
+ * id `git worktree list` gives a worktree whose branch was deleted.
+ */
+const knownHead = (head: string | null): string | null =>
+  head === null || /^0+$/.test(head) ? null : head
+
+/**
  * Whether a local branch, a tag or a remote-tracking branch holds `head`;
  * null when there is no `head`, or git cannot say (its commit is missing, say).
  */
 function headOnRef(git: Git, head: string | null): boolean | null {
-  if (head === null) return null
+  const sha = knownHead(head)
+  if (sha === null) return null
   const held = git.try.forEachRef(['refs/heads/', 'refs/tags/', 'refs/remotes/'], {
     format: '%(refname)',
-    contains: head,
+    contains: sha,
   })
   return held.ok ? held.value.length > 0 : null
 }
@@ -546,14 +554,19 @@ function classifyWorktree(opts: {
   }
 
   if (!onDisk && headLost) {
-    const short = head === null ? null : head.slice(0, 12)
+    // A deleted branch leaves git naming no commit: no restore command can name it.
+    const sha = knownHead(head)
+    const short = sha === null ? null : sha.slice(0, 12)
     const held =
       evidence.headOnRef === false
         ? `its HEAD ${short} is on no branch, tag or remote branch`
-        : `no ref could be shown to hold its HEAD${short === null ? '' : ` ${short}`}`
+        : sha === null
+          ? `its last commit is not known${branch && !branchExists ? ` (branch \`${branch}\` no longer exists)` : ''}`
+          : `no ref could be shown to hold its HEAD ${short}`
     const inSubmodules = submoduleWork
       ? `; its git dir keeps work no remote has in ${submoduleWorkText}`
       : ''
+    const admin = opts.gitDirOf(path)
     return row({
       verdict: 'review',
       action: 'prune',
@@ -561,11 +574,15 @@ function classifyWorktree(opts: {
       commands: pruneOnly,
       risks,
       notes: [
-        `Worktree ${path} is gone, and ${held}: pruning it leaves ${head === null ? 'that HEAD' : head} unreachable.`,
+        sha === null
+          ? `Worktree ${path} is gone, and ${held}: pruning it may leave its last commits unreachable.`
+          : `Worktree ${path} is gone, and ${held}: pruning it leaves ${sha} unreachable.`,
         ...(submoduleWork
           ? [`Its git dir also keeps ${submoduleWorkText}; pruning it deletes them.`]
           : []),
-        `Make a branch at it (\`git branch <name> ${head ?? '<sha>'}\`), or allow abandon-unmerged to prune it anyway.`,
+        sha === null
+          ? `To keep them, find the commit first: ${admin === null ? '' : `it may be the second id on the last line of \`${join(admin, 'logs', 'HEAD')}\`, and `}\`${shellJoin(['git', '-C', repo.root, 'fsck', '--lost-found'])}\` may list it as a dangling commit. Then make a branch at it (\`git branch <name> <commit>\`), or allow abandon-unmerged to prune it anyway.`
+          : `Make a branch at it (\`git branch <name> ${sha}\`), or allow abandon-unmerged to prune it anyway.`,
       ],
     })
   }

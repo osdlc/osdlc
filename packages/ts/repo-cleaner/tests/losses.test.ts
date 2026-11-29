@@ -119,6 +119,28 @@ describe('a gone worktree whose HEAD is on no ref', () => {
   })
 })
 
+describe('a gone worktree whose branch was deleted', () => {
+  test('says its commit is not known, and names no restore command that cannot work', () => {
+    const { dir, parent } = repo()
+    const wt = join(parent, 'wt-brdel')
+    sh(dir, ['worktree', 'add', '-q', '-b', 'brdel', wt, 'main'])
+    commitFile(wt, 'only-here.txt', 'x\n', 'work on a branch then deleted')
+    rmSync(wt, { recursive: true, force: true })
+    sh(dir, ['update-ref', '-d', 'refs/heads/brdel'])
+    const row = worktreeRow(dir, wt)
+    expect(row).toMatchObject({ verdict: 'review', action: 'prune', risks: ['abandon-unmerged'] })
+    expect(row.evidence.headOnRef).toBeNull()
+    expect(row.why).toBe(
+      'directory gone, but its last commit is not known (branch `brdel` no longer exists)',
+    )
+    const notes = row.notes.join('\n')
+    expect(notes).not.toMatch(/0{12}/)
+    expect(notes).not.toMatch(/git branch <name> [0-9a-f]/)
+    expect(notes).toContain('fsck --lost-found')
+    expect(notes).toContain(join('.git', 'worktrees', 'wt-brdel', 'logs', 'HEAD'))
+  })
+})
+
 describe('commits ahead of a base that does not resolve', () => {
   test('are not known, not none: the remove needs abandon-unmerged', () => {
     const { dir, parent } = repo()

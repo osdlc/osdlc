@@ -7,6 +7,7 @@
 import { z } from 'zod'
 
 import type { CostDescription } from './cost.ts'
+import type { Explanation, Legend } from './explain.ts'
 import { attachKit, type Kit } from './kit.ts'
 
 /** What every candidate has, whether a path or a ref. */
@@ -30,6 +31,8 @@ interface CandidateBase {
    * One the plan did not hold and the re-check finds held is dropped as `changed`.
    */
   held?: boolean | undefined
+  /** Why its owner holds it, for a person: set beside `held`. */
+  heldBecause?: Explanation | undefined
   /**
    * What deleting it costs. The core holds a `lost` one for review and adds a
    * `discard-user-data` protest, so it runs only when picked and allowed,
@@ -103,6 +106,11 @@ export interface Objection {
    * named loss alone. Ignored on any other objection.
    */
   coversLoss?: boolean | undefined
+  /**
+   * The objection told for a person, with this row's facts in `why`. When a
+   * plugin gives none, the core fills it from the plugin's {@link Plugin.legend}.
+   */
+  explain?: Explanation | undefined
 }
 
 /** What a run was asked to do: what `survey`, `recheck` and `clean` take. */
@@ -176,6 +184,8 @@ export interface Ctx extends RunCtx {
 export interface Detection {
   active: boolean
   note?: string | undefined
+  /** The note told for a person: what it means and what to do. */
+  explain?: Explanation | undefined
   /**
    * The variables the plugin's folders use here and the source that gave
    * each, as a descriptor's plugin gives them; `inspect` returns them, and
@@ -271,6 +281,8 @@ export type Hook = (typeof HOOKS)[number]
  */
 export interface Plugin {
   name: string
+  /** What each of its codes means, for a person; {@link definePlugin} copies its definition's. */
+  legend?: Legend | undefined
   /**
    * Milliseconds per hook, replacing the default: short for every hook but
    * `delete`, which is long. For a plugin that waits on a slow program.
@@ -363,6 +375,8 @@ export interface PluginDefinition<S extends z.ZodObject = z.ZodObject> {
   /** The keys its entry in `plugins` may hold; an unknown key is a config error. */
   settings: S
   create(init: PluginInit<z.output<S>>): Plugin
+  /** What each code its objections, holds and failures use means, for a person. */
+  legend?: Legend | undefined
   /**
    * True: the plugin it builds {@link Plugin.readsOutsideHome}. The core adds
    * an `outsideHome` setting to its schema, which runs it although the run's
@@ -392,6 +406,7 @@ export const definePlugin = <S extends z.ZodObject>(
     const plugin = def.create(init)
     attachKit(plugin, init.kit)
     if (def.readsOutsideHome === true) plugin.readsOutsideHome = true
+    if (def.legend !== undefined) plugin.legend ??= def.legend
     return plugin
   },
 })

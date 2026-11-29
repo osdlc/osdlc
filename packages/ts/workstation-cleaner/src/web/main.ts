@@ -1,0 +1,358 @@
+/**
+ * The web view's script: sign in with the boot token, then draw each tab from
+ * the server's read-only routes. The plan and receipt views are
+ * `render.ts`'s, the same markup the `report` command writes to a file.
+ */
+
+import type { ConfigReport, PluginRow } from '../cli.ts'
+import {
+  ACTION_LABELS,
+  ACTIONS,
+  type HistoryView,
+  type PlanView,
+  type ProgressEvent,
+  type ReceiptView,
+  type SurveyStatus,
+} from './model.ts'
+import { foldProgress, renderProgress } from './progress.ts'
+import { escapeHtml as h, HOW_IT_WORKS, renderPlan, renderReceipt, tallyText } from './render.ts'
+
+const TOKEN_KEY = 'workstation-cleaner.token'
+
+const $ = (id: string): HTMLElement => document.getElementById(id)!
+
+let token = ''
+try {
+  token = sessionStorage.getItem(TOKEN_KEY) ?? ''
+} catch {
+  // Storage off: the token lasts until a reload.
+}
+
+function keep(value: string): void {
+  token = value
+  try {
+    sessionStorage.setItem(TOKEN_KEY, value)
+  } catch {
+    // As above.
+  }
+}
+
+/** Trade the one-shot boot token for the bearer token. */
+async function signIn(boot: string): Promise<boolean> {
+  const res = await fetch('/session', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ boot }),
+    cache: 'no-store',
+  })
+  if (!res.ok) return false
+  const body = (await res.json()) as { token?: unknown }
+  if (typeof body.token !== 'string') return false
+  keep(body.token)
+  return true
+}
+
+/** One API call with the bearer token; throws with the server's message. */
+async function api<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: { authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  if (res.status === 401) throw new Error('signed out: start the server again for a new link')
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string }
+  if (!res.ok) throw new Error(body.error ?? `${res.status} ${res.statusText}`)
+  return body
+}
+
+const errorCard = (err: unknown): string =>
+  `<p class="card error">${h(err instanceof Error ? err.message : String(err))}</p>`
+
+// ---------------------------------------------------------------- tabs
+
+const loaded = new Set<string>()
+
+function showTab(name: string): void {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('nav.tabs button')) {
+    b.setAttribute('aria-selected', String(b.dataset['tab'] === name))
+  }
+  for (const s of document.querySelectorAll<HTMLElement>('[role=tabpanel]')) {
+    s.hidden = s.id !== `tab-${name}`
+  }
+  if (loaded.has(name)) return
+  loaded.add(name)
+  if (name === 'plugins') void loadPlugins()
+  if (name === 'history') void loadHistory()
+}
+
+// ---------------------------------------------------------------- status
+
+function options(select: HTMLSelectElement, values: Array<[string, string]>): void {
+  select.innerHTML =
+    '<option value="">all</option>' +
+    values.map(([v, label]) => `<option value="${h(v)}">${h(label)}</option>`).join('')
+}
+
+/** Show only the rows the three filters allow; hide a plugin with none left. */
+function applyFilters(): void {
+  const plugin = ($('f-plugin') as HTMLSelectElement).value
+  const cost = ($('f-cost') as HTMLSelectElement).value
+  const action = ($('f-action') as HTMLSelectElement).value
+  let shown = 0
+  for (const group of $('status-out').querySelectorAll<HTMLElement>('section.group')) {
+    let left = 0
+    for (const row of group.querySelectorAll<HTMLTableRowElement>('tbody tr')) {
+      const ok =
+        (plugin === '' || row.dataset['plugin'] === plugin) &&
+        (cost === '' || row.dataset['cost'] === cost) &&
+        (action === '' || row.dataset['action'] === action)
+      row.hidden = !ok
+      if (ok) left += 1
+    }
+    group.hidden = left === 0
+    shown += left
+  }
+  $('f-count').textContent = `${shown} shown`
+}
+
+/** The events of the survey the server runs, or ran last, as far as this page has them. */
+const seen: { run: number; events: ProgressEvent[]; next: number } = {
+  run: -1,
+  events: [],
+  next: 0,
+}
+
+/** Asks for the survey's events since the last ask, and draws them. */
+async function pollProgress(): Promise<SurveyStatus> {
+  const status = await api<SurveyStatus>(`/api/survey/progress?run=${seen.run}&since=${seen.next}`)
+  if (status.run !== seen.run) {
+    seen.run = status.run
+    seen.events = []
+  }
+  seen.events.push(...status.events)
+  seen.next = status.next
+  const box = $('progress-out') as HTMLDetailsElement
+  box.hidden = status.state === 'idle'
+  if (status.state === 'running') box.open = true
+  $('progress-body').innerHTML = renderProgress(status, foldProgress(seen.events))
+  return status
+}
+
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+async function runSurvey(): Promise<void> {
+  const button = $('run') as HTMLButtonElement
+  button.disabled = true
+  $('run-state').textContent = 'Surveying...'
+  // The survey answers once, at its end; meanwhile its progress is polled.
+  let ended = false
+  const answer = api<PlanView>('/api/survey', 'POST').finally(() => {
+    ended = true
+  })
+  const polling = (async () => {
+    while (!ended) {
+      await pollProgress().catch(() => undefined)
+      await pause(250)
+    }
+    await pollProgress().catch(() => undefined)
+  })()
+  try {
+    const started = Date.now()
+    const view = await answer
+    $('status-out').innerHTML = renderPlan(view)
+    options(
+      $('f-plugin') as HTMLSelectElement,
+      view.plugins.map((p) => [p, p]),
+    )
+    options(
+      $('f-cost') as HTMLSelectElement,
+      view.costs.map((c) => [c, c]),
+    )
+    options(
+      $('f-action') as HTMLSelectElement,
+      ACTIONS.filter((a) => view.byAction[a].count > 0).map((a) => [a, ACTION_LABELS[a]]),
+    )
+    $('filters').hidden = view.total.count === 0
+    applyFilters()
+    $('run-state').textContent =
+      `Surveyed in ${((Date.now() - started) / 1000).toFixed(1)} s: ${tallyText(view.total)} found. Nothing was deleted.`
+  } catch (err) {
+    $('status-out').innerHTML = errorCard(err)
+    $('run-state').textContent = 'The survey failed.'
+  } finally {
+    await polling
+    // Folded away once it ends; open it to see each plugin's timings.
+    ;($('progress-out') as HTMLDetailsElement).open = false
+    button.disabled = false
+  }
+}
+
+// ---------------------------------------------------------------- plugins
+
+interface PluginsBody {
+  targets: string[]
+  ignore: string[]
+  warnings: string[]
+  plugins: PluginRow[]
+}
+
+function pluginCard(p: PluginRow, settings: ConfigReport['settings'][string] | undefined): string {
+  const state = !p.enabled
+    ? '<span class="plugin-state off">disabled</span>'
+    : p.detected
+      ? '<span class="plugin-state on">detected</span>'
+      : '<span class="plugin-state off">not detected</span>'
+  const roots =
+    p.roots.length === 0
+      ? `none, the targets alone${p.rootsFailed === null ? '' : ` (${h(p.rootsFailed)})`}`
+      : p.roots
+          .map((r) => `<code>${h(r)}</code>${p.selfRoots.includes(r) ? ' (itself too)' : ''}`)
+          .join('<br>')
+  const vars =
+    p.vars.length === 0
+      ? ''
+      : `<dt>Variables</dt><dd>${p.vars
+          .map(
+            (v) =>
+              `<div><code>\${${h(v.name)}}</code> = ${v.value === null ? '<span class="muted">no value</span>' : `<code>${h(v.value)}</code>`}${v.from === null ? '' : ` <span class="muted">from ${h(v.from)}</span>`}</div>`,
+          )
+          .join('')}</dd>`
+  const rows = (settings ?? [])
+    .map(
+      (r) =>
+        `<tr><td><code>${h(r.key)}</code></td><td>${r.value === undefined ? '<span class="muted">not set</span>' : `<code>${h(JSON.stringify(r.value))}</code>`}</td><td>${h(r.source === 'shared' ? 'top-level idleHours' : r.source)}</td><td>${h(r.description)}</td></tr>`,
+    )
+    .join('')
+  const table =
+    rows === ''
+      ? ''
+      : `<details><summary>Settings (${settings!.length})</summary><div class="scroll"><table class="rows"><thead><tr><th>Key</th><th>Value</th><th>From</th><th>Meaning</th></tr></thead><tbody>${rows}</tbody></table></div></details>`
+  return (
+    `<section class="card"><h3>${h(p.name)} ${state} <span class="muted">${h(p.source)}</span></h3><dl>` +
+    (p.reason === null ? '' : `<dt>Why</dt><dd>${h(p.reason)}</dd>`) +
+    (p.note === null ? '' : `<dt>Note</dt><dd>${h(p.note)}</dd>`) +
+    `<dt>Roots</dt><dd>${roots}</dd>` +
+    (p.replaces === undefined
+      ? ''
+      : `<dt>Replaces</dt><dd>the ${h(p.replaces.source)} <code>${h(p.replaces.path)}</code></dd>`) +
+    vars +
+    `</dl>${table}</section>`
+  )
+}
+
+async function loadPlugins(): Promise<void> {
+  const out = $('plugins-out')
+  try {
+    const [plugins, config] = await Promise.all([
+      api<PluginsBody>('/api/plugins'),
+      api<ConfigReport>('/api/config'),
+    ])
+    const doc = config.document
+    const warnings = [...plugins.warnings, ...config.warnings]
+    out.innerHTML =
+      '<section class="card"><dl>' +
+      `<dt>Config</dt><dd><code>${h(doc.file)}</code>${doc.fileExists ? '' : ' <span class="muted">(not found: defaults)</span>'}</dd>` +
+      `<dt>Targets</dt><dd>${plugins.targets.map((t) => `<code>${h(t)}</code>`).join(', ') || 'none'}</dd>` +
+      `<dt>Ignored</dt><dd>${plugins.ignore.map((t) => `<code>${h(t)}</code>`).join(', ') || 'none'}</dd>` +
+      `<dt>Agent folders</dt><dd>${[...doc.agentFolders, ...doc.defaultAgentFolders].map((t) => `<code>${h(t)}</code>`).join(', ')}</dd>` +
+      `<dt>idleHours</dt><dd>${doc.idleHours === null ? 'not set (24 unless a plugin says)' : h(String(doc.idleHours))}</dd>` +
+      '</dl></section>' +
+      (warnings.length === 0
+        ? ''
+        : `<section class="card warn"><h3>Warnings</h3><ul>${warnings.map((w) => `<li>${h(w)}</li>`).join('')}</ul></section>`) +
+      plugins.plugins.map((p) => pluginCard(p, config.settings[p.name])).join('')
+  } catch (err) {
+    out.innerHTML = errorCard(err)
+  }
+}
+
+// ---------------------------------------------------------------- history
+
+async function showReceipt(name: string): Promise<void> {
+  const out = $('receipt-out')
+  for (const tr of document.querySelectorAll<HTMLElement>('.history tr[data-name]')) {
+    tr.setAttribute('aria-current', String(tr.dataset['name'] === name))
+  }
+  out.innerHTML = '<p class="muted">Loading...</p>'
+  try {
+    const view = await api<ReceiptView>(`/api/receipt?name=${encodeURIComponent(name)}`)
+    out.innerHTML = `<h2>${h(name)}</h2>` + renderReceipt(view)
+    out.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch (err) {
+    out.innerHTML = errorCard(err)
+  }
+}
+
+async function loadHistory(): Promise<void> {
+  const out = $('history-out')
+  try {
+    const view = await api<HistoryView>('/api/history')
+    const receipts =
+      view.receipts.length === 0
+        ? '<p class="muted">No receipts yet. <code>clean</code> writes one each time it deletes.</p>'
+        : '<div class="scroll"><table class="rows history"><thead><tr><th>Started</th><th>Status</th><th class="num">Deleted</th><th class="num">Failed</th><th class="num">Steps</th><th>Plan</th></tr></thead><tbody>' +
+          view.receipts
+            .map(
+              (r) =>
+                `<tr data-name="${h(r.name)}" tabindex="0"><td>${h(r.startedAt ?? r.name)}</td><td>${r.error === null ? `<span class="badge s-${h(r.status ?? '')}">${h(r.status ?? '')}</span>` : `<span class="error">${h(r.error)}</span>`}</td><td class="num">${r.deleted}</td><td class="num">${r.failed}</td><td class="num">${r.steps}</td><td class="path">${h(r.source ?? '')}</td></tr>`,
+            )
+            .join('') +
+          '</tbody></table></div>'
+    const log =
+      view.log.length === 0
+        ? '<p class="muted">The run log is empty.</p>'
+        : '<div class="scroll"><table class="rows log"><thead><tr><th>At</th><th>Status</th><th>Plan</th><th>Receipt</th></tr></thead><tbody>' +
+          view.log
+            .map(
+              (l) =>
+                `<tr><td>${h(l.at ?? '')}</td><td>${h(l.status ?? '')}</td><td class="path">${h(l.source ?? '')}</td><td class="path">${h(l.receipt ?? '')}</td></tr>`,
+            )
+            .join('') +
+          '</tbody></table></div>'
+    out.innerHTML =
+      `<section class="group"><h3>Receipts <span class="muted">${h(view.receiptsDir ?? 'no state folder')}</span></h3>${receipts}</section>` +
+      `<section class="group"><h3>Run log <span class="muted">${h(view.logFile ?? '')}</span></h3>${log}</section>`
+    for (const tr of out.querySelectorAll<HTMLElement>('tr[data-name]')) {
+      const open = (): void => void showReceipt(tr.dataset['name']!)
+      tr.addEventListener('click', open)
+      tr.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') open()
+      })
+    }
+    if (view.receipts[0] !== undefined) void showReceipt(view.receipts[0].name)
+  } catch (err) {
+    out.innerHTML = errorCard(err)
+  }
+}
+
+// ---------------------------------------------------------------- start
+
+async function start(): Promise<void> {
+  // Take the boot token out of the address bar first: it is spent below.
+  const url = new URL(location.href)
+  const boot = url.searchParams.get('boot')
+  if (boot !== null) {
+    url.searchParams.delete('boot')
+    history.replaceState(null, '', url.pathname + url.search + url.hash)
+  }
+  // A new link wins over a token this tab kept, which a restarted server no longer knows.
+  const signedIn = (boot !== null && (await signIn(boot))) || token !== ''
+  if (!signedIn) {
+    document.querySelector('.wrap')!.innerHTML =
+      '<p class="card error">Not signed in. The link works once and for 60 seconds: start <code>workstation-cleaner serve</code> again for a new one.</p>'
+    return
+  }
+  $('how-out').innerHTML = HOW_IT_WORKS
+  for (const b of document.querySelectorAll<HTMLButtonElement>('nav.tabs button')) {
+    b.addEventListener('click', () => showTab(b.dataset['tab']!))
+  }
+  $('run').addEventListener('click', () => void runSurvey())
+  for (const id of ['f-plugin', 'f-cost', 'f-action'])
+    $(id).addEventListener('change', applyFilters)
+  const tab = new URL(location.href).hash.slice(1)
+  showTab(['status', 'plugins', 'history', 'how'].includes(tab) ? tab : 'status')
+  // The survey is what the page is for: run it once on load.
+  await runSurvey()
+}
+
+void start()

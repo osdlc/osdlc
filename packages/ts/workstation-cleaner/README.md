@@ -373,6 +373,34 @@ A candidate whose delete takes whatever is there by then, as a prune does, sets
 `capped: true`. The re-check drops one whose `bytes` are more than the plan
 showed as `changed`; fewer are fine.
 
+### Explaining states
+
+Every held, refused, protested, skipped or failed state can carry an
+explanation for a person: `{ title, means, why?, todo? }`, where `todo` is
+what the reader can do, in order, each with its command-line `flag` when there
+is one (`--allow <code>`, `--pick <id>`, `--plugin <name>`). The terminal keeps
+its one-line reasons; the explanations ride in the plan and the receipt, and
+`report` and `serve` show them: folded under each row, and once more in a
+"What these mean" card at the end.
+
+A plugin gives a `legend` on its definition: one entry per code it raises,
+`{ title, means, todo? }`. The core fills an objection the plugin did not
+explain from that legend, with the objection's reason as `why`, and adds
+`--allow <code>` to a protest. A plugin explains a row itself where it knows
+more: `explain` on an `Objection` it returns, `heldBecause` on a candidate it
+holds, `explain` on a `Detection` beside its `note`, and a delete that throws
+`new ExplainedError(message, explain)`. `fromLegend(legend, code, why, todo)`
+builds one from the legend, and `legendEntry(legend, code, why, { fill })`
+does the same with each `<name>` in a todo's flag filled in, through
+`shellQuote`, so an id or a path cannot run as shell when pasted. Every id or
+path put into a `flag` goes through `shellQuote`. The web view checks each
+`--pick` and `--allow` step against the plan: an `--allow` covers every row
+with that code, so a step that would run other rows gets a `--spare` for
+each, or gives way to `clean -i`. The core
+explains its own states (`CORE_LEGEND`): its objections, a `lost` row it
+holds, each dropped row and each skipped or failed step. Every field is
+optional; a plugin without them shows its reasons as before.
+
 ### Testing a plugin
 
 `@osdlc/workstation-cleaner/testing` holds what a plugin's own tests need, and no test
@@ -1041,7 +1069,31 @@ workstation-cleaner plan -o plan.json
 workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glob>] [--allow <code>] [--archive [--archive-exclude <glob>]] [-i] [--yes | --dry-run]
 workstation-cleaner config [--format json]   # every plugin's effective settings
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
+workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json]   # one HTML file; deletes nothing
+workstation-cleaner serve [target...] [--port N] [--no-open]   # a read-only web view; deletes nothing
 ```
+
+`report` writes a saved plan, or a receipt, as one HTML file with its styles
+inline and no script. For a plan: each plugin's candidates with the path,
+kind, reason, cost of deleting, size, idle time (read from the reason when it
+gives hours), what a plain `clean` would do with it and every objection, then
+what a plain `clean` would delete in all, by plugin and by cost. For a receipt:
+each step and its result, what was left out and why, and the space freed. A
+receipt records ids and sentences only, so sizes and reasons come from the plan
+it names, when that file is still there, or from `--plan`.
+
+`serve` is a prototype web view on 127.0.0.1, signed in by a link that works
+once, as wayfinder's is. It shows each plugin (`plugins` and `config`), runs the
+survey `status` and `plan` run on a button and shows it as `report` does, with
+filters by plugin, cost and default action, and lists the receipts and the run
+log in the state folder. While the survey runs, the page shows each plugin's
+phase, how long each hook took, what it found so far and each warning as it
+comes; it asks the server every quarter second. Two viewers, or two presses,
+share one survey and see the same progress. A library caller gets the same
+steps from `survey(plugins, ctx, { onProgress })`. It has no clean: nothing on the page deletes. It takes
+`status`'s flags for which plugins and targets it surveys.
+`node scripts/demo-home.mjs <folder>` in this package builds a demo home with
+repositories, worktrees, build folders and editor state to try it on.
 
 | Flag | Meaning, as in repo-cleaner |
 | --- | --- |
@@ -1358,7 +1410,7 @@ the key.
 
 | Setting | Plugins | Default | Meaning |
 | --- | --- | --- | --- |
-| `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway. |
+| `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway, with only the plugins `--plugin` names. |
 | `outsideHome` | `orca`, `docker`, `ollama`, `toolchains` | `false` | `true` runs the plugin although `HOME` is not your real home; `--plugin <name>` does too (see [Which plugins run here](#which-plugins-run-here)). `enabled` alone does not, so a config copied from `config --format json` keeps them out. |
 | `package` | a plugin loaded from a package | none | The npm package it is loaded from. A package whose settings declare `package` themselves is refused. |
 | `idleHours` | `cargo`, `node`, `ollama`, `jetbrains`, `toolchains`, every descriptor | the top-level `idleHours`, else `24` | Hours an artifact must have sat unused before it is a candidate; `0` or more, fractions included (`0.5` is half an hour), and `0` takes every artifact. |
@@ -1461,8 +1513,9 @@ their hooks are called, but for the refusals they can make without reading
 outside: `orca` still refuses every `git` worktree under `/orca/workspaces/`.
 `status`, `plan` and `clean` print a warning such as `orca: skipped: HOME is not
 your real home, and this plugin reads state outside it; it still refuses what
-it can tell without reading outside it; run it with --plugin orca, or set
-plugins.orca.outsideHome: true in the config`, and `plugins` lists each as `not
+it can tell without reading outside it; set plugins.orca.outsideHome: true in
+the config to run it, or name it in --plugin with every other plugin to run
+(--plugin runs only those)`, and `plugins` lists each as `not
 detected` with the same note, ending `; set plugins.<name>.outsideHome: true in
 the config to run it`, since it takes no `--plugin`. When the account's home
 cannot be read, the note says `your real home could not be found` and the home
@@ -1500,7 +1553,7 @@ beside `targets`, `ignore` and `warnings`.
 targets: /Users/me/dev
   git    built-in  detected; roots: none, the targets alone
   cargo  built-in  detected; roots: none, the targets alone
-  node   built-in  disabled: plugins.node.enabled is false; status, plan or clean with --plugin node runs it anyway
+  node   built-in  disabled: plugins.node.enabled is false; status, plan or clean with --plugin node runs it anyway (--plugin runs only the plugins it names)
   orca   built-in  detected; roots: none, the targets alone; note: Orca is installed but not running
   go     user      detected; roots: /Users/me/go/pkg/mod (itself too)
     ${GOPATH}      = /Users/me/go  from value (tried env GOPATH: not set)

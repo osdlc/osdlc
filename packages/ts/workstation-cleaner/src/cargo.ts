@@ -15,6 +15,7 @@ import { join, relative } from 'node:path'
 import { z } from 'zod'
 
 import {
+  artifactLegend,
   artifactPlugin,
   artifactRow,
   checkoutsOf,
@@ -31,6 +32,9 @@ import { idleHoursSetting, present, type Kit } from './kit.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Plugin } from './types.ts'
 
 export const CARGO_PLUGIN = 'cargo'
+
+/** What the `cargo` plugin's refusals and holds mean, for a person. */
+export const CARGO_LEGEND = artifactLegend(CARGO_PLUGIN)
 
 /** The folder the plugin cleans, and the file that detects it. */
 export const CARGO_PROJECT = { dir: 'target', marker: 'Cargo.toml' } as const
@@ -131,7 +135,7 @@ async function rowsOrThrow(env: Env, checkout: Checkout): Promise<Row[]> {
         path: dir,
         checkout: checkout.path,
         idle: !since.unmeasured && since.hours !== null && since.hours >= threshold,
-        ...(since.unmeasured ? { unmeasured: true } : {}),
+        ...(since.unmeasured ? { unmeasured: true } : { hours: since.hours }),
         why: 'incremental builds are off for this checkout',
         held,
       }),
@@ -160,5 +164,6 @@ export const cargoDefinition = definePlugin({
   name: CARGO_PLUGIN,
   api: PLUGIN_API,
   settings: z.strictObject({ idleHours: idleHoursSetting }),
+  legend: CARGO_LEGEND,
   create: ({ settings, kit }) => cargoPlugin({ idleHours: settings.idleHours }, kit),
 })
