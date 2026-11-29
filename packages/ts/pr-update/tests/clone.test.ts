@@ -1155,7 +1155,7 @@ describe('review round 1', () => {
     const token = claimCloneLock(cloneLockPath(clone), 0)!
     try {
       const started = Date.now()
-      // The default wait is 60 s: a rehearsal that waited would time out this test.
+      // The default wait (`MIRROR_LOCK_WAIT_MS`, src/mirror.ts) would outlast this test's timeout.
       const r = await runWith(
         { terminal: { canPrompt: () => false } },
         {},
@@ -1278,7 +1278,7 @@ describe('pruning at the end of update --apply', () => {
     const token = claimCloneLock(cloneLockPath(old), 0)!
     try {
       const started = Date.now()
-      // The default wait is 60 s: pruning that waited would time out this test.
+      // The default wait (`MIRROR_LOCK_WAIT_MS`, src/mirror.ts) would outlast this test's timeout.
       const r = await runWith(
         { terminal: { canPrompt: () => false } },
         {},

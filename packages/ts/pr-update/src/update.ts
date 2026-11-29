@@ -831,8 +831,8 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
             })
         : (verifyVerbsOf.get(repo) ?? [])
     const lease = writes ? at.lease : undefined
-    // Only in a managed clone, whose `rr-cache/` is pr-update's: in the project root and a located
-    // checkout, the person's own resolutions are never replayed, and none is recorded there.
+    // Only in a managed clone, whose `rr-cache/` is pr-update's (`integrationEnv` in
+    // update/execute.ts).
     const rerere = effectiveCfg.rerere && at.target?.source === 'clone'
     results.push(
       ...(await updateAll(
@@ -968,18 +968,15 @@ interface Served {
 }
 
 /**
- * The client a served checkout is updated through. Its `at()` clients run in the run's worktrees
- * and kept trees, so every call it makes runs without an inherited `GIT_DIR`, `GIT_WORK_TREE` or
- * the other variables that pick a repository: in a linked worktree they would act on the
- * repository `GIT_DIR` names and could move its checked-out branch. It also runs with hooks off,
- * the project root's included, since a worktree checks out the PR's own files and a relative
- * `core.hooksPath` (`.husky`) would run the hooks the PR's author wrote: at `worktree add`, at
- * the checkout of the PR's head, and at the push. So a person's own pre-push hook does not run
- * on pr-update's pushes either. The project root's fetch, survey, listing and branch mode's sync,
- * in the person's own checkout, keep the environment as given (`survey.ts`,
- * `syncLocalCheckout`). The two agree on the project root because the CLI refuses, before it
- * fetches, a run whose variables find another repository or another top level than the
- * directory's own (`repositoryVarsRefusal`).
+ * The client a served checkout is updated through, the project root's included: its `at()`
+ * clients run in the run's worktrees and kept trees, which hold the PR's files, so it runs with
+ * hooks off and without the variables that pick a repository (`targetGitOptions` in
+ * update/execute.ts says why). So a person's own pre-push hook does not run on pr-update's
+ * pushes either. The project root's fetch, survey, listing and branch mode's sync, in the
+ * person's own checkout, keep the environment as given (`survey.ts`, `syncLocalCheckout`). The
+ * two agree on the project root because the CLI refuses, before it fetches, a run whose
+ * variables find another repository or another top level than the directory's own
+ * (`repositoryVarsRefusal`).
  */
 function gitOf(path: string, env: Pick<UpdateEnv, 'git'>): Git {
   return new Git(path, targetGitOptions(env.git))
@@ -1063,8 +1060,7 @@ interface RoutedAttempts {
  *
  * A target's own store lives on its own remote or in its own folder, so an error from it (a
  * remote that refuses `refs/pr-update/*`) is that target's alone: it lands in `broken`, and the
- * call reads as no record. An error from `fallback`, the project root's store, ends the run as
- * it always has.
+ * call reads as no record. An error from `fallback`, the project root's store, ends the run.
  */
 function routeAttempts(
   served: ReadonlyMap<string, Served>,

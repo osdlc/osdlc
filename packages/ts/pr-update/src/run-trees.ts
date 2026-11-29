@@ -48,9 +48,9 @@ export type RunAlive = (pid: number, startedAt: number) => boolean
  * started, so its own process always started earlier. But the start time is read against the
  * wall clock, which a clock step (NTP, a suspended laptop, a person setting the time) can move
  * by more than the 2 s `sameProcess` allows, and a run misread as dead has its worktree
- * force-removed. So the margin is wide: 10 minutes. The cost is small: an unrelated process
- * that reuses a dead run's pid within 10 minutes of that run's start keeps its worktree until
- * the pid is free again.
+ * force-removed. So the margin is wide. The cost is small: an unrelated process that reuses a
+ * dead run's pid within the margin of that run's start keeps its worktree until the pid is free
+ * again.
  */
 export const RUN_START_MARGIN_MS = 10 * 60 * 1000
 

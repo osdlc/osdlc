@@ -232,8 +232,8 @@ export function cloneHostProblem(path: string, host: string): string | null {
  * Take write for group and others off `path` and everything under it, as `chmod -R go-w` does,
  * without following a symbolic link. `gh repo clone` lays the clone down under the process's
  * umask, which may let others write to it. A file that goes while the walk runs is passed over.
- * A detached `git maintenance` the fetch started once took and dropped lock files during the walk;
- * `NO_MAINTENANCE` now keeps one from starting, and this stays as a backstop.
+ * A detached `git maintenance` would take and drop lock files during the walk; `NO_MAINTENANCE`
+ * keeps one from starting, so this is a backstop.
  */
 function dropOthersWrite(path: string): void {
   const gone = (e: unknown): boolean => (e as NodeJS.ErrnoException).code === 'ENOENT'
@@ -493,11 +493,8 @@ export class CloneError extends Error {
  * 4. in the clone's own config, `credential.https://<host>.helper` set to an empty value and then
  *    to `!<gh> auth git-credential`, as `gh auth setup-git` writes them, so later fetches and
  *    pushes authenticate whatever the global git config holds. `<gh>` is the absolute path
- *    {@link credentialHelper} finds, never a name the shell looks up on `PATH`: a push runs the
- *    helper in the run worktree, which holds the PR's files, so a relative `PATH` entry such as
- *    `.` would run a `gh` the PR commits. pr-update's own git calls there get only the absolute
- *    `PATH` entries (`targetGitEnv`); a person's own git command in a kept tree does not. When it
- *    finds none, no helper is set, with a note;
+ *    {@link credentialHelper} finds (see there for why it is never a `PATH` name). When it finds
+ *    none, no helper is set, with a note;
  * 5. `core.longpaths=true`, and `maintenance.auto=false` and `gc.auto=0`, so no git starts a
  *    background maintenance that writes in the clone while it is hardened, moved or read;
  * 6. every `refs/heads/*` deleted, the fetch refspec set to the remote-tracking layout, and
@@ -814,7 +811,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     releaseLock(cloneLockPath(clone), token)
   }
 
-  /** Why a clone {@link hold} did not take was refused, when not because it was busy. */
+  /** Why {@link hold} could not take a clone's lock, when not because another run holds it. */
   const unheld = new Map<string, string>()
 
   /**

@@ -48,7 +48,7 @@ import {
   runAliveWith,
   type PruneOptions,
 } from '../src/prune.ts'
-import { allToolsInstalled, isolatedEnv, literal, worktreePaths } from './support.ts'
+import { allToolsInstalled, canDenySearch, isolatedEnv, literal, worktreePaths } from './support.ts'
 
 /** No process has this pid, so a run named for it is dead. */
 const DEAD = '2147483646.1'
@@ -247,8 +247,7 @@ describe('dead run worktrees under worktrees/', () => {
     expect(git(hook.dir, 'for-each-ref')).toBe(hookRefs)
   })
 
-  // Windows has no search bit for chmod to take away, and root searches any folder.
-  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  test.runIf(canDenySearch)(
     'one holding a folder that cannot be searched fails on its own; the other is still removed (final review round 1)',
     () => {
       const checkout = makeGitFixture({ dir: join(scratch, 'dev', 'web') })
@@ -271,8 +270,7 @@ describe('dead run worktrees under worktrees/', () => {
     },
   )
 
-  // Windows has no search bit for chmod to take away, and root searches any folder.
-  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  test.runIf(canDenySearch)(
     'an owner folder that cannot be searched fails on its own; a sibling repository is still pruned (final review round 2)',
     () => {
       const web = makeGitFixture({ dir: join(scratch, 'dev', 'web') })

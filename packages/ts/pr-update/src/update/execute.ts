@@ -25,11 +25,8 @@
  * the rebase, and the PR is retried as a merge, which meets the same conflict
  * once. Only then is `repair` called, so an agent is never asked to fix twenty
  * versions of one conflict. The outcome records the change of strategy, so a
- * reader does not mistake the push for a rebase. A run uses rerere only while it
- * holds the clone's rerere lock (`./rerere.ts`): it empties the cache when it
- * takes the lock, whenever a PR ends without a push, and when it lets go, so a
- * resolution it replays was made in this run, by a PR that was pushed or by the
- * PR in flight.
+ * reader does not mistake the push for a rebase. Which resolutions a run may
+ * replay, and when the cache is emptied: `./rerere.ts`.
  *
  * With `on_rebase_conflict: repair`, a repository that refuses merges repairs
  * each stop instead, up to a cap, and never falls back to a merge.
@@ -175,9 +172,8 @@ export interface UpdateSettings {
   /**
    * Whether an `apply` run of {@link updateAll} uses git's rerere here: set only for a repository
    * whose `rr-cache/` pr-update owns, a managed clone, and only when `pr_update.rerere` allows it
-   * (see `rerere` in config.ts and {@link integrationEnv}). Absent means off: in anyone's own
-   * checkout git's rerere is turned off for every pr-update command (`targetGitEnv`), so it
-   * neither replays nor records there. {@link updateOne} alone never uses it.
+   * (see `rerere` in config.ts and {@link integrationEnv}). Absent means off.
+   * {@link updateOne} alone never uses it.
    */
   rerere?: boolean | undefined
 }
@@ -1100,7 +1096,6 @@ export function targetGitEnv(
   return path === undefined ? env : { ...env, PATH: path }
 }
 
-/** Whether `updateAll` uses git's rerere: `apply`, and `UpdateSettings.rerere`. */
 function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
   return apply && settings.rerere === true
 }
@@ -1540,8 +1535,7 @@ export async function updateAll(
     skipOnLeaseError?: boolean | undefined
     /**
      * Which worktrees of `git`'s repository the run may clean up, and how it forgets one it
-     * removed. Defaults to {@link PRUNE_ALL}, the library default for a host that passes none;
-     * every CLI target, the project root included, passes `ownedUnder`.
+     * removed. Defaults to {@link PRUNE_ALL} (see `./registrations.ts`).
      */
     records?: WorktreeRecords | undefined
     /**

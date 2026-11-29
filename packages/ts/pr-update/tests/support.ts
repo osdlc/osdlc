@@ -90,6 +90,12 @@ export function isolatedEnv(
   }
 }
 
+/**
+ * Whether a test can deny a folder's search bit and have it hold: not on Windows, which has no
+ * search bit for chmod to take away, and not as root, which searches any folder.
+ */
+export const canDenySearch = process.platform !== 'win32' && process.getuid?.() !== 0
+
 /** The worktree paths in `git worktree list --porcelain` output, in Node's form: git prints `C:/x` on Windows. */
 export function worktreePaths(porcelain: string): string[] {
   return porcelain

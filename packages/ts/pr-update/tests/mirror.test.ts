@@ -49,7 +49,7 @@ import {
   writeMirrorAnswer,
 } from '../src/mirror.ts'
 import { lstatOrNull } from '../src/folders.ts'
-import { isolatedEnv, ownedAllBut } from './support.ts'
+import { canDenySearch, isolatedEnv, literal, ownedAllBut } from './support.ts'
 
 const run = promisify(execFile)
 const CHILD = join(import.meta.dirname, 'write-answer.child.ts')
@@ -367,8 +367,7 @@ describe('lstatOrNull (final review)', () => {
     expect(lstatOrNull(join(scratch, 'file'))?.isFile()).toBe(true)
   })
 
-  // Windows has no search bit for chmod to take away, and root searches any folder.
-  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  test.runIf(canDenySearch)(
     'a path under a folder that cannot be searched is not taken for a missing one',
     () => {
       const shut = join(scratch, 'shut')
@@ -867,7 +866,7 @@ describe('the folders between the clone directory and a clone (review round 2)',
         {
           into: expect.stringMatching(
             new RegExp(
-              `^${escapeRe(dirname(final))}/\\.tmp-api\\.git-${process.pid}-[A-Za-z0-9]{6}/api\\.git$`,
+              `^${literal(dirname(final))}/\\.tmp-api\\.git-${process.pid}-[A-Za-z0-9]{6}/api\\.git$`,
             ),
           ),
           mode: 0o700,
@@ -1183,8 +1182,3 @@ describe('writeMirrorAnswer', () => {
     })
   })
 })
-
-/** `text` with every character a regular expression gives a meaning escaped. */
-function escapeRe(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}

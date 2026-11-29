@@ -1185,7 +1185,7 @@ export function surveyWithTargets(
     // a `fetch.prune` in its config: against that refspec, prune would delete
     // every `<remote>/*` ref with no branch behind it, such as a `pr/*` the
     // checkout's own fetch line keeps there. A managed clone is the run's own, so its
-    // unscoped fetch prunes. A clone is fetched and read under its lock, which stamps it as used.
+    // unscoped fetch prunes. Its lock and stamp: `ManagedClones.use`.
     const { remote } = target
     const own = target.source === 'root'
     const clone = target.source === 'clone'

@@ -502,7 +502,7 @@ describe('resolveTargets', () => {
     expect(both).toThrow(
       '--repo github.com/x/y and --repo git.example.com/X/Y are x/y on different hosts; a run takes one of them',
     )
-    // Two ports of one host may be two servers (S13).
+    // Two ports of one host may be two servers.
     expect(() =>
       resolveTargets(
         'o/r',

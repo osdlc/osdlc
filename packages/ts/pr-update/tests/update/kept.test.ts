@@ -12,6 +12,7 @@ import {
   type KeptPlace,
   type KeptRecord,
 } from '../../src/update/kept.ts'
+import { canDenySearch } from '../support.ts'
 
 describe('kept branch names', () => {
   const git = new Git(tmpdir())
@@ -77,8 +78,7 @@ describe('keptOwnerElsewhere', () => {
     expect(keptOwnerElsewhere(place, record(join(root, 'gone.git')))).toBeNull()
   })
 
-  // Windows has no search bit for chmod to take away, and root searches any folder.
-  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  test.runIf(canDenySearch)(
     'one that cannot be read is not gone, so it is elsewhere (final review round 3)',
     () => {
       const shut = join(root, 'shut')
