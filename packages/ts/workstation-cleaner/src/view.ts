@@ -353,7 +353,7 @@ export function planView(
     Tally
   >
   const total = emptyTally()
-  const byPlugin = new Map<string, Tally>()
+  const byPlugin = new Map<string, { total: Tally; costs: Map<string, Tally> }>()
   const byCost = new Map<string, Tally>()
   const wouldDelete = emptyTally()
   for (const c of plan.candidates) {
@@ -367,9 +367,12 @@ export function planView(
       add(g.runs, view.bytes)
       add(wouldDelete, view.bytes)
       const cost = view.cost ?? 'not said'
-      if (!byPlugin.has(c.owner)) byPlugin.set(c.owner, emptyTally())
+      if (!byPlugin.has(c.owner)) byPlugin.set(c.owner, { total: emptyTally(), costs: new Map() })
+      const mine = byPlugin.get(c.owner)!
+      if (!mine.costs.has(cost)) mine.costs.set(cost, emptyTally())
       if (!byCost.has(cost)) byCost.set(cost, emptyTally())
-      add(byPlugin.get(c.owner)!, view.bytes)
+      add(mine.total, view.bytes)
+      add(mine.costs.get(cost)!, view.bytes)
       add(byCost.get(cost)!, view.bytes)
     }
   }
@@ -392,7 +395,11 @@ export function planView(
     byAction,
     wouldDelete: {
       total: wouldDelete,
-      byPlugin: [...byPlugin].map(([plugin, t]) => ({ plugin, ...t })),
+      byPlugin: [...byPlugin].map(([plugin, { total: t, costs }]) => ({
+        plugin,
+        ...t,
+        costs: [...costs].map(([cost, c]) => ({ cost, ...c })),
+      })),
       byCost: [...byCost].map(([cost, t]) => ({ cost, ...t })),
     },
     total,

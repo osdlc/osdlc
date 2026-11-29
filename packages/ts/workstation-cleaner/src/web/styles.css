@@ -114,6 +114,12 @@ table.mini {
   width: auto;
   min-width: 260px;
 }
+.nowrap {
+  white-space: nowrap;
+}
+p.by-cost {
+  margin: 6px 0 0;
+}
 th,
 td {
   text-align: left;
@@ -129,6 +135,8 @@ th {
 }
 table.rows {
   table-layout: fixed;
+  /* On a narrow screen the table scrolls in its box, and the path column keeps room. */
+  min-width: 820px;
 }
 table.rows col.c-action {
   width: 170px;
@@ -338,6 +346,7 @@ details > summary {
 table.rows.history,
 table.rows.log {
   table-layout: auto;
+  min-width: 0;
 }
 #progress-out > summary {
   font-weight: 600;
@@ -347,6 +356,7 @@ table.rows.log {
 }
 table.rows.progress {
   table-layout: auto;
+  min-width: 0;
 }
 .steps {
   font-size: 12px;
@@ -417,6 +427,48 @@ details.exact pre {
   white-space: pre-wrap;
   font-size: 12px;
   margin: 4px 0 0;
+}
+/*
+ * Raw JSON: a long line wraps, breaking a long path or id anywhere, so none
+ * runs off the edge of the box; the box scrolls down only.
+ */
+details.raw > summary {
+  font-size: 12px;
+  color: var(--wc-text-muted);
+}
+details.raw pre,
+dialog#raw pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden auto;
+  font-size: 12px;
+  margin: 4px 0 0;
+  padding: 8px;
+  background: var(--wc-bg-base);
+  border: 1px solid var(--wc-border);
+  border-radius: var(--wc-radius-sm);
+}
+details.raw pre {
+  max-height: 320px;
+  max-width: 100%;
+}
+details.raw-doc pre {
+  max-height: 70vh;
+}
+dialog#raw {
+  width: min(1100px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 12px 16px;
+  background: var(--wc-bg-surface);
+  color: var(--wc-text-primary);
+  border: 1px solid var(--wc-border);
+  border-radius: var(--wc-radius-sm);
+}
+dialog#raw::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+dialog#raw pre {
+  height: calc(100vh - 140px);
 }
 dl.legend {
   display: block;
