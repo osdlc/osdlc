@@ -80,7 +80,7 @@ import type {
   Ports,
   TargetCheckout,
 } from './ports.ts'
-import { claimsToBeClone } from './mirror.ts'
+import { CLONE_MARKER, claimsToBeClone } from './mirror.ts'
 import { realOr } from './real-path.ts'
 import { terminalConfirmPush } from './update/confirm.ts'
 import {
@@ -1169,7 +1169,7 @@ function settleKept(
         keptRefusal(
           place,
           record,
-          `its owner ${owner} is a managed clone, whose lock this run cannot take`,
+          `its owner ${owner} is, or claims to be, a managed clone (it holds ${CLONE_MARKER}), whose lock this run cannot take`,
         ),
       )
       return 'refused'

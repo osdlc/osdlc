@@ -101,8 +101,9 @@ export const CLONE_MARKER = 'pr-update-clone.json'
 /**
  * Whether the git directory at `gitDir` says it is a managed clone: something is at its
  * {@link CLONE_MARKER}, in any form, a dangling symbolic link included. One that cannot be looked
- * at counts as a claim too, so the caller takes the cautious path: such an owner is changed only
- * under its lock, and used only when {@link checkClone} accepts it.
+ * at counts as a claim too, so the caller takes the cautious path. A claim is not proof: prune and
+ * `kept push` go on to {@link checkClone}. `update` does not: it lists a claimed owner's kept trees
+ * and removes them with git there, the removal under the owner's lock.
  */
 export function claimsToBeClone(gitDir: string): boolean {
   try {

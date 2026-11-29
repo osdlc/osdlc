@@ -473,7 +473,9 @@ describe('a kept tree whose owner claims to be a managed clone', () => {
       symlinkSync(join(scratch, 'nowhere'), join(ownGitDir(), CLONE_MARKER))
       const out = await update({ args: { discardKept: true } })
       expect(existsSync(kept)).toBe(true)
-      expect(JSON.stringify(out)).toContain('is a managed clone')
+      expect(JSON.stringify(out)).toContain(
+        'claims to be, a managed clone (it holds pr-update-clone.json)',
+      )
     },
   )
 
