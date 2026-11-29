@@ -156,7 +156,7 @@ suite('stderr patterns', () => {
     expect(f.kind).toBe(kind)
     expect(f.message).toBe(message)
     expect(f.exitCode).toBe(result.exitCode)
-    expect(f.argv).toEqual(['status', '--porcelain', '-z'].slice(0, f.argv.length))
+    expect(f.argv).toEqual(['status', '--porcelain', '--untracked-files=normal'])
     expect(f.detail).toBe([result.stderr, result.stdout].filter(Boolean).join('\n'))
     expect(f.cause).toBeInstanceOf(FailureError)
     expect(f.cause?.failure.kind).toBe('exit')

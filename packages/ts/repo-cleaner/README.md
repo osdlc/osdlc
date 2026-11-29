@@ -576,7 +576,15 @@ A **verdict** is what the sweep concluded about a row:
 | `keep` | Structural (the default branch, the current checkout, the primary worktree), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 The report shows `prune` for a `delete` row whose worktree directory is
-already gone: only the stale record goes.
+already gone: only the stale record goes. The record holds the worktree's
+HEAD, so one on a branch that still exists, or at a commit a local branch, a
+tag or a remote-tracking branch holds, is a `delete`. A detached one with its
+own commits would leave its HEAD on no ref: its prune is a `review` that
+carries `abandon-unmerged`, and `evidence.headOnRef` is `false`. One whose
+HEAD git cannot place (`null`) is held the same way. So is one whose branch
+was deleted: git then names no commit for it (it lists an all-zero id), so the
+row says its last commit is not known and names no `git branch` command to
+restore it; its note says where the commit may still be found.
 
 A **risk** is what deleting a row would lose. Each row lists its risks, and
 you approve them by name with `--allow`:
@@ -705,7 +713,13 @@ Everything else is held back. A branch that is neither merged nor an ancestor
 is `review` with the reasons spelled out, not a guess. A worktree
 holding uncommitted or unpushed work is never proposed for removal whatever
 else is true of it — losing an hour of someone's work costs more than any
-amount of clutter.
+amount of clutter. A worktree's commits are counted against its upstream, else
+`<remote>/<default>`; when that does not resolve (a remote never fetched), or
+the worktree's HEAD does not (its branch deleted), the count is not known,
+which is not none: `evidence.aheadUnknown` is set, the reason names what did
+not resolve, and the row carries `abandon-unmerged`. Untracked files are counted
+even where `status.showUntrackedFiles=no` would hide them: the sweep runs `git
+status --untracked-files=normal`, since `git worktree remove` deletes them.
 
 A clean worktree whose HEAD is merged by ancestry alone, with no merged PR
 or patch match, needs one more sign, because a worktree that `git worktree
@@ -1241,7 +1255,7 @@ const receipt = run(preview)
 | `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
 | `inspectWorktree(path, opts?)` | One worktree judged as a sweep judges it, submodules included |
-| `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks |
+| `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks, and the row's `notes` (on a blocked row, one per blocker) |
 | `removeCandidate(candidate, opts?)` | Delete one candidate as `run` takes one row: archive first with `archive`, the live-process and unsafe-force checks, the removal, its verification. Returns a `CandidateRemoval` (`ok`, `steps`, `error`, and `archiveFailed` for a failed archive push, which a host should treat as fatal). With `archived`, an `archiveCandidates` answer, nothing is pushed, and a candidate whose unlanded work it does not hold as it is now is refused. Never throws for a refused or failed delete |
 | `archiveCandidates(candidates, opts)` | Push one archive of the unlanded work of one repository's candidates, as `run` does, and check the remote has it. Returns a `CandidateArchive`; throws when it cannot be made. Deletes nothing |
 | `archiveProblem(candidate, archived)` | Why a candidate may not be deleted on that archive, or null when it may |

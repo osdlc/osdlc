@@ -15,7 +15,7 @@ import type { GitFailure } from '../src/failure.ts'
 
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 
 import {
   AsyncGit,
@@ -179,6 +179,7 @@ describe('AsyncGit — parity with Git', () => {
     sync.rebaseAbort()
     sync.rebaseContinue()
     sync.lsFilesUnmerged()
+    sync.checkAttr(['diff'], ['a.ts'])
     sync.lsFilesTagged()
     sync.submodules()
     sync.lsFiles({ others: true, directory: true })
@@ -300,6 +301,7 @@ describe('AsyncGit — parity with Git', () => {
     await asyncGit.rebaseAbort()
     await asyncGit.rebaseContinue()
     await asyncGit.lsFilesUnmerged()
+    await asyncGit.checkAttr(['diff'], ['a.ts'])
     await asyncGit.lsFilesTagged()
     await asyncGit.submodules()
     await asyncGit.lsFiles({ others: true, directory: true })
@@ -349,7 +351,7 @@ describe('AsyncGit — parity with Git', () => {
     expect(await asyncGit.currentBranch()).toEqual(sync.currentBranch())
     expect(sync.worktrees()).toEqual([
       {
-        path: '/repo',
+        path: normalize('/repo'),
         head: 'abc',
         branch: 'main',
         detached: false,
@@ -358,7 +360,7 @@ describe('AsyncGit — parity with Git', () => {
         lockReason: null,
       },
       {
-        path: '/wt',
+        path: normalize('/wt'),
         head: 'def',
         branch: null,
         detached: true,
@@ -606,7 +608,7 @@ describe('AsyncGit — parity with Git', () => {
   test('an undeclared non-zero exit rejects, query or not', async () => {
     const r = recorder({
       'config --get user.name': { exitCode: 128, stderr: 'fatal: not a repo' },
-      'status --porcelain': { exitCode: 128, stderr: 'fatal: not a repo' },
+      'status --porcelain --untracked-files=normal': { exitCode: 128, stderr: 'fatal: not a repo' },
     })
     const git = new AsyncGit(CWD, { backend: cliBackend({ runner: r.async }) })
     await expect(git.configGet('user.name')).rejects.toThrow(FailureError)
@@ -639,7 +641,7 @@ describe('AsyncGit — parity with Git', () => {
 
   test('try returns the same union as the sync client, promised', async () => {
     const r = recorder({
-      'status --porcelain': { exitCode: 128, stderr: 'fatal: not a repo' },
+      'status --porcelain --untracked-files=normal': { exitCode: 128, stderr: 'fatal: not a repo' },
       'config --get no.such.key': { exitCode: 1 },
     })
     const git = new AsyncGit(CWD, { backend: cliBackend({ runner: r.async }) })
@@ -655,7 +657,9 @@ describe('AsyncGit — parity with Git', () => {
   })
 
   test('soft resolves to the verb absence value on failure, as the sync client does', async () => {
-    const r = recorder({ 'status --porcelain': { exitCode: 128, stderr: 'fatal: not a repo' } })
+    const r = recorder({
+      'status --porcelain --untracked-files=normal': { exitCode: 128, stderr: 'fatal: not a repo' },
+    })
     const git = new AsyncGit(CWD, { backend: cliBackend({ runner: r.async }) })
     expect(await git.soft.statusPorcelain()).toEqual([])
     expect(await git.soft.isDirty()).toBe(false)
@@ -690,6 +694,7 @@ describe('AsyncGit — parity with Git', () => {
       '--work-tree=/tree',
       'status',
       '--porcelain',
+      '--untracked-files=normal',
     ])
     expect(opts[0]!.env).toEqual({ GIT_AUTHOR_DATE: '2020-01-01T00:00:00+0000' })
   })
@@ -839,7 +844,7 @@ describe('AsyncGit — symbolicRef, mainCheckout, mergeBase, checkIgnoreVerbose'
   })
 
   test('mainCheckout names a --separate-git-dir checkout, and a bare store has none', async () => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'typed-git-sepdir-')))
+    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'typed-git-sepdir-')))
     try {
       const checkout = join(scratch, 'checkout')
       const store = join(scratch, 'store.git')
