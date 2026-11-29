@@ -165,7 +165,7 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         # pr-update's state directory, whose attempts/ the cache steps keep (see `cache-attempts`).
-        # 0.17 and earlier keep them in .pr-update/ and ignore this.
+        # 0.17 and earlier keep their records in .pr-update/ and ignore this.
         OSDLC_STATE_DIR: ${{ runner.temp }}/pr-update-state
         PR_UPDATE_VERSION: ${{ inputs.pr-update-version }}
         PR_NUMBER: ${{ inputs.pr }}

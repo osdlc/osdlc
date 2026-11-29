@@ -41,9 +41,9 @@
  *
  * A tool that passes neither `vendorDirs` nor `dir` keeps the old place:
  * `$XDG_STATE_HOME/<tool>/trusted/`, or `~/.local/state/<tool>/trusted/` when
- * the variable is unset, on every platform. A leading `~` in the variable is expanded, because direnv, `.env`
- * loaders and CI YAML pass a literal `~` through. No tool changes place until
- * it opts in.
+ * the variable is unset, on every platform. A leading `~` in the variable is
+ * expanded, because direnv, `.env` loaders and CI YAML pass a literal `~`
+ * through. No tool changes place until it opts in.
  *
  * ## What a trust decision is keyed on
  *

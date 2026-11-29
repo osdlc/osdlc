@@ -63,6 +63,8 @@ export function sshAliasResolver(
     if (!plainHostName(alias)) return null
     // `--`, though a plain host name never starts with `-`.
     const out = runner.run(['-G', '--', alias], { cwd: homedir(), timeoutMs: 5_000 })
+    // `$` under the `m` flag matches before a `\r` as well as a `\n`, and `\S` stops before it,
+    // so CRLF output needs no `\r?`.
     const named = out.exitCode === 0 ? /^hostname (\S+)$/m.exec(out.stdout)?.[1] : undefined
     const host = named === undefined || named.toLowerCase() === alias.toLowerCase() ? null : named
     cache.set(alias, host)
