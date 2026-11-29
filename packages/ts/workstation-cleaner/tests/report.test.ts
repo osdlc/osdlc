@@ -598,3 +598,78 @@ describe('raw JSON', () => {
     expect(full.io.out.match(/<details class="raw">/g)).toHaveLength(evilPlan().candidates.length)
   })
 })
+
+describe('what a plain clean would delete', () => {
+  const MB = 1024 * 1024
+  const row = (
+    owner: string,
+    name: string,
+    bytes: number,
+    cost?: 'rebuild' | 're-download',
+  ): Candidate => ({
+    id: `artifact:/home/me/dev/${name}`,
+    kind: 'artifact',
+    path: `/home/me/dev/${name}`,
+    owner,
+    why: 'idle',
+    bytes,
+    evidence: {},
+    ...(cost === undefined ? {} : { costDescription: cost }),
+  })
+  const mixed = (): Plan =>
+    plan(
+      {
+        candidates: [
+          row('node', 'a/node_modules', 2 * MB, 're-download'),
+          row('node', 'b/.next', 1 * MB, 'rebuild'),
+          row('node', 'c/node_modules', 3 * MB, 're-download'),
+          row('cargo', 'd/target', 6 * MB, 'rebuild'),
+          row('docker', 'e', 4 * MB),
+        ],
+        objections: [],
+        warnings: [],
+      },
+      { targets: ['/home/me/dev'], now: new Date('2026-11-28T12:00:00Z') },
+    )
+
+  test('one table: each plugin with the costs of its rows, then the totals by cost', () => {
+    const view = planView(mixed(), { tilde })
+    const node = view.wouldDelete.byPlugin.find((r) => r.plugin === 'node')!
+    expect(node).toMatchObject({ count: 3, bytes: 6 * MB })
+    expect(node.costs).toEqual([
+      { cost: 're-download', count: 2, bytes: 5 * MB, unsized: 0 },
+      { cost: 'rebuild', count: 1, bytes: 1 * MB, unsized: 0 },
+    ])
+    // The plugins' costs add up to the totals by cost.
+    const summed = new Map<string, number>()
+    for (const p of view.wouldDelete.byPlugin)
+      for (const c of p.costs) summed.set(c.cost, (summed.get(c.cost) ?? 0) + c.count)
+    expect(Object.fromEntries(summed)).toEqual(
+      Object.fromEntries(view.wouldDelete.byCost.map((c) => [c.cost, c.count])),
+    )
+    expect(view.wouldDelete.byCost).toEqual([
+      { cost: 're-download', count: 2, bytes: 5 * MB, unsized: 0 },
+      { cost: 'rebuild', count: 2, bytes: 7 * MB, unsized: 0 },
+      { cost: 'not said', count: 1, bytes: 4 * MB, unsized: 0 },
+    ])
+
+    const html = renderPlan(view)
+    expect(html.match(/<table class="mini summary">/g)).toHaveLength(1)
+    expect(html).toContain(
+      '<th>Plugin</th><th class="num">Items</th><th class="num">Size</th><th>Cost of deleting</th>',
+    )
+    const rowOf = (plugin: string): string =>
+      new RegExp(`<tr><td>${plugin}</td>.*?</tr>`).exec(html)?.[0] ?? ''
+    // Two labels: each with its count and size, on the plugin's own row.
+    expect(rowOf('node')).toContain(
+      '<span class="cost c-re-download">re-download</span> 2 · 5 MB</span>, <span class="nowrap"><span class="cost c-rebuild">rebuild</span> 1 · 1 MB',
+    )
+    expect(rowOf('node')).toContain('<td class="num">3</td><td class="num">6 MB</td>')
+    // One label: the pill alone; none: "not said".
+    expect(rowOf('cargo')).toContain('<td><span class="cost c-rebuild">rebuild</span></td>')
+    expect(rowOf('docker')).toContain('<td><span class="muted">not said</span></td>')
+    expect(html).toContain(
+      '<p class="muted by-cost">By cost: re-download 2 items, 5 MB · rebuild 2 items, 7 MB · not said 1 item, 4 MB</p>',
+    )
+  })
+})

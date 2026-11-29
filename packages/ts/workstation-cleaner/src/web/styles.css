@@ -114,6 +114,12 @@ table.mini {
   width: auto;
   min-width: 260px;
 }
+.nowrap {
+  white-space: nowrap;
+}
+p.by-cost {
+  margin: 6px 0 0;
+}
 th,
 td {
   text-align: left;

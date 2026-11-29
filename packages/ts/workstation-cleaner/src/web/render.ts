@@ -240,17 +240,34 @@ const HEAD =
   '<colgroup><col class="c-action"><col><col class="c-kind"><col class="c-cost"><col class="c-size"><col class="c-idle"></colgroup>' +
   '<thead><tr><th>By default</th><th>Path and why</th><th>Kind</th><th>Cost</th><th class="num">Size</th><th class="num" title="Read from the reason text">Idle</th></tr></thead>'
 
-function summaryTable(rows: Array<{ name: string } & Tally>, head: string): string {
-  if (rows.length === 0) return ''
+const sizeText = (t: Tally): string => (t.count - t.unsized === 0 ? '-' : formatBytes(t.bytes))
+
+/** A plugin's cost cell: its one cost, or each cost with its count and size. */
+function costsCell(costs: Array<{ cost: string } & Tally>): string {
+  const pill = (cost: string): string => costBadge(cost === 'not said' ? null : cost)
+  if (costs.length === 1) return pill(costs[0]!.cost)
+  return costs
+    .map((c) => `<span class="nowrap">${pill(c.cost)} ${c.count} · ${h(sizeText(c))}</span>`)
+    .join(', ')
+}
+
+/**
+ * What a plain clean would delete, one row per plugin with the costs of its
+ * rows, then one line of totals by cost.
+ */
+function wouldDeleteTable(wd: PlanView['wouldDelete']): string {
+  if (wd.byPlugin.length === 0) return ''
+  const rows = wd.byPlugin
+    .map(
+      (r) =>
+        `<tr><td>${h(r.plugin)}</td><td class="num">${r.count}</td><td class="num">${h(sizeText(r))}</td><td>${costsCell(r.costs)}</td></tr>`,
+    )
+    .join('')
+  const byCost = wd.byCost.map((c) => `${c.cost} ${tallyText(c)}`).join(' · ')
   return (
-    `<table class="mini"><thead><tr><th>${h(head)}</th><th class="num">Items</th><th class="num">Size</th></tr></thead><tbody>` +
-    rows
-      .map(
-        (r) =>
-          `<tr><td>${h(r.name)}</td><td class="num">${r.count}</td><td class="num">${r.count - r.unsized === 0 ? '-' : h(formatBytes(r.bytes))}</td></tr>`,
-      )
-      .join('') +
-    '</tbody></table>'
+    '<table class="mini summary"><thead><tr><th>Plugin</th><th class="num">Items</th><th class="num">Size</th><th>Cost of deleting</th></tr></thead>' +
+    `<tbody>${rows}</tbody></table>` +
+    `<p class="muted by-cost">By cost: ${h(byCost)}</p>`
   )
 }
 
@@ -265,13 +282,7 @@ export function renderPlan(view: PlanView, raw?: RawOptions): string {
     `<p class="big">${h(tallyText(wd.total))}</p>` +
     (wd.total.count === 0
       ? '<p class="muted">Nothing runs by default. Held and refused items stay; see each plugin below.</p>'
-      : `<div class="split">${summaryTable(
-          wd.byPlugin.map((r) => ({ name: r.plugin, ...r })),
-          'Plugin',
-        )}${summaryTable(
-          wd.byCost.map((r) => ({ name: r.cost, ...r })),
-          'Cost of deleting',
-        )}</div>`) +
+      : wouldDeleteTable(wd)) +
     `<p class="muted">Of ${h(tallyText(view.total))} found.</p>` +
     `<ul class="counts">${counts}</ul></section>`
   const meta =
