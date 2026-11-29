@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { writeJsonAtomic } from '@osdlc/repo-cleaner'
 import { z } from 'zod'
 
+import { ExplanationSchema } from './explain.ts'
 import { COST_DESCRIPTIONS, DROP_REASONS, LEVELS } from './types.ts'
 
 /**
@@ -23,6 +24,7 @@ const candidateFields = {
   requires: z.array(z.string()).optional(),
   name: z.string().optional(),
   held: z.boolean().optional(),
+  heldBecause: ExplanationSchema.optional(),
   costDescription: z.enum(COST_DESCRIPTIONS).optional(),
   unmeasured: z.boolean().optional(),
   capped: z.boolean().optional(),
@@ -49,6 +51,8 @@ export const ObjectionSchema = z.object({
   level: z.enum(LEVELS),
   code: z.string(),
   reason: z.string(),
+  coversLoss: z.boolean().optional(),
+  explain: ExplanationSchema.optional(),
 })
 
 /** A descriptor plugin a plan ran: its name, where its file came from, the file, and the file's sha256. */
@@ -100,6 +104,8 @@ const DroppedSchema = z.object({
   id: z.string(),
   reason: z.enum(DROP_REASONS),
   detail: z.string(),
+  /** The reason told for a person. */
+  explain: ExplanationSchema.optional(),
 })
 
 export type Dropped = z.infer<typeof DroppedSchema>
@@ -118,6 +124,8 @@ export const StepSchema = z.object({
   error: z.string().nullable(),
   /** Each plugin told after the delete, with its error if it failed. */
   notified: z.array(z.object({ plugin: z.string(), error: z.string().nullable() })),
+  /** Why it failed or was skipped, told for a person. */
+  explain: ExplanationSchema.optional(),
 })
 
 export type Step = z.infer<typeof StepSchema>

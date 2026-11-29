@@ -56,6 +56,7 @@ export {
   decide,
   decidePlan,
   inspect,
+  outsideHomeNote,
   plan,
   recheck,
   spares,
@@ -66,6 +67,8 @@ export {
   type PluginState,
   type Selection,
   type Survey,
+  type SurveyEvent,
+  type SurveyOptions,
 } from './run.ts'
 export { PERSONAL_FOLDERS } from './roots.ts'
 export { gitDefinitionWith, gitPlugin, type GitPluginOptions } from './git.ts'

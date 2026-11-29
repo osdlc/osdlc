@@ -19,6 +19,7 @@ import {
   type RunCtx,
 } from '../src/index.ts'
 import {
+  DOCKER_LEGEND,
   composeProject,
   dockerBytes,
   dockerDefinition,
@@ -188,7 +189,8 @@ function fakeDocker(m: Machine = {}, keepVolumes: string[] = []) {
   return { plugin, calls: fake.calls, ran }
 }
 
-const ctx: RunCtx = { cwd: '/', targets: [], allow: [] }
+// HOME is the test's, not the account's: docker reads a daemon outside it, so it is named to run.
+const ctx: RunCtx = { cwd: '/', targets: [], allow: [], outsideHome: ['docker'] }
 const ids = (cs: readonly Candidate[]) => cs.map((c) => c.id)
 
 describe('discover', () => {
@@ -337,7 +339,7 @@ describe('discover', () => {
     const { plugin } = fakeDocker({ systemTime: '29.0.0' })
     const s = await survey([plugin], ctx)
     expect(ids(s.candidates).filter((id) => id.startsWith(DOCKER_VOLUME))).toEqual([])
-    expect(s.objections.filter((o) => o.by === 'docker')).toEqual([
+    expect(s.objections.filter((o) => o.by === 'docker')).toMatchObject([
       {
         by: 'docker',
         candidate: `${DOCKER_IMAGE}:${OLD}`,
@@ -382,7 +384,7 @@ describe('discover', () => {
     const s = await survey([plugin], ctx)
     expect(s.warnings).toEqual([])
     expect(ids(s.candidates)).toEqual([`${DOCKER_VOLUME}:pgdata`, `${DOCKER_IMAGE}:${OLD}`])
-    expect(s.objections.filter((o) => o.by === 'docker')).toEqual([
+    expect(s.objections.filter((o) => o.by === 'docker')).toMatchObject([
       {
         by: 'docker',
         candidate: `${DOCKER_VOLUME}:pgdata`,
@@ -681,7 +683,7 @@ describe('the re-check and the delete', () => {
     const grown = fakeDocker({ du: 'Reclaimable:\t20GB\n' })
     const refused = await clean(p, [grown.plugin], ctx)
     expect(refused.steps).toEqual([])
-    expect(refused.dropped).toEqual([
+    expect(refused.dropped).toMatchObject([
       {
         id: cache,
         reason: 'changed',
@@ -744,9 +746,56 @@ describe('delete', () => {
   })
 })
 
+describe('explanations', () => {
+  test('the legend covers the code it raises, and the note carries an explanation', async () => {
+    const { plugin } = fakeDocker({ du: { fails: 'ERROR: permission denied' } })
+    const s = await survey([plugin], ctx)
+    const mine = s.objections.filter((o) => o.by === 'docker')
+    expect(mine.map((o) => o.code)).toEqual(['not-listed'])
+    for (const o of mine) {
+      expect(DOCKER_LEGEND[o.code]).toBeDefined()
+      expect(o.explain).toMatchObject({ title: DOCKER_LEGEND[o.code]!.title, why: o.reason })
+    }
+  })
+
+  test('a volume is held with why, the pick and allow that run it, and how to keep it for good', async () => {
+    const s = await survey([fakeDocker().plugin], ctx)
+    const v = s.candidates.find((c) => c.id === `${DOCKER_VOLUME}:pgdata`)!
+    expect(v.held).toBe(true)
+    expect(v.heldBecause).toMatchObject({
+      title: DOCKER_LEGEND['held:volume']!.title,
+      why: expect.stringContaining('pgdata'),
+    })
+    expect(v.heldBecause!.todo?.map((t) => t.flag)).toEqual([
+      `--pick ${DOCKER_VOLUME}:pgdata --allow ${DISCARD_USER_DATA}`,
+      'plugins.docker.keepVolumes',
+    ])
+  })
+
+  test('a daemon that does not answer is told in the note', async () => {
+    const s = await survey([fakeDocker({ running: false }).plugin], ctx)
+    expect(s.noteExplain.docker).toMatchObject({
+      title: DOCKER_LEGEND['note:down']!.title,
+      why: s.notes.docker,
+    })
+  })
+
+  test('a delete that finds a change throws the same message, explained', async () => {
+    const p = plan(await survey([fakeDocker().plugin], ctx), {
+      select: [`${DOCKER_BUILD_CACHE}:reclaimable`],
+    })
+    const late = fakeDocker({ duLater: 'Reclaimable:\t3GB\n' })
+    const receipt = await clean(p, [late.plugin], ctx)
+    expect(receipt.steps[0]).toMatchObject({
+      result: 'failed',
+      explain: { title: DOCKER_LEGEND['fail:changed']!.title },
+    })
+  })
+})
+
 describe('the contract', () => {
   test('passes the contract suite', async () => {
-    expect(await contractSuite(fakeDocker().plugin)).toEqual([])
+    expect(await contractSuite(fakeDocker().plugin, { outsideHome: ['docker'] })).toEqual([])
   })
 
   test('is a built-in, after orca, with keepVolumes defaulting to none', () => {

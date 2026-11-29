@@ -43,6 +43,11 @@ export interface CleanCandidate {
   blockers: Blocker[]
   /** What its deletion loses; one `protest` objection each, allowed by name. */
   risks: Risk[]
+  /**
+   * The row's notes for a person, facts and what to do; absent when it has
+   * none. On a `blocked` row, one per blocker, in the order of `blockers`.
+   */
+  notes?: string[]
   /** The repository's remote, where an archive is pushed; null without one. */
   remote: string | null
   /** The ref the repository's local rows are judged against (`origin/main`), the base an archive is made on. */
@@ -76,6 +81,7 @@ export function candidatesOf(sweep: Sweep): CleanCandidate[] {
           ...(worktree === undefined ? {} : { requires: [rowId('worktree', worktree)] }),
           blockers: [...row.blockers],
           risks: [...row.risks],
+          ...(row.notes.length === 0 ? {} : { notes: [...row.notes] }),
           remote: repo.remote,
           // The archive's base, as `run` uses: the local rows' landed-against ref.
           landedRef: refOf(landedFor(repo)),

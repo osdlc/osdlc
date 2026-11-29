@@ -150,7 +150,7 @@ describe('inspectSubmodules', () => {
     const report = inspectSubmodules(new Git(fx.root), fx.worktree)
     expect(report.unpushed).toMatchObject([{ path: 'sub', stashes: 1, unpushedCommits: 0 }])
     expect(submoduleHazards(report, { discard: true })).toEqual([
-      'submodule(s) sub (1 stash) hold work no remote has',
+      'submodule sub (1 stash) holds work no remote has',
     ])
   })
 
@@ -200,7 +200,7 @@ describe('sweeping a worktree with submodules', () => {
     expect(row.blockers).toEqual([])
     // The new commit also moves the gitlink, which the superproject shows as a change.
     expect(row.risks).toEqual(['abandon-unmerged', 'discard-changes'])
-    expect(row.why).toMatch(/unpushed work in submodule\(s\) sub \(1 unpushed commit\)/)
+    expect(row.why).toMatch(/unpushed work in submodule sub \(1 unpushed commit\)/)
   })
 
   test('a submodule stash needs abandon-unmerged alone', () => {
@@ -220,7 +220,7 @@ describe('sweeping a worktree with submodules', () => {
     expect(row.verdict).toBe('review')
     expect(row.risks).toEqual(['discard-changes'])
     expect(row.evidence.submoduleDirtyFiles).toBe(1)
-    expect(row.why).toMatch(/1 in submodule\(s\) sub/)
+    expect(row.why).toBe('1 dirty file, 1 in submodule sub')
   })
 
   test('hidden index flags inside a submodule block, as in the worktree itself', () => {

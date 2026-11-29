@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/workstation-cleaner",
-  "version": "0.5.0",
+  "version": "0.6.2",
   "private": true,
   "description": "Machine cleanup as plugins: each plugin proposes candidates and objects to others, and one plan, one re-check and one receipt cover them all.",
   "license": "MIT OR Apache-2.0",
@@ -54,7 +54,7 @@
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
-    "build": "cli-tool-stamp-version && tsc -p tsconfig.build.json",
+    "build": "cli-tool-stamp-version && tsc -p tsconfig.build.json && node scripts/build-web.mjs",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "test": "vitest run",
     "smoke": "node tests/smoke.mjs",
@@ -64,9 +64,10 @@
     "format:check": "prettier --check .",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
-    "stamp-version": "cli-tool-stamp-version",
+    "stamp-version": "cli-tool-stamp-version && node scripts/stamp-example-ranges.ts",
     "write:descriptor-schema": "node scripts/write-descriptor-schema.ts",
-    "draft:descriptor": "node scripts/draft-descriptor.ts"
+    "draft:descriptor": "node scripts/draft-descriptor.ts",
+    "demo:home": "node scripts/demo-home.mjs"
   },
   "dependencies": {
     "@osdlc/cli-tool": "workspace:^",
@@ -91,6 +92,7 @@
     "ajv": "catalog:",
     "oxlint": "catalog:",
     "prettier": "catalog:",
+    "rolldown": "^1.2.14",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

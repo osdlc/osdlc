@@ -20,7 +20,7 @@ import {
   type Ctx,
   type Survey,
 } from '../src/index.ts'
-import { ORCA_STATUS_LIMIT_MS, parseRecords } from '../src/orca.ts'
+import { ORCA_LEGEND, ORCA_STATUS_LIMIT_MS, parseRecords } from '../src/orca.ts'
 import { contractSuite, fakeContext } from '../src/testing.ts'
 
 const cleanups: Array<() => void> = []
@@ -124,7 +124,8 @@ function fixture(at = 'wt-a') {
   sh(worktree, ['commit', '--allow-empty', '-m', 'feat'])
   sh(root, ['merge', '-q', '--no-ff', '-m', 'Merge wt-branch', 'wt-branch'])
   sh(root, ['push', '-q', 'origin', 'main'])
-  const ctx: Ctx = fakeContext({ cwd: root, targets: [root] })
+  // HOME is the test's, not the account's: orca asks the app outside it, so it is named to run.
+  const ctx: Ctx = fakeContext({ cwd: root, targets: [root], outsideHome: ['orca'] })
   const git = gitPlugin({ probe: idle, sweep: { remotes: [''], offline: true, provider: 'none' } })
   return { root, worktree: realpathSync(worktree), ctx, git }
 }
@@ -140,7 +141,7 @@ const objections = (s: Survey, by = 'orca') =>
   s.objections.filter((o) => o.by === by).map((o) => [o.level, o.code])
 
 describe('detection and scope', () => {
-  const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [] })
+  const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [], outsideHome: ['orca'] })
 
   test('an orca CLI that cannot answer `status` leaves the plugin active with a note and no warning, asking Orca nothing more', async () => {
     const none = fakeRunner(() => undefined)
@@ -253,6 +254,73 @@ describe('objections to the git plugin worktrees', () => {
     const { fx, plugins } = withOrca((wt) => [{ path: wt }], { failPs: true })
     const s = await survey(plugins, fx.ctx)
     expect(objections(s)).toEqual([['refuse', 'orca-unreachable']])
+  })
+})
+
+describe('in a HOME that is not the account’s, where orca does not run', () => {
+  /** `ctx` in a throwaway home, against an account home elsewhere, with orca not named to run. */
+  const fakeHome = (ctx: Ctx): Ctx => ({
+    ...ctx,
+    home: mkdtempSync(join(tmpdir(), 'orca-home-')),
+    accountHome: mkdtempSync(join(tmpdir(), 'orca-account-')),
+    outsideHome: [],
+  })
+
+  test('a merged worktree under its workspaces folder is refused orca-unreachable, Orca is not asked, and clean keeps it', async () => {
+    const fx = fixture('orca/workspaces/wt1')
+    const orca = fakeOrca([{ path: fx.worktree, agents: ['working'], status: 'working' }])
+    const plugins = [fx.git, orcaPlugin({ orca: orca.orca })]
+    const ctx = fakeHome(fx.ctx)
+    const s = await survey(plugins, ctx)
+    const id = `worktree:${fx.worktree}`
+    expect(s.plugins.map((p) => p.name)).toEqual(['git'])
+    expect(s.candidates.map((c) => c.id)).toContain(id)
+    expect(objections(s)).toEqual([['refuse', 'orca-unreachable']])
+    const receipt = await clean(plan(s, { select: [id] }), plugins, ctx)
+    expect(receipt.steps).toEqual([])
+    expect(receipt.dropped).toEqual([expect.objectContaining({ id, reason: 'blocked' })])
+    expect(existsSync(fx.worktree)).toBe(true)
+    expect(orca.calls()).toEqual([])
+  })
+
+  test('a worktree elsewhere is left to git, as when Orca cannot be asked', async () => {
+    const fx = fixture()
+    const orca = fakeOrca([{ path: fx.worktree }])
+    const s = await survey([fx.git, orcaPlugin({ orca: orca.orca })], fakeHome(fx.ctx))
+    expect(objections(s)).toEqual([])
+    expect(orca.calls()).toEqual([])
+  })
+
+  test('a plan made with Orca running keeps the worktree it manages: clean refuses it, and asks Orca nothing', async () => {
+    const fx = fixture()
+    const orca = fakeOrca([{ path: fx.worktree }])
+    const plugins = [fx.git, orcaPlugin({ orca: orca.orca })]
+    const made = await survey(plugins, fx.ctx)
+    expect(objections(made)).toEqual([['note', 'orca-managed']])
+    const id = `worktree:${fx.worktree}`
+    const p = plan(made, { select: [id] })
+    const asked = orca.calls().length
+    const receipt = await clean(p, plugins, fakeHome(fx.ctx))
+    expect(receipt.steps).toEqual([])
+    expect(receipt.dropped).toEqual([
+      {
+        id,
+        reason: 'blocked',
+        detail:
+          'orca objected to it in the plan, and orca was skipped: HOME is not your real home, and this plugin reads state outside it; it still refuses what it can tell without reading outside it',
+        explain: expect.objectContaining({
+          todo: expect.arrayContaining([
+            expect.objectContaining({ flag: 'plugins.orca.outsideHome: true' }),
+            // --plugin runs only what it names: this run's git, and orca.
+            expect.objectContaining({ flag: '--plugin git,orca' }),
+          ]),
+        }),
+      },
+    ])
+    expect(existsSync(fx.worktree)).toBe(true)
+    expect(orca.calls().length).toBe(asked)
+    expect(orca.closed).toEqual([])
+    expect(orca.removed).toEqual([])
   })
 })
 
@@ -402,7 +470,9 @@ describe('records whose directory is gone', () => {
   test('the plugin keeps the contract over them', async () => {
     const gone = join(tmpdir(), 'orca-gone-worktree')
     const o = fakeOrca([{ path: gone }, { path: tmpdir(), main: true }])
-    expect(await contractSuite(orcaPlugin({ orca: o.orca }), { cwd: tmpdir() })).toEqual([])
+    expect(
+      await contractSuite(orcaPlugin({ orca: o.orca }), { cwd: tmpdir(), outsideHome: ['orca'] }),
+    ).toEqual([])
     expect(o.removed).toEqual([])
   })
 
@@ -410,7 +480,7 @@ describe('records whose directory is gone', () => {
     const gone = join(tmpdir(), 'orca-gone-worktree')
     const o = fakeOrca([{ path: gone }, { path: tmpdir(), main: true }])
     const plugin = orcaPlugin({ orca: o.orca })
-    const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [] })
+    const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [], outsideHome: ['orca'] })
     const s = await survey([plugin], ctx)
     expect(s.candidates.map((c) => [c.id, c.kind, c.held, c.ref, c.at, c.path])).toEqual([
       [`orca-record:${gone}`, 'orca-record', true, `repo1::${gone}`, gone, undefined],
@@ -420,6 +490,96 @@ describe('records whose directory is gone', () => {
     const receipt = await clean(plan(s, { pick: [`orca-record:${gone}`] }), [plugin], ctx)
     expect(receipt.steps[0]).toMatchObject({ result: 'ok' })
     expect(o.removed).toEqual([`id:repo1::${gone}`])
+  })
+})
+
+describe('explanations', () => {
+  const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [], outsideHome: ['orca'] })
+
+  test('the legend covers every code it raises, and each objection carries an explanation', async () => {
+    const surveys = [
+      withOrca((wt) => [{ path: wt, terminals: 2, unverifiable: 1, agents: ['working'] }]),
+      withOrca((wt) => [{ path: wt }], { failPs: true }),
+    ]
+    const all = []
+    for (const t of surveys) all.push(...(await survey(t.plugins, t.fx.ctx)).objections)
+    const offline = fixture('orca/workspaces/wt1')
+    const home = {
+      ...offline.ctx,
+      home: mkdtempSync(join(tmpdir(), 'orca-home-')),
+      accountHome: mkdtempSync(join(tmpdir(), 'orca-account-')),
+      outsideHome: [],
+    }
+    const o = fakeOrca([{ path: offline.worktree }])
+    all.push(...(await survey([offline.git, orcaPlugin({ orca: o.orca })], home)).objections)
+    const mine = all.filter((x) => x.by === 'orca')
+    expect(new Set(mine.map((x) => x.code))).toEqual(
+      new Set([
+        'orca-managed',
+        'orca-agent-active',
+        'orca-terminal-unverifiable',
+        CLOSE_TERMINALS,
+        'orca-unreachable',
+      ]),
+    )
+    for (const x of mine) {
+      expect(ORCA_LEGEND[x.code], x.code).toBeDefined()
+      expect(x.explain, x.code).toBeDefined()
+    }
+    // Each cause of orca-unreachable says what to do about that cause.
+    const unreachable = mine.filter((x) => x.code === 'orca-unreachable').map((x) => x.explain!)
+    expect(unreachable.map((x) => x.title)).toEqual([
+      ORCA_LEGEND['orca-unreachable:list']!.title,
+      ORCA_LEGEND['orca-unreachable:offline']!.title,
+    ])
+    expect(unreachable[1]!.todo?.map((t) => t.flag)).toEqual([
+      'plugins.orca.outsideHome: true',
+      '--plugin git,orca',
+    ])
+    expect(
+      mine.find((x) => x.code === CLOSE_TERMINALS)!.explain!.todo?.map((t) => t.flag),
+    ).toContain(`--allow ${CLOSE_TERMINALS}`)
+  })
+
+  test('a gone record is held with why and the pick that runs it', async () => {
+    const gone = join(tmpdir(), 'orca-gone-worktree')
+    const o = fakeOrca([{ path: gone }])
+    const [c] = (await survey([orcaPlugin({ orca: o.orca })], ctx)).candidates
+    expect(c!.heldBecause).toMatchObject({
+      title: ORCA_LEGEND['held:record']!.title,
+      why: expect.stringContaining(gone),
+      todo: [expect.objectContaining({ flag: `--pick orca-record:${gone}` })],
+    })
+  })
+
+  test('a note says what it means and what to do', async () => {
+    const down = fakeOrca([], { running: false })
+    const s = await survey([orcaPlugin({ orca: down.orca })], ctx)
+    expect(s.noteExplain.orca).toMatchObject({
+      title: ORCA_LEGEND['note:down']!.title,
+      why: 'Orca is installed but not running',
+    })
+    const odd = fakeOrca([], { failStatus: 'garbage' })
+    const t = await survey([orcaPlugin({ orca: odd.orca })], ctx)
+    expect(t.noteExplain.orca?.title).toBe(ORCA_LEGEND['note:status']!.title)
+  })
+
+  test('a refusal at prepare time carries its explanation', async () => {
+    const { fx } = withOrca((wt) => [{ path: wt, agents: ['working'] }])
+    const busy = fakeOrca([{ path: fx.worktree, agents: ['working'] }])
+    const c = (await survey([fx.git], fx.ctx)).candidates.find(
+      (x) => x.id === `worktree:${fx.worktree}`,
+    )!
+    let thrown: unknown
+    try {
+      orcaPlugin({ orca: busy.orca }).prepare!(c, fx.ctx)
+    } catch (err) {
+      thrown = err
+    }
+    expect(thrown).toMatchObject({
+      message: `an agent is now at work in ${fx.worktree} in Orca`,
+      explain: { title: ORCA_LEGEND['fail:agent-now']!.title },
+    })
   })
 })
 

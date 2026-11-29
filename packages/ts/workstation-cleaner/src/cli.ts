@@ -4,8 +4,17 @@
  * exits 2. Exit codes are in README.md, directories in `config.ts`.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 
 import {
   EXIT,
@@ -25,6 +34,7 @@ import { mayContribute, type ArchiveOptions, type Kind } from '@osdlc/repo-clean
 import { stripControls } from '@osdlc/ux'
 
 import { DEFAULT_AGENT_FOLDERS } from './agent-folders.ts'
+import { core, shellQuote, type Explanation } from './explain.ts'
 import { errorText, homeFrom, realOr } from './helpers.ts'
 import { expandHome, ignorePaths } from './ignore.ts'
 import {
@@ -53,6 +63,8 @@ import { DescriptorError } from './descriptor/schema.ts'
 import type { VarValue, Vars } from './descriptor/vars.ts'
 import { gitDefinition, gitDefinitionWith } from './git.ts'
 import { pluginKit } from './kit.ts'
+import { parseSaved, planFor, reportHtml } from './report.ts'
+import { serve, type DataSource } from './serve/index.ts'
 import {
   PackageError,
   PackageLoadError,
@@ -69,6 +81,8 @@ import {
   readPlan,
   writePlan,
   type DescriptorRecord,
+  type Dropped,
+  ReceiptSchema,
   type Plan,
   type Receipt,
 } from './plan.ts'
@@ -80,18 +94,27 @@ import {
   withPackages,
   type Loaded,
 } from './registry.ts'
-import { disabledByConfig, effectiveSettings, resolveSettings } from './settings.ts'
+import {
+  disabledByConfig,
+  effectiveSettings,
+  outsideHomeByConfig,
+  resolveSettings,
+  type SettingRow,
+} from './settings.ts'
 import {
   SelectionError,
   StalePlan,
   clean,
   decidePlan,
   inspect,
+  onlyGranted,
   plan as makePlan,
   recheck,
   survey,
   type Decision,
   type Survey,
+  type SurveyEvent,
+  type SurveyOptions,
 } from './run.ts'
 import {
   COST_DESCRIPTIONS,
@@ -101,6 +124,14 @@ import {
   type PluginDefinition,
   type RunCtx,
 } from './types.ts'
+import { planView, receiptView } from './view.ts'
+import type {
+  HistoryView,
+  LogEntry,
+  ProgressEvent,
+  ReceiptEntry,
+  SurveyStatus,
+} from './web/model.ts'
 
 const NAME = 'workstation-cleaner'
 const EXIT_NOTHING_TO_SWEEP = 10
@@ -167,7 +198,9 @@ const PHASES = `phases:
   ${NAME} clean    check again, show the steps, ask, delete
 
   ${NAME} config   print the effective settings of every plugin
-  ${NAME} plugins  list every plugin: where it came from, detected or why not, its roots`
+  ${NAME} plugins  list every plugin: where it came from, detected or why not, its roots
+  ${NAME} report   a saved plan or receipt as one HTML file
+  ${NAME} serve    a local, read-only web view: plugins, the survey, the receipts`
 
 /** What the bare command prints: the phases, and that nothing ran. */
 const OVERVIEW = `${NAME} finds what on this machine can go (worktrees and branches whose
@@ -186,6 +219,8 @@ It works in phases, as repo-cleaner does. Nothing is deleted until clean.
 
 \`${NAME} config\` prints each plugin's settings and where each value came from.
 \`${NAME} plugins\` lists each plugin, whether it applies here and why not, and its roots.
+\`${NAME} report plan.json -o plan.html\` writes a plan or a receipt as a web page.
+\`${NAME} serve\` opens a read-only web view of all of it; it deletes nothing.
 
 Nothing ran. Name a phase; \`${NAME} <phase> --help\` shows its options.
 `
@@ -350,6 +385,59 @@ const cleanCli = () =>
 A candidate with a protest you did not --allow is skipped, never deleted.`,
   })
 
+const reportCli = () =>
+  defineCli({
+    name: `${NAME} report`,
+    summary:
+      'Write a saved plan (from `plan -o`) or a receipt (from `clean`) as one HTML file: every ' +
+      'candidate by plugin, what deleting it costs, what objects to it and what a plain clean ' +
+      'would delete; or what a clean did. Deletes nothing.',
+    autoHelp: false,
+    positionals: [{ name: 'file', help: 'a plan or a receipt, as JSON' }] as const,
+    flags: {
+      out: {
+        kind: 'string',
+        short: 'o',
+        valueName: 'file',
+        default: '-',
+        help: 'write the page here; - is stdout (the default)',
+      },
+      plan: {
+        kind: 'string',
+        valueName: 'file',
+        help: 'for a receipt: the plan it ran, for sizes and reasons (default: the file the receipt names, when it is there)',
+      },
+      raw: {
+        kind: 'boolean',
+        help: "add the raw JSON: a fold with each row's data and the whole file's data at the end, re-formatted. It holds full paths and every plugin's evidence, nothing hidden; the page is about three times the size of the JSON",
+      },
+      ...HELP_FLAGS,
+    },
+  })
+
+const serveCli = () =>
+  defineCli({
+    name: `${NAME} serve`,
+    summary:
+      'Open a local, read-only web view: each plugin and its settings, the survey status runs ' +
+      '(on a button), and the receipts and run log. Serves 127.0.0.1 only, signed in by a link ' +
+      'that works once. It deletes nothing: there is no clean on the page.',
+    autoHelp: false,
+    positionals: TARGETS,
+    flags: {
+      ...SWEEP_FLAGS,
+      port: { kind: 'string', valueName: 'N', help: 'a fixed port (default: an OS-assigned one)' },
+      open: {
+        kind: 'boolean',
+        negatable: true,
+        default: true,
+        help: 'open a browser (--no-open prints the URL instead)',
+      },
+      ...HELP_FLAGS,
+    },
+    shortEpilogue: 'Ctrl-C stops it.',
+  })
+
 export type Confirm = (question: string) => boolean | null
 
 const terminalConfirm: Confirm = (question) => (canPrompt() ? askYesNo(question) : null)
@@ -381,6 +469,12 @@ export interface MainDeps {
   readStdin?: () => string
   /** The user id the command runs as; 0, root, is refused. Defaults to this process's. */
   uid?: number | undefined
+  /**
+   * The account's own home folder, which the run's home is checked against
+   * for the plugins that read state outside it (`RunCtx.accountHome`); null
+   * when it is not known. Defaults to the password entry's.
+   */
+  accountHome?: string | null | undefined
 }
 
 const PAUSE = new Int32Array(new SharedArrayBuffer(4))
@@ -573,14 +667,6 @@ const leftOut = (name: string, naming: Naming, config: Config): boolean =>
   (naming.want !== undefined && naming.want.length > 0
     ? !naming.want.includes(name)
     : disabledByConfig(name, config.plugins))
-
-/**
- * `word` for advice to type in a shell: as it is when it has only characters
- * no shell reads specially (a `~` only past its start, a `\` for Windows
- * paths), else in single quotes as a POSIX shell reads them.
- */
-const shellQuote = (word: string): string =>
-  /^[\w./:@%+=,\\-][\w./:@%+=,~\\-]*$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`
 
 /** The warning for a package that did not load, as `status`, `plan` and `config` write it. */
 const notLoaded = (f: PackageFailure): string => `${f.reason}; going on without ${f.name}`
@@ -913,12 +999,33 @@ export function untildePick(entry: string, home: string, cs: readonly Candidate[
   return forms.find((id) => cs.some((c) => c.id === id)) ?? forms[0]!
 }
 
+/**
+ * Which plugins that read state outside the home folder run although the
+ * run's home is not the account's own: those `--plugin` names (`want`) and
+ * those the config sets `outsideHome: true` for; and the account's home, when
+ * `deps` gives one.
+ */
+const homeGuard = (
+  want: readonly string[] | undefined,
+  config: Config,
+  deps: MainDeps,
+): Pick<RunCtx, 'outsideHome' | 'accountHome'> => ({
+  outsideHome: [
+    ...new Set([
+      ...(want ?? []),
+      ...Object.keys(config.plugins).filter((name) => outsideHomeByConfig(name, config.plugins)),
+    ]),
+  ],
+  ...(deps.accountHome === undefined ? {} : { accountHome: deps.accountHome }),
+})
+
 function contextFor(
   targets: readonly string[],
   config: Config,
   ctx: CliContext,
   allow: readonly string[],
   ignore: readonly string[],
+  guard: Pick<RunCtx, 'outsideHome' | 'accountHome'>,
 ): RunCtx {
   const chosen =
     targets.length > 0 ? targets : config.targets.length > 0 ? config.targets : [ctx.cwd]
@@ -929,6 +1036,7 @@ function contextFor(
     targetsGiven: targets.length > 0 || config.targets.length > 0,
     // With no home, the core falls back to the process's for the roots it refuses.
     ...(home === '' ? {} : { home }),
+    ...guard,
     allow,
     ignore: ignoreFor(config, ignore, ctx),
     agentFolders: agentFoldersFor(config, ctx),
@@ -984,10 +1092,27 @@ function writeWarnings(ctx: CliContext, name: string, warnings: readonly string[
   for (const w of warnings) ctx.io.stderr(renderError(w, name))
 }
 
+/** How a plugin left out for the home is run on `status`, `plan` and `clean`. */
+const outsideHomeHint = (name: string): string =>
+  `; set plugins.${oneLine(name)}.outsideHome: true in the config to run it, or name it in --plugin with every other plugin to run (--plugin runs only those)`
+
+/** How a plugin left out for the home is run, for `plugins`, which takes no `--plugin`. */
+const outsideHomeConfigHint = (name: string): string =>
+  `; set plugins.${oneLine(name)}.outsideHome: true in the config to run it`
+
+/** `s.notes`, each note of a plugin left out for the home followed by how to run it. */
+const notesOf = (s: Pick<Survey, 'notes' | 'guarded'>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(s.notes).map(([name, note]) => [
+      name,
+      s.guarded.includes(name) ? note + outsideHomeHint(name) : note,
+    ]),
+  )
+
 /** The survey's warnings, then each plugin's `detect` note as `<plugin>: <note>`. */
-const surveyWarnings = (s: Pick<Survey, 'warnings' | 'notes'>): string[] => [
+const surveyWarnings = (s: Pick<Survey, 'warnings' | 'notes' | 'guarded'>): string[] => [
   ...s.warnings,
-  ...Object.entries(s.notes).map(([plugin, note]) => `${plugin}: ${note}`),
+  ...Object.entries(notesOf(s)).map(([plugin, note]) => `${plugin}: ${note}`),
 ]
 
 /** What a candidate would do by default, with nothing allowed. */
@@ -1033,14 +1158,24 @@ async function runStatus(
   try {
     const run = await setUp(v, ctx, deps, { dirs: resolveDirs(ctx) })
     warnings = [...run.warnings, ...run.failed.map(notLoaded)]
-    s = await survey(run.plugins, contextFor(parsed.positionals, run.config, ctx, [], v.ignore))
+    s = await survey(
+      run.plugins,
+      contextFor(
+        parsed.positionals,
+        run.config,
+        ctx,
+        [],
+        v.ignore,
+        homeGuard(v.plugin, run.config, deps),
+      ),
+    )
   } catch (err) {
     return refusal(ctx, name, err)
   }
   const ignored = s.ctx.ignore ?? []
   if (v.format === 'json') {
     ctx.io.stdout(
-      `${JSON.stringify({ plugins: s.plugins.map((p) => p.name), ignore: ignored, warnings: [...warnings, ...s.warnings], notes: s.notes, candidates: s.candidates, objections: s.objections }, null, 2)}\n`,
+      `${JSON.stringify({ plugins: s.plugins.map((p) => p.name), ignore: ignored, warnings: [...warnings, ...s.warnings], notes: notesOf(s), candidates: s.candidates, objections: s.objections }, null, 2)}\n`,
     )
   } else {
     writeWarnings(ctx, name, [...warnings, ...surveyWarnings(s)])
@@ -1053,6 +1188,87 @@ async function runStatus(
   return nothingFound(s) ? EXIT_NOTHING_TO_SWEEP : EXIT.ok
 }
 
+/** What `config` reads: the JSON document `--format json` prints, each plugin's setting rows, and what to warn of. */
+export interface ConfigReport {
+  document: {
+    file: string
+    fileExists: boolean
+    targets: readonly string[]
+    ignore: readonly string[]
+    agentFolders: readonly string[]
+    defaultAgentFolders: readonly string[]
+    idleHours: number | null
+    plugins: Record<string, Record<string, unknown>>
+    partIdleHours: Record<string, unknown>
+    packages: Array<{ name: string; package: string; version: string | null; path: string }>
+  }
+  /** Each plugin's settings: value, default, where it came from and what it means. */
+  settings: Record<string, SettingRow[]>
+  warnings: string[]
+}
+
+/**
+ * The config and every plugin's effective settings, as `config` prints them.
+ * Throws what `config` refuses with.
+ */
+export async function configReport(
+  v: { config?: string | undefined; descriptor: readonly string[] },
+  ctx: CliContext,
+  deps: MainDeps = {},
+): Promise<ConfigReport> {
+  const found = findRun(v, ctx, deps, resolveDirs(ctx))
+  // Every package the config names, disabled or not, so its settings are printed and checked.
+  const every = { want: found.entries.map((e) => e.name) }
+  const loading = await loadRun(found, every, ctx, deps)
+  const { config, unknown, failed, warnings, path: file, fileExists } = loading
+  const { definitions, packages, problems } = loading.loaded
+  // Only the plugins a run would build: with `deps.plugins`, a built-in's section would contradict the warning.
+  const known = new Set(loading.known)
+  const settings = effectiveSettings(
+    config.plugins,
+    config,
+    definitions.filter((d) => known.has(d.name)),
+  )
+  const values = Object.fromEntries(
+    Object.entries(settings).map(([n, rows]) => [
+      n,
+      Object.fromEntries(rows.map((r) => [r.key, r.value])),
+    ]),
+  )
+  // Each a list, since two parts may have one name.
+  const parts = Object.fromEntries(
+    Object.entries(settings).flatMap(([n, rows]) =>
+      rows.flatMap((r) => (r.parts === undefined ? [] : [[n, r.parts]])),
+    ),
+  )
+  return {
+    document: {
+      file,
+      fileExists,
+      targets: config.targets,
+      ignore: config.ignore,
+      agentFolders: config.agentFolders,
+      defaultAgentFolders: DEFAULT_AGENT_FOLDERS,
+      idleHours: config.idleHours ?? null,
+      plugins: values,
+      partIdleHours: parts,
+      packages: packages.map((p) => ({
+        name: p.name,
+        package: p.package,
+        version: p.version ?? null,
+        path: p.path,
+      })),
+    },
+    settings,
+    warnings: [
+      ...warnings,
+      ...problems.map((p) => p.error.message),
+      ...(unknown.length > 0 ? [unknownMessage(unknown)] : []),
+      ...failed.map(notLoaded),
+    ],
+  }
+}
+
 async function runConfig(
   argv: readonly string[],
   ctx: CliContext,
@@ -1063,61 +1279,13 @@ async function runConfig(
   if (parsed.status === 'done') return parsed.code
   const v = parsed.values
   try {
-    const found = findRun(v, ctx, deps, resolveDirs(ctx))
-    // Every package the config names, disabled or not, so its settings are printed and checked.
-    const every = { want: found.entries.map((e) => e.name) }
-    const loading = await loadRun(found, every, ctx, deps)
-    const { config, unknown, failed, warnings, path: file, fileExists } = loading
-    const { definitions, packages, problems } = loading.loaded
-    writeWarnings(ctx, name, [
-      ...warnings,
-      ...problems.map((p) => p.error.message),
-      ...(unknown.length > 0 ? [unknownMessage(unknown)] : []),
-      ...failed.map(notLoaded),
-    ])
-    // Only the plugins a run would build: with `deps.plugins`, a built-in's section would contradict the warning.
-    const known = new Set(loading.known)
-    const settings = effectiveSettings(
-      config.plugins,
-      config,
-      definitions.filter((d) => known.has(d.name)),
-    )
+    const report = await configReport(v, ctx, deps)
+    writeWarnings(ctx, name, report.warnings)
+    const { settings } = report
+    const { file, fileExists, packages } = report.document
+    const config = report.document
     if (v.format === 'json') {
-      const values = Object.fromEntries(
-        Object.entries(settings).map(([n, rows]) => [
-          n,
-          Object.fromEntries(rows.map((r) => [r.key, r.value])),
-        ]),
-      )
-      // Each a list, since two parts may have one name.
-      const parts = Object.fromEntries(
-        Object.entries(settings).flatMap(([n, rows]) =>
-          rows.flatMap((r) => (r.parts === undefined ? [] : [[n, r.parts]])),
-        ),
-      )
-      ctx.io.stdout(
-        JSON.stringify(
-          {
-            file,
-            fileExists,
-            targets: config.targets,
-            ignore: config.ignore,
-            agentFolders: config.agentFolders,
-            defaultAgentFolders: DEFAULT_AGENT_FOLDERS,
-            idleHours: config.idleHours ?? null,
-            plugins: values,
-            partIdleHours: parts,
-            packages: packages.map((p) => ({
-              name: p.name,
-              package: p.package,
-              version: p.version ?? null,
-              path: p.path,
-            })),
-          },
-          null,
-          2,
-        ) + '\n',
-      )
+      ctx.io.stdout(JSON.stringify(report.document, null, 2) + '\n')
       return EXIT.ok
     }
     const list = (xs: readonly string[]): string => (xs.length > 0 ? xs.join(', ') : '(none)')
@@ -1151,14 +1319,14 @@ async function runConfig(
 }
 
 /** One of a descriptor's variables, as `workstation-cleaner plugins` shows it. */
-type VarRow = Omit<VarValue, 'from'> & {
+export type VarRow = Omit<VarValue, 'from'> & {
   name: string
   /** The source that gave it, such as `config`, `env GOPATH` or `value`; null when none did. */
   from: string | null
 }
 
 /** One row of `workstation-cleaner plugins`. */
-interface PluginRow {
+export interface PluginRow {
   name: string
   /** Where the plugin came from: `built-in`, a `package` the config names, the folder a descriptor was read from (`flag` is `--descriptor`), or `given` by the program that calls `main`. */
   source: 'built-in' | 'package' | 'given' | DescriptorSource
@@ -1242,7 +1410,7 @@ const pathLine = (path: string): string => path.replace(/[\r\n]+/g, ' ')
 
 /** How to run a disabled plugin; `plugins` itself takes no `--plugin`. */
 const runsAnyway = (name: string): string =>
-  `; status, plan or clean with --plugin ${shellQuote(oneLine(name))} runs it anyway`
+  `; status, plan or clean with --plugin ${shellQuote(oneLine(name))} runs it anyway (--plugin runs only the plugins it names)`
 
 /** What `--plugin` does when a descriptor that can't be used has the name: `setUp` throws its error. */
 const stopsOnError = (name: string): string =>
@@ -1282,68 +1450,69 @@ function renderPlugins(
   return block(lines)
 }
 
-async function runPlugins(
-  argv: readonly string[],
+/** What `plugins --format json` prints, and the names of the descriptors that can't be used. */
+export interface PluginsReport {
+  targets: readonly string[]
+  ignore: readonly string[]
+  warnings: readonly string[]
+  plugins: PluginRow[]
+  unusable: ReadonlySet<string>
+}
+
+/**
+ * Every plugin: where it came from, detected or why not, its roots, as
+ * `plugins` lists them. Runs `detect`, `scope` and `roots` only. Throws what
+ * `plugins` refuses with.
+ */
+export async function pluginsReport(
+  v: { config?: string | undefined; descriptor: readonly string[]; ignore: readonly string[] },
+  positionals: readonly string[],
   ctx: CliContext,
-  deps: MainDeps,
-): Promise<number> {
-  const name = `${NAME} plugins`
-  const parsed = parseWith(pluginsCli(), name, argv, ctx)
-  if (parsed.status === 'done') return parsed.code
-  const v = parsed.values
-  let rows: PluginRow[]
-  let targets: readonly string[]
-  let ignored: readonly string[]
-  let warnings: readonly string[]
-  let unusable: ReadonlySet<string>
-  try {
-    // The packages the run would load: those the config does not disable.
-    const loading = await loadRun(findRun(v, ctx, deps, resolveDirs(ctx)), {}, ctx, deps)
-    const { config, entries, failed, unknown } = loading
-    const { descriptors, packages, problems } = loading.loaded
-    const all = allPlugins(loading, deps, ctx)
-    const loaded = new Map(descriptors.map((d) => [d.name, d]))
-    const packaged = new Set(packages.map((p) => p.name))
-    const at = contextFor(parsed.positionals, config, ctx, [], v.ignore)
-    const found = await inspect(all, at, { skip: (p) => !enabled(p.name, config) })
-    rows = found.plugins.map((s): PluginRow => {
-      // Without `deps.plugins`, each plugin that is not built in is a package's or a descriptor's.
-      const d = s.builtIn === true ? undefined : loaded.get(s.name)
-      return {
-        name: s.name,
-        source:
-          s.builtIn === true
-            ? 'built-in'
-            : packaged.has(s.name)
-              ? 'package'
-              : (d?.source ?? 'given'),
-        ...(d?.replaces === undefined ? {} : { replaces: d.replaces }),
-        enabled: s.skipped !== true,
-        detected: s.detected,
-        reason: s.skipped === true ? disabledReason(s.name) : (s.reason ?? null),
-        roots: s.roots,
-        rootsFailed: s.rootsFailed ?? null,
-        selfRoots: s.selfRoots,
-        note: s.note ?? null,
-        vars: varRows(s.vars),
-      }
-    })
-    // A descriptor that can't be used has a row, its error the reason, unless
-    // a plugin has its name; then, or when it is disabled, the error is a warning.
-    const named = new Set(rows.map((r) => r.name))
-    const rowed = problems.filter((p) => !named.has(p.name))
-    rows.push(
-      ...rowed.map((p) => absentRow(p.name, p.source, enabled(p.name, config), p.error.message)),
-    )
-    // So has a package the config disables, or that did not load, with why.
-    for (const e of entries.filter((e) => !named.has(e.name))) {
-      const why = failed.find((f) => f.name === e.name)?.reason ?? 'not loaded'
-      rows.push(absentRow(e.name, 'package', enabled(e.name, config), why))
+  deps: MainDeps = {},
+): Promise<PluginsReport> {
+  // The packages the run would load: those the config does not disable.
+  const loading = await loadRun(findRun(v, ctx, deps, resolveDirs(ctx)), {}, ctx, deps)
+  const { config, entries, failed, unknown } = loading
+  const { descriptors, packages, problems } = loading.loaded
+  const all = allPlugins(loading, deps, ctx)
+  const loaded = new Map(descriptors.map((d) => [d.name, d]))
+  const packaged = new Set(packages.map((p) => p.name))
+  const at = contextFor(positionals, config, ctx, [], v.ignore, homeGuard([], config, deps))
+  const found = await inspect(all, at, { skip: (p) => !enabled(p.name, config) })
+  const rows = found.plugins.map((s): PluginRow => {
+    // Without `deps.plugins`, each plugin that is not built in is a package's or a descriptor's.
+    const d = s.builtIn === true ? undefined : loaded.get(s.name)
+    return {
+      name: s.name,
+      source:
+        s.builtIn === true ? 'built-in' : packaged.has(s.name) ? 'package' : (d?.source ?? 'given'),
+      ...(d?.replaces === undefined ? {} : { replaces: d.replaces }),
+      enabled: s.skipped !== true,
+      detected: s.detected,
+      reason: s.skipped === true ? disabledReason(s.name) : (s.reason ?? null),
+      roots: s.roots,
+      rootsFailed: s.rootsFailed ?? null,
+      selfRoots: s.selfRoots,
+      note: s.note === undefined ? null : s.note + (s.guarded ? outsideHomeConfigHint(s.name) : ''),
+      vars: varRows(s.vars),
     }
-    unusable = new Set(problems.map((p) => p.name))
-    targets = found.ctx.targets
-    ignored = found.ctx.ignore ?? []
-    warnings = [
+  })
+  // A descriptor that can't be used has a row, its error the reason, unless
+  // a plugin has its name; then, or when it is disabled, the error is a warning.
+  const named = new Set(rows.map((r) => r.name))
+  const rowed = problems.filter((p) => !named.has(p.name))
+  rows.push(
+    ...rowed.map((p) => absentRow(p.name, p.source, enabled(p.name, config), p.error.message)),
+  )
+  // So has a package the config disables, or that did not load, with why.
+  for (const e of entries.filter((e) => !named.has(e.name))) {
+    const why = failed.find((f) => f.name === e.name)?.reason ?? 'not loaded'
+    rows.push(absentRow(e.name, 'package', enabled(e.name, config), why))
+  }
+  return {
+    targets: found.ctx.targets,
+    ignore: found.ctx.ignore ?? [],
+    warnings: [
       ...loading.warnings,
       ...problems
         .filter((p) => !rowed.includes(p) || !enabled(p.name, config))
@@ -1353,19 +1522,102 @@ async function runPlugins(
       ...found.warnings.filter(
         (w) => !rows.some((r) => r.rootsFailed !== null && w === `${r.name}: ${r.rootsFailed}`),
       ),
-    ]
+    ],
+    plugins: rows,
+    unusable: new Set(problems.map((p) => p.name)),
+  }
+}
+
+async function runPlugins(
+  argv: readonly string[],
+  ctx: CliContext,
+  deps: MainDeps,
+): Promise<number> {
+  const name = `${NAME} plugins`
+  const parsed = parseWith(pluginsCli(), name, argv, ctx)
+  if (parsed.status === 'done') return parsed.code
+  const v = parsed.values
+  let report: PluginsReport
+  try {
+    report = await pluginsReport(v, parsed.positionals, ctx, deps)
   } catch (err) {
     return refusal(ctx, name, err)
   }
+  const { targets, ignore, warnings, plugins: rows, unusable } = report
   if (v.format === 'json') {
-    ctx.io.stdout(
-      `${JSON.stringify({ targets, ignore: ignored, warnings, plugins: rows }, null, 2)}\n`,
-    )
+    ctx.io.stdout(`${JSON.stringify({ targets, ignore, warnings, plugins: rows }, null, 2)}\n`)
   } else {
     writeWarnings(ctx, name, warnings)
-    ctx.io.stdout(renderPlugins(rows, targets, ignored, unusable))
+    ctx.io.stdout(renderPlugins(rows, targets, ignore, unusable))
   }
   return EXIT.ok
+}
+
+/** What `plan` sweeps: the plan, and the warnings it prints, the survey's and each plugin's note among them. */
+export interface SweptPlan {
+  plan: Plan
+  warnings: string[]
+  /** Each plugin's `detect` note, by plugin. */
+  notes: Record<string, string>
+  /** Each note told for a person, by plugin. */
+  noteExplain: Record<string, Explanation>
+  /** The plugins the survey found active, in run order. */
+  plugins: string[]
+}
+
+/**
+ * Sweep and make the plan, as `plan` does: survey only, so it deletes
+ * nothing. The plan is made even when nothing was found. Throws what `plan`
+ * refuses with.
+ */
+export async function sweepPlan(
+  v: SweepValues & {
+    pick: readonly string[]
+    spare: readonly string[]
+    allow: readonly string[]
+  },
+  positionals: readonly string[],
+  ctx: CliContext,
+  deps: MainDeps = {},
+  options: SurveyOptions = {},
+): Promise<SweptPlan> {
+  const { config, plugins, descriptors, failed, warnings, unknown } = await setUp(v, ctx, deps, {
+    dirs: resolveDirs(ctx),
+  })
+  const cctx = contextFor(
+    positionals,
+    config,
+    ctx,
+    v.allow,
+    v.ignore,
+    homeGuard(v.plugin, config, deps),
+  )
+  const s = await survey(plugins, cctx, options)
+  const setup = [...warnings, ...failed.map(notLoaded)]
+  // A receipt copies the plan's warnings: it keeps what was true of this sweep, not what clean will do.
+  const swept = unknown.map(
+    (n) => `config plugins.${n}: no plugin had this name when this plan was made`,
+  )
+  // The unknown names once, as `swept` words them.
+  const said = unknown.length === 0 ? undefined : unknownMessage(unknown)
+  const recorded = [...setup.filter((w) => w !== said), ...swept]
+  const home = homeOf(ctx)
+  const plan = makePlan(withWarnings(s, recorded), {
+    targets: cctx.targets,
+    targetsGiven: cctx.targetsGiven,
+    ignore: cctx.ignore,
+    descriptors,
+    pick: v.pick.map((e) => untildePick(e, home, s.candidates)),
+    spare: v.spare.flatMap((e) => untildeSpare(e, home)),
+    allow: v.allow,
+  })
+  return {
+    plan,
+    warnings: [...setup, ...surveyWarnings(s)],
+    notes: s.notes,
+    noteExplain: s.noteExplain,
+    plugins: s.plugins.map((p) => p.name),
+  }
 }
 
 async function runPlan(argv: readonly string[], ctx: CliContext, deps: MainDeps): Promise<number> {
@@ -1375,31 +1627,10 @@ async function runPlan(argv: readonly string[], ctx: CliContext, deps: MainDeps)
   const v = parsed.values
   let plan: Plan
   try {
-    const { config, plugins, descriptors, failed, warnings, unknown } = await setUp(v, ctx, deps, {
-      dirs: resolveDirs(ctx),
-    })
-    const cctx = contextFor(parsed.positionals, config, ctx, v.allow, v.ignore)
-    const s = await survey(plugins, cctx)
-    const setup = [...warnings, ...failed.map(notLoaded)]
-    writeWarnings(ctx, name, [...setup, ...surveyWarnings(s)])
-    if (nothingFound(s)) return EXIT_NOTHING_TO_SWEEP
-    // A receipt copies the plan's warnings: it keeps what was true of this sweep, not what clean will do.
-    const swept = unknown.map(
-      (n) => `config plugins.${n}: no plugin had this name when this plan was made`,
-    )
-    // The unknown names once, as `swept` words them.
-    const said = unknown.length === 0 ? undefined : unknownMessage(unknown)
-    const recorded = [...setup.filter((w) => w !== said), ...swept]
-    const home = homeOf(ctx)
-    plan = makePlan(withWarnings(s, recorded), {
-      targets: cctx.targets,
-      targetsGiven: cctx.targetsGiven,
-      ignore: cctx.ignore,
-      descriptors,
-      pick: v.pick.map((e) => untildePick(e, home, s.candidates)),
-      spare: v.spare.flatMap((e) => untildeSpare(e, home)),
-      allow: v.allow,
-    })
+    const swept = await sweepPlan(v, parsed.positionals, ctx, deps)
+    writeWarnings(ctx, name, swept.warnings)
+    if (nothingFound(swept.plan)) return EXIT_NOTHING_TO_SWEEP
+    plan = swept.plan
   } catch (err) {
     return refusal(ctx, name, err)
   }
@@ -1453,29 +1684,40 @@ function cleanConflict(v: CleanValues, targets: readonly string[]): string | nul
 const NO_TERMINAL_FOR_I =
   '-i needs a terminal to show the checklist; name the candidates with --pick and --spare instead'
 
+/** What `-i` chose: the plan to run, and each ticked row it left out, with why. */
+interface Chosen {
+  plan: Plan
+  /** Rows ticked and then left out: a no to a code that another row got a yes to. */
+  dropped: Dropped[]
+  /** Per code granted in the checklist, the rows it was granted for. */
+  granted: Map<string, Set<string>>
+}
+
 /**
  * `-i`: the plan's candidates as a checklist, those the preview would run
  * ticked, refused ones shown but not selectable, spared ones left out, and
  * one the preview blocks with why (a candidate inside it that does not run); then
  * each ticked candidate's protests not yet allowed, asked for by code. The
- * answer is the plan selecting exactly the ticked candidates, or null when
- * there is no one to ask.
+ * objections are `objections`, as checked now: a saved plan's own may be
+ * stale. The answer is the plan selecting the ticked candidates, or null
+ * when there is no one to ask.
  */
 function chooseCandidates(
   plan: Plan,
   preview: Decision,
+  objections: readonly Objection[],
   deps: MainDeps,
   home: string,
-): Plan | null {
+): Chosen | null {
   const spared = new Set(preview.dropped.filter((d) => d.reason === 'spared').map((d) => d.id))
   const shown = plan.candidates.filter((c) => !spared.has(c.id))
-  if (shown.length === 0) return plan
+  if (shown.length === 0) return { plan, dropped: [], granted: new Map() }
   const runs = new Set(preview.run.map((c) => c.id))
   const blocked = new Map(
     preview.dropped.filter((d) => d.reason === 'blocked').map((d) => [d.id, d.detail]),
   )
   const items: ChecklistItem[] = shown.map((c) => {
-    const how = standing(c, plan.objections)
+    const how = standing(c, objections)
     const why = how === 'refused' ? undefined : blocked.get(c.id)
     return {
       label: `${tildeId(c.id, home)}  ${how}: ${c.why}${why === undefined ? '' : ` (blocked: ${why})`}`,
@@ -1485,18 +1727,60 @@ function chooseCandidates(
   })
   const ticked = (deps.checklist ?? terminalChecklist)('Clean which candidates?', items)
   if (ticked === null) return null
-  const allow = [...plan.allow]
+  // Each ticked row is asked about its own protests. A plan's allow is one list
+  // of codes, so a row that said no to a code another row said yes to is not
+  // selected: a yes covers only the row it was asked about.
   const ask = deps.confirm ?? terminalConfirm
+  const granted = new Map<string, Set<string>>()
+  const declined = new Map<string, string[]>()
   for (const i of ticked) {
     const c = shown[i]!
-    for (const o of plan.objections) {
-      if (o.candidate !== c.id || o.level !== 'protest' || allow.includes(o.code)) continue
+    const asked = new Set<string>()
+    for (const o of objections) {
+      if (o.candidate !== c.id || o.level !== 'protest' || plan.allow.includes(o.code)) continue
+      if (asked.has(o.code)) continue
+      asked.add(o.code)
       if (ask(`${tildeId(c.id, home)} carries ${o.code} (${o.reason}): allow it?`) === true) {
-        allow.push(o.code)
-      }
+        granted.set(o.code, (granted.get(o.code) ?? new Set()).add(c.id))
+      } else declined.set(c.id, [...(declined.get(c.id) ?? []), o.code])
     }
   }
-  return { ...plan, select: ticked.map((i) => shown[i]!.id), pick: [], allow }
+  const allow = [...plan.allow, ...[...granted.keys()].filter((code) => !plan.allow.includes(code))]
+  const dropped: Dropped[] = []
+  const select = ticked
+    .map((i) => shown[i]!.id)
+    .filter((id) => {
+      const codes = (declined.get(id) ?? []).filter((code) => granted.has(code))
+      if (codes.length > 0) dropped.push(answeredNo(id, codes))
+      return codes.length === 0
+    })
+  return { plan: { ...plan, select, pick: [], allow }, dropped, granted }
+}
+
+/**
+ * The dropped entry for a ticked row whose `codes` were answered no for it
+ * and yes for another row: a plan's --allow is one list, so it is left out.
+ */
+function answeredNo(id: string, codes: readonly string[]): Dropped {
+  const detail = `you said no to ${codes.join(', ')} for this row and yes for another; an --allow covers the whole plan, so it is left out`
+  return {
+    id,
+    reason: 'not-allowed',
+    detail,
+    explain: core('drop:not-allowed', detail, [
+      {
+        text: 'Run clean -i again and answer yes for this row too, if you accept it',
+        flag: 'workstation-cleaner clean -i',
+      },
+    ]),
+  }
+}
+
+/** `onlyGranted` over `d`, then the rows the checklist itself left out. */
+function onlyAsked(d: Decision, objections: readonly Objection[], chosen: Chosen): Decision {
+  const kept = onlyGranted(d, objections, chosen.granted)
+  const known = new Set(kept.dropped.map((x) => x.id))
+  return { ...kept, dropped: [...kept.dropped, ...chosen.dropped.filter((x) => !known.has(x.id))] }
 }
 
 /**
@@ -1534,19 +1818,22 @@ function renderPreview(d: Decision, home: string, archived: readonly string[]): 
   return block(lines) + push + `would delete: ${d.run.length} item(s)\n`
 }
 
+/** `text` under a receipt row: every line indented, as a `CommandFailed`'s stderr runs over several. */
+const underRow = (text: string): string => `          ${text.replace(/\n/g, '\n          ')}`
+
 function renderReceipt(r: Receipt, path: string, home: string): string {
   const lines: string[] = []
   for (const s of r.steps) {
     lines.push(
       `  ${s.result === 'ok' ? 'done' : s.result.toUpperCase().padEnd(7)} ${tildeId(s.id, home)}`,
-      `          ${s.delete ?? s.error ?? ''}`,
+      underRow(s.delete ?? s.error ?? ''),
     )
-    for (const p of s.prepared ?? []) lines.push(`          ${p}`)
+    for (const p of s.prepared ?? []) lines.push(underRow(p))
     for (const n of s.notified)
-      if (n.error !== null) lines.push(`          ${n.plugin}: ${n.error}`)
+      if (n.error !== null) lines.push(underRow(`${n.plugin}: ${n.error}`))
   }
   for (const x of r.dropped) {
-    lines.push(`  skip    ${tildeId(x.id, home)}`, `          ${x.reason}: ${x.detail}`)
+    lines.push(`  skip    ${tildeId(x.id, home)}`, underRow(`${x.reason}: ${x.detail}`))
   }
   return block(lines) + `receipt: ${stripControls(path)} (${r.status})\n`
 }
@@ -1643,6 +1930,8 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   let cctx: RunCtx
   let preview: Decision
   let objections: readonly Objection[]
+  let fromSaved = false
+  let granted: Chosen['granted'] | undefined
   let notes: Record<string, string>
   try {
     const archive = v.archive ? { exclude: v.archiveExclude } : undefined
@@ -1652,6 +1941,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
     dirs = resolveDirs(ctx)
     if (!v.dryRun) refuseUnread(v, ctx, dirs)
     const saved = v.plan === undefined ? undefined : savedPlan(v.plan, v, ctx, deps)
+    fromSaved = saved !== undefined
     const run = await setUp(v, ctx, deps, { dirs, strict: true, archive })
     refuseFailed(run.failed)
     if (saved !== undefined) refuseChangedDescriptors(saved.plan, run.loaded)
@@ -1664,10 +1954,17 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
     }
     home = homeOf(ctx)
     if (saved === undefined) {
-      cctx = contextFor(parsed.positionals, config, ctx, v.allow, v.ignore)
+      cctx = contextFor(
+        parsed.positionals,
+        config,
+        ctx,
+        v.allow,
+        v.ignore,
+        homeGuard(v.plugin, config, deps),
+      )
       const s = await survey(plugins, cctx)
       writeWarnings(ctx, name, surveyWarnings(s))
-      notes = s.notes
+      notes = notesOf(s)
       if (nothingFound(s)) return EXIT_NOTHING_TO_SWEEP
       // Its receipt records what the setup warned of, as a saved plan's does.
       plan = makePlan(withWarnings(s, run.warnings), {
@@ -1692,13 +1989,14 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
         targets: plan.targets,
         targetsGiven: plan.targetsGiven,
         ...(home === '' ? {} : { home }),
+        ...homeGuard(v.plugin, config, deps),
         allow: plan.allow,
         ignore: ignoreFor(config, v.ignore, ctx),
         agentFolders: agentFoldersFor(config, ctx),
       }
       const checked = await recheck(plan, plugins, cctx, known)
       writeWarnings(ctx, name, surveyWarnings(checked.survey))
-      notes = checked.survey.notes
+      notes = notesOf(checked.survey)
       preview = checked.decision
       objections = checked.survey.objections
     }
@@ -1709,10 +2007,22 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   if (v.interactive) {
     // A run that deletes needs the folders for its receipt (below): refused before anyone chooses.
     if (!v.dryRun && dirs === undefined) return refusal(ctx, name, new Error(NO_HOME))
-    const chosen = chooseCandidates(plan, preview, deps, home)
+    const chosen = chooseCandidates(plan, preview, objections, deps, home)
     if (chosen === null) return usageError(ctx, name, NO_TERMINAL_FOR_I)
-    plan = chosen
-    preview = decidePlan(plan)
+    plan = chosen.plan
+    granted = chosen.granted
+    if (!fromSaved) preview = decidePlan(plan)
+    else {
+      // A saved plan's own objections may be stale: what runs is decided against now.
+      try {
+        const checked = await recheck(plan, plugins, cctx, known)
+        preview = checked.decision
+        objections = checked.survey.objections
+      } catch (err) {
+        return refusal(ctx, name, err)
+      }
+    }
+    preview = onlyAsked(preview, objections, chosen)
   }
 
   const count = preview.run.length
@@ -1760,6 +2070,8 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
       receiptPath,
       dropped: preview.dropped,
       known,
+      // A yes in the checklist covers only its row, at delete time too.
+      ...(granted === undefined ? {} : { grantedFor: granted }),
     })
   } catch (err) {
     logRun(dirs.logs, { at: now.toISOString(), source, receipt: receiptPath, status: 'failed' })
@@ -1772,6 +2084,311 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
       : renderReceipt(receipt, receiptPath, home),
   )
   return receipt.status === 'failed' ? EXIT_STEP_FAILED : EXIT.ok
+}
+
+async function runReport(argv: readonly string[], ctx: CliContext): Promise<number> {
+  const name = `${NAME} report`
+  const parsed = parseWith(reportCli(), name, argv, ctx)
+  if (parsed.status === 'done') return parsed.code
+  const v = parsed.values
+  const [file, extra] = parsed.positionals
+  if (file === undefined || extra !== undefined) {
+    return usageError(ctx, name, 'name one plan or receipt file')
+  }
+  let html: string
+  try {
+    const source = resolve(ctx.cwd, file)
+    const saved = parseSaved(readFileSync(source, 'utf8'), source)
+    if (saved.kind === 'plan' && v.plan !== undefined) {
+      throw new BadInput('--plan is for a receipt; this file is a plan')
+    }
+    const plan =
+      saved.kind === 'receipt'
+        ? planFor(saved.receipt, v.plan === undefined ? undefined : resolve(ctx.cwd, v.plan))
+        : undefined
+    const home = homeOf(ctx)
+    html = reportHtml(saved, { plan, tilde: (id) => tildeId(id, home), raw: v.raw })
+  } catch (err) {
+    // A file that is missing, not JSON, or not a plan or receipt this version reads: as typed.
+    return usageError(ctx, name, errorText(err))
+  }
+  if (v.out === '-') ctx.io.stdout(html)
+  else {
+    const path = resolve(ctx.cwd, v.out)
+    writeFileSync(path, html)
+    ctx.io.stderr(`report: ${path}\n`)
+  }
+  return EXIT.ok
+}
+
+/** A port number from 1 to 65535, typed as digits; else BadInput. */
+function parsePort(raw: string): number {
+  const port = /^\d+$/.test(raw.trim()) ? Number.parseInt(raw.trim(), 10) : Number.NaN
+  if (!(port >= 1 && port <= 65535))
+    throw new BadInput('--port needs a port number from 1 to 65535')
+  return port
+}
+
+/** The receipts in `dir`, newest first, each read for its summary. */
+function receiptEntries(dir: string): ReceiptEntry[] {
+  let names: string[]
+  try {
+    names = readdirSync(dir).filter((n) => n.endsWith('.json'))
+  } catch {
+    return []
+  }
+  return names
+    .sort()
+    .reverse()
+    .map((n): ReceiptEntry => {
+      try {
+        const r = ReceiptSchema.parse(JSON.parse(readFileSync(join(dir, n), 'utf8')))
+        return {
+          name: n,
+          startedAt: r.startedAt,
+          status: r.status,
+          source: r.plan,
+          steps: r.steps.length,
+          deleted: r.steps.filter((s) => s.result === 'ok').length,
+          failed: r.steps.filter((s) => s.result === 'failed').length,
+          error: null,
+        }
+      } catch (err) {
+        const error = `cannot be read: ${errorText(err).split('\n')[0]}`
+        return {
+          name: n,
+          startedAt: null,
+          status: null,
+          source: null,
+          steps: 0,
+          deleted: 0,
+          failed: 0,
+          error,
+        }
+      }
+    })
+}
+
+/** The run log's lines, newest first. */
+function logEntries(file: string): LogEntry[] {
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return []
+  }
+  const str = (x: unknown): string | null => (typeof x === 'string' ? x : null)
+  return text
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .flatMap((l): LogEntry[] => {
+      try {
+        const e = JSON.parse(l) as Record<string, unknown>
+        return [
+          {
+            at: str(e['at']),
+            source: str(e['source']),
+            receipt: str(e['receipt']),
+            status: str(e['status']),
+          },
+        ]
+      } catch {
+        return []
+      }
+    })
+    .reverse()
+}
+
+/**
+ * The receipt `name` in `dir`, or null: a plain file name only, ending in
+ * `.json`, that resolves inside `dir` by its real path, so the page cannot
+ * read any other file.
+ */
+function receiptFile(dir: string, name: string): string | null {
+  if (!/^[\w.-]+\.json$/.test(name) || name.startsWith('.')) return null
+  try {
+    const root = realpathSync(dir)
+    const file = realpathSync(join(dir, name))
+    return file.startsWith(root + sep) ? file : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * What the web view reads, from the same functions as `plugins`, `config` and
+ * `plan`, and the receipts and log in the state folder. Nothing here deletes:
+ * the survey is `plan`'s, which stops before `clean`.
+ */
+export function webData(
+  v: SweepValues,
+  positionals: readonly string[],
+  ctx: CliContext,
+  deps: MainDeps = {},
+  dirs: HostDirs | undefined = resolveDirs(ctx),
+): DataSource {
+  const home = homeOf(ctx)
+  const tilde = (id: string): string => tildeId(id, home)
+  const receipts = dirs === undefined ? null : join(dirs.state, 'receipts')
+  const logFile = dirs === undefined ? null : join(dirs.logs, `${NAME}.log`)
+  // One survey at a time: a second press, or a second viewer, joins the one
+  // running. The last run's events stay for `progress` until the next starts.
+  let runs = 0
+  let current:
+    | {
+        run: number
+        began: number
+        startedAt: string
+        events: ProgressEvent[]
+        state: 'running' | 'done' | 'failed'
+        tookMs?: number
+        error?: string
+        answer: Promise<unknown>
+      }
+    | undefined
+  const since = (began: number): number => Math.round(performance.now() - began)
+  // The plan of the last survey to end, for its raw JSON.
+  let ended: { run: number; plan: Plan } | undefined
+  const readReceipt = (file: string): unknown => {
+    const path = receipts === null ? null : receiptFile(receipts, file)
+    return path === null ? null : (JSON.parse(readFileSync(path, 'utf8')) as unknown)
+  }
+  return {
+    async plugins() {
+      const r = await pluginsReport(v, positionals, ctx, deps)
+      // Paths with ~ for home, as the survey shows them.
+      const at = (path: string): string => tilde(`x:${path}`).slice(2)
+      return {
+        targets: r.targets.map(at),
+        ignore: r.ignore.map(at),
+        warnings: r.warnings,
+        plugins: r.plugins.map((p) => ({
+          ...p,
+          roots: p.roots.map(at),
+          selfRoots: p.selfRoots.map(at),
+          vars: p.vars.map((x) => ({ ...x, value: x.value === null ? null : at(x.value) })),
+        })),
+      }
+    },
+    async config() {
+      const r = await configReport(v, ctx, deps)
+      return { document: r.document, settings: r.settings, warnings: r.warnings }
+    },
+    survey() {
+      if (current?.state === 'running') return current.answer
+      const began = performance.now()
+      const number = ++runs
+      const events: ProgressEvent[] = []
+      const values = { ...v, pick: [], spare: [], allow: [] }
+      const onProgress = (e: SurveyEvent): void => {
+        events.push({ ...e, at: since(began) })
+      }
+      const answer = sweepPlan(values, positionals, ctx, deps, { onProgress }).then(
+        (s) => {
+          const view = planView(s.plan, {
+            tilde,
+            notes: s.notes,
+            noteExplain: s.noteExplain,
+            plugins: s.plugins,
+          })
+          Object.assign(run, { state: 'done', tookMs: since(began) })
+          ended = { run: number, plan: s.plan }
+          return { ...view, run: number }
+        },
+        (err: unknown) => {
+          Object.assign(run, { state: 'failed', tookMs: since(began), error: errorText(err) })
+          throw err
+        },
+      )
+      const run = {
+        run: number,
+        began,
+        startedAt: new Date().toISOString(),
+        events,
+        state: 'running' as 'running' | 'done' | 'failed',
+        answer,
+      }
+      current = run
+      return answer
+    },
+    async progress(from: number, run: number | undefined): Promise<SurveyStatus> {
+      if (current === undefined) {
+        return { run: 0, state: 'idle', startedAt: null, elapsedMs: 0, events: [], next: 0 }
+      }
+      // A viewer that asks about an earlier run starts this one from its first event.
+      const start = run === current.run ? Math.max(0, from) : 0
+      return {
+        run: current.run,
+        state: current.state,
+        startedAt: current.startedAt,
+        elapsedMs: current.tookMs ?? since(current.began),
+        events: current.events.slice(start),
+        next: current.events.length,
+        ...(current.error === undefined ? {} : { error: current.error }),
+      }
+    },
+    async history(): Promise<HistoryView> {
+      return {
+        receiptsDir: receipts,
+        logFile,
+        receipts: receipts === null ? [] : receiptEntries(receipts),
+        log: logFile === null ? [] : logEntries(logFile),
+      }
+    },
+    async receipt(file: string) {
+      const json = readReceipt(file)
+      if (json === null) return null
+      const receipt = ReceiptSchema.parse(json)
+      return receiptView(receipt, planFor(receipt), { tilde })
+    },
+    async surveyRaw(run: number | undefined) {
+      return ended !== undefined && ended.run === run ? ended.plan : null
+    },
+    async receiptRaw(file: string) {
+      return readReceipt(file)
+    },
+  }
+}
+
+async function runServe(argv: readonly string[], ctx: CliContext, deps: MainDeps): Promise<number> {
+  const name = `${NAME} serve`
+  const parsed = parseWith(serveCli(), name, argv, ctx)
+  if (parsed.status === 'done') return parsed.code
+  const v = parsed.values
+  const positionals = parsed.positionals
+  let port: number | undefined
+  let dirs: HostDirs | undefined
+  try {
+    port = v.port === undefined ? undefined : parsePort(v.port)
+    dirs = resolveDirs(ctx)
+    // Refuse a config or flag that cannot run now, rather than on the first call from the page.
+    findRun(v, ctx, deps, dirs)
+  } catch (err) {
+    return refusal(ctx, name, err)
+  }
+  const data = webData(v, positionals, ctx, deps, dirs)
+  const stopper = new AbortController()
+  const stop = (): void => stopper.abort()
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  try {
+    await serve({
+      data,
+      port,
+      open: v.open,
+      signal:
+        ctx.signal === undefined ? stopper.signal : AbortSignal.any([ctx.signal, stopper.signal]),
+      cwd: ctx.cwd,
+      stdout: (t) => ctx.io.stdout(t),
+      stderr: (t) => ctx.io.stderr(t),
+    })
+  } catch (err) {
+    return refusal(ctx, name, err)
+  } finally {
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
+  }
+  return EXIT.ok
 }
 
 type PhaseRun = (
@@ -1787,6 +2404,8 @@ const RUNS = {
   clean: runClean,
   config: runConfig,
   plugins: runPlugins,
+  report: runReport,
+  serve: runServe,
 } satisfies Record<string, PhaseRun>
 type Phase = keyof typeof RUNS
 const PHASE_NAMES = Object.keys(RUNS) as Phase[]
@@ -1807,8 +2426,8 @@ export async function main(
     sub !== undefined && Object.hasOwn(RUNS, sub) ? RUNS[sub as Phase] : undefined
   if (run !== undefined) {
     // It cleans one person's files; as root, a target or a root could reach everyone's.
-    // `config` only reads the settings, so it still answers.
-    if (sub !== 'config' && (deps.uid ?? process.getuid?.()) === 0) {
+    // `config` only reads the settings, and `report` one file, so they still answer.
+    if (sub !== 'config' && sub !== 'report' && (deps.uid ?? process.getuid?.()) === 0) {
       ctx.io.stderr(
         renderError('refusing to run as root; run it as the user whose files it cleans', NAME),
       )

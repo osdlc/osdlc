@@ -23,6 +23,7 @@ import {
   type Plugin,
 } from '../src/index.ts'
 import {
+  AGENT_HISTORY_LEGEND,
   claudeConfigDir,
   decodeFolder,
   fstabMounts,
@@ -634,6 +635,70 @@ describe('a running session refuses its folder', () => {
     // Written by the process since it started, though its `startedAt` is older.
     expect(await refused({ ...own, startedAt: before }, after)).toEqual(['live-session'])
     expect(await refused('{not json', after)).toEqual(['session-state-unreadable'])
+  })
+})
+
+describe('explanations', () => {
+  test('the legend covers every code it raises, and each objection carries an explanation', async () => {
+    const fx = fixture()
+    const dir = fx.history(fx.gone)
+    const id = `claude-history:${dir}`
+    const holding: ProcessProbe = {
+      alive: () => true,
+      holders: (path) =>
+        path === fx.gone ? [{ pid: 42, command: 'claude', hasChildren: false }] : [],
+    }
+    const broken: ProcessProbe = {
+      alive: () => true,
+      holders: () => {
+        throw new Error('lsof failed')
+      },
+    }
+    const all = [...(await survey([fx.plugin(holding)], fx.ctx)).objections]
+    all.push(...(await survey([fx.plugin(broken)], fx.ctx)).objections)
+    fx.session(process.pid, { sessionId: 'x', cwd: fx.gone })
+    all.push(...(await survey([fx.plugin()], fx.ctx)).objections)
+    fx.session(process.pid, '{not json')
+    all.push(...(await survey([fx.plugin()], fx.ctx)).objections)
+    const mine = all.filter((o) => o.by === AGENT_HISTORY_PLUGIN && o.candidate === id)
+    expect(new Set(mine.map((o) => o.code))).toEqual(
+      new Set([
+        'live-process',
+        'process-table-unreadable',
+        'live-session',
+        'session-state-unreadable',
+      ]),
+    )
+    for (const o of mine) {
+      expect(AGENT_HISTORY_LEGEND[o.code], o.code).toBeDefined()
+      expect(o.explain).toMatchObject({ title: AGENT_HISTORY_LEGEND[o.code]!.title, why: o.reason })
+    }
+  })
+
+  test('a held history carries why and the pick and allow that run it', async () => {
+    const fx = fixture()
+    const dir = fx.history(fx.gone)
+    const [c] = (await survey([fx.plugin()], fx.ctx)).candidates
+    expect(c!.heldBecause).toMatchObject({
+      title: AGENT_HISTORY_LEGEND['held:history']!.title,
+      why: expect.stringContaining(fx.gone),
+      todo: [
+        expect.objectContaining({
+          flag: `--pick claude-history:${dir} --allow ${DISCARD_USER_DATA}`,
+        }),
+      ],
+    })
+  })
+
+  test('a refusal at delete time carries its explanation', async () => {
+    const fx = fixture()
+    fx.history(fx.gone)
+    const plugin = fx.plugin()
+    const s = await survey([plugin], fx.ctx)
+    fx.session(process.pid, { sessionId: 'x', cwd: fx.gone })
+    await expect(deleting(plugin, s.candidates[0]!, fx.ctx)).rejects.toMatchObject({
+      explain: { title: expect.stringContaining(AGENT_HISTORY_LEGEND['live-session']!.title) },
+    })
   })
 })
 

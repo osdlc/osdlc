@@ -23,7 +23,12 @@ import {
 import { busyHolders, defaultProcessProbe, sizeOf, type ProcessProbe } from '@osdlc/repo-cleaner'
 import { z } from 'zod'
 
+import { core, ExplainedError } from './explain.ts'
 import { errorText } from './helpers.ts'
+
+/** A removal that did not happen, with the core's explanation of `key`. */
+const notRemoved = (text: string, key: string): ExplainedError =>
+  new ExplainedError(text, core(key, text))
 import { boundBy, type Bounds } from './roots.ts'
 import type { Candidate, Ctx, PathCandidate, Plugin, RefCandidate } from './types.ts'
 
@@ -462,14 +467,20 @@ export function pluginKit(owner: string, opts: KitOptions = {}): Kit {
     },
     remove(path, ctx) {
       if (ctx?.signal.aborted === true)
-        throw new Error(`${path} was not removed: the hook was stopped`)
+        throw notRemoved(`${path} was not removed: the hook was stopped`, 'step:not-removed')
       if (!present(path)) return `already gone: ${path}`
       const bound = ctx !== undefined && byCall.has(ctx.signal) ? byCall.get(ctx.signal) : bounds
       if (bound === undefined) {
-        throw new Error(`${path} was not removed: ${owner}'s kit is not bound to a run`)
+        throw notRemoved(
+          `${path} was not removed: ${owner}'s kit is not bound to a run`,
+          'step:not-removed',
+        )
       }
       if (boundBy(bound, path) === null) {
-        throw new Error(`${path} is not inside ${owner}'s roots or the targets`)
+        throw notRemoved(
+          `${path} is not inside ${owner}'s roots or the targets`,
+          'step:outside-roots',
+        )
       }
       const bytes = sizeOf(path, { timeoutMs: budget })
       try {
@@ -479,7 +490,8 @@ export function pluginKit(owner: string, opts: KitOptions = {}): Kit {
         if (!mayBeReadOnly(err) || !makeWritable(path)) throw err
         rmSync(path, { recursive: true })
       }
-      if (present(path)) throw new Error(`${path} is still there after removal`)
+      if (present(path))
+        throw notRemoved(`${path} is still there after removal`, 'step:not-removed')
       return bytes === null ? `removed ${path}` : `removed ${path}; freed ${bytes} bytes`
     },
   }
