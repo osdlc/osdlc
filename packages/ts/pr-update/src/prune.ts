@@ -340,7 +340,7 @@ function lastUsed(clone: string, unreadable: Unreadable): number {
 }
 
 /**
- * {@link checkClone}, but a clone that cannot be read throws, as reading it would: a prune
+ * {@link checkClone}, but a clone, or a folder above it, that cannot be read throws, as reading it would: a prune
  * reports what it cannot read under `failed`, never as a clone it refused.
  */
 function cloneState(
@@ -350,7 +350,10 @@ function cloneState(
   group: GroupOptions | undefined,
 ): CloneState {
   const state = checkClone(root, path, owned, group)
-  if (typeof state === 'object' && state.readError !== undefined) throw state.readError
+  if (typeof state === 'object') {
+    const e = state.readError ?? state.folderReadError
+    if (e !== undefined) throw e
+  }
   return state
 }
 

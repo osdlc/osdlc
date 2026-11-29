@@ -81,7 +81,12 @@ export interface MissedCheckout {
 
 /** How {@link standaloneLocate} reaches the run's managed clones. */
 export interface CloneLookup {
-  /** The clone that serves `target`, when one exists and the run may use it, else null. */
+  /**
+   * The clone that serves `target`, when one exists and the run may use it, else null.
+   *
+   * @throws MirrorDirError under `update --apply`, when the clone cannot be read or the clone
+   *   directory is unusable.
+   */
   existing(target: LocateTarget): string | null
   /**
    * True in `update --apply`, whose clone step speaks for a target with no checkout and no

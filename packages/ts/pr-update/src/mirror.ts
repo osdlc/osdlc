@@ -170,9 +170,9 @@ export const cloneFolders: FolderCheckOptions = { fix: writableFix }
  *   belong to the person running pr-update ({@link OwnedCheck});
  * - `missing`: nothing, so one may be made there;
  * - `{ foreign }`: anything else, with why it is not used. It is never used or replaced, so a
- *   folder someone planted there cannot be adopted. `readError` is set, to the error the read
- *   gave, when the reason is that the clone or a folder above it could not be read (one that
- *   cannot be searched, say).
+ *   folder someone planted there cannot be adopted. When the reason is that a read failed, the
+ *   error is kept: `readError` when the clone itself could not be read (its folder cannot be
+ *   searched, say), `folderReadError` when a folder above it could not.
  *
  * Either way, `root` and the folders between it and the clone (`<host>`, `<host>/<owner>`), as
  * far as they exist, must be real folders the person owns that no one else can write to
@@ -194,7 +194,9 @@ export function checkClone(
   })
   if (folders !== null) {
     const foreign = `${folders.problem}, so ${path} is not used${fixSuffix(folders)}`
-    return folders.readError === undefined ? { foreign } : { foreign, readError: folders.readError }
+    return folders.readError === undefined
+      ? { foreign }
+      : { foreign, folderReadError: folders.readError }
   }
   try {
     return cloneAt(path, owned, group)
@@ -204,7 +206,8 @@ export function checkClone(
 }
 
 /** What {@link checkClone} finds at a clone path. */
-export type CloneState = 'clone' | 'missing' | { foreign: string; readError?: unknown }
+export type CloneState =
+  'clone' | 'missing' | { foreign: string; readError?: unknown; folderReadError?: unknown }
 
 /** {@link checkClone} once the folders above `path` passed; throws when something cannot be read. */
 function cloneAt(path: string, owned: OwnedCheck, group: GroupOptions): CloneState {
@@ -403,8 +406,23 @@ export function loadMirrorSetting(
 }
 
 /**
+ * `read()`, a read in the clone directory `dir`; a read that fails says `dir` cannot be `how`
+ * (listed, searched), as step 1's refusal.
+ *
+ * @throws MirrorDirError when the read fails.
+ */
+function readOrRefuse<T>(dir: string, how: string, read: () => T): T {
+  try {
+    return read()
+  } catch {
+    throw new MirrorDirError(`the clone directory ${dir} cannot be ${how}`)
+  }
+}
+
+/**
  * Clone step 1: `dir` must not be inside a git working tree or git directory, and must be
- * missing, empty or already marked by this tool. Every folder above it must be searchable. When it
+ * missing, empty or already marked by this tool. Every folder above it must be searchable, and it
+ * must be listable and searchable itself. When it
  * is missing, the nearest folder above it that exists must be a directory, so it can be made. When
  * it exists it must belong to the person running pr-update and pass the folder check
  * (`folderProblem`: no one else may write to it); its marker must be a plain file the person owns.
@@ -456,7 +474,7 @@ export function checkMirrorDir(
   if (why !== null) {
     throw new MirrorDirError(`the clone directory ${why.problem}${fixSuffix(why)}`)
   }
-  const entries = readdirSync(dir)
+  const entries = readOrRefuse(dir, 'listed', () => readdirSync(dir))
   if (entries.length > 0 && !entries.includes(MIRROR_MARKER)) {
     throw new MirrorDirError(
       `the clone directory ${dir} holds files pr-update did not put there; choose an empty or new directory`,
@@ -464,7 +482,7 @@ export function checkMirrorDir(
   }
   if (!entries.includes(MIRROR_MARKER)) return
   const marker = join(dir, MIRROR_MARKER)
-  const mark = lstatSync(marker)
+  const mark = readOrRefuse(dir, 'searched', () => lstatSync(marker))
   if (!mark.isFile()) {
     throw new MirrorDirError(`${marker} is not a plain file, so ${dir} is not used`)
   }
@@ -1089,12 +1107,14 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
       if (state === 'clone') return path
       if (state !== 'missing') {
         const why = `${target.host}/${target.owner}/${target.name}: ${state.foreign}`
-        // `update --apply` would clone there, and cannot even look: the clone directory's setup
-        // is wrong, as when step 1 refuses it, whose message names the directory when it is the
-        // one at fault. A survey goes on without the clone.
-        if (state.readError !== undefined && opts.apply) {
+        // `update --apply` would clone there, and cannot even look. When the clone directory
+        // itself is at fault, step 1 refuses it and names it. When the clone cannot be read, the
+        // run ends too, as it does when the clone directory is unusable. A folder above the clone
+        // that cannot be read skips this target only, as any other folder problem does. A survey
+        // goes on without the clone.
+        if (opts.apply && (state.readError ?? state.folderReadError) !== undefined) {
           checkMirrorDir(s.dir, opts.git, owned)
-          throw new MirrorDirError(why)
+          if (state.readError !== undefined) throw new MirrorDirError(why)
         }
         opts.notice(why)
       }

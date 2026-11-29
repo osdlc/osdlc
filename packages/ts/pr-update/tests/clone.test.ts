@@ -652,26 +652,89 @@ describe('the clone steps', () => {
     },
   )
 
-  test.runIf(canDenyAccess)(
-    'a clone in an owner folder that can be listed but not searched: update exits 2, survey reads it as not used',
-    async () => {
+  test.runIf(canDenyAccess).each(['owner folder', 'clone directory'])(
+    'a clone whose %s can be listed but not searched: update exits 2, survey reads it as not used',
+    async (what) => {
       const dir = join(scratch, 'clones')
       const owner = dirname(cloneOf(dir))
       mkdirSync(owner, { recursive: true, mode: 0o755 })
       writeFileSync(join(dir, '.pr-update-mirror'), '')
-      chmodSync(owner, 0o600)
+      const shut = what === 'owner folder' ? owner : dir
+      chmodSync(shut, 0o600)
       try {
         const survey = await run('survey', '--repo', 'acme/api', '--mirror-dir', dir)
         const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
         const clone = cloneOf(dir)
         expect(survey.code, survey.err).toBe(EXIT.ok)
-        expect(survey.err).toContain(`${clone} cannot be read, so it is not used`)
+        expect(survey.err).toContain(
+          what === 'owner folder'
+            ? `${clone} cannot be read, so it is not used`
+            : `${join(dir, 'github.com')} cannot be read, so ${clone} is not used`,
+        )
         expect(r.code, r.err).toBe(EXIT.usage)
-        expect(r.err).toContain(`github.com/acme/api: ${clone} cannot be read, so it is not used`)
+        expect(r.err).toContain(
+          what === 'owner folder'
+            ? `github.com/acme/api: ${clone} cannot be read, so it is not used`
+            : `the clone directory ${dir} cannot be searched`,
+        )
         expect(`${survey.err}${r.err}`).not.toContain('EACCES')
       } finally {
-        chmodSync(owner, 0o755)
+        chmodSync(shut, 0o755)
       }
+      expect(clonesMade()).toEqual([])
+    },
+  )
+
+  test.runIf(canDenyAccess)(
+    'a clone under a host folder that cannot be searched skips only its target; the others run',
+    async () => {
+      // acme/api has a checkout beside the project, found by its origin; fetch and push go to
+      // the local bare repository.
+      const url = 'https://github.com/acme/api.git'
+      const located = join(scratch, 'dev', 'api')
+      git(scratch, 'clone', '-q', remote, located)
+      git(located, 'remote', 'set-url', 'origin', url)
+      const real = spawnRunner('git')
+      const viaBare: CommandRunner = {
+        run: (argv, opts) =>
+          real.run(
+            argv[0] === 'fetch' || argv[0] === 'push'
+              ? ['-c', `url.file://${remote}.insteadOf=${url}`, ...argv]
+              : argv,
+            opts,
+          ),
+      }
+      // acme/web has none, and its clone would go under a host folder that cannot be searched.
+      const dir = join(scratch, 'clones')
+      const host = join(dir, 'github.com')
+      mkdirSync(host, { recursive: true, mode: 0o755 })
+      writeFileSync(join(dir, '.pr-update-mirror'), '')
+      chmodSync(host, 0o600)
+      let r
+      try {
+        r = await runWith(
+          { ...noTerminal, git: viaBare },
+          {},
+          'update',
+          '--repo',
+          'acme/web',
+          '--repo',
+          'acme/api',
+          '--mirror-dir',
+          dir,
+          '--apply',
+          '--json',
+        )
+      } finally {
+        chmodSync(host, 0o755)
+      }
+      expect(r.code, r.err).toBe(EXIT.ok)
+      expect(JSON.parse(r.out).results).toMatchObject([
+        { repo: 'acme/api', number: 7, status: 'updated' },
+      ])
+      // Only a notice for acme/web, as for any other folder problem: no clone is made.
+      expect(r.err).toContain(`github.com/acme/web: ${join(host, 'acme')} cannot be read`)
+      expect(r.err).toContain(`cannot make ${join(host, 'acme')}`)
       expect(clonesMade()).toEqual([])
     },
   )
