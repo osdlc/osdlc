@@ -43,7 +43,7 @@ import {
   type GitPluginOptions,
   type Plugin,
 } from '../src/index.ts'
-import { explanationOf, shellWords } from '../src/explain.ts'
+import { explanationOf, shellQuote, shellWords } from '../src/explain.ts'
 import { GIT_LEGEND, costOf } from '../src/git.ts'
 import { planView } from '../src/view.ts'
 import { contractSuite, fakeContext, fakeRunner } from '../src/testing.ts'
@@ -669,7 +669,14 @@ describe('explanations', () => {
     const told = [...src.matchAll(/tell(?:Only)?\('([^']+)'/g)].map((m) => m[1]!)
     expect(told.length).toBeGreaterThan(5)
     // `heldBecauseOf` picks these into a variable first, so the scan above does not see them.
-    const held = ['held:gone', 'held:work', 'held:open-pr', 'held:review']
+    const held = [
+      'held:gone',
+      'held:work',
+      'held:open-pr',
+      'held:review',
+      'held:squashed-unconfirmed',
+      'held:rebased-unconfirmed',
+    ]
     for (const key of [...BLOCKERS, ...RISKS, 'no-remote', ...held, ...told]) {
       expect(GIT_LEGEND[key]?.title, key).toBeTruthy()
     }
@@ -708,6 +715,99 @@ describe('explanations', () => {
     expect(protest.explain!.todo!.map((t) => t.flag)).toEqual(
       expect.arrayContaining([`--pick ${wip.id}`, '--allow discard-changes']),
     )
+  })
+
+  /**
+   * `fixture` plus work whose patches match `origin/main` but whose content
+   * merge-tree does not confirm: main inserts a line after 4 identical lines,
+   * each branch inserts it after 3. `squash` does it in three commits (one
+   * net change), `rebased` and the worktree `wt-rebased` in one.
+   */
+  function unconfirmed() {
+    const fx = fixture()
+    const base = 'z\n'.repeat(8)
+    const at = (n: number): string => `${'z\n'.repeat(n)}NEW\n${'z\n'.repeat(8 - n)}`
+    const put = (dir: string, file: string, text: string, msg: string): void => {
+      writeFileSync(join(dir, file), text)
+      sh(dir, ['add', file])
+      sh(dir, ['commit', '-q', '-m', msg])
+    }
+    put(fx.root, 'main.py', base, 'base: main.py')
+    for (const b of ['squash', 'rebased', 'wt-rebased']) {
+      sh(fx.root, ['checkout', '-q', '-b', b, 'main'])
+      put(fx.root, 'main.py', at(3), `${b}: insert NEW`)
+      if (b === 'squash') {
+        put(fx.root, 'junk.txt', 'throwaway\n', 'squash: junk')
+        sh(fx.root, ['rm', '-q', 'junk.txt'])
+        sh(fx.root, ['commit', '-q', '-m', 'squash: drop junk'])
+      }
+    }
+    sh(fx.root, ['checkout', '-q', 'main'])
+    put(fx.root, 'main.py', at(4), 'main: insert NEW')
+    sh(fx.root, ['push', '-q', 'origin', 'main'])
+    const wt = join(dirname(fx.worktree), 'wt-rebased')
+    sh(fx.root, ['worktree', 'add', '-q', wt, 'wt-rebased'])
+    return { ...fx, rebasedWorktree: realpathSync(wt) }
+  }
+
+  test('work that looks landed but is not confirmed says so; unmerged work still says it holds work', async () => {
+    const fx = unconfirmed()
+    const s = await survey([fx.plugin], fx.ctx)
+    const by = (id: string) => s.candidates.find((c) => c.id === id)!
+    const root = realpathSync(fx.root)
+    const squash = by(`branch:${root}:squash`)
+    const rebased = by(`branch:${root}:rebased`)
+    const wt = by(`worktree:${fx.rebasedWorktree}`)
+    const unmerged = by(`branch:${root}:unmerged`)
+    expect(squash.heldBecause).toMatchObject({
+      title: GIT_LEGEND['held:squashed-unconfirmed']!.title,
+      means: GIT_LEGEND['held:squashed-unconfirmed']!.means,
+      why: expect.stringContaining('(squashed); content not confirmed by merge-tree'),
+    })
+    expect(rebased.heldBecause?.title).toBe(GIT_LEGEND['held:rebased-unconfirmed']!.title)
+    expect(wt.heldBecause?.title).toBe(GIT_LEGEND['held:rebased-unconfirmed']!.title)
+    expect(unmerged.heldBecause?.title).toBe(GIT_LEGEND['held:work']!.title)
+    // No claim that it is safe: it still says to check it, then pick it and allow the risk.
+    expect(squash.heldBecause!.means).not.toMatch(/safe|nothing is lost/i)
+    const sha = sh(fx.root, ['rev-parse', 'squash'])
+    expect(squash.heldBecause!.todo).toEqual([
+      {
+        text: 'Check that origin/main has the changes it shows',
+        flag: shellJoin(['git', '-C', root, 'diff', `origin/main...${sha}`]),
+      },
+      {
+        text: 'Pick it and allow what it risks, if you are sure',
+        flag: `--pick ${shellQuote(squash.id)} --allow abandon-unmerged`,
+      },
+    ])
+  })
+
+  test('the new explanation changes nothing the plan decides', async () => {
+    const fx = unconfirmed()
+    const s = await survey([fx.plugin], fx.ctx)
+    const root = realpathSync(fx.root)
+    const ids = [
+      `branch:${root}:squash`,
+      `branch:${root}:rebased`,
+      `worktree:${fx.rebasedWorktree}`,
+      `branch:${root}:unmerged`,
+    ]
+    // Each is held, lost and protested abandon-unmerged alone, as unmerged work is.
+    for (const id of ids) {
+      const c = s.candidates.find((x) => x.id === id)!
+      expect([c.held, c.costDescription], id).toEqual([true, 'lost'])
+      expect(
+        s.objections.filter((o) => o.candidate === id).map((o) => [o.by, o.level, o.code]),
+        id,
+      ).toEqual([['git', 'protest', 'abandon-unmerged']])
+    }
+    const runs = (pick: string[], allow: string[]): string[] =>
+      decide(s.candidates, s.objections, { ...DEFAULT_SELECTION, pick }, allow)
+        .run.map((c) => c.id)
+        .filter((id) => ids.includes(id))
+    expect(runs([], [])).toEqual([])
+    expect(runs(ids, [])).toEqual([])
+    expect(runs(ids, ['abandon-unmerged']).sort()).toEqual([...ids].sort())
   })
 
   test('a branch name that is shell code is quoted in every step, so pasting it runs nothing', async () => {

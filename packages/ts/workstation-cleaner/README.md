@@ -633,6 +633,15 @@ branches are as of the last fetch, so `--fetch` makes that check current. The ri
 core adds no `discard-user-data` protest: picking such a row takes
 `--allow abandon-unmerged` (or `discard-changes`) and nothing more.
 
+A held git row's `heldBecause` says why it is held. A branch or worktree
+whose commits match commits on the default branch by patch, squashed or one
+by one, but whose content `git merge-tree` did not confirm, says that
+(`held:squashed-unconfirmed`, `held:rebased-unconfirmed`) in place of the
+general `held:work`, with a `git diff` to check it by. It is still `lost`,
+held and protested `abandon-unmerged`, as before: only the explanation
+differs. One that also has files not committed or a submodule's commits
+says `held:work`.
+
 No cost on a git row means only that no risk the sweep checks applies: no
 commit outside a ref, and no modified, staged or untracked file. It does not
 cover what `git worktree remove` deletes without looking: ignored files, such
