@@ -147,7 +147,7 @@
               "rebuild",
               "lost"
             ],
-            "description": "What deleting it costs: `none` (nothing you would miss: the data is unused, or belongs to something already gone, as a prune removes), `re-download`, `rebuild` or `lost`. `lost` is always held, with a `discard-user-data` protest that only --allow grants."
+            "description": "What deleting it costs: `none` (nothing you would miss, as a prune removes only what nothing uses), `re-download`, `rebuild` or `lost`. `none` is only for a candidate whose command has `removes: unused`. `lost` is always held, with a `discard-user-data` protest that only --allow grants."
           },
           "idleHours": {
             "description": "Hours it must sit unchanged before it's selected by default; fractions count. The config's plugins.<name>.idleHours wins over it, and its top-level idleHours can only raise it. Unset: the plugin's idleHours setting.",
@@ -211,6 +211,26 @@
             "command",
             "glob"
           ]
+        },
+        "if": {
+          "properties": {
+            "costDescription": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "costDescription"
+          ]
+        },
+        "then": {
+          "properties": {
+            "removes": {
+              "const": "unused"
+            }
+          },
+          "required": [
+            "removes"
+          ]
         }
       }
     },
@@ -262,7 +282,10 @@
               "rebuild",
               "lost"
             ],
-            "description": "What deleting it costs: `none` (nothing you would miss: the data is unused, or belongs to something already gone, as a prune removes), `re-download`, `rebuild` or `lost`. `lost` is always held, with a `discard-user-data` protest that only --allow grants."
+            "description": "What deleting it costs: `none` (nothing you would miss, as a prune removes only what nothing uses), `re-download`, `rebuild` or `lost`. `none` is only for a candidate whose command has `removes: unused`. `lost` is always held, with a `discard-user-data` protest that only --allow grants.",
+            "not": {
+              "const": "none"
+            }
           },
           "idleHours": {
             "description": "Hours it must sit unchanged before it's selected by default; fractions count. The config's plugins.<name>.idleHours wins over it, and its top-level idleHours can only raise it. Unset: the plugin's idleHours setting.",

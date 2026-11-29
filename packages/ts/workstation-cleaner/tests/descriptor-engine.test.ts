@@ -214,7 +214,7 @@ paths:
   store: { all: ~/.local/share/pnpm/store }
 candidates:
   - path: store
-    costDescription: none
+    costDescription: re-download
     command: [pnpm, store, prune, --store-dir, '{path}']
     removes: unused
 inUse:
@@ -420,7 +420,7 @@ candidates:
 })
 
 describe('a prune costs none', () => {
-  test('the shipped pnpm store and uv cache say none, and no shipped prune says re-download', () => {
+  test('the shipped uv cache prune says none; the pnpm store prune stays re-download', () => {
     const prunes: Array<[string, string]> = []
     for (const file of readdirSync(SHIPPED_DESCRIPTORS).filter((f) => f.endsWith('.yaml'))) {
       const d = parseDescriptor(readFileSync(join(SHIPPED_DESCRIPTORS, file), 'utf8'), file)
@@ -428,8 +428,9 @@ describe('a prune costs none', () => {
         if (c.removes === 'unused') prunes.push([`${file}:${c.path}`, c.costDescription])
       }
     }
+    // pnpm's prune also removes what a lockfile needs when its project has no node_modules now.
     expect(prunes.sort()).toEqual([
-      ['pnpm.yaml:store', 'none'],
+      ['pnpm.yaml:store', 're-download'],
       ['uv.yaml:cache', 'none'],
     ])
   })
@@ -437,8 +438,6 @@ describe('a prune costs none', () => {
   test.each([
     ['uv', UV, true],
     ['uv', UV, false],
-    ['pnpm', PNPM_PRUNE, true],
-    ['pnpm', PNPM_PRUNE, false],
   ])(
     '%s is decided as it was as re-download (its tool on PATH: %s)',
     async (name, text, onPath) => {
@@ -1176,7 +1175,7 @@ paths:
   store: { all: '\${STORE}' }
 candidates:
   - path: store
-    costDescription: none
+    costDescription: re-download
     command: [pnpm, store, prune, --store-dir, '{path}']
     removes: unused
 inUse:
@@ -1837,7 +1836,11 @@ candidates:
   })
 
   test('a wipe that changed after the re-check runs no command; a prune has no idle check', async () => {
-    const WIPE = UV.replace('removes: unused', 'removes: all')
+    // A wipe empties the folder, so it is `re-download`: `none` is a prune's alone.
+    const WIPE = UV.replace('removes: unused', 'removes: all').replace(
+      'costDescription: none',
+      'costDescription: re-download',
+    )
     for (const [text, calls] of [
       [WIPE, 0],
       [UV, 1],

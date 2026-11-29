@@ -236,8 +236,9 @@ A candidate may say what deleting it costs, in `costDescription`: `none`
 belongs to something already gone), `re-download` (it can be fetched again),
 `rebuild` (it can be built again) or `lost` (it is gone for good). `none` is
 not a promise the data could come back: VS Code's state for a deleted folder
-cannot, but nothing needs it. The core applies one rule to every plugin's
-candidates: only a `lost` one is held. A `lost` one is held for review and carries a `discard-user-data`
+cannot, but nothing needs it. In a descriptor, `none` is only for a prune
+(`removes: unused`). Of the cost labels, only `lost` holds a candidate: the
+core holds it for review and gives it a `discard-user-data`
 protest (by `workstation-cleaner`), so it runs only when it is picked and
 `--allow discard-user-data` is given. When the candidate's own plugin already
 protests that loss by name, its protest says so (`coversLoss: true` on the
@@ -247,8 +248,8 @@ dropped with a warning. `status` shows the cost in a column of its own, `-`
 when a candidate does not say. Which candidates say what is in each plugin's
 section: `git`'s work no remote holds is `lost`, `cargo`'s folders are
 `rebuild`, `node`'s are `re-download`, and `vscode`'s storage for a folder that
-is gone, with no chat history, is `none`, as are the `pnpm` store and the `uv`
-cache, which are pruned.
+is gone, with no chat history, is `none`, as is the `uv` cache, which is
+pruned.
 
 ### Paths, refs and containment
 
@@ -1223,8 +1224,10 @@ each. Every folder must sit inside home and pass the same checks as a plugin's
 root. The full format is the JSON Schema in `schemas/descriptor-1.json`.
 
 The package ships these, for macOS and Linux: `pnpm` (the store, pruned with
-`pnpm store prune` at the cost `none`, and the metadata cache), `uv` (the
-cache, pruned with `uv cache prune`, at the cost `none`), `huggingface-hub` (one candidate per model, dataset or space,
+`pnpm store prune`, and the metadata cache; the store stays `re-download`,
+since a project with no `node_modules` right now downloads what the prune
+removed again), `uv` (the cache, pruned with `uv cache prune`, at the cost
+`none`), `huggingface-hub` (one candidate per model, dataset or space,
 after 30 idle days; models are held, so one goes only when picked), `gradle`
 (the caches after a week and each wrapper distribution after 30 days; wrapper
 distributions are held, so one goes only when picked), `npm` (the package

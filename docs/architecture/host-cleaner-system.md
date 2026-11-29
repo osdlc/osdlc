@@ -352,7 +352,7 @@ Candidate fields:
 | --- | --- | --- |
 | `path` | yes | A name from `paths`. |
 | `glob` | no | Entries under the path, such as `models--*/` or `*/cache/`, one candidate each. Without it, the whole folder is one candidate. A glob may not climb out of the path (`..`). Past `maxEntries` (default 200), the rest are combined into one candidate, so a huge cache doesn't flood the plan. |
-| `costDescription` | yes | What deleting it costs: `none` (nothing you would miss: unused, as a prune removes, or belonging to something already gone), `re-download`, `rebuild` or `lost`. Only `lost` holds: it is always held, and carries a `discard-user-data` protest that only `--allow` grants. |
+| `costDescription` | yes | What deleting it costs: `none` (nothing you would miss: unused, as a prune removes, or belonging to something already gone), `re-download`, `rebuild` or `lost`; `none` only with `removes: unused`. Of the labels, only `lost` holds: it is always held, and carries a `discard-user-data` protest that only `--allow` grants. |
 | `idleHours` | no | How long it must sit unchanged before it's selected by default, in hours (`720` is 30 days). Default: the config's `idleHours`. A candidate that isn't idle yet is listed as held. Ignored with `removes: unused`. |
 | `command` | no | The tool's own command, as an argv list. It runs only when its program is on PATH, from the home folder. It must name the checked folder, as a `{path}` argument or in `env` **(D13)**. It can't be combined with `glob`. |
 | `env` | no | Environment entries for `command`, such as `{ GOMODCACHE: '{path}' }`. |
@@ -468,7 +468,7 @@ paths:
   store: { all: '${STORE}' }
 candidates:
   - path: store
-    costDescription: none
+    costDescription: re-download
     command: [pnpm, store, prune, --store-dir, '{path}']
     removes: unused
 inUse:
