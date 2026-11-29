@@ -125,6 +125,12 @@ describe('sshAliasResolver', () => {
     expect(ssh.calls.map((c) => c.argv)).toEqual([['-G', '--', 'github-work']])
   })
 
+  // A JavaScript `$` under the `m` flag matches before a `\r` as well as a `\n`, so no `\r?` is needed.
+  test('reads the hostname line when ssh ends its lines with CRLF', () => {
+    const ssh = fakeSsh(0, 'user git\r\nhostname ssh.github.com\r\nport 443\r\n')
+    expect(sshAliasResolver(ssh.runner)('github-work')).toBe('ssh.github.com')
+  })
+
   test('passes the alias after `--`', () => {
     const ssh = fakeSsh(0, 'hostname forge.example\n')
     sshAliasResolver(ssh.runner)('forge')
