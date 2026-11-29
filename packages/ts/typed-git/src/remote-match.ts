@@ -23,7 +23,7 @@ export type SshAliasResolver = (alias: string) => string | null
 
 /**
  * One label of an alias: letters, digits, `_` and `-`, with `-` at neither end,
- * at most 63 characters. trust-repo's DNS `HOST_LABEL`, plus `_`, which SSH
+ * at most 63 characters. A DNS label in any letter case, plus `_`, which SSH
  * config aliases such as `github_work` use and which is neither shell syntax
  * nor option syntax.
  */
