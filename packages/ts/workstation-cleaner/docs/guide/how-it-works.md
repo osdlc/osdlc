@@ -208,8 +208,9 @@ which needs --allow unmeasured`, and with `--allow unmeasured` the
 
 ### What deleting costs, and what could not be measured
 
-`costDescription` is `re-download`, `rebuild` or `lost` (D8). A `lost`
-candidate is held and gets a `discard-user-data` protest. A candidate whose
+`costDescription` is `none`, `re-download`, `rebuild` or `lost` (D8).
+`none` is for data nobody would miss: unused, as a prune removes, or
+belonging to something already gone. Only a `lost` candidate is held: it is held and gets a `discard-user-data` protest. A candidate whose
 idle time ran out of the kit's budget sets `unmeasured: true`, gets an
 `unmeasured` protest (D11), and keeps the flag out of `evidence`, so a later
 walk that finishes does not read as `changed`.

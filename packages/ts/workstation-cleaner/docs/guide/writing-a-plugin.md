@@ -216,8 +216,9 @@ The rules every plugin keeps:
 - **Ignored paths.** The core leaves out a candidate in an ignored path. A plugin
   that walks folders itself skips those `coveredBy(path, ctx.ignore ?? [])`
   finds, so it does not measure what is left out.
-- **What deleting costs.** `costDescription` is `re-download`, `rebuild` or
-  `lost`. A `lost` candidate is held for review and needs
+- **What deleting costs.** `costDescription` is `none` (nothing anyone
+  would miss: unused, or belonging to something already gone), `re-download`,
+  `rebuild` or `lost`. Only `lost` holds: a `lost` candidate is held for review and needs
   `--allow discard-user-data`.
 - **Time.** Each hook has a time limit. Pass `ctx.signal` to whatever it waits
   on, and to `kit.run`. Throw `FatalRun` to stop the whole run, not only one

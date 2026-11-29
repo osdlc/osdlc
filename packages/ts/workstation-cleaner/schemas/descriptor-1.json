@@ -142,11 +142,12 @@
           "costDescription": {
             "type": "string",
             "enum": [
+              "none",
               "re-download",
               "rebuild",
               "lost"
             ],
-            "description": "What deleting it costs. `lost` is always held, with a `discard-user-data` protest that only --allow grants."
+            "description": "What deleting it costs: `none` (nothing you would miss: the data is unused, or belongs to something already gone, as a prune removes), `re-download`, `rebuild` or `lost`. `lost` is always held, with a `discard-user-data` protest that only --allow grants."
           },
           "idleHours": {
             "description": "Hours it must sit unchanged before it's selected by default; fractions count. The config's plugins.<name>.idleHours wins over it, and its top-level idleHours can only raise it. Unset: the plugin's idleHours setting.",
@@ -256,11 +257,12 @@
           "costDescription": {
             "type": "string",
             "enum": [
+              "none",
               "re-download",
               "rebuild",
               "lost"
             ],
-            "description": "What deleting it costs. `lost` is always held, with a `discard-user-data` protest that only --allow grants."
+            "description": "What deleting it costs: `none` (nothing you would miss: the data is unused, or belongs to something already gone, as a prune removes), `re-download`, `rebuild` or `lost`. `lost` is always held, with a `discard-user-data` protest that only --allow grants."
           },
           "idleHours": {
             "description": "Hours it must sit unchanged before it's selected by default; fractions count. The config's plugins.<name>.idleHours wins over it, and its top-level idleHours can only raise it. Unset: the plugin's idleHours setting.",

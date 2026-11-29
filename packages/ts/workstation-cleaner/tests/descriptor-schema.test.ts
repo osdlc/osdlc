@@ -395,7 +395,7 @@ describe('a bad descriptor names the field path', () => {
     [
       'an unknown costDescription',
       hfWith('{ path: hub, costDescription: cheap }'),
-      'line 5: candidates.0.costDescription: Invalid option: expected one of "re-download"|"rebuild"|"lost"',
+      'line 5: candidates.0.costDescription: Invalid option: expected one of "none"|"re-download"|"rebuild"|"lost"',
     ],
     [
       'idleHours below 0',

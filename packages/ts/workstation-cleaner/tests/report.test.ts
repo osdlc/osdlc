@@ -605,7 +605,7 @@ describe('what a plain clean would delete', () => {
     owner: string,
     name: string,
     bytes: number,
-    cost?: 'rebuild' | 're-download',
+    cost?: 'rebuild' | 're-download' | 'none',
   ): Candidate => ({
     id: `artifact:/home/me/dev/${name}`,
     kind: 'artifact',
@@ -671,5 +671,27 @@ describe('what a plain clean would delete', () => {
     expect(html).toContain(
       '<p class="muted by-cost">By cost: re-download 2 items, 5 MB · rebuild 2 items, 7 MB · not said 1 item, 4 MB</p>',
     )
+  })
+
+  test('none has a pill of its own, apart from not said, in the table and the By cost line', () => {
+    const p = plan(
+      {
+        candidates: [
+          row('vscode', 'a', 1 * MB, 'none'),
+          row('vscode', 'b', 2 * MB, 'none'),
+          row('docker', 'c', 4 * MB),
+        ],
+        objections: [],
+        warnings: [],
+      },
+      { targets: ['/home/me/dev'], now: new Date('2026-11-28T12:00:00Z') },
+    )
+    const html = renderPlan(planView(p, { tilde }))
+    expect(html).toContain('<td><span class="cost c-none">none</span></td>')
+    expect(html).toContain(
+      '<p class="muted by-cost">By cost: none 2 items, 3 MB · not said 1 item, 4 MB</p>',
+    )
+    const css = readFileSync(new URL('../src/web/styles.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.c-none \{[^}]*color: var\(--wc-text-secondary\)/)
   })
 })

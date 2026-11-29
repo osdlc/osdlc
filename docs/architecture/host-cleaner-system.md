@@ -83,7 +83,7 @@ the tool.
 <!-- id: more-builtins-table -->
 | Plugin | What it would clean | Why it needs code | Cost |
 | --- | --- | --- | --- |
-| `vscode` | Per-workspace storage (`workspaceStorage/<hash>/`) for folders that no longer exist. Objects to deleting a worktree open in an editor window. | Each storage folder names its workspace in `workspace.json`, so finding the dead ones means reading every one. | re-download (settings and state) |
+| `vscode` | Per-workspace storage (`workspaceStorage/<hash>/`) for folders that no longer exist. Objects to deleting a worktree open in an editor window. | Each storage folder names its workspace in `workspace.json`, so finding the dead ones means reading every one. | none (settings and state for a folder that is gone); lost when it holds chat history |
 | `cursor` | The same for Cursor, a VS Code fork with the same layout. Its storage also holds chat history. | As `vscode`. | lost: held, needs `--allow` |
 | `jetbrains` | Caches and indexes for projects that no longer exist, and folders of IDE versions no longer installed. | Project caches are keyed by name and a hash, and the installed versions come from the IDE's own records. | rebuild |
 | `docker` | Unused volumes, dangling images and build cache. | None of these are folders you can safely delete; Docker must be asked what's in use and must delete them itself (refs, D10). | volumes lost; images and cache re-download |
@@ -280,7 +280,7 @@ paths:
   cache: { all: ~/.cache/uv }
 candidates:
   - path: cache
-    costDescription: re-download
+    costDescription: none
     command: [uv, cache, prune, --cache-dir, '{path}']
     removes: unused
 inUse:
@@ -352,7 +352,7 @@ Candidate fields:
 | --- | --- | --- |
 | `path` | yes | A name from `paths`. |
 | `glob` | no | Entries under the path, such as `models--*/` or `*/cache/`, one candidate each. Without it, the whole folder is one candidate. A glob may not climb out of the path (`..`). Past `maxEntries` (default 200), the rest are combined into one candidate, so a huge cache doesn't flood the plan. |
-| `costDescription` | yes | What deleting it costs: `re-download`, `rebuild` or `lost`. `lost` is always held, and carries a `discard-user-data` protest that only `--allow` grants. |
+| `costDescription` | yes | What deleting it costs: `none` (nothing you would miss: unused, as a prune removes, or belonging to something already gone), `re-download`, `rebuild` or `lost`. Only `lost` holds: it is always held, and carries a `discard-user-data` protest that only `--allow` grants. |
 | `idleHours` | no | How long it must sit unchanged before it's selected by default, in hours (`720` is 30 days). Default: the config's `idleHours`. A candidate that isn't idle yet is listed as held. Ignored with `removes: unused`. |
 | `command` | no | The tool's own command, as an argv list. It runs only when its program is on PATH, from the home folder. It must name the checked folder, as a `{path}` argument or in `env` **(D13)**. It can't be combined with `glob`. |
 | `env` | no | Environment entries for `command`, such as `{ GOMODCACHE: '{path}' }`. |
@@ -468,7 +468,7 @@ paths:
   store: { all: '${STORE}' }
 candidates:
   - path: store
-    costDescription: re-download
+    costDescription: none
     command: [pnpm, store, prune, --store-dir, '{path}']
     removes: unused
 inUse:

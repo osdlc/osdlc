@@ -238,7 +238,7 @@ const idleHours = z
 const costDescription = z
   .enum(COST_DESCRIPTIONS)
   .describe(
-    'What deleting it costs. `lost` is always held, with a `discard-user-data` protest that only --allow grants.',
+    'What deleting it costs: `none` (nothing you would miss: the data is unused, or belongs to something already gone, as a prune removes), `re-download`, `rebuild` or `lost`. `lost` is always held, with a `discard-user-data` protest that only --allow grants.',
   )
 
 const NOT_A_NAME = 'the program must be a name on PATH, not a path'
