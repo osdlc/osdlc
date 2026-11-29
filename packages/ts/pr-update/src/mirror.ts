@@ -6,7 +6,8 @@
  * Only `update --apply` makes one, after consent, before its survey. `survey` and a rehearsal
  * use a clone that exists. Every use takes the clone's lock, the file `<name>.git.lock` beside
  * the clone, and writes its last-used stamp, so pruning can tell a clone in use from one nobody
- * needs. Every git call in a clone runs with hooks off, as in any checkout other than the
+ * needs. When another run holds the lock, `survey` reads the clone without the lock, a fetch or a
+ * stamp. Every git call in a clone runs with hooks off, as in any checkout other than the
  * project root and in every run worktree.
  *
  * Consent is any one of `--mirror-dir`, `PR_UPDATE_MIRROR_DIR` and `checkout: mirror` in the
@@ -798,8 +799,9 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
    */
   const held = new Map<string, string>()
   /**
-   * `clone` with its folder resolved through symbolic links. The folder exists once
-   * `makeCloneFolders` has run, so a clone not made yet has the same key before and after.
+   * `clone` with its folder resolved through symbolic links. A lock is taken only once
+   * `makeCloneFolders` has made that folder, so a clone not made yet keeps its key when it is
+   * made; before the folder exists nothing is held to find.
    */
   const heldKey = (clone: string): string => join(realOr(dirname(clone)), basename(clone))
   /** Whether {@link ManagedClones.provide} ran for `update --apply`: a lock taken again waits. */

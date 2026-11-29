@@ -208,7 +208,6 @@ async function update(run: Run = {}) {
   )
 }
 
-/** Run git in `dir`, and fail the test when it fails. */
 /**
  * Make `kept`'s record name the git directory `gitDir` that is not there (or not readable), as a
  * deleted checkout leaves it: the tree's own `.git` names that directory's record of it too. A
@@ -228,6 +227,7 @@ function ownerGone(
   writeFileSync(join(kept, '.git'), `gitdir: ${join(gitDir, 'worktrees', basename(kept))}\n`)
 }
 
+/** Run git in `dir`, and fail the test when it fails. */
 function sh(dir: string, ...argv: string[]): string {
   const res = git.run(argv, { cwd: dir })
   if (res.exitCode !== 0) throw new Error(`git ${argv.join(' ')}: ${res.stderr}`)

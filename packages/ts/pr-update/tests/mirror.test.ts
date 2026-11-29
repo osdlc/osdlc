@@ -149,11 +149,11 @@ describe('checkMirrorDir and markMirrorDir', () => {
   })
 })
 
-/** A gh whose `repo clone` makes a bare clone of `source`. */
 /** Where the fake gh says its binary is: the credential helper names it. */
 const GH_BINARY = resolve('/opt/fake/gh')
 const GH_HELPER = `!${GH_BINARY.replaceAll('\\', '/')} auth git-credential`
 
+/** A gh whose `repo clone` makes a bare clone of `source`. */
 const gh: CommandRunner = {
   binary: GH_BINARY,
   run: (argv, opts) => {

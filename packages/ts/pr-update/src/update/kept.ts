@@ -186,14 +186,16 @@ function sidecar(place: KeptPlace, number: number): string {
 }
 
 /**
- * The record in the file `name` of `place`, when it is one this place could have written: its
- * `number` an integer, its file named for its number, its `path` an absolute folder directly in
- * `place.trees`, its `branch` the kept branch its repository and number give, and its `gitDir`,
- * when set, an absolute path. A record is JSON on disk, and its `path`,
- * `branch` and `gitDir` say what a discard deletes, so a record that breaks any of these rules
- * is refused: `onRefused` is told, and the caller leaves it alone. One that is not a record at
- * all, or whose tree is gone, is ignored, and so is one that cannot be read, or whose tree
- * cannot, after `onUnreadable` is told.
+ * The record in the file `name` of `place`, when it is one this place could have written. A
+ * record is JSON on disk, and its `path`, `branch` and `gitDir` say what a discard deletes, so
+ * one is refused, with `onRefused` told, and the caller leaves it alone, when:
+ * - its `path` is not an absolute folder directly in `place.trees`, or is a symbolic link;
+ * - its `branch` is not the kept branch its repository and number give;
+ * - its `gitDir` is set and is not an absolute path.
+ *
+ * One is ignored when it is not an object, or has no string `repo` or `path`; when its `number`
+ * is not an integer, or does not match its file's name; and when its tree is gone. So is one that
+ * cannot be read, or whose tree cannot, after `onUnreadable` is told.
  */
 function readRecord(
   place: KeptPlace,
@@ -328,9 +330,10 @@ function keptOwner(git: Git, place: KeptPlace, record: KeptRecord): Git | null {
  * What `git worktree list` in the owner of `record`'s tree says of it:
  * - `kept`: listed at its path, on any branch but a scratch one, or its owner is gone, so there is
  *   nothing to ask and its place alone was checked (`readRecord`);
- * - `forged`: not listed at its path, listed on a scratch branch (a run's worktree, which a
- *   record can name now that kept trees stay among them), or the list could not be read. The
- *   record does not name a tree pr-update kept, or nothing says it does, and is refused.
+ * - `forged`: not listed at its path, listed on a scratch branch (a run's worktree: kept trees
+ *   sit among the run worktrees, so a record can name one), a live run's worktree
+ *   (`runTreeLive`) not on the record's branch, or the list could not be read. The record does
+ *   not name a tree pr-update kept, or nothing says it does, and is refused.
  *
  * Asked before anything runs git in the tree itself, since a folder that is not a worktree can
  * hold a `.git` file that points anywhere. A path is matched as given or by its real path; a
@@ -443,8 +446,8 @@ type KeptTarget = Pick<KeptRecord, 'repo' | 'number' | 'head' | 'base' | 'headOi
  * is left for the caller, which makes the run a new worktree.
  *
  * @throws when the kept tree this PR already has cannot be discarded, or when the branch, log or
- * record cannot be written. The worktree is then as it was, detached at its commit, and no record
- * names it.
+ * record cannot be written. No record then names it and it has no kept branch. It is left
+ * untouched when the old kept tree could not be discarded; otherwise it is detached at its commit.
  */
 export function keepWorktree(
   git: Git,

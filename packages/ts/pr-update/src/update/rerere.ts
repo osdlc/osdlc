@@ -6,7 +6,7 @@
  * keeps the lock until its last integration in the clone is done; then it empties `rr-cache/`
  * again and lets go. So every resolution git replays was recorded by this run, while it held the
  * lock. A run that cannot get the lock (another live run holds it) works without rerere. A lock
- * whose holder was killed is taken over by file-lock's dead-holder rule (`./process-lock.ts`), and
+ * whose holder was killed is taken over by file-lock's dead-holder rule (`../process-lock.ts`), and
  * the new holder empties the cache before anything else, so a killed run's resolutions are never
  * replayed.
  *

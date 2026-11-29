@@ -115,7 +115,7 @@ function addLeftLock(git: Git, path: string): boolean {
 }
 
 /**
- * `git worktree remove --force <path>`, once, then `records.forget`. Returns why `path` stays
+ * `git worktree remove --force <path>`, then `records.forget`. Returns why `path` stays
  * when git would not remove it (a locked worktree, say), or undefined. A dead run's worktree
  * that a killed `git worktree add` left locked ({@link addLeftLock}) is unlocked and removed;
  * any other lock is a person's, and stays.

@@ -60,10 +60,12 @@ export const EMPTY_GITCONFIG = fileURLToPath(new URL('./empty.gitconfig', import
  *
  * Every other variable that moves a file the run reads is left out, which
  * clears it: `OSDLC_<HOME>_DIR`, `OSDLC_REPOSITORIES`,
- * `PR_UPDATE_MACHINE_CONFIG`, `WAYFINDER_CONFIG`, and devlink's
- * `PR_UPDATE_HOME`, which picks the code a run executes. `vitest.config.ts`
- * blanks the file-level ones in `process.env` as well, since config-layers and
- * `@osdlc/ecosystem` read them there. git reads no global or system config.
+ * `PR_UPDATE_MACHINE_CONFIG`, and devlink's `PR_UPDATE_HOME`, which picks the
+ * code a run executes. `vitest.config.ts` blanks `OSDLC_REPOSITORIES` and
+ * `PR_UPDATE_MACHINE_CONFIG` in `process.env` as well, since config-layers and
+ * `@osdlc/ecosystem` read them there, and `PR_UPDATE_HOME`, since devlink falls
+ * back to `process.env`; each reads an empty value as unset. git reads no global or system
+ * config.
  */
 export function isolatedEnv(
   root: string,

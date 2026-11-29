@@ -2,8 +2,9 @@
  * `pr-update survey`: every open PR's drift from its base, the stack it is in,
  * and how it would be brought up to date.
  *
- * Read-only: it fetches, then reads. No checkout, no worktree, no index, and
- * nothing is pushed. `pr-update update` acts on this.
+ * Read-only apart from the fetch and, for a managed clone, its lock, last-used
+ * stamp and `git maintenance run --auto`. No checkout, no worktree, no index,
+ * and nothing is pushed. `pr-update update` acts on this.
  *
  * It knows three things that a per-PR check cannot.
  *
@@ -666,9 +667,8 @@ export interface ResolveTargetsOptions {
  * unmeasurable, not dropped. Quietly surveying fewer repositories than were
  * asked for would be worse.
  *
- * @throws SurveyUsageError when a `--repo` is not `owner/name` or `host/owner/name` (one
- * that cannot be a trust key, or whose name ends in `.git`), or when
- * two name one `owner/name` on different hosts: every report and `--pr` key names a
+ * @throws SurveyUsageError when `parseRepoFlag` refuses a `--repo`, or when two name one
+ * `owner/name` on different hosts: every report and `--pr` key names a
  * repository by `owner/name` alone, so the run could not tell them apart.
  */
 export function resolveTargets(
@@ -1107,8 +1107,8 @@ export function surveyWithTargets(
       target.path === null || target.source === null
         ? null
         : { path: target.path, source: target.source }
-    // A checkout other than the project root is someone else's: git runs there with hooks off
-    // and without an inherited `GIT_DIR`, as `update` runs it (`targetGitOptions`).
+    // A checkout other than the project root, located or a managed clone: git runs there with
+    // hooks off and without an inherited `GIT_DIR`, as `update` runs it (`targetGitOptions`).
     const elsewhere = target.source === 'located' || target.source === 'clone'
     const git = new Git(
       target.path ?? env.projectRoot,

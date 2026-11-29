@@ -112,8 +112,8 @@ export interface StandalonePortsOptions {
  * for a kept tree's verify log and, with submodules, `submodule.*` config put back after the
  * update (`TargetHome`).
  * With `attempts.store: git-ref`, its record and lease are refs on its own checkout's remote,
- * written with git's hooks off, as every git call in that checkout is: the project root's on
- * `remote` (default `origin`), as `Ports.attempts` and `Ports.lease`.
+ * the project root's on `remote` (default `origin`), as `Ports.attempts` and `Ports.lease`; any
+ * other target's with hooks off (`refEnv`).
  *
  * With `opts.clones`, a target with no checkout is served from its managed clone when one exists.
  *

@@ -846,9 +846,8 @@ async function integrateAndPush(
           stop.replayed,
         ),
         // The project's checks belong to `verify:`, run once per PR under the
-        // caller's control. Otherwise git would run the commit hooks here and
-        // nowhere else, so whether they ran would depend on the strategy. The
-        // rebase path turns hooks off the same way (see `targetGitEnv`).
+        // caller's control. `env` (`targetGitEnv`) already turns hooks off here
+        // and on the rebase path; `noVerify` also skips the commit hooks.
         noVerify: true,
         env,
       })
@@ -1553,7 +1552,8 @@ export async function updateAll(
      */
     prepare?: (target: UpdateTarget, done: readonly UpdateResult[]) => UpdateTarget | null
     /**
-     * Set to keep the worktree of a PR that ended `conflict` or `failed` where it is, as evidence,
+     * Set to keep the worktree of a PR that ended `conflict`, or `failed` other than `unrecorded`,
+     * where it is, as evidence,
      * with its record in `place` (see `./kept.ts`). The run goes on in a new one beside it.
      */
     keepFailed?: { place: KeptPlace }

@@ -1,7 +1,8 @@
 /**
  * Git maintenance in a managed clone: never in the background, and run in the foreground after
- * each fetch, while the clone's lock is still held. A leaf module, so `mirror.ts`, which makes
- * the clone, and `survey.ts`, which fetches it, share it without importing each other.
+ * each fetch, while the clone's lock is still held. A leaf module, so the code that makes a
+ * clone and the code that fetches it share it without an import cycle (`mirror.ts` imports
+ * `survey.ts`).
  */
 
 import type { Git } from '@osdlc/typed-git'

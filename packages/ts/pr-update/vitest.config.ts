@@ -23,10 +23,8 @@ export default defineConfig({
     //
     // git reads no global or system config, so a developer's settings (an
     // `insteadOf`, a hook path) cannot change what a test sees. The variables
-    // that move a file a run reads, and that config-layers and
-    // `@osdlc/ecosystem` read from `process.env` rather than the run's own
-    // environment, are blanked: both read an empty value as unset. Each CLI
-    // test also gives its run `isolatedEnv` (tests/support.ts).
+    // blanked below, and why, are in `isolatedEnv` (tests/support.ts), which
+    // each CLI test also gives its run.
     env: {
       GIT_AUTHOR_NAME: 'Fixture',
       GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
@@ -36,7 +34,6 @@ export default defineConfig({
       GIT_CONFIG_NOSYSTEM: '1',
       OSDLC_REPOSITORIES: '',
       PR_UPDATE_MACHINE_CONFIG: '',
-      WAYFINDER_CONFIG: '',
       PR_UPDATE_HOME: '',
     },
     include: ['tests/**/*.test.ts', 'examples/**/*.test.ts'],

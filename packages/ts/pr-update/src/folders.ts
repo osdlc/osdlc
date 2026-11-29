@@ -1,8 +1,8 @@
 /**
  * The folders pr-update keeps its clones and worktrees in: the mode it makes them with, and the
  * check every walk applies before it uses or removes anything in one (D-0005, "Clone step 1").
- * A leaf module, so the code that makes folders (`update/execute.ts`, `update/kept.ts`) and the
- * code that checks them (`mirror.ts`, `prune.ts`) share one rule without importing each other.
+ * A leaf module, so the code that makes folders and the code that checks them share one rule
+ * without an import cycle.
  */
 
 import { lstatSync, statSync, type Stats } from 'node:fs'

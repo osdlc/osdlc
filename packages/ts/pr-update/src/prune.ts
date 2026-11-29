@@ -30,8 +30,9 @@
  *   renamed to a `.tmp-*` name beside it, so a removal that fails part-way leaves a leftover the
  *   next prune recognises, not a broken clone in the way.
  *
- * A worktree is removed with one `git worktree remove --force` (`removeWorktree`), which git
- * refuses for a locked one: that is reported under `failed`, and its clone stays. A dry run
+ * A worktree is removed with `git worktree remove --force` (`removeWorktree`), which git refuses
+ * for a locked one: that is reported under `failed`, and its clone stays. Only git's own
+ * `initializing` lock on a dead run's tree is unlocked and the removal retried. A dry run
  * cannot know git will refuse, so it reports such a tree as one it would remove.
  *
  * Every removal passes one check first (`mayRemove` in {@link pruneMirror}, with the owner's
@@ -339,7 +340,6 @@ function lastUsed(clone: string, unreadable: Unreadable): number {
   return lstatOrNull(join(clone, CLONE_MARKER))?.mtimeMs ?? 0
 }
 
-/** The git directory that owns a run worktree, read from its `.git` file and the record's `commondir`. */
 /**
  * Whether the git directory at `path` says it is a managed clone: it holds the clone marker. Such
  * an owner is changed only under its lock, and only when `checkClone` accepts it.
@@ -1021,7 +1021,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
         continue
       }
       // A run worktree a record names is a kept tree, whatever its run, unless it is on a scratch
-      // branch (see `onScratch`).
+      // branch (see `listedOnScratch` in `pruneMirror`).
       if (recordsOf.has(realOr(w.path)) && !isScratchBranch(w.branch)) {
         kept.push(w.path)
         continue
