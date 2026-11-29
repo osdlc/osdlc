@@ -153,9 +153,16 @@ export interface KeptPlace {
   records?: WorktreeRecords | undefined
 }
 
-/** `<owner>-<name>-<number>`, safe as one path segment and in a branch name. */
+/**
+ * `<owner>-<name>-<number>`, safe as one path segment and in a branch name: any other character
+ * is `_`, and so is a run of `.`, which git refuses in a ref (`a..b`).
+ */
 function qualifiedName(repo: string, number: number): string {
-  return `${repo.replace('/', '-').replace(/[^A-Za-z0-9._-]/g, '_')}-${number}`
+  const safe = repo
+    .replace('/', '-')
+    .replace(/[^A-Za-z0-9._-]/g, '_')
+    .replace(/\.{2,}/g, '_')
+  return `${safe}-${number}`
 }
 
 /** The branch a kept tree of `repo#number` is on: `pr-update/failed-<owner>-<name>-<number>`. */
@@ -165,12 +172,12 @@ export function keptBranch(repo: string, number: number): string {
 
 /**
  * The branch `pr-update kept push` pushes a kept tree of `repo#number` as by default:
- * `kept/<owner>-<name>-<number>`. Not under `pr-update/`, which pr-update makes and deletes: a
- * pushed branch is the person's, and a later keep of the same PR in the checkout pushed to
- * would take it over.
+ * `kept/<owner>-<name>-<number>`, with a leading `.` as `_`, since no part of a ref may start
+ * with one. Not under `pr-update/`, which pr-update makes and deletes: a pushed branch is the
+ * person's, and a later keep of the same PR in the checkout pushed to would take it over.
  */
 export function keptPushBranch(repo: string, number: number): string {
-  return `kept/${qualifiedName(repo, number)}`
+  return `kept/${qualifiedName(repo, number).replace(/^\./, '_')}`
 }
 
 /** The file of a PR's record in `place`: `<number>.json`. */
