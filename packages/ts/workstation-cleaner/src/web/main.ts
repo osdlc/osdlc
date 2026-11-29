@@ -262,6 +262,8 @@ const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 async function runSurvey(): Promise<void> {
   const button = $('run') as HTMLButtonElement
   button.disabled = true
+  // Shown again when this survey ends: until then its plan is not there to see.
+  ;($('raw-plan') as HTMLButtonElement).hidden = true
   $('run-state').textContent = 'Surveying...'
   // The survey answers once, at its end; meanwhile its progress is polled.
   let ended = false
