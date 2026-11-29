@@ -30,6 +30,62 @@ export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c)
 
 const h = escapeHtml
 
+// ---------------------------------------------------------------- raw JSON
+
+/** `value` as the tool saves JSON: two-space indent, nothing left out. */
+export const rawJson = (value: unknown): string => JSON.stringify(value, null, 2)
+
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x)
+
+const withId = (xs: unknown, id: string): unknown[] =>
+  Array.isArray(xs) ? xs.filter((x) => isRecord(x) && x['id'] === id) : []
+
+/**
+ * One row's data from a saved plan or receipt, as read: a plan's candidate
+ * with the objections to it, or a receipt's step. Undefined when `doc` has
+ * no row with that id.
+ */
+export function rowData(doc: unknown, id: string): unknown {
+  if (!isRecord(doc)) return undefined
+  if (Array.isArray(doc['steps'])) return withId(doc['steps'], id)[0]
+  const candidate = withId(doc['candidates'], id)[0]
+  if (candidate === undefined) return undefined
+  const objections = Array.isArray(doc['objections'])
+    ? doc['objections'].filter((o) => isRecord(o) && o['candidate'] === id)
+    : []
+  return { candidate, objections }
+}
+
+/**
+ * How a view shows its raw JSON. Absent: not at all. `row` gives one row's
+ * JSON text to put in the page; without it each row gets an empty fold that
+ * the web view's script fills when it is opened. `doc` is the whole file's
+ * JSON text, shown last.
+ */
+export interface RawOptions {
+  row?: (id: string) => string | undefined
+  doc?: string
+}
+
+/** A row's `raw` fold: its JSON, or empty with the id for the page script to fill. */
+function rawFold(id: string, raw: RawOptions | undefined): string {
+  if (raw === undefined) return ''
+  if (raw.row === undefined) {
+    return `<details class="raw" data-raw-id="${h(id)}"><summary>raw</summary><pre></pre></details>`
+  }
+  const text = raw.row(id)
+  return text === undefined
+    ? ''
+    : `<details class="raw"><summary>raw</summary><pre>${h(text)}</pre></details>`
+}
+
+/** The whole file's JSON at the end of a report. */
+const rawDoc = (raw: RawOptions | undefined): string =>
+  raw?.doc === undefined
+    ? ''
+    : `<details class="card raw raw-doc"><summary>Raw JSON: the file's data, re-formatted</summary><pre>${h(raw.doc)}</pre></details>`
+
 /** Bytes as a person reads them: `0 B`, `512 KB`, `1.4 GB`. */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -160,7 +216,7 @@ function objectionsBlock(c: CandidateView): string {
   )
 }
 
-function candidateRow(c: CandidateView): string {
+function candidateRow(c: CandidateView, raw: RawOptions | undefined): string {
   const kind =
     c.subkind === null ? h(c.kind) : `${h(c.kind)}<br><span class="muted">${h(c.subkind)}</span>`
   const detail =
@@ -171,7 +227,7 @@ function candidateRow(c: CandidateView): string {
   return (
     `<tr data-plugin="${h(c.owner)}" data-cost="${h(c.cost ?? 'not said')}" data-action="${h(c.action)}">` +
     `<td>${badge(c.action)}${detail}</td>` +
-    `<td class="path"><div title="${h(c.label)}">${h(c.where)}</div><div class="why">${h(c.why)}</div>${objectionsBlock(c)}${explained}</td>` +
+    `<td class="path"><div title="${h(c.label)}">${h(c.where)}</div><div class="why">${h(c.why)}</div>${objectionsBlock(c)}${explained}${rawFold(c.id, raw)}</td>` +
     `<td>${kind}</td>` +
     `<td>${costBadge(c.cost)}</td>` +
     `<td class="num">${c.bytes === null ? '<span class="muted">-</span>' : h(formatBytes(c.bytes))}</td>` +
@@ -184,22 +240,39 @@ const HEAD =
   '<colgroup><col class="c-action"><col><col class="c-kind"><col class="c-cost"><col class="c-size"><col class="c-idle"></colgroup>' +
   '<thead><tr><th>By default</th><th>Path and why</th><th>Kind</th><th>Cost</th><th class="num">Size</th><th class="num" title="Read from the reason text">Idle</th></tr></thead>'
 
-function summaryTable(rows: Array<{ name: string } & Tally>, head: string): string {
-  if (rows.length === 0) return ''
+const sizeText = (t: Tally): string => (t.count - t.unsized === 0 ? '-' : formatBytes(t.bytes))
+
+/** A plugin's cost cell: its one cost, or each cost with its count and size. */
+function costsCell(costs: Array<{ cost: string } & Tally>): string {
+  const pill = (cost: string): string => costBadge(cost === 'not said' ? null : cost)
+  if (costs.length === 1) return pill(costs[0]!.cost)
+  return costs
+    .map((c) => `<span class="nowrap">${pill(c.cost)} ${c.count} · ${h(sizeText(c))}</span>`)
+    .join(', ')
+}
+
+/**
+ * What a plain clean would delete, one row per plugin with the costs of its
+ * rows, then one line of totals by cost.
+ */
+function wouldDeleteTable(wd: PlanView['wouldDelete']): string {
+  if (wd.byPlugin.length === 0) return ''
+  const rows = wd.byPlugin
+    .map(
+      (r) =>
+        `<tr><td>${h(r.plugin)}</td><td class="num">${r.count}</td><td class="num">${h(sizeText(r))}</td><td>${costsCell(r.costs)}</td></tr>`,
+    )
+    .join('')
+  const byCost = wd.byCost.map((c) => `${c.cost} ${tallyText(c)}`).join(' · ')
   return (
-    `<table class="mini"><thead><tr><th>${h(head)}</th><th class="num">Items</th><th class="num">Size</th></tr></thead><tbody>` +
-    rows
-      .map(
-        (r) =>
-          `<tr><td>${h(r.name)}</td><td class="num">${r.count}</td><td class="num">${r.count - r.unsized === 0 ? '-' : h(formatBytes(r.bytes))}</td></tr>`,
-      )
-      .join('') +
-    '</tbody></table>'
+    '<table class="mini summary"><thead><tr><th>Plugin</th><th class="num">Items</th><th class="num">Size</th><th>Cost of deleting</th></tr></thead>' +
+    `<tbody>${rows}</tbody></table>` +
+    `<p class="muted by-cost">By cost: ${h(byCost)}</p>`
   )
 }
 
 /** The plan view's "what would clean delete" summary, its counts, its meta, and each plugin's candidates. */
-export function renderPlan(view: PlanView): string {
+export function renderPlan(view: PlanView, raw?: RawOptions): string {
   const wd = view.wouldDelete
   const counts = ACTIONS.filter((a) => view.byAction[a].count > 0)
     .map((a) => `<li>${badge(a)} ${h(tallyText(view.byAction[a]))}</li>`)
@@ -209,13 +282,7 @@ export function renderPlan(view: PlanView): string {
     `<p class="big">${h(tallyText(wd.total))}</p>` +
     (wd.total.count === 0
       ? '<p class="muted">Nothing runs by default. Held and refused items stay; see each plugin below.</p>'
-      : `<div class="split">${summaryTable(
-          wd.byPlugin.map((r) => ({ name: r.plugin, ...r })),
-          'Plugin',
-        )}${summaryTable(
-          wd.byCost.map((r) => ({ name: r.cost, ...r })),
-          'Cost of deleting',
-        )}</div>`) +
+      : wouldDeleteTable(wd)) +
     `<p class="muted">Of ${h(tallyText(view.total))} found.</p>` +
     `<ul class="counts">${counts}</ul></section>`
   const meta =
@@ -232,7 +299,7 @@ export function renderPlan(view: PlanView): string {
     .map(
       (g) =>
         `<section class="group" data-plugin="${h(g.plugin)}"><h3>${h(g.plugin)} <span class="muted">${h(tallyText(g.total))}; deletes ${h(tallyText(g.runs))}</span></h3>` +
-        `<div class="scroll"><table class="rows">${HEAD}<tbody>${g.candidates.map(candidateRow).join('')}</tbody></table></div></section>`,
+        `<div class="scroll"><table class="rows">${HEAD}<tbody>${g.candidates.map((c) => candidateRow(c, raw)).join('')}</tbody></table></div></section>`,
     )
     .join('')
   const none =
@@ -243,7 +310,8 @@ export function renderPlan(view: PlanView): string {
     meta +
     none +
     groups +
-    legendBlock(view.legend)
+    legendBlock(view.legend) +
+    rawDoc(raw)
   )
 }
 
@@ -254,7 +322,7 @@ const RESULT_LABELS: Record<StepView['result'], string> = {
   'would-run': 'would run',
 }
 
-function stepRow(s: StepView): string {
+function stepRow(s: StepView, raw: RawOptions | undefined): string {
   const c = s.candidate
   const said = [
     s.sentence === null ? '' : `<div>${h(s.sentence)}</div>`,
@@ -272,7 +340,7 @@ function stepRow(s: StepView): string {
   return (
     `<tr data-result="${h(s.result)}">` +
     `<td><span class="badge r-${h(s.result)}">${h(RESULT_LABELS[s.result])}</span></td>` +
-    `<td class="path"><div>${h(c?.where ?? s.label)}</div>${c === null ? '' : `<div class="why">${h(c.why)}</div>`}</td>` +
+    `<td class="path"><div>${h(c?.where ?? s.label)}</div>${c === null ? '' : `<div class="why">${h(c.why)}</div>`}${rawFold(s.id, raw)}</td>` +
     `<td>${h(s.owner)}</td>` +
     `<td>${c === null ? '<span class="muted">-</span>' : costBadge(c.cost)}</td>` +
     `<td class="num">${c?.bytes == null ? '<span class="muted">-</span>' : h(formatBytes(c.bytes))}</td>` +
@@ -281,7 +349,7 @@ function stepRow(s: StepView): string {
 }
 
 /** The receipt view: its status, what was freed, each step and each candidate left out. */
-export function renderReceipt(view: ReceiptView): string {
+export function renderReceipt(view: ReceiptView, raw?: RawOptions): string {
   const ok = view.steps.filter((s) => s.result === 'ok').length
   const freed =
     view.freed.count === 0
@@ -308,7 +376,7 @@ export function renderReceipt(view: ReceiptView): string {
       : '<section class="group"><h3>Steps, in the order they ran</h3><div class="scroll"><table class="rows">' +
         '<colgroup><col class="c-result"><col class="c-rpath"><col class="c-plugin"><col class="c-cost"><col class="c-size"><col></colgroup>' +
         '<thead><tr><th>Result</th><th>Path</th><th>Plugin</th><th>Cost</th><th class="num">Size</th><th>What happened</th></tr></thead><tbody>' +
-        view.steps.map(stepRow).join('') +
+        view.steps.map((s) => stepRow(s, raw)).join('') +
         '</tbody></table></div></section>'
   const dropped =
     view.dropped.length === 0
@@ -323,7 +391,14 @@ export function renderReceipt(view: ReceiptView): string {
           )
           .join('') +
         '</tbody></table></div></section>'
-  return summary + warningsBlock(view.warnings) + steps + dropped + legendBlock(view.legend)
+  return (
+    summary +
+    warningsBlock(view.warnings) +
+    steps +
+    dropped +
+    legendBlock(view.legend) +
+    rawDoc(raw)
+  )
 }
 
 /** The phases, in the README's words, for a person new to the tool. */

@@ -21,6 +21,7 @@
   <section id="tab-status" role="tabpanel">
     <div class="toolbar">
       <button class="primary" id="run">Run the survey</button>
+      <button class="plain" id="raw-plan" hidden>Raw JSON</button>
       <span class="muted" id="run-state">
         Runs detect, scope, roots, discover and object, as status does. Nothing is deleted.
       </span>
@@ -59,6 +60,18 @@
   <section id="tab-how" role="tabpanel" hidden>
     <div class="card" id="how-out"></div>
   </section>
+
+  <dialog id="raw" aria-labelledby="raw-title">
+    <div class="toolbar">
+      <strong id="raw-title">Raw JSON</strong>
+      <span class="muted" id="raw-size"></span>
+      <button class="plain" id="raw-copy" disabled>Copy</button>
+      <button class="plain" id="raw-download" disabled>Download .json</button>
+      <button class="plain" id="raw-close">Close</button>
+      <span class="muted" id="raw-state" role="status"></span>
+    </div>
+    <pre id="raw-text"></pre>
+  </dialog>
 </div>
 
 <!-- @SCRIPT@ -->

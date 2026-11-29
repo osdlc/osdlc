@@ -97,6 +97,8 @@ export interface Tally {
 /** A plan, ready to show. */
 export interface PlanView {
   kind: 'plan'
+  /** In the web view: the survey's number, to ask for its raw plan. */
+  run?: number
   createdAt: string
   targets: string[]
   ignore: string[]
@@ -117,7 +119,8 @@ export interface PlanView {
   /** What a plain `clean` would delete: by plugin and by cost. */
   wouldDelete: {
     total: Tally
-    byPlugin: Array<{ plugin: string } & Tally>
+    /** Each plugin's share, with its rows by cost of deleting (`not said` for none). */
+    byPlugin: Array<{ plugin: string; costs: Array<{ cost: string } & Tally> } & Tally>
     byCost: Array<{ cost: string } & Tally>
   }
   total: Tally

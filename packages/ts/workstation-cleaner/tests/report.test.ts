@@ -10,7 +10,14 @@ import { main } from '../src/cli.ts'
 import { plan, type Candidate, type Objection, type Plan, type Receipt } from '../src/index.ts'
 import { parseSaved, reportHtml } from '../src/report.ts'
 import { idleHoursFrom, planView, receiptView } from '../src/view.ts'
-import { escapeHtml, formatBytes, renderPlan, renderReceipt } from '../src/web/render.ts'
+import {
+  escapeHtml,
+  formatBytes,
+  rawJson,
+  renderPlan,
+  renderReceipt,
+  rowData,
+} from '../src/web/render.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -429,5 +436,240 @@ describe('report', () => {
     expect((await run(['report', 'x.json'], dir)).code).toBe(2)
     expect((await run(['report', 'missing.json'], dir)).code).toBe(2)
     expect((await run(['report'], dir)).code).toBe(2)
+  })
+})
+
+describe('raw JSON', () => {
+  /** A branch whose name would close the `<pre>` and start a script, were it not escaped. */
+  const EVIL = '</pre><script>x</script>'
+  const evilPlan = (): Plan =>
+    plan(
+      {
+        candidates: [
+          ...candidates,
+          {
+            id: `branch:/home/me/dev/app:${EVIL}`,
+            kind: 'branch',
+            ref: EVIL,
+            at: '/home/me/dev/app',
+            owner: 'git',
+            why: `fully merged; ${EVIL}`,
+            evidence: { branch: EVIL, sha: 'a'.repeat(40) },
+          },
+        ],
+        objections: [
+          ...objections,
+          {
+            by: 'git',
+            candidate: `branch:/home/me/dev/app:${EVIL}`,
+            level: 'note',
+            code: 'odd-name',
+            reason: `the branch ${EVIL} has an odd name`,
+          },
+        ],
+        warnings: [],
+      },
+      { targets: ['/home/me/dev'], now: new Date('2026-11-28T12:00:00Z') },
+    )
+  const pres = (html: string): string[] =>
+    [...html.matchAll(/<pre>([\s\S]*?)<\/pre>/g)].map((m) => m[1]!)
+  const unescape = (text: string): string =>
+    text
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, '&')
+
+  test('a plan report has a raw fold on each row: the candidate as read, with the objections to it', () => {
+    const p = evilPlan()
+    const html = reportHtml(parseSaved(JSON.stringify(p), 'plan.json'), { raw: true })
+    const folds = [
+      ...html.matchAll(
+        /<details class="raw"><summary>raw<\/summary><pre>([\s\S]*?)<\/pre><\/details>/g,
+      ),
+    ]
+    expect(folds).toHaveLength(p.candidates.length)
+    const shown = folds.map((m) => JSON.parse(unescape(m[1]!)) as { candidate: { id: string } })
+    for (const c of p.candidates) {
+      const fold = shown.find((x) => x.candidate.id === c.id)
+      expect(fold, c.id).toEqual({
+        candidate: c,
+        objections: p.objections.filter((o) => o.candidate === c.id),
+      })
+    }
+    // The wip worktree's fold holds its protest.
+    expect(html).toContain('&quot;code&quot;: &quot;abandon-unmerged&quot;')
+  })
+
+  test("the whole file's data comes last, re-formatted", () => {
+    const p = evilPlan()
+    const html = reportHtml(parseSaved(JSON.stringify(p), 'plan.json'), { raw: true })
+    const doc =
+      /<details class="card raw raw-doc"><summary>[^<]*<\/summary><pre>([\s\S]*?)<\/pre><\/details>/.exec(
+        html,
+      )
+    expect(doc).not.toBeNull()
+    expect(unescape(doc![1]!)).toBe(JSON.stringify(p, null, 2))
+    // Last on the page.
+    expect(html.endsWith(`${doc![0]}\n</div>\n</body>\n</html>\n`)).toBe(true)
+  })
+
+  test('a receipt shows its file as read, even a field this version does not know', () => {
+    const receipt = {
+      version: 1,
+      plan: '/home/me/plan.json',
+      status: 'complete',
+      startedAt: '2026-11-28T12:00:00.000Z',
+      finishedAt: '2026-11-28T12:00:01.000Z',
+      warnings: [],
+      dropped: [],
+      steps: [
+        {
+          id: 'artifact:/home/me/dev/app/target',
+          owner: 'cargo',
+          preparedBy: [],
+          result: 'ok',
+          delete: 'removed it',
+          error: null,
+          notified: [],
+        },
+      ],
+      later: { added: 'by a newer version' },
+    }
+    const html = reportHtml(parseSaved(JSON.stringify(receipt), 'receipt.json'), { raw: true })
+    expect(html).toContain('&quot;later&quot;: {')
+    // Each step's row folds its step.
+    expect(pres(html).map(unescape)).toContain(rawJson(receipt.steps[0]))
+  })
+
+  test(`a branch named ${EVIL} is escaped in every fold, and no script gets in`, () => {
+    const html = reportHtml(parseSaved(JSON.stringify(evilPlan()), 'plan.json'), { raw: true })
+    expect(html).not.toMatch(/<script/i)
+    expect(html).not.toContain(EVIL)
+    expect(html).toContain('&lt;/pre&gt;&lt;script&gt;x&lt;/script&gt;')
+    // Every <pre> closes where it should: as many closes as opens.
+    expect(html.split('<pre>').length).toBe(html.split('</pre>').length)
+    // The fold of that branch reads back as the candidate.
+    const evil = pres(html).find((t) => t.includes('odd-name'))
+    expect(evil).toBeDefined()
+    expect(JSON.parse(unescape(evil!)).candidate.ref).toBe(EVIL)
+  })
+
+  test('rowData finds a candidate with its objections, or a step; nothing for an unknown id', () => {
+    const p = thePlan()
+    expect(rowData(p, 'worktree:/home/me/dev/wt-busy')).toEqual({
+      candidate: p.candidates.find((c) => c.id === 'worktree:/home/me/dev/wt-busy'),
+      objections: [p.objections.find((o) => o.code === 'live-process')],
+    })
+    expect(rowData(p, 'nope')).toBeUndefined()
+    expect(rowData({ steps: [{ id: 'a', x: 1 }] }, 'a')).toEqual({ id: 'a', x: 1 })
+    expect(rowData(null, 'a')).toBeUndefined()
+  })
+
+  test('the web view gets empty folds for its script to fill; no raw at all without options', () => {
+    const view = planView(thePlan(), { tilde })
+    const lazy = renderPlan(view, {})
+    expect(
+      lazy.match(
+        /<details class="raw" data-raw-id="[^"]+"><summary>raw<\/summary><pre><\/pre><\/details>/g,
+      ),
+    ).toHaveLength(thePlan().candidates.length)
+    expect(lazy).toContain(`data-raw-id="${escapeHtml(`artifact:${NASTY}`)}"`)
+    expect(renderPlan(view)).not.toContain('class="raw')
+  })
+
+  test('report has no raw JSON unless asked with --raw', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'plan.json'), JSON.stringify(evilPlan()))
+    const plain = captureContext({ cwd: dir, env: { HOME: dir, PATH: process.env['PATH'] ?? '' } })
+    expect(await main(['report', 'plan.json'], plain, { uid: 1000 })).toBe(0)
+    expect(plain.io.out).toContain('<!doctype html>')
+    expect(plain.io.out).not.toContain('<details class="raw')
+    expect(plain.io.out).not.toContain('<details class="card raw')
+    expect(reportHtml(parseSaved(JSON.stringify(evilPlan()), 'plan.json'))).not.toContain(
+      '<details class="raw',
+    )
+    const full = captureContext({ cwd: dir, env: { HOME: dir, PATH: process.env['PATH'] ?? '' } })
+    expect(await main(['report', 'plan.json', '--raw'], full, { uid: 1000 })).toBe(0)
+    expect(full.io.out).toContain(
+      `<details class="card raw raw-doc"><summary>Raw JSON: the file's data, re-formatted</summary>`,
+    )
+    expect(full.io.out.match(/<details class="raw">/g)).toHaveLength(evilPlan().candidates.length)
+  })
+})
+
+describe('what a plain clean would delete', () => {
+  const MB = 1024 * 1024
+  const row = (
+    owner: string,
+    name: string,
+    bytes: number,
+    cost?: 'rebuild' | 're-download',
+  ): Candidate => ({
+    id: `artifact:/home/me/dev/${name}`,
+    kind: 'artifact',
+    path: `/home/me/dev/${name}`,
+    owner,
+    why: 'idle',
+    bytes,
+    evidence: {},
+    ...(cost === undefined ? {} : { costDescription: cost }),
+  })
+  const mixed = (): Plan =>
+    plan(
+      {
+        candidates: [
+          row('node', 'a/node_modules', 2 * MB, 're-download'),
+          row('node', 'b/.next', 1 * MB, 'rebuild'),
+          row('node', 'c/node_modules', 3 * MB, 're-download'),
+          row('cargo', 'd/target', 6 * MB, 'rebuild'),
+          row('docker', 'e', 4 * MB),
+        ],
+        objections: [],
+        warnings: [],
+      },
+      { targets: ['/home/me/dev'], now: new Date('2026-11-28T12:00:00Z') },
+    )
+
+  test('one table: each plugin with the costs of its rows, then the totals by cost', () => {
+    const view = planView(mixed(), { tilde })
+    const node = view.wouldDelete.byPlugin.find((r) => r.plugin === 'node')!
+    expect(node).toMatchObject({ count: 3, bytes: 6 * MB })
+    expect(node.costs).toEqual([
+      { cost: 're-download', count: 2, bytes: 5 * MB, unsized: 0 },
+      { cost: 'rebuild', count: 1, bytes: 1 * MB, unsized: 0 },
+    ])
+    // The plugins' costs add up to the totals by cost.
+    const summed = new Map<string, number>()
+    for (const p of view.wouldDelete.byPlugin)
+      for (const c of p.costs) summed.set(c.cost, (summed.get(c.cost) ?? 0) + c.count)
+    expect(Object.fromEntries(summed)).toEqual(
+      Object.fromEntries(view.wouldDelete.byCost.map((c) => [c.cost, c.count])),
+    )
+    expect(view.wouldDelete.byCost).toEqual([
+      { cost: 're-download', count: 2, bytes: 5 * MB, unsized: 0 },
+      { cost: 'rebuild', count: 2, bytes: 7 * MB, unsized: 0 },
+      { cost: 'not said', count: 1, bytes: 4 * MB, unsized: 0 },
+    ])
+
+    const html = renderPlan(view)
+    expect(html.match(/<table class="mini summary">/g)).toHaveLength(1)
+    expect(html).toContain(
+      '<th>Plugin</th><th class="num">Items</th><th class="num">Size</th><th>Cost of deleting</th>',
+    )
+    const rowOf = (plugin: string): string =>
+      new RegExp(`<tr><td>${plugin}</td>.*?</tr>`).exec(html)?.[0] ?? ''
+    // Two labels: each with its count and size, on the plugin's own row.
+    expect(rowOf('node')).toContain(
+      '<span class="cost c-re-download">re-download</span> 2 · 5 MB</span>, <span class="nowrap"><span class="cost c-rebuild">rebuild</span> 1 · 1 MB',
+    )
+    expect(rowOf('node')).toContain('<td class="num">3</td><td class="num">6 MB</td>')
+    // One label: the pill alone; none: "not said".
+    expect(rowOf('cargo')).toContain('<td><span class="cost c-rebuild">rebuild</span></td>')
+    expect(rowOf('docker')).toContain('<td><span class="muted">not said</span></td>')
+    expect(html).toContain(
+      '<p class="muted by-cost">By cost: re-download 2 items, 5 MB · rebuild 2 items, 7 MB · not said 1 item, 4 MB</p>',
+    )
   })
 })

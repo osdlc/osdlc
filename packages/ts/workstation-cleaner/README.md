@@ -1069,7 +1069,7 @@ workstation-cleaner plan -o plan.json
 workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glob>] [--allow <code>] [--archive [--archive-exclude <glob>]] [-i] [--yes | --dry-run]
 workstation-cleaner config [--format json]   # every plugin's effective settings
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
-workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json]   # one HTML file; deletes nothing
+workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json] [--raw]   # one HTML file; deletes nothing
 workstation-cleaner serve [target...] [--port N] [--no-open]   # a read-only web view; deletes nothing
 ```
 
@@ -1080,7 +1080,13 @@ gives hours), what a plain `clean` would do with it and every objection, then
 what a plain `clean` would delete in all, by plugin and by cost. For a receipt:
 each step and its result, what was left out and why, and the space freed. A
 receipt records ids and sentences only, so sizes and reasons come from the plan
-it names, when that file is still there, or from `--plan`.
+it names, when that file is still there, or from `--plan`. With `--raw`, each
+row also has a `raw` fold with its data (a plan's candidate with the
+objections to it, or a receipt's step), and the whole file's data ends the
+page, re-formatted with two-space indents. The raw JSON hides nothing: it has
+full paths, with your user name, and every plugin's evidence, so check it
+before passing the page on. It makes the page about three times the size of
+the JSON.
 
 `serve` is a prototype web view on 127.0.0.1, signed in by a link that works
 once, as wayfinder's is. It shows each plugin (`plugins` and `config`), runs the
@@ -1089,7 +1095,10 @@ filters by plugin, cost and default action, and lists the receipts and the run
 log in the state folder. While the survey runs, the page shows each plugin's
 phase, how long each hook took, what it found so far and each warning as it
 comes; it asks the server every quarter second. Two viewers, or two presses,
-share one survey and see the same progress. A library caller gets the same
+share one survey and see the same progress. A Raw JSON button on the survey
+and on each receipt shows the plan, as `plan -o` would save it, or the
+receipt's data, re-formatted, with Copy and Download; each row's `raw` fold shows its own
+part. The data is fetched only when asked for. A library caller gets the same
 steps from `survey(plugins, ctx, { onProgress })`. It has no clean: nothing on the page deletes. It takes
 `status`'s flags for which plugins and targets it surveys.
 `node scripts/demo-home.mjs <folder>` in this package builds a demo home with

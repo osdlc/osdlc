@@ -25,6 +25,7 @@ import { captureContext } from '@osdlc/cli-tool'
 import { main, webData } from '../src/cli.ts'
 import { hostDirs } from '../src/config.ts'
 import type { Plugin } from '../src/index.ts'
+import { PlanSchema, type Plan } from '../src/plan.ts'
 import { startServer, type WebServer } from '../src/serve/index.ts'
 import type {
   HistoryView,
@@ -245,6 +246,8 @@ describe('the web view server', () => {
       ['POST', '/api/survey'],
       ['GET', '/api/history'],
       ['GET', '/api/receipt?name=x.json'],
+      ['GET', '/api/survey/raw?run=1'],
+      ['GET', '/api/receipt/raw?name=receipt-2026-11-28T12-00-00-000Z.json'],
       ['GET', '/api/nothing'],
     ] as const) {
       expect((await s.call(method, path)).status).toBe(401)
@@ -303,9 +306,11 @@ describe('the web view server', () => {
       'receipt.txt',
       '',
     ]) {
-      const r = await s.call('GET', `/api/receipt?name=${name}`, auth)
-      expect(r.status, name).toBe(404)
-      expect(r.body).not.toContain('secret')
+      for (const route of ['/api/receipt', '/api/receipt/raw']) {
+        const r = await s.call('GET', `${route}?name=${name}`, auth)
+        expect(r.status, `${route} ${name}`).toBe(404)
+        expect(r.body).not.toContain('secret')
+      }
     }
   })
 
@@ -321,8 +326,10 @@ describe('the web view server', () => {
       ['POST', '/api/survey'],
       ['GET', '/api/history'],
       ['GET', '/api/receipt?name=receipt-2026-11-28T12-00-00-000Z.json'],
+      ['GET', '/api/survey/raw?run=2'],
+      ['GET', '/api/receipt/raw?name=receipt-2026-11-28T12-00-00-000Z.json'],
     ] as const) {
-      expect((await s.call(method, path, auth)).status).toBe(200)
+      expect((await s.call(method, path, auth)).status, path).toBe(200)
     }
     for (const path of [
       '/api/clean',
@@ -339,6 +346,62 @@ describe('the web view server', () => {
     expect((await s.call('DELETE', '/api/history', auth)).status).toBe(405)
     expect(s.plugin.removed).toEqual([])
     expect(snapshot(s.home)).toEqual(before)
+  })
+
+  test("the raw routes answer the survey's plan and a receipt's file, as saved", async () => {
+    const s = await start()
+    const auth = { headers: bearer(await s.signIn()) }
+    // Before any survey there is no plan to show.
+    expect((await s.call('GET', '/api/survey/raw?run=1', auth)).status).toBe(404)
+    const view = JSON.parse((await s.call('POST', '/api/survey', auth)).body) as PlanView
+    expect(view.run).toBe(1)
+    const raw = await s.call('GET', `/api/survey/raw?run=${view.run}`, auth)
+    expect(raw.status).toBe(200)
+    expect(String(raw.headers['content-type'])).toMatch(/^application\/json/)
+    const plan = JSON.parse(raw.body) as Plan
+    expect(PlanSchema.parse(plan)).toEqual(plan)
+    expect(plan.candidates.map((c) => c.id)).toEqual([`artifact:${join(s.target, 'cache')}`])
+    expect(plan.candidates[0]?.why).toBe('idle for 300 hours')
+    // Another run, or none named: 404, so the page says the plan is gone.
+    expect((await s.call('GET', '/api/survey/raw?run=7', auth)).status).toBe(404)
+    expect((await s.call('GET', '/api/survey/raw', auth)).status).toBe(404)
+    await s.call('POST', '/api/survey', auth)
+    expect((await s.call('GET', '/api/survey/raw?run=1', auth)).status).toBe(404)
+    expect((await s.call('GET', '/api/survey/raw?run=2', auth)).status).toBe(200)
+
+    // A receipt's file as it is, a field this version does not know as well.
+    const name = 'receipt-2026-11-28T13-00-00-000Z.json'
+    const file = {
+      version: 1,
+      plan: '(swept)',
+      status: 'complete',
+      startedAt: '2026-11-28T13:00:00.000Z',
+      finishedAt: null,
+      warnings: [],
+      dropped: [],
+      steps: [],
+      later: { added: '</pre><script>x</script>' },
+    }
+    writeFileSync(join(s.receipts, name), JSON.stringify(file))
+    const r = await s.call('GET', `/api/receipt/raw?name=${name}`, auth)
+    expect(r.status).toBe(200)
+    expect(JSON.parse(r.body)).toEqual(file)
+    expect((await s.call('POST', `/api/receipt/raw?name=${name}`, auth)).status).toBe(405)
+  })
+
+  test('the page has a Raw JSON view with Copy and Download, filled from the raw routes', async () => {
+    const s = await start()
+    const page = (await s.call('GET', '/')).body
+    expect(page).toMatch(/<button class="plain" id="raw-plan" hidden>Raw JSON<\/button>/)
+    expect(page).toMatch(/<dialog id="raw"/)
+    expect(page).toMatch(/<button class="plain" id="raw-copy" disabled>Copy<\/button>/)
+    expect(page).toMatch(
+      /<button class="plain" id="raw-download" disabled>Download \.json<\/button>/,
+    )
+    expect(page).toContain('<pre id="raw-text"></pre>')
+    // The script asks for the raw data only when it is wanted.
+    expect(page).toContain('/api/survey/raw?run=')
+    expect(page).toContain('/api/receipt/raw?name=')
   })
 
   test('two surveys at once share one run', async () => {
