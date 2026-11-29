@@ -34,15 +34,14 @@
  * whether the two places differ, had a case that brought back a grant the
  * person had revoked.
  *
- * The new place is the old folder only on Linux, or macOS under `xdg`, with
- * no `app`, no `<PREFIX>_ROOT` or `<PREFIX>_STATE_DIR`, and an
- * `XDG_STATE_HOME` that is unset or absolute. There the grants are already
+ * The new place is the old folder only outside Windows and macOS `native`,
+ * with no `app`, no `<PREFIX>_ROOT` or `<PREFIX>_STATE_DIR`, and an
+ * `XDG_STATE_HOME` that does not start with `~`. There the grants are already
  * in place; anywhere else the store starts empty.
  *
- * A tool that passes neither `vendorDirs` nor `dir` keeps the place every
- * release before this one used: `$XDG_STATE_HOME/<tool>/trusted/`, or
- * `~/.local/state/<tool>/trusted/` when the variable is unset, on every
- * platform. A leading `~` in the variable is expanded, because direnv, `.env`
+ * A tool that passes neither `vendorDirs` nor `dir` keeps the old place:
+ * `$XDG_STATE_HOME/<tool>/trusted/`, or `~/.local/state/<tool>/trusted/` when
+ * the variable is unset, on every platform. A leading `~` in the variable is expanded, because direnv, `.env`
  * loaders and CI YAML pass a literal `~` through. No tool changes place until
  * it opts in.
  *
@@ -51,8 +50,10 @@
  * A key and a scope. The key is a root or a repository. A root is the
  * absolute, symlink-resolved repository root. A repository is
  * `{ repo: 'host/owner/name' }`, for a clone whose folder is made again in
- * another place: a grant on its path would be lost each time. The scope says what the grant covers: {@link WHOLE_REPO_SCOPE} (`*`)
- * is the whole repository, and any other string is one tool, named as the
+ * another place: a grant on its path would be lost each time.
+ *
+ * The scope says what the grant covers: {@link WHOLE_REPO_SCOPE} (`*`) is the
+ * whole repository, and any other string is one tool, named as the
  * caller chooses (a tool or runner id). This package gives a scope no
  * meaning. A whole-repository grant covers every scope.
  *
@@ -311,7 +312,10 @@ export type TrustKey = string | TrustRepoKey
  */
 export type TrustKeyKind = 'path' | 'repo'
 
-/** The longest owner or name a repository key takes, so its marker name stays short. */
+/**
+ * The longest owner or name a repository key takes. The name is the marker file's prefix, so
+ * this keeps the file name short.
+ */
 const MAX_REPO_SEGMENT = 200
 
 /** One DNS label: letters, digits and `-`, not at either end. */
@@ -468,11 +472,8 @@ export interface TrustStoreOptions {
    * `<PREFIX>_ROOT` and `<PREFIX>_STATE_DIR` overrides these name. The
    * convention is tiered-dirs' default, `native`, unless
    * `<PREFIX>_CONVENTION` or {@link dirs} says otherwise. Such a store reads
-   * only its new place: grants in the old place are not carried over. The
-   * new place is the old folder only on Linux, or macOS under `xdg`, with no
-   * `app`, no `<PREFIX>_ROOT` or `<PREFIX>_STATE_DIR`, and an
-   * `XDG_STATE_HOME` that is unset or absolute; anywhere else the store
-   * starts empty.
+   * only its new place: grants in the old place are not carried over (see
+   * "Where the store lives" in this module).
    * Without it the store keeps its old place:
    * `$XDG_STATE_HOME/<tool>/trusted/`, or `~/.local/state/<tool>/trusted/`.
    */
