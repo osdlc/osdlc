@@ -32,6 +32,7 @@ import { touchedCache } from '../src/commands.ts'
 import { standalonePorts } from '../src/defaults.ts'
 import { prUpdatePaths, type PrUpdatePaths } from '../src/machine.ts'
 import type { AttemptStore, FoundCheckout, Ports, TargetCheckout } from '../src/ports.ts'
+import type { ManagedClones } from '../src/survey.ts'
 import { targetTrustGate } from '../src/trust.ts'
 import {
   output,
@@ -162,6 +163,7 @@ interface Run {
   ports?: Partial<Ports>
   /** The `gh` the run lists PRs through; the fake above by default. */
   gh?: CommandRunner
+  clones?: UpdateEnv['clones']
 }
 
 async function update(run: Run = {}) {
@@ -201,6 +203,7 @@ async function update(run: Run = {}) {
       cfg,
       ports,
       ...(run.targetTrust === undefined ? {} : { targetTrust: run.targetTrust }),
+      ...(run.clones === undefined ? {} : { clones: run.clones }),
     },
   )
 }
@@ -407,6 +410,24 @@ describe('the trust gate for a located target', () => {
     )
     expect(await main(['trust', 'host/acme/api'], ctx, { which: allToolsInstalled })).toBe(EXIT.ok)
     expect((await update(clone)).results[0]!.status).toBe('updated')
+  })
+})
+
+describe('a clone a prune removed while the survey read it', () => {
+  test('is skipped with why, not as drift that could not be measured', async () => {
+    const why = `${api.worker.dir} was removed (by a prune) while this run read it without its lock`
+    // A host's clones, whose `use` read the clone without its lock and found it gone afterwards.
+    const clones: ManagedClones = {
+      provide: (targets) => [...targets],
+      use: (_clone, _read, gone) => gone(why),
+      release: () => {},
+      removing: () => true,
+      keeping: () => true,
+      close: () => {},
+    }
+    const out = await update({ source: 'clone', clones })
+    expect(out.results).toEqual([])
+    expect(out.skipped).toEqual([{ repo: 'acme/api', number: 1, head: 'topic', reason: why }])
   })
 })
 

@@ -1056,7 +1056,8 @@ export function runSurvey(args: SurveyArgs, env: SurveyEnv): SurveyReport {
  * which checkout each target's PRs are updated in, so every target is
  * resolved, and located, once per run. `resolved` is {@link surveyTargets}'
  * answer when the caller has it already (`update --apply` clones between the
- * two), so nothing is located twice.
+ * two), so nothing is located twice. A clone found gone after it was read
+ * ({@link ManagedClones.use}) comes back with no path and its `unserved` reason.
  */
 export function surveyWithTargets(
   args: SurveyArgs,
@@ -1097,6 +1098,8 @@ export function surveyWithTargets(
   const repos: SurveyReport['repos'] = []
   const allRows: SurveyRow[] = []
   let branchMatches = 0
+  /** A target whose clone a prune removed during the read, as the run must now see it. */
+  const goneTargets = new Map<RepoTarget, RepoTarget>()
 
   for (const target of targets) {
     const measurable = target.path !== null
@@ -1242,6 +1245,8 @@ export function surveyWithTargets(
         ? env.clones.use(target.path, read, gone)
         : read(true)
     if (unserved !== undefined) {
+      // No checkout serves it now, and `update` skips its PRs with why.
+      goneTargets.set(target, { ...target, path: null, source: null, found: null, unserved })
       repos.push({ repo: target.repo, measurable: false, checkout: null, fetched, cycles })
       allRows.push(...rows)
       continue
@@ -1270,7 +1275,7 @@ export function surveyWithTargets(
       skip: count((r) => r.strategy === 'skip'),
     },
   }
-  return { report, targets }
+  return { report, targets: targets.map((t) => goneTargets.get(t) ?? t) }
 }
 
 /**
