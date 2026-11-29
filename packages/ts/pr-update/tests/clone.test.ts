@@ -44,7 +44,7 @@ import {
   type MirrorAnswer,
 } from '../src/mirror.ts'
 import { CONFIG_INVALID_EXIT } from '@osdlc/config-layers'
-import { allToolsInstalled, isolatedEnv, literal, worktreePaths } from './support.ts'
+import { allToolsInstalled, canDenySearch, isolatedEnv, literal, worktreePaths } from './support.ts'
 import { forwarded } from './support-signal.ts'
 
 vi.mock('@osdlc/command-seam', async (original) =>
@@ -628,6 +628,30 @@ describe('the clone steps', () => {
     expect(`${survey.err}${r.err}`).not.toContain('ENOTDIR')
     expect(clonesMade()).toEqual([])
   })
+
+  // Mode 000 denies nothing to root, and Windows has no search bit.
+  test.runIf(canDenySearch)(
+    'step 1: a clone directory under a folder that cannot be searched exits 2; survey reads it as no clone yet',
+    async () => {
+      const locked = join(scratch, 'locked')
+      mkdirSync(locked)
+      const dir = join(locked, 'sub', 'clones')
+      chmodSync(locked, 0o000)
+      try {
+        const survey = await run('survey', '--repo', 'acme/api', '--mirror-dir', dir)
+        expect(survey.code, survey.err).toBe(EXIT.ok)
+        const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
+        expect(r.code, r.err).toBe(EXIT.usage)
+        expect(r.err).toContain(
+          `the clone directory ${dir} cannot be checked: ${locked} cannot be searched`,
+        )
+        expect(`${survey.err}${r.err}`).not.toContain('EACCES')
+      } finally {
+        chmodSync(locked, 0o755)
+      }
+      expect(clonesMade()).toEqual([])
+    },
+  )
 
   test('step 2: a clone another run holds is skipped as mirror busy, after the wait', async () => {
     const dir = join(scratch, 'clones')

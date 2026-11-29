@@ -58,6 +58,7 @@ import {
   fixSuffix,
   folderProblem,
   foldersProblem,
+  isGone,
   lstatOrNull,
   ownedByMe,
   type FolderCheckOptions,
@@ -378,8 +379,9 @@ export function loadMirrorSetting(
 
 /**
  * Clone step 1: `dir` must not be inside a git working tree or git directory, and must be
- * missing, empty or already marked by this tool. When it is missing, the nearest folder above it
- * that exists must be a directory, so it can be made. When it exists it must belong to the person
+ * missing, empty or already marked by this tool. Every folder above it must be searchable. When it
+ * is missing, the nearest folder above it that exists must be a directory, so it can be made. When
+ * it exists it must belong to the person
  * running pr-update and pass the folder check (`folderProblem`: no one else may write to it); its
  * marker must be a plain file the person owns. Nothing is written.
  *
@@ -391,10 +393,18 @@ export function checkMirrorDir(
   owned: OwnedCheck = ownedByMe,
 ): void {
   let at = dir
-  while (!existsSync(at)) {
+  while (isGone(at)) {
     const up = dirname(at)
     if (up === at) break
     at = up
+  }
+  if (!existsSync(at)) {
+    // Neither there nor gone: a folder above it cannot be searched. Name the nearest one there is.
+    let above = dirname(at)
+    while (!existsSync(above) && dirname(above) !== above) above = dirname(above)
+    throw new MirrorDirError(
+      `the clone directory ${dir} cannot be checked: ${above} cannot be searched`,
+    )
   }
   const answer = new Git(at, targetGitOptions(git)).try.revParse(
     '--is-inside-work-tree',

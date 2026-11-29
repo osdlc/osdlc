@@ -106,7 +106,8 @@ export function folderProblem(
 /**
  * What is wrong with `root` (followed if it is a symbolic link) or the folders `between` it and
  * something under it, as far as they exist ({@link folderProblem}; a folder between may not be a
- * symbolic link), and how to fix it; null when nothing is.
+ * symbolic link), and how to fix it; null when nothing is. One that cannot be read (a folder
+ * above it cannot be searched) is a problem too.
  */
 export function foldersProblem(
   root: string,
@@ -114,10 +115,16 @@ export function foldersProblem(
   owned: OwnedCheck = ownedByMe,
   opts: FolderCheckOptions = {},
 ): FolderProblem | null {
-  for (const [dir, st] of [
-    [root, statOrNull(root)],
-    ...between.map((d) => [d, lstatOrNull(d)] as const),
+  for (const [dir, look] of [
+    [root, statOrNull],
+    ...between.map((d) => [d, lstatOrNull] as const),
   ] as const) {
+    let st: Stats | null
+    try {
+      st = look(dir)
+    } catch {
+      return { problem: `${dir} cannot be read` }
+    }
     if (st === null) break
     if (st.isSymbolicLink()) return { problem: `${dir} is a symbolic link` }
     const why = folderProblem(dir, st, owned, opts)
