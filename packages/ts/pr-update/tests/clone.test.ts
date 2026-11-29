@@ -936,6 +936,65 @@ describe('review round 1', () => {
     expect(existsSync(lock)).toBe(false)
   })
 
+  test('a clone whose only PR has a current kept worktree is let go before the next target’s work starts', async () => {
+    const dir = join(scratch, 'clones')
+    const apiLock = cloneLockPath(cloneOf(dir))
+    const config = join(project, 'pr-update.local.yaml')
+    writeFileSync(config, "pr_update:\n  verify: test\n  test_command: 'false'\n")
+    const failed = await run(
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--trust',
+      '--keep-failed',
+      '--json',
+    )
+    expect(JSON.parse(failed.out).results).toMatchObject([
+      { repo: 'acme/api', number: 7, status: 'failed', keptWorktree: expect.any(String) },
+    ])
+    // acme/web gets a PR of its own, whose verify step records whether acme/api's lock is held.
+    idleRepo('web')
+    const prs = join(scratch, 'gh', 'prs.json')
+    const rows = JSON.parse(readFileSync(prs, 'utf8')) as Record<string, { url: string }[]>
+    rows['acme/web'] = rows['acme/api']!.map((row) => ({
+      ...row,
+      url: 'https://github.com/acme/web/pull/7',
+    }))
+    writeFileSync(prs, JSON.stringify(rows))
+    const seen = join(scratch, 'seen')
+    const probe =
+      `node -e "require('fs').writeFileSync(process.argv[1], ` +
+      `require('fs').existsSync(process.argv[2]) ? 'held' : 'free')" '${seen}' '${apiLock}'`
+    // No failed-attempt skip, so acme/api's PR reaches the kept-worktree check.
+    writeFileSync(
+      config,
+      `pr_update:\n  max_failed_attempts: 0\n  verify: test\n  test_command: ${JSON.stringify(probe)}\n`,
+    )
+    const r = await run(
+      'update',
+      '--repo',
+      'acme/api',
+      '--repo',
+      'acme/web',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--trust',
+      '--json',
+    )
+    expect(r.code, r.err).toBe(EXIT.ok)
+    const out = JSON.parse(r.out)
+    expect(out.results).toMatchObject([{ repo: 'acme/web', number: 7, status: 'updated' }])
+    expect(out.skipped).toMatchObject([
+      { repo: 'acme/api', number: 7, reason: expect.stringContaining('failed worktree kept at') },
+    ])
+    expect(readFileSync(seen, 'utf8')).toBe('free')
+    expect(existsSync(apiLock)).toBe(false)
+  })
+
   test.each([
     ['checkout: maybe\n', 'checkout: '],
     ['mirror_dir: clones\n', 'mirror_dir: '],
