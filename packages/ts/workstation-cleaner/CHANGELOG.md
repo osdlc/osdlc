@@ -1,5 +1,63 @@
 # @osdlc/workstation-cleaner
 
+## 0.6.2
+
+### Patch Changes
+
+- 0c73454: The web view and `report` can show the raw data. In `serve`, a Raw JSON button on the survey and on each receipt shows the plan (as `plan -o` would save it) or the receipt's data, pretty-printed, with Copy and Download .json; it is fetched only when asked for. Each row has a `raw` fold with its own JSON: a candidate with the objections to it, or a receipt's step. `report --raw` puts the same folds in the file and ends with the whole file's data; without `--raw` the report has no raw JSON. The raw JSON hides nothing, full paths included.
+- 3f7be38: The plan summary in `report` and `serve` ("What a plain `clean` would delete") is one table: each plugin with its items, size and the cost of deleting its rows. A plugin whose rows have more than one cost shows each with its count and size. One line under it gives the totals by cost. Before, a separate cost table sat beside the plugin table and its rows read as the plugins' costs.
+- 2dcac6f: A git branch or worktree whose commits look merged into the default branch, squashed or one by one, but whose content `git merge-tree` did not confirm, now explains itself as that (`held:squashed-unconfirmed` or `held:rebased-unconfirmed`) rather than as holding work no remote has. Its `heldBecause` gives a `git diff` to check it against the default branch, then the usual `--pick … --allow abandon-unmerged`. What is held, protested or deleted does not change.
+
+## 0.6.1
+
+### Patch Changes
+
+- f101563: workstation-cleaner explains its held, refused, skipped and failed states. Each plugin has a `legend` of its codes (title, what it means, what to do with the exact flag), and the core keeps an explanation on objections, held rows (`heldBecause`), detect notes, dropped rows and receipt steps (`ExplainedError`). `report` and `serve` fold each one under its row and end with a "What these mean" card. What a row tells you to type is checked against the plan: an `--allow` covers every row with that code, so a step given for one row adds a `--spare` for each other row it would run, or points to `clean -i`, and a step that would not run its row is left out. Every id, path and branch name in a step is shell-quoted (`shellQuote`), so a name such as `topic$(id>PWNED)` cannot run as a command when pasted. On macOS and Linux a word with a backslash is quoted too, since a POSIX shell drops a bare one. `legendEntry` and `shellQuote` are exported from `/plugin`.
+  
+  The terminal text is unchanged, except:
+  
+  - `clean -i` allows a protest only for the row it asked about (a yes no longer allows the same code on every ticked row). A ticked row left out because of a no is listed as `not-allowed`, in the preview and the receipt.
+  - `clean --plan <file> -i` asks about the protests as they are now, not as the saved plan saw them.
+  - A yes in `clean -i` covers only its row at delete time too: a row that gains the code while the delete prompt waits is dropped as `not-allowed` (`CleanOptions.grantedFor`).
+  - A failure that runs over several lines stays indented under its row in the receipt.
+  - The hints for a plugin left out for the home, or disabled, say that `--plugin` runs only the plugins it names, and name `plugins.<name>.outsideHome: true` first.
+  - A `needs --pick <id>` hint quotes an id that needs it.
+  
+  repo-cleaner keeps each row's advice notes on its candidates, no longer suggests `git branch <name> 000…` for a gone worktree whose commit is not known, and its README describes the untracked-files fix the right way round.
+- a8e7e7a: A prototype web view. `workstation-cleaner report <plan.json|receipt.json> -o out.html` writes a saved plan or a receipt as one HTML file (styles inline, no script): each plugin's candidates with cost, size, idle time, default action and objections, and what a plain `clean` would delete; or each step of a clean and the space freed. `workstation-cleaner serve` opens a read-only page on 127.0.0.1, signed in by a one-time link: the plugins and their settings, the survey on a button with filters and live progress per plugin, and the receipts and run log. Nothing on the page deletes. `scripts/demo-home.mjs` builds a demo home to try them on.
+  
+  `survey` takes an optional third argument, `{ onProgress }`, called with each step as it happens: a hook running, done or failed with its time and what it found, and each warning.
+- Updated dependencies [f101563]
+  - @osdlc/repo-cleaner@0.26.1
+
+## 0.6.0
+
+### Minor Changes
+
+- 93e864e: The `git`, `cargo` and `node` plugins now say what deleting their candidates costs. A `cargo` `target/` or `incremental` folder is `rebuild`, and a `node_modules` is `re-download`. A git worktree with `abandon-unmerged` or `discard-changes`, and a local or remote branch with `abandon-unmerged` whose tip no other local or remote-tracking branch holds, is `lost`, so the core holds it. No cost on a git row means no risk the sweep checks applies; it does not cover ignored files, which a worktree's remove also deletes.
+  
+  An objection may say `coversLoss: true`: its plugin protests by name what deleting a `lost` candidate loses, and the core then adds no `discard-user-data` protest. Git's `abandon-unmerged` and `discard-changes` protests say so, so picking such a row takes only that allow, as before. `clean --plan` words a protest the plan did not allow as `needs --allow <code> when the plan is made`, since `--plan` takes no `--allow`.
+  
+  A git worktree's reason in `status` and `plan` reads as repo-cleaner now words it, such as `1 commit ahead of origin/main`.
+- 1a9b3e1: Behaviour change in a throwaway `HOME`. The `orca`, `docker`, `ollama` and `toolchains` plugins read or change state outside the home folder that a throwaway `HOME` does not move: the running Orca app, the Docker daemon, the Ollama server, and the `rustup` and `node` on `PATH` with the folders `RUSTUP_HOME`, `NVM_DIR` and `VOLTA_HOME` name. When the run's home is not the account's own (its password entry's, by real path, which `HOME` and `USERPROFILE` do not change), they no longer run, and their note says `skipped: HOME is not your real home, and this plugin reads state outside it`, or `skipped: your real home could not be found, …` when the password entry cannot be read, which counts as another home. `--plugin <name>`, or the new setting `plugins.<name>.outsideHome: true`, runs one anyway; `enabled: true` does not, so a config copied from `config --format json` keeps them out. With the real home nothing changes.
+  
+  Refusals are kept. A plugin left out this way runs none of its hooks but the new `objectOffline`, asked in place of `object`, which makes the objections it can without reading outside the home folder: `orca` refuses every `git` worktree under Orca's workspaces folder with `orca-unreachable`, as when Orca cannot be asked, and asks Orca nothing. `docker`, `ollama` and `toolchains` object only to their own candidates, which are not proposed while they do not run. A `clean` from a plan made where such a plugin ran blocks every candidate it objected to in the plan (an `orca-managed` worktree too) and drops every one it owns as `gone`, each saying the plugin was skipped, so nothing goes without its `prepare` and `deleted`.
+  
+  New API: `Plugin.readsOutsideHome` and `Plugin.objectOffline` (and `objectOffline` in `HOOKS`), `PluginDefinition.readsOutsideHome`, which adds the `outsideHome` setting, `RunCtx.outsideHome` and `RunCtx.accountHome`, `Survey.guarded`, `PluginState.guarded`, `MainDeps.accountHome`, and `outsideHomeNote`.
+- 9e556f2: Close the remaining review items. A plan is now version 3: it records each descriptor behind the plugins it ran (`descriptors`: name, source, path and sha256), and `clean --plan` refuses (exit 2, sweep again) when one of them is replaced, edited or no longer loaded, or when a plugin the plan's candidates belong to is now a descriptor it does not record; a version 2 plan is refused as any other version is. A plan and its receipt keep the setup's warnings (a descriptor left out, a config not read) and the packages that did not load. New exports: `agentHistoryDefinition`, `FOLDER_UNREADABLE`, `OLLAMA_UNREACHABLE`, `VAR_FILE_LIMIT_BYTES`, `DescriptorRecordSchema` and `DescriptorRecord`. A folder whose idle time cannot be read, such as one with a folder in it that gives EACCES, is now listed and refused `folder-unreadable` by the `cargo`, `node` and descriptor plugins instead of giving no row. An Ollama that cannot be reached in `object` is refused `ollama-unreachable`, not `ollama-ps-failed`. A descriptor command argument that is an absolute path not built from `{path}`, such as `[rm, -rf, '{path}', /]`, is refused. A descriptor `file` source over 1 MiB gives its variable no value, with no later source tried, and an `env` source of an `XDG_*` folder that is not absolute gives none, as the built-in. On Linux, mount options that cannot be read make the `toolchains` plugin propose nothing for that folder, with a warning. Docker's build cache is labelled `rebuild`. `config` lists only the descriptor parts whose threshold is not the `idleHours` setting. The `vscode` and `cursor` plugins treat a `HOME` that is not absolute as no home. The podman example gives `podman info` 20 seconds.
+
+### Patch Changes
+
+- ccbebe2: A descriptor command runs from the home folder, so a command argument or `env` value that is not built from `{path}` is now refused when it has a `/` or `\` in it, such as `Library/Caches`, `--dir=dev/x` or a URL. Plain words such as `cache`, `.cache` or `--all` are still allowed. The README now says these checks catch paths, not every folder name, and that a descriptor's command is code you trust, like a plugin.
+- 8c48ab2: A descriptor command argument whose option value after `=` is an absolute path not built from `{path}`, such as `--cache-dir=/`, is refused, as `--cache-dir /` already was.
+- fd2c047: A descriptor command runs from the home folder, so a command argument that is not built from `{path}` is refused when it is `.` or `~`, or starts with `./`, `.\`, `~/` or `~\`, as is an option's value after `=`, such as `--dir=.`. An `env` value not built from `{path}` is refused when it is absolute, such as `GOCACHE: /`, or one of those relative or `~` paths. `stamp-version` now also writes the version range in the podman example and the plugin guide, so a release moves them with the version.
+- Updated dependencies [f75dee2]
+- Updated dependencies [b120464]
+- Updated dependencies [93e864e]
+- Updated dependencies [3b7fc6b]
+  - @osdlc/repo-cleaner@0.26.0
+  - @osdlc/typed-git@0.22.1
+
 ## 0.5.0
 
 ### Minor Changes

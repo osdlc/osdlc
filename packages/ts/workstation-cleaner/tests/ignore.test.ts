@@ -25,6 +25,8 @@ import { pluginKit } from '../src/kit.ts'
 import { fakeContext } from '../src/testing.ts'
 import type { Candidate, Ctx, Plugin, RunCtx } from '../src/index.ts'
 
+import { plain } from './plain.ts'
+
 const dirs: string[] = []
 afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true })
@@ -121,10 +123,13 @@ describe('survey and recheck', () => {
     const swept = plan(await survey([p], ctx([])), { ignore: [] })
     const now = await recheck(swept, [p], ctx(['/skip']))
     expect(now.decision.run.map((c) => c.id)).toEqual(['a:1'])
-    expect(now.decision.dropped).toContainEqual({
+    expect(plain(now.decision.dropped)).toContainEqual({
       id: 'a:2',
       reason: 'ignored',
       detail: 'inside ignored /skip',
+    })
+    expect(now.decision.dropped.find((d) => d.id === 'a:2')?.explain).toMatchObject({
+      title: expect.any(String),
     })
     const own = plan(await survey([p], ctx([])), { ignore: ['/skip'] })
     expect((await recheck(own, [p], ctx([]))).decision.run.map((c) => c.id)).toEqual(['a:1'])

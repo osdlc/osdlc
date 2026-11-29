@@ -62,6 +62,7 @@ export default definePlugin({
 | scope | each plugin | adds roots to look in; the only way a plugin adds a repository |
 | discover | each plugin | proposes candidates; two with the same id, or path candidates with the same real path, are one: the first plugin's stands, with a warning naming both |
 | object | each plugin | objects to any candidate; sees no other plugin's objections |
+| object, offline | each plugin left out because it reads state outside home | `objectOffline`, in place of `object`: the objections it can make without reading outside the home folder (see below) |
 | decide | core | `refuse` blocks, `protest` needs `--allow <code>`, `note` does not gate |
 | re-check | core | discovers and objects again; a candidate now refused is `blocked`, a protest not granted `not-allowed`, a vanished one `gone`, one whose evidence moved, that its owner holds now and did not in the plan, or a `capped` one that grew, `changed`; a plan with a candidate whose owner is no known plugin throws `StalePlan` |
 | prepare | every plugin | before the delete; a throw stops only that candidate, a `FatalRun` stops the run. `ctx.run` holds the candidates the run deletes. A returned sentence is kept in the step's `prepared`, even if the candidate then fails |
@@ -111,6 +112,36 @@ plugins found active so far, in run order.
 A `RunCtx` may name `home`, the home folder no root may be or hold (see the
 roots rules); unset, it is the process's. The CLI sets it from `HOME`, the
 same home it expands `~` with.
+
+A plugin that reads or changes state outside the home folder, which a
+throwaway `HOME` does not move (a running app, a daemon, a system-wide
+install), sets `readsOutsideHome: true`, on the plugin and on its definition;
+`orca`, `docker`, `ollama` and `toolchains` do. When the run's home is not the
+account's own, such as a test's or a demo's temporary `HOME`, the core leaves
+such a plugin out, unless the `RunCtx`'s `outsideHome` names it. None of its
+hooks run, `detect` included, but one: `objectOffline`, asked in place of
+`object`, which makes the objections the plugin can make without reading
+outside the home folder, so a candidate of another plugin it would refuse is
+still refused. `orca` refuses there every `git` worktree under Orca's
+workspaces folder, as when Orca cannot be asked; the other three object only
+to their own candidates, which are not proposed while they do not run, so they
+have none. The survey lists such plugins in `guarded`, and its note says why
+(`outsideHomeNote`): `skipped: HOME is not your real home, and this plugin
+reads state outside it`, or `skipped: your real home could not be found, …`,
+followed by `; it still refuses what it can tell without reading outside it`
+for one with `objectOffline`. A `recheck` or `clean` of a plan made where such
+a plugin ran, in a home where it does not, cannot check again or `prepare`
+what the plugin objected to: each candidate it objected to in the plan, at any
+level (an Orca worktree's `orca-managed` note too), is `blocked`, and each it
+owns is `gone`, both saying the plugin was skipped. The account's home is the one its
+password entry gives (`os.userInfo().homedir`; on Windows the profile folder),
+which neither `HOME` nor `USERPROFILE` changes, and the two are compared by
+real path, so `/var` and `/private/var` on macOS are one. When the password
+entry cannot be read, the home counts as another one. A `RunCtx` may give
+`accountHome` instead, for a test that must not depend on the home it runs in;
+`null` is an account home that is not known. This holds for `survey`,
+`inspect`, `recheck` and `clean` alike, so a program calling the library gets
+it too.
 
 A candidate's `requires` lists the candidates that must go first. If one is
 refused, dropped or fails, the candidate is too; requirements are deleted
@@ -205,9 +236,14 @@ A candidate may say what deleting it costs, in `costDescription`:
 `lost` (it is gone for good). The core applies one rule to every plugin's
 candidates: a `lost` one is held for review and carries a `discard-user-data`
 protest (by `workstation-cleaner`), so it runs only when it is picked and
-`--allow discard-user-data` is given. A candidate with any other value is
+`--allow discard-user-data` is given. When the candidate's own plugin already
+protests that loss by name, its protest says so (`coversLoss: true` on the
+objection) and the core adds none: the named protest alone is allowed, as
+with git's `abandon-unmerged`. A candidate with any other value is
 dropped with a warning. `status` shows the cost in a column of its own, `-`
-when a candidate does not say.
+when a candidate does not say. Which candidates say what is in each plugin's
+section: `git`'s work no remote holds is `lost`, `cargo`'s folders are
+`rebuild` and `node`'s are `re-download`.
 
 ### Paths, refs and containment
 
@@ -337,6 +373,34 @@ A candidate whose delete takes whatever is there by then, as a prune does, sets
 `capped: true`. The re-check drops one whose `bytes` are more than the plan
 showed as `changed`; fewer are fine.
 
+### Explaining states
+
+Every held, refused, protested, skipped or failed state can carry an
+explanation for a person: `{ title, means, why?, todo? }`, where `todo` is
+what the reader can do, in order, each with its command-line `flag` when there
+is one (`--allow <code>`, `--pick <id>`, `--plugin <name>`). The terminal keeps
+its one-line reasons; the explanations ride in the plan and the receipt, and
+`report` and `serve` show them: folded under each row, and once more in a
+"What these mean" card at the end.
+
+A plugin gives a `legend` on its definition: one entry per code it raises,
+`{ title, means, todo? }`. The core fills an objection the plugin did not
+explain from that legend, with the objection's reason as `why`, and adds
+`--allow <code>` to a protest. A plugin explains a row itself where it knows
+more: `explain` on an `Objection` it returns, `heldBecause` on a candidate it
+holds, `explain` on a `Detection` beside its `note`, and a delete that throws
+`new ExplainedError(message, explain)`. `fromLegend(legend, code, why, todo)`
+builds one from the legend, and `legendEntry(legend, code, why, { fill })`
+does the same with each `<name>` in a todo's flag filled in, through
+`shellQuote`, so an id or a path cannot run as shell when pasted. Every id or
+path put into a `flag` goes through `shellQuote`. The web view checks each
+`--pick` and `--allow` step against the plan: an `--allow` covers every row
+with that code, so a step that would run other rows gets a `--spare` for
+each, or gives way to `clean -i`. The core
+explains its own states (`CORE_LEGEND`): its objections, a `lost` row it
+holds, each dropped row and each skipped or failed step. Every field is
+optional; a plugin without them shows its reasons as before.
+
 ### Testing a plugin
 
 `@osdlc/workstation-cleaner/testing` holds what a plugin's own tests need, and no test
@@ -418,8 +482,21 @@ glob names entries inside its path, in every `{a,b}` alternative too, and a
 project `marker` names a file in every alternative. A tool's
 `command` must name the checked folder, as a `{path}` argument or in `env`, no
 argument or `env` value may have a `..` segment (an option's value after `=` too, as in `--dir=..`), no
-argument may be an absolute path that is not built from `{path}` (so `[rm, -rf, '{path}', /]`
-and `[tool, --cache-dir, /var/cache, '{path}']` are refused; `'{path}/sub'` is not), and `env` may not set `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS` or `BASH_ENV`.
+argument or `env` value may be an absolute path that is not built from `{path}`, an option's value after `=` too
+(so `[rm, -rf, '{path}', /]`, `[tool, --cache-dir, /var/cache, '{path}']`, `--cache-dir=/`
+and `env: { GOCACHE: / }` are refused; `'{path}/sub'` and `--cache-dir={path}/sub` are not).
+The command runs from the home folder, so no argument or `env` value that is not built from `{path}`
+may be `.` or `~`, or start with `./`, `.\`, `~/` or `~\`, an option's value after `=` too
+(so `[rm, -rf, '{path}', .]`, `--dir=~/x` and `env: { GOCACHE: . }` are refused).
+For the same reason, no argument or `env` value that is not built from `{path}` may have a `/` or `\` in it,
+an option's value too, and a URL is refused the same way
+(so `[rm, -rf, '{path}', Library/Caches]`, which would act on `~/Library/Caches`, `--dir=dev/x`
+and `env: { GOPROXY: 'https://proxy.golang.org' }` are refused).
+Plain words such as `cache`, `.cache` or `--all` are allowed.
+These checks catch paths, not every folder name.
+A single word such as `Documents` would still be read from the home folder, as `~/Documents`.
+A descriptor's command is code you are trusting, like a plugin, so load only descriptors you trust.
+`env` may not set `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS` or `BASH_ENV`.
 `paths`, `vars` and `inUse.locks` may use a `${VAR}` that `vars` declares or
 that is built in (`HOME` and the `XDG_*` folders); a `${` in any other string
 (such as a candidate's `command`, `env` or `glob`, `inUse.processes`,
@@ -543,6 +620,38 @@ leads to. Its `discover` sweeps every
 repository in one synchronous call, so it has a 10 minute limit, as its
 `prepare` does, which pushes the archive.
 
+A worktree or branch whose risks include `abandon-unmerged` or
+`discard-changes` holds work no remote has (commits not landed, files not
+committed, a submodule's unpushed work, the HEAD of a gone worktree that no
+ref holds), so it is `costDescription: lost`. A local or remote branch is
+`lost` only when no other local branch or remote-tracking branch holds its
+tip: one pushed but not merged, or merged into a branch other than the base,
+loses no commit by itself, so it says no cost, though it still carries
+`abandon-unmerged`. Deleting the branch that holds it in the same run loses
+the commits all the same, which the label does not say. Remote-tracking
+branches are as of the last fetch, so `--fetch` makes that check current. The risk's own protest names the loss (`coversLoss`), so the
+core adds no `discard-user-data` protest: picking such a row takes
+`--allow abandon-unmerged` (or `discard-changes`) and nothing more.
+
+A held git row's `heldBecause` says why it is held. A branch or worktree
+whose commits match commits on the default branch by patch, squashed or one
+by one, but whose content `git merge-tree` did not confirm, says that
+(`held:squashed-unconfirmed`, `held:rebased-unconfirmed`) in place of the
+general `held:work`, with a `git diff` to check it by. It is still `lost`,
+held and protested `abandon-unmerged`, as before: only the explanation
+differs. One that also has files not committed or a submodule's commits
+says `held:work`.
+
+No cost on a git row means only that no risk the sweep checks applies: no
+commit outside a ref, and no modified, staged or untracked file. It does not
+cover what `git worktree remove` deletes without looking: ignored files, such
+as build output, `node_modules`, a local `.env` or the benchmark baselines
+under `target/`. (Stashes are the repository's, and stay.) A merged branch, a clean worktree
+whose work landed or is on a remote branch, the prune of a gone worktree whose
+HEAD a ref holds, a row with only `confirm-open-pr` and a blocked row say no
+cost. With `archive` the rows are still `lost`, as the `discard-archived`
+cover is not offered.
+
 `BUILT_IN_PLUGINS` holds git as `gitDefinitionWith()`, sweeping worktrees and
 local branches. A program that wants other kinds, as `--worktrees` and
 `--branches` give the command line, or `archive`, as `clean --archive` does,
@@ -554,12 +663,12 @@ Build caches fill agent machines, so two plugins list them. Both are built
 on the plugin kit alone and propose `artifact:<absolute path>` candidates with
 their size on disk. Settings: `plugins.<name>.idleHours` (default 24).
 
-- `cargo`: a `target/` with a `CACHEDIR.TAG` whose newest file under
+- `cargo`: `costDescription: rebuild`, since cargo builds it again; anything else kept under `target/`, such as criterion's benchmark baselines, does not come back with a build. A `target/` with a `CACHEDIR.TAG` whose newest file under
   `target/*/.fingerprint/` is at least `idleHours` old. Where incremental
   builds are off (`CARGO_INCREMENTAL`, else `CARGO_BUILD_INCREMENTAL`, else `cargo config
   get build.incremental`, which only nightly cargo answers), `target/*/incremental` is its own candidate,
   held for review while it is not idle.
-- `node`: `node_modules` of a linked worktree where nothing outside
+- `node`: `costDescription: re-download`, since an install fetches it again. `node_modules` of a linked worktree where nothing outside
   `node_modules`, `.git` and `target` changed for `idleHours`. A primary
   checkout is never proposed. A `.pnpm` tree frees less than it measures.
 
@@ -575,7 +684,7 @@ a process table that cannot be read, is a `refuse`. So is an artifact whose
 idle time cannot be read (a folder in the worktree, or in `target/*/.fingerprint`,
 gives `EACCES`, say): `folder-unreadable`, not sized. A path that leads outside
 its checkout (checked with `@osdlc/path-guard`) is a `refuse` and is never
-measured. `delete` reads the checkout's candidates again over a fresh process
+measured; it says no cost, since what it leads to is not known. `delete` reads the checkout's candidates again over a fresh process
 table, then removes the directory with `kit.remove`; a directory that is already
 gone (its worktree went first) is not a failure.
 
@@ -649,6 +758,16 @@ adds no repositories and proposes no records, and `detect` gives the reason as
 its note. It never fails the run. Every call goes through
 `@osdlc/command-seam` with `--json`.
 
+Orca's records and repositories are the running app's, not the home folder's,
+so a run whose `HOME` is not your real home would still list your real
+worktrees. There the plugin does not run, and `orca status` is not asked,
+unless you name it with `--plugin orca` or set `plugins.orca.outsideHome: true`
+in the config (see [Which plugins run here](#which-plugins-run-here)). It still
+refuses, with `orca-unreachable`, every `git` worktree whose real path is under
+`/orca/workspaces/`, as when Orca cannot be asked; and a plan made where it ran
+keeps every worktree it objected to (`orca-managed` included), since its
+`prepare` and `deleted` cannot run.
+
 | Phase | What it does |
 | --- | --- |
 | scope | Adds each repository `orca repo list` names (`plugins.orca.repos: false` turns this off). |
@@ -669,7 +788,11 @@ it itself. The data folder is never touched.
 
 Detected when `docker` is on `PATH` and `docker info` answers. Docker missing is
 silent; installed but not running adds a note with Docker's reason, and the
-plugin stays out of the run.
+plugin stays out of the run. Docker's daemon is the machine's, not the home
+folder's, so when `HOME` is not your real home the plugin does not run and
+Docker is not asked, unless you name it with `--plugin docker` or set
+`plugins.docker.outsideHome: true` in the config (see [Which plugins run
+here](#which-plugins-run-here)).
 
 | Candidate | Found by | Deleted by | Cost |
 | --- | --- | --- | --- |
@@ -711,6 +834,10 @@ note. This machine is a loopback or unspecified
 address (IPv4-mapped too), its host name, or an address of one of its network
 interfaces. The ping goes straight to the server: it does not read
 `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY`, which ollama's own client honours.
+The server's models are the machine's, not the home folder's, so when `HOME`
+is not your real home the plugin does not run and the server is not asked,
+unless you name it with `--plugin ollama` or set
+`plugins.ollama.outsideHome: true` in the config (see [Which plugins run here](#which-plugins-run-here)).
 
 | Phase | What it does |
 | --- | --- |
@@ -845,6 +972,13 @@ it: it is held, and runs only when picked and with `--allow discard-user-data`.
 Settings: `plugins.toolchains.idleHours`, which inherits the top-level
 `idleHours` (default 24).
 
+It runs the `rustup` and `node` found on `PATH`, reads the mount options of
+the versions folders, and takes those folders from `RUSTUP_HOME`, `NVM_DIR` and
+`VOLTA_HOME`, none of which a throwaway `HOME` moves. So when `HOME` is not
+your real home the plugin does not run, unless you name it with
+`--plugin toolchains` or set `plugins.toolchains.outsideHome: true` in the config
+(see [Which plugins run here](#which-plugins-run-here)).
+
 - Nothing is proposed unless you gave the targets, in the config or on the
   command line. When the command line falls back to the folder you run from,
   the plugin proposes nothing and `status` warns
@@ -944,7 +1078,40 @@ workstation-cleaner plan -o plan.json
 workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glob>] [--allow <code>] [--archive [--archive-exclude <glob>]] [-i] [--yes | --dry-run]
 workstation-cleaner config [--format json]   # every plugin's effective settings
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
+workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json] [--raw]   # one HTML file; deletes nothing
+workstation-cleaner serve [target...] [--port N] [--no-open]   # a read-only web view; deletes nothing
 ```
+
+`report` writes a saved plan, or a receipt, as one HTML file with its styles
+inline and no script. For a plan: each plugin's candidates with the path,
+kind, reason, cost of deleting, size, idle time (read from the reason when it
+gives hours), what a plain `clean` would do with it and every objection, then
+what a plain `clean` would delete in all, by plugin and by cost. For a receipt:
+each step and its result, what was left out and why, and the space freed. A
+receipt records ids and sentences only, so sizes and reasons come from the plan
+it names, when that file is still there, or from `--plan`. With `--raw`, each
+row also has a `raw` fold with its data (a plan's candidate with the
+objections to it, or a receipt's step), and the whole file's data ends the
+page, re-formatted with two-space indents. The raw JSON hides nothing: it has
+full paths, with your user name, and every plugin's evidence, so check it
+before passing the page on. It makes the page about three times the size of
+the JSON.
+
+`serve` is a prototype web view on 127.0.0.1, signed in by a link that works
+once, as wayfinder's is. It shows each plugin (`plugins` and `config`), runs the
+survey `status` and `plan` run on a button and shows it as `report` does, with
+filters by plugin, cost and default action, and lists the receipts and the run
+log in the state folder. While the survey runs, the page shows each plugin's
+phase, how long each hook took, what it found so far and each warning as it
+comes; it asks the server every quarter second. Two viewers, or two presses,
+share one survey and see the same progress. A Raw JSON button on the survey
+and on each receipt shows the plan, as `plan -o` would save it, or the
+receipt's data, re-formatted, with Copy and Download; each row's `raw` fold shows its own
+part. The data is fetched only when asked for. A library caller gets the same
+steps from `survey(plugins, ctx, { onProgress })`. It has no clean: nothing on the page deletes. It takes
+`status`'s flags for which plugins and targets it surveys.
+`node scripts/demo-home.mjs <folder>` in this package builds a demo home with
+repositories, worktrees, build folders and editor state to try it on.
 
 | Flag | Meaning, as in repo-cleaner |
 | --- | --- |
@@ -1261,7 +1428,8 @@ the key.
 
 | Setting | Plugins | Default | Meaning |
 | --- | --- | --- | --- |
-| `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway. |
+| `enabled` | every plugin | `true` | `false` leaves the plugin out of every run. `--plugin <name>` runs it anyway, with only the plugins `--plugin` names. |
+| `outsideHome` | `orca`, `docker`, `ollama`, `toolchains` | `false` | `true` runs the plugin although `HOME` is not your real home; `--plugin <name>` does too (see [Which plugins run here](#which-plugins-run-here)). `enabled` alone does not, so a config copied from `config --format json` keeps them out. |
 | `package` | a plugin loaded from a package | none | The npm package it is loaded from. A package whose settings declare `package` themselves is refused. |
 | `idleHours` | `cargo`, `node`, `ollama`, `jetbrains`, `toolchains`, every descriptor | the top-level `idleHours`, else `24` | Hours an artifact must have sat unused before it is a candidate; `0` or more, fractions included (`0.5` is half an hour), and `0` takes every artifact. |
 | `vars.<NAME>` | descriptors that declare `vars` | none | A folder (`~/…` or absolute) for one of the descriptor's variables. It wins over every source and may sit outside home. A name the descriptor does not declare is an error. It wins over the sources of the variables built from it too: `GOPATH` (go) moves the module cache even with go on PATH. |
@@ -1350,6 +1518,42 @@ warning alone, as a config entry that names no plugin is, as in `config`.
 not load has a row too, not detected, with why as the reason, and a disabled
 one is listed as `disabled`.
 
+Some plugins read or change state outside the home folder, which a throwaway
+`HOME` does not move: `orca` asks the running Orca app for its repositories and
+worktrees, `docker` and `ollama` ask their daemon or server, and `toolchains`
+runs the `rustup` and `node` on `PATH` and takes its folders from
+`RUSTUP_HOME`, `NVM_DIR` and `VOLTA_HOME`. A run whose `HOME` is not your real
+home, as in a test or a demo, would still see, and could delete, your real
+data through them. So when the home the run uses is not your account's (the one
+your password entry gives, compared by real path; on Windows the profile
+folder, whatever `USERPROFILE` says), these plugins do not run and none of
+their hooks are called, but for the refusals they can make without reading
+outside: `orca` still refuses every `git` worktree under `/orca/workspaces/`.
+`status`, `plan` and `clean` print a warning such as `orca: skipped: HOME is not
+your real home, and this plugin reads state outside it; it still refuses what
+it can tell without reading outside it; set plugins.orca.outsideHome: true in
+the config to run it, or name it in --plugin with every other plugin to run
+(--plugin runs only those)`, and `plugins` lists each as `not
+detected` with the same note, ending `; set plugins.<name>.outsideHome: true in
+the config to run it`, since it takes no `--plugin`. When the account's home
+cannot be read, the note says `your real home could not be found` and the home
+counts as not yours. To run one anyway, name it with `--plugin <name>` on
+`status`, `plan` or `clean` (which runs only the plugins named), or set
+`plugins.<name>.outsideHome: true` in the config, which `plugins` honours too.
+`enabled: true` does not, so a config copied from `config --format json`
+keeps them out. Their other objections go with them: in a target outside the
+throwaway home, such as a real checkout you run from, a worktree Orca manages
+outside its workspaces folder is swept without Orca's refusal of a worktree an
+agent works in, so point such a run at folders inside it. A plan made where
+they ran is safe to clean there: what they objected to is `blocked`, and what
+they own is `gone`, each saying they were skipped. With your real home nothing
+changes. The other built-in
+plugins and the descriptors delete only in the home folder, the folders the
+environment names (`XDG_*`, `VSCODE_APPDATA`, `CLAUDE_CONFIG_DIR`) and the
+targets and their repositories; `jetbrains` reads the application
+folders and `vscode` and `cursor` the process table only to keep or refuse
+what they find there.
+
 Under a descriptor with variables, one line per variable its folders and locks
 use on this OS, built in or declared: its value and the source that gave it,
 then each source tried before it and why it gave none. A command that timed out
@@ -1367,7 +1571,7 @@ beside `targets`, `ignore` and `warnings`.
 targets: /Users/me/dev
   git    built-in  detected; roots: none, the targets alone
   cargo  built-in  detected; roots: none, the targets alone
-  node   built-in  disabled: plugins.node.enabled is false; status, plan or clean with --plugin node runs it anyway
+  node   built-in  disabled: plugins.node.enabled is false; status, plan or clean with --plugin node runs it anyway (--plugin runs only the plugins it names)
   orca   built-in  detected; roots: none, the targets alone; note: Orca is installed but not running
   go     user      detected; roots: /Users/me/go/pkg/mod (itself too)
     ${GOPATH}      = /Users/me/go  from value (tried env GOPATH: not set)
