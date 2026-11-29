@@ -56,6 +56,7 @@ import {
   type Plugin,
   type RunCtx,
 } from '../src/index.ts'
+import { descriptorLegend } from '../src/descriptor/engine.ts'
 import { effectiveSettings, resolveSettings, settingsIssues } from '../src/settings.ts'
 import {
   ageTree as age,
@@ -264,7 +265,7 @@ describe('pnpm missing from PATH (D12)', () => {
     const s = await survey([b.plugin], ctxOf())
     const store = b.folder('store')
     expect(s.candidates.map((c) => c.id)).toEqual([`pnpm:${store}`])
-    expect(s.objections).toEqual([
+    expect(s.objections).toMatchObject([
       {
         by: 'pnpm',
         candidate: `pnpm:${store}`,
@@ -283,8 +284,8 @@ describe('pnpm missing from PATH (D12)', () => {
     const ctx = ctxOf()
     const picked = await clean(plan(await survey([b.plugin], ctx), { pick: [id] }), [b.plugin], ctx)
     expect(picked.steps).toEqual([])
-    expect(picked.dropped).toEqual([
-      { id, reason: 'not-allowed', detail: `needs --allow ${NO_PRUNE_TOOL}` },
+    expect(picked.dropped).toMatchObject([
+      { id, reason: 'not-allowed', detail: `needs --allow ${NO_PRUNE_TOOL} when the plan is made` },
     ])
     expect(existsSync(join(b.folder('store'), 'blob'))).toBe(true)
   })
@@ -769,7 +770,10 @@ candidates:
       'skipped: it describes data that needs root (system: true), which workstation-cleaner does not clean',
     )
     expect(skipReason(parseDescriptor(PIP_PER_OS, 'pip.yaml'))).toBeUndefined()
-    expect(await b.plugin.detect(fakeContext())).toEqual({ active: false, note: skipReason(b.d) })
+    expect(await b.plugin.detect(fakeContext())).toMatchObject({
+      active: false,
+      note: skipReason(b.d),
+    })
   })
 
   test('supersededBy: not detected while that plugin runs', async () => {
@@ -783,7 +787,7 @@ candidates:
           },
         },
       }).plugin
-    expect(await of(true).detect(fakeContext())).toEqual({
+    expect(await of(true).detect(fakeContext())).toMatchObject({
       active: false,
       note: 'skipped: the plugin pip-code runs instead',
     })
@@ -795,7 +799,7 @@ candidates:
     const { plugin } = build('pip', `${PIP_PER_OS}supersededBy: pip-code\n`, {
       opts: { runs: undefined },
     })
-    expect(await plugin.detect(fakeContext({ running: ['git', 'pip-code'] }))).toEqual({
+    expect(await plugin.detect(fakeContext({ running: ['git', 'pip-code'] }))).toMatchObject({
       active: false,
       note: 'skipped: the plugin pip-code runs instead',
     })
@@ -1016,7 +1020,7 @@ describe('inUse', () => {
       processes: processes({ '/': [{ pid: 5_000_007, command: 'uv' }] }),
     })
     const s = await survey([running.plugin], ctxOf())
-    expect(s.objections.filter((o) => o.level === 'refuse')).toEqual([
+    expect(s.objections.filter((o) => o.level === 'refuse')).toMatchObject([
       {
         by: 'uv',
         candidate: `uv:${running.folder('cache')}`,
@@ -2304,5 +2308,163 @@ describe('a folder that goes while it is surveyed', () => {
       },
     })
     expect((await survey([net.plugin], ctxOf({ targets: [repo] }))).candidates).toEqual([])
+  })
+})
+
+describe('explanations', () => {
+  /** Every objection of `s` by `by`, each checked to carry the explanation of its code in `by`'s legend. */
+  const told = (s: Awaited<ReturnType<typeof survey>>, by: string) => {
+    const legend = descriptorLegend(by)
+    const mine = s.objections.filter((o) => o.by === by)
+    for (const o of mine) {
+      expect(legend[o.code], o.code).toBeDefined()
+      expect(o.explain, o.code).toBeDefined()
+    }
+    return mine
+  }
+
+  test('the legend covers every code the engine raises, and each objection carries an explanation', async () => {
+    const codes = new Set<string>()
+    const add = (s: Awaited<ReturnType<typeof survey>>, by: string): void => {
+      for (const o of told(s, by)) codes.add(o.code)
+    }
+    // no-prune-tool, and in-use by a running program.
+    const pnpm = build('pnpm', PNPM_PRUNE, {
+      processes: processes({ '/': [{ pid: 5_000_011, command: 'pnpm' }] }),
+    })
+    add(await survey([pnpm.plugin], ctxOf()), 'pnpm')
+    // process-table-unreadable.
+    const broken = build('pnpm', PNPM_PRUNE, {
+      processes: {
+        ...processes(),
+        ps: { run: () => ({ exitCode: 1, stdout: '', stderr: 'ps: not allowed' }) },
+      },
+    })
+    add(await survey([broken.plugin], ctxOf()), 'pnpm')
+    // live-process in a checkout.
+    const dotnet = build('dotnet', DOTNET_PROJECT)
+    const repo = dotnetCheckout(dotnet.home)
+    const busy = build('dotnet', DOTNET_PROJECT, {
+      processes: processes({ [repo]: [{ pid: 5_000_003, command: 'dotnet' }] }),
+    })
+    add(await survey([busy.plugin], ctxOf({ targets: [repo] })), 'dotnet')
+    // outside-roots.
+    const elsewhere = filled(outsideHome(), 'cache')
+    const go = buildVars('go', GO_VARS, { env: () => ({ GOMODCACHE: elsewhere }) })
+    add(await survey([go.plugin], ctxOf()), 'go')
+    // duplicate-entry.
+    const dup = build(
+      'uv',
+      `descriptor: 1
+paths:
+  cache: { all: ~/.cache/uv }
+  again: { all: ~/.cache/uv/ }
+candidates:
+  - { path: cache, costDescription: re-download }
+  - { path: again, costDescription: re-download }
+`,
+    )
+    add(await survey([dup.plugin], ctxOf()), 'uv')
+    // folder-unreadable.
+    let cache = ''
+    const locked = build('pip', PIP_PER_OS, {
+      kit: (kit) => {
+        const idle = kit.idle
+        kit.idle = (path, o) => {
+          if (path === cache) throw new Error('EACCES: permission denied')
+          return idle(path, o)
+        }
+      },
+    })
+    cache = locked.folder('cache')
+    add(await survey([locked.plugin], ctxOf()), 'pip')
+    const pip = descriptorLegend('pip')
+    expect(codes).toEqual(
+      new Set([
+        NO_PRUNE_TOOL,
+        IN_USE,
+        'process-table-unreadable',
+        'live-process',
+        OUTSIDE_ROOTS,
+        DUPLICATE_ENTRY,
+        FOLDER_UNREADABLE,
+      ]),
+    )
+    for (const code of codes) expect(pip[code], code).toBeDefined()
+  })
+
+  test('the legend names the plugin in its flags', () => {
+    const legend = descriptorLegend('gradle')
+    expect(legend[DUPLICATE_ENTRY]!.todo?.map((t) => t.flag)).toContain('--skip-plugin gradle')
+    expect(legend['held:recent']!.todo?.map((t) => t.flag)).toContain('plugins.gradle.idleHours')
+  })
+
+  test('a held row carries why and the pick that runs it; a refused one says what fixes it', async () => {
+    const b = build(
+      'x',
+      `descriptor: 1
+paths:
+  a: { all: ~/.x/a }
+  c: { all: ~/.x/c }
+candidates:
+  - { path: a, costDescription: re-download, held: true }
+  - { path: c, costDescription: rebuild, idleHours: 1000 }
+`,
+    )
+    const s = await survey([b.plugin], ctxOf())
+    const legend = descriptorLegend('x')
+    const [a, c] = s.candidates
+    expect(a!.heldBecause).toMatchObject({
+      title: legend['held:entry']!.title,
+      why: a!.why,
+      todo: [expect.objectContaining({ flag: `--pick ${a!.id}` })],
+    })
+    expect(c!.heldBecause).toMatchObject({
+      title: legend['held:recent']!.title,
+      why: c!.why,
+      todo: expect.arrayContaining([expect.objectContaining({ flag: `--pick ${c!.id}` })]),
+    })
+
+    const elsewhere = filled(outsideHome(), 'cache')
+    const go = buildVars('go', GO_VARS, { env: () => ({ GOMODCACHE: elsewhere }) })
+    const refused = (await survey([go.plugin], ctxOf())).candidates.find(
+      (x) => x.path === elsewhere,
+    )!
+    expect(refused.heldBecause).toMatchObject({
+      title: descriptorLegend('go')['held:refused']!.title,
+      todo: [expect.objectContaining({ flag: 'plugins.go.vars' })],
+    })
+  })
+
+  test('a lock or folder left out for a variable names the variable to set', async () => {
+    const UNKNOWN = PNPM_VARS.replace('processes: [pnpm]', "locks: ['${LOCKS}/lock']").replace(
+      'vars:\n',
+      'vars:\n  LOCKS:\n    - env: PNPM_LOCKS\n',
+    )
+    const b = buildVars('pnpm', UNKNOWN)
+    filled(b.home, '.local/share/pnpm/store')
+    const s = await survey([b.plugin], ctxOf())
+    const lock = s.objections.find((o) => o.code === IN_USE)!
+    expect(lock.explain).toMatchObject({
+      title: descriptorLegend('pnpm')['in-use:lock-unknown']!.title,
+      todo: expect.arrayContaining([expect.objectContaining({ flag: 'plugins.pnpm.vars.LOCKS' })]),
+    })
+    expect(s.noteExplain.pnpm).toMatchObject({
+      title: descriptorLegend('pnpm')['note:var-missing']!.title,
+      why: s.notes.pnpm,
+      todo: [expect.objectContaining({ flag: 'plugins.pnpm.vars.LOCKS' })],
+    })
+    // The refusal at delete time keeps its message and is explained.
+    await expect(b.plugin.delete!(s.candidates[0]!, fakeContext())).rejects.toMatchObject({
+      message: expect.stringContaining('cannot be checked: ${LOCKS} has no value'),
+      explain: { title: descriptorLegend('pnpm')['fail:refused-now']!.title },
+    })
+  })
+
+  test('a skipped descriptor explains its note', async () => {
+    const b = build('sys', `${PIP_PER_OS}system: true\n`)
+    expect(await b.plugin.detect(fakeContext())).toMatchObject({
+      explain: { title: descriptorLegend('sys')['note:system']!.title, why: skipReason(b.d) },
+    })
   })
 })

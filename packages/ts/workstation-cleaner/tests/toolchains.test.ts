@@ -33,6 +33,7 @@ import { attachKit } from '../src/kit.ts'
 import { contractSuite, fakeRunner, tempHome } from '../src/testing.ts'
 import {
   NO_TARGETS_NOTE,
+  TOOLCHAINS_LEGEND,
   UNSEARCHED_NOTE,
   dfMountPoint,
   globalPackages,
@@ -199,6 +200,8 @@ function fixture(
       targets: opts.targets?.(dev) ?? [dev],
       targetsGiven: opts.targetsGiven ?? true,
       allow: [],
+      // HOME is the test's, not the account's: toolchains reads state outside it, so it is named to run.
+      outsideHome: ['toolchains'],
       signal: new AbortController().signal,
     },
   }
@@ -502,7 +505,7 @@ describe('rustup toolchains', () => {
     const fx = fixture({ rust: [`1.75.0-${HOST}`, `stable-${HOST}`] })
     repo(join(fx.dev, 'a'))
     const { s } = await proposed(fx)
-    expect(s.objections.filter((o) => o.level === 'note')).toEqual([
+    expect(s.objections.filter((o) => o.level === 'note')).toMatchObject([
       {
         by: 'toolchains',
         candidate: s.candidates[0]!.id,
@@ -787,7 +790,7 @@ describe('nvm and Volta Node versions', () => {
       prepare: (c) => addGlobal(c.path!, 'some-cli'),
     }
     const receipt = await clean(plan(s), [fx.plugin, late], fx.ctx)
-    expect(receipt.dropped).toEqual([
+    expect(receipt.dropped).toMatchObject([
       { id: `node-version:${first}`, reason: 'not-allowed', detail: expect.any(String) },
     ])
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
@@ -838,7 +841,13 @@ describe('nvm and Volta Node versions', () => {
         platform: 'linux',
       })
       attachKit(plugin, kit)
-      const s = await survey([plugin], { cwd, targets: [dev], targetsGiven: true, allow: [] })
+      const s = await survey([plugin], {
+        cwd,
+        targets: [dev],
+        targetsGiven: true,
+        allow: [],
+        outsideHome: ['toolchains'],
+      })
       expect(s.objections.filter((o) => o.level === 'refuse')).toEqual([])
       return s.candidates.map((c) => c.name)
     }
@@ -1106,6 +1115,7 @@ describe('reading mount options', () => {
       targets: [dev],
       targetsGiven: true,
       allow: [],
+      outsideHome: ['toolchains'],
     })
     // With df failing, macOS's and Linux's access times are not trusted, and those elsewhere are.
     if (process.platform === 'darwin') {
@@ -1277,7 +1287,7 @@ describe('a process working in a version folder', () => {
       prepare: (c) => void (busy.path = c.path),
     }
     const receipt = await clean(p, [fx.plugin, late], fx.ctx)
-    expect(receipt.dropped).toEqual([
+    expect(receipt.dropped).toMatchObject([
       {
         id: `node-version:${node}`,
         reason: 'blocked',
@@ -1289,6 +1299,85 @@ describe('a process working in a version folder', () => {
     ])
     expect(uninstalls(fx)).toEqual([])
     expect(existsSync(rust) && existsSync(node)).toBe(true)
+  })
+})
+
+describe('explanations', () => {
+  test('the legend covers every code it raises, and each objection carries an explanation', async () => {
+    const server = { pid: 42, command: 'node' } as ProcessHolder
+    let mode: 'busy' | 'broken' | 'none' = 'busy'
+    const fx = fixture({
+      rust: [`1.75.0-${HOST}`, `stable-${HOST}`],
+      nvm: ['v14.21.3'],
+      probe: {
+        alive: () => true,
+        holders: (p) => {
+          if (mode === 'broken') throw new Error('lsof did not run')
+          return mode === 'busy' && p.endsWith('v14.21.3') ? [server] : []
+        },
+      },
+    })
+    repo(join(fx.dev, 'a'), { '.nvmrc': 'lts/*\n' })
+    rmSync(join(fx.rustup, `1.75.0-${HOST}`, 'bin'), { recursive: true })
+    const all = [...(await proposed(fx)).s.objections]
+    mode = 'broken'
+    all.push(...(await proposed(fx)).s.objections)
+    const mine = all.filter((o) => o.by === 'toolchains')
+    expect(new Set(mine.map((o) => o.code))).toEqual(
+      new Set(['unused-unknown', 'live-process', 'process-table-unreadable', 'unsearched-folders']),
+    )
+    for (const o of mine) {
+      expect(TOOLCHAINS_LEGEND[o.code], o.code).toBeDefined()
+      expect(o.explain, o.code).toBeDefined()
+    }
+    // A toolchain with no bin folder is kept for its own reason, not for a pin.
+    const noBin = mine.find((o) => o.code === 'unused-unknown' && o.reason.includes('bin folder'))
+    expect(noBin!.explain!.title).toBe(TOOLCHAINS_LEGEND['unused-unknown:last-use']!.title)
+  })
+
+  test('a pin that names no version says every version is kept for it, and names the file', async () => {
+    const fx = fixture({ nvm: ['v18.17.0', 'v20.11.0'] })
+    const checkout = repo(join(fx.dev, 'a'), { '.nvmrc': 'lts/*\n' })
+    const { refused } = await proposed(fx)
+    expect(refused).toHaveLength(2)
+    for (const o of refused) {
+      // The terminal reason is as it was; the explanation names the file and the reach.
+      expect(o.reason).toBe('a checkout asks for node "lts/*", which names no version')
+      expect(o.explain!.means).toContain('every version of that tool is kept')
+      expect(o.explain!.why).toContain(join(checkout, '.nvmrc'))
+      expect(o.explain!.why).toContain('every Node version nvm installed that no pin keeps is kept')
+    }
+  })
+
+  test('a version holding global packages is held with why and the pick and allow that run it', async () => {
+    const fx = fixture({ nvm: ['v16.20.0'] })
+    repo(join(fx.dev, 'a'))
+    write(join(fx.nvm, 'v16.20.0', 'lib', 'node_modules', 'some-cli', 'package.json'), '{}')
+    const [c] = (await proposed(fx)).s.candidates
+    expect(c!.heldBecause).toMatchObject({
+      title: TOOLCHAINS_LEGEND['held:globals']!.title,
+      why: expect.stringContaining('some-cli'),
+      todo: [expect.objectContaining({ flag: `--pick ${c!.id} --allow discard-user-data` })],
+    })
+  })
+
+  test('a detect note carries an explanation', async () => {
+    const none = fixture({ rust: [`stable-${HOST}`], targetsGiven: false })
+    const s = await survey([none.plugin], none.ctx)
+    expect(s.noteExplain.toolchains).toMatchObject({
+      title: TOOLCHAINS_LEGEND['note:no-targets']!.title,
+      why: NO_TARGETS_NOTE,
+    })
+    const fx = fixture({
+      rust: [`1.75.0-${HOST}`, `stable-${HOST}`],
+      mounts: async () => ['rw', 'noatime'],
+    })
+    repo(join(fx.dev, 'a'))
+    const t = await survey([fx.plugin], fx.ctx)
+    expect(t.noteExplain.toolchains).toMatchObject({
+      title: TOOLCHAINS_LEGEND['note:noatime']!.title,
+      why: t.notes.toolchains,
+    })
   })
 })
 

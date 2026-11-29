@@ -5,20 +5,23 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
+import { shellJoin, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import type { Kind } from '@osdlc/repo-cleaner'
+import { RISKS, type Kind } from '@osdlc/repo-cleaner'
 
 import {
   BUILT_IN_PLUGINS,
@@ -40,6 +43,9 @@ import {
   type GitPluginOptions,
   type Plugin,
 } from '../src/index.ts'
+import { explanationOf, shellQuote, shellWords } from '../src/explain.ts'
+import { GIT_LEGEND, costOf } from '../src/git.ts'
+import { planView } from '../src/view.ts'
 import { contractSuite, fakeContext, fakeRunner } from '../src/testing.ts'
 
 const cleanups: Array<() => void> = []
@@ -185,6 +191,84 @@ describe('the git plugin', () => {
     )
   })
 
+  test('work no remote holds is lost; merged, clean and stale rows say no cost', async () => {
+    const fx = fixture()
+    sh(fx.root, ['branch', 'merged', 'main'])
+    // Unmerged, but its tip is on a remote branch, or on another local branch.
+    sh(fx.root, ['checkout', '-q', '-b', 'pushed', 'main'])
+    sh(fx.root, ['commit', '--allow-empty', '-m', 'pushed'])
+    sh(fx.root, ['push', '-q', 'origin', 'pushed'])
+    sh(fx.root, ['checkout', '-q', '-b', 'feat', 'main'])
+    sh(fx.root, ['commit', '--allow-empty', '-m', 'feat'])
+    sh(fx.root, ['checkout', '-q', '-b', 'other', 'main'])
+    sh(fx.root, ['merge', '-q', '--no-ff', '-m', 'Merge feat', 'feat'])
+    sh(fx.root, ['checkout', '-q', 'main'])
+    const base = dirname(fx.worktree)
+    const dirty = join(base, 'wt-dirty')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-dirty', dirty, 'main'])
+    writeFileSync(join(dirty, 'wip.txt'), 'wip\n')
+    const ahead = join(base, 'wt-ahead')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-ahead', ahead, 'main'])
+    sh(ahead, ['commit', '--allow-empty', '-m', 'ahead'])
+    const gone = join(base, 'wt-gone')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-gone', gone, 'main'])
+    rmSync(gone, { recursive: true })
+    const s = await survey([fx.plugin], fx.ctx)
+    const root = realpathSync(fx.root)
+    const cost = (id: string) => {
+      const c = s.candidates.find((x) => x.id === id)
+      expect(c, id).toBeDefined()
+      return c!.costDescription
+    }
+    expect(cost(`branch:${root}:unmerged`)).toBe('lost')
+    expect(cost(`worktree:${dirty}`)).toBe('lost')
+    expect(cost(`worktree:${ahead}`)).toBe('lost')
+    expect(cost(`branch:${root}:merged`)).toBeUndefined()
+    expect(cost(`branch:${root}:pushed`)).toBeUndefined()
+    expect(cost(`branch:${root}:feat`)).toBeUndefined()
+    // The remote branch's tip is on the local branch.
+    expect(cost(`remote:${root}:origin/pushed`)).toBeUndefined()
+    // Its merge commit is on no other ref.
+    expect(cost(`branch:${root}:other`)).toBe('lost')
+    expect(cost(`worktree:${fx.worktree}`)).toBeUndefined()
+    expect(cost(`worktree:${gone}`)).toBeUndefined()
+    // Held, and protested by its own risk alone, which names the loss.
+    const lost = s.candidates.filter((c) => c.costDescription === 'lost')
+    expect(lost.map((c) => c.id).sort()).toEqual(
+      [
+        `branch:${root}:other`,
+        `branch:${root}:unmerged`,
+        `worktree:${ahead}`,
+        `worktree:${dirty}`,
+      ].sort(),
+    )
+    for (const c of lost) {
+      expect(c.held).toBe(true)
+      const own = s.objections.filter((o) => o.candidate === c.id && o.level === 'protest')
+      expect(own.map((o) => [o.by, o.coversLoss])).toEqual([['git', true]])
+    }
+    expect(s.objections.filter((o) => o.code === 'discard-user-data')).toEqual([])
+    // Not lost, and still needing abandon-unmerged by name.
+    expect(s.objections).toContainEqual(
+      expect.objectContaining({ candidate: `branch:${root}:pushed`, code: 'abandon-unmerged' }),
+    )
+  })
+
+  test('costOf: only the risks that drop work no remote holds are lost, unless another ref holds the tip', () => {
+    const wt = { kind: 'worktree' as const }
+    const br = { kind: 'branch' as const }
+    expect(costOf({ ...wt, risks: [] })).toBeUndefined()
+    expect(costOf({ ...br, risks: ['confirm-open-pr'] })).toBeUndefined()
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] })).toBe('lost')
+    expect(costOf({ ...wt, risks: ['discard-changes'] })).toBe('lost')
+    expect(costOf({ ...br, risks: ['abandon-unmerged', 'confirm-open-pr'] })).toBe('lost')
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] }, true)).toBeUndefined()
+    // Not known is not held.
+    expect(costOf({ ...br, risks: ['abandon-unmerged'] }, null)).toBe('lost')
+    // A worktree's files are not on any ref.
+    expect(costOf({ ...wt, risks: ['discard-changes'] }, true)).toBe('lost')
+  })
+
   test('cleans a worktree, then the branch it freed, through one receipt', async () => {
     const fx = fixture()
     const dir = mkdtempSync(join(tmpdir(), 'hc-receipt-'))
@@ -267,7 +351,7 @@ describe('the git plugin', () => {
     expect(read).toBe(0)
   })
 
-  test('an unmerged branch needs abandon-unmerged granted by name', async () => {
+  test('an unmerged branch needs abandon-unmerged granted by name, and nothing more', async () => {
     const fx = fixture()
     const unmerged = (await survey([fx.plugin], fx.ctx)).candidates.find(
       (c) => c.ref === 'unmerged',
@@ -276,8 +360,11 @@ describe('the git plugin', () => {
     expect((await clean(p, [fx.plugin], fx.ctx)).dropped[0]).toMatchObject({
       reason: 'not-allowed',
     })
-    const granted = { ...fx.ctx, allow: ['abandon-unmerged'] }
-    const receipt = await clean({ ...p, allow: ['abandon-unmerged'] }, [fx.plugin], granted)
+    // Lost, but its own protest names the loss: no discard-user-data besides.
+    expect(unmerged.costDescription).toBe('lost')
+    const allow = ['abandon-unmerged']
+    const granted = { ...fx.ctx, allow }
+    const receipt = await clean({ ...p, allow }, [fx.plugin], granted)
     expect(receipt.steps[0]!.result).toBe('ok')
     expect(branches(fx.root)).not.toContain('unmerged')
   })
@@ -312,7 +399,7 @@ describe('the git plugin', () => {
     const d = decide(s.candidates, s.objections, DEFAULT_SELECTION, [])
     expect(d.run.map((c) => c.id)).not.toContain(tree)
     const why = `requires ${art}, which needs --allow unmeasured`
-    expect(d.dropped).toEqual([
+    expect(d.dropped).toMatchObject([
       { id: tree, reason: 'blocked', detail: why },
       { id: branch, reason: 'blocked', detail: `requires ${tree}, which is blocked: ${why}` },
     ])
@@ -560,5 +647,243 @@ describe('the git plugin', () => {
     const unmerged = s.candidates.find((c) => c.ref === 'unmerged')!
     const noRemote = s.objections.filter((o) => o.code === 'no-remote')
     expect(noRemote.map((o) => [o.candidate, o.level])).toEqual([[unmerged.id, 'refuse']])
+  })
+})
+
+describe('explanations', () => {
+  const BLOCKERS = [
+    'locked-worktree',
+    'live-process',
+    'process-probe-failed',
+    'hidden-index-flags',
+    'nested-repository',
+    'branch-in-other-worktree',
+    'submodule-unreadable',
+  ]
+
+  test('the legend covers every blocker, risk, hold and failure the plugin raises', () => {
+    const src = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'git.ts'),
+      'utf8',
+    )
+    const told = [...src.matchAll(/tell(?:Only)?\('([^']+)'/g)].map((m) => m[1]!)
+    expect(told.length).toBeGreaterThan(5)
+    // `heldBecauseOf` picks these into a variable first, so the scan above does not see them.
+    const held = [
+      'held:gone',
+      'held:work',
+      'held:open-pr',
+      'held:review',
+      'held:squashed-unconfirmed',
+      'held:rebased-unconfirmed',
+    ]
+    for (const key of [...BLOCKERS, ...RISKS, 'no-remote', ...held, ...told]) {
+      expect(GIT_LEGEND[key]?.title, key).toBeTruthy()
+    }
+    expect(gitPlugin().legend).toBe(GIT_LEGEND)
+    expect(gitDefinitionWith().legend).toBe(GIT_LEGEND)
+  })
+
+  test('a held row says why and how to pick it, with each risk to allow', async () => {
+    const fx = fixture()
+    const dirty = join(dirname(fx.worktree), 'wt-dirty')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', 'wt-dirty', dirty, 'main'])
+    writeFileSync(join(dirty, 'wip.txt'), 'wip\n')
+    const s = await survey([fx.plugin], fx.ctx)
+    const held = s.candidates.filter((c) => c.owner === 'git' && c.held === true)
+    expect(held.map((c) => c.id)).toContain(`worktree:${dirty}`)
+    for (const c of held) {
+      expect(c.heldBecause?.title, c.id).toBeTruthy()
+      const risks = s.objections
+        .filter((o) => o.candidate === c.id && o.level === 'protest')
+        .map((o) => ` --allow ${o.code}`)
+        .join('')
+      expect(c.heldBecause!.todo, c.id).toContainEqual(
+        expect.objectContaining({ flag: `--pick ${c.id}${risks}` }),
+      )
+    }
+    const wip = held.find((c) => c.id === `worktree:${dirty}`)!
+    expect(wip.heldBecause).toMatchObject({
+      title: GIT_LEGEND['held:work']!.title,
+      why: expect.stringContaining('1 dirty file'),
+    })
+    // Every objection is told; a protest on a held row says to pick it and to allow it.
+    const own = s.objections.filter((o) => o.by === 'git')
+    for (const o of own) expect(o.explain?.title, `${o.candidate} ${o.code}`).toBeTruthy()
+    const protest = own.find((o) => o.candidate === wip.id && o.code === 'discard-changes')!
+    expect(protest.explain!.why).toBe('1 dirty file.')
+    expect(protest.explain!.todo!.map((t) => t.flag)).toEqual(
+      expect.arrayContaining([`--pick ${wip.id}`, '--allow discard-changes']),
+    )
+  })
+
+  /**
+   * `fixture` plus work whose patches match `origin/main` but whose content
+   * merge-tree does not confirm: main inserts a line after 4 identical lines,
+   * each branch inserts it after 3. `squash` does it in three commits (one
+   * net change), `rebased` and the worktree `wt-rebased` in one.
+   */
+  function unconfirmed() {
+    const fx = fixture()
+    const base = 'z\n'.repeat(8)
+    const at = (n: number): string => `${'z\n'.repeat(n)}NEW\n${'z\n'.repeat(8 - n)}`
+    const put = (dir: string, file: string, text: string, msg: string): void => {
+      writeFileSync(join(dir, file), text)
+      sh(dir, ['add', file])
+      sh(dir, ['commit', '-q', '-m', msg])
+    }
+    put(fx.root, 'main.py', base, 'base: main.py')
+    for (const b of ['squash', 'rebased', 'wt-rebased']) {
+      sh(fx.root, ['checkout', '-q', '-b', b, 'main'])
+      put(fx.root, 'main.py', at(3), `${b}: insert NEW`)
+      if (b === 'squash') {
+        put(fx.root, 'junk.txt', 'throwaway\n', 'squash: junk')
+        sh(fx.root, ['rm', '-q', 'junk.txt'])
+        sh(fx.root, ['commit', '-q', '-m', 'squash: drop junk'])
+      }
+    }
+    sh(fx.root, ['checkout', '-q', 'main'])
+    put(fx.root, 'main.py', at(4), 'main: insert NEW')
+    sh(fx.root, ['push', '-q', 'origin', 'main'])
+    const wt = join(dirname(fx.worktree), 'wt-rebased')
+    sh(fx.root, ['worktree', 'add', '-q', wt, 'wt-rebased'])
+    return { ...fx, rebasedWorktree: realpathSync(wt) }
+  }
+
+  test('work that looks landed but is not confirmed says so; unmerged work still says it holds work', async () => {
+    const fx = unconfirmed()
+    const s = await survey([fx.plugin], fx.ctx)
+    const by = (id: string) => s.candidates.find((c) => c.id === id)!
+    const root = realpathSync(fx.root)
+    const squash = by(`branch:${root}:squash`)
+    const rebased = by(`branch:${root}:rebased`)
+    const wt = by(`worktree:${fx.rebasedWorktree}`)
+    const unmerged = by(`branch:${root}:unmerged`)
+    expect(squash.heldBecause).toMatchObject({
+      title: GIT_LEGEND['held:squashed-unconfirmed']!.title,
+      means: GIT_LEGEND['held:squashed-unconfirmed']!.means,
+      why: expect.stringContaining('(squashed); content not confirmed by merge-tree'),
+    })
+    expect(rebased.heldBecause?.title).toBe(GIT_LEGEND['held:rebased-unconfirmed']!.title)
+    expect(wt.heldBecause?.title).toBe(GIT_LEGEND['held:rebased-unconfirmed']!.title)
+    expect(unmerged.heldBecause?.title).toBe(GIT_LEGEND['held:work']!.title)
+    // No claim that it is safe: it still says to check it, then pick it and allow the risk.
+    expect(squash.heldBecause!.means).not.toMatch(/safe|nothing is lost/i)
+    const sha = sh(fx.root, ['rev-parse', 'squash'])
+    expect(squash.heldBecause!.todo).toEqual([
+      {
+        text: 'Check that origin/main has the changes it shows',
+        flag: shellJoin(['git', '-C', root, 'diff', `origin/main...${sha}`]),
+      },
+      {
+        text: 'Pick it and allow what it risks, if you are sure',
+        flag: `--pick ${shellQuote(squash.id)} --allow abandon-unmerged`,
+      },
+    ])
+  })
+
+  test('the new explanation changes nothing the plan decides', async () => {
+    const fx = unconfirmed()
+    const s = await survey([fx.plugin], fx.ctx)
+    const root = realpathSync(fx.root)
+    const ids = [
+      `branch:${root}:squash`,
+      `branch:${root}:rebased`,
+      `worktree:${fx.rebasedWorktree}`,
+      `branch:${root}:unmerged`,
+    ]
+    // Each is held, lost and protested abandon-unmerged alone, as unmerged work is.
+    for (const id of ids) {
+      const c = s.candidates.find((x) => x.id === id)!
+      expect([c.held, c.costDescription], id).toEqual([true, 'lost'])
+      expect(
+        s.objections.filter((o) => o.candidate === id).map((o) => [o.by, o.level, o.code]),
+        id,
+      ).toEqual([['git', 'protest', 'abandon-unmerged']])
+    }
+    const runs = (pick: string[], allow: string[]): string[] =>
+      decide(s.candidates, s.objections, { ...DEFAULT_SELECTION, pick }, allow)
+        .run.map((c) => c.id)
+        .filter((id) => ids.includes(id))
+    expect(runs([], [])).toEqual([])
+    expect(runs(ids, [])).toEqual([])
+    expect(runs(ids, ['abandon-unmerged']).sort()).toEqual([...ids].sort())
+  })
+
+  test('a branch name that is shell code is quoted in every step, so pasting it runs nothing', async () => {
+    const fx = fixture()
+    const name = 'topic$(id>PWNED)'
+    const dir = join(dirname(fx.worktree), 'wt-topic')
+    sh(fx.root, ['worktree', 'add', '-q', '-b', name, dir, 'main'])
+    sh(dir, ['commit', '-q', '--allow-empty', '-m', 'not landed'])
+    sh(fx.root, ['worktree', 'remove', dir])
+    const s = await survey([fx.plugin], fx.ctx)
+    const row = s.candidates.find((c) => c.kind === 'branch' && c.ref === name)!
+    expect(row).toBeDefined()
+    const view = planView(plan(s))
+    const shown = view.groups.flatMap((g) => g.candidates).find((c) => c.id === row.id)!
+    const flags = [
+      ...(row.heldBecause?.todo ?? []),
+      ...s.objections.flatMap((o) => (o.candidate === row.id ? (o.explain?.todo ?? []) : [])),
+      ...(shown.explain?.todo ?? []),
+    ].flatMap((t) => (t.flag === undefined ? [] : [t.flag]))
+    const picks = flags.filter((f) => f.includes('--pick'))
+    expect(picks.length).toBeGreaterThan(0)
+    // Pasted into a POSIX shell, each step is the words it shows and runs nothing.
+    const paste = mkdtempSync(join(tmpdir(), 'wc-paste-'))
+    cleanups.push(() => rmSync(paste, { recursive: true, force: true }))
+    for (const f of picks) {
+      expect(shellWords(f), f).toContain(row.id)
+      const out = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${f}`], {
+        cwd: paste,
+        encoding: 'utf8',
+      })
+      expect(out.split('\n'), f).toContain(row.id)
+    }
+    expect(readdirSync(paste)).toEqual([])
+  })
+
+  test('a locked worktree is refused with its own note and the unlock command for its path', async () => {
+    const fx = fixture()
+    sh(fx.root, ['worktree', 'lock', '--reason', 'in use by a test', fx.worktree])
+    const s = await survey([fx.plugin], fx.ctx)
+    const id = `worktree:${fx.worktree}`
+    const lock = s.objections.find((o) => o.candidate === id && o.code === 'locked-worktree')!
+    // The terminal line stays as it was; the explanation carries repo-cleaner's note.
+    expect(lock.reason).toBe('blocked: locked-worktree (locked-worktree)')
+    expect(lock.explain).toMatchObject({
+      title: GIT_LEGEND['locked-worktree']!.title,
+      why: expect.stringMatching(/^Locked \(in use by a test\)/),
+    })
+    expect(lock.explain!.todo).toContainEqual(
+      expect.objectContaining({
+        flag: shellJoin(['git', '-C', realpathSync(fx.root), 'worktree', 'unlock', fx.worktree]),
+      }),
+    )
+    const row = s.candidates.find((c) => c.id === id)!
+    expect(row.heldBecause?.title).toBe(GIT_LEGEND['held:blocked']!.title)
+    expect((row.heldBecause!.todo ?? []).some((t) => t.flag?.startsWith('--pick'))).toBe(false)
+  })
+
+  test('a delete it cannot do says why, with the message unchanged', () => {
+    const fx = fixture()
+    let thrown: unknown
+    try {
+      void fx.plugin.delete!(
+        {
+          id: 'worktree:/nowhere',
+          kind: 'worktree',
+          owner: 'git',
+          why: '',
+          evidence: {},
+          path: '/nowhere',
+        },
+        fx.ctx,
+      )
+    } catch (err) {
+      thrown = err
+    }
+    expect((thrown as Error).message).toBe('git: worktree:/nowhere was not discovered in this run')
+    expect(explanationOf(thrown)?.title).toBe(GIT_LEGEND['fail:not-discovered']!.title)
   })
 })
