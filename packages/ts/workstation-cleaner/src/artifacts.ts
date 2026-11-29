@@ -16,9 +16,18 @@ import { nodeGuard } from '@osdlc/path-guard/node'
 import { Git } from '@osdlc/typed-git'
 
 import {
+  fromLegend,
+  shellQuote,
+  SWEEP_AGAIN,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+} from './explain.ts'
+import {
   DISCOVER_LIMIT_MS,
   checkAgain,
   errorText,
+  hoursText,
   objectionsTo,
   yieldToLimit,
   type Row,
@@ -33,11 +42,18 @@ import {
   type KitOptions,
   type Running,
 } from './kit.ts'
-import type { Candidate, Ctx, MaybePromise, Plugin } from './types.ts'
+import type { Candidate, CostDescription, Ctx, MaybePromise, Plugin } from './types.ts'
 
 export { hoursText, objectionsTo, type Row } from './helpers.ts'
 
 export type ArtifactKind = 'cargo-target' | 'cargo-incremental' | 'node-modules'
+
+/** What deleting each kind costs: cargo builds `target/` again, an install fetches `node_modules` again. */
+export const ARTIFACT_COSTS: Readonly<Record<ArtifactKind, CostDescription>> = {
+  'cargo-target': 'rebuild',
+  'cargo-incremental': 'rebuild',
+  'node-modules': 're-download',
+}
 
 /** A checkout a run covers: a repository's primary checkout or one of its linked worktrees. */
 export interface Checkout {
@@ -109,9 +125,82 @@ export interface ArtifactFacts {
   idle: boolean
   /** Its idle time ran out of the kit's budget: not measured, and protested by the core. */
   unmeasured?: boolean
+  /** Hours since it last changed, null when it holds no file: said on a held row. */
+  hours?: number | null
   why: string
   notes?: string[]
 }
+
+/**
+ * The refusal of a folder whose idle time cannot be read, such as one with a
+ * folder in it that gives EACCES: it may hide recent changes. The `cargo`,
+ * `node` and descriptor plugins give it.
+ */
+export const FOLDER_UNREADABLE = 'folder-unreadable'
+
+const legends = new Map<string, Legend>()
+
+/**
+ * What the codes and holds of the artifact plugin `plugin` (`cargo` or
+ * `node`) mean, for a person: its refusals, and why a row is held.
+ */
+export function artifactLegend(plugin: string): Legend {
+  const known = legends.get(plugin)
+  if (known !== undefined) return known
+  const legend: Legend = {
+    'live-process': {
+      title: 'A program runs in the checkout',
+      means:
+        'A program is working in the checkout this folder belongs to, and may be building into it or reading from it. It is not deleted while it runs.',
+      todo: [{ text: 'Stop the programs listed, or wait for them to finish' }, SWEEP_AGAIN],
+    },
+    'process-table-unreadable': {
+      title: 'Running programs not known',
+      means:
+        'The list of running programs could not be read, so nobody can say the checkout is unused. Every folder of this plugin is refused until it can be read.',
+      todo: [{ text: 'Check that ps runs and answers on this machine' }, SWEEP_AGAIN],
+    },
+    [FOLDER_UNREADABLE]: {
+      title: 'Folder cannot be read',
+      means:
+        'A folder in it cannot be read, so when it last changed is not known: it may hide recent work. It is not deleted.',
+      todo: [{ text: 'Fix the owner or permissions of the folder named, then sweep again' }],
+    },
+    'outside-checkout': {
+      title: 'Leads outside its checkout',
+      means:
+        'The folder is a link, or sits under one, that leads outside its checkout. Deleting it could delete something else, so it is never deleted.',
+      todo: [{ text: 'Check the link; replace it with a real folder if it should be cleaned' }],
+    },
+    'held:not-idle': {
+      title: 'Used recently',
+      means:
+        'It changed within the idle threshold, so it may still be in use. It is held for review and runs only when you pick it.',
+      todo: [
+        { text: 'Wait until it has sat unused for longer' },
+        { text: 'Or change the threshold', flag: `plugins.${plugin}.idleHours` },
+      ],
+    },
+    'held:unreadable': {
+      title: 'Held: folder cannot be read',
+      means:
+        'When it last changed is not known, since a folder in it cannot be read. It is refused, so picking it does not delete it.',
+      todo: [{ text: 'Fix the owner or permissions of the folder named, then sweep again' }],
+    },
+    'held:outside-checkout': {
+      title: 'Held: leads outside its checkout',
+      means:
+        'It resolves outside its checkout, so nothing was measured. It is refused, so picking it does not delete it.',
+      todo: [{ text: 'Check the link; replace it with a real folder if it should be cleaned' }],
+    },
+  }
+  legends.set(plugin, legend)
+  return legend
+}
+
+/** `kit`'s plugin's legend entry for `key`, with this row's facts. */
+const tell = (kit: Kit, key: string, why?: string, todo?: readonly TodoItem[]): Explanation =>
+  fromLegend(artifactLegend(kit.owner), key, why, todo)!
 
 /** What refuses deleting in a checkout where `kit.running` found `held`: a busy process, or a process table it could not read. */
 export function liveBlockers(held: Running): Array<{ code: string; reason: string }> {
@@ -132,34 +221,45 @@ export function liveBlockers(held: Running): Array<{ code: string; reason: strin
  * works in the checkout or the process table cannot be read. An unmeasured
  * one is not sized either: a folder too slow to walk is too slow for `du`.
  */
-export function artifactRow({ kit, unsized }: Pick<Env, 'kit' | 'unsized'>, f: ArtifactFacts): Row {
-  const blockers = liveBlockers(f.held)
+export function artifactRow(
+  { kit, unsized, idleHours }: Pick<Env, 'kit' | 'unsized'> & Partial<Pick<Env, 'idleHours'>>,
+  f: ArtifactFacts,
+): Row {
+  // The checkout is named here; the reason names the programs.
+  const blockers = liveBlockers(f.held).map((b) => ({
+    ...b,
+    explain: tell(kit, b.code, `${b.reason} (checkout ${f.checkout})`),
+  }))
   const bytes = f.unmeasured === true || unsized === true ? null : kit.size(f.path)
-  return {
-    blockers,
-    candidate: kit.candidate({
-      kind: 'artifact',
+  const held = !f.idle && f.unmeasured !== true
+  const candidate = kit.candidate({
+    kind: 'artifact',
+    path: f.path,
+    why: f.why,
+    costDescription: ARTIFACT_COSTS[f.kind],
+    ...(bytes === null ? {} : { bytes }),
+    ...(held ? { held: true } : {}),
+    ...(f.unmeasured === true ? { unmeasured: true } : {}),
+    evidence: {
+      kind: f.kind,
       path: f.path,
-      why: f.why,
-      ...(bytes === null ? {} : { bytes }),
-      ...(f.idle || f.unmeasured === true ? {} : { held: true }),
-      ...(f.unmeasured === true ? { unmeasured: true } : {}),
-      evidence: {
-        kind: f.kind,
-        path: f.path,
-        checkout: f.checkout,
-        notes: f.notes ?? [],
-      },
-    }),
+      checkout: f.checkout,
+      notes: f.notes ?? [],
+    },
+  })
+  if (held) {
+    const since =
+      f.hours === undefined
+        ? ''
+        : f.hours === null
+          ? '; it holds no file, so when it was last used is not known'
+          : `; it changed ${hoursText(f.hours)} hours ago${idleHours === undefined ? '' : ` (threshold ${idleHours})`}`
+    candidate.heldBecause = tell(kit, 'held:not-idle', `${f.why}${since}`, [
+      { text: 'Pick it, if you know nothing uses it', flag: `--pick ${shellQuote(candidate.id)}` },
+    ])
   }
+  return { blockers, candidate }
 }
-
-/**
- * The refusal of a folder whose idle time cannot be read, such as one with a
- * folder in it that gives EACCES: it may hide recent changes. The `cargo`,
- * `node` and descriptor plugins give it.
- */
-export const FOLDER_UNREADABLE = 'folder-unreadable'
 
 /**
  * A row for an artifact whose idle time could not be read, since reading
@@ -180,7 +280,9 @@ export function unreadableRow(
       kind: 'artifact',
       path,
       why: `when it last changed is not known: ${why}`,
+      costDescription: ARTIFACT_COSTS[kind],
       held: true,
+      heldBecause: tell(kit, 'held:unreadable', why),
       evidence: { kind, path, checkout },
     }),
   }
@@ -195,6 +297,7 @@ export function refusedRow(kit: Kit, kind: ArtifactKind, path: string, checkout:
       path,
       why: 'resolves outside its checkout',
       held: true,
+      heldBecause: tell(kit, 'held:outside-checkout', `${path} resolves outside ${checkout}`),
       evidence: { kind, path, checkout },
     }),
   }
@@ -250,6 +353,7 @@ export function artifactPlugin(
   let rows = new Map<string, Row>()
   const plugin: Plugin = {
     name,
+    legend: artifactLegend(name),
     limits: { discover: DISCOVER_LIMIT_MS },
     detect: (ctx) => detect(envOf(kit, opts, ctx)),
     async discover(ctx) {
