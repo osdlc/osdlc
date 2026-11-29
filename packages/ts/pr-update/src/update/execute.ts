@@ -1471,7 +1471,8 @@ export function describeOutcome(o: UpdateOutcome): string {
  * `updateAll`'s hold on a managed clone whose lock the run took before the survey
  * (`ManagedClones.provide`).
  * - `added` lets the lock go once the run worktree is recorded in the clone, so the lock covers
- *   the survey's fetch, the removal of a killed run's worktree and `worktree add`.
+ *   the survey's fetch, the removal of a killed run's worktree and `worktree add`. With no
+ *   targets there is no worktree, and it is called at once.
  * - `keeping` takes it back to keep a failed PR's run worktree, `worktree`, where it is and add
  *   the run a new one (`ManagedClones.keeping`); false, with nothing done, when it cannot be had.
  * - `removing` takes it back to remove the run worktree `worktree` and its scratch branch, and
@@ -1556,7 +1557,11 @@ export async function updateAll(
   },
 ): Promise<UpdateResult[]> {
   const results: UpdateResult[] = []
-  if (targets.length === 0) return results
+  // Nothing to do in the clone, so no worktree to add: its lock goes now.
+  if (targets.length === 0) {
+    opts.lock?.added()
+    return results
+  }
 
   const records = opts.records ?? PRUNE_ALL
   releaseStaleScratch(git, records)

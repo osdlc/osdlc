@@ -2780,6 +2780,28 @@ describe('updateAll', () => {
     ])
   })
 
+  test('with a lock and no targets, it lets go at once and adds no worktree', async () => {
+    const { git } = fx.worker
+    const before = git.worktrees().length
+    const events: string[] = []
+    const results = await updateAll(git, [], SETTINGS, recorder(), {
+      apply: true,
+      worktreeRoot: join(fx.worker.dir, '.pr-update', 'none'),
+      lock: {
+        added: () => events.push('added'),
+        keeping: () => {
+          throw new Error('nothing failed, so nothing is kept')
+        },
+        removing: () => {
+          throw new Error('no worktree was added, so none is removed')
+        },
+      },
+    })
+    expect(results).toEqual([])
+    expect(events).toEqual(['added'])
+    expect(git.worktrees()).toHaveLength(before)
+  })
+
   test("untracked output one PR's verify left is not committed into the next PR", async () => {
     const { git } = fx.worker
     for (const [branch, file] of [
