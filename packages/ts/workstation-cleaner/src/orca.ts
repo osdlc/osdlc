@@ -16,6 +16,12 @@
  * it is only asked once the directory is gone. A record whose directory is
  * already gone is its own `orca-record` candidate, a ref to the record.
  * Settings: `plugins.orca.repos` (default true) adds the repositories Orca lists to the sweep.
+ *
+ * Orca's records are the running app's, not the home folder's, so the plugin
+ * is `readsOutsideHome`: the core leaves it out when `HOME` is not the
+ * account's own, unless the run opts it in. Then only `objectOffline` runs,
+ * which refuses every `git` worktree under {@link ORCA_WORKSPACES} with
+ * `orca-unreachable`, as when Orca cannot be asked, and asks Orca nothing.
  */
 
 import { existsSync } from 'node:fs'
@@ -23,6 +29,14 @@ import { existsSync } from 'node:fs'
 import { spawnRunner, which, type CommandRunner } from '@osdlc/command-seam'
 import { z } from 'zod'
 
+import {
+  ExplainedError,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+  legendEntry,
+  SWEEP_AGAIN,
+} from './explain.ts'
 import {
   errorText,
   failureReason,
@@ -61,6 +75,118 @@ const QUIET_AGENT = new Set(['idle', 'done'])
 const QUIET_STATUS = new Set(['', 'inactive', 'active', 'idle', 'done'])
 
 const RECORD_LIMIT = 1000
+
+const START_ORCA: TodoItem = {
+  text: 'Start the Orca app, then sweep again',
+  flag: 'workstation-cleaner plan',
+}
+
+/** What each of the plugin's codes, holds, notes and failures means, for a person. */
+export const ORCA_LEGEND: Legend = {
+  'orca-unreachable': {
+    title: 'Orca could not be asked',
+    means:
+      "Orca may hold this worktree open, and Orca could not be asked about it. A worktree under Orca's workspaces folder, or every worktree when Orca's list failed, is refused until Orca answers.",
+    todo: [START_ORCA],
+  },
+  'orca-unreachable:list': {
+    title: "Orca's worktrees could not be listed",
+    means:
+      'Orca runs, but listing its worktrees failed, so any git worktree may be one it holds. Every git worktree is refused this run.',
+    todo: [{ text: 'Check that Orca answers, for example with orca worktree ps' }, SWEEP_AGAIN],
+  },
+  'orca-unreachable:offline': {
+    title: 'Orca not asked: HOME is not your real home',
+    means:
+      "With HOME set to another folder, the orca plugin does not ask the running app. A worktree under Orca's workspaces folder may be one it holds, so it is refused.",
+    todo: [
+      {
+        text: 'Run the orca plugin with this HOME and keep the other plugins: set this in the config',
+        flag: 'plugins.orca.outsideHome: true',
+      },
+      {
+        text: 'Or run it this time only, naming every plugin to run (--plugin runs only the ones it names), such as git and orca',
+        flag: '--plugin git,orca',
+      },
+    ],
+  },
+  'orca-managed': {
+    title: 'Managed by Orca',
+    means:
+      'Orca keeps a record of this worktree. When git removes the folder, the plugin asks Orca to forget the record too. This is a note only.',
+  },
+  'orca-agent-active': {
+    title: 'An agent works in it',
+    means: 'Orca shows an agent at work in this worktree, so it is not removed.',
+    todo: [{ text: 'Wait for the agent to finish, or stop it in Orca' }, SWEEP_AGAIN],
+  },
+  'orca-terminal-unverifiable': {
+    title: 'Orca terminals not checked',
+    means:
+      'Orca has terminals in this worktree that it cannot look into, so what runs there is not known. It is not removed.',
+    todo: [{ text: 'Close those terminals in Orca' }, SWEEP_AGAIN],
+  },
+  [CLOSE_TERMINALS]: {
+    title: 'Closes open Orca terminals',
+    means:
+      'Orca has terminals open in this worktree. Deleting it closes them first, and anything running in them stops.',
+    todo: [
+      {
+        text: 'Close the terminals in Orca yourself, or allow the plugin to close them. That --allow covers every worktree in the plan with open terminals',
+      },
+    ],
+  },
+  'held:record': {
+    title: 'Orca record of a gone folder',
+    means:
+      'Orca lists a worktree whose folder no longer exists. Deleting it only asks Orca to forget the record; nothing on disk is removed. It is held for review.',
+    todo: [{ text: 'Pick it to have Orca forget the record', flag: '--pick <id>' }],
+  },
+  'note:down': {
+    title: 'Orca is not running',
+    means:
+      'The Orca app is installed but not running, so its records cannot be read. Git worktrees under its workspaces folder are refused.',
+    todo: [START_ORCA],
+  },
+  'note:status': {
+    title: "Orca's status unreadable",
+    means:
+      'orca status failed or printed nothing this plugin can read, so Orca is treated as not running. Git worktrees under its workspaces folder are refused.',
+    todo: [{ text: 'Check that orca status works, then sweep again', flag: 'orca status' }],
+  },
+  'fail:down': {
+    title: 'Orca could not be asked',
+    means:
+      "At delete time Orca could not be asked about this worktree, and it is under Orca's workspaces folder, so it was not removed.",
+    todo: [{ text: 'Start the Orca app, then run clean again' }],
+  },
+  'fail:agent-now': {
+    title: 'An agent started in it',
+    means:
+      'Right before the delete, Orca showed an agent at work in this worktree, so it was not removed.',
+    todo: [{ text: 'Wait for the agent to finish, or stop it in Orca, then run clean again' }],
+  },
+  'fail:still-exists': {
+    title: 'Folder still there',
+    means:
+      'Orca was not asked to forget the record, because its folder still exists and Orca would delete it.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:not-record': {
+    title: 'Not an Orca record',
+    means: "The step is not one of this plugin's records. This is a bug; nothing was changed.",
+  },
+}
+
+/**
+ * {@link ORCA_LEGEND}'s entry for `key` with this row's facts: `why`, and
+ * each `<name>` in a todo's flag replaced by `fill[name]`.
+ */
+const tell = (
+  key: string,
+  why?: string,
+  fill: Readonly<Record<string, string>> = {},
+): Explanation => legendEntry(ORCA_LEGEND, key, why, { fill })
 
 /**
  * The time limit of `orca status`, in milliseconds, below `detect`'s own: a
@@ -175,6 +301,8 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
 
   /** Set by `detect` to why Orca cannot be asked (not running, or its status unreadable); no call to Orca is made then. */
   let down: string | undefined
+  /** The legend key of `down`. */
+  let downKey = 'note:down'
 
   /** The records seen at `prepare`, kept for `deleted`, since Orca may list less once git has removed the directory. */
   const prepared = new Map<string, OrcaRecord>()
@@ -186,7 +314,10 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
 
   /** Asks Orca to forget `r`. `worktree rm` deletes the directory too, so it is never asked of one that exists. */
   const forget = (r: Pick<OrcaRecord, 'id' | 'path'>, ctx: Ctx): void => {
-    if (existsSync(r.path)) throw new Error(`${r.path} still exists; Orca would delete it`)
+    if (existsSync(r.path)) {
+      const text = `${r.path} still exists; Orca would delete it`
+      throw new ExplainedError(text, tell('fail:still-exists', text))
+    }
     call(['worktree', 'rm', '--worktree', `id:${r.id}`, '--force'], ctx)
   }
 
@@ -194,6 +325,8 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
 
   return builtIn({
     name: ORCA_PLUGIN,
+    legend: ORCA_LEGEND,
+    readsOutsideHome: true,
     detect(ctx) {
       down = undefined
       if (found() === undefined) return false
@@ -202,12 +335,14 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
         status = call(['status'], ctx, ORCA_STATUS_LIMIT_MS)
       } catch (err) {
         down = `Orca's status could not be read (${errorText(err)})`
-        return { active: true, note: down }
+        downKey = 'note:status'
+        return { active: true, note: down, explain: tell(downKey, down) }
       }
       const runtime = isObject(status) && isObject(status.runtime) ? status.runtime : {}
       if (runtime.reachable === true) return true
       down = 'Orca is installed but not running'
-      return { active: true, note: down }
+      downKey = 'note:down'
+      return { active: true, note: down, explain: tell(downKey, down) }
     },
     scope(ctx) {
       if (down !== undefined || options.repos === false) return []
@@ -231,6 +366,11 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
           owner: ORCA_PLUGIN,
           why: `Orca lists ${r.name}, whose directory is gone`,
           held: true,
+          heldBecause: tell(
+            'held:record',
+            `Orca lists ${r.name} (${r.id}) at ${r.path}, which is gone`,
+            { id: `orca-record:${r.path}` },
+          ),
           evidence: { kind: 'orca-record', orcaId: r.id, path: r.path },
         }))
     },
@@ -239,17 +379,16 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
       if (worktrees.length === 0) return []
       if (down !== undefined) {
         const why = down
+        // The legend's todo for why Orca is down: start it, or fix its status.
+        const { todo } = tell(downKey)
         // No fallback to git: a worktree Orca may hold open is not taken while it cannot be asked.
-        return worktrees
-          .filter(inWorkspaces)
-          .map((c) =>
-            own(
-              c,
-              'refuse',
-              'orca-unreachable',
-              `${why}, and ${c.path} is under its workspaces folder`,
-            ),
-          )
+        return worktrees.filter(inWorkspaces).map((c) => {
+          const reason = `${why}, and ${c.path} is under its workspaces folder`
+          return own(c, 'refuse', 'orca-unreachable', reason, {
+            ...tell('orca-unreachable', reason),
+            todo,
+          })
+        })
       }
       let seen: OrcaRecord[]
       try {
@@ -257,7 +396,8 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
       } catch (err) {
         // A worktree might be Orca's and cannot be told; none is taken meanwhile.
         const why = errorText(err)
-        return worktrees.map((c) => own(c, 'refuse', 'orca-unreachable', why))
+        const told = tell('orca-unreachable:list', why)
+        return worktrees.map((c) => own(c, 'refuse', 'orca-unreachable', why, told))
       }
       return worktrees.flatMap((c): Objection[] => {
         const r = recordFor(c, seen)
@@ -291,22 +431,44 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
         return out
       })
     },
+    objectOffline: (all) =>
+      all
+        .filter(isGitWorktree)
+        .filter(inWorkspaces)
+        .map((c) => {
+          const reason = `Orca is not asked while the run's home is not your real one, and ${c.path} is under its workspaces folder`
+          return own(
+            c,
+            'refuse',
+            'orca-unreachable',
+            reason,
+            tell('orca-unreachable:offline', reason),
+          )
+        }),
     prepare(c, ctx) {
       if (!isGitWorktree(c)) return
       if (down !== undefined) {
-        if (inWorkspaces(c)) throw new Error(`${down}, and ${c.path} may be its worktree`)
+        if (inWorkspaces(c)) {
+          const text = `${down}, and ${c.path} may be its worktree`
+          throw new ExplainedError(text, tell('fail:down', text))
+        }
         return
       }
       const r = recordFor(c, records(ctx))
       if (r === undefined) return
       // An agent may have started since `object`.
-      if (busy(r)) throw new Error(`an agent is now at work in ${c.path} in Orca`)
+      if (busy(r)) {
+        const text = `an agent is now at work in ${c.path} in Orca`
+        throw new ExplainedError(text, tell('fail:agent-now', text))
+      }
       prepared.set(c.id, r)
       if (r.terminals > 0) call(['terminal', 'close', '--worktree', `id:${r.id}`, '--all'], ctx)
     },
     delete(c, ctx) {
-      if (c.ref === undefined || c.at === undefined)
-        throw new Error(`${c.id} is not an Orca record`)
+      if (c.ref === undefined || c.at === undefined) {
+        const text = `${c.id} is not an Orca record`
+        throw new ExplainedError(text, tell('fail:not-record', text))
+      }
       // `git` may already have had Orca forget a prunable worktree of the same path.
       if (!records(ctx).some((r) => r.id === c.ref)) return `Orca no longer lists ${c.at}`
       forget({ id: c.ref, path: c.at }, ctx)
@@ -325,6 +487,8 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
 export const orcaDefinition = definePlugin({
   name: ORCA_PLUGIN,
   api: PLUGIN_API,
+  readsOutsideHome: true,
+  legend: ORCA_LEGEND,
   settings: z.strictObject({
     repos: z
       .boolean()

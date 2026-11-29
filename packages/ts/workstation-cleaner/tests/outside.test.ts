@@ -27,6 +27,7 @@ import { parse as parseYaml } from 'yaml'
 
 import { bumpVersion, configProblems, pendingBumps } from '@osdlc/conformance-suites'
 
+import { rangeFor, RANGE_PLACES, stampRanges } from '../scripts/stamp-example-ranges.ts'
 import { clean, plan, survey, type RunCtx } from '../src/index.ts'
 import * as entry from '../src/plugin.ts'
 import { fakeContext, tempHome } from '../src/testing.ts'
@@ -234,7 +235,7 @@ process.stdout.write(JSON.stringify({ failed, version: loaded[0]?.version, name:
   expect(checked.status).toBe(0)
 }, 120_000)
 
-test("the podman example's and the guide's version ranges are workstation-cleaner's next release, and the rest the workspace catalog's", () => {
+test("the podman example's and the guide's version ranges are one: workstation-cleaner's version or its next release, and the rest the workspace catalog's", () => {
   const manifest = JSON.parse(readFileSync(join(example, 'package.json'), 'utf8')) as {
     peerDependencies: Record<string, string>
     devDependencies: Record<string, string>
@@ -252,21 +253,85 @@ test("the podman example's and the guide's version ranges are workstation-cleane
       .map((f): [string, string] => [f, readFileSync(join(changesets, f), 'utf8')]),
   )
   const next = bumpVersion(version, bumps.get('@osdlc/workstation-cleaner') ?? 'none')
-  // The minor is kept from 1.0 on too: the example may use what that minor added.
-  const range = `^${next.split('.').slice(0, 2).join('.')}.0`
-  expect(manifest.peerDependencies['@osdlc/workstation-cleaner']).toBe(range)
-  expect(manifest.devDependencies['@osdlc/workstation-cleaner']).toBe(range)
+  // The release's `stamp-version` writes this version's range, after
+  // `changeset version` has moved it. A pull request with a pending minor
+  // bump may move the ranges to the next release's first. The minor is kept
+  // from 1.0 on too: the example may use what that minor added.
+  const accepted = [...new Set([rangeFor(version), rangeFor(next)])]
   const readme = readFileSync(join(example, 'README.md'), 'utf8')
-  expect(readme).toContain(`\`@osdlc/workstation-cleaner\` \`${range}\``)
-  // The guide's package.json, which the example follows.
-  expect(guide).toContain(`"peerDependencies": { "@osdlc/workstation-cleaner": "${range}" }`)
-  expect(guide).toContain(`"devDependencies": { "@osdlc/workstation-cleaner": "${range}" }`)
+  const ranges = [
+    manifest.peerDependencies['@osdlc/workstation-cleaner'],
+    manifest.devDependencies['@osdlc/workstation-cleaner'],
+    ...[...readme.matchAll(/`@osdlc\/workstation-cleaner` `([^`]*)`/g)].map((m) => m[1]),
+    // The guide's package.json, which the example follows.
+    ...[
+      ...guide.matchAll(
+        /"(peer|dev)Dependencies": \{ "@osdlc\/workstation-cleaner": "([^"]*)" \}/g,
+      ),
+    ].map((m) => m[2]),
+  ]
+  expect(ranges).toHaveLength(5)
+  expect(new Set(ranges).size, ranges.join(', ')).toBe(1)
+  expect(accepted).toContain(ranges[0])
 
   const yaml = readFileSync(join(pkg, '..', '..', '..', 'pnpm-workspace.yaml'), 'utf8')
   const workspace = parseYaml(yaml) as { catalog: Record<string, string> }
   for (const [name, wanted] of Object.entries(manifest.devDependencies)) {
     if (name !== '@osdlc/workstation-cleaner') expect(wanted, name).toBe(workspace.catalog[name])
   }
+})
+
+describe("stamp-version's range stamp", () => {
+  test('stamp-version runs it', () => {
+    const { scripts } = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>
+    }
+    expect(scripts['stamp-version']).toContain('node scripts/stamp-example-ranges.ts')
+  })
+
+  test("writes the version's range in every place, and only there, on a copy", () => {
+    const { home: copy, cleanup } = tempHome('workstation-cleaner-stamp-')
+    onTestFinished(cleanup)
+    const files = RANGE_PLACES.map((p) => p.file)
+    for (const file of files) {
+      mkdirSync(dirname(join(copy, file)), { recursive: true })
+      copyFileSync(join(pkg, file), join(copy, file))
+    }
+    writeFileSync(join(copy, 'package.json'), JSON.stringify({ version: '3.4.5' }))
+    expect(stampRanges(copy)).toEqual(files)
+    for (const { file, count } of RANGE_PLACES) {
+      const before = readFileSync(join(pkg, file), 'utf8').split('\n')
+      const after = readFileSync(join(copy, file), 'utf8').split('\n')
+      expect(after, file).toHaveLength(before.length)
+      const changed = after.filter((line, i) => line !== before[i])
+      expect(changed, file).toHaveLength(count)
+      for (const line of changed) {
+        expect(line, file).toMatch(/@osdlc\/workstation-cleaner.*\^3\.4\.0/)
+      }
+    }
+    // Again at the same version, nothing changes.
+    expect(stampRanges(copy)).toEqual([])
+  })
+
+  test('fails, writing nothing, when a place no longer has the range', () => {
+    const { home: copy, cleanup } = tempHome('workstation-cleaner-stamp-')
+    onTestFinished(cleanup)
+    for (const { file } of RANGE_PLACES) {
+      mkdirSync(dirname(join(copy, file)), { recursive: true })
+      copyFileSync(join(pkg, file), join(copy, file))
+    }
+    writeFileSync(join(copy, 'package.json'), JSON.stringify({ version: '0.7.0' }))
+    const readme = join(copy, 'examples', 'podman-plugin', 'README.md')
+    writeFileSync(readme, readFileSync(readme, 'utf8').replace(/`\^\d+\.\d+\.\d+`/, '`latest`'))
+    expect(() => stampRanges(copy)).toThrow(
+      /README\.md: expected 1 workstation-cleaner ranges, found 0/,
+    )
+    // Nothing is written, the package.json before it either.
+    const manifest = join('examples', 'podman-plugin', 'package.json')
+    expect(readFileSync(join(copy, manifest), 'utf8')).toBe(
+      readFileSync(join(pkg, manifest), 'utf8'),
+    )
+  })
 })
 
 test('./plugin re-exports zod as z, the one the core validates settings with', async () => {
@@ -277,9 +342,11 @@ test('./plugin re-exports zod as z, the one the core validates settings with', a
 
 test('./plugin exports what a plugin is written with, and nothing of the run', () => {
   expect(Object.keys(entry).sort()).toEqual([
+    'CORE_LEGEND',
     'COST_DESCRIPTIONS',
     'CommandFailed',
     'DEFAULT_IDLE_HOURS',
+    'ExplainedError',
     'FatalRun',
     'HOOKS',
     'LEVELS',
@@ -290,10 +357,14 @@ test('./plugin exports what a plugin is written with, and nothing of the run', (
     'containedIn',
     'coveredBy',
     'definePlugin',
+    'fromLegend',
     'idleHoursOr',
     'idleHoursSetting',
+    'legendEntry',
     'pluginKit',
     'present',
+    'shellQuote',
+    'withTodo',
     'z',
   ])
 })

@@ -45,8 +45,21 @@ const CLIMBS = /(^|[/\\])\.\.([/\\]|$)/
 /** A `..` segment in a command argument or env value, also as an option's value after `=`, as in `--dir=..`. */
 const ARG_CLIMBS = /(^|[/\\=])\.\.([/\\]|$)/
 
-/** An absolute path: from the root (`/`, `\`) or a drive (`C:`). */
-const ABSOLUTE = /^([/\\]|[A-Za-z]:)/
+/** An absolute path: from the root (`/`, `\`) or a drive (`C:`), also as an option's value after `=`, as in `--dir=/`. */
+const ABSOLUTE = /(^|=)([/\\]|[A-Za-z]:)/
+
+/**
+ * A path from the folder a command runs in, which is the home folder, or from
+ * `~`: `.`, `./x`, `~` or `~/x`, with `\` too, also as an option's value after
+ * `=`, as in `--dir=.`. A `..` is {@link ARG_CLIMBS}'s.
+ */
+const RELATIVE_OR_HOME = /(^|=)[.~]([/\\]|$)/
+
+/**
+ * A folder in a path, as `Library/Caches` or `a\b`, which a command that runs
+ * from the home folder reads from there. A URL has one too.
+ */
+const HAS_FOLDER = /[/\\]/
 
 /**
  * A glob alternative that climbs or starts outside: a `..` segment, or a
@@ -366,12 +379,48 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
       at('command', 'must not have a .. segment in an argument')
     }
     // Another folder named outright, as `/` in `[rm, -rf, '{path}', /]`.
-    const elsewhere = (v: unknown) => typeof v === 'string' && !hasPath(v) && ABSOLUTE.test(v)
-    if (Array.isArray(c['command']) && c['command'].slice(1).some(elsewhere)) {
+    const outside = (test: RegExp) => (v: unknown) =>
+      typeof v === 'string' && !hasPath(v) && test.test(v)
+    const elsewhere = outside(ABSOLUTE)
+    // The command runs from the home folder, so `.` in `[rm, -rf, '{path}', .]` is home.
+    const fromHome = outside(RELATIVE_OR_HOME)
+    // `Library/Caches` is `~/Library/Caches`; a value another check refuses is left to it.
+    const inHome = (v: unknown) =>
+      typeof v === 'string' &&
+      !v.includes('${') &&
+      outside(HAS_FOLDER)(v) &&
+      !climbs(v) &&
+      !elsewhere(v) &&
+      !fromHome(v)
+    const args = Array.isArray(c['command']) ? c['command'].slice(1) : []
+    if (args.some(elsewhere)) {
       at('command', 'must not have an absolute path as an argument, unless it is built from {path}')
     }
-    if (isObject(c['env']) && Object.values(c['env']).some(climbs)) {
-      at('env', 'must not have a .. segment in a value')
+    if (args.some(fromHome)) {
+      at(
+        'command',
+        'must not have a relative or ~ path as an argument, unless it is built from {path}',
+      )
+    }
+    if (args.some(inHome)) {
+      at(
+        'command',
+        'must not have a relative path with a folder in it as an argument, unless it is built from {path}',
+      )
+    }
+    const values = isObject(c['env']) ? Object.values(c['env']) : []
+    if (values.some(climbs)) at('env', 'must not have a .. segment in a value')
+    if (values.some(elsewhere)) {
+      at('env', 'must not have an absolute path as a value, unless it is built from {path}')
+    }
+    if (values.some(fromHome)) {
+      at('env', 'must not have a relative or ~ path as a value, unless it is built from {path}')
+    }
+    if (values.some(inHome)) {
+      at(
+        'env',
+        'must not have a relative path with a folder in it as a value, unless it is built from {path}',
+      )
     }
   } else {
     if (c['removes'] !== undefined) at('removes', 'only with command')

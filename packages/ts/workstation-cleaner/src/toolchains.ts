@@ -5,6 +5,11 @@
  * what is kept and what refuses a candidate: "The `toolchains` plugin" in this
  * package's README.md.
  * Settings: `plugins.toolchains.idleHours` (default {@link DEFAULT_IDLE_HOURS}).
+ *
+ * It runs the `rustup` and `node` on `PATH` and takes its folders from
+ * `RUSTUP_HOME`, `NVM_DIR` and `VOLTA_HOME`, which a throwaway `HOME` does not
+ * move, so it is `readsOutsideHome`: the core leaves it out when `HOME` is not
+ * the account's own, unless the run opts it in.
  */
 
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -16,6 +21,14 @@ import { sameFingerprint } from '@osdlc/repo-cleaner'
 import { AsyncGit, checkoutRoot, scanForCheckouts, type LsFilesOptions } from '@osdlc/typed-git'
 import { z } from 'zod'
 
+import {
+  ExplainedError,
+  type Explanation,
+  type Legend,
+  type TodoItem,
+  legendEntry,
+  SWEEP_AGAIN,
+} from './explain.ts'
 import {
   DISCOVER_LIMIT_MS,
   checkAgain,
@@ -35,6 +48,135 @@ import { containedIn } from './roots.ts'
 import { PLUGIN_API, builtIn, definePlugin, type Ctx, type Plugin } from './types.ts'
 
 export const TOOLCHAINS_PLUGIN = 'toolchains'
+
+const NO_ATIME_TODO: TodoItem[] = [
+  { text: 'Mount the volume with strictatime or relatime, so last use is recorded' },
+  { text: 'Or move the versions folder to a volume that records it' },
+]
+
+/** What each of the plugin's codes, holds, notes and failures means, for a person. */
+export const TOOLCHAINS_LEGEND: Legend = {
+  'unused-unknown': {
+    title: 'Every version kept: a pin unread',
+    means:
+      'A file that may pin a version, such as rust-toolchain, .nvmrc or package.json, could not be read, names no version, or sits where the search did not reach. Any version might be the one it asks for, so every version of that tool is kept, not only this one.',
+    todo: [
+      { text: 'Fix or remove the file named, or name targets that leave it out' },
+      SWEEP_AGAIN,
+    ],
+  },
+  'unused-unknown:last-use': {
+    title: 'Last use not known',
+    means:
+      'When this version was last run could not be told: its bin folder could not be read or holds no file. It is kept.',
+    todo: [{ text: 'Check the version folder named; remove it with its own tool if it is broken' }],
+  },
+  'live-process': {
+    title: 'Something runs in it',
+    means: "A process is running from this version's folder, so it is in use. It is not removed.",
+    todo: [{ text: 'Stop the processes named, then sweep again' }, SWEEP_AGAIN],
+  },
+  'process-table-unreadable': {
+    title: 'Running programs unknown',
+    means:
+      'The list of running programs could not be read, so whether this version is in use is not known. It is not removed.',
+    todo: [{ text: 'Run the survey again' }, SWEEP_AGAIN],
+  },
+  'unsearched-folders': {
+    title: 'Where pins are not looked for',
+    means:
+      'A version is kept when a checkout in the targets asks for it, but some folders are not searched for checkouts. A checkout only there does not keep its version. This is a note only.',
+    todo: [{ text: 'If a checkout sits in such a folder, name it as a target' }],
+  },
+  'held:globals': {
+    title: 'Global packages cannot come back',
+    means:
+      'This Node version holds global packages that npm installed into it. A re-download brings Node back, not them. It is held, and runs only when you pick it and allow the loss.',
+    todo: [
+      {
+        text: 'Pick it and allow the loss, if you do not need those packages',
+        flag: '--pick <id> --allow discard-user-data',
+      },
+    ],
+  },
+  'note:no-targets': {
+    title: 'No targets given',
+    means:
+      'A version is kept when a checkout asks for it, and with no targets there are no checkouts to ask. It proposes nothing.',
+    todo: [
+      {
+        text: 'Name the folders that hold your checkouts as targets: as arguments, or under targets in the config',
+        flag: 'workstation-cleaner plan <dir>...',
+      },
+    ],
+  },
+  'note:noatime': {
+    title: 'Last use not recorded',
+    means:
+      'The versions folder is on a volume mounted noatime, which does not record when a file was last read. Last use cannot be measured, so every version in it is kept.',
+    todo: NO_ATIME_TODO,
+  },
+  'note:unread-mount': {
+    title: 'Mount options not read',
+    means:
+      'The mount options of the volume that holds the versions folder could not be read, so it may not record last use. Every version in it is kept.',
+    todo: [{ text: 'Check that findmnt or /proc/self/mountinfo can be read, then sweep again' }],
+  },
+  'note:capped-atime': {
+    title: 'macOS does not record last use',
+    means:
+      "macOS stops updating a file's access time once it is newer than its modified time, so a recent use may not show. Every version in the folder is kept.",
+    todo: [{ text: 'Mount the volume with strictatime, if you want versions here proposed' }],
+  },
+  'fail:not-toolchain': {
+    title: 'Not a toolchain folder',
+    means: "The step names no folder of this plugin's. This is a bug; nothing was removed.",
+  },
+  'fail:not-version-folder': {
+    title: 'Not a version folder',
+    means:
+      "The folder is not in the versions folder of rustup, nvm or Volta as this run sees it, so it was not removed. RUSTUP_HOME, NVM_DIR or VOLTA_HOME may differ from the plan's.",
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:not-folder': {
+    title: 'No longer a folder',
+    means:
+      'It is now a link or a file. rustup would remove what a link leads to, so it was not removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:changed': {
+    title: 'Changed since the plan',
+    means:
+      'It changed since the plan, for example a global package was installed into it, so it was not removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:still-there': {
+    title: 'Still there after uninstall',
+    means: 'rustup toolchain uninstall finished, but the folder is still there.',
+    todo: [{ text: 'Run rustup toolchain list, and uninstall it by hand if it is still listed' }],
+  },
+}
+
+/**
+ * {@link TOOLCHAINS_LEGEND}'s entry for `key` with this row's facts: `why`,
+ * and each `<name>` in a todo's flag replaced by `fill[name]`.
+ */
+const tell = (
+  key: string,
+  why?: string,
+  fill: Readonly<Record<string, string>> = {},
+): Explanation => legendEntry(TOOLCHAINS_LEGEND, key, why, { fill })
+
+/** The error `message`, told as {@link TOOLCHAINS_LEGEND}'s `key`. */
+const failure = (key: string, message: string): ExplainedError =>
+  new ExplainedError(message, tell(key, message))
+
+/** The versions a tool's refusal for an unread pin keeps, in words. */
+const VERSIONS_OF: Record<string, string> = {
+  rustup: 'Rust toolchain',
+  nvm: 'Node version nvm installed',
+  volta: 'Node version Volta installed',
+}
 
 const RUST_PIN_FILES = ['rust-toolchain', 'rust-toolchain.toml']
 /**
@@ -153,6 +295,8 @@ interface Pins {
   rust: Set<string>
   /** Node versions, without a leading `v`, or a name nvm resolves (`lts/*`, `node`). */
   node: Set<string>
+  /** The first file that asked for each of `node`. */
+  nodeFrom: Map<string, string>
   /** Why the rust pins are not known; empty when they are. */
   rustUnknown: string[]
   nodeUnknown: string[]
@@ -403,6 +547,7 @@ function readPins(listing: Listing, cwd: string): Pins {
   const pins: Pins = {
     rust: new Set(),
     node: new Set(),
+    nodeFrom: new Map(),
     rustUnknown: [...listing.unknown],
     nodeUnknown: [...listing.unknown],
     voltaUnknown: [],
@@ -425,11 +570,16 @@ function readPins(listing: Listing, cwd: string): Pins {
     if (!volta) {
       const pin = rust ? rustPin(text) : firstLine(text) || null
       if (pin !== null) (rust ? pins.rust : pins.node).add(rust ? pin : plain(pin))
+      if (pin !== null && !rust && !pins.nodeFrom.has(plain(pin)))
+        pins.nodeFrom.set(plain(pin), file)
       return
     }
     try {
       const pin = voltaPin(text)
       if (pin.node !== null) pins.node.add(plain(pin.node))
+      if (pin.node !== null && !pins.nodeFrom.has(plain(pin.node))) {
+        pins.nodeFrom.set(plain(pin.node), file)
+      }
       if (pin.extends !== null) read(resolve(dirname(file), pin.extends), 'package.json')
     } catch {
       // It may hide a Volta pin.
@@ -747,6 +897,7 @@ export function toolchainsPlugin(
     relatime: boolean,
     measure: boolean,
     ctx: Ctx,
+    detail: ReadonlyMap<string, string> = new Map(),
   ): Row | null => {
     const path = join(versions[tool], name)
     const hours = hoursUnused(path)
@@ -762,25 +913,36 @@ export function toolchainsPlugin(
         : globals.length > 0
           ? `; it holds global packages a re-download does not bring back: ${globals.join(', ')}`
           : ''
-    const blockers = unknown.map((reason) => ({ code: 'unused-unknown', reason }))
+    // The terminal keeps the short reason; the explanation says that every version is kept for it.
+    const blockers: Row['blockers'] = unknown.map((reason) => ({
+      code: 'unused-unknown',
+      reason,
+      explain: tell(
+        'unused-unknown',
+        `${detail.get(reason) ?? reason}. Until that is fixed, every ${VERSIONS_OF[tool]} that no pin keeps is kept, not only ${name}.`,
+      ),
+    }))
     if (hours === null) {
+      const reason = `when ${path} was last used could not be told: its bin folder could not be read or holds no file`
       blockers.push({
         code: 'unused-unknown',
-        reason: `when ${path} was last used could not be told: its bin folder could not be read or holds no file`,
+        reason,
+        explain: tell('unused-unknown:last-use', reason),
       })
     }
     if (held.names.length > 0) {
-      blockers.push({
-        code: 'live-process',
-        reason: `running in ${path}: ${held.names.join(', ')}`,
-      })
+      const reason = `running in ${path}: ${held.names.join(', ')}`
+      blockers.push({ code: 'live-process', reason, explain: tell('live-process', reason) })
     }
     if (held.unknown !== undefined) {
+      const reason = `process table unreadable: ${held.unknown}`
       blockers.push({
         code: 'process-table-unreadable',
-        reason: `process table unreadable: ${held.unknown}`,
+        reason,
+        explain: tell('process-table-unreadable', reason),
       })
     }
+    const id = `${tool === 'rustup' ? 'rust-toolchain' : 'node-version'}:${path}`
     return {
       candidate: kit.candidate({
         kind: tool === 'rustup' ? 'rust-toolchain' : 'node-version',
@@ -794,6 +956,19 @@ export function toolchainsPlugin(
               (relatime ? `, plus ${RELATIME_LAG_HOURS} for a relatime mount)` : ')')) +
           lost,
         costDescription: lost === '' ? 're-download' : 'lost',
+        // The core holds a `lost` one; this says what is lost. Not held here, so a re-check of one
+        // planned as a re-download fails on its evidence, as before.
+        ...(lost === ''
+          ? {}
+          : {
+              heldBecause: tell(
+                'held:globals',
+                globals === null
+                  ? `The global packages of ${path} could not be listed, so some may be lost.`
+                  : `${path} holds global packages: ${globals.join(', ')}.`,
+                { id },
+              ),
+            }),
         ...(bytes === null ? {} : { bytes }),
         evidence: {
           kind: 'toolchain',
@@ -887,8 +1062,10 @@ export function toolchainsPlugin(
     if (!anyIdle('rustup', rust) && !nodeTools.some((t) => anyIdle(t, node[t]))) return []
     const pins = readPins(await listing(ctx, only !== undefined), ctx.cwd)
     const rows: Row[] = []
+    // Of a reason in `unknown`, the longer text the explanation gives, naming the file.
+    const detail = new Map<string, string>()
     const add = (tool: Tool, name: string, unknown: readonly string[]): void => {
-      const r = row(tool, name, unknown, relatime(tool), measure, ctx)
+      const r = row(tool, name, unknown, relatime(tool), measure, ctx, detail)
       if (r !== null) rows.push(r)
     }
 
@@ -923,7 +1100,15 @@ export function toolchainsPlugin(
       for (const pin of pins.node) {
         const found = nodeSpec(pin, newest)
         if (found === null) {
-          unknown.push(`a checkout asks for node ${JSON.stringify(pin)}, which names no version`)
+          const reason = `a checkout asks for node ${JSON.stringify(pin)}, which names no version`
+          unknown.push(reason)
+          const file = pins.nodeFrom.get(pin)
+          if (file !== undefined) {
+            detail.set(
+              reason,
+              `${file} asks for node ${JSON.stringify(pin)}, which names no version`,
+            )
+          }
         } else keep.push(...found)
       }
       for (const tool of nodeTools) {
@@ -946,13 +1131,23 @@ export function toolchainsPlugin(
 
   let rows = new Map<string, Row>()
 
+  const unsearched = tell('unsearched-folders', UNSEARCHED_NOTE)
+
   return builtIn({
     name: TOOLCHAINS_PLUGIN,
+    legend: TOOLCHAINS_LEGEND,
+    readsOutsideHome: true,
     // A delete surveys again before it removes, so it may take a survey and an uninstall.
     limits: { discover: DISCOVER_LIMIT_MS, delete: DISCOVER_LIMIT_MS + UNINSTALL_LIMIT_MS },
     async detect(ctx) {
       if (presentTools().length === 0) return false
-      if (!ctx.targetsGiven) return { active: true, note: NO_TARGETS_NOTE }
+      if (!ctx.targetsGiven) {
+        return {
+          active: true,
+          note: NO_TARGETS_NOTE,
+          explain: tell('note:no-targets', NO_TARGETS_NOTE),
+        }
+      }
       const { modes, unmeasured } = await survey(ctx)
       if (unmeasured.length === 0) return true
       const note = (t: Tool): string => {
@@ -961,7 +1156,15 @@ export function toolchainsPlugin(
           mode === 'noatime' ? noatimeNote : mode === 'unread' ? unreadMountNote : cappedAtimeNote
         return of(versions[t])
       }
-      return { active: true, note: unmeasured.map(note).join('; ') }
+      const text = unmeasured.map(note).join('; ')
+      const first = modes.get(unmeasured[0]!)
+      const key =
+        first === 'noatime'
+          ? 'note:noatime'
+          : first === 'unread'
+            ? 'note:unread-mount'
+            : 'note:capped-atime'
+      return { active: true, note: text, explain: tell(key, text) }
     },
     roots: () => TOOLS.map((t) => versions[t]),
     async discover(ctx) {
@@ -975,26 +1178,30 @@ export function toolchainsPlugin(
         if (r === undefined) return []
         return [
           ...objectionsTo(TOOLCHAINS_PLUGIN, r),
-          objector(TOOLCHAINS_PLUGIN)(c, 'note', 'unsearched-folders', UNSEARCHED_NOTE),
+          objector(TOOLCHAINS_PLUGIN)(c, 'note', 'unsearched-folders', UNSEARCHED_NOTE, unsearched),
         ]
       }),
     async delete(c, ctx) {
       const path = c.path
-      if (path === undefined) throw new Error(`${c.id} is not a toolchain folder`)
+      if (path === undefined)
+        throw failure('fail:not-toolchain', `${c.id} is not a toolchain folder`)
       const tool = toolOf(path)
       if (tool === null || containedIn([versions[tool]], path) === null) {
-        throw new Error(`${path} is not a version folder of rustup, nvm or Volta`)
+        throw failure(
+          'fail:not-version-folder',
+          `${path} is not a version folder of rustup, nvm or Volta`,
+        )
       }
       const stat = lstatSync(path, { throwIfNoEntry: false })
       if (stat === undefined) return `already gone: ${path}`
       // `rustup toolchain uninstall` would remove what a link leads to.
-      if (!stat.isDirectory()) throw new Error(`${path} is no longer a folder`)
+      if (!stat.isDirectory()) throw failure('fail:not-folder', `${path} is no longer a folder`)
       // A checkout may have pinned it, or it may have become the default, since the survey.
       const now = (await scan(ctx, false, tool)).find((r) => r.candidate.id === c.id)
       checkAgain(c, now)
       // A global package may have been installed into it, which its loss was not allowed for.
       if (!sameFingerprint(now.candidate.evidence, c.evidence)) {
-        throw new Error(`${path} changed: ${now.candidate.why}`)
+        throw failure('fail:changed', `${path} changed: ${now.candidate.why}`)
       }
       if (tool !== 'rustup') return kit.remove(path, ctx)
       const name = basename(path)
@@ -1005,7 +1212,10 @@ export function toolchainsPlugin(
         check: true,
       })
       if (present(path)) {
-        throw new Error(`${path} is still there after rustup toolchain uninstall ${name}`)
+        throw failure(
+          'fail:still-there',
+          `${path} is still there after rustup toolchain uninstall ${name}`,
+        )
       }
       return `rustup toolchain uninstall ${name} removed ${path}`
     },
@@ -1024,6 +1234,8 @@ const byVersion = (a: string, b: string): number => {
 export const toolchainsDefinition = definePlugin({
   name: TOOLCHAINS_PLUGIN,
   api: PLUGIN_API,
+  readsOutsideHome: true,
+  legend: TOOLCHAINS_LEGEND,
   settings: z.strictObject({ idleHours: idleHoursSetting }),
   create: ({ settings, kit, env }) => toolchainsPlugin(kit, env, { idleHours: settings.idleHours }),
 })

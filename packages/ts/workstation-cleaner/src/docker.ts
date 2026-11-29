@@ -12,11 +12,22 @@
  * a dangling image is `re-download`, and the build cache, which only a build
  * makes again, `rebuild`.
  * Settings: `plugins.docker.keepVolumes` (default none), volume names never proposed.
+ *
+ * The daemon is the machine's, not the home folder's, so the plugin is
+ * `readsOutsideHome`: the core leaves it out when `HOME` is not the account's
+ * own, unless the run opts it in.
  */
 
 import { failureText, firstLine } from '@osdlc/command-seam'
 import { z } from 'zod'
 
+import {
+  ExplainedError,
+  type Explanation,
+  type Legend,
+  legendEntry,
+  SWEEP_AGAIN,
+} from './explain.ts'
 import { errorText, failureReason, isObject, objector, str } from './helpers.ts'
 import { pluginKit, type Kit, type KitOptions, type KitRunResult } from './kit.ts'
 import { DELETE_LIMIT_MS } from './run.ts'
@@ -37,6 +48,68 @@ export const DOCKER_BUILD_CACHE = 'docker-build-cache'
 
 /** The note that one of Docker's listings failed, so what it would have listed is not proposed. */
 const NOT_LISTED = 'not-listed'
+
+/** What each of the plugin's codes, holds, notes and failures means, for a person. */
+export const DOCKER_LEGEND: Legend = {
+  [NOT_LISTED]: {
+    title: 'Docker listed only part',
+    means:
+      "One of Docker's listings (volumes, images or the build cache) failed, so what it would have listed is not proposed this run. The rest is. This is a note only.",
+    todo: [{ text: 'Check that Docker answers, then sweep again' }, SWEEP_AGAIN],
+  },
+  'held:volume': {
+    title: 'Volume data cannot come back',
+    means:
+      'No container uses this volume, but what is in it, such as a database, cannot be downloaded or built again. It is held, and runs only when you pick it and allow the loss.',
+    todo: [
+      {
+        text: 'Pick it and allow the loss, if you are sure',
+        flag: '--pick <id> --allow discard-user-data',
+      },
+      {
+        text: 'Or never propose it: add its name to the config',
+        flag: 'plugins.docker.keepVolumes',
+      },
+    ],
+  },
+  'note:down': {
+    title: 'Docker did not answer',
+    means:
+      'docker is installed, but its daemon did not answer, so volumes, images and the build cache are left alone. The plugin was left out.',
+    todo: [{ text: 'Start Docker, then sweep again' }, SWEEP_AGAIN],
+  },
+  'fail:changed': {
+    title: 'Changed since the plan',
+    means:
+      'At delete time Docker showed something other than the plan did: a volume made again under the same name, an image tagged since, or a build cache that grew. It was not removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:cache-size': {
+    title: 'Build cache size not known',
+    means:
+      'The build cache is pruned only while it is no bigger than the plan showed, and its size could not be read, so it was not pruned.',
+    todo: [{ text: 'Check docker builder du, then sweep again' }, SWEEP_AGAIN],
+  },
+  'fail:not-docker': {
+    title: 'Not a Docker item',
+    means:
+      "The step is not one of this plugin's volumes, images or build cache. This is a bug; nothing was removed.",
+  },
+}
+
+/**
+ * {@link DOCKER_LEGEND}'s entry for `key` with this row's facts: `why`, and
+ * each `<name>` in a todo's flag replaced by `fill[name]`.
+ */
+const tell = (
+  key: string,
+  why?: string,
+  fill: Readonly<Record<string, string>> = {},
+): Explanation => legendEntry(DOCKER_LEGEND, key, why, { fill })
+
+/** The error `message`, told as {@link DOCKER_LEGEND}'s `key`. */
+const failure = (key: string, message: string): ExplainedError =>
+  new ExplainedError(message, tell(key, message))
 
 /** `discover` runs several Docker commands, and `docker builder du` may wait on its builder. */
 const DOCKER_DISCOVER_LIMIT_MS = 2 * 60_000
@@ -268,16 +341,21 @@ export function dockerPlugin(
       const madeAt = rfc3339(at)
       if (madeAt === undefined || madeAt > daemonAt - FRESH_VOLUME_MS) return []
       const project = composeProject(str(row.Labels))
+      const why =
+        project === undefined
+          ? 'no container uses this volume'
+          : `no container uses this volume of compose project ${project}`
       return [
         kit.candidate({
           kind: DOCKER_VOLUME,
           ref: name,
           name,
-          why:
-            project === undefined
-              ? 'no container uses this volume'
-              : `no container uses this volume of compose project ${project}`,
+          why,
           costDescription: 'lost',
+          // The core holds a `lost` one; this says why, and how to keep it for good.
+          heldBecause: tell('held:volume', `Volume ${name}: ${why}.`, {
+            id: `${DOCKER_VOLUME}:${name}`,
+          }),
           evidence: { kind: DOCKER_VOLUME, name, driver: str(row.Driver), created: at },
         }),
       ]
@@ -347,6 +425,8 @@ export function dockerPlugin(
 
   return builtIn({
     name: DOCKER_PLUGIN,
+    legend: DOCKER_LEGEND,
+    readsOutsideHome: true,
     // `delete` reads `builder du` before the prune gets a full delete limit of its own.
     limits: { discover: DOCKER_DISCOVER_LIMIT_MS, delete: DELETE_LIMIT_MS + DU_LIMIT_MS },
     async detect(ctx) {
@@ -354,10 +434,8 @@ export function dockerPlugin(
       try {
         await docker(['info', '--format', '{{.ServerVersion}}'], ctx, { timeoutMs: INFO_LIMIT_MS })
       } catch (err) {
-        return {
-          active: false,
-          note: `Docker is installed but did not answer; its volumes, images and build cache are left alone (${errorText(err)})`,
-        }
+        const note = `Docker is installed but did not answer; its volumes, images and build cache are left alone (${errorText(err)})`
+        return { active: false, note, explain: tell('note:down', note) }
       }
       return true
     },
@@ -397,7 +475,7 @@ export function dockerPlugin(
         )
         if (!was.ok) return `already gone: volume ${c.ref}`
         if (str(jsonLines(was.stdout)[0]?.CreatedAt) !== c.evidence.created) {
-          throw new Error(`changed: volume ${c.ref} is not the one the plan showed`)
+          throw failure('fail:changed', `changed: volume ${c.ref} is not the one the plan showed`)
         }
         const r = await docker(['volume', 'rm', '--', c.ref], ctx, {
           timeoutMs: DELETE_LIMIT_MS,
@@ -417,7 +495,10 @@ export function dockerPlugin(
         // Older daemons list a dangling image's missing tag as `<none>:<none>`.
         const tags = Array.isArray(listed) ? listed.filter((t) => t !== '<none>:<none>') : []
         if (tags.length > 0) {
-          throw new Error(`changed: image ${c.ref} is tagged ${tags.join(', ')} since the plan`)
+          throw failure(
+            'fail:changed',
+            `changed: image ${c.ref} is tagged ${tags.join(', ')} since the plan`,
+          )
         }
         const r = await docker(['image', 'rm', '--', c.ref], ctx, {
           timeoutMs: DELETE_LIMIT_MS,
@@ -428,12 +509,16 @@ export function dockerPlugin(
       if (c.kind === DOCKER_BUILD_CACHE && c.ref === BUILD_CACHE_REF) {
         // The prune takes every unused record, so it runs only while they come to no more than
         // the re-check read, which `capped` held to what the plan showed.
-        if (c.bytes === undefined) throw new Error('the build cache has no size to hold it to')
+        if (c.bytes === undefined)
+          throw failure('fail:cache-size', 'the build cache has no size to hold it to')
         const du = await docker(['builder', 'du'], ctx, { timeoutMs: DU_LIMIT_MS })
         const now = reclaimable(du.stdout)
-        if (now === undefined) throw new Error('docker builder du printed no Reclaimable: total')
+        if (now === undefined) {
+          throw failure('fail:cache-size', 'docker builder du printed no Reclaimable: total')
+        }
         if (now > c.bytes) {
-          throw new Error(
+          throw failure(
+            'fail:changed',
             `changed: the build cache grew from ${c.bytes} to ${now} bytes reclaimable since the re-check`,
           )
         }
@@ -446,7 +531,10 @@ export function dockerPlugin(
           ? 'docker builder prune removed the build cache'
           : `docker builder prune freed ${total}`
       }
-      throw new Error(`docker: ${c.id} is not a Docker volume, image or build cache`)
+      throw failure(
+        'fail:not-docker',
+        `docker: ${c.id} is not a Docker volume, image or build cache`,
+      )
     },
   })
 }
@@ -455,6 +543,8 @@ export function dockerPlugin(
 export const dockerDefinition = definePlugin({
   name: DOCKER_PLUGIN,
   api: PLUGIN_API,
+  readsOutsideHome: true,
+  legend: DOCKER_LEGEND,
   settings: z.strictObject({
     keepVolumes: z
       .array(z.string())
