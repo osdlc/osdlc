@@ -1032,7 +1032,7 @@ function servedTargets(repoTargets: readonly RepoTarget[], env: UpdateEnv): Map<
 /** The real path of the git common directory of the checkout at `path`, or undefined. */
 function commonDirOf(path: string, env: Pick<UpdateEnv, 'git'>): string | undefined {
   try {
-    const dir = new Git(path, targetGitOptions(env.git)).gitCommonDir()
+    const dir = gitOf(path, env).gitCommonDir()
     return dir === null ? undefined : realpathSync.native(dir)
   } catch {
     return undefined
@@ -1094,10 +1094,6 @@ function routeAttempts(
           recordFailure: (key, reason) =>
             on(key.repo, (s) => s.recordFailure(key, reason), undefined),
           clear: (repo, head, base) => on(repo, (s) => s.clear(repo, head, base), undefined),
-          prune: () => {
-            fallback?.prune?.()
-            for (const repo of own.keys()) on(repo, (s) => s.prune?.(), undefined)
-          },
         }
   return {
     store,

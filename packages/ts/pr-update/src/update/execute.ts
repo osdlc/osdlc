@@ -71,7 +71,7 @@ import {
 import { NO_MAINTENANCE } from '../clone-maintenance.ts'
 import { NothingDetectedError } from '../detect.ts'
 import { FOLDER_MODE } from '../folders.ts'
-import { holdRunTree, letGoRunTree } from '../run-trees.ts'
+import { RUN_NAME, WORK_BRANCH, holdRunTree, letGoRunTree } from '../run-trees.ts'
 import { keepWorktree, type KeptPlace } from './kept.ts'
 import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
 import { takeRerere, type RerereCache } from './rerere.ts'
@@ -97,14 +97,7 @@ import {
 
 export type { RunVerb } from '../ports.ts'
 
-/**
- * The prefix of the scratch branch every PR is built on. Never a PR's own
- * branch.
- *
- * Named for this package, not for any host, so a standalone run against any
- * repository does not leave behind a branch named for another tool.
- */
-export const WORK_BRANCH = 'pr-update/scratch'
+export { WORK_BRANCH }
 
 /**
  * The scratch branch checked out in `worktree`. One per worktree, named for its
@@ -1502,7 +1495,7 @@ export interface CloneLock {
  */
 function nextRunRoot(root: string): string {
   const dir = dirname(root)
-  if (!/^\d+\.\d+$/.test(basename(root))) {
+  if (!RUN_NAME.test(basename(root))) {
     let n = 1
     while (existsSync(`${root}-${n}`)) n += 1
     return `${root}-${n}`

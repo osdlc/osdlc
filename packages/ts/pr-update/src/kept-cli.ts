@@ -27,17 +27,17 @@ import { isCommandFailed } from '@osdlc/command-seam'
 import { homeDir } from '@osdlc/tiered-dirs'
 import { Git } from '@osdlc/typed-git'
 import { existsSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 
 import { aliasResolver, checkCheckout, gitRunner, loadLayers, type CliSeams } from './commands.ts'
 import { standaloneTrees } from './defaults.ts'
 import { isGone } from './folders.ts'
 import { gitDirProblem } from './locate.ts'
-import { CLONE_MARKER, checkClone } from './mirror.ts'
-import { realOr } from './real-path.ts'
-import { SurveyUsageError, hostKey, parsePrKey, surveyTargets } from './survey.ts'
-import { WORK_BRANCH, targetGitOptions } from './update/execute.ts'
+import { CLONE_MARKER, checkClone, cloneKeyOf, cloneRoot } from './mirror.ts'
+import { SurveyUsageError, parsePrKey, surveyTargets } from './survey.ts'
+import { isScratchBranch, worktreeAt } from './run-trees.ts'
+import { targetGitOptions } from './update/execute.ts'
 import { findKept, keptPushBranch, type KeptRefusal } from './update/kept.ts'
 
 /**
@@ -45,8 +45,7 @@ import { findKept, keptPushBranch, type KeptRefusal } from './update/kept.ts'
  * null: {@link checkClone} from the clone directory it is in.
  */
 function cloneProblem(gitDir: string): string | null {
-  const root = dirname(dirname(dirname(gitDir)))
-  const check = checkClone(root, gitDir)
+  const check = checkClone(cloneRoot(gitDir), gitDir)
   if (check === 'clone') return null
   return check === 'missing' ? `${gitDir} is gone` : check.foreign
 }
@@ -233,10 +232,9 @@ export function keptCommand(seams: CliSeams = {}): Group {
               'no --repo, and the working directory has no origin remote naming a repository',
             )
           }
-          const [owner = '', name = ''] = t.repo.split('/')
-          const host = hostKey(t.host ?? 'github.com')
-          const repo = `${host}/${t.repo}`
-          const trees = standaloneTrees({ host, owner, name }, ctx.env)
+          const cloneKey = cloneKeyOf(t)
+          const repo = `${cloneKey.host}/${t.repo}`
+          const trees = standaloneTrees(cloneKey, ctx.env)
           const refused: KeptRefusal[] = []
           const record = findKept(
             { dir: trees.kept, trees: trees.worktrees },
@@ -271,13 +269,11 @@ export function keptCommand(seams: CliSeams = {}): Group {
           // Its owner's list, not git in the tree: a folder that is not a worktree can hold a
           // `.git` file that points anywhere.
           const owning = new Git(record.gitDir, targetGitOptions(git))
-          const entry = owning
-            .worktrees()
-            .find((w) => w.path === record.path || realOr(w.path) === realOr(record.path))
+          const entry = worktreeAt(owning.worktrees(), record.path)
           if (entry === undefined || entry.head === null) {
             throw notKept(`${record.path} is not a worktree of ${record.gitDir}`)
           }
-          if (entry.branch?.startsWith(`${WORK_BRANCH}-`) === true) {
+          if (isScratchBranch(entry.branch)) {
             throw notKept(`${record.path} is a run’s worktree, on its scratch branch`)
           }
           const sha = entry.head

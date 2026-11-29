@@ -33,6 +33,9 @@ export interface FolderProblem {
   fix?: string
 }
 
+/** A problem's fix as the end of a message, `; <fix>`, or `''` when it names none. */
+export const fixSuffix = (p: FolderProblem): string => (p.fix === undefined ? '' : `; ${p.fix}`)
+
 /**
  * Who the check is run for. Each defaults to this process's; a test injects others, since it
  * cannot change its platform, uid or primary group.
@@ -146,8 +149,7 @@ export function placeProblem(
   const between: string[] = []
   for (let d = dirname(at); within(real, d) && !same(d, real); d = dirname(d)) between.unshift(d)
   const folders = foldersProblem(real, between, owned, check)
-  if (folders !== null)
-    return `${folders.problem}${folders.fix === undefined ? '' : `; ${folders.fix}`}`
+  if (folders !== null) return `${folders.problem}${fixSuffix(folders)}`
   const st = lstatOrNull(path)
   return st !== null && !owned(st) ? `${path} belongs to another user` : null
 }

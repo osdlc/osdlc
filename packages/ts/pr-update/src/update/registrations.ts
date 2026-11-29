@@ -136,3 +136,9 @@ export function removeWorktree(
   records.forget(git)
   return undefined
 }
+
+/** {@link removeWorktree}, throwing why `path` stays when git would not remove it. */
+export function removeWorktreeOrThrow(git: Git, path: string, records: WorktreeRecords): void {
+  const left = removeWorktree(git, path, records)
+  if (left !== undefined) throw new Error(left)
+}

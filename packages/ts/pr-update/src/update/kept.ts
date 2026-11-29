@@ -60,8 +60,8 @@ import {
   type OwnedCheck,
 } from '../folders.ts'
 import { realOr } from '../real-path.ts'
-import { rawRemovalProblem, runTreeLive } from '../run-trees.ts'
-import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
+import { isScratchBranch, rawRemovalProblem, runTreeLive, worktreeAt } from '../run-trees.ts'
+import { PRUNE_ALL, removeWorktreeOrThrow, type WorktreeRecords } from './registrations.ts'
 
 /** The log a failed verify leaves in a kept worktree. */
 export const VERIFY_LOG = '.pr-update-verify.log'
@@ -322,15 +322,14 @@ function keptOwner(git: Git, place: KeptPlace, record: KeptRecord): Git | null {
  * - `kept`: listed at its path, on any branch but a scratch one, or its owner is gone, so there is
  *   nothing to ask and its place alone was checked (`readRecord`);
  * - `forged`: not listed at its path, listed on a scratch branch (a run's worktree, which a
- *   record can name now that kept trees stay among them), or the list could not be read
- *   (`unlisted`). The record does not name a tree pr-update kept, or nothing says it does, and is
- *   refused.
+ *   record can name now that kept trees stay among them), or the list could not be read. The
+ *   record does not name a tree pr-update kept, or nothing says it does, and is refused.
  *
  * Asked before anything runs git in the tree itself, since a folder that is not a worktree can
  * hold a `.git` file that points anywhere. A path is matched as given or by its real path; a
  * kept path that is itself a symbolic link was refused by `readRecord`.
  */
-export type KeptTreeCheck = { kind: 'kept' } | { kind: 'forged'; why: string; unlisted?: true }
+export type KeptTreeCheck = { kind: 'kept' } | { kind: 'forged'; why: string }
 
 /** See {@link KeptTreeCheck}. */
 export function keptTreeCheck(git: Git, place: KeptPlace, record: KeptRecord): KeptTreeCheck {
@@ -338,16 +337,15 @@ export function keptTreeCheck(git: Git, place: KeptPlace, record: KeptRecord): K
   if (owner === null) return { kind: 'kept' }
   const listed = owner.try.worktrees()
   if (!listed.ok) {
-    return { kind: 'forged', why: `its owner's worktrees could not be listed`, unlisted: true }
+    return { kind: 'forged', why: `its owner's worktrees could not be listed` }
   }
-  const path = realOr(record.path)
-  const entry = listed.value.find((w) => w.path === record.path || realOr(w.path) === path)
+  const entry = worktreeAt(listed.value, record.path)
   if (entry === undefined) {
     return { kind: 'forged', why: `${record.path} is not a worktree of its checkout` }
   }
   // A keep puts its tree on the PR's branch before it writes the record, so a record naming a
-  // tree on a scratch branch (`WORK_BRANCH` in execute.ts) is not its own: that is a run's.
-  if (entry.branch?.startsWith('pr-update/scratch-') === true) {
+  // tree on a scratch branch is not its own: that is a run's.
+  if (isScratchBranch(entry.branch)) {
     return { kind: 'forged', why: `${record.path} is a run's worktree, on its scratch branch` }
   }
   // A live run's worktree, detached as between PRs, is that run's. (A tree a live run of another
@@ -410,7 +408,7 @@ export function discardKept(git: Git, place: KeptPlace, record: KeptRecord): voi
     if (problem !== null) throw new KeptRefusedError(keptRefusal(place, record, problem))
     rmSync(record.path, { recursive: true, force: true })
   } else {
-    dropTree(owner, record.path, place.records ?? PRUNE_ALL)
+    removeWorktreeOrThrow(owner, record.path, place.records ?? PRUNE_ALL)
     owner.try.deleteBranch(record.branch, { force: true })
   }
   dropKeptRecord(place, record)
@@ -463,16 +461,6 @@ export function keepWorktree(
     git.try.deleteBranch(branch, { force: true })
     throw e
   }
-}
-
-/**
- * Remove the worktree at `path`, its folder, and git's record of it.
- *
- * @throws when git will not remove it (a locked one, say).
- */
-function dropTree(git: Git, path: string, records: WorktreeRecords): void {
-  const left = removeWorktree(git, path, records)
-  if (left !== undefined) throw new Error(left)
 }
 
 function finishKeep(

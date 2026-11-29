@@ -9,10 +9,32 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 import { pidAlive, processStartedAt } from '@osdlc/file-lock'
 
+import type { Worktree } from '@osdlc/typed-git'
+
 import { realOr } from './real-path.ts'
 
 /** A run worktree's folder name: `<pid>.<time>`, as `update` names it, the time in ms. */
 export const RUN_NAME = /^(\d+)\.(\d+)$/
+
+/**
+ * The prefix of the scratch branch every PR is built on. Never a PR's own
+ * branch.
+ *
+ * Named for this package, not for any host, so a standalone run against any
+ * repository does not leave behind a branch named for another tool.
+ */
+export const WORK_BRANCH = 'pr-update/scratch'
+
+/** The entry of `worktrees`, a git directory's list, for the one at `path` (as given or by real path). */
+export function worktreeAt(worktrees: readonly Worktree[], path: string): Worktree | undefined {
+  const real = realOr(path)
+  return worktrees.find((w) => w.path === path || realOr(w.path) === real)
+}
+
+/** Whether `branch` is a run's scratch branch: `<WORK_BRANCH>-<run folder>`. */
+export function isScratchBranch(branch: string | null | undefined): boolean {
+  return branch != null && branch.startsWith(`${WORK_BRANCH}-`)
+}
 
 /**
  * Whether the run with `pid`, which started its run at `startedAt` (ms), is still going. Default

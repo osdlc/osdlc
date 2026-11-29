@@ -111,7 +111,7 @@ export function prUpdateTrustStore(env: Record<string, string | undefined>): Tru
   return trustStore({
     tool: 'osdlc',
     app: PR_UPDATE_APP,
-    vendorDirs: { vendor: OSDLC_VENDOR_DIRS.vendor, envVars: OSDLC_VENDOR_DIRS.envVars },
+    vendorDirs: OSDLC_VENDOR_DIRS,
     dirs: () => osdlcDirs({ env }),
   })
 }

@@ -38,7 +38,13 @@ import type { CommandRunner } from '@osdlc/command-seam'
 import { CheckoutLocator, type LocateOptions } from '@osdlc/ecosystem/repositories'
 import { Git, parseRemoteUrl } from '@osdlc/typed-git'
 
-import { folderProblem, ownedByMe, type FolderCheckOptions, type OwnedCheck } from './folders.ts'
+import {
+  fixSuffix,
+  folderProblem,
+  ownedByMe,
+  type FolderCheckOptions,
+  type OwnedCheck,
+} from './folders.ts'
 import type { FoundCheckout, LocateTarget } from './ports.ts'
 import { targetGitOptions } from './update/execute.ts'
 
@@ -262,7 +268,7 @@ function ownerCheck(rule: StandaloneLocateOptions['rule']): (p: string) => strin
     }
     const why = folderProblem(p, st, owned, rule?.folders)
     if (why === null) return null
-    return why.fix === undefined ? why.problem : `${why.problem}; ${why.fix}`
+    return `${why.problem}${fixSuffix(why)}`
   }
 }
 
