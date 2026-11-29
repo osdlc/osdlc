@@ -104,14 +104,14 @@ export function withoutRepairChoice(
  * macOS, moved by `OSDLC_ROOT`). The grants are pr-update's own: the `pr-update` app directory
  * keeps them from every other osdlc tool.
  *
- * Grants made before this store moved here, under `$XDG_STATE_HOME/pr-update/trusted/`, are not
- * read: trust-repo carries none over, so the person runs `pr-update trust` again.
+ * Grants under the old `$XDG_STATE_HOME/pr-update/trusted/` are not read; the person runs
+ * `pr-update trust` again.
  */
 export function prUpdateTrustStore(env: Record<string, string | undefined>): TrustStore {
   return trustStore({
     tool: 'osdlc',
     app: PR_UPDATE_APP,
-    vendorDirs: { vendor: OSDLC_VENDOR_DIRS.vendor, envVars: OSDLC_VENDOR_DIRS.envVars },
+    vendorDirs: OSDLC_VENDOR_DIRS,
     dirs: () => osdlcDirs({ env }),
   })
 }
@@ -159,13 +159,12 @@ export function worktreeCommands(cfg: PrUpdateConfig): string[] {
 }
 
 /**
- * What a target other than the project root is trusted as: a checkout found on this machine by
- * its path, as the project root is, and a managed clone, whose folder is made again in other
- * places, by its repository, `host/owner/name` with the host's port left out. So there is one
- * grant per host name, whatever the port: trust-repo's repository keys hold no `:`, which keeps
- * them apart from a Windows path (`C:\x`), and the clone's folders name the host without its
- * port too, since a Windows folder name cannot hold a `:`. Two servers on one host name share
- * their grants.
+ * What a target other than the project root is trusted as. A located checkout by its path, as
+ * the project root is; a managed clone, whose folder is made again in other places, by
+ * `host/owner/name` without the port. trust-repo's repository keys hold no `:`, which keeps them
+ * apart from a Windows path (`C:\x`), and a clone's folders name the host without its port too,
+ * since a Windows folder name cannot hold one. So two servers on one host name share their
+ * grants.
  */
 export function targetTrustKey(target: TargetCheckout): TrustKey {
   return target.source === 'clone'

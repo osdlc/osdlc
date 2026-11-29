@@ -25,11 +25,8 @@
  * the rebase, and the PR is retried as a merge, which meets the same conflict
  * once. Only then is `repair` called, so an agent is never asked to fix twenty
  * versions of one conflict. The outcome records the change of strategy, so a
- * reader does not mistake the push for a rebase. A run uses rerere only while it
- * holds the clone's rerere lock (`./rerere.ts`): it empties the cache when it
- * takes the lock, whenever a PR ends without a push, and when it lets go, so a
- * resolution it replays was made in this run, by a PR that was pushed or by the
- * PR in flight.
+ * reader does not mistake the push for a rebase. Which resolutions a run may
+ * replay, and when the cache is emptied: `./rerere.ts`.
  *
  * With `on_rebase_conflict: repair`, a repository that refuses merges repairs
  * each stop instead, up to a cap, and never falls back to a merge.
@@ -71,7 +68,7 @@ import {
 import { NO_MAINTENANCE } from '../clone-maintenance.ts'
 import { NothingDetectedError } from '../detect.ts'
 import { FOLDER_MODE } from '../folders.ts'
-import { holdRunTree, letGoRunTree } from '../run-trees.ts'
+import { RUN_NAME, WORK_BRANCH, holdRunTree, letGoRunTree } from '../run-trees.ts'
 import { keepWorktree, type KeptPlace } from './kept.ts'
 import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
 import { takeRerere, type RerereCache } from './rerere.ts'
@@ -97,14 +94,7 @@ import {
 
 export type { RunVerb } from '../ports.ts'
 
-/**
- * The prefix of the scratch branch every PR is built on. Never a PR's own
- * branch.
- *
- * Named for this package, not for any host, so a standalone run against any
- * repository does not leave behind a branch named for another tool.
- */
-export const WORK_BRANCH = 'pr-update/scratch'
+export { WORK_BRANCH }
 
 /**
  * The scratch branch checked out in `worktree`. One per worktree, named for its
@@ -182,9 +172,8 @@ export interface UpdateSettings {
   /**
    * Whether an `apply` run of {@link updateAll} uses git's rerere here: set only for a repository
    * whose `rr-cache/` pr-update owns, a managed clone, and only when `pr_update.rerere` allows it
-   * (see `rerere` in config.ts and {@link integrationEnv}). Absent means off: in anyone's own
-   * checkout git's rerere is turned off for every pr-update command (`targetGitEnv`), so it
-   * neither replays nor records there. {@link updateOne} alone never uses it.
+   * (see `rerere` in config.ts and {@link integrationEnv}). Absent means off.
+   * {@link updateOne} alone never uses it.
    */
   rerere?: boolean | undefined
 }
@@ -853,9 +842,8 @@ async function integrateAndPush(
           stop.replayed,
         ),
         // The project's checks belong to `verify:`, run once per PR under the
-        // caller's control. Otherwise git would run the commit hooks here and
-        // nowhere else, so whether they ran would depend on the strategy. The
-        // rebase path turns hooks off the same way (see `targetGitEnv`).
+        // caller's control. `env` (`targetGitEnv`) already turns hooks off here
+        // and on the rebase path; `noVerify` also skips the commit hooks.
         noVerify: true,
         env,
       })
@@ -1108,7 +1096,6 @@ export function targetGitEnv(
   return path === undefined ? env : { ...env, PATH: path }
 }
 
-/** Whether `updateAll` uses git's rerere: `apply`, and `UpdateSettings.rerere`. */
 function rerereOn(settings: UpdateSettings, apply: boolean): boolean {
   return apply && settings.rerere === true
 }
@@ -1309,11 +1296,15 @@ const inRange = (n: number): boolean => n >= 1 && n <= MAX_MARKER_SIZE
  *   else, in range.
  * - git 2.47 and earlier read it with `atoi`: the leading digits, whatever follows. So `8abc` is 8
  *   there and 7 from 2.48. A value past an `int` is undefined for `atoi` and is left out.
- * Anything else, `0`, `unset` or `set`, is {@link DEFAULT_MARKER_SIZE}, which is always included.
+ *
+ * A clean, in-range whole number is read the same by both, so it gives that one size. Any other
+ * value, `8abc`, `0`, `unset`, `unspecified` or one out of range, is
+ * {@link DEFAULT_MARKER_SIZE} for one of them at least, so 7 is included, with the `atoi` size
+ * when there is one.
  */
 function markerSizesOf(value: string): number[] {
+  if (/^[+-]?[0-9]+$/.test(value) && inRange(Number(value))) return [Number(value)]
   const sizes = new Set([DEFAULT_MARKER_SIZE])
-  if (/^[+-]?[0-9]+$/.test(value) && inRange(Number(value))) sizes.add(Number(value))
   const leading = /^[+-]?[0-9]+/.exec(value)
   if (leading !== null && inRange(Number(leading[0]))) sizes.add(Number(leading[0]))
   return [...sizes]
@@ -1480,14 +1471,16 @@ export function describeOutcome(o: UpdateOutcome): string {
  * `updateAll`'s hold on a managed clone whose lock the run took before the survey
  * (`ManagedClones.provide`).
  * - `added` lets the lock go once the run worktree is recorded in the clone, so the lock covers
- *   the survey's fetch, the removal of a killed run's worktree and `worktree add`.
+ *   the survey's fetch, the removal of a killed run's worktree and `worktree add`. With no
+ *   targets there is no worktree, and it is called at once.
  * - `keeping` takes it back to keep a failed PR's run worktree, `worktree`, where it is and add
  *   the run a new one (`ManagedClones.keeping`); false, with nothing done, when it cannot be had.
  * - `removing` takes it back to remove the run worktree `worktree` and its scratch branch, and
  *   leaves both, with a note, when it cannot be had (`ManagedClones.removing`).
  *
  * Taking it back waits only in `update --apply` and only when the run holds no other clone's
- * lock.
+ * lock. When `updateAll` throws before the worktree is added (`worktree add` fails, say), `added`
+ * is never called, and the lock stays held until the host's `ManagedClones.close`.
  */
 export interface CloneLock {
   added: () => void
@@ -1502,7 +1495,7 @@ export interface CloneLock {
  */
 function nextRunRoot(root: string): string {
   const dir = dirname(root)
-  if (!/^\d+\.\d+$/.test(basename(root))) {
+  if (!RUN_NAME.test(basename(root))) {
     let n = 1
     while (existsSync(`${root}-${n}`)) n += 1
     return `${root}-${n}`
@@ -1544,8 +1537,7 @@ export async function updateAll(
     skipOnLeaseError?: boolean | undefined
     /**
      * Which worktrees of `git`'s repository the run may clean up, and how it forgets one it
-     * removed. Defaults to {@link PRUNE_ALL}, the library default for a host that passes none;
-     * every CLI target, the project root included, passes `ownedUnder`.
+     * removed. Defaults to {@link PRUNE_ALL} (see `./registrations.ts`).
      */
     records?: WorktreeRecords | undefined
     /**
@@ -1556,8 +1548,9 @@ export async function updateAll(
      */
     prepare?: (target: UpdateTarget, done: readonly UpdateResult[]) => UpdateTarget | null
     /**
-     * Set to keep the worktree of a PR that ended `conflict` or `failed` where it is, as evidence,
-     * with its record in `place` (see `./kept.ts`). The run goes on in a new one beside it.
+     * Set to keep the worktree of a PR that ended `conflict`, or `failed` other than `unrecorded`,
+     * where it is, as evidence, with its record in `place` (see `./kept.ts`). The run goes on in a
+     * new one beside it.
      */
     keepFailed?: { place: KeptPlace }
     /** Set when `git`'s repository is a managed clone whose lock the run holds (see {@link CloneLock}). */
@@ -1565,7 +1558,11 @@ export async function updateAll(
   },
 ): Promise<UpdateResult[]> {
   const results: UpdateResult[] = []
-  if (targets.length === 0) return results
+  // Nothing to do in the clone, so no worktree to add: its lock goes now.
+  if (targets.length === 0) {
+    opts.lock?.added()
+    return results
+  }
 
   const records = opts.records ?? PRUNE_ALL
   releaseStaleScratch(git, records)

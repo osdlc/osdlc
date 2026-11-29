@@ -30,7 +30,7 @@ describe('readRemote', () => {
     expect(readRemote('git@forge:acme/widgets.git', aliases)?.host).toBe('git.example.com')
   })
 
-  test('resolves the alias of an scp-style remote with no user (second review)', () => {
+  test('resolves the alias of an scp-style remote with no user', () => {
     expect(readRemote('github-work:acme/widgets.git', aliases)).toEqual({
       host: 'github.com',
       owner: 'acme',
@@ -125,13 +125,18 @@ describe('sshAliasResolver', () => {
     expect(ssh.calls.map((c) => c.argv)).toEqual([['-G', '--', 'github-work']])
   })
 
+  test('reads the hostname line when ssh ends its lines with CRLF', () => {
+    const ssh = fakeSsh(0, 'user git\r\nhostname ssh.github.com\r\nport 443\r\n')
+    expect(sshAliasResolver(ssh.runner)('github-work')).toBe('ssh.github.com')
+  })
+
   test('passes the alias after `--`', () => {
     const ssh = fakeSsh(0, 'hostname forge.example\n')
     sshAliasResolver(ssh.runner)('forge')
     expect(ssh.calls[0]?.argv).toEqual(['-G', '--', 'forge'])
   })
 
-  test('never passes ssh a host that is not a plain host name; it reads as written (final review)', () => {
+  test('never passes ssh a host that is not a plain host name; it reads as written', () => {
     // An OpenSSH before 9.6 expands `%h` in a `Match exec` line into a shell command.
     const ssh = fakeSsh(0, 'hostname forge.example\n')
     const resolve = sshAliasResolver(ssh.runner)

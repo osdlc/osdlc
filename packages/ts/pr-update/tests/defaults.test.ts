@@ -145,7 +145,7 @@ describe('standalonePorts', () => {
   })
 })
 
-describe("the config of a target's git calls (final review)", () => {
+describe("the config of a target's git calls", () => {
   /** What git reads for `key` in `cwd`, with `env` merged over the process environment. */
   const read = (cwd: string, env: Record<string, string>, key: string): string =>
     spawnRunner('git').run(['config', key], { cwd, env }).stdout.trim()

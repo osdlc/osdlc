@@ -25,7 +25,7 @@ function sqQuote(text: string): string {
  * pairs, then `GIT_CONFIG_PARAMETERS`, so these beat the repository's config and a `-c` a parent
  * git passed on. Only a `-c` on the git command itself comes later. A git started by a git so run
  * inherits both variables, so the settings reach it too. Both forms need git 2.31 or later, which
- * typed-git's floor, 2.34, meets.
+ * `GIT_FLOOR` in `features.ts` meets.
  *
  * @param entries - The settings, each a config key and its value.
  * @param parent - The environment the child inherits. Default `process.env`.

@@ -3,7 +3,36 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { keptOwnerElsewhere, type KeptPlace, type KeptRecord } from '../../src/update/kept.ts'
+import { Git } from '@osdlc/typed-git'
+
+import {
+  keptBranch,
+  keptOwnerElsewhere,
+  keptPushBranch,
+  type KeptPlace,
+  type KeptRecord,
+} from '../../src/update/kept.ts'
+import { canDenyAccess } from '../support.ts'
+
+describe('kept branch names', () => {
+  const git = new Git(tmpdir())
+  const validBranch = (name: string): boolean =>
+    git.raw(['check-ref-format', '--branch', name]).exitCode === 0
+
+  test('an ordinary repository keeps its name', () => {
+    expect(keptBranch('acme/api', 7)).toBe('pr-update/failed-acme-api-7')
+    expect(keptPushBranch('acme/my.api', 7)).toBe('kept/acme-my.api-7')
+    expect(keptPushBranch('group/sub/api', 7)).toBe('kept/group-sub_api-7')
+  })
+
+  test.each(['acme/a..b', 'acme/a...b', '.acme/api', 'acme/a@{b'])(
+    'the names for %s are branch names git takes',
+    (repo) => {
+      expect(validBranch(keptBranch(repo, 7))).toBe(true)
+      expect(validBranch(keptPushBranch(repo, 7))).toBe(true)
+    },
+  )
+})
 
 describe('keptOwnerElsewhere', () => {
   let root: string
@@ -49,21 +78,17 @@ describe('keptOwnerElsewhere', () => {
     expect(keptOwnerElsewhere(place, record(join(root, 'gone.git')))).toBeNull()
   })
 
-  // Windows has no search bit for chmod to take away, and root searches any folder.
-  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'one that cannot be read is not gone, so it is elsewhere (final review round 3)',
-    () => {
-      const shut = join(root, 'shut')
-      const other = join(shut, 'other.git')
-      mkdirSync(other, { recursive: true })
-      chmodSync(shut, 0o000)
-      try {
-        expect(keptOwnerElsewhere(place, record(other))).toBe(other)
-      } finally {
-        chmodSync(shut, 0o700)
-      }
-      rmSync(shut, { recursive: true })
-      expect(keptOwnerElsewhere(place, record(other))).toBeNull()
-    },
-  )
+  test.runIf(canDenyAccess)('one that cannot be read is not gone, so it is elsewhere', () => {
+    const shut = join(root, 'shut')
+    const other = join(shut, 'other.git')
+    mkdirSync(other, { recursive: true })
+    chmodSync(shut, 0o000)
+    try {
+      expect(keptOwnerElsewhere(place, record(other))).toBe(other)
+    } finally {
+      chmodSync(shut, 0o700)
+    }
+    rmSync(shut, { recursive: true })
+    expect(keptOwnerElsewhere(place, record(other))).toBeNull()
+  })
 })

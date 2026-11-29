@@ -6,7 +6,8 @@
  * Only `update --apply` makes one, after consent, before its survey. `survey` and a rehearsal
  * use a clone that exists. Every use takes the clone's lock, the file `<name>.git.lock` beside
  * the clone, and writes its last-used stamp, so pruning can tell a clone in use from one nobody
- * needs. Every git call in a clone runs with hooks off, as in any checkout other than the
+ * needs. When another run holds the lock, `survey` reads the clone without the lock, a fetch or a
+ * stamp. Every git call in a clone runs with hooks off, as in any checkout other than the
  * project root and in every run worktree.
  *
  * Consent is any one of `--mirror-dir`, `PR_UPDATE_MIRROR_DIR` and `checkout: mirror` in the
@@ -32,7 +33,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
 import { shellJoin, stderrOrError, which, type CommandRunner } from '@osdlc/command-seam'
 import { ConfigInvalidError, type MachineConfigFile } from '@osdlc/config-layers'
@@ -54,8 +55,10 @@ import { Document, isMap, parseDocument } from 'yaml'
 
 import {
   FOLDER_MODE,
+  fixSuffix,
   folderProblem,
   foldersProblem,
+  isGone,
   lstatOrNull,
   ownedByMe,
   type FolderCheckOptions,
@@ -76,7 +79,14 @@ import {
   type ProcessLockContent as CloneLockContent,
 } from './process-lock.ts'
 import { NO_MAINTENANCE, maintainClone } from './clone-maintenance.ts'
-import { SurveyUsageError, hostKey, type ManagedClones, type RepoTarget } from './survey.ts'
+import { realOr } from './real-path.ts'
+import {
+  SurveyUsageError,
+  hostKey,
+  withoutCheckout,
+  type ManagedClones,
+  type RepoTarget,
+} from './survey.ts'
 import { targetGitOptions } from './update/execute.ts'
 
 /** The variable that names the clone directory for a run. Setting it is consent to clone. */
@@ -87,6 +97,20 @@ export const MIRROR_MARKER = '.pr-update-mirror'
 
 /** The file inside a clone that says pr-update made it. A clone without one is never used or removed. */
 export const CLONE_MARKER = 'pr-update-clone.json'
+
+/**
+ * Whether the git directory at `gitDir` says it is a managed clone: something is at its
+ * {@link CLONE_MARKER}, in any form, a dangling symbolic link included. One that cannot be looked
+ * at counts as a claim too, so the caller takes the cautious path: such an owner is changed only
+ * under its lock, and used only when {@link checkClone} accepts it.
+ */
+export function claimsToBeClone(gitDir: string): boolean {
+  try {
+    return lstatOrNull(join(gitDir, CLONE_MARKER)) !== null
+  } catch {
+    return true
+  }
+}
 
 /** The file inside a clone that holds when a run last used it, as an ISO time. */
 export const CLONE_STAMP = 'pr-update-last-used'
@@ -109,6 +133,17 @@ export interface CloneKey {
 /** The clone of `key` under the clone directory `root`: `<root>/<host>/<owner>/<name>.git`. */
 export function clonePath(root: string, key: CloneKey): string {
   return join(root, key.host, key.owner, `${key.name}.git`)
+}
+
+/** The clone key of a resolved target, `github.com` when it names no host. */
+export function cloneKeyOf(t: { host: string | null; repo: string }): CloneKey {
+  const [owner = '', name = ''] = t.repo.split('/')
+  return { host: hostKey(t.host ?? 'github.com'), owner, name }
+}
+
+/** The clone directory a clone at `clone` is in, the inverse of {@link clonePath}. */
+export function cloneRoot(clone: string): string {
+  return dirname(dirname(dirname(clone)))
 }
 
 /** The lock of the clone at `clone`: beside it, so it exists before the clone and outlives its removal. */
@@ -135,7 +170,9 @@ export const cloneFolders: FolderCheckOptions = { fix: writableFix }
  *   belong to the person running pr-update ({@link OwnedCheck});
  * - `missing`: nothing, so one may be made there;
  * - `{ foreign }`: anything else, with why it is not used. It is never used or replaced, so a
- *   folder someone planted there cannot be adopted.
+ *   folder someone planted there cannot be adopted. `readError` is set, to the error the read
+ *   gave, when the reason is that the clone or a folder above it could not be read (one that
+ *   cannot be searched, say).
  *
  * Either way, `root` and the folders between it and the clone (`<host>`, `<host>/<owner>`), as
  * far as they exist, must be real folders the person owns that no one else can write to
@@ -150,15 +187,27 @@ export function checkClone(
   path: string,
   owned: OwnedCheck = ownedByMe,
   group: GroupOptions = {},
-): 'clone' | 'missing' | { foreign: string } {
+): CloneState {
   const folders = foldersProblem(root, [dirname(dirname(path)), dirname(path)], owned, {
     ...group,
     ...cloneFolders,
   })
   if (folders !== null) {
-    const fix = folders.fix === undefined ? '' : `; ${folders.fix}`
-    return { foreign: `${folders.problem}, so ${path} is not used${fix}` }
+    const foreign = `${folders.problem}, so ${path} is not used${fixSuffix(folders)}`
+    return folders.readError === undefined ? { foreign } : { foreign, readError: folders.readError }
   }
+  try {
+    return cloneAt(path, owned, group)
+  } catch (e) {
+    return { foreign: `${path} cannot be read, so it is not used`, readError: e }
+  }
+}
+
+/** What {@link checkClone} finds at a clone path. */
+export type CloneState = 'clone' | 'missing' | { foreign: string; readError?: unknown }
+
+/** {@link checkClone} once the folders above `path` passed; throws when something cannot be read. */
+function cloneAt(path: string, owned: OwnedCheck, group: GroupOptions): CloneState {
   const at = lstatOrNull(path)
   if (at === null) return 'missing'
   if (at.isSymbolicLink()) return { foreign: `${path} is a symbolic link, so it is not used` }
@@ -185,8 +234,7 @@ export function checkClone(
   ] as const) {
     const why = st === null ? null : folderProblem(what, st, owned, { ...group, ...cloneFolders })
     if (why !== null) {
-      const fix = why.fix === undefined ? '' : `; ${why.fix}`
-      return { foreign: `${why.problem}, so ${path} is not used${fix}` }
+      return { foreign: `${why.problem}, so ${path} is not used${fixSuffix(why)}` }
     }
   }
   return 'clone'
@@ -220,8 +268,8 @@ export function cloneHostProblem(path: string, host: string): string | null {
  * Take write for group and others off `path` and everything under it, as `chmod -R go-w` does,
  * without following a symbolic link. `gh repo clone` lays the clone down under the process's
  * umask, which may let others write to it. A file that goes while the walk runs is passed over.
- * A detached `git maintenance` the fetch started once took and dropped lock files during the walk;
- * `NO_MAINTENANCE` now keeps one from starting, and this stays as a backstop.
+ * A detached `git maintenance` would take and drop lock files during the walk; `NO_MAINTENANCE`
+ * keeps one from starting, so this is a backstop.
  */
 function dropOthersWrite(path: string): void {
   const gone = (e: unknown): boolean => (e as NodeJS.ErrnoException).code === 'ENOENT'
@@ -250,15 +298,10 @@ function makeCloneFolders(clone: string, owned: OwnedCheck): string | null {
   const host = dirname(owner)
   const between = [host, owner]
   for (let i = 0; i <= between.length; i++) {
-    let folders: ReturnType<typeof foldersProblem>
-    try {
-      folders = foldersProblem(dirname(host), between.slice(0, i), owned, cloneFolders)
-    } catch (e) {
-      return `cannot read the folders above ${clone}: ${(e as Error).message}`
-    }
+    // A folder that cannot be read comes back as a problem, not a throw.
+    const folders = foldersProblem(dirname(host), between.slice(0, i), owned, cloneFolders)
     if (folders !== null) {
-      const fix = folders.fix === undefined ? '' : `; ${folders.fix}`
-      return `${folders.problem}, so ${clone} is not used${fix}`
+      return `${folders.problem}, so ${clone} is not used${fixSuffix(folders)}`
     }
     const next = between[i]
     if (next === undefined) break
@@ -361,9 +404,11 @@ export function loadMirrorSetting(
 
 /**
  * Clone step 1: `dir` must not be inside a git working tree or git directory, and must be
- * missing, empty or already marked by this tool. When it exists it must belong to the person
- * running pr-update and pass the folder check (`folderProblem`: no one else may write to it); its
- * marker must be a plain file the person owns. Nothing is written.
+ * missing, empty or already marked by this tool. Every folder above it must be searchable. When it
+ * is missing, the nearest folder above it that exists must be a directory, so it can be made. When
+ * it exists it must belong to the person running pr-update and pass the folder check
+ * (`folderProblem`: no one else may write to it); its marker must be a plain file the person owns.
+ * Nothing is written.
  *
  * @throws MirrorDirError naming the directory.
  */
@@ -372,30 +417,44 @@ export function checkMirrorDir(
   git?: CommandRunner | undefined,
   owned: OwnedCheck = ownedByMe,
 ): void {
+  // Up to the nearest folder there is. A path on the way that is neither there nor gone is under
+  // a folder that cannot be searched: that nearest folder.
   let at = dir
+  let blocked = false
   while (!existsSync(at)) {
+    blocked ||= !isGone(at)
     const up = dirname(at)
     if (up === at) break
     at = up
   }
-  const answer = new Git(at, targetGitOptions(git)).raw([
-    'rev-parse',
+  if (blocked) {
+    throw new MirrorDirError(
+      `the clone directory ${dir} cannot be checked: ${at} cannot be searched`,
+    )
+  }
+  const answer = new Git(at, targetGitOptions(git)).try.revParse(
     '--is-inside-work-tree',
     '--is-inside-git-dir',
-  ])
-  if (answer.exitCode === 0 && /\btrue\b/.test(answer.stdout)) {
+  )
+  if (answer.ok && answer.value !== null && /\btrue\b/.test(answer.value)) {
     throw new MirrorDirError(
       `the clone directory ${dir} is inside a git repository; choose one outside every checkout`,
     )
   }
-  if (!existsSync(dir)) return
+  if (!existsSync(dir)) {
+    if (at !== dir && !statSync(at).isDirectory()) {
+      throw new MirrorDirError(
+        `the clone directory ${dir} cannot be made: ${at} is not a directory`,
+      )
+    }
+    return
+  }
   if (!statSync(dir).isDirectory()) {
     throw new MirrorDirError(`the clone directory ${dir} is not a directory`)
   }
   const why = folderProblem(dir, statSync(dir), owned, cloneFolders)
   if (why !== null) {
-    const fix = why.fix === undefined ? '' : `; ${why.fix}`
-    throw new MirrorDirError(`the clone directory ${why.problem}${fix}`)
+    throw new MirrorDirError(`the clone directory ${why.problem}${fixSuffix(why)}`)
   }
   const entries = readdirSync(dir)
   if (entries.length > 0 && !entries.includes(MIRROR_MARKER)) {
@@ -476,11 +535,8 @@ export class CloneError extends Error {
  * 4. in the clone's own config, `credential.https://<host>.helper` set to an empty value and then
  *    to `!<gh> auth git-credential`, as `gh auth setup-git` writes them, so later fetches and
  *    pushes authenticate whatever the global git config holds. `<gh>` is the absolute path
- *    {@link credentialHelper} finds, never a name the shell looks up on `PATH`: a push runs the
- *    helper in the run worktree, which holds the PR's files, so a relative `PATH` entry such as
- *    `.` would run a `gh` the PR commits. pr-update's own git calls there get only the absolute
- *    `PATH` entries (`targetGitEnv`); a person's own git command in a kept tree does not. When it
- *    finds none, no helper is set, with a note;
+ *    {@link credentialHelper} finds (see there for why it is never a `PATH` name). When it finds
+ *    none, no helper is set, with a note;
  * 5. `core.longpaths=true`, and `maintenance.auto=false` and `gc.auto=0`, so no git starts a
  *    background maintenance that writes in the clone while it is hardened, moved or read;
  * 6. every `refs/heads/*` deleted, the fetch refspec set to the remote-tracking layout, and
@@ -775,19 +831,30 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     return setting
   }
   const misses = new Map<string, MissedCheckout>()
-  /** The locks this run holds, by clone path. */
+  /**
+   * The locks this run holds, by the clone's real path ({@link heldKey}): `update` names a clone
+   * by its real path (`servedTargets`), and the survey by its path under the clone directory as
+   * configured, which may be reached through a symbolic link.
+   */
   const held = new Map<string, string>()
+  /**
+   * `clone` with its folder resolved through symbolic links. A lock is taken only once
+   * `makeCloneFolders` has made that folder, so a clone not made yet keeps its key when it is
+   * made; before the folder exists nothing is held to find.
+   */
+  const heldKey = (clone: string): string => join(realOr(dirname(clone)), basename(clone))
   /** Whether {@link ManagedClones.provide} ran for `update --apply`: a lock taken again waits. */
   let applying = false
 
   const release = (clone: string): void => {
-    const token = held.get(clone)
+    const key = heldKey(clone)
+    const token = held.get(key)
     if (token === undefined) return
-    held.delete(clone)
+    held.delete(key)
     releaseLock(cloneLockPath(clone), token)
   }
 
-  /** Why a clone {@link hold} did not take was refused, when not because it was busy. */
+  /** Why {@link hold} could not take a clone's lock, when not because another run holds it. */
   const unheld = new Map<string, string>()
 
   /**
@@ -795,7 +862,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
    * when a folder above it may not be used or made (`makeCloneFolders`), with why in `unheld`.
    */
   const hold = (clone: string, wait: number): boolean => {
-    if (held.has(clone)) return true
+    if (held.has(heldKey(clone))) return true
     const why = makeCloneFolders(clone, owned)
     if (why !== null) {
       unheld.set(clone, why)
@@ -811,7 +878,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     }
     if (token === null) return false
     unheld.delete(clone)
-    held.set(clone, token)
+    held.set(heldKey(clone), token)
     return true
   }
 
@@ -826,7 +893,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     change: () => void,
     busyNote: (lock: string) => string,
   ): boolean => {
-    if (held.has(clone)) {
+    if (held.has(heldKey(clone))) {
       change()
       return true
     }
@@ -849,10 +916,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     unheld.get(clone) ?? `mirror busy: another pr-update run holds ${cloneLockPath(clone)}`
 
   /** The clone path of `t` under `dir`. */
-  const finalOf = (t: RepoTarget, dir: string): string => {
-    const [owner = '', name = ''] = t.repo.split('/')
-    return clonePath(dir, { host: hostKey(t.host ?? 'github.com'), owner, name })
-  }
+  const finalOf = (t: RepoTarget, dir: string): string => clonePath(dir, cloneKeyOf(t))
 
   /** The size `gh` reports, for the question. */
   const sizeOf = (t: RepoTarget): string => {
@@ -967,9 +1031,8 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
    * `provide` has taken the clone's lock, or found it busy.
    */
   const serve = (t: RepoTarget, dir: string): RepoTarget => {
-    const [owner = '', name = ''] = t.repo.split('/')
-    const host = hostKey(t.host ?? 'github.com')
-    const final = finalOf(t, dir)
+    const key = cloneKeyOf(t)
+    const final = clonePath(dir, key)
     const miss = misses.get(keyOf(t))
     const label = miss?.label ?? keyOf(t)
     const where = miss?.where ?? 'no checkout found'
@@ -977,7 +1040,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
       opts.notice(`${label}: ${where}; ${why}`)
       return { ...t, unserved: why }
     }
-    if (!held.has(final)) return unserved(busy(final))
+    if (!held.has(heldKey(final))) return unserved(busy(final))
     const state = checkClone(dir, final, owned)
     const other = state === 'clone' ? cloneHostProblem(final, t.host ?? 'github.com') : null
     if (other !== null) {
@@ -991,7 +1054,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     } else {
       opts.notice(`${label}: cloning into ${final}`)
       try {
-        makeClone(final, { host, owner, name, ghHost: t.host ?? 'github.com' }, opts)
+        makeClone(final, { ...key, ghHost: t.host ?? 'github.com' }, opts)
       } catch (e) {
         release(final)
         return unserved(`the clone failed at ${(e as Error).message}`)
@@ -1025,7 +1088,15 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
       }
       if (state === 'clone') return path
       if (state !== 'missing') {
-        opts.notice(`${target.host}/${target.owner}/${target.name}: ${state.foreign}`)
+        const why = `${target.host}/${target.owner}/${target.name}: ${state.foreign}`
+        // `update --apply` would clone there, and cannot even look: the clone directory's setup
+        // is wrong, as when step 1 refuses it, whose message names the directory when it is the
+        // one at fault. A survey goes on without the clone.
+        if (state.readError !== undefined && opts.apply) {
+          checkMirrorDir(s.dir, opts.git, owned)
+          throw new MirrorDirError(why)
+        }
+        opts.notice(why)
       }
       return null
     },
@@ -1077,11 +1148,11 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
         if (t.source === 'clone' && t.path !== null) {
           const gone = (why: string): RepoTarget => {
             opts.notice(`${keyOf(t)}: ${why}`)
-            return { ...t, path: null, source: null, found: null, unserved: why }
+            return withoutCheckout(t, why)
           }
-          if (!held.has(t.path)) return gone(busy(t.path))
+          if (!held.has(heldKey(t.path))) return gone(busy(t.path))
           // Looked at again under the lock: a prune may have removed it while this run waited.
-          const root = dirname(dirname(dirname(t.path)))
+          const root = cloneRoot(t.path)
           const state = checkClone(root, t.path, owned)
           if (state === 'clone') {
             writeStamp(t.path)
@@ -1096,7 +1167,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
             opts.notice(
               `${keyOf(t)}: ${t.path} was removed (by a prune) before this run took its lock`,
             )
-            return serve({ ...t, path: null, source: null, found: null }, root)
+            return serve(withoutCheckout(t), root)
           }
           release(t.path)
           return gone(
@@ -1117,7 +1188,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     },
 
     use(clone, read, gone) {
-      if (held.has(clone)) return read(true)
+      if (held.has(heldKey(clone))) return read(true)
       const lock = cloneLockPath(clone)
       const token = claim(lock, 0)
       if (token === null) {
@@ -1126,7 +1197,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
         )
         // Without the lock, a prune may remove the clone during the read: what was read from a
         // clone that is gone afterwards is not used, and neither is an error it caused.
-        const root = dirname(dirname(dirname(clone)))
+        const root = cloneRoot(clone)
         const removed = (): string | null => {
           if (checkClone(root, clone, owned) === 'clone') return null
           const why = `${clone} was removed (by a prune) while this run read it without its lock`
@@ -1146,7 +1217,7 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
       }
       try {
         // Looked at again under the lock: a prune may have removed it just before this run took it.
-        const state = checkClone(dirname(dirname(dirname(clone))), clone, owned)
+        const state = checkClone(cloneRoot(clone), clone, owned)
         if (state !== 'clone') {
           const why =
             state === 'missing'

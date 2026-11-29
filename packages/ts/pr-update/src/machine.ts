@@ -7,15 +7,15 @@
  * `osdlcDirs`. So `OSDLC_ROOT` moves all of it, and on Linux and macOS with no
  * variable set the machine file is `~/.config/osdlc/pr-update/config.yaml`.
  *
- * The machine file holds facts about this machine: whether a target with no
- * checkout may be cloned, and where clones go. A repository's config cannot
- * set them, so these keys are in no project schema (`config.ts`): a cloned
- * repository cannot choose where the tool writes on a person's disk.
+ * The machine file holds facts about this machine, such as whether a target
+ * with no checkout may be cloned, and where clones go (`machineConfigSchema`).
+ * A repository's config cannot set them, so these keys are in no project
+ * schema (`config.ts`): a cloned repository cannot choose where the tool
+ * writes on a person's disk.
  *
- * The trust store (`trust.ts`) and the run worktrees, kept worktrees and
- * failed-update records of targets other than the project root
- * (`defaults.ts`) are here too. devlink's files are not yet: they keep their
- * own `pr-update` root until they move.
+ * The trust store (`trust.ts`) and every target's run worktrees, kept
+ * worktrees and failed-update records (`defaults.ts`) are here too. devlink's
+ * files are not.
  */
 
 import { isAbsolute, join } from 'node:path'

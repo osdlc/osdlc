@@ -7,46 +7,44 @@
  *   included, located or cloned, and the failed ones kept as evidence, where they ran. A run
  *   worktree a valid kept record in `kept/` names is a kept tree, never a dead run's, and the walk
  *   leaves it (see `./update/kept.ts`), unless git lists it on a scratch branch: a keep puts its
- *   tree on the PR's branch before it writes the record, so such a tree is a run's. Any other
- *   whose run is dead ({@link runAliveWith}: by pid and start time) is removed, whatever its age,
- *   through the git directory that owns it, when that lists it, with its scratch branch and the
+ *   tree on the PR's branch before it writes the record, so such a tree is a run's. Any other whose
+ *   run is dead ({@link runAliveWith}: by pid and start time) is removed, whatever its age, through
+ *   the git directory that owns it, when that lists it, with its scratch branch and the
  *   `pr-update/` branch it is on (a keep that stopped before its record leaves a tree on its
- *   `pr-update/failed-*` branch). Its `.git` file and that record's `commondir` are read first, so the owner is
- *   known before anything is touched. Only that worktree's own record is taken out of the owner:
- *   never a bare `git worktree prune`, which would also drop a person's worktrees whose folders
- *   are missing. A run worktree of a managed clone is removed only while holding the clone's
- *   lock, since a run never changes a clone without it.
- * - the clone directory, which must carry pr-update's marker. A clone past the age is removed
- *   under its lock, after its dead run worktrees. Everything in it and under `worktrees/` and
- *   `kept/` is pr-update's: no one works inside them, so what is in them never keeps them. One
- *   with a kept worktree stays, since a kept tree is evidence, unless `discardKept`; then its kept
- *   trees go first, through the clone, whatever their records name, with their records (one whose
- *   tree is gone too), and the clone with them. A
- *   clone with a live run's worktree, or a worktree that `git worktree list` shows outside
- *   pr-update's folders, one whose lock
- *   another run holds, and a folder without the clone marker are never removed, and nor is a kept
- *   tree whose `.git` file names another git directory. A machine file that cannot be read or is
- *   not valid ages no clone, unless `olderThanDays` or `allClones` is given. A clone is first
- *   renamed to a `.tmp-*` name beside it, so a removal that fails part-way leaves a leftover the
- *   next prune recognises, not a broken clone in the way.
+ *   `pr-update/failed-*` branch). Its `.git` file and that record's `commondir` are read first, so
+ *   the owner is known before anything is touched. Only that worktree's own record is taken out of
+ *   the owner: never a bare `git worktree prune`, which would also drop a person's worktrees whose
+ *   folders are missing. A run worktree of a managed clone is removed only while holding the
+ *   clone's lock, since a run never changes a clone without it.
+ * - the clone directory, which must carry pr-update's marker. A clone past the age is removed under
+ *   its lock, after its dead run worktrees. Everything in it and under `worktrees/` and `kept/` is
+ *   pr-update's: no one works inside them, so what is in them never keeps them. One with a kept
+ *   worktree stays, since a kept tree is evidence, unless `discardKept`; then its kept trees go
+ *   first, through the clone, whatever their records name, with their records (one whose tree is
+ *   gone too), and the clone with them. A clone with a live run's worktree, or a worktree that
+ *   `git worktree list` shows outside pr-update's folders, one whose lock another run holds, and a
+ *   folder without the clone marker are never removed, and nor is a kept tree whose `.git` file
+ *   names another git directory. A machine file that cannot be read or is not valid ages no clone,
+ *   unless `olderThanDays` or `allClones` is given. A clone is first renamed to a `.tmp-*` name
+ *   beside it, so a removal that fails part-way leaves a leftover the next prune recognises, not a
+ *   broken clone in the way.
  *
- * A worktree is removed with one `git worktree remove --force` (`removeWorktree`), which git
- * refuses for a locked one: that is reported under `failed`, and its clone stays. A dry run
- * cannot know git will refuse, so it reports such a tree as one it would remove.
+ * A worktree is removed with `git worktree remove --force` (`removeWorktree`), which git refuses
+ * for a locked one: that is reported under `failed`, and its clone stays. Only git's own
+ * `initializing` lock on a dead run's tree is unlocked and the removal retried. A dry run cannot
+ * know git will refuse, so it reports such a tree as one it would remove.
  *
  * Every removal passes one check first (`mayRemove` in {@link pruneMirror}, with the owner's
- * `git worktree list` and the clone's lock), and a dry run passes it too, so both decide the same way: it
- * takes no lock, and reads one as a claim does (`cloneLockHeld`). What cannot be read stays, and
- * is reported under `failed`; only `ENOENT` and `ENOTDIR` say that something is gone.
+ * `git worktree list` and the clone's lock), and a dry run passes it too, so both decide the same
+ * way: it takes no lock, and reads one as a claim does (`cloneLockHeld`). What cannot be read
+ * stays, and is reported under `failed`; only `ENOENT` and `ENOTDIR` say that something is gone.
  *
  * Every walk skips names that start with `.`, except the leftover it removes once it is an hour
  * old: a `.tmp-<name>.git-<pid>[-<random>]` folder (a clone's staging folder, or a clone a removal
- * stopped in).
- * No walk follows a symbolic link: a link is never descended into, removed through, or counted.
- * Nothing is removed from a folder someone else could write to (`folderProblem` in
+ * stopped in). No walk follows a symbolic link: a link is never descended into, removed through, or
+ * counted. Nothing is removed from a folder someone else could write to (`folderProblem` in
  * `./folders.ts`); under `worktrees/`, kept trees included, the fix named is `chmod -R go-w` on
- * that directory.
- * Pruning never waits for a lock, and every git call runs with hooks off.
+ * that directory. Pruning never waits for a lock, and every git call runs with hooks off.
  */
 
 import {
@@ -66,7 +64,7 @@ import type { MachineConfigFile } from '@osdlc/config-layers'
 import { osdlcDirs } from '@osdlc/ecosystem'
 import { releaseLock } from '@osdlc/file-lock'
 import { homeDir } from '@osdlc/tiered-dirs'
-import { Git, type Worktree } from '@osdlc/typed-git'
+import { Git } from '@osdlc/typed-git'
 
 import {
   isGone,
@@ -84,15 +82,20 @@ import {
   MIRROR_MARKER,
   checkClone,
   claimCloneLock,
+  claimsToBeClone,
+  cloneRoot,
   cloneFolders,
   cloneLockHeld,
   cloneLockPath,
   loadMirrorSetting,
+  type CloneState,
 } from './mirror.ts'
 import { realOr } from './real-path.ts'
 import {
   RUN_NAME,
+  isScratchBranch,
   isRunning,
+  worktreeAt,
   rawRemovalProblem,
   runAlive,
   worktreeOwner,
@@ -100,9 +103,9 @@ import {
   type RawRemovalProblem,
   type RunAlive,
 } from './run-trees.ts'
-import { WORK_BRANCH, scratchBranch, targetGitOptions } from './update/execute.ts'
+import { scratchBranch, targetGitOptions } from './update/execute.ts'
 import { dropKeptRecord, listKept, type KeptPlace } from './update/kept.ts'
-import { ownedUnder, removeWorktree } from './update/registrations.ts'
+import { ownedUnder, removeWorktreeOrThrow, type WorktreeRecords } from './update/registrations.ts'
 
 export {
   RUN_START_MARGIN_MS,
@@ -336,28 +339,20 @@ function lastUsed(clone: string, unreadable: Unreadable): number {
   return lstatOrNull(join(clone, CLONE_MARKER))?.mtimeMs ?? 0
 }
 
-/** The entry of `worktrees`, a git directory's list, for the one at `path`, if it has one. */
-function entryOf(worktrees: readonly Worktree[], path: string): Worktree | undefined {
-  const real = realOr(path)
-  return worktrees.find((w) => w.path === path || realOr(w.path) === real)
-}
-
-/** Whether `worktrees`, a git directory's list, has the one at `path`. */
-function lists(worktrees: readonly Worktree[], path: string): boolean {
-  return entryOf(worktrees, path) !== undefined
-}
-
-/** The git directory that owns a run worktree, read from its `.git` file and the record's `commondir`. */
 /**
- * Whether the git directory at `path` says it is a managed clone: it holds the clone marker. Such
- * an owner is changed only under its lock, and only when `checkClone` accepts it.
+ * {@link checkClone}, but a clone that cannot be read throws, as reading it would: a prune
+ * reports what it cannot read under `failed`, never as a clone it refused.
  */
-function claimsToBeClone(path: string): boolean {
-  return lstatOrNull(join(path, CLONE_MARKER)) !== null
+function cloneState(
+  root: string,
+  path: string,
+  owned: OwnedCheck,
+  group: GroupOptions | undefined,
+): CloneState {
+  const state = checkClone(root, path, owned, group)
+  if (typeof state === 'object' && state.readError !== undefined) throw state.readError
+  return state
 }
-
-/** The clone directory of the clone at `clone`: `<root>/<host>/<owner>/<name>.git`. */
-const rootOf = (clone: string): string => dirname(dirname(dirname(clone)))
 
 /** The git client pruning uses in an owner, as for every target other than the root (`targetGitOptions`). */
 function gitAt(path: string, runner: CommandRunner | undefined): Git {
@@ -420,11 +415,6 @@ function runWorktrees(
   return out
 }
 
-/** Whether `branch` is a run's scratch branch. */
-function isScratch(branch: string | null): boolean {
-  return branch !== null && branch.startsWith(`${WORK_BRANCH}-`)
-}
-
 /**
  * The branches a dead run's worktree at `tree` leaves, to delete with it: its scratch branch, and
  * the `pr-update/` branch it is on, if another (a keep that stopped before its record was written
@@ -434,6 +424,16 @@ function isScratch(branch: string | null): boolean {
 function runBranches(tree: string, on: string | null): string[] {
   const scratch = scratchBranch(tree)
   return on !== null && on !== scratch && on.startsWith('pr-update/') ? [scratch, on] : [scratch]
+}
+
+/**
+ * Remove a dead run's worktree at `tree` and the {@link runBranches} it leaves.
+ *
+ * @throws when git will not remove it (a locked one, say).
+ */
+function dropRun(git: Git, tree: string, on: string | null, records: WorktreeRecords): void {
+  removeWorktreeOrThrow(git, tree, records)
+  for (const b of runBranches(tree, on)) git.try.deleteBranch(b, { force: true })
 }
 
 /**
@@ -486,19 +486,19 @@ function clonesIn(
   owned: OwnedCheck,
   group: GroupOptions = {},
   unreadable: Unreadable = IGNORE,
-): { path: string; repo: string; state: ReturnType<typeof checkClone> }[] {
+): { path: string; repo: string; state: CloneState }[] {
   const marker = lstatOr(join(mirrorDir, MIRROR_MARKER), unreadable)
   if (marker === null || !marker.isFile() || !owned(marker)) return []
-  const out: { path: string; repo: string; state: ReturnType<typeof checkClone> }[] = []
+  const out: { path: string; repo: string; state: CloneState }[] = []
   for (const host of subdirs(mirrorDir, unreadable)) {
     for (const owner of subdirs(join(mirrorDir, host), unreadable)) {
       const dir = join(mirrorDir, host, owner)
       for (const n of namesIn(dir, unreadable)) {
         if (n.startsWith('.') || !n.endsWith('.git')) continue
         const path = join(dir, n)
-        let state: ReturnType<typeof checkClone>
+        let state: CloneState
         try {
-          state = checkClone(mirrorDir, path, owned, group)
+          state = cloneState(mirrorDir, path, owned, group)
         } catch (e) {
           unreadable(path, e)
           continue
@@ -770,10 +770,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
   ): void => {
     try {
       if (owner !== null) {
-        const git = gitAt(owner.common, opts.git)
-        const left = removeWorktree(git, tree, records)
-        if (left !== undefined) throw new Error(left)
-        for (const b of runBranches(tree, branch)) git.try.deleteBranch(b, { force: true })
+        dropRun(gitAt(owner.common, opts.git), tree, branch, records)
       }
       // Its owner is gone, or its records name no owner: only the folder is pr-update's to remove.
       if (lstatOrNull(tree) !== null) remove(tree)
@@ -804,13 +801,13 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     const clone = claimsToBeClone(owner.common)
     const foreign = (reason: string): { left: Left } => ({ left: { skip: 'foreign', reason } })
     if (clone) {
-      const state = checkClone(rootOf(owner.common), owner.common, owned, group)
+      const state = cloneState(cloneRoot(owner.common), owner.common, owned, group)
       if (state !== 'clone') {
         const why = state === 'missing' ? 'it is gone' : state.foreign
         return foreign(`its owner ${owner.common} is not a clone pr-update may change: ${why}`)
       }
     }
-    const entry = entryOf(gitAt(owner.common, opts.git).worktrees(), m.path)
+    const entry = worktreeAt(gitAt(owner.common, opts.git).worktrees(), m.path)
     if (entry === undefined) {
       return foreign(`its owner ${owner.common} does not list it as a worktree`)
     }
@@ -846,19 +843,37 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     try {
       const owner = worktreeOwner(path)
       if (owner === null || isGone(owner.common)) return false
-      return isScratch(entryOf(gitAt(owner.common, opts.git).worktrees(), path)?.branch ?? null)
+      return isScratchBranch(
+        worktreeAt(gitAt(owner.common, opts.git).worktrees(), path)?.branch ?? null,
+      )
     } catch {
       return false
     }
   }
+  /**
+   * Each run worktree entry the walk makes, by its real path, read before the walk removes the
+   * folder: git's list below names a worktree by its real path, and a removed folder no longer
+   * resolves.
+   */
+  const realOf = new Map<PruneEntry, string>()
   for (const w of runWorktrees(at.worktrees, alive, unreadable('worktree'))) {
     if (w.running) continue
+    // A tree a record names is kept, unless git lists it on a scratch branch: a keep puts its
+    // tree on the PR's branch before it writes the record, so that record is not its own. Asked
+    // before the tree is measured, since a kept tree is skipped and may be a large checkout.
+    const real = realOr(w.path)
+    let kept: boolean
+    try {
+      kept = keptTrees(w.repo).has(real) && !listedOnScratch(w.path)
+    } catch (e) {
+      fail({ kind: 'worktree', path: w.path, repo: w.repo, bytes: measure(w.path).bytes }, e)
+      continue
+    }
+    if (kept) continue
     const m = measure(w.path)
     const entry: PruneEntry = { kind: 'worktree', path: w.path, repo: w.repo, bytes: m.bytes }
+    realOf.set(entry, real)
     try {
-      // A tree a record names is kept, unless git lists it on a scratch branch: a keep puts its
-      // tree on the PR's branch before it writes the record, so that record is not its own.
-      if (keptTrees(w.repo).has(realOr(w.path)) && !listedOnScratch(w.path)) continue
       const check = checkRunWorktree(m)
       if (check.left !== null) {
         skip(entry, check.left)
@@ -876,9 +891,11 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     }
   }
 
-  // The run worktrees a dry run reported, so a clone's own list below does not report one twice.
+  // The run worktrees the walk reported, so a clone's own list below does not report one twice:
+  // in a dry run, and in a real one when the walk removed a tree with no owner (no `.git`) whose
+  // clone still lists it.
   const reported = new Set(
-    report.removed.filter((e) => e.kind === 'worktree').map((e) => realOr(e.path)),
+    report.removed.filter((e) => e.kind === 'worktree').map((e) => realOf.get(e) ?? realOr(e.path)),
   )
 
   // Leftover `.tmp-*` clone folders, under the lock of the clone they were for.
@@ -954,7 +971,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       const lock = cloneLockPath(path)
       const ran = underLock(lock, () => {
         // Under the lock, again: a run may have used it since the walk began.
-        if (checkClone(at.mirrorDir, path, owned, group) !== 'clone' || !old(path)) return
+        if (cloneState(at.mirrorDir, path, owned, group) !== 'clone' || !old(path)) return
         pruneClone(path, repo, entry)
       })
       if (!ran) skip({ ...entry, bytes: sizeOf(path) }, busy(lock))
@@ -984,7 +1001,8 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     const worktrees = git.worktrees()
     // git in a clone it cannot read answers for a repository the clone is inside, if there is one.
     const bare = worktrees.filter((w) => w.bare)
-    if (!lists(bare, path)) throw new Error(`git does not read ${path} as a clone of its own`)
+    if (worktreeAt(bare, path) === undefined)
+      throw new Error(`git does not read ${path} as a clone of its own`)
     const keptPlace = keptPlaceOf(at.kept, at.worktrees, repo, path, {
       owned,
       folders: ownFolders(at.worktrees),
@@ -1010,8 +1028,8 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
         continue
       }
       // A run worktree a record names is a kept tree, whatever its run, unless it is on a scratch
-      // branch (see `onScratch`).
-      if (recordsOf.has(realOr(w.path)) && !isScratch(w.branch)) {
+      // branch (see `listedOnScratch` in `pruneMirror`).
+      if (recordsOf.has(realOr(w.path)) && !isScratchBranch(w.branch)) {
         kept.push(w.path)
         continue
       }
@@ -1028,14 +1046,13 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       } else inUse.push(w.path)
     }
     for (const d of dead) {
-      if (dryRun && reported.has(realOr(d.path))) continue
+      const again = reported.has(realOr(d.path))
       if (!dryRun) {
         // git would not remove it (a locked one, say): it stays, and so does the clone.
-        const left = removeWorktree(git, d.path, records)
-        if (left !== undefined) throw new Error(left)
-        for (const b of runBranches(d.path, d.branch)) git.try.deleteBranch(b, { force: true })
+        dropRun(git, d.path, d.branch, records)
       }
-      done({ kind: 'worktree', path: d.path, repo, bytes: d.bytes })
+      // Reported here only when the walk did not report its folder already.
+      if (!again) done({ kind: 'worktree', path: d.path, repo, bytes: d.bytes })
     }
     if (stays.length > 0) {
       leave({
@@ -1121,10 +1138,8 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     for (const k of all) {
       const keptEntry: PruneEntry = { kind: 'kept', path: k, repo, bytes: sizeOf(k) }
       try {
-        if (kept.includes(k)) {
-          const left = removeWorktree(git, k, records)
-          if (left !== undefined) throw new Error(left)
-        } else if (lstatOrNull(k) !== null) remove(k)
+        if (kept.includes(k)) removeWorktreeOrThrow(git, k, records)
+        else if (lstatOrNull(k) !== null) remove(k)
       } catch (e) {
         fail(keptEntry, e)
         leave({ skip: 'kept', reason: `its kept worktree ${k} stays` })

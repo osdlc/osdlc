@@ -38,7 +38,7 @@
  * the run keys its own bookkeeping by repository and number together.
  */
 
-import { existsSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { z } from 'zod'
@@ -80,7 +80,7 @@ import type {
   Ports,
   TargetCheckout,
 } from './ports.ts'
-import { CLONE_MARKER } from './mirror.ts'
+import { claimsToBeClone } from './mirror.ts'
 import { realOr } from './real-path.ts'
 import { terminalConfirmPush } from './update/confirm.ts'
 import {
@@ -719,12 +719,13 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
   }
   // A clone with no PR to update is let go before anything else is done, so another run that
   // needs it does not wait for this run's other targets. The rest are let go as each one's
-  // worktree is added.
+  // worktree is added. A group's path is the clone's real path (`servedTargets`), so a
+  // target's is compared resolved too.
   const releaseIdle = (): void => {
     if (env.clones === undefined) return
     const working = new Set([...groups.values()].map((g) => g.path))
     for (const t of repoTargets) {
-      if (t.source === 'clone' && t.path !== null && !working.has(t.path)) {
+      if (t.source === 'clone' && t.path !== null && !working.has(realOr(t.path))) {
         env.clones.release(t.path)
       }
     }
@@ -803,7 +804,10 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
       }
     }
   }
-  // Those the trust gate or a broken record took out.
+  // A repository `settleKept` left with no PR (each one kept, say) has nothing to do either.
+  // Dropped only now, so `routed.prune` above treated its attempt store as one the run updates.
+  for (const [repo, group] of groups) if (group.targets.length === 0) groups.delete(repo)
+  // Those the trust gate, a broken record or `settleKept` took out.
   releaseIdle()
   const results: UpdateResult[] = []
   let madeTargetWorktree = false
@@ -827,8 +831,8 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
             })
         : (verifyVerbsOf.get(repo) ?? [])
     const lease = writes ? at.lease : undefined
-    // Only in a managed clone, whose `rr-cache/` is pr-update's: in the project root and a located
-    // checkout, the person's own resolutions are never replayed, and none is recorded there.
+    // Only in a managed clone, whose `rr-cache/` is pr-update's (`integrationEnv` in
+    // update/execute.ts).
     const rerere = effectiveCfg.rerere && at.target?.source === 'clone'
     results.push(
       ...(await updateAll(
@@ -964,18 +968,15 @@ interface Served {
 }
 
 /**
- * The client a served checkout is updated through. Its `at()` clients run in the run's worktrees
- * and kept trees, so every call it makes runs without an inherited `GIT_DIR`, `GIT_WORK_TREE` or
- * the other variables that pick a repository: in a linked worktree they would act on the
- * repository `GIT_DIR` names and could move its checked-out branch. It also runs with hooks off,
- * the project root's included, since a worktree checks out the PR's own files and a relative
- * `core.hooksPath` (`.husky`) would run the hooks the PR's author wrote: at `worktree add`, at
- * the checkout of the PR's head, and at the push. So a person's own pre-push hook does not run
- * on pr-update's pushes either. The project root's fetch, survey, listing and branch mode's sync,
- * in the person's own checkout, keep the environment as given (`survey.ts`,
- * `syncLocalCheckout`). The two agree on the project root because the CLI refuses, before it
- * fetches, a run whose variables find another repository or another top level than the
- * directory's own (`repositoryVarsRefusal`).
+ * The client a served checkout is updated through, the project root's included: its `at()`
+ * clients run in the run's worktrees and kept trees, which hold the PR's files, so it runs with
+ * hooks off and without the variables that pick a repository (`targetGitOptions` in
+ * update/execute.ts says why). So a person's own pre-push hook does not run on pr-update's
+ * pushes either. The project root's fetch, survey, listing and branch mode's sync, in the
+ * person's own checkout, keep the environment as given (`survey.ts`, `syncLocalCheckout`). The
+ * two agree on the project root because the CLI refuses, before it fetches, a run whose
+ * variables find another repository or another top level than the directory's own
+ * (`repositoryVarsRefusal`).
  */
 function gitOf(path: string, env: Pick<UpdateEnv, 'git'>): Git {
   return new Git(path, targetGitOptions(env.git))
@@ -1032,7 +1033,7 @@ function servedTargets(repoTargets: readonly RepoTarget[], env: UpdateEnv): Map<
 /** The real path of the git common directory of the checkout at `path`, or undefined. */
 function commonDirOf(path: string, env: Pick<UpdateEnv, 'git'>): string | undefined {
   try {
-    const dir = new Git(path, targetGitOptions(env.git)).gitCommonDir()
+    const dir = gitOf(path, env).gitCommonDir()
     return dir === null ? undefined : realpathSync.native(dir)
   } catch {
     return undefined
@@ -1059,8 +1060,7 @@ interface RoutedAttempts {
  *
  * A target's own store lives on its own remote or in its own folder, so an error from it (a
  * remote that refuses `refs/pr-update/*`) is that target's alone: it lands in `broken`, and the
- * call reads as no record. An error from `fallback`, the project root's store, ends the run as
- * it always has.
+ * call reads as no record. An error from `fallback`, the project root's store, ends the run.
  */
 function routeAttempts(
   served: ReadonlyMap<string, Served>,
@@ -1094,10 +1094,6 @@ function routeAttempts(
           recordFailure: (key, reason) =>
             on(key.repo, (s) => s.recordFailure(key, reason), undefined),
           clear: (repo, head, base) => on(repo, (s) => s.clear(repo, head, base), undefined),
-          prune: () => {
-            fallback?.prune?.()
-            for (const repo of own.keys()) on(repo, (s) => s.prune?.(), undefined)
-          },
         }
   return {
     store,
@@ -1155,8 +1151,9 @@ function settleKept(
     if (s.target?.source === 'clone') clones.set(realOr(s.path), s.path)
   }
   /**
-   * Discard `record`. One that a managed clone owns is discarded only under the clone's lock
-   * (`ManagedClones.removing`): `busy` when the lock could not be had, and the tree stays. A
+   * Discard `record`. One whose owner is, or claims to be, a managed clone (`claimsToBeClone`) is
+   * discarded only under the clone's lock (`ManagedClones.removing`): `busy` when the lock could
+   * not be had, and the tree stays; `refused` when the run has no `ManagedClones` to take it. A
    * refused record is told to `onRefused`; why git would not remove the tree is returned.
    */
   const discard = (
@@ -1166,7 +1163,17 @@ function settleKept(
     record: KeptRecord,
   ): 'removed' | 'busy' | 'refused' | { left: string } => {
     const owner = record.gitDir ?? realOr(checkout)
-    const clone = clones.get(owner) ?? (existsSync(join(owner, CLONE_MARKER)) ? owner : undefined)
+    const clone = clones.get(owner) ?? (claimsToBeClone(owner) ? owner : undefined)
+    if (clone !== undefined && env.clones === undefined) {
+      onRefused(
+        keptRefusal(
+          place,
+          record,
+          `its owner ${owner} is a managed clone, whose lock this run cannot take`,
+        ),
+      )
+      return 'refused'
+    }
     try {
       if (clone === undefined || env.clones === undefined) discardKept(git, place, record)
       else if (

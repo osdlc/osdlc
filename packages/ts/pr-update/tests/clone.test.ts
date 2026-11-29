@@ -44,7 +44,7 @@ import {
   type MirrorAnswer,
 } from '../src/mirror.ts'
 import { CONFIG_INVALID_EXIT } from '@osdlc/config-layers'
-import { allToolsInstalled, isolatedEnv, literal, worktreePaths } from './support.ts'
+import { allToolsInstalled, canDenyAccess, isolatedEnv, literal, worktreePaths } from './support.ts'
 import { forwarded } from './support-signal.ts'
 
 vi.mock('@osdlc/command-seam', async (original) =>
@@ -194,7 +194,7 @@ const readMachine = () => (existsSync(machinePath()) ? readFileSync(machinePath(
 const clonesMade = () => ghCalls().filter((c) => c.argv[1] === 'clone')
 
 describe("a managed clone's credential helper", () => {
-  test('never runs a gh planted in the worktree a push runs in, with . on PATH (final review)', async () => {
+  test('never runs a gh planted in the worktree a push runs in, with . on PATH', async () => {
     const dir = join(scratch, 'clones')
     const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
     expect(r.code).toBe(EXIT.ok)
@@ -224,7 +224,7 @@ describe("a managed clone's credential helper", () => {
   })
 })
 
-describe('the PATH of git in a run worktree (final review round 1)', () => {
+describe('the PATH of git in a run worktree', () => {
   test('a push over ssh never runs an ssh the PR commits, with . on PATH', async () => {
     // The PR commits an executable `ssh`, so the run worktree holds one.
     const ran = (name: string) => join(scratch, `${name}-ran`)
@@ -517,7 +517,7 @@ describe('the first-run question', () => {
     }
   }
 
-  test('another run saved local while this one was answered yes: nothing is cloned, and the note says how to change it (final review)', async () => {
+  test('another run saved local while this one was answered yes: nothing is cloned, and the note says how to change it', async () => {
     const { seams, raced } = racing({ checkout: 'local' }, '1')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
     expect(r.code).toBe(EXIT.ok)
@@ -531,7 +531,7 @@ describe('the first-run question', () => {
     expect(reason).toContain('pr-update mirror enable')
   })
 
-  test('two runs answer differently: the second, answered no, clones nothing though the first said yes (final review)', async () => {
+  test('two runs answer differently: the second, answered no, clones nothing though the first said yes', async () => {
     const { seams, raced } = racing({ checkout: 'mirror' }, '3')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
     expect(r.code).toBe(EXIT.ok)
@@ -544,7 +544,7 @@ describe('the first-run question', () => {
     expect(reason).toContain('pr-update mirror disable')
   })
 
-  test('two runs give different directories: the second clones into neither (final review)', async () => {
+  test('two runs give different directories: the second clones into neither', async () => {
     const theirs = join(scratch, 'theirs')
     const { seams, raced } = racing({ checkout: 'mirror', mirror_dir: theirs }, '2', '~/mine')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
@@ -557,7 +557,7 @@ describe('the first-run question', () => {
     )
   })
 
-  test('an editor saves only a clone directory while this run asks: accepting the offered one clones into neither (final review round 1)', async () => {
+  test('an editor saves only a clone directory while this run asks: accepting the offered one clones into neither', async () => {
     const theirs = join(scratch, 'theirs')
     const { seams, raced } = racing(() => writeMachine(`mirror_dir: ${theirs}\n`), '1')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
@@ -573,7 +573,7 @@ describe('the first-run question', () => {
     expect(reason).toContain('pr-update mirror enable [--mirror-dir <dir>]')
   })
 
-  test('another run saved the same answer: this run follows it and clones (final review)', async () => {
+  test('another run saved the same answer: this run follows it and clones', async () => {
     const { seams, raced } = racing({ checkout: 'mirror' }, '1')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
     expect(r.code).toBe(EXIT.ok)
@@ -613,6 +613,68 @@ describe('the clone steps', () => {
     expect(r.err).toContain(`the clone directory ${dir} holds files pr-update did not put there`)
     expect(readdirSync(dir)).toEqual(['notes.txt'])
   })
+
+  test('step 1: a clone directory under a file exits 2; survey reads it as no clone yet', async () => {
+    const file = join(scratch, 'notes.txt')
+    writeFileSync(file, 'mine')
+    const dir = join(file, 'clones')
+    // survey makes no clone, so, as for any clone directory step 1 refuses, it reports none.
+    const survey = await run('survey', '--repo', 'acme/api', '--mirror-dir', dir)
+    expect(survey.code).toBe(EXIT.ok)
+    expect(survey.err).toContain('`update --apply` will clone it')
+    const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
+    expect(r.code).toBe(EXIT.usage)
+    expect(r.err).toContain(`the clone directory ${dir} cannot be made: ${file} is not a directory`)
+    expect(`${survey.err}${r.err}`).not.toContain('ENOTDIR')
+    expect(clonesMade()).toEqual([])
+  })
+
+  test.runIf(canDenyAccess)(
+    'step 1: a clone directory under a folder that cannot be searched exits 2; survey reads it as no clone yet',
+    async () => {
+      const locked = join(scratch, 'locked')
+      mkdirSync(locked)
+      const dir = join(locked, 'sub', 'clones')
+      chmodSync(locked, 0o000)
+      try {
+        const survey = await run('survey', '--repo', 'acme/api', '--mirror-dir', dir)
+        expect(survey.code, survey.err).toBe(EXIT.ok)
+        const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
+        expect(r.code, r.err).toBe(EXIT.usage)
+        expect(r.err).toContain(
+          `the clone directory ${dir} cannot be checked: ${locked} cannot be searched`,
+        )
+        expect(`${survey.err}${r.err}`).not.toContain('EACCES')
+      } finally {
+        chmodSync(locked, 0o755)
+      }
+      expect(clonesMade()).toEqual([])
+    },
+  )
+
+  test.runIf(canDenyAccess)(
+    'a clone in an owner folder that can be listed but not searched: update exits 2, survey reads it as not used',
+    async () => {
+      const dir = join(scratch, 'clones')
+      const owner = dirname(cloneOf(dir))
+      mkdirSync(owner, { recursive: true, mode: 0o755 })
+      writeFileSync(join(dir, '.pr-update-mirror'), '')
+      chmodSync(owner, 0o600)
+      try {
+        const survey = await run('survey', '--repo', 'acme/api', '--mirror-dir', dir)
+        const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
+        const clone = cloneOf(dir)
+        expect(survey.code, survey.err).toBe(EXIT.ok)
+        expect(survey.err).toContain(`${clone} cannot be read, so it is not used`)
+        expect(r.code, r.err).toBe(EXIT.usage)
+        expect(r.err).toContain(`github.com/acme/api: ${clone} cannot be read, so it is not used`)
+        expect(`${survey.err}${r.err}`).not.toContain('EACCES')
+      } finally {
+        chmodSync(owner, 0o755)
+      }
+      expect(clonesMade()).toEqual([])
+    },
+  )
 
   test('step 2: a clone another run holds is skipped as mirror busy, after the wait', async () => {
     const dir = join(scratch, 'clones')
@@ -835,7 +897,7 @@ describe('pr-update mirror', () => {
   })
 })
 
-describe('review round 1', () => {
+describe('a run served from clones', () => {
   /** A second repository on the fake github.com, acme/<name>, with no PRs. */
   function idleRepo(name: string): void {
     git(
@@ -885,6 +947,111 @@ describe('review round 1', () => {
     expect(existsSync(webLock)).toBe(false)
   })
 
+  // `servedTargets` resolves a clone's path through symlinks; the lock must be held under that
+  // spelling too, or the run lets go of it before it adds its worktree, or not until it ends.
+  test('a clone directory behind a symlink keeps the clone’s lock until the worktree is added, then lets go', async () => {
+    const real = join(scratch, 'clones-real')
+    mkdirSync(real)
+    const dir = join(scratch, 'clones-link')
+    // A junction on Windows, which needs no privilege; the type is ignored elsewhere.
+    symlinkSync(real, dir, 'junction')
+    const lock = cloneLockPath(cloneOf(dir))
+    const git = spawnRunner('git')
+    const lockedAt: boolean[] = []
+    const watching: CommandRunner = {
+      run: (argv, opts) => {
+        const at = argv.indexOf('worktree')
+        if (at >= 0 && argv[at + 1] === 'add') lockedAt.push(existsSync(lock))
+        return git.run(argv, opts)
+      },
+    }
+    // The verify step, after the worktree is added, records whether the lock is still held.
+    const seen = join(scratch, 'seen')
+    const probe =
+      `node -e "require('fs').writeFileSync(process.argv[1], ` +
+      `require('fs').existsSync(process.argv[2]) ? 'held' : 'free')" '${seen}' '${lock}'`
+    writeFileSync(
+      join(project, 'pr-update.local.yaml'),
+      `pr_update:\n  verify: test\n  test_command: ${JSON.stringify(probe)}\n`,
+    )
+    const r = await runWith(
+      { ...noTerminal, git: watching },
+      {},
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--trust',
+      '--json',
+    )
+    expect(r.code, r.err).toBe(EXIT.ok)
+    expect(JSON.parse(r.out).results).toMatchObject([{ repo: 'acme/api', status: 'updated' }])
+    expect(lockedAt).toEqual([true])
+    expect(readFileSync(seen, 'utf8')).toBe('free')
+    expect(existsSync(lock)).toBe(false)
+  })
+
+  test('a clone whose only PR has a current kept worktree is let go before the next target’s work starts', async () => {
+    const dir = join(scratch, 'clones')
+    const apiLock = cloneLockPath(cloneOf(dir))
+    const config = join(project, 'pr-update.local.yaml')
+    writeFileSync(config, "pr_update:\n  verify: test\n  test_command: 'false'\n")
+    const failed = await run(
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--trust',
+      '--keep-failed',
+      '--json',
+    )
+    expect(JSON.parse(failed.out).results).toMatchObject([
+      { repo: 'acme/api', number: 7, status: 'failed', keptWorktree: expect.any(String) },
+    ])
+    // acme/web gets a PR of its own, whose verify step records whether acme/api's lock is held.
+    idleRepo('web')
+    const prs = join(scratch, 'gh', 'prs.json')
+    const rows = JSON.parse(readFileSync(prs, 'utf8')) as Record<string, { url: string }[]>
+    rows['acme/web'] = rows['acme/api']!.map((row) => ({
+      ...row,
+      url: 'https://github.com/acme/web/pull/7',
+    }))
+    writeFileSync(prs, JSON.stringify(rows))
+    const seen = join(scratch, 'seen')
+    const probe =
+      `node -e "require('fs').writeFileSync(process.argv[1], ` +
+      `require('fs').existsSync(process.argv[2]) ? 'held' : 'free')" '${seen}' '${apiLock}'`
+    // No failed-attempt skip, so acme/api's PR reaches the kept-worktree check.
+    writeFileSync(
+      config,
+      `pr_update:\n  max_failed_attempts: 0\n  verify: test\n  test_command: ${JSON.stringify(probe)}\n`,
+    )
+    const r = await run(
+      'update',
+      '--repo',
+      'acme/api',
+      '--repo',
+      'acme/web',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--trust',
+      '--json',
+    )
+    expect(r.code, r.err).toBe(EXIT.ok)
+    const out = JSON.parse(r.out)
+    expect(out.results).toMatchObject([{ repo: 'acme/web', number: 7, status: 'updated' }])
+    expect(out.skipped).toMatchObject([
+      { repo: 'acme/api', number: 7, reason: expect.stringContaining('failed worktree kept at') },
+    ])
+    expect(readFileSync(seen, 'utf8')).toBe('free')
+    expect(existsSync(apiLock)).toBe(false)
+  })
+
   test.each([
     ['checkout: maybe\n', 'checkout: '],
     ['mirror_dir: clones\n', 'mirror_dir: '],
@@ -926,7 +1093,7 @@ describe('review round 1', () => {
     },
   )
 
-  describe('a port is part of the host a clone serves (S13)', () => {
+  describe('a port is part of the host a clone serves', () => {
     /** The project root on an Enterprise host on port 8443, and `gh repo clone`'s source for it. */
     function enterpriseOn8443(): string {
       git(project, 'remote', 'set-url', 'origin', 'https://ghe.example:8443/o/r.git')
@@ -1045,7 +1212,7 @@ describe('review round 1', () => {
     const token = claimCloneLock(cloneLockPath(clone), 0)!
     try {
       const started = Date.now()
-      // The default wait is 60 s: a rehearsal that waited would time out this test.
+      // The default wait (`MIRROR_LOCK_WAIT_MS`, src/mirror.ts) would outlast this test's timeout.
       const r = await runWith(
         { terminal: { canPrompt: () => false } },
         {},
@@ -1168,7 +1335,7 @@ describe('pruning at the end of update --apply', () => {
     const token = claimCloneLock(cloneLockPath(old), 0)!
     try {
       const started = Date.now()
-      // The default wait is 60 s: pruning that waited would time out this test.
+      // The default wait (`MIRROR_LOCK_WAIT_MS`, src/mirror.ts) would outlast this test's timeout.
       const r = await runWith(
         { terminal: { canPrompt: () => false } },
         {},
@@ -1188,7 +1355,7 @@ describe('pruning at the end of update --apply', () => {
   })
 })
 
-describe('review round 2', () => {
+describe('--discard-kept in a clone', () => {
   test('--discard-kept removes a clone’s kept worktree only under the clone’s lock', async () => {
     const dir = join(scratch, 'clones')
     const clone = cloneOf(dir)
@@ -1259,7 +1426,7 @@ describe('review round 2', () => {
   })
 })
 
-describe('keeping a failed worktree in a clone (final review)', () => {
+describe('keeping a failed worktree in a clone', () => {
   test('happens under the clone’s lock, so a prune between the keep and the worktree added back finds the clone busy', async () => {
     const dir = join(scratch, 'clones')
     const clone = cloneOf(dir)
@@ -1418,7 +1585,7 @@ describe('mirror prune review round 1', () => {
   )
 
   test.skipIf(process.platform === 'win32')(
-    'under umask 000, nothing git writes after the clone can be written by others (review round 1)',
+    'under umask 000, nothing git writes after the clone can be written by others',
     async () => {
       writeFileSync(
         join(project, 'pr-update.local.yaml'),
@@ -1545,7 +1712,7 @@ describe('mirror prune review round 1', () => {
     expect(existsSync(cloneLockPath(clone))).toBe(false)
   })
 
-  test('after a clone is fetched, git maintenance runs in the foreground under its lock (review round 2)', async () => {
+  test('after a clone is fetched, git maintenance runs in the foreground under its lock', async () => {
     writeMachine('checkout: mirror\n')
     expect((await run('update', '--repo', 'acme/api', '--apply')).code).toBe(EXIT.ok)
     const clone = cloneOf(repos)
@@ -1616,7 +1783,7 @@ describe('mirror prune review round 1', () => {
     expect(out.prs).toMatchObject([{ number: 7, status: 'unknown', behind: null, baseOid: null }])
   })
 
-  test('a survey whose clone a prune removed just before it took the lock reports the target not measured (second review)', async () => {
+  test('a survey whose clone a prune removed just before it took the lock reports the target not measured', async () => {
     writeMachine('checkout: mirror\n')
     expect((await run('update', '--repo', 'acme/api', '--apply')).code).toBe(EXIT.ok)
     const clone = cloneOf(repos)

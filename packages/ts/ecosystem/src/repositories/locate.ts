@@ -154,14 +154,8 @@ export class CheckoutLocator {
         // The walk follows symlinks, so work on what the entry points to.
         const dir = realpathOr(found)
         const git = gitAt(dir, runner)
-        // Only a directory that is itself the top of a working tree counts.
-        // When git cannot use its `.git` (an empty or half-made folder), it
-        // searches upward and answers with a repository around the root, such
-        // as a dotfiles repository at the home directory. The ceiling stops
-        // that search, but git splits it on the path delimiter with no
-        // escaping, so a parent named `a:b` defeats it. Asking git whether
-        // `dir` is a work tree's top holds either way, and compares no paths,
-        // which differ in letter case on a case-insensitive disk.
+        // Only the top of a working tree counts: a broken .git makes git answer with a
+        // repository around the root (see gitAt).
         if (!isWorkTreeTop(git)) continue
         // A worktree and its main checkout resolve to one row.
         const main = git.try.mainCheckout()
@@ -188,8 +182,8 @@ const AS_WRITTEN = (): null => null
  * SSH config alias in it is resolved: the same name, and the same owner, in
  * any letter case. Resolving an alias changes the host, and on a host that
  * keeps a nested group whole (`group/sub`) the owner too, from the last
- * segment of the path to all of it. So an owner that ends in `/<owner>`
- * passes as well.
+ * segment of the path to all of it. So a wanted owner that ends in
+ * `/<the remote's owner>` passes as well.
  */
 function mayName(remote: RemoteRepo, want: RepoCoordinate): boolean {
   if (remote.repo.toLowerCase() !== want.repo.toLowerCase()) return false
@@ -203,7 +197,8 @@ function mayName(remote: RemoteRepo, want: RepoCoordinate): boolean {
  * says it is inside one (`--is-inside-work-tree`), and the way up to its top
  * is empty (`--show-cdup`). `--show-cdup` alone is empty in a directory whose
  * `.git` is a bare repository too. revParse trims, so the two lines read as
- * `true` exactly when both hold.
+ * `true` exactly when both hold. It compares no paths, which differ in letter
+ * case on a case-insensitive disk.
  */
 function isWorkTreeTop(git: Git): boolean {
   const out = git.try.revParse('--is-inside-work-tree', '--show-cdup')
@@ -212,9 +207,11 @@ function isWorkTreeTop(git: Git): boolean {
 
 /**
  * A client for `dir`, a real path. `GIT_CEILING_DIRECTORIES` is its parent,
- * so git does not search above `dir` for a repository. The scan still checks
- * git's answer, since a parent path holding the path delimiter cannot be
- * written in the variable.
+ * so git does not search above `dir` for a repository: when git cannot use a
+ * `.git` (an empty or half-made folder), it searches upward and answers with a
+ * repository around the root, such as a dotfiles repository at the home
+ * directory. The scan still checks git's answer, since git splits the variable
+ * on the path delimiter with no escaping, so a parent named `a:b` defeats it.
  */
 function gitAt(dir: string, runner: CommandRunner): Git {
   return new Git(dir, { env: { GIT_CEILING_DIRECTORIES: dirname(dir) }, runner })
@@ -246,9 +243,12 @@ export function parseRepoTarget(text: string): RepoCoordinate {
   throw new Error(`'${text}' is not owner/name or host/owner/name`)
 }
 
+/**
+ * `path` with every symlink resolved, in the letter case git reports, or `path` as given when it
+ * cannot be resolved.
+ */
 function realpathOr(path: string): string {
   try {
-    // The native call gives the name as stored, the letter case git reports.
     return realpathSync.native(path)
   } catch {
     return path

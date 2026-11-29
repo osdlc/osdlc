@@ -1,7 +1,7 @@
 /**
- * What a run worktree's name and records say: whether the run that made it is alive, and which
- * git directory owns it. Shared by pruning, kept trees and worktree removal, so they judge a run
- * and an owner the same way.
+ * What a run worktree's name, scratch branch and records say: whether the run that made it is
+ * alive, and which git directory owns it. Shared so every caller judges a run and an owner the
+ * same way.
  */
 
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
@@ -9,10 +9,32 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 import { pidAlive, processStartedAt } from '@osdlc/file-lock'
 
+import type { Worktree } from '@osdlc/typed-git'
+
 import { realOr } from './real-path.ts'
 
 /** A run worktree's folder name: `<pid>.<time>`, as `update` names it, the time in ms. */
 export const RUN_NAME = /^(\d+)\.(\d+)$/
+
+/**
+ * The prefix of the scratch branch every PR is built on. Never a PR's own
+ * branch.
+ *
+ * Named for this package, not for any host, so a standalone run against any
+ * repository does not leave behind a branch named for another tool.
+ */
+export const WORK_BRANCH = 'pr-update/scratch'
+
+/** The entry of `worktrees`, a git directory's list, for the one at `path` (as given or by real path). */
+export function worktreeAt(worktrees: readonly Worktree[], path: string): Worktree | undefined {
+  const real = realOr(path)
+  return worktrees.find((w) => w.path === path || realOr(w.path) === real)
+}
+
+/** Whether `branch` is a run's scratch branch: `<WORK_BRANCH>-<run folder>`. */
+export function isScratchBranch(branch: string | null | undefined): boolean {
+  return branch != null && branch.startsWith(`${WORK_BRANCH}-`)
+}
 
 /**
  * Whether the run with `pid`, which started its run at `startedAt` (ms), is still going. Default
@@ -26,9 +48,9 @@ export type RunAlive = (pid: number, startedAt: number) => boolean
  * started, so its own process always started earlier. But the start time is read against the
  * wall clock, which a clock step (NTP, a suspended laptop, a person setting the time) can move
  * by more than the 2 s `sameProcess` allows, and a run misread as dead has its worktree
- * force-removed. So the margin is wide: 10 minutes. The cost is small: an unrelated process
- * that reuses a dead run's pid within 10 minutes of that run's start keeps its worktree until
- * the pid is free again.
+ * force-removed. So the margin is wide. The cost is small: an unrelated process that reuses a
+ * dead run's pid within the margin of that run's start keeps its worktree until the pid is free
+ * again.
  */
 export const RUN_START_MARGIN_MS = 10 * 60 * 1000
 

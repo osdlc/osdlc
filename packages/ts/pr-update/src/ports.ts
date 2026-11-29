@@ -1,7 +1,7 @@
 /**
  * What a host must supply that this package cannot know for itself.
  *
- * The four required ports each answer a question the host owns and this
+ * The required ports each answer a question the host owns and this
  * package does not: where a named repository's checkout is on this machine,
  * where the run keeps what it makes for each repository, how to run a shell
  * verb, and whether a verb list from the project may run in this repository at
@@ -199,12 +199,8 @@ export interface TargetCheckout extends LocateTarget {
 
 /**
  * Where a run keeps what it makes for one repository, outside its checkout. Each directory is
- * that repository's own. In the checkout's git directory the run writes git records (the run's
- * worktree registrations, its `pr-update/*` branches, the objects it builds, `origin/*` refs and,
- * with a `git-ref` store, `refs/pr-update/*` and refs on its remote) and two things that are not:
- * the line `/.pr-update-verify.log` in `info/exclude` when a kept tree gets a verify log, and,
- * with submodules, the PR's `submodule.*.url` and `.active` in its config, put back after the
- * update but left by a killed run. The README's "A checkout found on this machine" lists it all.
+ * that repository's own. What the run still writes in the checkout's git directory: README, "A
+ * checkout found on this machine".
  */
 export interface TargetHome {
   /**

@@ -10,10 +10,9 @@
 // not a test-runner suite and is not in `files`.
 //
 // It keeps off the real home: OSDLC_ROOT points the osdlc directories into a
-// temp dir, `home` is passed, and OSDLC_REPOSITORIES and every other variable
-// that moves an osdlc directory (`OSDLC_<HOME>_DIR`, OSDLC_CONVENTION) are
-// cleared, then restored. The list is written out, since this file may import
-// nothing but the package.
+// temp dir, `home` is passed, and OSDLC_REPOSITORIES, `OSDLC_<HOME>_DIR`,
+// OSDLC_CONVENTION and OSDLC_REQUIRE_OVERRIDE are cleared, then restored. The
+// list is written out, since this file may import nothing but the package.
 
 import { strict as assert } from 'node:assert'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'

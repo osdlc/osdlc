@@ -87,7 +87,10 @@ export interface CliSeams {
    * answers are read from and where the question is written. Default the terminal.
    */
   terminal?: { canPrompt: () => boolean; fd?: number; write?: (text: string) => void }
-  /** How long `update --apply` waits for a managed clone another run holds, in ms. Default 60 s. */
+  /**
+   * How long `update --apply` waits for a managed clone another run holds, in ms. Default
+   * `MIRROR_LOCK_WAIT_MS` (`mirror.ts`).
+   */
   mirrorWaitMs?: number
   /**
    * Takes a managed clone's lock, in place of `claimCloneLock` (`mirror.ts`): a test stands in

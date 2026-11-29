@@ -1,11 +1,10 @@
-# Runs the libraries that start programs or resolve paths (command-seam,
-# trust-repo, tiered-dirs, cli-tool, system-model, wayfinder, ref-lease,
-# file-lock, typed-git, config-layers, ecosystem, pr-update) on Windows.
+# Runs the libraries that start programs or resolve paths (the `PACKAGES`
+# default below) on Windows.
 # Windows is tier 2 for them (S-0021): this workflow reports, but never blocks
 # a pull request or a release.
 #
 # packages-ci.yml calls it on a pull request with the packages it picked. A
-# push to main runs it on its own, with all twelve, in a run apart from
+# push to main runs it on its own, with all of them, in a run apart from
 # packages-publish.yml: the release neither waits for it nor queues behind it.
 #
 # `continue-on-error: true` keeps a failed test from failing the run. Each
@@ -23,7 +22,7 @@ on:
   workflow_call:
     inputs:
       packages:
-        description: The picked packages as a JSON list; empty runs all twelve.
+        description: The picked packages as a JSON list; empty runs all of them (the `PACKAGES` default).
         type: string
         default: ''
 
@@ -39,10 +38,8 @@ concurrency:
 jobs:
   windows-tier2:
     name: windows tier 2 (windows-latest, node ${{ matrix.node }})
-    # A full run takes about 15 minutes, 6 or 7 of them pr-update's tests. The
-    # limit is the sum of the step limits below (bounded-run test 2, install
-    # 5, build 5, eleven tests at 4, pr-update's tests 12, smoke 3) plus 3 for
-    # setup, so a hung step never cancels the steps after it.
+    # The limit is the sum of the step limits below plus 3 for setup, so a hung
+    # step never cancels the steps after it.
     timeout-minutes: 74
     runs-on: windows-latest
     continue-on-error: true
@@ -72,7 +69,7 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
 
-      # The picked packages among the twelve. `build` adds their workspace
+      # The picked packages among the tier-2 ones. `build` adds their workspace
       # dependencies, which pnpm's `...` suffix selects. A path selector needs
       # braces for the suffix: `{./path}...`.
       - name: Pick the tier-2 packages

@@ -47,7 +47,10 @@ const RepositoriesSchema = z.strictObject({ roots: z.array(z.string()).optional(
 
 /** `repositories.yaml` as read: every key optional, unknown keys dropped. */
 export interface Repositories {
-  /** Directories to scan for checkouts, as written: absolute, or starting `~`. */
+  /**
+   * Directories to scan for checkouts, as written. `resolveRoots` drops an entry that is not
+   * absolute, `~` or `~/…`.
+   */
   roots?: string[] | undefined
 }
 
@@ -59,7 +62,7 @@ export interface Repositories {
  * config-layers' `machineConfigFile` reads it there, so a test clears it.
  */
 export interface RepositoriesFileOptions extends OsdlcDirsOptions {
-  /** The osdlc directories. Defaults to {@link osdlcDirs} over `env` and `home`. Tests pass a rooted one. */
+  /** The osdlc directories. Defaults to {@link osdlcDirs} over `env` and `home`. */
   dirs?: (() => TieredDirs) | undefined
 }
 
@@ -169,7 +172,6 @@ export function repositoriesFile(opts: RepositoriesFileOptions = {}): Repositori
       return withLock(
         `${at}.lock`,
         () => {
-          // setPath edits only the `roots` entry, so every other line stays as written.
           const text = setPath(read()?.text ?? '', ['roots'], [...roots])
           return file.write(text, { etag: o.etag })
         },

@@ -60,8 +60,8 @@ import {
   type OwnedCheck,
 } from '../folders.ts'
 import { realOr } from '../real-path.ts'
-import { rawRemovalProblem, runTreeLive } from '../run-trees.ts'
-import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
+import { isScratchBranch, rawRemovalProblem, runTreeLive, worktreeAt } from '../run-trees.ts'
+import { PRUNE_ALL, removeWorktreeOrThrow, type WorktreeRecords } from './registrations.ts'
 
 /** The log a failed verify leaves in a kept worktree. */
 export const VERIFY_LOG = '.pr-update-verify.log'
@@ -146,16 +146,22 @@ export interface KeptPlace {
    */
   rootCheck?: { owned: OwnedCheck; folders: FolderCheckOptions } | undefined
   /**
-   * How a tree removed from `trees` leaves git's records. Defaults to {@link PRUNE_ALL}, the
-   * library default; every CLI run passes `ownedUnder` (see `./registrations.ts`), so the
-   * person's other worktrees are not touched.
+   * How a tree removed from `trees` leaves git's records. Defaults to {@link PRUNE_ALL} (see
+   * `./registrations.ts`).
    */
   records?: WorktreeRecords | undefined
 }
 
-/** `<owner>-<name>-<number>`, safe as one path segment and in a branch name. */
+/**
+ * `<owner>-<name>-<number>`, safe as one path segment and in a branch name: any other character
+ * is `_`, and so is a run of `.`, which git refuses in a ref (`a..b`).
+ */
 function qualifiedName(repo: string, number: number): string {
-  return `${repo.replace('/', '-').replace(/[^A-Za-z0-9._-]/g, '_')}-${number}`
+  const safe = repo
+    .replace('/', '-')
+    .replace(/[^A-Za-z0-9._-]/g, '_')
+    .replace(/\.{2,}/g, '_')
+  return `${safe}-${number}`
 }
 
 /** The branch a kept tree of `repo#number` is on: `pr-update/failed-<owner>-<name>-<number>`. */
@@ -165,12 +171,12 @@ export function keptBranch(repo: string, number: number): string {
 
 /**
  * The branch `pr-update kept push` pushes a kept tree of `repo#number` as by default:
- * `kept/<owner>-<name>-<number>`. Not under `pr-update/`, which pr-update makes and deletes: a
- * pushed branch is the person's, and a later keep of the same PR in the checkout pushed to
- * would take it over.
+ * `kept/<owner>-<name>-<number>`, with a leading `.` as `_`, since no part of a ref may start
+ * with one. Not under `pr-update/`, which pr-update makes and deletes: a pushed branch is the
+ * person's, and a later keep of the same PR in the checkout pushed to would take it over.
  */
 export function keptPushBranch(repo: string, number: number): string {
-  return `kept/${qualifiedName(repo, number)}`
+  return `kept/${qualifiedName(repo, number).replace(/^\./, '_')}`
 }
 
 /** The file of a PR's record in `place`: `<number>.json`. */
@@ -179,14 +185,16 @@ function sidecar(place: KeptPlace, number: number): string {
 }
 
 /**
- * The record in the file `name` of `place`, when it is one this place could have written: its
- * `number` an integer, its file named for its number, its `path` an absolute folder directly in
- * `place.trees`, its `branch` the kept branch its repository and number give, and its `gitDir`,
- * when set, an absolute path. A record is JSON on disk, and its `path`,
- * `branch` and `gitDir` say what a discard deletes, so a record that breaks any of these rules
- * is refused: `onRefused` is told, and the caller leaves it alone. One that is not a record at
- * all, or whose tree is gone, is ignored, and so is one that cannot be read, or whose tree
- * cannot, after `onUnreadable` is told.
+ * The record in the file `name` of `place`, when it is one this place could have written. A
+ * record is JSON on disk, and its `path`, `branch` and `gitDir` say what a discard deletes, so
+ * one is refused, with `onRefused` told, and the caller leaves it alone, when:
+ * - its `path` is not an absolute folder directly in `place.trees`, or is a symbolic link;
+ * - its `branch` is not the kept branch its repository and number give;
+ * - its `gitDir` is set and is not an absolute path.
+ *
+ * One is ignored when it is not an object, or has no string `repo` or `path`; when its `number`
+ * is not an integer, or does not match its file's name; and when its tree is gone. So is one that
+ * cannot be read, or whose tree cannot, after `onUnreadable` is told.
  */
 function readRecord(
   place: KeptPlace,
@@ -319,18 +327,19 @@ function keptOwner(git: Git, place: KeptPlace, record: KeptRecord): Git | null {
 
 /**
  * What `git worktree list` in the owner of `record`'s tree says of it:
- * - `kept`: listed at its path, on any branch but a scratch one, or its owner is gone, so there is
- *   nothing to ask and its place alone was checked (`readRecord`);
- * - `forged`: not listed at its path, listed on a scratch branch (a run's worktree, which a
- *   record can name now that kept trees stay among them), or the list could not be read
- *   (`unlisted`). The record does not name a tree pr-update kept, or nothing says it does, and is
- *   refused.
+ * - `kept`: listed at its path on neither a scratch branch nor, for a live run's tree, any branch
+ *   but the record's; or its owner is gone, so there is nothing to ask and its place alone was
+ *   checked (`readRecord`);
+ * - `forged`: not listed at its path, listed on a scratch branch (a run's worktree: kept trees
+ *   sit among the run worktrees, so a record can name one), a live run's worktree
+ *   (`runTreeLive`) not on the record's branch, or the list could not be read. The record does
+ *   not name a tree pr-update kept, or nothing says it does, and is refused.
  *
  * Asked before anything runs git in the tree itself, since a folder that is not a worktree can
  * hold a `.git` file that points anywhere. A path is matched as given or by its real path; a
  * kept path that is itself a symbolic link was refused by `readRecord`.
  */
-export type KeptTreeCheck = { kind: 'kept' } | { kind: 'forged'; why: string; unlisted?: true }
+export type KeptTreeCheck = { kind: 'kept' } | { kind: 'forged'; why: string }
 
 /** See {@link KeptTreeCheck}. */
 export function keptTreeCheck(git: Git, place: KeptPlace, record: KeptRecord): KeptTreeCheck {
@@ -338,16 +347,15 @@ export function keptTreeCheck(git: Git, place: KeptPlace, record: KeptRecord): K
   if (owner === null) return { kind: 'kept' }
   const listed = owner.try.worktrees()
   if (!listed.ok) {
-    return { kind: 'forged', why: `its owner's worktrees could not be listed`, unlisted: true }
+    return { kind: 'forged', why: `its owner's worktrees could not be listed` }
   }
-  const path = realOr(record.path)
-  const entry = listed.value.find((w) => w.path === record.path || realOr(w.path) === path)
+  const entry = worktreeAt(listed.value, record.path)
   if (entry === undefined) {
     return { kind: 'forged', why: `${record.path} is not a worktree of its checkout` }
   }
   // A keep puts its tree on the PR's branch before it writes the record, so a record naming a
-  // tree on a scratch branch (`WORK_BRANCH` in execute.ts) is not its own: that is a run's.
-  if (entry.branch?.startsWith('pr-update/scratch-') === true) {
+  // tree on a scratch branch is not its own: that is a run's.
+  if (isScratchBranch(entry.branch)) {
     return { kind: 'forged', why: `${record.path} is a run's worktree, on its scratch branch` }
   }
   // A live run's worktree, detached as between PRs, is that run's. (A tree a live run of another
@@ -410,7 +418,7 @@ export function discardKept(git: Git, place: KeptPlace, record: KeptRecord): voi
     if (problem !== null) throw new KeptRefusedError(keptRefusal(place, record, problem))
     rmSync(record.path, { recursive: true, force: true })
   } else {
-    dropTree(owner, record.path, place.records ?? PRUNE_ALL)
+    removeWorktreeOrThrow(owner, record.path, place.records ?? PRUNE_ALL)
     owner.try.deleteBranch(record.branch, { force: true })
   }
   dropKeptRecord(place, record)
@@ -438,8 +446,9 @@ type KeptTarget = Pick<KeptRecord, 'repo' | 'number' | 'head' | 'base' | 'headOi
  * is left for the caller, which makes the run a new worktree.
  *
  * @throws when the kept tree this PR already has cannot be discarded, or when the branch, log or
- * record cannot be written. The worktree is then as it was, detached at its commit, and no record
- * names it.
+ * record cannot be written. No record then names the run's worktree, and it has no kept branch.
+ * It is left untouched when the old kept tree could not be discarded; otherwise it is detached at
+ * its commit.
  */
 export function keepWorktree(
   git: Git,
@@ -463,16 +472,6 @@ export function keepWorktree(
     git.try.deleteBranch(branch, { force: true })
     throw e
   }
-}
-
-/**
- * Remove the worktree at `path`, its folder, and git's record of it.
- *
- * @throws when git will not remove it (a locked one, say).
- */
-function dropTree(git: Git, path: string, records: WorktreeRecords): void {
-  const left = removeWorktree(git, path, records)
-  if (left !== undefined) throw new Error(left)
 }
 
 function finishKeep(

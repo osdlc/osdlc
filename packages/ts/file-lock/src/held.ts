@@ -47,7 +47,7 @@ export type LockContent<F extends object = Record<string, unknown>> = F & { toke
 
 /** A lock as found on disk. */
 export interface HeldLock<F extends object = Record<string, unknown>> {
-  /** The parsed content, or null when the file is not a JSON object or its `token` is not a string. */
+  /** The parsed content, or null when the file is not a JSON object or has a `token` that is not a string. */
   content: LockContent<F> | null
   /** When the lock was last written or touched. */
   mtimeMs: number

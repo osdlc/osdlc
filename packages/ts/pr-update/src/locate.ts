@@ -38,7 +38,13 @@ import type { CommandRunner } from '@osdlc/command-seam'
 import { CheckoutLocator, type LocateOptions } from '@osdlc/ecosystem/repositories'
 import { Git, parseRemoteUrl } from '@osdlc/typed-git'
 
-import { folderProblem, ownedByMe, type FolderCheckOptions, type OwnedCheck } from './folders.ts'
+import {
+  fixSuffix,
+  folderProblem,
+  ownedByMe,
+  type FolderCheckOptions,
+  type OwnedCheck,
+} from './folders.ts'
 import type { FoundCheckout, LocateTarget } from './ports.ts'
 import { targetGitOptions } from './update/execute.ts'
 
@@ -121,12 +127,8 @@ export function standaloneLocate(
       target === undefined ? repo : { host: target.host, owner: target.owner, repo: target.name },
     )
     const shallow: string[] = []
-    // Before pr-update's own git there, all with hooks off: `portProblem` (`remote get-url`),
-    // `isShallow` (`rev-parse --is-shallow-repository`), then the fetch, `worktree add` and push.
-    // The locator's read-only scan has already run git in it: `rev-parse` for the work tree's
-    // top, `mainCheckout` (`rev-parse`, and `config --get core.worktree` or `worktree list`) and
-    // `remote get-url`. Its `ssh -G` runs only for a checkout whose owner and name match, with a
-    // plain host name.
+    // The folder rule runs before any other git of pr-update's in the checkout (see
+    // `checkoutProblem`).
     const safe = matches.filter((m) => {
       const why = checkoutProblem(m.path, opts.git, opts.rule)
       if (why === null) return true
@@ -262,7 +264,7 @@ function ownerCheck(rule: StandaloneLocateOptions['rule']): (p: string) => strin
     }
     const why = folderProblem(p, st, owned, rule?.folders)
     if (why === null) return null
-    return why.fix === undefined ? why.problem : `${why.problem}; ${why.fix}`
+    return `${why.problem}${fixSuffix(why)}`
   }
 }
 
@@ -285,7 +287,7 @@ export function gitDirProblem(
  * not of the port `target` names, or null. An `http(s)` origin carries its port (none, or the
  * scheme's own, is no port), which must be `target`'s. An ssh origin's port, if any, is the ssh
  * server's and says nothing about the web one, so with a port in `--repo` it cannot be told to
- * be the same server, and is not used; with none, it is, as before.
+ * be the same server, and is not used; with none, it is used.
  */
 function portProblem(
   path: string,

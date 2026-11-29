@@ -2,8 +2,9 @@
  * `pr-update survey`: every open PR's drift from its base, the stack it is in,
  * and how it would be brought up to date.
  *
- * Read-only: it fetches, then reads. No checkout, no worktree, no index, and
- * nothing is pushed. `pr-update update` acts on this.
+ * Read-only apart from the fetch and, for a managed clone, its lock, last-used
+ * stamp and `git maintenance run --auto`. No checkout, no worktree, no index,
+ * and nothing is pushed. `pr-update update` acts on this.
  *
  * It knows three things that a per-PR check cannot.
  *
@@ -161,6 +162,17 @@ export interface RepoTarget {
   unserved?: string | undefined
 }
 
+/** `t` with no checkout serving it: no path, source or found, and `unserved` when given. */
+export function withoutCheckout(t: RepoTarget, unserved?: string): RepoTarget {
+  return {
+    ...t,
+    path: null,
+    source: null,
+    found: null,
+    ...(unserved === undefined ? {} : { unserved }),
+  }
+}
+
 /** A worktree {@link ManagedClones.removing} takes out of a clone: the run's own, or a kept one. */
 export interface RemovedTree {
   path: string
@@ -200,7 +212,8 @@ export interface ManagedClones {
   use<T>(clone: string, read: (mayFetch: boolean) => T, gone: (why: string) => T): T
   /**
    * Let go of the lock {@link provide} took for the clone at `clone`: the run has added its
-   * worktree there, or has nothing to do in it. Nothing when the run does not hold it.
+   * worktree there, or has nothing to do in it. Nothing when the run does not hold it. `clone`
+   * may be spelled through a symbolic link or resolved; either names the same lock.
    */
   release(clone: string): void
   /**
@@ -665,9 +678,8 @@ export interface ResolveTargetsOptions {
  * unmeasurable, not dropped. Quietly surveying fewer repositories than were
  * asked for would be worse.
  *
- * @throws SurveyUsageError when a `--repo` is not `owner/name` or `host/owner/name` (one
- * that cannot be a trust key, or whose name ends in `.git`), or when
- * two name one `owner/name` on different hosts: every report and `--pr` key names a
+ * @throws SurveyUsageError when `parseRepoFlag` refuses a `--repo`, or when two name one
+ * `owner/name` on different hosts: every report and `--pr` key names a
  * repository by `owner/name` alone, so the run could not tell them apart.
  */
 export function resolveTargets(
@@ -1055,7 +1067,8 @@ export function runSurvey(args: SurveyArgs, env: SurveyEnv): SurveyReport {
  * which checkout each target's PRs are updated in, so every target is
  * resolved, and located, once per run. `resolved` is {@link surveyTargets}'
  * answer when the caller has it already (`update --apply` clones between the
- * two), so nothing is located twice.
+ * two), so nothing is located twice. A clone found gone after it was read
+ * ({@link ManagedClones.use}) comes back with no path and its `unserved` reason.
  */
 export function surveyWithTargets(
   args: SurveyArgs,
@@ -1096,6 +1109,8 @@ export function surveyWithTargets(
   const repos: SurveyReport['repos'] = []
   const allRows: SurveyRow[] = []
   let branchMatches = 0
+  /** A target whose clone a prune removed during the read, as the run must now see it. */
+  const goneTargets = new Map<RepoTarget, RepoTarget>()
 
   for (const target of targets) {
     const measurable = target.path !== null
@@ -1103,8 +1118,8 @@ export function surveyWithTargets(
       target.path === null || target.source === null
         ? null
         : { path: target.path, source: target.source }
-    // A checkout other than the project root is someone else's: git runs there with hooks off
-    // and without an inherited `GIT_DIR`, as `update` runs it (`targetGitOptions`).
+    // A checkout other than the project root, located or a managed clone: git runs there with
+    // hooks off and without an inherited `GIT_DIR`, as `update` runs it (`targetGitOptions`).
     const elsewhere = target.source === 'located' || target.source === 'clone'
     const git = new Git(
       target.path ?? env.projectRoot,
@@ -1181,7 +1196,7 @@ export function surveyWithTargets(
     // a `fetch.prune` in its config: against that refspec, prune would delete
     // every `<remote>/*` ref with no branch behind it, such as a `pr/*` the
     // checkout's own fetch line keeps there. A managed clone is the run's own, so its
-    // unscoped fetch prunes. A clone is fetched and read under its lock, which stamps it as used.
+    // unscoped fetch prunes. Its lock and stamp: `ManagedClones.use`.
     const { remote } = target
     const own = target.source === 'root'
     const clone = target.source === 'clone'
@@ -1241,6 +1256,8 @@ export function surveyWithTargets(
         ? env.clones.use(target.path, read, gone)
         : read(true)
     if (unserved !== undefined) {
+      // No checkout serves it now, and `update` skips its PRs with why.
+      goneTargets.set(target, withoutCheckout(target, unserved))
       repos.push({ repo: target.repo, measurable: false, checkout: null, fetched, cycles })
       allRows.push(...rows)
       continue
@@ -1269,7 +1286,7 @@ export function surveyWithTargets(
       skip: count((r) => r.strategy === 'skip'),
     },
   }
-  return { report, targets }
+  return { report, targets: targets.map((t) => goneTargets.get(t) ?? t) }
 }
 
 /**

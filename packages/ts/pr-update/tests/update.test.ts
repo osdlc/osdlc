@@ -977,7 +977,7 @@ describe("runUpdate — the project root's run worktree", () => {
   })
   afterEach(() => fx.cleanup())
 
-  test('runs none of the hooks a PR commits under a relative core.hooksPath (final review)', async () => {
+  test('runs none of the hooks a PR commits under a relative core.hooksPath', async () => {
     // The control: checking the PR's head out in a worktree of the root fires its post-checkout.
     const control = join(fx.parent, 'control')
     fx.worker.git.raw(['worktree', 'add', '-q', '--detach', control, 'origin/main'])
@@ -1477,7 +1477,7 @@ describe('runUpdate --restack — a three-level stack, against real git', () => 
     ])
   })
 
-  test('a restack child whose kept tree is untouched is still restacked (second review)', async () => {
+  test('a restack child whose kept tree is untouched is still restacked', async () => {
     keepP()
     const out = await run({ apply: true, strategy: 'merge' })
     expect(out.results.map((r) => [r.number, r.status, r.restackedOnto])).toEqual([

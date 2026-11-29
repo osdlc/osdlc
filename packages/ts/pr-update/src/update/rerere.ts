@@ -2,13 +2,14 @@
  * A managed clone's rerere cache, owned by one run at a time.
  *
  * A run that wants rerere in a clone takes the clone's rerere lock, `pr-update-rerere.lock` in
- * the clone's git directory, without waiting. Holding it, the run empties `rr-cache/` first, and
- * keeps the lock until its last integration in the clone is done; then it empties `rr-cache/`
- * again and lets go. So every resolution git replays was recorded by this run, while it held the
- * lock. A run that cannot get the lock (another live run holds it) works without rerere. A lock
- * whose holder was killed is taken over by file-lock's dead-holder rule (`./process-lock.ts`), and
- * the new holder empties the cache before anything else, so a killed run's resolutions are never
- * replayed.
+ * the clone's git directory, without waiting. Holding it, the run empties `rr-cache/` first,
+ * again after each PR that is not pushed, and keeps the lock until its last integration in the
+ * clone is done; then it empties `rr-cache/` a last time and lets go. So every resolution git
+ * replays was recorded by this run, while it held the lock, by a PR that was pushed or by the PR
+ * in flight. A run that cannot get the lock (another live run holds it) works without rerere.
+ * A lock whose holder was killed is taken over by file-lock's dead-holder rule
+ * (`../process-lock.ts`), and the new holder empties the cache before anything else, so a killed
+ * run's resolutions are never replayed.
  *
  * Emptying fails closed: when the clone's git directory cannot be found, or `rr-cache/` cannot be
  * removed, the run uses no rerere from then on.

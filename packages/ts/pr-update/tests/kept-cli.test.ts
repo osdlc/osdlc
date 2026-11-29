@@ -12,6 +12,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -239,7 +240,7 @@ describe('kept push', () => {
     expect(git(mine, 'for-each-ref')).toBe('')
   })
 
-  test('a branch pushed into a checkout outlives a keep and a discard of the same PR there (review round 2)', async () => {
+  test('a branch pushed into a checkout outlives a keep and a discard of the same PR there', async () => {
     const { sha } = keep(7)
     const other = join(scratch, 'other')
     git(scratch, 'clone', '-q', root, other)
@@ -291,7 +292,7 @@ describe('kept push', () => {
   }
 
   test.skipIf(process.platform === 'win32')(
-    'a checkout owner whose config others can write is refused, and nothing in it runs (review round 2)',
+    'a checkout owner whose config others can write is refused, and nothing in it runs',
     async () => {
       keep(7)
       const marker = plantCommand(join(root, '.git'))
@@ -304,7 +305,7 @@ describe('kept push', () => {
   )
 
   test.skipIf(process.platform === 'win32')(
-    'a managed clone owner whose config others can write is refused, and nothing in it runs (review round 2)',
+    'a managed clone owner whose config others can write is refused, and nothing in it runs',
     async () => {
       const clone = join(scratch, 'clones', 'github.com', 'acme', 'api.git')
       mkdirSync(join(clone, '..'), { recursive: true })
@@ -316,6 +317,22 @@ describe('kept push', () => {
       expect(existsSync(marker)).toBe(false)
       expect(r.code).toBe(EXIT.error)
       expect(r.err).toContain(join(clone, 'config'))
+      expect(git(mine, 'for-each-ref')).toBe('')
+    },
+  )
+
+  // A symbolic link needs a privilege on Windows.
+  test.skipIf(process.platform === 'win32')(
+    'an owner whose clone marker is a dangling link is checked as a managed clone, and refused',
+    async () => {
+      const clone = join(scratch, 'clones', 'github.com', 'acme', 'api.git')
+      mkdirSync(join(clone, '..'), { recursive: true })
+      git(scratch, 'clone', '-q', '--bare', root, clone)
+      symlinkSync(join(scratch, 'nowhere'), join(clone, CLONE_MARKER))
+      keep(7, 'acme/api', clone)
+      const r = await run(root, 'kept', 'push', '7', '--to', 'mine')
+      expect(r.code).toBe(EXIT.error)
+      expect(r.err).toContain(`${join(clone, CLONE_MARKER)} is not a plain file`)
       expect(git(mine, 'for-each-ref')).toBe('')
     },
   )

@@ -95,7 +95,7 @@ test.skipIf(process.platform === 'win32')(
   },
 )
 
-// POSIX only: the stand-ins have no `.exe` or `.cmd` extension, so Windows rules do not match them; 19-find-on-windows covers Windows.
+// POSIX only: it runs `sh` over a `:`-separated PATH. tests/which.test.ts covers absolutePathEntries on Windows.
 test.skipIf(process.platform === 'win32')(
   'a child that looks a program up itself gets only the absolute PATH entries',
   async () => {

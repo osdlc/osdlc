@@ -1346,7 +1346,7 @@ describe('the executor against real git', () => {
       expectFailedUnpushed(r, 'newfile', 'conflict markers in scratch.md')
     })
 
-    test('a repair whose file holds a divider of twelve `>` is not rejected (round 2)', async () => {
+    test('a repair whose file holds a divider of twelve `>` is not rejected', async () => {
       // `git diff --check` reads a marker as exactly seven characters, and so does this check.
       const r = await repairConflict(
         'divider',
@@ -1362,8 +1362,9 @@ describe('the executor against real git', () => {
       ['9', 9],
       // git 2.47 and earlier read `8abc` with atoi and write 8-character markers; 2.48 writes 7.
       ['8abc', 8],
+      ['8abc', 7],
     ])(
-      'a repair that leaves markers of a length `conflict-marker-size=%s` gives is rejected (round 2, round 3)',
+      'a repair that leaves markers of a length `conflict-marker-size=%s` gives is rejected: %i characters',
       async (value, length) => {
         const { git } = fx.worker
         fx.worker.commit('attributes', {
@@ -1378,6 +1379,19 @@ describe('the executor against real git', () => {
         expectFailedUnpushed(r, 'sized', 'conflict markers in shared.ts')
       },
     )
+
+    test('a 7-character line is not a marker in a file whose `conflict-marker-size` is a clean 20', async () => {
+      // Every supported git reads `20` the same way, so its markers are 20 long, and a project
+      // raises the size so that a file can hold 7-character lines like this one.
+      const { git } = fx.worker
+      fx.worker.commit('attributes', { '.gitattributes': 'shared.ts conflict-marker-size=20\n' })
+      git.push('origin', 'main')
+      const resolved = 'both\n<<<<<<< ours is a doc line\n'
+      const r = await repairConflict('clean20', fakeRepair(writeShared(resolved)))
+      expect(r.out).toMatchObject({ status: 'updated', pushed: true })
+      git.fetch('origin')
+      expect(git.showAtRev('origin/clean20', 'shared.ts')).toBe(resolved)
+    })
 
     test('a repair planned under rebase lands on a merge', async () => {
       const r = await repairConflict('rebrep', fakeRepair(writeShared('both\n')), 'rebase')
@@ -1491,7 +1505,7 @@ describe('the executor against real git', () => {
         }
       }
 
-      describe('a conflict rerere never tracks is not taken for a replay (review round 1)', () => {
+      describe('a conflict rerere never tracks is not taken for a replay', () => {
         /** A PR and `main` each changing `file` from `base`, under `attributes` set on `main` first. */
         function conflictOn(
           file: string,
@@ -1558,7 +1572,7 @@ describe('the executor against real git', () => {
           ['a binary file', 'merge', null, (w: string) => `\u0000\u0001${w}`],
           ['a binary file', 'rebase', null, (w: string) => `\u0000\u0001${w}`],
         ] as const)(
-          'a file name that forges the replay line does not make %s count as replayed, by %s (final review)',
+          'a file name that forges the replay line does not make %s count as replayed, by %s',
           async (_, strategy, attrs, side) => {
             const { git } = fx.worker
             if (attrs !== null) {
@@ -1591,7 +1605,7 @@ describe('the executor against real git', () => {
         )
 
         withNewlineNames(
-          'a file name that forged the line at an earlier stop of a rebase does not make a later one count as replayed (final review)',
+          'a file name that forged the line at an earlier stop of a rebase does not make a later one count as replayed',
           async () => {
             // `--continue` prints "Recorded resolution for '<path>'" for the stop before, so the
             // forged line arrives at the second stop, where the forging file no longer conflicts.
@@ -1647,7 +1661,7 @@ describe('the executor against real git', () => {
           ['a merge driver resolves', 'merge', THEIRS_DRIVER],
           ['a merge driver resolves', 'rebase', THEIRS_DRIVER],
         ] as const)(
-          'a file name that forges the replay line at the same stop does not make a text file %s count as replayed, by %s (round 1, round 2)',
+          'a file name that forges the replay line at the same stop does not make a text file %s count as replayed, by %s',
           async (_, strategy, attributes) => {
             const { git } = fx.worker
             addTheirsDriver()
@@ -1682,7 +1696,7 @@ describe('the executor against real git', () => {
           ['with longer markers', LONG_MARKERS],
           ['a merge driver resolves', THEIRS_DRIVER],
         ])(
-          'a file name that forged the line at an earlier stop of a rebase does not make a text file %s count as replayed at a later one (round 1, round 2)',
+          'a file name that forged the line at an earlier stop of a rebase does not make a text file %s count as replayed at a later one',
           async (_, attributes) => {
             // At the second stop only `victim.txt` conflicts. The forged line comes from the
             // "Recorded resolution for '<forging name>'." that `--continue` prints for the first.
@@ -1742,7 +1756,7 @@ describe('the executor against real git', () => {
           ['a binary file', 'merge', 'bin.dat', null, (w: string) => `\u0000\u0001${w}`],
           ['a binary file', 'rebase', 'bin.dat', null, (w: string) => `\u0000\u0001${w}`],
         ] as const)(
-          'a replay line for %s is not believed, by %s: rerere never tracks it (final review)',
+          'a replay line for %s is not believed, by %s: rerere never tracks it',
           async (_, strategy, file, attrs, side) => {
             const oid = conflictOn(file, attrs, side)
             const results = await updateAll(
@@ -1759,7 +1773,7 @@ describe('the executor against real git', () => {
         )
 
         test.each(['merge', 'rebase'] as const)(
-          'a replay line for a text file with longer markers is not believed while its markers stay, by %s (round 1)',
+          'a replay line for a text file with longer markers is not believed while its markers stay, by %s',
           async (strategy) => {
             // Its 8-character markers are what `conflict-marker-size` asks git to write.
             const oid = conflictOn(
@@ -1787,7 +1801,7 @@ describe('the executor against real git', () => {
           ['unset', 'victim.txt -conflict-marker-size\n'],
           ['0', 'victim.txt conflict-marker-size=0\n'],
         ])(
-          'a replay line is not believed for a text file whose `conflict-marker-size` is %s, however the git in use reads it (round 2, round 3)',
+          'a replay line is not believed for a text file whose `conflict-marker-size` is %s, however the git in use reads it',
           async (_, attributes) => {
             const oid = conflictOn('victim.txt', attributes, (w) => `l1\n${w}\nl3\n`)
             const results = await updateAll(
@@ -1954,7 +1968,7 @@ describe('the executor against real git', () => {
         expect(results[1]!.outcome).not.toHaveProperty('replayed')
       })
 
-      test('a run whose first worktree cannot be added lets go of the rerere lock (review round 3)', async () => {
+      test('a run whose first worktree cannot be added lets go of the rerere lock', async () => {
         // A base that is not there: `git worktree add` fails before any PR is tried.
         await expect(
           runAll([target({ number: 1, head: 'topic', base: 'gone' })], {}),
@@ -1966,7 +1980,7 @@ describe('the executor against real git', () => {
         later!.release()
       })
 
-      test('a run whose clone lock cannot be let go lets go of the rerere lock too (review round 3)', async () => {
+      test('a run whose clone lock cannot be let go lets go of the rerere lock too', async () => {
         const lock = {
           added: () => {
             throw new Error('EACCES')
@@ -1986,7 +2000,7 @@ describe('the executor against real git', () => {
         expect(existsSync(resolve(fx.worker.dir, rereLock()))).toBe(false)
       })
 
-      test('a run whose worktree cleanup throws still lets go of the rerere lock, and the error reaches the caller (review round 3)', async () => {
+      test('a run whose worktree cleanup throws still lets go of the rerere lock, and the error reaches the caller', async () => {
         const lock = {
           added: () => {},
           keeping: (_: string, fn: () => void) => (fn(), true),
@@ -2764,6 +2778,28 @@ describe('updateAll', () => {
       'removing: listed true',
       'removed: listed false',
     ])
+  })
+
+  test('with a lock and no targets, it lets go at once and adds no worktree', async () => {
+    const { git } = fx.worker
+    const before = git.worktrees().length
+    const events: string[] = []
+    const results = await updateAll(git, [], SETTINGS, recorder(), {
+      apply: true,
+      worktreeRoot: join(fx.worker.dir, '.pr-update', 'none'),
+      lock: {
+        added: () => events.push('added'),
+        keeping: () => {
+          throw new Error('nothing failed, so nothing is kept')
+        },
+        removing: () => {
+          throw new Error('no worktree was added, so none is removed')
+        },
+      },
+    })
+    expect(results).toEqual([])
+    expect(events).toEqual(['added'])
+    expect(git.worktrees()).toHaveLength(before)
   })
 
   test("untracked output one PR's verify left is not committed into the next PR", async () => {

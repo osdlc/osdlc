@@ -113,7 +113,7 @@ describe('integration verbs — argv', () => {
     expect(calls[0]).toEqual(['ls-files', '-u', '-z'])
   })
 
-  test('lsFilesUnmerged keeps a path that holds a newline or a carriage return (final review)', () => {
+  test('lsFilesUnmerged keeps a path that holds a newline or a carriage return', () => {
     const sha = 'a'.repeat(40)
     const rows = [`100644 ${sha} 2\ta\nb.txt`, `100644 ${sha} 3\tc\rd.txt`, '']
     const { runner } = recorder(res(0, rows.join('\0')))

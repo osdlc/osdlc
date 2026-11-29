@@ -768,7 +768,9 @@ under `repaired`. A rehearsal never calls the repair.
 A conflict marker, here and for a replayed path, is a line that starts with a run of exactly the
 marker size of `<` or `>`. The size comes from the file's `conflict-marker-size`, read as any
 supported git reads it: git 2.48 and later take only a whole number, and earlier git takes the
-leading digits, so `8abc` is 8 there and 7 from 2.48. 7 is always checked as well.
+leading digits, so `8abc` is 8 there and 7 from 2.48. A whole number from 1 to 2147483647 is read
+the same by both and gives only that size, so a file whose size is raised may hold 7-character
+lines. Any other value gives every size either git could use, 7 among them.
 
 `repair.command` runs a shell command in the update worktree. It gets the
 request as JSON on stdin and as `PR_UPDATE_KIND`, `PR_UPDATE_PR`,

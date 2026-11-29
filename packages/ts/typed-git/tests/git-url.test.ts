@@ -177,7 +177,7 @@ describe('parseRemoteUrl', () => {
     expect(parseRemoteUrl('git@github.com:acme/widgets.git/')?.repo).toBe('widgets')
   })
 
-  test('scp-style with no user, as git reads it, but not a drive letter (second review)', () => {
+  test('scp-style with no user, as git reads it, but not a drive letter', () => {
     expect(parseRemoteUrl('github.com:acme/widgets.git')).toEqual({
       host: 'github.com',
       port: null,

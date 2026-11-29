@@ -1,8 +1,8 @@
 /**
  * The folders pr-update keeps its clones and worktrees in: the mode it makes them with, and the
  * check every walk applies before it uses or removes anything in one (D-0005, "Clone step 1").
- * A leaf module, so the code that makes folders (`update/execute.ts`, `update/kept.ts`) and the
- * code that checks them (`mirror.ts`, `prune.ts`) share one rule without importing each other.
+ * A leaf module, so the code that makes folders and the code that checks them share one rule
+ * without an import cycle.
  */
 
 import { lstatSync, statSync, type Stats } from 'node:fs'
@@ -31,7 +31,12 @@ export const FOLDER_MODE = 0o755
 export interface FolderProblem {
   problem: string
   fix?: string
+  /** Set when the problem is that a folder could not be read: the error the read gave. */
+  readError?: unknown
 }
+
+/** A problem's fix as the end of a message, `; <fix>`, or `''` when it names none. */
+export const fixSuffix = (p: FolderProblem): string => (p.fix === undefined ? '' : `; ${p.fix}`)
 
 /**
  * Who the check is run for. Each defaults to this process's; a test injects others, since it
@@ -103,7 +108,8 @@ export function folderProblem(
 /**
  * What is wrong with `root` (followed if it is a symbolic link) or the folders `between` it and
  * something under it, as far as they exist ({@link folderProblem}; a folder between may not be a
- * symbolic link), and how to fix it; null when nothing is.
+ * symbolic link), and how to fix it; null when nothing is. One that cannot be read (a folder
+ * above it cannot be searched) is a problem too.
  */
 export function foldersProblem(
   root: string,
@@ -111,10 +117,16 @@ export function foldersProblem(
   owned: OwnedCheck = ownedByMe,
   opts: FolderCheckOptions = {},
 ): FolderProblem | null {
-  for (const [dir, st] of [
-    [root, statOrNull(root)],
-    ...between.map((d) => [d, lstatOrNull(d)] as const),
+  for (const [dir, look] of [
+    [root, statOrNull],
+    ...between.map((d) => [d, lstatOrNull] as const),
   ] as const) {
+    let st: Stats | null
+    try {
+      st = look(dir)
+    } catch (e) {
+      return { problem: `${dir} cannot be read`, readError: e }
+    }
     if (st === null) break
     if (st.isSymbolicLink()) return { problem: `${dir} is a symbolic link` }
     const why = folderProblem(dir, st, owned, opts)
@@ -127,6 +139,8 @@ export function foldersProblem(
  * What is wrong with the folders between `root` and `path` ({@link foldersProblem}), or with
  * `path` itself, which must be the person's own; null when nothing is. Every walk that removes
  * something asks it first: nothing is removed from a folder someone else could write to.
+ *
+ * A folder that cannot be read throws, as reading it would.
  *
  * `root` is compared by its real path (`realOr`), since `path` may come from git, which names a
  * worktree by its real path, while `root` is spelled as configured. A `path` spelled through
@@ -146,8 +160,9 @@ export function placeProblem(
   const between: string[] = []
   for (let d = dirname(at); within(real, d) && !same(d, real); d = dirname(d)) between.unshift(d)
   const folders = foldersProblem(real, between, owned, check)
-  if (folders !== null)
-    return `${folders.problem}${folders.fix === undefined ? '' : `; ${folders.fix}`}`
+  // A removal walk reports what it cannot read as a failure, not as a folder it refused.
+  if (folders?.readError !== undefined) throw folders.readError
+  if (folders !== null) return `${folders.problem}${fixSuffix(folders)}`
   const st = lstatOrNull(path)
   return st !== null && !owned(st) ? `${path} belongs to another user` : null
 }
@@ -199,11 +214,13 @@ export function isGone(path: string): boolean {
   }
 }
 
+/** `stat` of `path` (a symbolic link is followed), or null when nothing is there, as for {@link lstatOrNull}. */
 function statOrNull(path: string): Stats | null {
   try {
     return statSync(path)
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
     throw e
   }
 }

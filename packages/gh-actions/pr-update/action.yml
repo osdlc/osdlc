@@ -74,11 +74,11 @@ inputs:
   cache-attempts:
     description: >-
       Keep pr-update's failed-attempt record between runs with actions/cache
-      (.pr-update/attempts for pr-update 0.17 and earlier, attempts/ in its state
-      directory after), so a PR that already conflicted at its current head and
-      base is not retried, and no agent tokens are spent on it again. The first
-      run of a pr-update after 0.17 starts with no record, since 0.17 and
-      earlier kept theirs in .pr-update/attempts.
+      (attempts/ in its state directory; .pr-update/attempts for pr-update 0.17
+      and earlier), so a PR that already conflicted at its current head and base
+      is not retried, and no agent tokens are spent on it again. A pr-update
+      after 0.17 does not read .pr-update/attempts, so its first run starts with
+      no record.
     default: "true"
   extra-args:
     description: Extra arguments for `pr-update update`, split on whitespace (for example --retry-failed).
@@ -138,8 +138,9 @@ runs:
         restore-keys: pr-update-attempts-
 
     # actions/cache keys an entry to its `path` list as well, and a restore, by prefix too, finds
-    # only entries saved with the same list. Until this version first saves, the newest entry is
-    # one saved with `.pr-update/attempts` alone, so restore that when the step above finds none.
+    # only entries saved with the same list. Until this action's two-path save has run once, the
+    # newest entry is one saved with `.pr-update/attempts` alone, so restore that when the step
+    # above finds none.
     - if: inputs.cache-attempts == 'true' && steps.restore.outputs.cache-matched-key == ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -163,8 +164,8 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
-        # pr-update after 0.17 keeps its attempt records in its state directory, here, where the
-        # cache steps find them; 0.17 and earlier keep them in .pr-update/ and ignore this.
+        # pr-update's state directory, whose attempts/ the cache steps keep (see `cache-attempts`).
+        # 0.17 and earlier keep their records in .pr-update/ and ignore this.
         OSDLC_STATE_DIR: ${{ runner.temp }}/pr-update-state
         PR_UPDATE_VERSION: ${{ inputs.pr-update-version }}
         PR_NUMBER: ${{ inputs.pr }}

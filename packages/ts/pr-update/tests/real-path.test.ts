@@ -1,4 +1,4 @@
-/** realOr: the one real-path helper the update, kept-tree, prune and preflight code share. */
+/** realOr: the real-path helper pr-update's code shares. */
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'

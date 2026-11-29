@@ -141,7 +141,7 @@ describe('writeRoots', () => {
     expect(() => file.writeRoots(['/c'], { etag: null })).toThrow(WriteConflictError)
   })
 
-  test('two processes writing over one read: one writes, the other gets the conflict (second review)', async () => {
+  test('two processes writing over one read: one writes, the other gets the conflict', async () => {
     sb.writeFile('roots: [/a]\n')
     const { etag } = repositoriesFile(sb.opts).read()!
     const at = String(Date.now() + 1500)
@@ -156,7 +156,7 @@ describe('writeRoots', () => {
     expect([['/b'], ['/c']]).toContainEqual(roots)
   })
 
-  test('a fresh lock held by a live process is not taken over (review rounds 1 and 2)', () => {
+  test('a fresh lock held by a live process is not taken over', () => {
     sb.writeFile('roots: [/a]\n')
     const file = repositoriesFile(sb.opts)
     const { etag } = file.read()!
@@ -177,7 +177,7 @@ describe('writeRoots', () => {
     expect(readFileSync(sb.file, 'utf8')).toBe('roots: [/a]\n')
   })
 
-  test('a lock whose pid is alive but whose file is past the bound is taken over (review round 2)', () => {
+  test('a lock whose pid is alive but whose file is past the bound is taken over', () => {
     sb.writeFile('roots: [/a]\n')
     const file = repositoriesFile(sb.opts)
     const { etag } = file.read()!

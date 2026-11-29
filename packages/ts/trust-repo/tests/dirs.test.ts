@@ -1,7 +1,7 @@
 /**
  * Where a store lives when its tool passes `vendorDirs`, and that such a
  * store starts empty: grants in the old place are not carried over
- * (osdlc/osdlc#1010, with the copy dropped).
+ * (osdlc/osdlc#1010).
  *
  * Every test injects `env` and `home`, or a `dirs` built from them, so no
  * test reads or writes the developer's real trust store.

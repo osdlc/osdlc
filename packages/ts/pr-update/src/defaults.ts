@@ -108,12 +108,11 @@ export interface StandalonePortsOptions {
  * in pr-update's osdlc directories (`machine.ts`), under `<host>/<owner>/<name>` with the host's
  * port left out: run worktrees, and the failed ones kept as evidence, in the cache's
  * `worktrees/`; the records of kept ones in the state's `kept/`; and file attempts in the
- * state's `attempts/`. Its checkout's git directory gets git records, an `info/exclude` line
- * for a kept tree's verify log and, with submodules, `submodule.*` config put back after the
- * update (`TargetHome`).
+ * state's `attempts/`. What it still writes in its checkout's git directory: README, "A checkout
+ * found on this machine" (`TargetHome`).
  * With `attempts.store: git-ref`, its record and lease are refs on its own checkout's remote,
- * written with git's hooks off, as every git call in that checkout is: the project root's on
- * `remote` (default `origin`), as `Ports.attempts` and `Ports.lease`.
+ * the project root's on `remote` (default `origin`), as `Ports.attempts` and `Ports.lease`; any
+ * other target's with hooks off (`refEnv`).
  *
  * With `opts.clones`, a target with no checkout is served from its managed clone when one exists.
  *
@@ -271,11 +270,9 @@ function standaloneRecords(
  * and takes no runner, so the inherited `GIT_DIR` of a git hook cannot be unset there. A set
  * value wins over an inherited one, so this names the target's own repository: `GIT_DIR` and
  * `GIT_COMMON_DIR` are its common directory, its objects are its own, and no alternates are
- * added. ref-lease runs only `hash-object`, `mktree`, `commit-tree`, `update-ref`, `fetch`,
- * `push` and `ls-remote`, which read neither a work tree nor an index, so an inherited
- * `GIT_WORK_TREE` or `GIT_INDEX_FILE` changes nothing. Hooks and background maintenance are
- * off (`targetGitEnv`), as for every git call in a target, so its `fetch` in a managed clone starts
- * no `gc` there. Exported for its tests.
+ * added. ref-lease reads no work tree or index, so an inherited `GIT_WORK_TREE` or
+ * `GIT_INDEX_FILE` changes nothing. Hooks and background maintenance are off (`targetGitEnv`),
+ * as for every git call in a target. Exported for its tests.
  */
 export function refEnv(path: string, git: CommandRunner | undefined): Record<string, string> {
   const common = new Git(path, targetGitOptions(git)).try.gitCommonDir()
