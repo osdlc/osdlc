@@ -30,7 +30,13 @@ import {
   type Objection,
   type Plugin,
 } from '../src/index.ts'
-import { gone, javaHashHex, jetbrainsPlugin, type JetbrainsOptions } from '../src/jetbrains.ts'
+import {
+  JETBRAINS_LEGEND,
+  gone,
+  javaHashHex,
+  jetbrainsPlugin,
+  type JetbrainsOptions,
+} from '../src/jetbrains.ts'
 import { contractSuite, fakeContext, tempHome, type TempHome } from '../src/testing.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
@@ -811,6 +817,59 @@ describe('detection and roots', () => {
   })
 })
 
+describe('explanations', () => {
+  test('the legend covers every code it raises, and each objection carries an explanation', async () => {
+    const h = twoVersions()
+    const all = [
+      ...ours(
+        await survey(
+          [
+            make(h, {
+              ps: psOf([{ pid: 7, args: '/Applications/RustRover.app/Contents/MacOS/rustrover' }]),
+            }),
+          ],
+          ctx(),
+        ),
+      ),
+      ...ours(await survey([make(h, { ps: psOf(new Error('ps: not allowed')) })], ctx())),
+    ]
+    put(join(config(h), 'Toolbox', 'state.json'), 48, '{ not json')
+    all.push(...ours(await survey([make(h)], ctx())))
+    expect(new Set(all.map((o) => o.code))).toEqual(
+      new Set(['live-process', 'process-table-unreadable', 'installs-unreadable']),
+    )
+    for (const o of all) {
+      expect(JETBRAINS_LEGEND[o.code], o.code).toBeDefined()
+      expect(o.explain).toMatchObject({ title: JETBRAINS_LEGEND[o.code]!.title, why: o.reason })
+    }
+    expect(all.find((o) => o.code === 'live-process')!.explain!.todo?.[0]?.text).toBe(
+      'Quit RustRover, then sweep again',
+    )
+  })
+
+  test('a held folder carries why and the pick that runs it; a log folder says what is lost', async () => {
+    const h = home()
+    install(h, 'RustRover', 'RustRover2026.1')
+    version(h, 'RustRover2025.1', 2)
+    version(h, 'RustRover2024.1', 48)
+    const s = await survey([make(h)], ctx())
+    const recent = s.candidates.find((c) => c.path === join(caches(h), 'RustRover2025.1'))!
+    expect(recent.heldBecause).toMatchObject({
+      title: JETBRAINS_LEGEND['held:recent']!.title,
+      why: recent.why,
+      todo: expect.arrayContaining([expect.objectContaining({ flag: `--pick ${recent.id}` })]),
+    })
+    const log = s.candidates.find((c) => c.path === join(logs(h), 'RustRover2024.1'))!
+    expect(log.heldBecause).toMatchObject({
+      title: JETBRAINS_LEGEND['held:logs']!.title,
+      todo: [expect.objectContaining({ flag: `--pick ${log.id} --allow discard-user-data` })],
+    })
+    // One idle and rebuilt is not held, so it has no reason to be.
+    const idle = s.candidates.find((c) => c.path === join(caches(h), 'RustRover2024.1'))!
+    expect(idle.heldBecause).toBeUndefined()
+  })
+})
+
 describe('the contract suite', () => {
   test('jetbrains keeps the contract, with a version folder and a project cache', async () => {
     const h = twoVersions()
@@ -831,6 +890,7 @@ describe('the contract suite', () => {
       ...readFileSync(src, 'utf8').matchAll(/^(?:import|\}) .*from '([^']+)'$/gm),
     ].map((m) => m[1]!)
     expect(imports.filter((i) => i.startsWith('.')).sort()).toEqual([
+      './explain.ts',
       './helpers.ts',
       './kit.ts',
       './types.ts',
