@@ -243,9 +243,12 @@ export function parseRepoTarget(text: string): RepoCoordinate {
   throw new Error(`'${text}' is not owner/name or host/owner/name`)
 }
 
+/**
+ * `path` with every symlink resolved, in the letter case git reports, or `path` as given when it
+ * cannot be resolved.
+ */
 function realpathOr(path: string): string {
   try {
-    // The native call gives the name as stored, the letter case git reports.
     return realpathSync.native(path)
   } catch {
     return path

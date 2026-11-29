@@ -174,7 +174,6 @@ function realpathOr(path: string): string {
   const rest: string[] = []
   for (;;) {
     try {
-      // The native call gives the name as stored, the letter case git reports.
       return join(realpathSync.native(at), ...rest)
     } catch {
       const parent = dirname(at)
