@@ -409,9 +409,7 @@ const reportCli = () =>
       },
       raw: {
         kind: 'boolean',
-        negatable: true,
-        default: true,
-        help: "add the file as saved: a raw fold with each row's JSON and the whole JSON at the end (--no-raw leaves them out, for a much smaller file)",
+        help: "add the raw JSON: a fold with each row's data and the whole file's data at the end, re-formatted. It holds full paths and every plugin's evidence, nothing hidden; the page is about three times the size of the JSON",
       },
       ...HELP_FLAGS,
     },

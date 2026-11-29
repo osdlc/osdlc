@@ -42,7 +42,7 @@ const withId = (xs: unknown, id: string): unknown[] =>
   Array.isArray(xs) ? xs.filter((x) => isRecord(x) && x['id'] === id) : []
 
 /**
- * One row's data from a saved plan or receipt, as saved: a plan's candidate
+ * One row's data from a saved plan or receipt, as read: a plan's candidate
  * with the objections to it, or a receipt's step. Undefined when `doc` has
  * no row with that id.
  */
@@ -84,7 +84,7 @@ function rawFold(id: string, raw: RawOptions | undefined): string {
 const rawDoc = (raw: RawOptions | undefined): string =>
   raw?.doc === undefined
     ? ''
-    : `<details class="card raw raw-doc"><summary>Raw JSON: the file as saved</summary><pre>${h(raw.doc)}</pre></details>`
+    : `<details class="card raw raw-doc"><summary>Raw JSON: the file's data, re-formatted</summary><pre>${h(raw.doc)}</pre></details>`
 
 /** Bytes as a person reads them: `0 B`, `512 KB`, `1.4 GB`. */
 export function formatBytes(bytes: number): string {

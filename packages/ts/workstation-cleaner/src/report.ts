@@ -101,15 +101,15 @@ function rawOf(saved: Saved): RawOptions {
 
 /**
  * `saved` as a whole HTML file. `plan` is a receipt's plan, for sizes. With
- * `raw` (the default) each row has a fold with its JSON and the file's JSON
- * comes last, so the file is about three times the size of the JSON.
+ * `raw` each row has a fold with its JSON and the file's JSON comes last, so
+ * the file is about three times the size of the JSON; without it, neither.
  */
 export function reportHtml(
   saved: Saved,
   opts: { plan?: Plan | undefined; tilde?: Tilde; raw?: boolean } = {},
 ): string {
   const tilde = opts.tilde === undefined ? {} : { tilde: opts.tilde }
-  const raw = opts.raw === false ? undefined : rawOf(saved)
+  const raw = opts.raw === true ? rawOf(saved) : undefined
   if (saved.kind === 'plan') {
     return htmlDocument('workstation-cleaner plan', renderPlan(planView(saved.plan, tilde), raw))
   }

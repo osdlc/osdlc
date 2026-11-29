@@ -129,6 +129,8 @@ th {
 }
 table.rows {
   table-layout: fixed;
+  /* On a narrow screen the table scrolls in its box, and the path column keeps room. */
+  min-width: 820px;
 }
 table.rows col.c-action {
   width: 170px;
@@ -338,6 +340,7 @@ details > summary {
 table.rows.history,
 table.rows.log {
   table-layout: auto;
+  min-width: 0;
 }
 #progress-out > summary {
   font-weight: 600;
@@ -347,6 +350,7 @@ table.rows.log {
 }
 table.rows.progress {
   table-layout: auto;
+  min-width: 0;
 }
 .steps {
   font-size: 12px;
@@ -418,15 +422,19 @@ details.exact pre {
   font-size: 12px;
   margin: 4px 0 0;
 }
-/* Raw JSON: as saved, one line per line, scrolled rather than wrapped. */
+/*
+ * Raw JSON: a long line wraps, breaking a long path or id anywhere, so none
+ * runs off the edge of the box; the box scrolls down only.
+ */
 details.raw > summary {
   font-size: 12px;
   color: var(--wc-text-muted);
 }
 details.raw pre,
 dialog#raw pre {
-  white-space: pre;
-  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden auto;
   font-size: 12px;
   margin: 4px 0 0;
   padding: 8px;

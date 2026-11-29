@@ -108,7 +108,7 @@ const shown: { text: string; file: string; ask: number } = { text: '', file: '',
 const nextFrame = (): Promise<void> =>
   new Promise((resolve) => requestAnimationFrame(() => resolve()))
 
-/** Open the raw view on `source`: its JSON as saved, two-space indented. */
+/** Open the raw view on `source`: its data, re-formatted with two-space indents. */
 async function showRaw(title: string, source: RawSource): Promise<void> {
   const ask = ++shown.ask
   const dialog = $('raw') as HTMLDialogElement

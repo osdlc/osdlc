@@ -481,9 +481,9 @@ describe('raw JSON', () => {
       .replace(/&#39;/g, "'")
       .replace(/&amp;/g, '&')
 
-  test('a plan report has a raw fold on each row: the candidate as saved, with the objections to it', () => {
+  test('a plan report has a raw fold on each row: the candidate as read, with the objections to it', () => {
     const p = evilPlan()
-    const html = reportHtml(parseSaved(JSON.stringify(p), 'plan.json'))
+    const html = reportHtml(parseSaved(JSON.stringify(p), 'plan.json'), { raw: true })
     const folds = [
       ...html.matchAll(
         /<details class="raw"><summary>raw<\/summary><pre>([\s\S]*?)<\/pre><\/details>/g,
@@ -502,9 +502,9 @@ describe('raw JSON', () => {
     expect(html).toContain('&quot;code&quot;: &quot;abandon-unmerged&quot;')
   })
 
-  test('the whole file comes last, as saved, pretty-printed', () => {
+  test("the whole file's data comes last, re-formatted", () => {
     const p = evilPlan()
-    const html = reportHtml(parseSaved(JSON.stringify(p), 'plan.json'))
+    const html = reportHtml(parseSaved(JSON.stringify(p), 'plan.json'), { raw: true })
     const doc =
       /<details class="card raw raw-doc"><summary>[^<]*<\/summary><pre>([\s\S]*?)<\/pre><\/details>/.exec(
         html,
@@ -537,14 +537,14 @@ describe('raw JSON', () => {
       ],
       later: { added: 'by a newer version' },
     }
-    const html = reportHtml(parseSaved(JSON.stringify(receipt), 'receipt.json'))
+    const html = reportHtml(parseSaved(JSON.stringify(receipt), 'receipt.json'), { raw: true })
     expect(html).toContain('&quot;later&quot;: {')
     // Each step's row folds its step.
     expect(pres(html).map(unescape)).toContain(rawJson(receipt.steps[0]))
   })
 
   test(`a branch named ${EVIL} is escaped in every fold, and no script gets in`, () => {
-    const html = reportHtml(parseSaved(JSON.stringify(evilPlan()), 'plan.json'))
+    const html = reportHtml(parseSaved(JSON.stringify(evilPlan()), 'plan.json'), { raw: true })
     expect(html).not.toMatch(/<script/i)
     expect(html).not.toContain(EVIL)
     expect(html).toContain('&lt;/pre&gt;&lt;script&gt;x&lt;/script&gt;')
@@ -579,15 +579,22 @@ describe('raw JSON', () => {
     expect(renderPlan(view)).not.toContain('class="raw')
   })
 
-  test('report --no-raw leaves the folds and the file out', async () => {
+  test('report has no raw JSON unless asked with --raw', async () => {
     const dir = tempDir()
     writeFileSync(join(dir, 'plan.json'), JSON.stringify(evilPlan()))
-    const ctx = captureContext({ cwd: dir, env: { HOME: dir, PATH: process.env['PATH'] ?? '' } })
-    expect(await main(['report', 'plan.json', '--no-raw'], ctx, { uid: 1000 })).toBe(0)
-    expect(ctx.io.out).toContain('<!doctype html>')
-    expect(ctx.io.out).not.toContain('class="raw')
+    const plain = captureContext({ cwd: dir, env: { HOME: dir, PATH: process.env['PATH'] ?? '' } })
+    expect(await main(['report', 'plan.json'], plain, { uid: 1000 })).toBe(0)
+    expect(plain.io.out).toContain('<!doctype html>')
+    expect(plain.io.out).not.toContain('<details class="raw')
+    expect(plain.io.out).not.toContain('<details class="card raw')
+    expect(reportHtml(parseSaved(JSON.stringify(evilPlan()), 'plan.json'))).not.toContain(
+      '<details class="raw',
+    )
     const full = captureContext({ cwd: dir, env: { HOME: dir, PATH: process.env['PATH'] ?? '' } })
-    expect(await main(['report', 'plan.json'], full, { uid: 1000 })).toBe(0)
-    expect(full.io.out).toContain('class="card raw raw-doc"')
+    expect(await main(['report', 'plan.json', '--raw'], full, { uid: 1000 })).toBe(0)
+    expect(full.io.out).toContain(
+      `<details class="card raw raw-doc"><summary>Raw JSON: the file's data, re-formatted</summary>`,
+    )
+    expect(full.io.out.match(/<details class="raw">/g)).toHaveLength(evilPlan().candidates.length)
   })
 })
