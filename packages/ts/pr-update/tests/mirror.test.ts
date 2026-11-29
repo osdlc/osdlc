@@ -48,7 +48,7 @@ import {
   mirrorSetting,
   writeMirrorAnswer,
 } from '../src/mirror.ts'
-import { lstatOrNull } from '../src/folders.ts'
+import { lstatOrNull, ownedByMe, placeProblem } from '../src/folders.ts'
 import { canDenyAccess, isolatedEnv, literal, ownedAllBut } from './support.ts'
 
 const run = promisify(execFile)
@@ -378,6 +378,25 @@ describe('lstatOrNull', () => {
         expect(() => lstatOrNull(join(shut, 'inside'))).toThrow(/EACCES/)
       } finally {
         chmodSync(shut, 0o700)
+      }
+    },
+  )
+})
+
+describe('placeProblem', () => {
+  test.runIf(canDenyAccess)(
+    'a folder between that cannot be read throws, as reading it would, and is not a refusal',
+    () => {
+      const root = join(scratch, 'root')
+      const shut = join(root, 'a', 'shut')
+      mkdirSync(join(shut, 'below'), { recursive: true, mode: 0o755 })
+      chmodSync(shut, 0o600)
+      try {
+        expect(() => placeProblem(root, join(shut, 'below', 'tree'), ownedByMe, {})).toThrow(
+          /EACCES/,
+        )
+      } finally {
+        chmodSync(shut, 0o755)
       }
     },
   )
