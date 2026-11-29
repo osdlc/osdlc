@@ -370,7 +370,8 @@ export function loadMirrorSetting(
 
 /**
  * Clone step 1: `dir` must not be inside a git working tree or git directory, and must be
- * missing, empty or already marked by this tool. When it exists it must belong to the person
+ * missing, empty or already marked by this tool. When it is missing, the nearest folder above it
+ * that exists must be a directory, so it can be made. When it exists it must belong to the person
  * running pr-update and pass the folder check (`folderProblem`: no one else may write to it); its
  * marker must be a plain file the person owns. Nothing is written.
  *
@@ -396,7 +397,14 @@ export function checkMirrorDir(
       `the clone directory ${dir} is inside a git repository; choose one outside every checkout`,
     )
   }
-  if (!existsSync(dir)) return
+  if (!existsSync(dir)) {
+    if (at !== dir && !statSync(at).isDirectory()) {
+      throw new MirrorDirError(
+        `the clone directory ${dir} cannot be made: ${at} is not a directory`,
+      )
+    }
+    return
+  }
   if (!statSync(dir).isDirectory()) {
     throw new MirrorDirError(`the clone directory ${dir} is not a directory`)
   }

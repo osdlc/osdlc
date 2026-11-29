@@ -132,9 +132,12 @@ describe('checkMirrorDir and markMirrorDir', () => {
     expect(readdirSync(dir).sort()).toEqual([MIRROR_MARKER, 'other'])
   })
 
-  test('a file, a directory with others’ files, and one inside a git checkout are refused', () => {
+  test('a file, one under a file, a directory with others’ files, and one inside a git checkout are refused', () => {
     writeFileSync(join(scratch, 'file'), '')
     expect(() => checkMirrorDir(join(scratch, 'file'))).toThrow('is not a directory')
+    expect(() => checkMirrorDir(join(scratch, 'file', 'a', 'clones'))).toThrow(
+      `cannot be made: ${join(scratch, 'file')} is not a directory`,
+    )
     mkdirSync(join(scratch, 'full'))
     writeFileSync(join(scratch, 'full', 'x'), '')
     expect(() => checkMirrorDir(join(scratch, 'full'))).toThrow('did not put there')

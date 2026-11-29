@@ -201,11 +201,13 @@ export function isGone(path: string): boolean {
   }
 }
 
+/** `stat` of `path` (a symbolic link is followed), or null when nothing is there, as for {@link lstatOrNull}. */
 function statOrNull(path: string): Stats | null {
   try {
     return statSync(path)
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+    const code = (e as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
     throw e
   }
 }

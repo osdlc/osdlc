@@ -614,6 +614,21 @@ describe('the clone steps', () => {
     expect(readdirSync(dir)).toEqual(['notes.txt'])
   })
 
+  test('step 1: a clone directory under a file exits 2; survey reads it as no clone yet', async () => {
+    const file = join(scratch, 'notes.txt')
+    writeFileSync(file, 'mine')
+    const dir = join(file, 'clones')
+    // survey makes no clone, so, as for any clone directory step 1 refuses, it reports none.
+    const survey = await run('survey', '--repo', 'acme/api', '--mirror-dir', dir)
+    expect(survey.code).toBe(EXIT.ok)
+    expect(survey.err).toContain('`update --apply` will clone it')
+    const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
+    expect(r.code).toBe(EXIT.usage)
+    expect(r.err).toContain(`the clone directory ${dir} cannot be made: ${file} is not a directory`)
+    expect(`${survey.err}${r.err}`).not.toContain('ENOTDIR')
+    expect(clonesMade()).toEqual([])
+  })
+
   test('step 2: a clone another run holds is skipped as mirror busy, after the wait', async () => {
     const dir = join(scratch, 'clones')
     mkdirSync(dirname(cloneOf(dir)), { recursive: true, mode: 0o755 })
