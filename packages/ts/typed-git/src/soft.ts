@@ -60,4 +60,5 @@ export const SOFT_TABLE = {
   remoteOwnerRepo: 'null',
   lsFilesUnmerged: 'empty',
   checkIgnoreVerbose: 'empty',
+  checkAttr: 'empty',
 } as const satisfies SoftTableFor<Git> & SoftTableFor<AsyncGit>

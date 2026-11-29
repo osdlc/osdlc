@@ -69,6 +69,7 @@ import {
   type InitOptions,
   type LogOptions,
   type IgnoreMatch,
+  type AttrValue,
   type LsFilesOptions,
   type LsRemoteOptions,
   type LsTreeOptions,
@@ -469,6 +470,12 @@ export class AsyncGit {
   checkIgnoreVerbose(relPaths: string[], opts: GitCallOptions = {}): Promise<IgnoreMatch[]> {
     if (relPaths.length === 0) return Promise.resolve([])
     return this.backend.execute(this.cwd, { kind: 'checkIgnoreVerbose', relPaths }, opts)
+  }
+
+  /** Each of `attrs` for each of `relPaths`; see {@link Git.checkAttr}. */
+  checkAttr(attrs: string[], relPaths: string[], opts: GitCallOptions = {}): Promise<AttrValue[]> {
+    if (attrs.length === 0 || relPaths.length === 0) return Promise.resolve([])
+    return this.backend.execute(this.cwd, { kind: 'checkAttr', attrs, relPaths }, opts)
   }
 
   /**

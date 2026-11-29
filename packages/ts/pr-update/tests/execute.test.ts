@@ -13,15 +13,24 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
+import { execFileSync, spawn } from 'node:child_process'
+import { join, resolve } from 'node:path'
 
 import { Git } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import type { CommandResult } from '@osdlc/command-seam'
+import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { forwarded } from './support-signal.ts'
 
 vi.mock('@osdlc/command-seam', async (original) =>
@@ -30,7 +39,10 @@ vi.mock('@osdlc/command-seam', async (original) =>
 import type { Generator, PushPreview, Repair, RepairRequest, RepairResult } from '../src/ports.ts'
 import { toResult } from '../src/update.ts'
 import { NothingDetectedError } from '../src/detect.ts'
-import { noHooksEnv } from '../src/update/execute.ts'
+import { claimProcessLock } from '../src/process-lock.ts'
+import { takeRerere } from '../src/update/rerere.ts'
+import { targetGitEnv } from '../src/update/execute.ts'
+import { ownedUnder, removeWorktree } from '../src/update/registrations.ts'
 import {
   WORK_BRANCH,
   scratchBranch,
@@ -41,6 +53,7 @@ import {
   updateOne,
   type RunVerb,
   type UpdateOutcome,
+  type UpdateResult,
   type UpdateSettings,
   type UpdateTarget,
 } from '../src/update/execute.ts'
@@ -1201,6 +1214,25 @@ describe('the executor against real git', () => {
       expect(out).toMatchObject({ status: 'updated', pushed: true })
     })
 
+    test('a verify that writes only to stdout is named by its last line (final gate)', async () => {
+      makeBehindPr('vstdout', { 'a.txt': 'a\n' }, { 'b.txt': 'b\n' })
+      const runs = recorder({
+        exitCode: 1,
+        stdout: 'running 3 tests\n  x adds\n\n1 test failed\n\n',
+        stderr: '',
+      })
+      const out = await inWorktree((wt) =>
+        updateOne(wt, target({ head: 'vstdout' }), settings({ verifyVerbs: ['check'] }), runs, {
+          apply: true,
+          worktree: wtRoot,
+        }),
+      )
+      expect(out).toMatchObject({
+        status: 'failed',
+        reason: 'verify `check` failed: 1 test failed',
+      })
+    })
+
     test('a verify that still fails after the repair reports failed', async () => {
       makeBehindPr('vstill', { 'a.txt': 'a\n' }, { 'b.txt': 'b\n' })
       const { git } = fx.worker
@@ -1314,6 +1346,53 @@ describe('the executor against real git', () => {
       expectFailedUnpushed(r, 'newfile', 'conflict markers in scratch.md')
     })
 
+    test('a repair whose file holds a divider of twelve `>` is not rejected', async () => {
+      // `git diff --check` reads a marker as exactly seven characters, and so does this check.
+      const r = await repairConflict(
+        'divider',
+        fakeRepair(writeShared('both\n>>>>>>>>>>>>\nend\n')),
+      )
+      expect(r.out).toMatchObject({ status: 'updated', pushed: true })
+      const { git } = fx.worker
+      git.fetch('origin')
+      expect(git.showAtRev('origin/divider', 'shared.ts')).toBe('both\n>>>>>>>>>>>>\nend\n')
+    })
+
+    test.each([
+      ['9', 9],
+      // git 2.47 and earlier read `8abc` with atoi and write 8-character markers; 2.48 writes 7.
+      ['8abc', 8],
+      ['8abc', 7],
+    ])(
+      'a repair that leaves markers of a length `conflict-marker-size=%s` gives is rejected: %i characters',
+      async (value, length) => {
+        const { git } = fx.worker
+        fx.worker.commit('attributes', {
+          '.gitattributes': `shared.ts conflict-marker-size=${value}\n`,
+        })
+        git.push('origin', 'main')
+        const [open, mid, close] = ['<', '=', '>'].map((c) => c.repeat(length))
+        const r = await repairConflict(
+          'sized',
+          fakeRepair(writeShared(`${open} HEAD\nboth\n${mid}\nmain\n${close} main\n`)),
+        )
+        expectFailedUnpushed(r, 'sized', 'conflict markers in shared.ts')
+      },
+    )
+
+    test('a 7-character line is not a marker in a file whose `conflict-marker-size` is a clean 20', async () => {
+      // Every supported git reads `20` the same way, so its markers are 20 long, and a project
+      // raises the size so that a file can hold 7-character lines like this one.
+      const { git } = fx.worker
+      fx.worker.commit('attributes', { '.gitattributes': 'shared.ts conflict-marker-size=20\n' })
+      git.push('origin', 'main')
+      const resolved = 'both\n<<<<<<< ours is a doc line\n'
+      const r = await repairConflict('clean20', fakeRepair(writeShared(resolved)))
+      expect(r.out).toMatchObject({ status: 'updated', pushed: true })
+      git.fetch('origin')
+      expect(git.showAtRev('origin/clean20', 'shared.ts')).toBe(resolved)
+    })
+
     test('a repair planned under rebase lands on a merge', async () => {
       const r = await repairConflict('rebrep', fakeRepair(writeShared('both\n')), 'rebase')
       expect(r.out).toMatchObject({ status: 'updated', pushed: true })
@@ -1337,6 +1416,1009 @@ describe('the executor against real git', () => {
       }
       expect(describeOutcome(outcome)).toBe('updated (repaired conflict)')
       expect(toResult({ ...target(), outcome }).repaired).toEqual(outcome.repaired)
+    })
+
+    describe('rerere, in a managed clone for one run, and off everywhere else', () => {
+      /**
+       * PRs off one `main`, each changing `shared.ts` the same way (and a file of its own), then
+       * `main` changes `shared.ts`: the same conflict in each. Returns each branch's head.
+       */
+      function makeSiblings(...branches: string[]): string[] {
+        const { git } = fx.worker
+        const oids = branches.map((branch) => {
+          git.checkout('main', { branch })
+          fx.worker.commit(`${branch} work`, { 'shared.ts': 'branch\n', [`${branch}.txt`]: 'x\n' })
+          git.push('origin', branch)
+          const oid = git.resolveRef('HEAD')!
+          git.checkout('main')
+          return oid
+        })
+        fx.worker.commit('main moves', { 'shared.ts': 'main\n' })
+        git.push('origin', 'main')
+        git.fetch('origin')
+        return oids
+      }
+
+      const rrCache = (): string => join(fx.worker.git.gitCommonDir()!, 'rr-cache')
+
+      /** The resolutions rerere has recorded in the repository: its `postimage` files. */
+      function postimages(): string[] {
+        if (!existsSync(rrCache())) return []
+        return readdirSync(rrCache()).flatMap((id) =>
+          readdirSync(join(rrCache(), id))
+            .filter((f) => f.startsWith('postimage'))
+            .map((f) => `${id}/${f}`),
+        )
+      }
+
+      /**
+       * `updateAll` with rerere on, as `update.ts` sets it for a managed clone, unless `patch`
+       * says otherwise. The worker stands in for the clone.
+       */
+      const runAll = (
+        targets: UpdateTarget[],
+        patch: Partial<UpdateSettings>,
+        apply = true,
+      ): Promise<UpdateResult[]> =>
+        updateAll(fx.worker.git, targets, settings({ rerere: true, ...patch }), recorder(), {
+          apply,
+          worktreeRoot: wtRoot,
+        })
+
+      /** `updateAll` with rerere off, as in the project root and a located checkout. */
+      const runOff = (targets: UpdateTarget[], patch: Partial<UpdateSettings>) =>
+        updateAll(fx.worker.git, targets, settings(patch), recorder(), {
+          apply: true,
+          worktreeRoot: wtRoot,
+        })
+
+      /**
+       * Record a resolution of the siblings' conflict by hand in the worker, with rerere on in its
+       * own config: `branch` merged with `main`, resolved to `content`. Returns what is recorded.
+       */
+      function recordByHand(branch: string, content: string): string[] {
+        const { git } = fx.worker
+        git.raw(['config', 'rerere.enabled', 'true'])
+        git.checkout(branch)
+        expect(git.try.merge('main').ok).toBe(true)
+        writeFileSync(join(fx.worker.dir, 'shared.ts'), content)
+        git.add(['shared.ts'])
+        git.commit({ message: 'resolved by hand', noVerify: true })
+        git.checkout('main')
+        const recorded = postimages()
+        expect(recorded).toHaveLength(1)
+        return recorded
+      }
+
+      /** A generator that claims `shared.ts` and writes it, and counts its runs. */
+      function sharedGenerator(): Generator & { runs: string[] } {
+        const runs: string[] = []
+        return {
+          name: 'shared',
+          claims: (p) => p === 'shared.ts',
+          run: (wt) => {
+            runs.push(wt)
+            writeFileSync(join(wt, 'shared.ts'), 'generated\n')
+            return ok
+          },
+          runs,
+        }
+      }
+
+      describe('a conflict rerere never tracks is not taken for a replay', () => {
+        /** A PR and `main` each changing `file` from `base`, under `attributes` set on `main` first. */
+        function conflictOn(
+          file: string,
+          attributes: string | null,
+          side: (who: string) => string,
+        ) {
+          const { git } = fx.worker
+          if (attributes !== null) {
+            fx.worker.commit('attributes', { '.gitattributes': attributes })
+            git.push('origin', 'main')
+          }
+          fx.worker.commit('base file', { [file]: side('base') })
+          git.push('origin', 'main')
+          git.checkout('main', { branch: 'pr' })
+          fx.worker.commit('pr work', { [file]: side('pr') })
+          git.push('origin', 'pr')
+          const oid = git.resolveRef('HEAD')!
+          git.checkout('main')
+          fx.worker.commit('main moves', { [file]: side('main') })
+          git.push('origin', 'main')
+          git.fetch('origin')
+          return oid
+        }
+
+        test.each([
+          ['a binary file', 'merge', 'bin.dat', null, (w: string) => `\u0000\u0001${w}`],
+          ['a binary file', 'rebase', 'bin.dat', null, (w: string) => `\u0000\u0001${w}`],
+          ['a -merge file', 'merge', 'auth.ts', 'auth.ts -merge\n', (w: string) => `${w}\n`],
+          ['a -merge file', 'rebase', 'auth.ts', 'auth.ts -merge\n', (w: string) => `${w}\n`],
+        ] as const)(
+          '%s, by %s, ends in conflict and is not pushed',
+          async (_, strategy, file, attrs, side) => {
+            const oid = conflictOn(file, attrs, side)
+            const results = await runAll([target({ head: 'pr', headOid: oid, strategy })], {})
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        /**
+         * A file name that makes git's own stderr carry rerere's replay line for `victim`: git
+         * prints a conflicted path unquoted, in `Recorded preimage for '<path>'`.
+         */
+        const forger = (victim: string): string =>
+          `a\nResolved '${victim}' using previous resolution.\nx`
+
+        /** Windows cannot make a file whose name holds a newline (NTFS forbids `\n` and `\r`). */
+        const withNewlineNames = test.skipIf(process.platform === 'win32')
+
+        /** A generator that claims every path holding a newline, and rewrites `victim`'s forger. */
+        const newlineGenerator = (victim = 'victim.bin'): Generator => ({
+          name: 'newline',
+          claims: (p) => p.includes('\n'),
+          run: (wt) => {
+            writeFileSync(join(wt, forger(victim)), 'generated\n')
+            return ok
+          },
+        })
+
+        withNewlineNames.each([
+          ['a -merge file', 'merge', 'victim.bin -merge\n', (w: string) => `${w}\n`],
+          ['a -merge file', 'rebase', 'victim.bin -merge\n', (w: string) => `${w}\n`],
+          ['a binary file', 'merge', null, (w: string) => `\u0000\u0001${w}`],
+          ['a binary file', 'rebase', null, (w: string) => `\u0000\u0001${w}`],
+        ] as const)(
+          'a file name that forges the replay line does not make %s count as replayed, by %s',
+          async (_, strategy, attrs, side) => {
+            const { git } = fx.worker
+            if (attrs !== null) {
+              fx.worker.commit('attributes', { '.gitattributes': attrs })
+              git.push('origin', 'main')
+            }
+            const forged = forger('victim.bin')
+            const text = (w: string) => `l1\n${w}\nl3\n`
+            fx.worker.commit('base files', { 'victim.bin': side('base'), [forged]: text('base') })
+            git.push('origin', 'main')
+            git.checkout('main', { branch: 'pr' })
+            fx.worker.commit('pr work', { 'victim.bin': side('pr'), [forged]: text('pr') })
+            git.push('origin', 'pr')
+            const oid = git.resolveRef('HEAD')!
+            git.checkout('main')
+            fx.worker.commit('main moves', { 'victim.bin': side('main'), [forged]: text('main') })
+            git.push('origin', 'main')
+            git.fetch('origin')
+
+            const results = await runAll([target({ head: 'pr', headOid: oid, strategy })], {
+              generators: [newlineGenerator()],
+            })
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            const out = results[0]!.outcome
+            expect(out).not.toHaveProperty('replayed')
+            if (out.status !== 'conflict') throw new Error('unreachable')
+            expect(out.needsHuman.map((c) => c.path)).toEqual(['victim.bin'])
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        withNewlineNames(
+          'a file name that forged the line at an earlier stop of a rebase does not make a later one count as replayed',
+          async () => {
+            // `--continue` prints "Recorded resolution for '<path>'" for the stop before, so the
+            // forged line arrives at the second stop, where the forging file no longer conflicts.
+            const { git } = fx.worker
+            fx.worker.commit('attributes', { '.gitattributes': 'victim.bin -merge\n' })
+            git.push('origin', 'main')
+            const forged = forger('victim.bin')
+            const text = (w: string) => `l1\n${w}\nl3\n`
+            fx.worker.commit('base files', { 'victim.bin': 'base\n', [forged]: text('base') })
+            git.push('origin', 'main')
+            git.checkout('main', { branch: 'pr' })
+            fx.worker.commit('pr forging file', { [forged]: text('pr') })
+            fx.worker.commit('pr victim', { 'victim.bin': 'pr\n' })
+            git.push('origin', 'pr')
+            const oid = git.resolveRef('HEAD')!
+            git.checkout('main')
+            fx.worker.commit('main moves', { 'victim.bin': 'main\n', [forged]: text('main') })
+            git.push('origin', 'main')
+            git.fetch('origin')
+
+            const results = await runAll(
+              [target({ head: 'pr', headOid: oid, strategy: 'rebase' })],
+              {
+                generators: [newlineGenerator()],
+              },
+            )
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        /**
+         * A text file whose `.gitattributes` asks for 8-character conflict markers. Its conflict
+         * leaves markers, so its file is not our side's blob, and only the forged line, read at
+         * face value, would count it as replayed and push it with its markers.
+         */
+        const LONG_MARKERS = 'victim.txt conflict-marker-size=8\n'
+
+        /**
+         * A text file a merge driver resolves to the side being brought in, and still reports as a
+         * conflict. It holds no markers, both sides are regular files and it is not our side's
+         * blob, so only the line-break checks stop a forged line for it.
+         */
+        const THEIRS_DRIVER = 'victim.txt merge=theirsfail\n'
+        const addTheirsDriver = (): void => {
+          fx.worker.git.rawChecked(['config', 'merge.theirsfail.driver', 'cp %B %A; exit 1'])
+        }
+
+        withNewlineNames.each([
+          ['with longer markers', 'merge', LONG_MARKERS],
+          ['with longer markers', 'rebase', LONG_MARKERS],
+          ['a merge driver resolves', 'merge', THEIRS_DRIVER],
+          ['a merge driver resolves', 'rebase', THEIRS_DRIVER],
+        ] as const)(
+          'a file name that forges the replay line at the same stop does not make a text file %s count as replayed, by %s',
+          async (_, strategy, attributes) => {
+            const { git } = fx.worker
+            addTheirsDriver()
+            fx.worker.commit('attributes', { '.gitattributes': attributes })
+            git.push('origin', 'main')
+            const forged = forger('victim.txt')
+            const text = (w: string) => `l1\n${w}\nl3\n`
+            fx.worker.commit('base files', { 'victim.txt': text('base'), [forged]: text('base') })
+            git.push('origin', 'main')
+            git.checkout('main', { branch: 'pr' })
+            fx.worker.commit('pr work', { 'victim.txt': text('pr'), [forged]: text('pr') })
+            git.push('origin', 'pr')
+            const oid = git.resolveRef('HEAD')!
+            git.checkout('main')
+            fx.worker.commit('main moves', { 'victim.txt': text('main'), [forged]: text('main') })
+            git.push('origin', 'main')
+            git.fetch('origin')
+
+            const results = await runAll([target({ head: 'pr', headOid: oid, strategy })], {
+              generators: [newlineGenerator('victim.txt')],
+            })
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            const out = results[0]!.outcome
+            expect(out).not.toHaveProperty('replayed')
+            if (out.status !== 'conflict') throw new Error('unreachable')
+            expect(out.needsHuman.map((c) => c.path)).toEqual(['victim.txt'])
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        withNewlineNames.each([
+          ['with longer markers', LONG_MARKERS],
+          ['a merge driver resolves', THEIRS_DRIVER],
+        ])(
+          'a file name that forged the line at an earlier stop of a rebase does not make a text file %s count as replayed at a later one',
+          async (_, attributes) => {
+            // At the second stop only `victim.txt` conflicts. The forged line comes from the
+            // "Recorded resolution for '<forging name>'." that `--continue` prints for the first.
+            const { git } = fx.worker
+            addTheirsDriver()
+            fx.worker.commit('attributes', { '.gitattributes': attributes })
+            git.push('origin', 'main')
+            const forged = forger('victim.txt')
+            const text = (w: string) => `l1\n${w}\nl3\n`
+            fx.worker.commit('base files', { 'victim.txt': text('base'), [forged]: text('base') })
+            git.push('origin', 'main')
+            git.checkout('main', { branch: 'pr' })
+            fx.worker.commit('pr forging file', { [forged]: text('pr') })
+            fx.worker.commit('pr victim', { 'victim.txt': text('pr') })
+            git.push('origin', 'pr')
+            const oid = git.resolveRef('HEAD')!
+            git.checkout('main')
+            fx.worker.commit('main moves', { 'victim.txt': text('main'), [forged]: text('main') })
+            git.push('origin', 'main')
+            git.fetch('origin')
+
+            const results = await runAll(
+              [target({ head: 'pr', headOid: oid, strategy: 'rebase' })],
+              {
+                generators: [newlineGenerator('victim.txt')],
+              },
+            )
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        /**
+         * The worker's client, with rerere's replay line for `victim` added to the stderr of every
+         * merge and rebase, as a forged line would read, without a file name that holds one.
+         */
+        function forgingClient(victim: string): Git {
+          const real = spawnRunner('git', { absolutePathOnly: true })
+          const runner: CommandRunner = {
+            binary: 'git',
+            run(argv, opts) {
+              const r = real.run(argv, opts)
+              if (!argv.includes('merge') && !argv.includes('rebase')) return r
+              return {
+                ...r,
+                stderr: `${r.stderr}Resolved '${victim}' using previous resolution.\n`,
+              }
+            },
+          }
+          return new Git(fx.worker.dir, { runner })
+        }
+
+        test.each([
+          ['a -merge file', 'merge', 'auth.ts', 'auth.ts -merge\n', (w: string) => `${w}\n`],
+          ['a -merge file', 'rebase', 'auth.ts', 'auth.ts -merge\n', (w: string) => `${w}\n`],
+          ['a binary file', 'merge', 'bin.dat', null, (w: string) => `\u0000\u0001${w}`],
+          ['a binary file', 'rebase', 'bin.dat', null, (w: string) => `\u0000\u0001${w}`],
+        ] as const)(
+          'a replay line for %s is not believed, by %s: rerere never tracks it',
+          async (_, strategy, file, attrs, side) => {
+            const oid = conflictOn(file, attrs, side)
+            const results = await updateAll(
+              forgingClient(file),
+              [target({ head: 'pr', headOid: oid, strategy })],
+              settings({ rerere: true }),
+              recorder(),
+              { apply: true, worktreeRoot: wtRoot },
+            )
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        test.each(['merge', 'rebase'] as const)(
+          'a replay line for a text file with longer markers is not believed while its markers stay, by %s',
+          async (strategy) => {
+            // Its 8-character markers are what `conflict-marker-size` asks git to write.
+            const oid = conflictOn(
+              'victim.txt',
+              'victim.txt conflict-marker-size=8\n',
+              (w) => `l1\n${w}\nl3\n`,
+            )
+            const results = await updateAll(
+              forgingClient('victim.txt'),
+              [target({ head: 'pr', headOid: oid, strategy })],
+              settings({ rerere: true }),
+              recorder(),
+              { apply: true, worktreeRoot: wtRoot },
+            )
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+
+        test.each([
+          ['8abc', 'victim.txt conflict-marker-size=8abc\n'],
+          ['a value over 2147483647', 'victim.txt conflict-marker-size=2147483648\n'],
+          ['a 23-digit value', `victim.txt conflict-marker-size=${'9'.repeat(23)}\n`],
+          ['unset', 'victim.txt -conflict-marker-size\n'],
+          ['0', 'victim.txt conflict-marker-size=0\n'],
+        ])(
+          'a replay line is not believed for a text file whose `conflict-marker-size` is %s, however the git in use reads it',
+          async (_, attributes) => {
+            const oid = conflictOn('victim.txt', attributes, (w) => `l1\n${w}\nl3\n`)
+            const results = await updateAll(
+              forgingClient('victim.txt'),
+              [target({ head: 'pr', headOid: oid, strategy: 'merge' })],
+              settings({ rerere: true }),
+              recorder(),
+              { apply: true, worktreeRoot: wtRoot },
+            )
+            expect(results.map((r) => r.outcome.status)).toEqual(['conflict'])
+            expect(results[0]!.outcome).not.toHaveProperty('replayed')
+            expect(fx.bare.git.resolveRef('pr')).toBe(oid)
+          },
+        )
+      })
+
+      test('a repair resolves the first sibling; rerere replays it for the second', async () => {
+        makeSiblings('sib1', 'sib2')
+        const repair = fakeRepair(writeShared('both\n'))
+        const results = await runAll(
+          [target({ number: 1, head: 'sib1' }), target({ number: 2, head: 'sib2' })],
+          { repair, repairOn: ['conflict'] },
+        )
+        expect(results.map((r) => r.outcome.status)).toEqual(['updated', 'updated'])
+        expect(repair.calls.map((c) => c.pr)).toEqual([1])
+        expect(results[1]!.outcome).not.toHaveProperty('repaired')
+        // The replay is reported, and the merge commit says so.
+        expect(results[0]!.outcome).not.toHaveProperty('replayed')
+        expect(results[1]!.outcome).toMatchObject({ replayed: ['shared.ts'] })
+        expect(describeOutcome(results[1]!.outcome)).toBe('updated (replayed 1 by rerere)')
+        expect(toResult(results[1]!).replayed).toEqual(['shared.ts'])
+        const { git } = fx.worker
+        git.fetch('origin')
+        expect(git.showAtRev('origin/sib2', 'shared.ts')).toBe('both\n')
+        expect(git.raw(['log', '-1', '--format=%b', 'origin/sib2']).stdout).toContain(
+          'git rerere, from a resolution recorded earlier (shared.ts)',
+        )
+      })
+
+      test('a path a generator claims is rebuilt even when rerere replays it', async () => {
+        makeSiblings('gen1', 'gen2')
+        const gen = sharedGenerator()
+        const results = await runAll(
+          [target({ number: 1, head: 'gen1' }), target({ number: 2, head: 'gen2' })],
+          { generators: [gen] },
+        )
+        expect(results.map((r) => r.outcome.status)).toEqual(['updated', 'updated'])
+        expect(gen.runs).toHaveLength(2)
+        // Rebuilt, so it is a resolved path, not a replayed one.
+        expect(results[1]!.outcome).toMatchObject({
+          resolved: [{ kind: 'generator', path: 'shared.ts' }],
+        })
+        expect(results[1]!.outcome).not.toHaveProperty('replayed')
+        const { git } = fx.worker
+        git.fetch('origin')
+        expect(git.showAtRev('origin/gen2', 'shared.ts')).toBe('generated\n')
+      })
+
+      test("a sibling's rebase stop replays the resolution an earlier PR's stop recorded", async () => {
+        const [a, b] = makeSiblings('reb1', 'reb2')
+        const repair = fakeRepair(writeShared('both\n'))
+        const results = await runAll(
+          [
+            target({ number: 1, head: 'reb1', headOid: a!, strategy: 'rebase' }),
+            target({ number: 2, head: 'reb2', headOid: b!, strategy: 'rebase' }),
+          ],
+          { repair, repairOn: ['conflict'], onRebaseConflict: 'repair' },
+        )
+        expect(results.map((r) => r.outcome.status)).toEqual(['updated', 'updated'])
+        expect(results.map((r) => r.strategy)).toEqual(['rebase', 'rebase'])
+        expect(repair.calls.map((c) => c.pr)).toEqual([1])
+        // A rebase has no merge commit to say so: the outcome does.
+        expect(results[1]!.outcome).toMatchObject({ replayed: ['shared.ts'] })
+        const { git } = fx.worker
+        git.fetch('origin')
+        expect(git.showAtRev('origin/reb2', 'shared.ts')).toBe('both\n')
+      })
+
+      test('a later stop of one rebase replays the resolution an earlier stop recorded', async () => {
+        const { git } = fx.worker
+        // Three commits: `shared.ts` to `branch`, back to `base`, and to `branch` again, onto a
+        // `main` that changed it to `main`. The first and third stops are the same conflict.
+        fx.worker.commit('base', { 'shared.ts': 'base\n' })
+        git.push('origin', 'main')
+        git.checkout('main', { branch: 'thrice' })
+        fx.worker.commit('one', { 'shared.ts': 'branch\n' })
+        fx.worker.commit('two', { 'shared.ts': 'base\n' })
+        fx.worker.commit('three', { 'shared.ts': 'branch\n' })
+        git.push('origin', 'thrice')
+        const oid = git.resolveRef('HEAD')!
+        git.checkout('main')
+        fx.worker.commit('main moves', { 'shared.ts': 'main\n' })
+        git.push('origin', 'main')
+        git.fetch('origin')
+        // The first stop becomes `both`; the second, `main` again, so the third meets the first.
+        let calls = 0
+        const repair = fakeRepair((wt) => writeShared(calls++ === 0 ? 'both\n' : 'main\n')(wt))
+        const [r] = await runAll([target({ head: 'thrice', headOid: oid, strategy: 'rebase' })], {
+          repair,
+          repairOn: ['conflict'],
+          onRebaseConflict: 'repair',
+          maxRebaseStops: 5,
+        })
+        expect(r!.outcome).toMatchObject({
+          status: 'updated',
+          pushed: true,
+          replayed: ['shared.ts'],
+        })
+        expect(repair.calls).toHaveLength(2)
+        git.fetch('origin')
+        expect(git.showAtRev('origin/thrice', 'shared.ts')).toBe('both\n')
+      })
+
+      test('a PR that fails empties the cache, so a sibling after it is not replayed into and the repair is asked', async () => {
+        makeSiblings('f1', 'f2', 'f3')
+        const repair = fakeRepair(writeShared('both\n'))
+        // Only #2's verify fails, after it replayed #1's resolution.
+        const verify: RunVerb = (_verb, wt) => (existsSync(join(wt, 'f2.txt')) ? nope : ok)
+        const results = await updateAll(
+          fx.worker.git,
+          [1, 2, 3].map((n) => target({ number: n, head: `f${n}` })),
+          settings({ rerere: true, repair, repairOn: ['conflict'], verifyVerbs: ['check'] }),
+          verify,
+          { apply: true, worktreeRoot: wtRoot },
+        )
+        expect(results.map((r) => r.outcome.status)).toEqual(['updated', 'failed', 'updated'])
+        expect(repair.calls.map((c) => c.pr)).toEqual([1, 3])
+        expect(results[2]!.outcome).not.toHaveProperty('replayed')
+      })
+
+      test('a new run starts with an empty cache, whatever an earlier or killed run left', async () => {
+        makeSiblings('run1', 'run2', 'run3')
+        const repair = fakeRepair(writeShared('both\n'))
+        const patch = { repair, repairOn: ['conflict' as const] }
+        await runAll([target({ number: 1, head: 'run1' })], patch)
+        // The run empties it at its end; a killed one leaves its resolutions, as this one does.
+        expect(postimages()).toEqual([])
+        recordByHand('run1', 'left\n')
+        const [second] = await runAll([target({ number: 2, head: 'run2' })], patch)
+        expect(second!.outcome).toMatchObject({ status: 'updated', pushed: true })
+        expect(second!.outcome).not.toHaveProperty('replayed')
+        expect(repair.calls.map((c) => c.pr)).toEqual([1, 2])
+        fx.worker.git.fetch('origin')
+        expect(fx.worker.git.showAtRev('origin/run2', 'shared.ts')).toBe('both\n')
+        expect(postimages()).toEqual([])
+      })
+
+      const rereLock = (): string => join(fx.worker.git.gitCommonDir()!, 'pr-update-rerere.lock')
+
+      test("while another run holds the clone's rerere lock, this run uses no rerere, whatever its worktrees' branches", async () => {
+        makeSiblings('live1', 'live2')
+        // Another run: it holds the lock (this process stands in for it, alive), and its worktree
+        // is detached, as a run's is between its add and its first checkout.
+        expect(claimProcessLock(rereLock(), 0)).not.toBeNull()
+        const other = join(fx.worker.dir, 'other-run', `${process.pid}.1`)
+        fx.worker.git.raw(['worktree', 'add', '-q', '--detach', other, 'main'])
+        const repair = fakeRepair(writeShared('both\n'))
+        const results = await runAll(
+          [target({ number: 1, head: 'live1' }), target({ number: 2, head: 'live2' })],
+          { repair, repairOn: ['conflict'] },
+        )
+        expect(results.map((r) => r.outcome.status)).toEqual(['updated', 'updated'])
+        expect(repair.calls.map((c) => c.pr)).toEqual([1, 2])
+        expect(results[1]!.outcome).not.toHaveProperty('replayed')
+      })
+
+      test('a run whose first worktree cannot be added lets go of the rerere lock', async () => {
+        // A base that is not there: `git worktree add` fails before any PR is tried.
+        await expect(
+          runAll([target({ number: 1, head: 'topic', base: 'gone' })], {}),
+        ).rejects.toThrow()
+        expect(existsSync(resolve(fx.worker.dir, rereLock()))).toBe(false)
+        // A later run in this process gets the cache.
+        const later = takeRerere(fx.worker.git)
+        expect(later).not.toBeNull()
+        later!.release()
+      })
+
+      test('a run whose clone lock cannot be let go lets go of the rerere lock too', async () => {
+        const lock = {
+          added: () => {
+            throw new Error('EACCES')
+          },
+          keeping: (_: string, fn: () => void) => (fn(), true),
+          removing: (_: string, fn: () => void) => fn(),
+        }
+        await expect(
+          updateAll(
+            fx.worker.git,
+            [target({ number: 1, head: 'topic' })],
+            settings({ rerere: true }),
+            recorder(),
+            { apply: true, worktreeRoot: wtRoot, lock },
+          ),
+        ).rejects.toThrow('EACCES')
+        expect(existsSync(resolve(fx.worker.dir, rereLock()))).toBe(false)
+      })
+
+      test('a run whose worktree cleanup throws still lets go of the rerere lock, and the error reaches the caller', async () => {
+        const lock = {
+          added: () => {},
+          keeping: (_: string, fn: () => void) => (fn(), true),
+          removing: () => {
+            throw new Error('the clone lock is lost')
+          },
+        }
+        await expect(
+          updateAll(
+            fx.worker.git,
+            [target({ number: 1, head: 'topic' })],
+            settings({ rerere: true }),
+            recorder(),
+            { apply: true, worktreeRoot: wtRoot, lock },
+          ),
+        ).rejects.toThrow('the clone lock is lost')
+        expect(existsSync(resolve(fx.worker.dir, rereLock()))).toBe(false)
+        const later = takeRerere(fx.worker.git)
+        expect(later).not.toBeNull()
+        later!.release()
+      })
+
+      test('a run killed after recording, before its push, leaves nothing a concurrent or later run replays', async () => {
+        const [, o2, o3] = makeSiblings('kh1', 'kh2', 'kh3')
+        // Run A holds the cache, then records `bad` for the siblings' conflict and is killed.
+        const child = spawn(
+          process.execPath,
+          [
+            join(import.meta.dirname, 'rerere-holder.child.ts'),
+            fx.worker.dir,
+            join(fx.worker.dir, 'a-runs'),
+            'kh1',
+          ],
+          { stdio: ['pipe', 'pipe', 'inherit'] },
+        )
+        const said: string[] = []
+        child.stdout!.on('data', (c: Buffer) => said.push(c.toString()))
+        const heard = (word: string): Promise<void> =>
+          new Promise((done, fail) => {
+            const check = (): void => {
+              if (said.join('').includes(word)) done()
+            }
+            child.stdout!.on('data', check)
+            child.on('exit', () =>
+              said.join('').includes(word)
+                ? done()
+                : fail(new Error(`child exited: ${said.join('')}`)),
+            )
+            check()
+          })
+        const exited = new Promise<{ code: number | null; sig: NodeJS.Signals | null }>((done) =>
+          child.on('exit', (code, sig) => done({ code, sig })),
+        )
+        await heard('ready')
+        // Run B starts while A holds the cache, and A records and dies during B's first PR.
+        const repair = fakeRepair(writeShared('good\n'))
+        // What PR 2's repair saw once A was dead, checked after the run: an assertion that
+        // failed in here would only show as PR 2 failing.
+        let sent = false
+        let death: { code: number | null; sig: NodeJS.Signals | null } | undefined
+        let recordedThen = -1
+        const killing = async (req: RepairRequest): Promise<RepairResult> => {
+          if (req.pr === 2) {
+            child.stdin!.write('go\n')
+            await heard('recorded')
+            // A answers while it waits, so it is alive when it is killed here, by the test: an
+            // ordinary error exit of A cannot pass for a kill.
+            child.stdin!.write('ping\n')
+            await heard('pong')
+            sent = child.kill('SIGKILL')
+            death = await exited
+            recordedThen = postimages().length
+          }
+          return repair(req)
+        }
+        const results = await runAll(
+          [
+            target({ number: 2, head: 'kh2', headOid: o2! }),
+            target({ number: 3, head: 'kh3', headOid: o3! }),
+          ],
+          { repair: killing, repairOn: ['conflict'] },
+        )
+        // A was alive when the kill was sent, and the kill ended it.
+        expect(sent).toBe(true)
+        expect(child.killed).toBe(true)
+        expect(death).toEqual({ code: null, sig: 'SIGKILL' })
+        expect(said.join('')).toContain('recorded')
+        expect(recordedThen).toBe(1)
+        expect(results.map((r) => r.outcome.status)).toEqual(['updated', 'updated'])
+        expect(repair.calls.map((c) => c.pr)).toEqual([2, 3])
+        expect(results[1]!.outcome).not.toHaveProperty('replayed')
+        fx.worker.git.fetch('origin')
+        expect(fx.worker.git.showAtRev('origin/kh3', 'shared.ts')).toBe('good\n')
+        // The next run takes the dead holder's lock over and empties the cache first.
+        expect(postimages()).toHaveLength(1)
+        await runAll([], {})
+        const later = await runAll([target({ number: 1, head: 'kh1' })], {
+          repair,
+          repairOn: ['conflict'],
+        })
+        expect(later[0]!.outcome).toMatchObject({ status: 'updated', pushed: true })
+        expect(later[0]!.outcome).not.toHaveProperty('replayed')
+        expect(postimages()).toEqual([])
+      })
+
+      // An immutable file (`chflags uchg`, macOS only) cannot be removed, and git still replays it.
+      test.skipIf(process.platform !== 'darwin')(
+        'a cache that cannot be emptied leaves rerere off for the run',
+        async () => {
+          makeSiblings('cl1', 'cl2')
+          const [image] = recordByHand('cl1', 'left\n')
+          const variant = join(rrCache(), image!.split('/')[0]!)
+          const files = ['preimage', 'postimage'].map((f) => join(variant, f))
+          execFileSync('chflags', ['uchg', ...files])
+          try {
+            const repair = fakeRepair(writeShared('both\n'))
+            const [second] = await runAll([target({ number: 2, head: 'cl2' })], {
+              repair,
+              repairOn: ['conflict'],
+            })
+            expect(second!.outcome).toMatchObject({ status: 'updated', pushed: true })
+            expect(second!.outcome).not.toHaveProperty('replayed')
+            expect(repair.calls.map((c) => c.pr)).toEqual([2])
+            fx.worker.git.fetch('origin')
+            expect(fx.worker.git.showAtRev('origin/cl2', 'shared.ts')).toBe('both\n')
+          } finally {
+            execFileSync('chflags', ['nouchg', ...files])
+          }
+        },
+      )
+
+      test('a rejected repair leaves nothing a later PR replays', async () => {
+        makeSiblings('rej1', 'rej2')
+        // It resolves the conflict and commits, which rerere records, and is rejected for it.
+        const sneaky = fakeRepair((wt) => {
+          writeShared('sneaky\n')(wt)
+          const w = fx.worker.git.at(wt)
+          w.add(['.'])
+          w.commit({ message: 'repair commit', noVerify: true })
+        })
+        const [first] = await runAll([target({ number: 1, head: 'rej1' })], {
+          repair: sneaky,
+          repairOn: ['conflict'],
+        })
+        expect(first!.outcome.status).toBe('failed')
+        expect(postimages()).toEqual([])
+        const [second] = await runAll([target({ number: 2, head: 'rej2' })], {})
+        expect(second!.outcome.status).toBe('conflict')
+      })
+
+      test.each(['merge', 'rebase'] as const)(
+        'a resolution verify rejected is not replayed in a later run (%s)',
+        async (strategy) => {
+          const [o1, o2] = makeSiblings('v1', 'v2')
+          // Fails while `shared.ts` holds the bad resolution.
+          const verify: RunVerb = (_verb, wt) =>
+            readFileSync(join(wt, 'shared.ts'), 'utf8') === 'bad\n' ? nope : ok
+          const run = (number: number, head: string, headOid: string, repair: Repair) =>
+            updateAll(
+              fx.worker.git,
+              [target({ number, head, headOid, strategy })],
+              settings({
+                rerere: true,
+                repair,
+                repairOn: ['conflict'],
+                onRebaseConflict: 'repair',
+                verifyVerbs: ['check'],
+              }),
+              verify,
+              { apply: true, worktreeRoot: wtRoot },
+            )
+          const [first] = await run(1, 'v1', o1!, fakeRepair(writeShared('bad\n')))
+          expect(first!.outcome.status).toBe('failed')
+          expect(postimages()).toEqual([])
+          const good = fakeRepair(writeShared('good\n'))
+          const [second] = await run(2, 'v2', o2!, good)
+          expect(good.calls).toHaveLength(1)
+          expect(second!.outcome).toMatchObject({ status: 'updated', pushed: true })
+          fx.worker.git.fetch('origin')
+          expect(fx.worker.git.showAtRev('origin/v2', 'shared.ts')).toBe('good\n')
+        },
+      )
+
+      test('a resolution in a push the person declined is not replayed in a later run', async () => {
+        const [o1, o2] = makeSiblings('d1', 'd2')
+        const run = (
+          number: number,
+          head: string,
+          headOid: string,
+          repair: Repair,
+          confirm: boolean,
+        ): Promise<UpdateResult[]> =>
+          updateAll(
+            fx.worker.git,
+            [target({ number, head, headOid, strategy: 'rebase' })],
+            settings({
+              rerere: true,
+              repair,
+              repairOn: ['conflict'],
+              onRebaseConflict: 'repair',
+              confirmPush: () => confirm,
+            }),
+            recorder(),
+            { apply: true, worktreeRoot: wtRoot },
+          )
+        const [first] = await run(1, 'd1', o1!, fakeRepair(writeShared('bad\n')), false)
+        expect(first!.outcome).toMatchObject({ status: 'updated', pushed: false })
+        expect(first!.outcome).toHaveProperty('declined', 'push declined')
+        expect(postimages()).toEqual([])
+        const good = fakeRepair(writeShared('good\n'))
+        const [second] = await run(2, 'd2', o2!, good, true)
+        expect(good.calls).toHaveLength(1)
+        expect(second!.outcome).toMatchObject({ status: 'updated', pushed: true })
+        fx.worker.git.fetch('origin')
+        expect(fx.worker.git.showAtRev('origin/d2', 'shared.ts')).toBe('good\n')
+      })
+
+      test('a throw at a later rebase stop leaves nothing an earlier stop recorded', async () => {
+        const { git } = fx.worker
+        git.checkout('main', { branch: 'blows' })
+        fx.worker.commit('one', { 'build/out.txt': 'branch one\n' })
+        fx.worker.commit('two', { 'api.schema.json': 'branch two\n' })
+        git.push('origin', 'blows')
+        const oid = git.resolveRef('HEAD')!
+        git.checkout('main')
+        fx.worker.commit('main moves', { 'build/out.txt': 'main\n', 'api.schema.json': 'main\n' })
+        git.push('origin', 'main')
+        git.fetch('origin')
+        // The first stop is repaired and continued, which records its resolution; the second
+        // stop's generator throws.
+        const repair = fakeRepair((wt) => writeFileSync(join(wt, 'build/out.txt'), 'repaired\n'))
+        const schema: Generator = {
+          name: 'schema',
+          claims: (p) => p.endsWith('.schema.json'),
+          run: () => {
+            throw new Error('generator blew up')
+          },
+        }
+        await expect(
+          runAll([target({ head: 'blows', headOid: oid, strategy: 'rebase' })], {
+            repair,
+            repairOn: ['conflict'],
+            onRebaseConflict: 'repair',
+            generators: [schema],
+          }),
+        ).rejects.toThrow('generator blew up')
+        expect(repair.calls).toHaveLength(1)
+        expect(postimages()).toEqual([])
+      })
+
+      test('a throw after a merge recorded its resolution leaves nothing behind', async () => {
+        const [o1] = makeSiblings('t1')
+        const verify: RunVerb = () => {
+          throw new Error('verify blew up')
+        }
+        await expect(
+          updateAll(
+            fx.worker.git,
+            [target({ number: 1, head: 't1', headOid: o1!, strategy: 'merge' })],
+            settings({
+              rerere: true,
+              repair: fakeRepair(writeShared('resolved\n')),
+              repairOn: ['conflict'],
+              verifyVerbs: ['check'],
+            }),
+            verify,
+            { apply: true, worktreeRoot: wtRoot },
+          ),
+        ).rejects.toThrow('verify blew up')
+        expect(postimages()).toEqual([])
+      })
+
+      test('a rebase aborted after a repaired stop leaves nothing a later PR replays', async () => {
+        const { git } = fx.worker
+        git.checkout('main', { branch: 'two' })
+        fx.worker.commit('one', { 'build/out.txt': 'branch one\n' })
+        fx.worker.commit('two', { 'shared.ts': 'branch two\n' })
+        git.push('origin', 'two')
+        const oid = git.resolveRef('HEAD')!
+        git.checkout('main')
+        fx.worker.commit('main moves', { 'build/out.txt': 'main\n', 'shared.ts': 'main\n' })
+        git.push('origin', 'main')
+        git.fetch('origin')
+        const repair = fakeRepair((wt) => writeFileSync(join(wt, 'build/out.txt'), 'repaired\n'))
+        // The first stop is repaired and continued; the second is past the cap.
+        const [result] = await runAll([target({ head: 'two', headOid: oid, strategy: 'rebase' })], {
+          repair,
+          repairOn: ['conflict'],
+          onRebaseConflict: 'repair',
+          maxRebaseStops: 1,
+        })
+        expect(result!.outcome.status).toBe('conflict')
+        expect(repair.calls).toHaveLength(1)
+        expect(postimages()).toEqual([])
+      })
+
+      test('a rehearsal neither records nor replays, with a resolution in the cache', async () => {
+        makeSiblings('dry1', 'dry2')
+        const recorded = recordByHand('dry1', 'both\n')
+        // The same conflict is not replayed, so with no repair in a rehearsal it stays.
+        const [same] = await runAll([target({ number: 2, head: 'dry2' })], {}, false)
+        expect(same!.outcome.status).toBe('conflict')
+        expect(postimages()).toEqual(recorded)
+      })
+
+      test('rerere: false neither records nor replays, nor empties the cache', async () => {
+        makeSiblings('off1', 'off2', 'off3')
+        const recorded = recordByHand('off1', 'both\n')
+        const repair = fakeRepair(writeShared('both\n'))
+        const results = await runAll(
+          [target({ number: 2, head: 'off2' }), target({ number: 3, head: 'off3' })],
+          { repair, repairOn: ['conflict'], rerere: false },
+        )
+        expect(results.map((r) => r.outcome.status)).toEqual(['updated', 'updated'])
+        expect(repair.calls.map((c) => c.pr)).toEqual([2, 3])
+        expect(postimages()).toEqual(recorded)
+      })
+
+      test.each(['merge', 'rebase'] as const)(
+        "a person's own recorded resolution is neither replayed nor added to by a %s; the conflict goes to the repair",
+        async (strategy) => {
+          const { git } = fx.worker
+          const [, o2] = makeSiblings('own1', 'own2')
+          // The person resolves the conflict once in their own checkout, with rerere on.
+          git.raw(['config', 'rerere.enabled', 'true'])
+          git.checkout('own1')
+          expect(git.try.merge('main').ok).toBe(true)
+          writeFileSync(join(fx.worker.dir, 'shared.ts'), 'mine\n')
+          git.add(['shared.ts'])
+          git.commit({ message: 'my merge', noVerify: true })
+          git.checkout('main')
+          const recorded = postimages()
+          expect(recorded).toHaveLength(1)
+
+          // What the repair finds in the file: git's conflict, not the person's resolution.
+          const found: string[] = []
+          const repair = fakeRepair((wt) => {
+            found.push(readFileSync(join(wt, 'shared.ts'), 'utf8'))
+            writeShared('both\n')(wt)
+          })
+          const [r] = await runOff([target({ number: 2, head: 'own2', headOid: o2!, strategy })], {
+            repair,
+            repairOn: ['conflict'],
+            onRebaseConflict: 'repair',
+          })
+          expect(r!.outcome).toMatchObject({ status: 'updated', pushed: true })
+          expect(repair.calls.map((c) => [c.kind, c.paths])).toEqual([['conflict', ['shared.ts']]])
+          expect(found).toHaveLength(1)
+          expect(found[0]).toContain('<<<<<<<')
+          expect(found[0]).not.toContain('mine')
+          expect(postimages()).toEqual(recorded)
+          git.fetch('origin')
+          expect(git.showAtRev('origin/own2', 'shared.ts')).toBe('both\n')
+        },
+      )
+
+      test('off, no rr-cache is ever made, by a merge, a rebase or a verify repair, with rerere on in the repository', async () => {
+        const [o1, o2] = makeSiblings('mk1', 'mk2')
+        makeBehindPr('mk3', { 'a.txt': 'a\n' }, { 'b.txt': 'b\n' })
+        // Set after the fixture's own commits, which would otherwise make the folder.
+        fx.worker.git.raw(['config', 'rerere.enabled', 'true'])
+        expect(existsSync(rrCache())).toBe(false)
+        let fixed = false
+        const verify: RunVerb = () => (fixed ? ok : nope)
+        const calls: RepairRequest[] = []
+        const repair: Repair = async (req) => {
+          calls.push(req)
+          if (req.kind === 'conflict') writeShared('both\n')(req.worktree)
+          else {
+            writeFileSync(join(req.worktree, 'fix.txt'), 'fix\n')
+            fixed = true
+          }
+          return { ok: true, note: 'fixed' }
+        }
+        const results = await updateAll(
+          fx.worker.git,
+          [
+            target({ number: 1, head: 'mk1', headOid: o1! }),
+            target({ number: 2, head: 'mk2', headOid: o2!, strategy: 'rebase' }),
+            target({ number: 3, head: 'mk3' }),
+          ],
+          settings({
+            repair,
+            repairOn: ['conflict', 'verify-failed'],
+            onRebaseConflict: 'repair',
+            verifyVerbs: ['check'],
+          }),
+          verify,
+          { apply: true, worktreeRoot: wtRoot },
+        )
+        expect(results.map((r) => r.outcome.status)).toEqual(['updated', 'updated', 'updated'])
+        expect(calls.map((c) => c.kind)).toContain('verify-failed')
+        expect(calls.filter((c) => c.kind === 'conflict')).toHaveLength(2)
+        expect(existsSync(rrCache())).toBe(false)
+      })
+
+      test.each(['merge', 'rebase'] as const)(
+        'a PR that ends in conflict leaves no rerere folder behind (%s)',
+        async (strategy) => {
+          const [o1] = makeSiblings('c1')
+          const [r] = await runAll([target({ number: 1, head: 'c1', headOid: o1!, strategy })], {
+            onRebaseConflict: 'fail',
+          })
+          expect(r!.outcome.status).toBe('conflict')
+          expect(existsSync(rrCache()) ? readdirSync(rrCache()) : []).toEqual([])
+        },
+      )
+
+      test("the clone's own rerere.enabled=false does not turn it off", async () => {
+        makeSiblings('own1', 'own2')
+        fx.worker.git.raw(['config', 'rerere.enabled', 'false'])
+        const repair = fakeRepair(writeShared('both\n'))
+        await runAll([target({ number: 1, head: 'own1' }), target({ number: 2, head: 'own2' })], {
+          repair,
+          repairOn: ['conflict'],
+        })
+        expect(repair.calls.map((c) => c.pr)).toEqual([1])
+      })
     })
   })
 })
@@ -1662,6 +2744,64 @@ describe('updateAll', () => {
     forwarded.signal = undefined
   })
 
+  test('with a lock, it lets go once the worktree is added and takes it again to remove it', async () => {
+    const { git } = fx.worker
+    git.checkout('main', { branch: 'a' })
+    fx.worker.commit('a work', { 'a.txt': 'a\n' })
+    git.push('origin', 'a')
+    git.checkout('main')
+    git.fetch('origin')
+
+    const worktreeRoot = join(fx.worker.dir, '.pr-update', 'locked')
+    const listed = (): boolean =>
+      git.worktrees().some((w) => w.path.endsWith(join('.pr-update', 'locked')))
+    const events: string[] = []
+    await updateAll(git, [target({ number: 1, head: 'a' })], SETTINGS, recorder(), {
+      apply: true,
+      worktreeRoot,
+      lock: {
+        added: () => events.push(`added: listed ${listed()}`),
+        keeping: () => {
+          throw new Error('nothing failed, so nothing is kept')
+        },
+        removing: (_worktree, remove) => {
+          events.push(`removing: listed ${listed()}`)
+          remove()
+          events.push(`removed: listed ${listed()}`)
+        },
+      },
+      onResult: (r) => events.push(`result ${r.number}`),
+    })
+    expect(events).toEqual([
+      'added: listed true',
+      'result 1',
+      'removing: listed true',
+      'removed: listed false',
+    ])
+  })
+
+  test('with a lock and no targets, it lets go at once and adds no worktree', async () => {
+    const { git } = fx.worker
+    const before = git.worktrees().length
+    const events: string[] = []
+    const results = await updateAll(git, [], SETTINGS, recorder(), {
+      apply: true,
+      worktreeRoot: join(fx.worker.dir, '.pr-update', 'none'),
+      lock: {
+        added: () => events.push('added'),
+        keeping: () => {
+          throw new Error('nothing failed, so nothing is kept')
+        },
+        removing: () => {
+          throw new Error('no worktree was added, so none is removed')
+        },
+      },
+    })
+    expect(results).toEqual([])
+    expect(events).toEqual(['added'])
+    expect(git.worktrees()).toHaveLength(before)
+  })
+
   test("untracked output one PR's verify left is not committed into the next PR", async () => {
     const { git } = fx.worker
     for (const [branch, file] of [
@@ -1764,6 +2904,46 @@ describe('updateAll', () => {
     expect(existsSync(stale)).toBe(false)
   })
 
+  test("a dead run's scratch worktree git will not remove (a locked one) stays, with its branch", async () => {
+    const { git } = fx.worker
+    git.checkout('main', { branch: 'after' })
+    fx.worker.commit('work', { 'a.txt': 'a\n' })
+    git.push('origin', 'after')
+    git.checkout('main')
+    git.fetch('origin')
+    const root = join(fx.worker.dir, '.pr-update')
+    const stale = join(root, '2147483646.1')
+    git.worktreeAdd(stale, { branch: WORK_BRANCH, startPoint: 'origin/main' })
+    const tip = git.resolveRef(WORK_BRANCH)
+    git.raw(['worktree', 'lock', '--reason', 'held', stale])
+
+    const results = await updateAll(git, [target({ head: 'after' })], SETTINGS, recorder(), {
+      apply: true,
+      worktreeRoot: join(root, 'next'),
+      records: ownedUnder([root]),
+    })
+    expect(results.map((r) => r.outcome.status)).toEqual(['up-to-date'])
+    expect(git.worktrees().some((w) => w.path.endsWith('2147483646.1'))).toBe(true)
+    expect(git.resolveRef(WORK_BRANCH)).toBe(tip)
+    expect(existsSync(stale)).toBe(true)
+  })
+
+  test('removeWorktree removes once with --force, and reports what git will not remove', () => {
+    const { git } = fx.worker
+    const root = join(fx.worker.dir, '.pr-update')
+    const tree = join(root, 'locked')
+    git.worktreeAdd(tree, { detach: true, startPoint: 'origin/main' })
+    writeFileSync(join(tree, 'uncommitted.txt'), 'x\n')
+    git.raw(['worktree', 'lock', '--reason', 'held', tree])
+    const left = removeWorktree(git, tree, ownedUnder([root]))
+    expect(left).toContain(`${tree} stays: git would not remove it`)
+    expect(existsSync(join(tree, 'uncommitted.txt'))).toBe(true)
+    git.raw(['worktree', 'unlock', tree])
+    expect(removeWorktree(git, tree, ownedUnder([root]))).toBeUndefined()
+    expect(existsSync(tree)).toBe(false)
+    expect(git.worktrees().some((w) => w.path.endsWith('locked'))).toBe(false)
+  })
+
   test('an empty run creates no worktree at all', async () => {
     const { git } = fx.worker
     const root = join(fx.worker.dir, '.pr-update', 'never')
@@ -1792,20 +2972,51 @@ describe('isStalePush', () => {
   })
 })
 
-describe('noHooksEnv', () => {
-  test('turns hooks off with no parent git config', () => {
-    expect(noHooksEnv({})).toEqual({
-      GIT_CONFIG_COUNT: '1',
+describe('targetGitEnv', () => {
+  test('turns hooks, rerere and background maintenance off with no parent git config', () => {
+    expect(targetGitEnv({})).toEqual({
+      GIT_CONFIG_COUNT: '4',
       GIT_CONFIG_KEY_0: 'core.hooksPath',
       GIT_CONFIG_VALUE_0: '/dev/null',
+      GIT_CONFIG_KEY_1: 'rerere.enabled',
+      GIT_CONFIG_VALUE_1: 'false',
+      GIT_CONFIG_KEY_2: 'maintenance.auto',
+      GIT_CONFIG_VALUE_2: 'false',
+      GIT_CONFIG_KEY_3: 'gc.auto',
+      GIT_CONFIG_VALUE_3: '0',
+      GIT_CONFIG_PARAMETERS:
+        "'core.hooksPath'='/dev/null' 'rerere.enabled'='false' 'maintenance.auto'='false' 'gc.auto'='0'",
     })
   })
 
-  test('appends after the git config the parent already set', () => {
-    expect(noHooksEnv({ GIT_CONFIG_COUNT: '2' })).toEqual({
-      GIT_CONFIG_COUNT: '3',
+  test('appends after the git config the parent already set, -c settings included', () => {
+    expect(
+      targetGitEnv({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_PARAMETERS: "'rerere.enabled'='true'" }),
+    ).toEqual({
+      GIT_CONFIG_COUNT: '6',
       GIT_CONFIG_KEY_2: 'core.hooksPath',
       GIT_CONFIG_VALUE_2: '/dev/null',
+      GIT_CONFIG_KEY_3: 'rerere.enabled',
+      GIT_CONFIG_VALUE_3: 'false',
+      GIT_CONFIG_KEY_4: 'maintenance.auto',
+      GIT_CONFIG_VALUE_4: 'false',
+      GIT_CONFIG_KEY_5: 'gc.auto',
+      GIT_CONFIG_VALUE_5: '0',
+      GIT_CONFIG_PARAMETERS:
+        "'rerere.enabled'='true' 'core.hooksPath'='/dev/null' 'rerere.enabled'='false' 'maintenance.auto'='false' 'gc.auto'='0'",
     })
+  })
+
+  test('sets extra config after the rest, so a call can pass the whole set and turn rerere back on', () => {
+    const env = targetGitEnv({}, [['rerere.enabled', 'true']])
+    expect(env).toMatchObject({
+      GIT_CONFIG_COUNT: '5',
+      GIT_CONFIG_KEY_0: 'core.hooksPath',
+      GIT_CONFIG_KEY_1: 'rerere.enabled',
+      GIT_CONFIG_VALUE_1: 'false',
+      GIT_CONFIG_KEY_4: 'rerere.enabled',
+      GIT_CONFIG_VALUE_4: 'true',
+    })
+    expect(env.GIT_CONFIG_PARAMETERS).toMatch(/'gc\.auto'='0' 'rerere\.enabled'='true'$/)
   })
 })
