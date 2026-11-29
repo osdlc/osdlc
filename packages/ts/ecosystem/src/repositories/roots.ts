@@ -1,6 +1,6 @@
 /**
  * The roots to scan for checkouts: the ones `repositories.yaml` lists, or,
- * when it lists none, the default roots worked out from the caller's own
+ * when it sets no `roots`, the default roots worked out from the caller's own
  * checkout.
  */
 
@@ -33,7 +33,8 @@ export interface RootsOptions extends RepositoriesFileOptions {
   runner?: CommandRunner | undefined
   /**
    * Called with each warning: a relative root, or a part of the file the
-   * loader dropped. Each names the file. Defaults to a line on stderr.
+   * loader dropped, each naming the file; or, during a locator's scan,
+   * typed-git's warning that a root is very large. Defaults to a line on stderr.
    */
   onWarn?: ((message: string) => void) | undefined
 }
@@ -89,7 +90,7 @@ export function resolveRoots(opts: RootsOptions = {}): ResolvedRoots {
 }
 
 /**
- * The roots to scan when `repositories.yaml` names none: the directory that
+ * The roots to scan when `repositories.yaml` sets no `roots`: the directory that
  * holds the caller's main checkout, or the one above it when that directory
  * is named after the owner in the caller's own `origin` (in any letter case),
  * so an `<owner>/<name>` layout resolves to the directory above every owner.

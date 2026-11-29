@@ -264,7 +264,7 @@ describe('CheckoutLocator', () => {
   test('builds one index: many targets, one scan', () => {
     sb.checkout('dev/acme/widgets', 'git@github.com:acme/widgets.git')
     sb.checkout('dev/acme/gadgets', 'git@github.com:acme/gadgets.git')
-    // readRemote asks the resolver about this origin's host once per scan.
+    // The resolver is asked once, the first time a locate matches this checkout by owner and name.
     sb.checkout('dev/forge/tool', 'git@forge:acme/tool.git')
     const calls: string[] = []
     const resolveAlias = (alias: string) => {

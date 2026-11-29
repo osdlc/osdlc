@@ -47,7 +47,10 @@ const RepositoriesSchema = z.strictObject({ roots: z.array(z.string()).optional(
 
 /** `repositories.yaml` as read: every key optional, unknown keys dropped. */
 export interface Repositories {
-  /** Directories to scan for checkouts, as written: absolute, or starting `~`. */
+  /**
+   * Directories to scan for checkouts, as written. `resolveRoots` drops an entry that is not
+   * absolute, `~` or `~/…`.
+   */
   roots?: string[] | undefined
 }
 
