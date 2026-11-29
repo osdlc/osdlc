@@ -15,7 +15,16 @@ import {
   type SurveyStatus,
 } from './model.ts'
 import { foldProgress, renderProgress } from './progress.ts'
-import { escapeHtml as h, HOW_IT_WORKS, renderPlan, renderReceipt, tallyText } from './render.ts'
+import {
+  escapeHtml as h,
+  formatBytes,
+  HOW_IT_WORKS,
+  rawJson,
+  renderPlan,
+  renderReceipt,
+  rowData,
+  tallyText,
+} from './render.ts'
 
 const TOKEN_KEY = 'workstation-cleaner.token'
 
@@ -52,14 +61,15 @@ async function signIn(boot: string): Promise<boolean> {
   return true
 }
 
-/** One API call with the bearer token; throws with the server's message. */
-async function api<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> {
+/** One API call with the bearer token; throws with the server's message, or `notFound` for a 404. */
+async function api<T>(path: string, method: 'GET' | 'POST' = 'GET', notFound?: string): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: { authorization: `Bearer ${token}` },
     cache: 'no-store',
   })
   if (res.status === 401) throw new Error('signed out: start the server again for a new link')
+  if (res.status === 404 && notFound !== undefined) throw new Error(notFound)
   const body = (await res.json().catch(() => ({}))) as T & { error?: string }
   if (!res.ok) throw new Error(body.error ?? `${res.status} ${res.statusText}`)
   return body
@@ -67,6 +77,115 @@ async function api<T>(path: string, method: 'GET' | 'POST' = 'GET'): Promise<T> 
 
 const errorCard = (err: unknown): string =>
   `<p class="card error">${h(err instanceof Error ? err.message : String(err))}</p>`
+
+// ---------------------------------------------------------------- raw JSON
+
+/** Where a view's raw JSON comes from, and what to say when the server no longer has it. */
+interface RawSource {
+  path: string
+  /** The name a download gets. */
+  file: string
+  gone: string
+}
+
+/** The raw JSON the page has asked for, by route: each is fetched once, when first wanted. */
+const rawCache = new Map<string, Promise<unknown>>()
+
+function rawOf(source: RawSource): Promise<unknown> {
+  let answer = rawCache.get(source.path)
+  if (answer === undefined) {
+    answer = api<unknown>(source.path, 'GET', source.gone)
+    // A failure is not kept, so the next ask tries again.
+    answer.catch(() => rawCache.delete(source.path))
+    rawCache.set(source.path, answer)
+  }
+  return answer
+}
+
+/** What the open raw view shows, for Copy and Download. */
+const shown: { text: string; file: string; ask: number } = { text: '', file: '', ask: 0 }
+
+const nextFrame = (): Promise<void> =>
+  new Promise((resolve) => requestAnimationFrame(() => resolve()))
+
+/** Open the raw view on `source`: its JSON as saved, two-space indented. */
+async function showRaw(title: string, source: RawSource): Promise<void> {
+  const ask = ++shown.ask
+  const dialog = $('raw') as HTMLDialogElement
+  const buttons = ['raw-copy', 'raw-download'].map((id) => $(id) as HTMLButtonElement)
+  $('raw-title').textContent = title
+  $('raw-size').textContent = ''
+  $('raw-state').textContent = 'Loading...'
+  $('raw-text').textContent = ''
+  for (const b of buttons) b.disabled = true
+  if (!dialog.open) dialog.showModal()
+  try {
+    const text = rawJson(await rawOf(source))
+    // The dialog shows first: a large plan's text takes a moment to lay out.
+    await nextFrame()
+    if (ask !== shown.ask) return
+    Object.assign(shown, { text: `${text}\n`, file: source.file })
+    $('raw-text').textContent = text
+    $('raw-size').textContent = formatBytes(new Blob([shown.text]).size)
+    $('raw-state').textContent = ''
+    for (const b of buttons) b.disabled = false
+  } catch (err) {
+    if (ask === shown.ask)
+      $('raw-state').textContent = err instanceof Error ? err.message : String(err)
+  }
+}
+
+async function copyRaw(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(shown.text)
+    $('raw-state').textContent = 'Copied.'
+  } catch {
+    // No clipboard access: select the text, for Ctrl-C or Cmd-C.
+    const range = document.createRange()
+    range.selectNodeContents($('raw-text'))
+    getSelection()?.removeAllRanges()
+    getSelection()?.addRange(range)
+    $('raw-state').textContent = 'Selected: press Ctrl-C or Cmd-C to copy.'
+  }
+}
+
+function downloadRaw(): void {
+  const url = URL.createObjectURL(new Blob([shown.text], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = shown.file
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+/** The raw source of the plan and of the receipt on show; null before there is one. */
+const rawSources: { plan: RawSource | null; receipt: RawSource | null } = {
+  plan: null,
+  receipt: null,
+}
+
+/** Fill a row's `raw` fold from its view's JSON the first time it opens. */
+function fillFold(event: Event, source: RawSource | null): void {
+  const fold = event.target
+  if (!(fold instanceof HTMLDetailsElement) || !fold.classList.contains('raw') || !fold.open) return
+  const id = fold.dataset['rawId']
+  const pre = fold.querySelector('pre')
+  if (id === undefined || pre === null || source === null || fold.dataset['filled'] === 'yes')
+    return
+  pre.textContent = 'Loading...'
+  rawOf(source).then(
+    (doc) => {
+      const row = rowData(doc, id)
+      pre.textContent = row === undefined ? 'This row is not in the saved data.' : rawJson(row)
+      fold.dataset['filled'] = 'yes'
+    },
+    (err: unknown) => {
+      pre.textContent = err instanceof Error ? err.message : String(err)
+    },
+  )
+}
 
 // ---------------------------------------------------------------- tabs
 
@@ -159,7 +278,18 @@ async function runSurvey(): Promise<void> {
   try {
     const started = Date.now()
     const view = await answer
-    $('status-out').innerHTML = renderPlan(view)
+    // The last survey's plan is not wanted again: let it go.
+    if (rawSources.plan !== null) rawCache.delete(rawSources.plan.path)
+    rawSources.plan =
+      view.run === undefined
+        ? null
+        : {
+            path: `/api/survey/raw?run=${view.run}`,
+            file: `workstation-cleaner-plan-${view.createdAt.replace(/[:.]/g, '-')}.json`,
+            gone: 'This survey’s plan is gone: a later survey has ended since. Run the survey again.',
+          }
+    ;($('raw-plan') as HTMLButtonElement).hidden = rawSources.plan === null
+    $('status-out').innerHTML = renderPlan(view, {})
     options(
       $('f-plugin') as HTMLSelectElement,
       view.plugins.map((p) => [p, p]),
@@ -276,7 +406,16 @@ async function showReceipt(name: string): Promise<void> {
   out.innerHTML = '<p class="muted">Loading...</p>'
   try {
     const view = await api<ReceiptView>(`/api/receipt?name=${encodeURIComponent(name)}`)
-    out.innerHTML = `<h2>${h(name)}</h2>` + renderReceipt(view)
+    const source: RawSource = {
+      path: `/api/receipt/raw?name=${encodeURIComponent(name)}`,
+      file: name,
+      gone: 'This receipt is gone from the state folder.',
+    }
+    rawSources.receipt = source
+    out.innerHTML =
+      `<div class="toolbar"><h2>${h(name)}</h2><button class="plain" id="raw-receipt">Raw JSON</button></div>` +
+      renderReceipt(view, {})
+    $('raw-receipt').addEventListener('click', () => void showRaw(`Raw JSON: ${name}`, source))
     out.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (err) {
     out.innerHTML = errorCard(err)
@@ -347,6 +486,16 @@ async function start(): Promise<void> {
     b.addEventListener('click', () => showTab(b.dataset['tab']!))
   }
   $('run').addEventListener('click', () => void runSurvey())
+  $('raw-plan').addEventListener('click', () => {
+    if (rawSources.plan !== null)
+      void showRaw('Raw JSON: the plan this survey made', rawSources.plan)
+  })
+  $('raw-copy').addEventListener('click', () => void copyRaw())
+  $('raw-download').addEventListener('click', downloadRaw)
+  $('raw-close').addEventListener('click', () => ($('raw') as HTMLDialogElement).close())
+  // A fold's toggle does not bubble: listen in the capture phase.
+  $('status-out').addEventListener('toggle', (e) => fillFold(e, rawSources.plan), true)
+  $('receipt-out').addEventListener('toggle', (e) => fillFold(e, rawSources.receipt), true)
   for (const id of ['f-plugin', 'f-cost', 'f-action'])
     $(id).addEventListener('change', applyFilters)
   const tab = new URL(location.href).hash.slice(1)

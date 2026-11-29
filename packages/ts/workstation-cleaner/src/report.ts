@@ -12,7 +12,14 @@ import { cssSheet } from '@osdlc/ux'
 
 import { parsePlan, readPlan, ReceiptSchema, type Plan, type Receipt } from './plan.ts'
 import { planView, receiptView, type Tilde } from './view.ts'
-import { escapeHtml, renderPlan, renderReceipt } from './web/render.ts'
+import {
+  escapeHtml,
+  rawJson,
+  renderPlan,
+  renderReceipt,
+  rowData,
+  type RawOptions,
+} from './web/render.ts'
 import { VERSION } from './version.generated.ts'
 
 /** The custom-property prefix of the tokens: `--wc-bg-base`. */
@@ -26,8 +33,14 @@ export function stylesheet(): string {
   )
 }
 
-/** What a report file holds. */
-export type Saved = { kind: 'plan'; plan: Plan } | { kind: 'receipt'; receipt: Receipt }
+/**
+ * What a report file holds. `json` is the file as read, before the schema:
+ * the report's raw folds show it, so a field this version does not know
+ * still shows.
+ */
+export type Saved =
+  | { kind: 'plan'; plan: Plan; json?: unknown }
+  | { kind: 'receipt'; receipt: Receipt; json?: unknown }
 
 /** A plan or a receipt, from its JSON text: a receipt has `steps`. `source` names it in errors. */
 export function parseSaved(text: string, source: string): Saved {
@@ -41,9 +54,9 @@ export function parseSaved(text: string, source: string): Saved {
     const parsed = ReceiptSchema.safeParse(json)
     if (!parsed.success)
       throw new Error(`${source}: not a workstation-cleaner receipt: ${parsed.error.message}`)
-    return { kind: 'receipt', receipt: parsed.data }
+    return { kind: 'receipt', receipt: parsed.data, json }
   }
-  return { kind: 'plan', plan: parsePlan(text, source) }
+  return { kind: 'plan', plan: parsePlan(text, source), json }
 }
 
 /**
@@ -74,17 +87,34 @@ export function htmlDocument(title: string, body: string): string {
   )
 }
 
-/** `saved` as a whole HTML file. `plan` is a receipt's plan, for sizes. */
+/** The raw folds of `saved`: each row's JSON, and the whole file's at the end. */
+function rawOf(saved: Saved): RawOptions {
+  const doc = saved.json ?? (saved.kind === 'plan' ? saved.plan : saved.receipt)
+  return {
+    row: (id) => {
+      const row = rowData(doc, id)
+      return row === undefined ? undefined : rawJson(row)
+    },
+    doc: rawJson(doc),
+  }
+}
+
+/**
+ * `saved` as a whole HTML file. `plan` is a receipt's plan, for sizes. With
+ * `raw` (the default) each row has a fold with its JSON and the file's JSON
+ * comes last, so the file is about three times the size of the JSON.
+ */
 export function reportHtml(
   saved: Saved,
-  opts: { plan?: Plan | undefined; tilde?: Tilde } = {},
+  opts: { plan?: Plan | undefined; tilde?: Tilde; raw?: boolean } = {},
 ): string {
   const tilde = opts.tilde === undefined ? {} : { tilde: opts.tilde }
+  const raw = opts.raw === false ? undefined : rawOf(saved)
   if (saved.kind === 'plan') {
-    return htmlDocument('workstation-cleaner plan', renderPlan(planView(saved.plan, tilde)))
+    return htmlDocument('workstation-cleaner plan', renderPlan(planView(saved.plan, tilde), raw))
   }
   return htmlDocument(
     'workstation-cleaner receipt',
-    renderReceipt(receiptView(saved.receipt, opts.plan, tilde)),
+    renderReceipt(receiptView(saved.receipt, opts.plan, tilde), raw),
   )
 }

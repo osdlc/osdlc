@@ -407,6 +407,12 @@ const reportCli = () =>
         valueName: 'file',
         help: 'for a receipt: the plan it ran, for sizes and reasons (default: the file the receipt names, when it is there)',
       },
+      raw: {
+        kind: 'boolean',
+        negatable: true,
+        default: true,
+        help: "add the file as saved: a raw fold with each row's JSON and the whole JSON at the end (--no-raw leaves them out, for a much smaller file)",
+      },
       ...HELP_FLAGS,
     },
   })
@@ -2103,7 +2109,7 @@ async function runReport(argv: readonly string[], ctx: CliContext): Promise<numb
         ? planFor(saved.receipt, v.plan === undefined ? undefined : resolve(ctx.cwd, v.plan))
         : undefined
     const home = homeOf(ctx)
-    html = reportHtml(saved, { plan, tilde: (id) => tildeId(id, home) })
+    html = reportHtml(saved, { plan, tilde: (id) => tildeId(id, home), raw: v.raw })
   } catch (err) {
     // A file that is missing, not JSON, or not a plan or receipt this version reads: as typed.
     return usageError(ctx, name, errorText(err))
@@ -2243,6 +2249,12 @@ export function webData(
       }
     | undefined
   const since = (began: number): number => Math.round(performance.now() - began)
+  // The plan of the last survey to end, for its raw JSON.
+  let ended: { run: number; plan: Plan } | undefined
+  const readReceipt = (file: string): unknown => {
+    const path = receipts === null ? null : receiptFile(receipts, file)
+    return path === null ? null : (JSON.parse(readFileSync(path, 'utf8')) as unknown)
+  }
   return {
     async plugins() {
       const r = await pluginsReport(v, positionals, ctx, deps)
@@ -2267,6 +2279,7 @@ export function webData(
     survey() {
       if (current?.state === 'running') return current.answer
       const began = performance.now()
+      const number = ++runs
       const events: ProgressEvent[] = []
       const values = { ...v, pick: [], spare: [], allow: [] }
       const onProgress = (e: SurveyEvent): void => {
@@ -2281,7 +2294,8 @@ export function webData(
             plugins: s.plugins,
           })
           Object.assign(run, { state: 'done', tookMs: since(began) })
-          return view
+          ended = { run: number, plan: s.plan }
+          return { ...view, run: number }
         },
         (err: unknown) => {
           Object.assign(run, { state: 'failed', tookMs: since(began), error: errorText(err) })
@@ -2289,7 +2303,7 @@ export function webData(
         },
       )
       const run = {
-        run: ++runs,
+        run: number,
         began,
         startedAt: new Date().toISOString(),
         events,
@@ -2324,10 +2338,16 @@ export function webData(
       }
     },
     async receipt(file: string) {
-      const path = receipts === null ? null : receiptFile(receipts, file)
-      if (path === null) return null
-      const receipt = ReceiptSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+      const json = readReceipt(file)
+      if (json === null) return null
+      const receipt = ReceiptSchema.parse(json)
       return receiptView(receipt, planFor(receipt), { tilde })
+    },
+    async surveyRaw(run: number | undefined) {
+      return ended !== undefined && ended.run === run ? ended.plan : null
+    },
+    async receiptRaw(file: string) {
+      return readReceipt(file)
     },
   }
 }

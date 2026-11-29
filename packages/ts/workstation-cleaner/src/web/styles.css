@@ -418,6 +418,44 @@ details.exact pre {
   font-size: 12px;
   margin: 4px 0 0;
 }
+/* Raw JSON: as saved, one line per line, scrolled rather than wrapped. */
+details.raw > summary {
+  font-size: 12px;
+  color: var(--wc-text-muted);
+}
+details.raw pre,
+dialog#raw pre {
+  white-space: pre;
+  overflow: auto;
+  font-size: 12px;
+  margin: 4px 0 0;
+  padding: 8px;
+  background: var(--wc-bg-base);
+  border: 1px solid var(--wc-border);
+  border-radius: var(--wc-radius-sm);
+}
+details.raw pre {
+  max-height: 320px;
+  max-width: 100%;
+}
+details.raw-doc pre {
+  max-height: 70vh;
+}
+dialog#raw {
+  width: min(1100px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 12px 16px;
+  background: var(--wc-bg-surface);
+  color: var(--wc-text-primary);
+  border: 1px solid var(--wc-border);
+  border-radius: var(--wc-radius-sm);
+}
+dialog#raw::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+dialog#raw pre {
+  height: calc(100vh - 140px);
+}
 dl.legend {
   display: block;
 }

@@ -11,6 +11,8 @@
  * | `GET /api/survey/progress?run=<n>&since=<i>` | the running or last survey: each plugin's steps so far |
  * | `GET /api/history` | the receipts in the state folder and the run log, newest first |
  * | `GET /api/receipt?name=<file>` | one receipt from the state folder, as the report shows it |
+ * | `GET /api/survey/raw?run=<n>` | survey `n`'s plan as `plan -o` saves it; 404 once a later survey has ended |
+ * | `GET /api/receipt/raw?name=<file>` | one receipt's JSON, as the file holds it |
  *
  * Every route checks Host and Origin first, as cli-tool's HTTP adapter does;
  * every `/api` route needs the bearer token in `Authorization`.
@@ -68,6 +70,10 @@ export interface DataSource {
   history(): Promise<unknown>
   /** The receipt in the state folder's `receipts/` named `name`, or null when there is none. */
   receipt(name: string): Promise<unknown>
+  /** Survey `run`'s plan, as `plan -o` would save it; null unless it is the last to end. */
+  surveyRaw(run: number | undefined): Promise<unknown>
+  /** The JSON in the receipt `name`, as the file holds it; null when there is none. */
+  receiptRaw(name: string): Promise<unknown>
 }
 
 /** What {@link createRoutes} needs. */
@@ -129,6 +135,11 @@ const API: Record<
   '/api/receipt': {
     method: 'GET',
     call: (d, url) => d.receipt(url.searchParams.get('name') ?? ''),
+  },
+  '/api/survey/raw': { method: 'GET', call: (d, url) => d.surveyRaw(count(url, 'run')) },
+  '/api/receipt/raw': {
+    method: 'GET',
+    call: (d, url) => d.receiptRaw(url.searchParams.get('name') ?? ''),
   },
 }
 

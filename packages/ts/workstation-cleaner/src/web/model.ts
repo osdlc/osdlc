@@ -97,6 +97,8 @@ export interface Tally {
 /** A plan, ready to show. */
 export interface PlanView {
   kind: 'plan'
+  /** In the web view: the survey's number, to ask for its raw plan. */
+  run?: number
   createdAt: string
   targets: string[]
   ignore: string[]

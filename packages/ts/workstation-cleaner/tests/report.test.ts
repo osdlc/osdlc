@@ -10,7 +10,14 @@ import { main } from '../src/cli.ts'
 import { plan, type Candidate, type Objection, type Plan, type Receipt } from '../src/index.ts'
 import { parseSaved, reportHtml } from '../src/report.ts'
 import { idleHoursFrom, planView, receiptView } from '../src/view.ts'
-import { escapeHtml, formatBytes, renderPlan, renderReceipt } from '../src/web/render.ts'
+import {
+  escapeHtml,
+  formatBytes,
+  rawJson,
+  renderPlan,
+  renderReceipt,
+  rowData,
+} from '../src/web/render.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -429,5 +436,158 @@ describe('report', () => {
     expect((await run(['report', 'x.json'], dir)).code).toBe(2)
     expect((await run(['report', 'missing.json'], dir)).code).toBe(2)
     expect((await run(['report'], dir)).code).toBe(2)
+  })
+})
+
+describe('raw JSON', () => {
+  /** A branch whose name would close the `<pre>` and start a script, were it not escaped. */
+  const EVIL = '</pre><script>x</script>'
+  const evilPlan = (): Plan =>
+    plan(
+      {
+        candidates: [
+          ...candidates,
+          {
+            id: `branch:/home/me/dev/app:${EVIL}`,
+            kind: 'branch',
+            ref: EVIL,
+            at: '/home/me/dev/app',
+            owner: 'git',
+            why: `fully merged; ${EVIL}`,
+            evidence: { branch: EVIL, sha: 'a'.repeat(40) },
+          },
+        ],
+        objections: [
+          ...objections,
+          {
+            by: 'git',
+            candidate: `branch:/home/me/dev/app:${EVIL}`,
+            level: 'note',
+            code: 'odd-name',
+            reason: `the branch ${EVIL} has an odd name`,
+          },
+        ],
+        warnings: [],
+      },
+      { targets: ['/home/me/dev'], now: new Date('2026-11-28T12:00:00Z') },
+    )
+  const pres = (html: string): string[] =>
+    [...html.matchAll(/<pre>([\s\S]*?)<\/pre>/g)].map((m) => m[1]!)
+  const unescape = (text: string): string =>
+    text
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&amp;/g, '&')
+
+  test('a plan report has a raw fold on each row: the candidate as saved, with the objections to it', () => {
+    const p = evilPlan()
+    const html = reportHtml(parseSaved(JSON.stringify(p), 'plan.json'))
+    const folds = [
+      ...html.matchAll(
+        /<details class="raw"><summary>raw<\/summary><pre>([\s\S]*?)<\/pre><\/details>/g,
+      ),
+    ]
+    expect(folds).toHaveLength(p.candidates.length)
+    const shown = folds.map((m) => JSON.parse(unescape(m[1]!)) as { candidate: { id: string } })
+    for (const c of p.candidates) {
+      const fold = shown.find((x) => x.candidate.id === c.id)
+      expect(fold, c.id).toEqual({
+        candidate: c,
+        objections: p.objections.filter((o) => o.candidate === c.id),
+      })
+    }
+    // The wip worktree's fold holds its protest.
+    expect(html).toContain('&quot;code&quot;: &quot;abandon-unmerged&quot;')
+  })
+
+  test('the whole file comes last, as saved, pretty-printed', () => {
+    const p = evilPlan()
+    const html = reportHtml(parseSaved(JSON.stringify(p), 'plan.json'))
+    const doc =
+      /<details class="card raw raw-doc"><summary>[^<]*<\/summary><pre>([\s\S]*?)<\/pre><\/details>/.exec(
+        html,
+      )
+    expect(doc).not.toBeNull()
+    expect(unescape(doc![1]!)).toBe(JSON.stringify(p, null, 2))
+    // Last on the page.
+    expect(html.endsWith(`${doc![0]}\n</div>\n</body>\n</html>\n`)).toBe(true)
+  })
+
+  test('a receipt shows its file as read, even a field this version does not know', () => {
+    const receipt = {
+      version: 1,
+      plan: '/home/me/plan.json',
+      status: 'complete',
+      startedAt: '2026-11-28T12:00:00.000Z',
+      finishedAt: '2026-11-28T12:00:01.000Z',
+      warnings: [],
+      dropped: [],
+      steps: [
+        {
+          id: 'artifact:/home/me/dev/app/target',
+          owner: 'cargo',
+          preparedBy: [],
+          result: 'ok',
+          delete: 'removed it',
+          error: null,
+          notified: [],
+        },
+      ],
+      later: { added: 'by a newer version' },
+    }
+    const html = reportHtml(parseSaved(JSON.stringify(receipt), 'receipt.json'))
+    expect(html).toContain('&quot;later&quot;: {')
+    // Each step's row folds its step.
+    expect(pres(html).map(unescape)).toContain(rawJson(receipt.steps[0]))
+  })
+
+  test(`a branch named ${EVIL} is escaped in every fold, and no script gets in`, () => {
+    const html = reportHtml(parseSaved(JSON.stringify(evilPlan()), 'plan.json'))
+    expect(html).not.toMatch(/<script/i)
+    expect(html).not.toContain(EVIL)
+    expect(html).toContain('&lt;/pre&gt;&lt;script&gt;x&lt;/script&gt;')
+    // Every <pre> closes where it should: as many closes as opens.
+    expect(html.split('<pre>').length).toBe(html.split('</pre>').length)
+    // The fold of that branch reads back as the candidate.
+    const evil = pres(html).find((t) => t.includes('odd-name'))
+    expect(evil).toBeDefined()
+    expect(JSON.parse(unescape(evil!)).candidate.ref).toBe(EVIL)
+  })
+
+  test('rowData finds a candidate with its objections, or a step; nothing for an unknown id', () => {
+    const p = thePlan()
+    expect(rowData(p, 'worktree:/home/me/dev/wt-busy')).toEqual({
+      candidate: p.candidates.find((c) => c.id === 'worktree:/home/me/dev/wt-busy'),
+      objections: [p.objections.find((o) => o.code === 'live-process')],
+    })
+    expect(rowData(p, 'nope')).toBeUndefined()
+    expect(rowData({ steps: [{ id: 'a', x: 1 }] }, 'a')).toEqual({ id: 'a', x: 1 })
+    expect(rowData(null, 'a')).toBeUndefined()
+  })
+
+  test('the web view gets empty folds for its script to fill; no raw at all without options', () => {
+    const view = planView(thePlan(), { tilde })
+    const lazy = renderPlan(view, {})
+    expect(
+      lazy.match(
+        /<details class="raw" data-raw-id="[^"]+"><summary>raw<\/summary><pre><\/pre><\/details>/g,
+      ),
+    ).toHaveLength(thePlan().candidates.length)
+    expect(lazy).toContain(`data-raw-id="${escapeHtml(`artifact:${NASTY}`)}"`)
+    expect(renderPlan(view)).not.toContain('class="raw')
+  })
+
+  test('report --no-raw leaves the folds and the file out', async () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'plan.json'), JSON.stringify(evilPlan()))
+    const ctx = captureContext({ cwd: dir, env: { HOME: dir, PATH: process.env['PATH'] ?? '' } })
+    expect(await main(['report', 'plan.json', '--no-raw'], ctx, { uid: 1000 })).toBe(0)
+    expect(ctx.io.out).toContain('<!doctype html>')
+    expect(ctx.io.out).not.toContain('class="raw')
+    const full = captureContext({ cwd: dir, env: { HOME: dir, PATH: process.env['PATH'] ?? '' } })
+    expect(await main(['report', 'plan.json'], full, { uid: 1000 })).toBe(0)
+    expect(full.io.out).toContain('class="card raw raw-doc"')
   })
 })
