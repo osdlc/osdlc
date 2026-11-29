@@ -322,9 +322,8 @@ test('a name in both language roots is a family, unmigrated or exempt', () => {
 test('config.json validates notFamilies and noSuiteYet', () => {
   for (const key of ['notFamilies', 'noSuiteYet']) {
     assert.equal(
-      repo((put) =>
-        put('packages/conformance/config.json', JSON.stringify({ [key]: { a: '' } })),
-      ).length,
+      repo((put) => put('packages/conformance/config.json', JSON.stringify({ [key]: { a: '' } })))
+        .length,
       1,
     )
   }
