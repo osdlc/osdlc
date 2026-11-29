@@ -44,7 +44,7 @@ import {
 import { findKept, listKept } from '../src/update/kept.ts'
 import { refBranchLease } from '../src/update/lease.ts'
 import { refAttemptStore } from '../src/update/ref-attempts.ts'
-import { allToolsInstalled, canDenySearch, isolatedEnv, worktreePaths } from './support.ts'
+import { allToolsInstalled, canDenyAccess, isolatedEnv, worktreePaths } from './support.ts'
 
 const ARGS: UpdateArgs = {
   repo: ['acme/api'],
@@ -757,7 +757,7 @@ describe('a located target kept worktree, when something is off', () => {
     expect(existsSync(join(kept, 'fix.txt'))).toBe(false)
   })
 
-  test.runIf(canDenySearch)(
+  test.runIf(canDenyAccess)(
     'whose git directory cannot be read is not gone: --discard-kept leaves it too, and removes one that is gone',
     async () => {
       verifyOk = false

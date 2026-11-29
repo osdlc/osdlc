@@ -327,8 +327,9 @@ function keptOwner(git: Git, place: KeptPlace, record: KeptRecord): Git | null {
 
 /**
  * What `git worktree list` in the owner of `record`'s tree says of it:
- * - `kept`: listed at its path, on any branch but a scratch one, or its owner is gone, so there is
- *   nothing to ask and its place alone was checked (`readRecord`);
+ * - `kept`: listed at its path on neither a scratch branch nor, for a live run's tree, any branch
+ *   but the record's; or its owner is gone, so there is nothing to ask and its place alone was
+ *   checked (`readRecord`);
  * - `forged`: not listed at its path, listed on a scratch branch (a run's worktree: kept trees
  *   sit among the run worktrees, so a record can name one), a live run's worktree
  *   (`runTreeLive`) not on the record's branch, or the list could not be read. The record does
@@ -445,8 +446,9 @@ type KeptTarget = Pick<KeptRecord, 'repo' | 'number' | 'head' | 'base' | 'headOi
  * is left for the caller, which makes the run a new worktree.
  *
  * @throws when the kept tree this PR already has cannot be discarded, or when the branch, log or
- * record cannot be written. No record then names it and it has no kept branch. It is left
- * untouched when the old kept tree could not be discarded; otherwise it is detached at its commit.
+ * record cannot be written. No record then names the run's worktree, and it has no kept branch.
+ * It is left untouched when the old kept tree could not be discarded; otherwise it is detached at
+ * its commit.
  */
 export function keepWorktree(
   git: Git,

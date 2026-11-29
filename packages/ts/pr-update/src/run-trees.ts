@@ -1,7 +1,7 @@
 /**
- * What a run worktree's name and records say: whether the run that made it is alive, and which
- * git directory owns it. Shared by pruning, kept trees and worktree removal, so they judge a run
- * and an owner the same way.
+ * What a run worktree's name, scratch branch and records say: whether the run that made it is
+ * alive, and which git directory owns it. Shared so every caller judges a run and an owner the
+ * same way.
  */
 
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'

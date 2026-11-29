@@ -12,7 +12,7 @@ import {
   type KeptPlace,
   type KeptRecord,
 } from '../../src/update/kept.ts'
-import { canDenySearch } from '../support.ts'
+import { canDenyAccess } from '../support.ts'
 
 describe('kept branch names', () => {
   const git = new Git(tmpdir())
@@ -78,7 +78,7 @@ describe('keptOwnerElsewhere', () => {
     expect(keptOwnerElsewhere(place, record(join(root, 'gone.git')))).toBeNull()
   })
 
-  test.runIf(canDenySearch)('one that cannot be read is not gone, so it is elsewhere', () => {
+  test.runIf(canDenyAccess)('one that cannot be read is not gone, so it is elsewhere', () => {
     const shut = join(root, 'shut')
     const other = join(shut, 'other.git')
     mkdirSync(other, { recursive: true })

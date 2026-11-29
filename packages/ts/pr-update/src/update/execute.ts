@@ -1548,8 +1548,8 @@ export async function updateAll(
     prepare?: (target: UpdateTarget, done: readonly UpdateResult[]) => UpdateTarget | null
     /**
      * Set to keep the worktree of a PR that ended `conflict`, or `failed` other than `unrecorded`,
-     * where it is, as evidence,
-     * with its record in `place` (see `./kept.ts`). The run goes on in a new one beside it.
+     * where it is, as evidence, with its record in `place` (see `./kept.ts`). The run goes on in a
+     * new one beside it.
      */
     keepFailed?: { place: KeptPlace }
     /** Set when `git`'s repository is a managed clone whose lock the run holds (see {@link CloneLock}). */

@@ -48,7 +48,7 @@ import {
   runAliveWith,
   type PruneOptions,
 } from '../src/prune.ts'
-import { allToolsInstalled, canDenySearch, isolatedEnv, literal, worktreePaths } from './support.ts'
+import { allToolsInstalled, canDenyAccess, isolatedEnv, literal, worktreePaths } from './support.ts'
 
 /** No process has this pid, so a run named for it is dead. */
 const DEAD = '2147483646.1'
@@ -247,7 +247,7 @@ describe('dead run worktrees under worktrees/', () => {
     expect(git(hook.dir, 'for-each-ref')).toBe(hookRefs)
   })
 
-  test.runIf(canDenySearch)(
+  test.runIf(canDenyAccess)(
     'one holding a folder that cannot be searched fails on its own; the other is still removed',
     () => {
       const checkout = makeGitFixture({ dir: join(scratch, 'dev', 'web') })
@@ -270,7 +270,7 @@ describe('dead run worktrees under worktrees/', () => {
     },
   )
 
-  test.runIf(canDenySearch)(
+  test.runIf(canDenyAccess)(
     'an owner folder that cannot be searched fails on its own; a sibling repository is still pruned',
     () => {
       const web = makeGitFixture({ dir: join(scratch, 'dev', 'web') })
@@ -301,7 +301,7 @@ describe('dead run worktrees under worktrees/', () => {
     },
   )
 
-  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  test.runIf(canDenyAccess)(
     'a clone owner folder that cannot be searched fails on its own; a sibling clone is still pruned',
     () => {
       makeClone('acme/api', 400)
@@ -325,9 +325,7 @@ describe('dead run worktrees under worktrees/', () => {
     },
   )
 
-  test
-    .skipIf(process.platform === 'win32' || process.getuid?.() === 0)
-    .each(['owner folder', 'clone'])(
+  test.runIf(canDenyAccess).each(['owner folder', 'clone'])(
     'one whose clone cannot be read for its %s is left and reported, not removed without the clone’s lock',
     (what) => {
       const clone = makeClone('acme/api', 1)
@@ -358,7 +356,7 @@ describe('dead run worktrees under worktrees/', () => {
     },
   )
 
-  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  test.runIf(canDenyAccess)(
     'a kept folder that cannot be listed keeps its tree and its clone under --discard-kept, in a dry run too',
     () => {
       const clone = makeClone('acme/api', 400)
@@ -1407,8 +1405,7 @@ describe('pr-update mirror prune on the command line', () => {
   })
 })
 
-// Windows has no mode bits for chmod to take away, and root reads any folder.
-const unreadableTest = test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)
+const unreadableTest = test.runIf(canDenyAccess)
 
 describe('every removal passes one check, the same in a dry run', () => {
   /** Run `act` while `path` has `mode`, and put its mode back. */

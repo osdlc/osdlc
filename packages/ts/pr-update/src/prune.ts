@@ -7,47 +7,44 @@
  *   included, located or cloned, and the failed ones kept as evidence, where they ran. A run
  *   worktree a valid kept record in `kept/` names is a kept tree, never a dead run's, and the walk
  *   leaves it (see `./update/kept.ts`), unless git lists it on a scratch branch: a keep puts its
- *   tree on the PR's branch before it writes the record, so such a tree is a run's. Any other
- *   whose run is dead ({@link runAliveWith}: by pid and start time) is removed, whatever its age,
- *   through the git directory that owns it, when that lists it, with its scratch branch and the
+ *   tree on the PR's branch before it writes the record, so such a tree is a run's. Any other whose
+ *   run is dead ({@link runAliveWith}: by pid and start time) is removed, whatever its age, through
+ *   the git directory that owns it, when that lists it, with its scratch branch and the
  *   `pr-update/` branch it is on (a keep that stopped before its record leaves a tree on its
- *   `pr-update/failed-*` branch). Its `.git` file and that record's `commondir` are read first, so the owner is
- *   known before anything is touched. Only that worktree's own record is taken out of the owner:
- *   never a bare `git worktree prune`, which would also drop a person's worktrees whose folders
- *   are missing. A run worktree of a managed clone is removed only while holding the clone's
- *   lock, since a run never changes a clone without it.
- * - the clone directory, which must carry pr-update's marker. A clone past the age is removed
- *   under its lock, after its dead run worktrees. Everything in it and under `worktrees/` and
- *   `kept/` is pr-update's: no one works inside them, so what is in them never keeps them. One
- *   with a kept worktree stays, since a kept tree is evidence, unless `discardKept`; then its kept
- *   trees go first, through the clone, whatever their records name, with their records (one whose
- *   tree is gone too), and the clone with them. A
- *   clone with a live run's worktree, or a worktree that `git worktree list` shows outside
- *   pr-update's folders, one whose lock
- *   another run holds, and a folder without the clone marker are never removed, and nor is a kept
- *   tree whose `.git` file names another git directory. A machine file that cannot be read or is
- *   not valid ages no clone, unless `olderThanDays` or `allClones` is given. A clone is first
- *   renamed to a `.tmp-*` name beside it, so a removal that fails part-way leaves a leftover the
- *   next prune recognises, not a broken clone in the way.
+ *   `pr-update/failed-*` branch). Its `.git` file and that record's `commondir` are read first, so
+ *   the owner is known before anything is touched. Only that worktree's own record is taken out of
+ *   the owner: never a bare `git worktree prune`, which would also drop a person's worktrees whose
+ *   folders are missing. A run worktree of a managed clone is removed only while holding the
+ *   clone's lock, since a run never changes a clone without it.
+ * - the clone directory, which must carry pr-update's marker. A clone past the age is removed under
+ *   its lock, after its dead run worktrees. Everything in it and under `worktrees/` and `kept/` is
+ *   pr-update's: no one works inside them, so what is in them never keeps them. One with a kept
+ *   worktree stays, since a kept tree is evidence, unless `discardKept`; then its kept trees go
+ *   first, through the clone, whatever their records name, with their records (one whose tree is
+ *   gone too), and the clone with them. A clone with a live run's worktree, or a worktree that
+ *   `git worktree list` shows outside pr-update's folders, one whose lock another run holds, and a
+ *   folder without the clone marker are never removed, and nor is a kept tree whose `.git` file
+ *   names another git directory. A machine file that cannot be read or is not valid ages no clone,
+ *   unless `olderThanDays` or `allClones` is given. A clone is first renamed to a `.tmp-*` name
+ *   beside it, so a removal that fails part-way leaves a leftover the next prune recognises, not a
+ *   broken clone in the way.
  *
  * A worktree is removed with `git worktree remove --force` (`removeWorktree`), which git refuses
  * for a locked one: that is reported under `failed`, and its clone stays. Only git's own
- * `initializing` lock on a dead run's tree is unlocked and the removal retried. A dry run
- * cannot know git will refuse, so it reports such a tree as one it would remove.
+ * `initializing` lock on a dead run's tree is unlocked and the removal retried. A dry run cannot
+ * know git will refuse, so it reports such a tree as one it would remove.
  *
  * Every removal passes one check first (`mayRemove` in {@link pruneMirror}, with the owner's
- * `git worktree list` and the clone's lock), and a dry run passes it too, so both decide the same way: it
- * takes no lock, and reads one as a claim does (`cloneLockHeld`). What cannot be read stays, and
- * is reported under `failed`; only `ENOENT` and `ENOTDIR` say that something is gone.
+ * `git worktree list` and the clone's lock), and a dry run passes it too, so both decide the same
+ * way: it takes no lock, and reads one as a claim does (`cloneLockHeld`). What cannot be read
+ * stays, and is reported under `failed`; only `ENOENT` and `ENOTDIR` say that something is gone.
  *
  * Every walk skips names that start with `.`, except the leftover it removes once it is an hour
  * old: a `.tmp-<name>.git-<pid>[-<random>]` folder (a clone's staging folder, or a clone a removal
- * stopped in).
- * No walk follows a symbolic link: a link is never descended into, removed through, or counted.
- * Nothing is removed from a folder someone else could write to (`folderProblem` in
+ * stopped in). No walk follows a symbolic link: a link is never descended into, removed through, or
+ * counted. Nothing is removed from a folder someone else could write to (`folderProblem` in
  * `./folders.ts`); under `worktrees/`, kept trees included, the fix named is `chmod -R go-w` on
- * that directory.
- * Pruning never waits for a lock, and every git call runs with hooks off.
+ * that directory. Pruning never waits for a lock, and every git call runs with hooks off.
  */
 
 import {
@@ -1045,7 +1042,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
         // git would not remove it (a locked one, say): it stays, and so does the clone.
         dropRun(git, d.path, d.branch, records)
       }
-      // The walk reported its folder; only its registration was left.
+      // Reported here only when the walk did not report its folder already.
       if (!again) done({ kind: 'worktree', path: d.path, repo, bytes: d.bytes })
     }
     if (stays.length > 0) {

@@ -44,7 +44,7 @@ import {
   type MirrorAnswer,
 } from '../src/mirror.ts'
 import { CONFIG_INVALID_EXIT } from '@osdlc/config-layers'
-import { allToolsInstalled, canDenySearch, isolatedEnv, literal, worktreePaths } from './support.ts'
+import { allToolsInstalled, canDenyAccess, isolatedEnv, literal, worktreePaths } from './support.ts'
 import { forwarded } from './support-signal.ts'
 
 vi.mock('@osdlc/command-seam', async (original) =>
@@ -630,7 +630,7 @@ describe('the clone steps', () => {
   })
 
   // Mode 000 denies nothing to root, and Windows has no search bit.
-  test.runIf(canDenySearch)(
+  test.runIf(canDenyAccess)(
     'step 1: a clone directory under a folder that cannot be searched exits 2; survey reads it as no clone yet',
     async () => {
       const locked = join(scratch, 'locked')

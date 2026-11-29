@@ -805,7 +805,7 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     }
   }
   // A repository `settleKept` left with no PR (each one kept, say) has nothing to do either.
-  // Dropped only now, so its record was pruned above as one the run updates.
+  // Dropped only now, so `routed.prune` above treated its attempt store as one the run updates.
   for (const [repo, group] of groups) if (group.targets.length === 0) groups.delete(repo)
   // Those the trust gate, a broken record or `settleKept` took out.
   releaseIdle()

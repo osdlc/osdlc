@@ -49,7 +49,7 @@ import {
   writeMirrorAnswer,
 } from '../src/mirror.ts'
 import { lstatOrNull } from '../src/folders.ts'
-import { canDenySearch, isolatedEnv, literal, ownedAllBut } from './support.ts'
+import { canDenyAccess, isolatedEnv, literal, ownedAllBut } from './support.ts'
 
 const run = promisify(execFile)
 const CHILD = join(import.meta.dirname, 'write-answer.child.ts')
@@ -367,7 +367,7 @@ describe('lstatOrNull', () => {
     expect(lstatOrNull(join(scratch, 'file'))?.isFile()).toBe(true)
   })
 
-  test.runIf(canDenySearch)(
+  test.runIf(canDenyAccess)(
     'a path under a folder that cannot be searched is not taken for a missing one',
     () => {
       const shut = join(scratch, 'shut')
