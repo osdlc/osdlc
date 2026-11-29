@@ -9,7 +9,7 @@ agent fix what broke, and pushes. This page follows `pr-update update --apply`
 through the calls the code makes. It was mapped from the source at
 `f5456df2`, not from the other docs; where the two disagreed, the code won and
 the disagreement is listed under [Known problems](#known-problems). Its line
-references were brought up to date in S16, at `fbe2ddc3e`, after the fixes
+references were brought up to date in S16, at `b7329e184`, after the fixes
 from the readiness reviews.
 
 File and line references are relative to `src/`.
@@ -60,7 +60,7 @@ checkout's git directory a run writes git's worktree records, `pr-update/*`
 branches, the objects it builds, `origin/*` refs and, with a `git-ref` store,
 `refs/pr-update/*`. Two writes are not git records: a kept tree with a verify
 log adds `/.pr-update-verify.log` to `info/exclude` once
-(`update/kept.ts:489-499`), and with submodules the PR's `submodule.*.url` and
+(`update/kept.ts:491-501`), and with submodules the PR's `submodule.*.url` and
 `.active` are set in its config for the update and put back after it
 (`update/execute.ts:449-461`), so a killed run can leave them. The README's
 [A checkout found on this machine](../../README.md#a-checkout-found-on-this-machine)
@@ -74,16 +74,16 @@ lists it all. An old
 | Project config | `commands.ts:207-219`, `config-file.ts:46-72` |
 | Project-root trust gate | `commands.ts:708-730`, `trust.ts:62-142` |
 | Preflight | `commands.ts:416-431`, `preflight.ts:61-85` |
-| Resolve targets, find checkouts | `survey.ts:674-745`, `1000-1041`, `locate.ts:110-207`; the folder rule and the port for a located checkout `locate.ts:237-311` |
-| Managed clones | `mirror.ts:780-1208` (`provide` `1061-1137`, `makeClone` `511-587`; the port a clone serves, `cloneHostProblem` `213-229`) |
-| Survey | `survey.ts:1062-1279`, `strategy.ts:107-164` |
+| Resolve targets, find checkouts | `survey.ts:685-756`, `1011-1052`, `locate.ts:110-207`; the folder rule and the port for a located checkout `locate.ts:237-311` |
+| Managed clones | `mirror.ts:796-1225` (`provide` `1078-1154`, `makeClone` `527-603`; the port a clone serves, `cloneHostProblem` `220-236`) |
+| Survey | `survey.ts:1073-1290`, `strategy.ts:107-164` |
 | Select PRs | `update.ts:163-283` |
 | Per-target trust gate | `update.ts:736-747`, `trust.ts:151-202` |
 | Settle kept trees | `update.ts:1127-1248`, `update/kept.ts` |
-| Run worktree per repository | `update/execute.ts:1516-1583`; killed runs' scratch worktrees `releaseStaleScratch` `1716-1727`; in a clone, the rerere lock taken and `rr-cache/` emptied `1581` (`update/rerere.ts`) |
-| Cleanup of the run worktree | `update/execute.ts:1678-1705`, `update/registrations.ts` (`removeWorktree` `123-138`: one `git worktree remove --force`; a refusal is reported, but for git's own `initializing` lock on a dead run's worktree, `addLeftLock` `105-115`) |
+| Run worktree per repository | `update/execute.ts:1517-1588`; killed runs' scratch worktrees `releaseStaleScratch` `1721-1732`; in a clone, the rerere lock taken and `rr-cache/` emptied `1586` (`update/rerere.ts`) |
+| Cleanup of the run worktree | `update/execute.ts:1683-1710`, `update/registrations.ts` (`removeWorktree` `123-138`: one `git worktree remove --force`; a refusal is reported, but for git's own `initializing` lock on a dead run's worktree, `addLeftLock` `105-115`) |
 | `--branch` sync | `update.ts:527-549`, `893-905` |
-| Automatic prune | `commands.ts:362-396`, `prune.ts:652-1166` |
+| Automatic prune | `commands.ts:362-396`, `prune.ts:649-1163` |
 | Report and exit code | `commands.ts:448-458`, `548-573`, `797-829` |
 
 ## Each pull request
@@ -131,7 +131,7 @@ per group in `update.ts:836` from the target's source). One run at a time
 holds a clone's cache: the run takes the clone's rerere lock,
 `pr-update-rerere.lock` in its git directory, without waiting, and a run that
 cannot get it uses no rerere (`takeRerere`, `update/rerere.ts:74-104`, called
-in `updateAll` at `update/execute.ts:1581`, after the run worktree is added). A lock whose holder was killed is
+in `updateAll` at `update/execute.ts:1586`, after the run worktree is added). A lock whose holder was killed is
 taken over through file-lock's dead-holder rule (`process-lock.ts`). Everywhere else, the project root, a located checkout and every
 rehearsal, they run with `rerere.enabled=false`, so the person's own
 resolutions and rerere config are never used and no `rr-cache/` is made.
@@ -140,7 +140,7 @@ The clone's `rr-cache/` lives for one run (`clearRerere`,
 `update/rerere.ts:45-54`): the holder empties it when it takes the lock,
 whenever a PR ends without a push (`update/execute.ts:570`, `575`), when a
 rebase is abandoned (`648`), and when it lets go at the end of the run
-(`1704`). An emptying that fails turns rerere off for the rest of the run, and
+(`1709`). An emptying that fails turns rerere off for the rest of the run, and
 one that fails when the lock is taken leaves the run without it. So a replayed resolution was made in this run, by a PR that was
 pushed or by the PR in flight. A replayed conflict is left conflicted in the
 index. A path counts as replayed only where git printed
@@ -161,37 +161,37 @@ given.
 
 | Step | Where |
 | --- | --- |
-| Lease | `update/execute.ts:1584-1624`, `update/lease.ts` |
+| Lease | `update/execute.ts:1589-1629`, `update/lease.ts` |
 | Checkout and quick exits | `update/execute.ts:429-585` |
 | Rebase through the resolvers | `update/execute.ts:622-737`, `update/resolvers.ts:105-134` |
 | Merge | `update/execute.ts:755-861` |
-| Rerere on, and its one-run cache | `update/execute.ts:1099-1134`, `570-575`, `648`, `1581`, `1704`; `update/rerere.ts` (the lock and emptying) |
+| Rerere on, and its one-run cache | `update/execute.ts:1099-1134`, `570-575`, `648`, `1586`, `1709`; `update/rerere.ts` (the lock and emptying) |
 | Verify and repair | `update/execute.ts:863-892`, `1039-1060`, `1365-1443`, `repair/` |
 | Push | `update/execute.ts:894-990` |
-| Keep a failed tree, record the attempt | `update/execute.ts:1626-1671`, `update/kept.ts:451-527`, `update.ts:846-869` |
+| Keep a failed tree, record the attempt | `update/execute.ts:1631-1676`, `update/kept.ts:453-529`, `update.ts:846-869` |
 
 ## `survey` and `mirror`
 
 `survey` runs the same target resolution and survey as `update`, with no trust
 gate (it runs no project command) and no clone made. A clone it reads is locked
 only for that read, without waiting; a busy clone is read without a fetch
-(`mirror.ts:1139-1183`).
+(`mirror.ts:1156-1200`).
 
 `mirror list` walks the clone folder and the run worktrees and changes
 nothing. `mirror prune` removes dead run worktrees, leftover folders, and clones
 past their age, with `--discard-kept` their kept trees too. Everything in
 pr-update's folders is its own, so what is in a tree or a clone never keeps it.
-Every removal first passes one check (`mayRemove`, `prune.ts:714-735`): the
+Every removal first passes one check (`mayRemove`, `prune.ts:711-732`): the
 owning clone lists it, its folder is safe, and the clone's lock is held. A run
 worktree a valid kept record names is a kept tree, not a dead run's, unless git
 lists it on a scratch branch (`keptTrees` and `listedOnScratch`,
-`prune.ts:819-846`; in a clone, `1015-1029`, where a live run's worktree is in use first, whatever a record says). A dead run's worktree goes with
+`prune.ts:816-843`; in a clone, `1013-1027`, where a live run's worktree is in use first, whatever a record says). A dead run's worktree goes with
 its scratch branch and any other `pr-update/` branch it is on (`runBranches`,
-`prune.ts:418-421`), so a keep that stopped before its record leaves nothing.
+`prune.ts:415-418`), so a keep that stopped before its record leaves nothing.
 pr-update reads no worktree locks but one: a worktree is removed with one
 `git worktree remove --force` (`removeWorktree`,
 `update/registrations.ts:123-138`), and when git refuses (a locked one, say),
-that is a failure, reported, and the clone stays (`prune.ts:1041-1046`). The
+that is a failure, reported, and the clone stays (`prune.ts:1039-1043`). The
 one exception is git's own: a killed `git worktree add` leaves its worktree
 locked with the reason `initializing`, and a run worktree whose run is over,
 whose `locked` file says exactly that, is unlocked and removed (`addLeftLock`,
@@ -206,7 +206,7 @@ taking it. The automatic prune at the end of `update --apply` is
 `kept push` (`kept-cli.ts`) finds a kept tree through its record with
 `findKept` (`update/kept.ts:271-279`), reads its commit from the worktree list
 of the git directory the record names (it refuses a tree on a scratch branch,
-as `keptTreeCheck` does, `update/kept.ts:344-369`), and pushes it with
+as `keptTreeCheck` does, `update/kept.ts:345-370`), and pushes it with
 `--force-with-lease` pinned to what `ls-remote` showed. No git runs in the
 tree, and hooks are off in the repository pushed from. Before any git runs in
 the owning git directory, it is checked as a run checks it: `checkClone` for a
@@ -236,9 +236,9 @@ A project root whose remote names no host is filed under `github.com`.
 
 ## Modules
 
-Lines at `fbe2ddc3e` (S16), against `main` at `88112cb4`, which
+Lines at `b7329e184` (S16), against `main` at `88112cb4`, which
 does not have the clone-cache work. In total `src/` went from 6,583 lines to
-13,413. Files not listed (`detect.ts`, `devlink.ts`, `real-path.ts`,
+13,452. Files not listed (`detect.ts`, `devlink.ts`, `real-path.ts`,
 `repair/names.ts`, `update/confirm.ts`, `version.generated.ts`) are small
 helpers.
 
@@ -248,16 +248,16 @@ helpers.
 | Commands | `commands.ts`, `kept-cli.ts` | 833 (598), 319 (new) | `survey`, `update` and `kept push` commands, flags, the run environment, report, automatic prune, exit code |
 | Config | `config.ts`, `config-file.ts`, `config-cli.ts` | 336 (330), 72, 361 | the `pr_update` schema, layered loading, `config` commands |
 | Preflight | `preflight.ts` | 122 (83) | tool and remote checks, the `GIT_DIR` refusal |
-| Survey | `survey.ts`, `strategy.ts`, `code-host.ts` | 1,359 (896), 164, 87 (44) | targets, PR listing, fetch, drift, stack order, strategy |
+| Survey | `survey.ts`, `strategy.ts`, `code-host.ts` | 1,370 (896), 164, 87 (44) | targets, PR listing, fetch, drift, stack order, strategy |
 | Update | `update.ts` | 1,352 (843) | the run: selection, grouping, trust, verify lists, kept trees, attempt routing, output |
-| Executor | `update/execute.ts`, `update/resolvers.ts`, `update/rerere.ts` | 1,744 (1,213), 154 (151), 104 (new) | per-repository worktree loop, per-PR rebase, merge, verify, repair, push; also the target git environment, and rerere in a clone for one run under the clone's rerere lock |
+| Executor | `update/execute.ts`, `update/resolvers.ts`, `update/rerere.ts` | 1,749 (1,213), 154 (151), 104 (new) | per-repository worktree loop, per-PR rebase, merge, verify, repair, push; also the target git environment, and rerere in a clone for one run under the clone's rerere lock |
 | Records | `update/attempts.ts`, `update/ref-attempts.ts`, `update/lease.ts` | 113 (117), 153 (150), 118 (115) | attempt stores and the branch lease |
-| Kept trees | `update/kept.ts`, `update/registrations.ts` | 527 (204), 144 (new) | kept-tree records, checks, keep and discard; how a worktree is removed and forgotten |
+| Kept trees | `update/kept.ts`, `update/registrations.ts` | 529 (204), 144 (new) | kept-tree records, checks, keep and discard; how a worktree is removed and forgotten |
 | Repair | `repair/agents.ts`, `repair/seat.ts`, `repair/prompt.ts` | 155 (152), 97 (89), 58 | headless agent, interactive and tmux repair, the prompt |
 | Ports | `ports.ts`, `defaults.ts`, `index.ts` | 286 (179), 287 (158), 162 (153) | the `Ports` contract, the standalone ports, library exports |
 | Targets | `locate.ts`, `trust.ts`, `machine.ts` | 322 (new), 202 (127), 170 (new) | finding a checkout and checking its folders and port, trust gates, the machine file and directories |
-| Clones | `mirror.ts`, `mirror-cli.ts`, `clone-maintenance.ts` | 1,208, 309, 45 (all new) | consent, locks, making and checking clones, `mirror` commands; the clone marker |
-| Cleanup | `prune.ts`, `folders.ts`, `run-trees.ts`, `process-lock.ts` | 1,181, 213, 210, 44 (all new) | `mirror list` and `mirror prune`, the folder rule; whether a run is alive, who owns a worktree, and what a record may lead a removal to; the process lock the clone and rerere locks use |
+| Clones | `mirror.ts`, `mirror-cli.ts`, `clone-maintenance.ts` | 1,225, 309, 45 (all new) | consent, locks, making and checking clones, `mirror` commands; the clone marker |
+| Cleanup | `prune.ts`, `folders.ts`, `run-trees.ts`, `process-lock.ts` | 1,178, 220, 210, 44 (all new) | `mirror list` and `mirror prune`, the folder rule; whether a run is alive, who owns a worktree, and what a record may lead a removal to; the process lock the clone and rerere locks use |
 
 The largest functions are `pruneMirror` (473 lines), `managedClones` (423),
 `updateRun` (297), `updateCommand` (253) and `surveyWithTargets` (214). There
@@ -268,7 +268,7 @@ are no import cycles.
 Items 1–19 were found while mapping the flow at `f5456df2`; 20–25 in the
 final check of S12; 26–32 in S13, after the CI review of the omnibus at
 `dbdb5d6e`; 33–34 with the ownership contract. The open items give lines at
-`fbe2ddc3e`; the fixed and moot ones keep the lines where the problem was.
+`b7329e184`; the fixed and moot ones keep the lines where the problem was.
 Those marked fixed were fixed in the commit named: S12's, or S13's. Those
 marked moot describe code the ownership contract removed; their numbers are
 kept.
@@ -277,7 +277,7 @@ kept.
 
 1. One repository can stop the whole run. `releaseStaleScratch` and
    `git worktree add` sit outside `updateAll`'s `try`
-   (`update/execute.ts:1562-1583`), and `updateRun` does not catch around
+   (`update/execute.ts:1567-1588`), and `updateRun` does not catch around
    `updateAll`. A missing base ref in one repository skips every later one,
    though the executor's design note says one stuck PR must not end the run.
 2. A `--repo` target is cloned and fetched before its trust gate runs
@@ -289,7 +289,7 @@ kept.
 4. What the automatic prune removes appears only as notes
    (`commands.ts:382-394`). It is in neither the JSON output nor `--report`.
 5. Two answers to "is this run alive?": the executor checks the pid alone
-   (`isAlive`, `update/execute.ts:1729-1737`) for a killed run's scratch
+   (`isAlive`, `update/execute.ts:1734-1742`) for a killed run's scratch
    worktree; prune, kept trees and worktree removal check the pid and its
    start time (`runAliveWith`, `run-trees.ts:72-80`). A reused pid makes them
    disagree: the next run leaves a killed run's scratch worktree until that
@@ -313,7 +313,7 @@ kept.
 
 8. `pruneMirror` and `managedClones` are each one function of over 400 lines,
    built from nested closures.
-9. One clone lock's life spans four files: declared in `survey.ts:178-232`,
+9. One clone lock's life spans four files: declared in `survey.ts:189-243`,
    built in `mirror.ts`, adapted in `update.ts:935-943`, used in
    `update/execute.ts`.
 10. The rules for running git outside the project root (hooks off, repository
@@ -330,7 +330,7 @@ kept.
     (`commands.ts:732-739`, `312-318`).
 13. Most code reads the environment the CLI passes in, but five places read
     `process.env` directly (`preflight.ts:113`, `machine.ts:166`,
-    `update/execute.ts:1088`, `1126`, `mirror.ts:601`). The terminal seam
+    `update/execute.ts:1088`, `1126`, `mirror.ts:617`). The terminal seam
     covers only the clone question.
 14. `survey` builds the whole update environment, repair and attempt stores
     included, and uses none of it (`commands.ts:508`).
@@ -381,7 +381,7 @@ kept.
     located checkout writes there to no effect on pr-update.
 24. A dead run worktree git will not remove (a locked one) whose folder is
     missing shows up only in its clone's failure, not as an entry of its own
-    (`prune.ts:1041-1046`). The kept-tree and person's-work cases this item
+    (`prune.ts:1039-1043`). The kept-tree and person's-work cases this item
     also named (a kept tree whose folder is missing, a clone's branch, stash
     or notes) are moot under the ownership contract: they no longer keep a
     clone.
@@ -415,7 +415,7 @@ kept.
     small prune and kept fixes are the safety net until then.
 28. Two ports of one host share a clone path and a trust key, since both drop
     the port. A target on a second port is refused rather than given a clone
-    of its own (`cloneHostProblem`, `mirror.ts:213-229`), so a person cannot
+    of its own (`cloneHostProblem`, `mirror.ts:220-236`), so a person cannot
     serve both ports from clones. A located checkout with an ssh `origin` is
     not used for a target that names a port (`portProblem`,
     `locate.ts:292-311`).
@@ -436,9 +436,9 @@ kept.
 32. The project root is matched without a port. A `--repo` naming the root's
     `owner/name` on another port of its host (`ghe.example:9443/o/r` for a
     root at `ghe.example:8443`) is taken for the project root and updated
-    through the root's `origin` (`isRoot`, `survey.ts:700`), and a target on
+    through the root's `origin` (`isRoot`, `survey.ts:711`), and a target on
     another port of the root's host is listed through the root's code host
-    (`onRootHost`, `survey.ts:1123`). Found from reading the code at the end of
+    (`onRootHost`, `survey.ts:1134`). Found from reading the code at the end of
     S13 and not changed: `rootHost` also feeds `GH_HOST` and the root target's
     host. The fix would compare `withWebPort(rootHost, <root's origin>)`
     there.
@@ -457,4 +457,4 @@ kept.
 34. A dry run cannot tell that git will refuse a removal (a locked worktree),
     so `mirror prune --dry-run` lists such a tree, and its clone, as ones it
     would remove, and the real prune then reports a failure
-    (`prune.ts:33-36`).
+    (`prune.ts:32-35`).
