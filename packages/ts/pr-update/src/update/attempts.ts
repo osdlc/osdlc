@@ -21,16 +21,12 @@ import { join } from 'node:path'
 
 import { atomicWrite } from '@osdlc/etag-write'
 
+import { FOLDER_MODE } from '../folders.ts'
 import type { AttemptKey, AttemptRecord, AttemptStore } from '../ports.ts'
 
 export const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 
 export interface Entry extends AttemptKey, AttemptRecord {}
-
-/** The directory a run rooted at `projectRoot` keeps its records in. */
-export function attemptsDir(projectRoot: string): string {
-  return join(projectRoot, '.pr-update', 'attempts')
-}
 
 /** The file holding the record of one PR target: `head` into `base` of `repo`. */
 export function attemptFile(dir: string, repo: string, head: string, base: string): string {
@@ -107,7 +103,7 @@ export function fileAttemptStore(dir: string, opts: { now?: () => Date } = {}): 
         reason,
         at: now().toISOString(),
       })
-      mkdirSync(dir, { recursive: true })
+      mkdirSync(dir, { recursive: true, mode: FOLDER_MODE })
       write(file, rest)
     },
     clear(repo, head, base) {
