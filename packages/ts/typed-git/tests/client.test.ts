@@ -490,7 +490,7 @@ describe('Git — argv construction (fake runner)', () => {
     ])
   })
 
-  test('fetchMany takes no refmap, which git ignores with --multiple, and never passes one (review round 1)', () => {
+  test('fetchMany takes no refmap, which git ignores with --multiple, and never passes one', () => {
     const { runner, calls } = recorder(OK(''))
     const git = new Git('/repo', { runner })
     // @ts-expect-error -- not an option of fetchMany
@@ -1483,7 +1483,7 @@ describe('Git — argv construction (fake runner)', () => {
     expect(new Git('/repo', { runner }).checkIgnoreVerbose([])).toEqual([])
   })
 
-  test('checkAttr parses three NUL fields per row and sends paths on NUL stdin (round 2)', () => {
+  test('checkAttr parses three NUL fields per row and sends paths on NUL stdin', () => {
     const { runner, calls } = recorder(
       OK(
         'odd\nname.txt\x00conflict-marker-size\x009\x00b.txt\x00conflict-marker-size\x00unspecified\x00',

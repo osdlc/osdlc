@@ -346,7 +346,7 @@ describe('update --keep-failed', () => {
     expect(out.results[1]!.keptWorktree).toBeUndefined()
   })
 
-  test('a run worktree git will not remove at the end of the run is reported, and the PR keeps its outcome (review round 2)', async () => {
+  test('a run worktree git will not remove at the end of the run is reported, and the PR keeps its outcome', async () => {
     let at = ''
     const out = await runUpdate(
       { ...ARGS },
@@ -381,7 +381,7 @@ describe('update --keep-failed', () => {
     expect(existsSync(at)).toBe(true)
   })
 
-  test('when the next run worktree cannot be added after a keep, the kept tree and its record stay, and the run stops (review round 2)', async () => {
+  test('when the next run worktree cannot be added after a keep, the kept tree and its record stay, and the run stops', async () => {
     fx.worker.git.checkout('main', { branch: 'second' })
     fx.worker.commit('second work', { 'second.txt': 's\n' })
     fx.worker.git.push('origin', 'second')
@@ -570,7 +570,7 @@ describe('a forged kept record', () => {
   })
 
   test.skipIf(process.platform === 'win32')(
-    'one whose kept path is a symbolic link to a worktree of the checkout is refused (review round 1)',
+    'one whose kept path is a symbolic link to a worktree of the checkout is refused',
     async () => {
       // The person's own worktree, on a branch of theirs.
       const theirs = join(fx.worker.dir, '..', `${basename(fx.worker.dir)}-theirs`)
@@ -627,7 +627,7 @@ describe('a forged kept record', () => {
     ['a plain --apply', {}],
     ['--discard-kept', { discardKept: true }],
   ])(
-    "one naming a live run's detached worktree is refused, and the tree stays (%s) (review round 2)",
+    "one naming a live run's detached worktree is refused, and the tree stays (%s)",
     async (_, patch) => {
       const tree = liveTree()
       plant({ branch: 'pr-update/failed-o-r-1', path: tree }, false)
@@ -644,7 +644,7 @@ describe('a forged kept record', () => {
     ['a plain --apply', {}],
     ['--discard-kept', { discardKept: true }],
   ])(
-    "one whose git directory is gone, naming a live run's worktree, is refused, and the tree stays (%s) (review round 2)",
+    "one whose git directory is gone, naming a live run's worktree, is refused, and the tree stays (%s)",
     async (_, patch) => {
       const tree = liveTree()
       plant({ branch: 'pr-update/failed-o-r-1', path: tree, gitDir: join(home, 'gone.git') }, false)
@@ -660,7 +660,7 @@ describe('a forged kept record', () => {
     ['a plain --apply', {}],
     ['--discard-kept', { discardKept: true }],
   ])(
-    "one whose git directory is gone, naming another checkout's dead run worktree, is refused (%s) (review round 2)",
+    "one whose git directory is gone, naming another checkout's dead run worktree, is refused (%s)",
     async (_, patch) => {
       const tree = join(home, 'worktrees', 'github.com', 'o', 'r', '2147483646.1')
       mkdirSync(join(tree, '..'), { recursive: true })

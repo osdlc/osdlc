@@ -634,7 +634,7 @@ describe('git in a located checkout', () => {
 })
 
 describe('git in a located checkout, under an inherited -c core.hooksPath', () => {
-  test('runs no hook when a parent git passed GIT_CONFIG_PARAMETERS on (final review)', async () => {
+  test('runs no hook when a parent git passed GIT_CONFIG_PARAMETERS on', async () => {
     const markers = join(scratch, 'markers')
     mkdirSync(markers)
     sh(api.worker.dir, 'checkout', '-q', 'topic')
@@ -758,7 +758,7 @@ describe('a located target kept worktree, when something is off', () => {
   })
 
   test.runIf(canDenySearch)(
-    'whose git directory cannot be read is not gone: --discard-kept leaves it too, and removes one that is gone (final review round 3)',
+    'whose git directory cannot be read is not gone: --discard-kept leaves it too, and removes one that is gone',
     async () => {
       verifyOk = false
       await update({ args: { keepFailed: true } })
@@ -1186,7 +1186,7 @@ describe("errors from a target's own record and lease, during the run", () => {
     })
   })
 
-  test("a store that throws on a restack child's new key skips the child, before it runs (second review)", async () => {
+  test("a store that throws on a restack child's new key skips the child, before it runs", async () => {
     // PR 2, `topic2`, stacked on PR 1's `topic`.
     sh(api.worker.dir, 'checkout', '-q', '-b', 'topic2', 'origin/topic')
     api.worker.commit('topic2 work', { 'two.txt': '2\n' })
@@ -1289,7 +1289,7 @@ describe("errors from a target's own record and lease, during the run", () => {
   })
 })
 
-describe('whether a run made a worktree under the cache (second review)', () => {
+describe('whether a run made a worktree under the cache', () => {
   test('a located target whose every lease is refused still made its run worktree', async () => {
     const refusing: Ports['lease'] = {
       acquire: () => {
@@ -1321,82 +1321,77 @@ describe('whether a run made a worktree under the cache (second review)', () => 
   })
 })
 
-describe.skipIf(process.platform === 'win32')(
-  'a kept tree in a folder others can write to (second review)',
-  () => {
-    test('is not discarded, by --discard-kept or because its PR moved', async () => {
-      verifyOk = false
-      await update({ args: { keepFailed: true } })
-      const kept = keptTree()
-      const owner = join(paths.worktrees, 'github.com', 'acme')
-      chmodSync(owner, 0o777)
-      const why = `${owner} can be written by anyone; run \`chmod -R go-w ${paths.worktrees}\``
-      try {
-        const out = await update({ args: { discardKept: true } })
-        expect(out.discarded ?? []).toEqual([])
-        expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
-        expect(existsSync(kept)).toBe(true)
-        const retried = await update({ args: { retryFailed: true } })
-        expect(retried.results).toEqual([])
-        expect(retried.skipped.map((s) => s.reason)).toEqual([
-          `kept worktree ${kept} stays: ${why}`,
-        ])
-        expect(existsSync(kept)).toBe(true)
-      } finally {
-        chmodSync(owner, 0o755)
-      }
-    })
+describe.skipIf(process.platform === 'win32')('a kept tree in a folder others can write to', () => {
+  test('is not discarded, by --discard-kept or because its PR moved', async () => {
+    verifyOk = false
+    await update({ args: { keepFailed: true } })
+    const kept = keptTree()
+    const owner = join(paths.worktrees, 'github.com', 'acme')
+    chmodSync(owner, 0o777)
+    const why = `${owner} can be written by anyone; run \`chmod -R go-w ${paths.worktrees}\``
+    try {
+      const out = await update({ args: { discardKept: true } })
+      expect(out.discarded ?? []).toEqual([])
+      expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
+      expect(existsSync(kept)).toBe(true)
+      const retried = await update({ args: { retryFailed: true } })
+      expect(retried.results).toEqual([])
+      expect(retried.skipped.map((s) => s.reason)).toEqual([`kept worktree ${kept} stays: ${why}`])
+      expect(existsSync(kept)).toBe(true)
+    } finally {
+      chmodSync(owner, 0o755)
+    }
+  })
 
-    test("a failed restack child's kept tree is not replaced from such a folder (review round 1)", async () => {
-      // PR 2, `topic2`, stacked on PR 1's `topic`; its verify fails, PR 1's passes.
-      sh(api.worker.dir, 'checkout', '-q', '-b', 'topic2', 'origin/topic')
-      api.worker.commit('topic2 work', { 'two.txt': '2\n' })
-      sh(api.worker.dir, 'push', '-q', 'origin', 'topic2')
-      sh(api.worker.dir, 'checkout', '-q', 'main')
-      const stacked: CommandRunner = {
-        run: (argv, opts) => {
-          const listed = gh.run(argv, opts)
-          if (!argv.includes('acme/api')) return listed
-          const child = {
-            ...prOf(api, 'acme/api', false),
-            number: 2,
-            url: 'https://github.com/acme/api/pull/2',
-            baseRefName: 'topic',
-            headRefName: 'topic2',
-            headRefOid: api.worker.git.resolveRef('origin/topic2'),
-          }
-          return { ...listed, stdout: JSON.stringify([...JSON.parse(listed.stdout), child]) }
-        },
-      }
-      const runVerb: Ports['runVerb'] = (_verb, cwd) =>
-        existsSync(join(cwd, 'two.txt'))
-          ? { exitCode: 3, stdout: '', stderr: 'FAIL widget\n' }
-          : { exitCode: 0, stdout: '', stderr: '' }
-      const run = () =>
-        update({ args: { restack: true, keepFailed: true }, gh: stacked, ports: { runVerb } })
-      const first = await run()
-      expect(first.results.map((r) => [r.number, r.status])).toEqual([
-        [1, 'updated'],
-        [2, 'failed'],
-      ])
-      const kept = keptTree(2)
-      const builtFirst = sh(kept, 'rev-parse', 'HEAD')
-      api.worker.commit('main moves again', { 'more.txt': 'x\n' })
-      sh(api.worker.dir, 'push', '-q', 'origin', 'main')
-      const owner = join(paths.worktrees, 'github.com', 'acme')
-      chmodSync(owner, 0o777)
-      try {
-        const second = await run()
-        const child = second.results.find((r) => r.number === 2)
-        expect(child?.status).toBe('failed')
-        expect(child?.keepError).toContain(`${owner} can be written by anyone`)
-        expect(sh(kept, 'rev-parse', 'HEAD')).toBe(builtFirst)
-      } finally {
-        chmodSync(owner, 0o755)
-      }
-    })
-  },
-)
+  test("a failed restack child's kept tree is not replaced from such a folder", async () => {
+    // PR 2, `topic2`, stacked on PR 1's `topic`; its verify fails, PR 1's passes.
+    sh(api.worker.dir, 'checkout', '-q', '-b', 'topic2', 'origin/topic')
+    api.worker.commit('topic2 work', { 'two.txt': '2\n' })
+    sh(api.worker.dir, 'push', '-q', 'origin', 'topic2')
+    sh(api.worker.dir, 'checkout', '-q', 'main')
+    const stacked: CommandRunner = {
+      run: (argv, opts) => {
+        const listed = gh.run(argv, opts)
+        if (!argv.includes('acme/api')) return listed
+        const child = {
+          ...prOf(api, 'acme/api', false),
+          number: 2,
+          url: 'https://github.com/acme/api/pull/2',
+          baseRefName: 'topic',
+          headRefName: 'topic2',
+          headRefOid: api.worker.git.resolveRef('origin/topic2'),
+        }
+        return { ...listed, stdout: JSON.stringify([...JSON.parse(listed.stdout), child]) }
+      },
+    }
+    const runVerb: Ports['runVerb'] = (_verb, cwd) =>
+      existsSync(join(cwd, 'two.txt'))
+        ? { exitCode: 3, stdout: '', stderr: 'FAIL widget\n' }
+        : { exitCode: 0, stdout: '', stderr: '' }
+    const run = () =>
+      update({ args: { restack: true, keepFailed: true }, gh: stacked, ports: { runVerb } })
+    const first = await run()
+    expect(first.results.map((r) => [r.number, r.status])).toEqual([
+      [1, 'updated'],
+      [2, 'failed'],
+    ])
+    const kept = keptTree(2)
+    const builtFirst = sh(kept, 'rev-parse', 'HEAD')
+    api.worker.commit('main moves again', { 'more.txt': 'x\n' })
+    sh(api.worker.dir, 'push', '-q', 'origin', 'main')
+    const owner = join(paths.worktrees, 'github.com', 'acme')
+    chmodSync(owner, 0o777)
+    try {
+      const second = await run()
+      const child = second.results.find((r) => r.number === 2)
+      expect(child?.status).toBe('failed')
+      expect(child?.keepError).toContain(`${owner} can be written by anyone`)
+      expect(sh(kept, 'rev-parse', 'HEAD')).toBe(builtFirst)
+    } finally {
+      chmodSync(owner, 0o755)
+    }
+  })
+})
 
 describe('a kept tree, round 2', () => {
   test('--retry-failed discards a kept tree, whatever is in it (ownership contract)', async () => {

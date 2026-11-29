@@ -76,7 +76,7 @@ describe('locateCheckout', () => {
     return { calls, resolveAlias: sshAliasResolver(runner) }
   }
 
-  test('an alias is resolved through ssh only for a checkout whose owner and name match (final review)', () => {
+  test('an alias is resolved through ssh only for a checkout whose owner and name match', () => {
     const work = sb.checkout('dev/acme/widgets', 'git@github-work:acme/widgets.git')
     sb.checkout('dev/acme/gadgets', 'git@forge-other:acme/gadgets.git')
     sb.checkout('dev/other/widgets', 'git@forge-third:other/widgets.git')
@@ -91,7 +91,7 @@ describe('locateCheckout', () => {
     expect(ssh.calls).toEqual([['-G', '--', 'github-work']])
   })
 
-  test('a nested group behind an alias is still found by its whole owner (final review)', () => {
+  test('a nested group behind an alias is still found by its whole owner', () => {
     const work = sb.checkout('dev/group/repo', 'git@gitlab-work:group/sub/repo.git')
     const ssh = recordingSsh({ 'gitlab-work': 'gitlab.com' })
     const opts = { ...sb.opts, resolveAlias: ssh.resolveAlias }
@@ -100,7 +100,7 @@ describe('locateCheckout', () => {
     ])
   })
 
-  test("a checkout's origin host that is not a plain host name never reaches ssh (final review)", () => {
+  test("a checkout's origin host that is not a plain host name never reaches ssh", () => {
     const planted = sb.checkout('dev/acme/widgets', 'git@x$(touch pwned)y:acme/widgets.git')
     const ssh = recordingSsh({})
     const found = locateCheckout('acme/widgets', { ...sb.opts, resolveAlias: ssh.resolveAlias })

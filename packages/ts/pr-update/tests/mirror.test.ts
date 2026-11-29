@@ -305,7 +305,7 @@ describe('makeClone', () => {
   })
 })
 
-describe('credentialHelper (final review)', () => {
+describe('credentialHelper', () => {
   test('names gh by an absolute path found on the absolute PATH entries only, shell-quoted', () => {
     const bin = join(scratch, 'my bin')
     mkdirSync(bin)
@@ -359,7 +359,7 @@ describe('credentialHelper (final review)', () => {
   })
 })
 
-describe('lstatOrNull (final review)', () => {
+describe('lstatOrNull', () => {
   test('null for a missing path and for one through a file; any other error is thrown', () => {
     expect(lstatOrNull(join(scratch, 'missing'))).toBeNull()
     writeFileSync(join(scratch, 'file'), '')
@@ -536,7 +536,7 @@ describe('managedClones: the locks update holds', () => {
   })
 })
 
-describe('managedClones: taking a lock back to remove a worktree (review round 2)', () => {
+describe('managedClones: taking a lock back to remove a worktree', () => {
   const repos = () => join(scratch, 'repos')
   const existing = (name: string) => {
     const clone = clonePath(repos(), { host: 'github.com', owner: 'acme', name })
@@ -605,7 +605,7 @@ describe('managedClones: taking a lock back to remove a worktree (review round 2
     clones.close()
   })
 
-  test('keeping a failed worktree takes the lock back; when it is busy nothing is kept, with a note (final review)', () => {
+  test('keeping a failed worktree takes the lock back; when it is busy nothing is kept, with a note', () => {
     const api = existing('api')
     const { clones, waits, notes } = setup(300)
     clones.provide([api], { apply: true })
@@ -696,7 +696,7 @@ describe('managedClones: taking a lock back to remove a worktree (review round 2
   })
 })
 
-describe('the folders between the clone directory and a clone (review round 2)', () => {
+describe('the folders between the clone directory and a clone', () => {
   const root = () => join(scratch, 'repos')
   const made = () => {
     markMirrorDir(root())
@@ -755,7 +755,7 @@ describe('the folders between the clone directory and a clone (review round 2)',
   )
 
   test.skipIf(!posix)(
-    'a group-writable folder is accepted only for a user private group, never on macOS (review round 2 of mirror prune)',
+    'a group-writable folder is accepted only for a user private group, never on macOS',
     () => {
       const clone = made()
       const owner = join(root(), 'github.com', 'acme')
@@ -788,36 +788,33 @@ describe('the folders between the clone directory and a clone (review round 2)',
     },
   )
 
-  test.skipIf(!posix)(
-    'a clone others can write to, or whose config they can, is refused (second review)',
-    () => {
-      const clone = made()
-      const config = join(clone, 'config')
-      writeFileSync(config, '[core]\n\tbare = true\n')
-      chmodSync(config, 0o644)
-      expect(checkClone(root(), clone)).toBe('clone')
-      chmodSync(clone, 0o777)
-      expect(checkClone(root(), clone)).toEqual({
-        foreign: `${clone} can be written by anyone, so ${clone} is not used; ${fix(clone)}`,
-      })
-      chmodSync(clone, 0o755)
-      chmodSync(config, 0o666)
-      expect(checkClone(root(), clone)).toEqual({
-        foreign: `${config} can be written by anyone, so ${clone} is not used; ${fix(config)}`,
-      })
-      // A config that is a link could point at a file anyone can write.
-      rmSync(config)
-      const elsewhere = join(scratch, 'their.gitconfig')
-      writeFileSync(elsewhere, '')
-      symlinkSync(elsewhere, config)
-      expect(checkClone(root(), clone)).toEqual({
-        foreign: `${config} is a symbolic link, so ${clone} is not used`,
-      })
-    },
-  )
+  test.skipIf(!posix)('a clone others can write to, or whose config they can, is refused', () => {
+    const clone = made()
+    const config = join(clone, 'config')
+    writeFileSync(config, '[core]\n\tbare = true\n')
+    chmodSync(config, 0o644)
+    expect(checkClone(root(), clone)).toBe('clone')
+    chmodSync(clone, 0o777)
+    expect(checkClone(root(), clone)).toEqual({
+      foreign: `${clone} can be written by anyone, so ${clone} is not used; ${fix(clone)}`,
+    })
+    chmodSync(clone, 0o755)
+    chmodSync(config, 0o666)
+    expect(checkClone(root(), clone)).toEqual({
+      foreign: `${config} can be written by anyone, so ${clone} is not used; ${fix(config)}`,
+    })
+    // A config that is a link could point at a file anyone can write.
+    rmSync(config)
+    const elsewhere = join(scratch, 'their.gitconfig')
+    writeFileSync(elsewhere, '')
+    symlinkSync(elsewhere, config)
+    expect(checkClone(root(), clone)).toEqual({
+      foreign: `${config} is a symbolic link, so ${clone} is not used`,
+    })
+  })
 
   test.skipIf(!posix)(
-    'a clone made under umask 000 is writable by no one else, and passes the check (second review)',
+    'a clone made under umask 000 is writable by no one else, and passes the check',
     () => {
       const final = clonePath(root(), req)
       mkdirSync(dirname(final), { recursive: true, mode: 0o755 })
@@ -844,7 +841,7 @@ describe('the folders between the clone directory and a clone (review round 2)',
   )
 
   test.skipIf(!posix)(
-    'gh clones into a staging folder only this user can reach, which is gone afterwards (review round 1)',
+    'gh clones into a staging folder only this user can reach, which is gone afterwards',
     () => {
       const final = clonePath(root(), req)
       mkdirSync(dirname(final), { recursive: true, mode: 0o755 })
@@ -877,7 +874,7 @@ describe('the folders between the clone directory and a clone (review round 2)',
     },
   )
 
-  test('the clone turns off background maintenance before its first fetch, which is given it too (review round 1)', () => {
+  test('the clone turns off background maintenance before its first fetch, which is given it too', () => {
     const final = clonePath(root(), req)
     mkdirSync(dirname(final), { recursive: true, mode: 0o755 })
     const calls: string[][] = []
@@ -974,7 +971,7 @@ describe('the folders between the clone directory and a clone (review round 2)',
   )
 })
 
-describe('the folders above a clone are checked before any is made (second review)', () => {
+describe('the folders above a clone are checked before any is made', () => {
   const root = () => join(scratch, 'repos')
   const posix = process.platform !== 'win32'
   const target = {
@@ -1125,7 +1122,7 @@ describe('writeMirrorAnswer', () => {
     expect(readFileSync(file.path(), 'utf8')).toBe('checkout: local\n')
   })
 
-  test('two processes answering over no file: the first answer wins, the other yields to it (final review)', async () => {
+  test('two processes answering over no file: the first answer wins, the other yields to it', async () => {
     const env = isolatedEnv(join(scratch, 'env'))
     const at = String(Date.now() + 1500)
     const child = (checkout: string) =>
@@ -1136,7 +1133,7 @@ describe('writeMirrorAnswer', () => {
     expect(readFileSync(machineFile({ env }).path(), 'utf8')).toBe(`checkout: ${winner}\n`)
   })
 
-  test('the read and the write wait for a lock another live process holds (final review)', () => {
+  test('the read and the write wait for a lock another live process holds', () => {
     const file = fileFor()
     mkdirSync(dirname(file.path()), { recursive: true })
     const lock = `${file.path()}.lock`
@@ -1155,7 +1152,7 @@ describe('writeMirrorAnswer', () => {
     expect(existsSync(file.path())).toBe(false)
   })
 
-  test('a lock past the bound is taken over, though its pid is alive (final review)', () => {
+  test('a lock past the bound is taken over, though its pid is alive', () => {
     const file = fileFor()
     mkdirSync(dirname(file.path()), { recursive: true })
     const lock = `${file.path()}.lock`

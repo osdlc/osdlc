@@ -239,7 +239,7 @@ describe('kept push', () => {
     expect(git(mine, 'for-each-ref')).toBe('')
   })
 
-  test('a branch pushed into a checkout outlives a keep and a discard of the same PR there (review round 2)', async () => {
+  test('a branch pushed into a checkout outlives a keep and a discard of the same PR there', async () => {
     const { sha } = keep(7)
     const other = join(scratch, 'other')
     git(scratch, 'clone', '-q', root, other)
@@ -291,7 +291,7 @@ describe('kept push', () => {
   }
 
   test.skipIf(process.platform === 'win32')(
-    'a checkout owner whose config others can write is refused, and nothing in it runs (review round 2)',
+    'a checkout owner whose config others can write is refused, and nothing in it runs',
     async () => {
       keep(7)
       const marker = plantCommand(join(root, '.git'))
@@ -304,7 +304,7 @@ describe('kept push', () => {
   )
 
   test.skipIf(process.platform === 'win32')(
-    'a managed clone owner whose config others can write is refused, and nothing in it runs (review round 2)',
+    'a managed clone owner whose config others can write is refused, and nothing in it runs',
     async () => {
       const clone = join(scratch, 'clones', 'github.com', 'acme', 'api.git')
       mkdirSync(join(clone, '..'), { recursive: true })

@@ -165,7 +165,7 @@ describe('standaloneLocate', () => {
   })
 
   // POSIX modes; Windows does not say who can write.
-  describe.skipIf(process.platform === 'win32')('the folder rule (S13)', () => {
+  describe.skipIf(process.platform === 'win32')('the folder rule', () => {
     test.each([
       ['its work tree', (dir: string) => dir],
       ['its git directory', (dir: string) => join(dir, '.git')],
@@ -198,7 +198,7 @@ describe('standaloneLocate', () => {
     })
   })
 
-  describe('a port is part of the host a checkout serves (S13)', () => {
+  describe('a port is part of the host a checkout serves', () => {
     test.each([
       ['https://ghe.example:3000/acme/api.git', 3000, true],
       ['https://ghe.example:3000/acme/api.git', 4000, false],

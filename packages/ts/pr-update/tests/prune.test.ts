@@ -248,7 +248,7 @@ describe('dead run worktrees under worktrees/', () => {
   })
 
   test.runIf(canDenySearch)(
-    'one holding a folder that cannot be searched fails on its own; the other is still removed (final review round 1)',
+    'one holding a folder that cannot be searched fails on its own; the other is still removed',
     () => {
       const checkout = makeGitFixture({ dir: join(scratch, 'dev', 'web') })
       checkout.commit('init', { 'w.txt': 'w' })
@@ -271,7 +271,7 @@ describe('dead run worktrees under worktrees/', () => {
   )
 
   test.runIf(canDenySearch)(
-    'an owner folder that cannot be searched fails on its own; a sibling repository is still pruned (final review round 2)',
+    'an owner folder that cannot be searched fails on its own; a sibling repository is still pruned',
     () => {
       const web = makeGitFixture({ dir: join(scratch, 'dev', 'web') })
       web.commit('init', { 'w.txt': 'w' })
@@ -302,7 +302,7 @@ describe('dead run worktrees under worktrees/', () => {
   )
 
   test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'a clone owner folder that cannot be searched fails on its own; a sibling clone is still pruned (final review round 2)',
+    'a clone owner folder that cannot be searched fails on its own; a sibling clone is still pruned',
     () => {
       makeClone('acme/api', 400)
       const sibling = makeClone('other/web', 400)
@@ -328,7 +328,7 @@ describe('dead run worktrees under worktrees/', () => {
   test
     .skipIf(process.platform === 'win32' || process.getuid?.() === 0)
     .each(['owner folder', 'clone'])(
-    'one whose clone cannot be read for its %s is left and reported, not removed without the clone’s lock (final review round 2)',
+    'one whose clone cannot be read for its %s is left and reported, not removed without the clone’s lock',
     (what) => {
       const clone = makeClone('acme/api', 1)
       const dead = runWorktree(clone, 'acme/api')
@@ -359,7 +359,7 @@ describe('dead run worktrees under worktrees/', () => {
   )
 
   test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'a kept folder that cannot be listed keeps its tree and its clone under --discard-kept, in a dry run too (final review round 2)',
+    'a kept folder that cannot be listed keeps its tree and its clone under --discard-kept, in a dry run too',
     () => {
       const clone = makeClone('acme/api', 400)
       const path = keptWorktree(clone, 'acme/api', 7)
@@ -636,7 +636,7 @@ describe('managed clones', () => {
     return join(dir, `${number}.json`)
   }
 
-  test("a record in clone A naming checkout B's live run worktree does not let --all-clones --discard-kept remove it (review round 2)", () => {
+  test("a record in clone A naming checkout B's live run worktree does not let --all-clones --discard-kept remove it", () => {
     const clone = makeClone('acme/api', 400)
     const checkout = join(scratch, 'b')
     git(scratch, 'clone', '-q', source, checkout)
@@ -653,7 +653,7 @@ describe('managed clones', () => {
     expect(listed(checkout)).toEqual([theirs])
   })
 
-  test("a record in clone A naming a dead run's folder whose .git names checkout B leaves it to B (review round 2)", () => {
+  test("a record in clone A naming a dead run's folder whose .git names checkout B leaves it to B", () => {
     const clone = makeClone('acme/api', 400)
     const checkout = join(scratch, 'b')
     git(scratch, 'clone', '-q', source, checkout)
@@ -668,7 +668,7 @@ describe('managed clones', () => {
     )
   })
 
-  test("a record naming a live run's detached worktree in the clone does not make it a kept tree (review round 2)", () => {
+  test("a record naming a live run's detached worktree in the clone does not make it a kept tree", () => {
     const clone = makeClone('acme/api', 400)
     const path = join(paths.worktrees, 'github.com', 'acme', 'api', liveRun())
     mkdirSync(dirname(path), { recursive: true })
@@ -1123,7 +1123,7 @@ describe.skipIf(process.platform === 'win32')('folders someone else could write 
     for (const p of [clone, dead, tmp]) expect(existsSync(p)).toBe(true)
   })
 
-  test('a kept tree in a folder others can write to is not discarded, and its clone stays (second review)', () => {
+  test('a kept tree in a folder others can write to is not discarded, and its clone stays', () => {
     const clone = makeClone('acme/api', 400)
     const kept = keptWorktree(clone, 'acme/api', 7)
     const keptOwner = join(paths.worktrees, 'github.com', 'acme')
@@ -1145,7 +1145,7 @@ describe.skipIf(process.platform === 'win32')('folders someone else could write 
   })
 
   test.skipIf(process.platform === 'win32')(
-    'a kept tree in a folder others can write to, under a cache directory reached through a symbolic link, is not discarded (review round 1)',
+    'a kept tree in a folder others can write to, under a cache directory reached through a symbolic link, is not discarded',
     () => {
       // git names the kept tree by its real path; the cache directory is configured through a link.
       const realCache = join(scratch, 'real-cache')
@@ -1361,7 +1361,7 @@ describe('a clone’s own dead run worktrees', () => {
   })
 })
 
-describe('pr-update mirror prune on the command line (review round 1)', () => {
+describe('pr-update mirror prune on the command line', () => {
   async function run(...argv: string[]): Promise<{ code: number; out: string; err: string }> {
     const ctx = captureContext({ cwd: scratch, env })
     const code = await main(argv, ctx, { which: allToolsInstalled })
@@ -1410,7 +1410,7 @@ describe('pr-update mirror prune on the command line (review round 1)', () => {
 // Windows has no mode bits for chmod to take away, and root reads any folder.
 const unreadableTest = test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)
 
-describe('every removal passes one check, the same in a dry run (final review round 3)', () => {
+describe('every removal passes one check, the same in a dry run', () => {
   /** Run `act` while `path` has `mode`, and put its mode back. */
   function withMode(path: string, mode: number, act: () => void): void {
     const was = statSync(path).mode & 0o7777

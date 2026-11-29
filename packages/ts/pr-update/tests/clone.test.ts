@@ -194,7 +194,7 @@ const readMachine = () => (existsSync(machinePath()) ? readFileSync(machinePath(
 const clonesMade = () => ghCalls().filter((c) => c.argv[1] === 'clone')
 
 describe("a managed clone's credential helper", () => {
-  test('never runs a gh planted in the worktree a push runs in, with . on PATH (final review)', async () => {
+  test('never runs a gh planted in the worktree a push runs in, with . on PATH', async () => {
     const dir = join(scratch, 'clones')
     const r = await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')
     expect(r.code).toBe(EXIT.ok)
@@ -224,7 +224,7 @@ describe("a managed clone's credential helper", () => {
   })
 })
 
-describe('the PATH of git in a run worktree (final review round 1)', () => {
+describe('the PATH of git in a run worktree', () => {
   test('a push over ssh never runs an ssh the PR commits, with . on PATH', async () => {
     // The PR commits an executable `ssh`, so the run worktree holds one.
     const ran = (name: string) => join(scratch, `${name}-ran`)
@@ -517,7 +517,7 @@ describe('the first-run question', () => {
     }
   }
 
-  test('another run saved local while this one was answered yes: nothing is cloned, and the note says how to change it (final review)', async () => {
+  test('another run saved local while this one was answered yes: nothing is cloned, and the note says how to change it', async () => {
     const { seams, raced } = racing({ checkout: 'local' }, '1')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
     expect(r.code).toBe(EXIT.ok)
@@ -531,7 +531,7 @@ describe('the first-run question', () => {
     expect(reason).toContain('pr-update mirror enable')
   })
 
-  test('two runs answer differently: the second, answered no, clones nothing though the first said yes (final review)', async () => {
+  test('two runs answer differently: the second, answered no, clones nothing though the first said yes', async () => {
     const { seams, raced } = racing({ checkout: 'mirror' }, '3')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
     expect(r.code).toBe(EXIT.ok)
@@ -544,7 +544,7 @@ describe('the first-run question', () => {
     expect(reason).toContain('pr-update mirror disable')
   })
 
-  test('two runs give different directories: the second clones into neither (final review)', async () => {
+  test('two runs give different directories: the second clones into neither', async () => {
     const theirs = join(scratch, 'theirs')
     const { seams, raced } = racing({ checkout: 'mirror', mirror_dir: theirs }, '2', '~/mine')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
@@ -557,7 +557,7 @@ describe('the first-run question', () => {
     )
   })
 
-  test('an editor saves only a clone directory while this run asks: accepting the offered one clones into neither (final review round 1)', async () => {
+  test('an editor saves only a clone directory while this run asks: accepting the offered one clones into neither', async () => {
     const theirs = join(scratch, 'theirs')
     const { seams, raced } = racing(() => writeMachine(`mirror_dir: ${theirs}\n`), '1')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
@@ -573,7 +573,7 @@ describe('the first-run question', () => {
     expect(reason).toContain('pr-update mirror enable [--mirror-dir <dir>]')
   })
 
-  test('another run saved the same answer: this run follows it and clones (final review)', async () => {
+  test('another run saved the same answer: this run follows it and clones', async () => {
     const { seams, raced } = racing({ checkout: 'mirror' }, '1')
     const r = await runWith(seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
     expect(r.code).toBe(EXIT.ok)
@@ -850,7 +850,7 @@ describe('pr-update mirror', () => {
   })
 })
 
-describe('review round 1', () => {
+describe('a run served from clones', () => {
   /** A second repository on the fake github.com, acme/<name>, with no PRs. */
   function idleRepo(name: string): void {
     git(
@@ -1036,7 +1036,7 @@ describe('review round 1', () => {
     },
   )
 
-  describe('a port is part of the host a clone serves (S13)', () => {
+  describe('a port is part of the host a clone serves', () => {
     /** The project root on an Enterprise host on port 8443, and `gh repo clone`'s source for it. */
     function enterpriseOn8443(): string {
       git(project, 'remote', 'set-url', 'origin', 'https://ghe.example:8443/o/r.git')
@@ -1298,7 +1298,7 @@ describe('pruning at the end of update --apply', () => {
   })
 })
 
-describe('review round 2', () => {
+describe('--discard-kept in a clone', () => {
   test('--discard-kept removes a clone’s kept worktree only under the clone’s lock', async () => {
     const dir = join(scratch, 'clones')
     const clone = cloneOf(dir)
@@ -1369,7 +1369,7 @@ describe('review round 2', () => {
   })
 })
 
-describe('keeping a failed worktree in a clone (final review)', () => {
+describe('keeping a failed worktree in a clone', () => {
   test('happens under the clone’s lock, so a prune between the keep and the worktree added back finds the clone busy', async () => {
     const dir = join(scratch, 'clones')
     const clone = cloneOf(dir)
@@ -1528,7 +1528,7 @@ describe('mirror prune review round 1', () => {
   )
 
   test.skipIf(process.platform === 'win32')(
-    'under umask 000, nothing git writes after the clone can be written by others (review round 1)',
+    'under umask 000, nothing git writes after the clone can be written by others',
     async () => {
       writeFileSync(
         join(project, 'pr-update.local.yaml'),
@@ -1655,7 +1655,7 @@ describe('mirror prune review round 1', () => {
     expect(existsSync(cloneLockPath(clone))).toBe(false)
   })
 
-  test('after a clone is fetched, git maintenance runs in the foreground under its lock (review round 2)', async () => {
+  test('after a clone is fetched, git maintenance runs in the foreground under its lock', async () => {
     writeMachine('checkout: mirror\n')
     expect((await run('update', '--repo', 'acme/api', '--apply')).code).toBe(EXIT.ok)
     const clone = cloneOf(repos)
@@ -1726,7 +1726,7 @@ describe('mirror prune review round 1', () => {
     expect(out.prs).toMatchObject([{ number: 7, status: 'unknown', behind: null, baseOid: null }])
   })
 
-  test('a survey whose clone a prune removed just before it took the lock reports the target not measured (second review)', async () => {
+  test('a survey whose clone a prune removed just before it took the lock reports the target not measured', async () => {
     writeMachine('checkout: mirror\n')
     expect((await run('update', '--repo', 'acme/api', '--apply')).code).toBe(EXIT.ok)
     const clone = cloneOf(repos)
