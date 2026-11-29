@@ -9,8 +9,8 @@ agent fix what broke, and pushes. This page follows `pr-update update --apply`
 through the calls the code makes. It was mapped from the source at
 `f5456df2`, not from the other docs; where the two disagreed, the code won and
 the disagreement is listed under [Known problems](#known-problems). Its line
-references were brought up to date in S16, after the fixes from the
-readiness reviews.
+references were brought up to date in S16, at `fbe2ddc3e`, after the fixes
+from the readiness reviews.
 
 File and line references are relative to `src/`.
 
@@ -236,7 +236,7 @@ A project root whose remote names no host is filed under `github.com`.
 
 ## Modules
 
-Lines after S16, against `main` at `88112cb4`, which
+Lines at `fbe2ddc3e` (S16), against `main` at `88112cb4`, which
 does not have the clone-cache work. In total `src/` went from 6,583 lines to
 13,413. Files not listed (`detect.ts`, `devlink.ts`, `real-path.ts`,
 `repair/names.ts`, `update/confirm.ts`, `version.generated.ts`) are small
@@ -267,8 +267,8 @@ are no import cycles.
 
 Items 1–19 were found while mapping the flow at `f5456df2`; 20–25 in the
 final check of S12; 26–32 in S13, after the CI review of the omnibus at
-`dbdb5d6e`; 33–34 with the ownership contract. The open items give lines as
-of S16; the fixed and moot ones keep the lines where the problem was.
+`dbdb5d6e`; 33–34 with the ownership contract. The open items give lines at
+`fbe2ddc3e`; the fixed and moot ones keep the lines where the problem was.
 Those marked fixed were fixed in the commit named: S12's, or S13's. Those
 marked moot describe code the ownership contract removed; their numbers are
 kept.
