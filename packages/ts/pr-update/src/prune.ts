@@ -844,6 +844,12 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       return false
     }
   }
+  /**
+   * Each run worktree entry the walk makes, by its real path, read before the walk removes the
+   * folder: git's list below names a worktree by its real path, and a removed folder no longer
+   * resolves.
+   */
+  const realOf = new Map<PruneEntry, string>()
   for (const w of runWorktrees(at.worktrees, alive, unreadable('worktree'))) {
     if (w.running) continue
     // A tree a record names is kept, unless git lists it on a scratch branch: a keep puts its
@@ -859,6 +865,7 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     if (kept) continue
     const m = measure(w.path)
     const entry: PruneEntry = { kind: 'worktree', path: w.path, repo: w.repo, bytes: m.bytes }
+    realOf.set(entry, realOr(w.path))
     try {
       const check = checkRunWorktree(m)
       if (check.left !== null) {
@@ -877,9 +884,11 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     }
   }
 
-  // The run worktrees a dry run reported, so a clone's own list below does not report one twice.
+  // The run worktrees the walk reported, so a clone's own list below does not report one twice:
+  // in a dry run, and in a real one when the walk removed a tree with no owner (no `.git`) whose
+  // clone still lists it.
   const reported = new Set(
-    report.removed.filter((e) => e.kind === 'worktree').map((e) => realOr(e.path)),
+    report.removed.filter((e) => e.kind === 'worktree').map((e) => realOf.get(e) ?? realOr(e.path)),
   )
 
   // Leftover `.tmp-*` clone folders, under the lock of the clone they were for.
@@ -1030,12 +1039,14 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
       } else inUse.push(w.path)
     }
     for (const d of dead) {
-      if (dryRun && reported.has(realOr(d.path))) continue
+      const again = reported.has(realOr(d.path))
+      if (dryRun && again) continue
       if (!dryRun) {
         // git would not remove it (a locked one, say): it stays, and so does the clone.
         dropRun(git, d.path, d.branch, records)
       }
-      done({ kind: 'worktree', path: d.path, repo, bytes: d.bytes })
+      // The walk reported its folder; only its registration was left.
+      if (!again) done({ kind: 'worktree', path: d.path, repo, bytes: d.bytes })
     }
     if (stays.length > 0) {
       leave({

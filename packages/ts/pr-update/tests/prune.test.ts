@@ -1344,6 +1344,23 @@ describe('a clone’s own dead run worktrees', () => {
     ])
     expect(existsSync(clone)).toBe(false)
   })
+
+  // As a `git worktree add` killed before it wrote the tree's `.git` leaves it: the walk finds no
+  // owner and removes the folder, then the clone's own list still names it.
+  test('one with no `.git` is reported once, though both the walk and its clone remove it', () => {
+    const clone = makeClone('acme/api', 400)
+    const dead = runWorktree(clone, 'acme/api')
+    rmSync(join(dead, '.git'))
+
+    const r = prune({ allClones: true })
+    expect(r.removed.map((e) => [e.kind, e.path])).toEqual([
+      ['worktree', dead],
+      ['clone', clone],
+    ])
+    expect(r.freedBytes).toBe(r.removed.reduce((n, e) => n + e.bytes, 0))
+    expect(existsSync(dead)).toBe(false)
+    expect(existsSync(clone)).toBe(false)
+  })
 })
 
 describe('pr-update mirror prune on the command line (review round 1)', () => {
