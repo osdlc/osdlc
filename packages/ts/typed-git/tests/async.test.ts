@@ -15,7 +15,7 @@ import type { GitFailure } from '../src/failure.ts'
 
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 
 import {
   AsyncGit,
@@ -179,6 +179,7 @@ describe('AsyncGit — parity with Git', () => {
     sync.rebaseAbort()
     sync.rebaseContinue()
     sync.lsFilesUnmerged()
+    sync.checkAttr(['diff'], ['a.ts'])
     sync.lsFilesTagged()
     sync.submodules()
     sync.lsFiles({ others: true, directory: true })
@@ -300,6 +301,7 @@ describe('AsyncGit — parity with Git', () => {
     await asyncGit.rebaseAbort()
     await asyncGit.rebaseContinue()
     await asyncGit.lsFilesUnmerged()
+    await asyncGit.checkAttr(['diff'], ['a.ts'])
     await asyncGit.lsFilesTagged()
     await asyncGit.submodules()
     await asyncGit.lsFiles({ others: true, directory: true })
@@ -349,7 +351,7 @@ describe('AsyncGit — parity with Git', () => {
     expect(await asyncGit.currentBranch()).toEqual(sync.currentBranch())
     expect(sync.worktrees()).toEqual([
       {
-        path: '/repo',
+        path: normalize('/repo'),
         head: 'abc',
         branch: 'main',
         detached: false,
@@ -358,7 +360,7 @@ describe('AsyncGit — parity with Git', () => {
         lockReason: null,
       },
       {
-        path: '/wt',
+        path: normalize('/wt'),
         head: 'def',
         branch: null,
         detached: true,
@@ -842,7 +844,7 @@ describe('AsyncGit — symbolicRef, mainCheckout, mergeBase, checkIgnoreVerbose'
   })
 
   test('mainCheckout names a --separate-git-dir checkout, and a bare store has none', async () => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'typed-git-sepdir-')))
+    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'typed-git-sepdir-')))
     try {
       const checkout = join(scratch, 'checkout')
       const store = join(scratch, 'store.git')
