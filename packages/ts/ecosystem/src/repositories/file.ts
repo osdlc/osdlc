@@ -62,7 +62,7 @@ export interface Repositories {
  * config-layers' `machineConfigFile` reads it there, so a test clears it.
  */
 export interface RepositoriesFileOptions extends OsdlcDirsOptions {
-  /** The osdlc directories. Defaults to {@link osdlcDirs} over `env` and `home`. Tests pass a rooted one. */
+  /** The osdlc directories. Defaults to {@link osdlcDirs} over `env` and `home`. */
   dirs?: (() => TieredDirs) | undefined
 }
 
@@ -172,7 +172,6 @@ export function repositoriesFile(opts: RepositoriesFileOptions = {}): Repositori
       return withLock(
         `${at}.lock`,
         () => {
-          // setPath edits only the `roots` entry, so every other line stays as written.
           const text = setPath(read()?.text ?? '', ['roots'], [...roots])
           return file.write(text, { etag: o.etag })
         },

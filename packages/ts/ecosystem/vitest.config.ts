@@ -7,7 +7,7 @@ const src = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 export default defineConfig({
   resolve: {
     // The examples import the package by name. Point the name at the source,
-    // so the tests need no build. The subpath first, then the bare name.
+    // so the tests need no build.
     alias: [
       { find: /^@osdlc\/ecosystem\/repositories$/, replacement: src('./src/repositories.ts') },
       { find: /^@osdlc\/ecosystem$/, replacement: src('./src/index.ts') },

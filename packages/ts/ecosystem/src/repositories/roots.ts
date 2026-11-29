@@ -108,8 +108,7 @@ export function resolveRoots(opts: RootsOptions = {}): ResolvedRoots {
  */
 export function defaultRoots(opts: RootsOptions = {}): string[] {
   if (opts.caller === undefined || !existsSync(opts.caller)) return []
-  // No ceiling here: the caller may be a subdirectory of its checkout. A git hook exports
-  // GIT_DIR, which would make the caller's checkout answer as the hook's repository.
+  // No ceiling here: the caller may be a subdirectory of its checkout.
   const git = new Git(resolve(opts.caller), { runner: withoutRepositoryVars(opts.runner) })
   const found = git.mainCheckout()
   if (found === null) return []
