@@ -71,6 +71,7 @@ import {
   type InitOptions,
   type LogOptions,
   type IgnoreMatch,
+  type AttrValue,
   type LsFilesOptions,
   type LsRemoteOptions,
   type LsTreeOptions,
@@ -170,6 +171,7 @@ export type GitRequest =
   | ({ kind: 'lsRemote'; remote: string; pattern?: string | undefined } & LsRemoteOptions)
   | { kind: 'checkIgnore'; relPaths: string[] }
   | { kind: 'checkIgnoreVerbose'; relPaths: string[] }
+  | { kind: 'checkAttr'; attrs: string[]; relPaths: string[] }
   | { kind: 'isAncestor'; a: string; b: string }
   | { kind: 'aheadBehind'; base: string; tip: string }
   | { kind: 'cherry'; upstream: string; head?: string | undefined }
@@ -272,6 +274,7 @@ export interface GitResults {
   lsRemote: RemoteRef[]
   checkIgnore: Set<string>
   checkIgnoreVerbose: IgnoreMatch[]
+  checkAttr: AttrValue[]
   isAncestor: boolean
   aheadBehind: AheadBehind
   cherry: CherryEntry[]
@@ -433,6 +436,8 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
       return v.checkIgnore(request.relPaths)
     case 'checkIgnoreVerbose':
       return v.checkIgnoreVerbose(request.relPaths)
+    case 'checkAttr':
+      return v.checkAttr(request.attrs, request.relPaths)
     case 'lsFiles':
       return v.lsFiles(request)
     case 'lsFilesTagged':
