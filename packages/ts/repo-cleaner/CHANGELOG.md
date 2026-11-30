@@ -1,5 +1,23 @@
 # @osdlc/repo-cleaner
 
+## 0.26.2
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [cb29609]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/file-lock@0.4.1
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/typed-gh@0.20.1
+
 ## 0.26.1
 
 ### Patch Changes

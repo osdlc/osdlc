@@ -1,5 +1,27 @@
 # @osdlc/config-layers
 
+## 0.13.0
+
+### Minor Changes
+
+- 34cba08: `machineConfigFile` takes an optional `app`. With it, the machine file lives in
+  an app's directory under the tool's: `tool: 'osdlc', app: 'pr-update'` gives
+  `<config>/osdlc/pr-update/config.yaml`. `app` must be a single path segment,
+  and `path()` throws `TieredDirsError` (`INVALID_KEY`) when it is not, as it does
+  for a bad `tool`. `app` changes only the directory: the default relocation
+  variable is still built from `tool`, so a tool under a family root should pass
+  its own `env`, such as `PR_UPDATE_MACHINE_CONFIG`. Without `app`, nothing
+  changes.
+
+### Patch Changes
+
+- 7c6766a: `resolveConfigPath` joins `~/x` onto the home by the platform's path rules.
+  On Windows it gave `C:\Users\me/x` before; it now gives `C:\Users\me\x`. On
+  macOS and Linux the joined path is now folded as `path.join` folds it. With a
+  home of `/home/me`, `~/./x` and `~//x` give `/home/me/x` and `~/../x` gives
+  `/home/x`; with a home of `/home/me/`, `~/x` gives `/home/me/x`. Before, the
+  parts were kept as written.
+
 ## 0.12.0
 
 ### Minor Changes

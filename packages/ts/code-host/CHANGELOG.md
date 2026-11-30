@@ -1,5 +1,22 @@
 # @osdlc/code-host
 
+## 0.8.8
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/typed-gh@0.20.1
+
 ## 0.8.7
 
 ### Patch Changes
