@@ -1,5 +1,88 @@
 # @osdlc/typed-git
 
+## 0.23.0
+
+### Minor Changes
+
+- e4fd2d8: New `gitConfigEnv(entries, parent?)`: the variables that set git config for
+  every git a call reaches, to pass as a call's `env`. It sets each entry after
+  whatever the environment already holds, as the next `GIT_CONFIG_KEY_<n>` pair
+  and at the end of `GIT_CONFIG_PARAMETERS`. Setting it through
+  `GIT_CONFIG_COUNT` alone is not enough: git reads `GIT_CONFIG_PARAMETERS`
+  after it, so a `-c` a parent git passed on would still win.
+  
+  New `hooksOffEnv(parent?)`: `gitConfigEnv` with `core.hooksPath=/dev/null`,
+  so a program started from a git alias or hook run as
+  `git -c core.hooksPath=.husky` runs no hooks.
+  
+  `checkout` takes `noTrack`, which adds `--no-track` after `-b`/`-B <branch>`:
+  the new branch gets no `branch.<name>.remote` or `.merge`.
+- 7d512a5: `readRemote` reads a git remote into `{ host, owner, repo }` and resolves an SSH config alias first: `git@github-work:acme/widgets.git` reads as the host `ssh -G` gives for `github-work`. `sshAliasResolver(runner?)` builds the resolver it uses; it runs `ssh -G -- <alias>` from the home directory with a 5 s limit, caches each answer, and takes a runner so tests need no ssh. It passes ssh only a plain host name, labels of letters, digits, `_` and `-` joined by `.`; any other alias, one holding `$(…)`, `;`, `%` or a space say, keeps its own name with no ssh call, since an OpenSSH before 9.6 puts the host into a `Match exec` command unchecked. `isSshRemote` says whether a URL is an SSH remote. `sameRepo` says whether two `RepoCoordinate`s name one repository: owner and repo in any letter case, and the host when both carry one. All four are on the package entry, not on `@osdlc/typed-git/client`.
+  
+  `withoutRepositoryVars(runner?)` wraps a runner so the processes it starts do not inherit `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` or the other variables that pick a repository (`REPOSITORY_VARS`), as a program started from a git hook would. git then finds the repository from the directory it runs in. Both are on the package entry and on `./client`.
+- 5561c33: A conflict from `merge`, `rebase` or `rebaseContinue` carries
+  `rerereReplayed`, the paths git's rerere says it resolved from a recorded
+  resolution, when there are any. Under `rerere.autoUpdate=false` this is the
+  only positive word that a path was replayed: it stays unmerged in the index,
+  and a binary or `-merge` conflict rerere never tracks is also absent from
+  `git rerere remaining`.
+  
+  The list is git's words as printed, and git prints paths unquoted, so a file
+  whose name holds a newline can put a line for another path on stderr. The doc
+  says to check the conflicted paths from a `-z` listing first, and after
+  `rebaseContinue` the paths that conflicted at the rebase's earlier stops too,
+  and to ignore the list when any holds a newline or a carriage return.
+  
+  `lsFilesUnmerged` no longer drops a row whose path holds a newline or a
+  carriage return.
+  
+  `checkAttr(attrs, paths)` reads `.gitattributes` as git does, through
+  `git check-attr --stdin -z`: a `{ path, attr, value }` row per path and
+  attribute, with paths on stdin so a name holding a newline is read as written.
+  An attribute name that starts with `-` is refused before git runs.
+- bfb3e24: `fetch` takes `refmap`, which passes `--refmap=<refspec>`. `fetchMany` does
+  not: git ignores `--refmap` with `--multiple`.
+  `refmap: ''` gives an empty map, so the fetch writes only the refspecs it is
+  given. Without it, git also applies the remote's configured fetch lines to the
+  refs it fetches, and a forced line into `refs/heads/` overwrites a local
+  branch.
+  
+  **Breaking:** `prune: false` now passes `--no-prune`, which beats `fetch.prune`
+  and `remote.<name>.prune` in the repository's config, where it used to pass no
+  flag. A caller that passes `prune: opts.prune ?? false` stops pruning where the
+  config said to prune. Leave `prune` out to let git config decide: that still
+  passes neither flag.
+  
+  `parseRemoteRepo`, `parseRemoteUrl` and `readRemote` read an scp-style remote
+  with no user, such as `github-work:acme/widgets.git` or
+  `github.com:acme/widgets.git`, as git does; before they returned null, so
+  `readRemote` never resolved such an alias. With no user, a single letter
+  before the colon is a Windows drive (`C:/x`, `C:\x`), as git reads it on
+  Windows, and these read it so on every platform: such a path is not a remote,
+  and `isSshRemote` is now false for it.
+- d232f10: **Breaking:** on Windows, `topLevel()`, `gitCommonDir()`, `gitDir()`,
+  `mainCheckout()` and `worktrees()` paths now come back as `C:\x`, not git's
+  `C:/x`. Compare them with `node:path` paths, or `path.normalize` both sides,
+  instead of matching git's own output.
+  
+  On Windows, `topLevel()`, `gitCommonDir()`, `gitDir()`, `mainCheckout()` and
+  each `worktrees()` path now come back in Node's form, `C:\x`, rather than the
+  `C:/x` git prints, so they compare equal to the paths `node:path` makes.
+  Elsewhere nothing changes. A Windows caller that compared these answers with
+  git's own output, or stored them, now has `C:\x` where it had `C:/x`;
+  `path.normalize` gives the same form for either.
+  
+  `mktree` refuses the names git's fsck reads as `.gitmodules` behind a
+  backslash, such as `x\.gitmodules` and `x\gitmod~1`, when they are not a
+  file. On Windows it also refuses `.gitmodules\x` that is not a file, and
+  `.git` with an ignorable code point inside followed by `\x`, which Git for
+  Windows reads as `.gitmodules` and `.git`.
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
 ## 0.22.1
 
 ### Patch Changes
