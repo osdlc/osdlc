@@ -81,7 +81,8 @@ pub enum WriteIfGuarantee {
     /// reader sees a torn file. Another process can still write between the
     /// check and the rename ([`crate::NativeVfs`]).
     CheckThenReplace,
-    /// Checked, then written with [`Vfs::write_file`] ([`write_if_by_check`]).
+    /// Checked, then written with [`Vfs::write_file`] ([`write_if_by_check`],
+    /// [`crate::PreviewVfs`]).
     CheckThenWrite,
 }
 

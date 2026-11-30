@@ -33,15 +33,12 @@ pub(crate) fn replace(path: &Path, bytes: &[u8], durable: bool) -> io::Result<()
         .ok()
         .filter(fs::Metadata::is_file)
         .map(|m| kept_permissions(&m));
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-
     let mut attempt = 0;
     let mut tmp = loop {
         let n = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
-        let candidate = dir.join(format!(".{name}.{}-{n}.tmp", std::process::id()));
+        // Short and independent of the target's name, so a target whose name
+        // is near the filesystem's limit still has room for its temp file.
+        let candidate = dir.join(format!(".vfs-seam-{}-{n}.tmp", std::process::id()));
         let mut options = fs::OpenOptions::new();
         // `create_new` (O_EXCL): two writers never share a temp file.
         options.write(true).create_new(true);

@@ -23,7 +23,7 @@ share.
   `Expect::Etag` with nothing at the path is a conflict.
 - `Vfs::write_if_guarantee()` says how a backend keeps that promise:
   `WriteIfGuarantee::Atomic` (`MemVfs`), `CheckThenReplace` (`NativeVfs`) or
-  `CheckThenWrite`.
+  `CheckThenWrite` (`PreviewVfs`, and `write_if_by_check`).
 - `write_if_by_check(vfs, path, bytes, expect)`: read, check, then
   `write_file`, for a backend with nothing better (a JavaScript bridge).
 - `etag(bytes)`: lowercase-hex sha256, the one etag definition. It is the
@@ -42,10 +42,14 @@ share.
 - `NativeVfs::write_file` writes a temp file beside the target and renames it
   over the target, so a reader never sees a torn file. It is not flushed to
   the drive (on macOS a flush costs milliseconds), so a power cut can still
-  lose it. The file's mode is kept. Unlike `std::fs::write`, a symlink at the
-  target is replaced by a regular file rather than written through, a hard
-  link to the target no longer sees the new bytes, and a read-only target in
-  a writable directory is replaced rather than refused.
+  lose it. The file's `0o777` mode bits are kept (the read-only flag on
+  Windows). Unlike `std::fs::write`, a symlink at the target is replaced by a
+  regular file rather than written through, and a hard link to the target no
+  longer sees the new bytes. On Unix the new file belongs to the writing
+  process, loses the setuid, setgid and sticky bits, extended attributes and
+  ACLs, and a read-only target in a writable directory is replaced rather
+  than refused. The temp file is `.vfs-seam-<pid>-<n>.tmp` in the target's
+  directory, which must be writable.
 - New dependency: `sha2`.
 
 ## [0.2.1](https://github.com/osdlc/osdlc/compare/vfs-seam/v0.2.0...vfs-seam/v0.2.1) - 2026-11-08

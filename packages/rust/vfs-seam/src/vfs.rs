@@ -1111,10 +1111,11 @@ impl Vfs for PreviewVfs<'_> {
         write_if_by_check(self, path, bytes, expect)
     }
 
-    /// What the backend underneath promises: the run being previewed writes
-    /// there.
+    /// A check, then a capture: never more than [`WriteIfGuarantee::CheckThenWrite`],
+    /// whatever is underneath. A dry run that needs the real run's guarantee
+    /// asks the backend it wraps.
     fn write_if_guarantee(&self) -> WriteIfGuarantee {
-        self.under.write_if_guarantee()
+        WriteIfGuarantee::CheckThenWrite
     }
 
     fn create_dir_all(&self, path: &Path) -> Result<(), VfsError> {
@@ -2198,12 +2199,15 @@ mod tests {
     }
 
     #[test]
-    fn write_if_in_a_preview_captures_and_reports_the_backend_guarantee() {
+    fn write_if_in_a_preview_captures_and_checks_against_the_merged_view() {
         let mem = MemVfs::new();
         mem.insert("/v/kept.md", "kept").unwrap();
         let preview = PreviewVfs::over(&mem);
         write_if_contract(&preview, Path::new("/v"));
-        assert_eq!(preview.write_if_guarantee(), WriteIfGuarantee::Atomic);
+        assert_eq!(
+            preview.write_if_guarantee(),
+            WriteIfGuarantee::CheckThenWrite
+        );
         // Checked against what is underneath, and nothing reached it.
         assert!(matches!(
             preview
