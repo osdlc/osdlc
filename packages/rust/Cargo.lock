@@ -365,7 +365,7 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 
 [[package]]
 name = "command-seam"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "rustix",
  "signal-hook",
@@ -1373,7 +1373,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "osdlc-cli-tool"
-version = "0.22.0"
+version = "0.23.0"
 dependencies = [
  "clap",
  "jsonschema",
@@ -2188,7 +2188,7 @@ version = "0.4.1"
 
 [[package]]
 name = "trust-repo"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "etag-write",
  "path-guard",
