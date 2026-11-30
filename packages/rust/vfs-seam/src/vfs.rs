@@ -1,11 +1,16 @@
 //! The [`Vfs`] trait and its three implementations.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::error::VfsError;
+use crate::write_if::{
+    Expect, Step, WriteIfGuarantee, WriteOutcome, check, etag, write_if_by_check,
+};
 
 /// One entry in a directory listing. Deliberately the minimum a walk needs:
 /// a name and whether to descend into it.
@@ -143,7 +148,11 @@ pub trait Vfs {
     fn read_file(&self, path: &Path) -> Result<Vec<u8>, VfsError>;
     /// Lists a directory's entries.
     fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError>;
-    /// Writes a file, replacing any existing one.
+    /// Writes a file, replacing any existing one. The parent directory must
+    /// exist.
+    ///
+    /// No check and no promise about what was there: [`Vfs::write_if`] is
+    /// the write for a file someone else may also be editing.
     fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), VfsError>;
     /// Creates a directory and its parents.
     fn create_dir_all(&self, path: &Path) -> Result<(), VfsError>;
@@ -179,6 +188,35 @@ pub trait Vfs {
     /// missing path would hide the moment they are wrong about it. A caller
     /// that genuinely does not care asks [`Vfs::exists`] first.
     fn remove(&self, path: &Path) -> Result<(), VfsError>;
+
+    /// Writes `bytes` at `path` only if what is there matches `expect`: the
+    /// compare-and-swap write. The parent directory must exist.
+    ///
+    /// The check comes first. A mismatch is [`WriteOutcome::Conflict`], not
+    /// an error, and writes nothing; an [`Expect::Etag`] with nothing at the
+    /// path is a conflict too (the file was removed since it was read). Then,
+    /// if the bytes are already there, it is [`WriteOutcome::Unchanged`] and
+    /// nothing is touched, so an autosave of the same text never moves the
+    /// modification time. Otherwise the bytes are written and the outcome
+    /// is [`WriteOutcome::Written`] with their etag.
+    ///
+    /// Required, not defaulted, so no backend inherits a weak guarantee
+    /// without saying so: [`Vfs::write_if_guarantee`] states the one it keeps.
+    /// A backend with nothing better calls [`write_if_by_check`] by name.
+    ///
+    /// # Errors
+    ///
+    /// An unreadable file (anything but not-found) is an error, never taken
+    /// for an absent one; so is a failed write.
+    fn write_if(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        expect: Expect<'_>,
+    ) -> Result<WriteOutcome, VfsError>;
+
+    /// How this backend keeps [`Vfs::write_if`]'s promise.
+    fn write_if_guarantee(&self) -> WriteIfGuarantee;
 
     /// Is this path itself a symlink — the link, not what it points at?
     ///
@@ -296,8 +334,40 @@ impl Vfs for NativeVfs {
         Ok(out)
     }
 
+    /// Whole or not at all: a temp file beside the target, then a rename over
+    /// it, so a reader never sees a torn file. Not flushed to the drive, which
+    /// on macOS would cost milliseconds a file (a full cache flush), so a
+    /// power cut can still lose it; [`Vfs::write_if`] flushes.
+    ///
+    /// The file's mode is kept. A symlink at `path` is replaced by a regular
+    /// file, not written through.
     fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), VfsError> {
-        std::fs::write(path, bytes).map_err(|e| VfsError::io(path, e))
+        crate::atomic::replace(path, bytes, false).map_err(|e| VfsError::io(path, e))
+    }
+
+    /// Read, check, then [`NativeVfs::write_file`]'s temp file and rename,
+    /// with the temp file and the directory flushed to the drive, so the new
+    /// bytes survive a power cut.
+    fn write_if(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        expect: Expect<'_>,
+    ) -> Result<WriteOutcome, VfsError> {
+        let current = crate::write_if::read_current(self, path)?;
+        match check(current.as_deref(), bytes, expect) {
+            Step::Done(outcome) => Ok(outcome),
+            Step::Write => {
+                crate::atomic::replace(path, bytes, true).map_err(|e| VfsError::io(path, e))?;
+                Ok(WriteOutcome::Written { etag: etag(bytes) })
+            }
+        }
+    }
+
+    /// Another process can write between the check and the rename; the
+    /// rename itself is atomic.
+    fn write_if_guarantee(&self) -> WriteIfGuarantee {
+        WriteIfGuarantee::CheckThenReplace
     }
 
     fn create_dir_all(&self, path: &Path) -> Result<(), VfsError> {
@@ -414,10 +484,16 @@ impl Vfs for NativeVfs {
 /// [`MemVfs::set_modified_ns`] sets a file's time outright, to the
 /// nanosecond, for a test that wants a particular one. Directories report no
 /// time.
+///
+/// # Threads
+///
+/// `Send` and `Sync`: the tree sits behind one lock, so a server can share
+/// one between requests, and [`Vfs::write_if`]'s check and write happen under
+/// that lock as one step ([`WriteIfGuarantee::Atomic`]).
 #[derive(Debug, Default)]
 pub struct MemVfs {
-    inner: RefCell<Tree>,
-    tick: Cell<i64>,
+    inner: Mutex<Tree>,
+    tick: AtomicI64,
 }
 
 #[derive(Debug, Default)]
@@ -456,7 +532,7 @@ impl MemVfs {
     /// new time over this one.
     pub fn set_modified_ns(&self, path: &Path, modified_ns: Option<i64>) -> Result<(), VfsError> {
         let path = normalize(path);
-        match self.inner.borrow_mut().files.get_mut(&path) {
+        match self.tree().files.get_mut(&path) {
             Some(file) => {
                 file.modified_ns = modified_ns;
                 Ok(())
@@ -465,11 +541,41 @@ impl MemVfs {
         }
     }
 
+    /// The tree, locked. A panic while it was held cannot leave it half
+    /// changed (every change is one map operation after its checks), so a
+    /// poisoned lock is taken as it is.
+    fn tree(&self) -> MutexGuard<'_, Tree> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The next write's time: one more millisecond, in nanoseconds.
     fn next_tick(&self) -> i64 {
-        let next = self.tick.get() + 1;
-        self.tick.set(next);
-        next * 1_000_000
+        (self.tick.fetch_add(1, Ordering::Relaxed) + 1) * 1_000_000
+    }
+
+    /// [`Vfs::write_file`] on a tree already locked, so
+    /// [`Vfs::write_if`] can check and write under one lock.
+    fn write_locked(&self, inner: &mut Tree, path: PathBuf, bytes: &[u8]) -> Result<(), VfsError> {
+        if inner.dirs.contains(&path) {
+            return Err(in_the_way(&path, "a directory"));
+        }
+        match path.parent() {
+            Some(parent) if inner.dirs.contains(parent) => {}
+            _ => return Err(missing(&path)),
+        }
+        // Rewriting a file keeps its mode, as an `fs::write` over an existing
+        // file does.
+        let executable = inner.files.get(&path).is_some_and(|f| f.executable);
+        let modified_ns = Some(self.next_tick());
+        inner.files.insert(
+            path,
+            MemFile {
+                bytes: bytes.to_vec(),
+                executable,
+                modified_ns,
+            },
+        );
+        Ok(())
     }
 }
 
@@ -482,7 +588,7 @@ impl Vfs for MemVfs {
 
     fn metadata(&self, path: &Path) -> Result<Metadata, VfsError> {
         let path = normalize(path);
-        let inner = self.inner.borrow();
+        let inner = self.tree();
         match inner.files.get(&path) {
             Some(file) => Ok(Metadata::file_ns(file.bytes.len() as u64, file.modified_ns)),
             None if inner.dirs.contains(&path) => Ok(Metadata::dir_ns(None)),
@@ -492,7 +598,7 @@ impl Vfs for MemVfs {
 
     fn read_file(&self, path: &Path) -> Result<Vec<u8>, VfsError> {
         let path = normalize(path);
-        let inner = self.inner.borrow();
+        let inner = self.tree();
         match inner.files.get(&path) {
             Some(file) => Ok(file.bytes.clone()),
             None if inner.dirs.contains(&path) => Err(in_the_way(&path, "a directory")),
@@ -502,7 +608,7 @@ impl Vfs for MemVfs {
 
     fn read_dir(&self, path: &Path) -> Result<Vec<DirEntry>, VfsError> {
         let dir = normalize(path);
-        let inner = self.inner.borrow();
+        let inner = self.tree();
         if !inner.dirs.contains(&dir) {
             return Err(missing(&dir));
         }
@@ -530,33 +636,38 @@ impl Vfs for MemVfs {
     }
 
     fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), VfsError> {
+        self.write_locked(&mut self.tree(), normalize(path), bytes)
+    }
+
+    /// The check and the write under one lock.
+    fn write_if(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        expect: Expect<'_>,
+    ) -> Result<WriteOutcome, VfsError> {
         let path = normalize(path);
-        let mut inner = self.inner.borrow_mut();
+        let mut inner = self.tree();
         if inner.dirs.contains(&path) {
             return Err(in_the_way(&path, "a directory"));
         }
-        match path.parent() {
-            Some(parent) if inner.dirs.contains(parent) => {}
-            _ => return Err(missing(&path)),
+        let current = inner.files.get(&path).map(|f| f.bytes.as_slice());
+        match check(current, bytes, expect) {
+            Step::Done(outcome) => Ok(outcome),
+            Step::Write => {
+                self.write_locked(&mut inner, path, bytes)?;
+                Ok(WriteOutcome::Written { etag: etag(bytes) })
+            }
         }
-        // Rewriting a file keeps its mode, as an `fs::write` over an existing
-        // file does.
-        let executable = inner.files.get(&path).is_some_and(|f| f.executable);
-        let modified_ns = Some(self.next_tick());
-        inner.files.insert(
-            path,
-            MemFile {
-                bytes: bytes.to_vec(),
-                executable,
-                modified_ns,
-            },
-        );
-        Ok(())
+    }
+
+    fn write_if_guarantee(&self) -> WriteIfGuarantee {
+        WriteIfGuarantee::Atomic
     }
 
     fn create_dir_all(&self, path: &Path) -> Result<(), VfsError> {
         let path = normalize(path);
-        let mut inner = self.inner.borrow_mut();
+        let mut inner = self.tree();
         let mut ancestors: Vec<&Path> = path.ancestors().collect();
         ancestors.reverse();
         for ancestor in ancestors {
@@ -573,22 +684,18 @@ impl Vfs for MemVfs {
 
     fn exists(&self, path: &Path) -> bool {
         let path = normalize(path);
-        let inner = self.inner.borrow();
+        let inner = self.tree();
         inner.dirs.contains(&path) || inner.files.contains_key(&path)
     }
 
     fn is_executable(&self, path: &Path) -> bool {
         let path = normalize(path);
-        self.inner
-            .borrow()
-            .files
-            .get(&path)
-            .is_some_and(|f| f.executable)
+        self.tree().files.get(&path).is_some_and(|f| f.executable)
     }
 
     fn set_executable(&self, path: &Path, yes: bool) -> Result<(), VfsError> {
         let path = normalize(path);
-        let mut inner = self.inner.borrow_mut();
+        let mut inner = self.tree();
         match inner.files.get_mut(&path) {
             Some(file) => {
                 file.executable = yes;
@@ -601,7 +708,7 @@ impl Vfs for MemVfs {
     fn rename(&self, from: &Path, to: &Path) -> Result<(), VfsError> {
         let from = normalize(from);
         let to = normalize(to);
-        let mut inner = self.inner.borrow_mut();
+        let mut inner = self.tree();
 
         let moving_file = inner.files.contains_key(&from);
         if !moving_file && !inner.dirs.contains(&from) {
@@ -656,7 +763,7 @@ impl Vfs for MemVfs {
 
     fn remove(&self, path: &Path) -> Result<(), VfsError> {
         let path = normalize(path);
-        let mut inner = self.inner.borrow_mut();
+        let mut inner = self.tree();
         if inner.files.remove(&path).is_some() {
             return Ok(());
         }
@@ -990,6 +1097,24 @@ impl Vfs for PreviewVfs<'_> {
             },
         );
         Ok(())
+    }
+
+    /// Checked against the merged view, then captured like
+    /// [`PreviewVfs::write_file`], so a dry run reports the conflict or the
+    /// unchanged file a real run would.
+    fn write_if(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        expect: Expect<'_>,
+    ) -> Result<WriteOutcome, VfsError> {
+        write_if_by_check(self, path, bytes, expect)
+    }
+
+    /// What the backend underneath promises: the run being previewed writes
+    /// there.
+    fn write_if_guarantee(&self) -> WriteIfGuarantee {
+        self.under.write_if_guarantee()
     }
 
     fn create_dir_all(&self, path: &Path) -> Result<(), VfsError> {
@@ -1981,5 +2106,170 @@ mod tests {
         assert_eq!((b.len, b.modified_ns), (6, None));
         preview.remove(Path::new("/v/a.md")).unwrap();
         assert!(preview.metadata(Path::new("/v/a.md")).is_err());
+    }
+
+    /// The compare-and-swap rules every backend owes callers.
+    fn write_if_contract(vfs: &dyn Vfs, base: &Path) {
+        let dir = base.join("cas");
+        let note = dir.join("note.md");
+        // No parent directory yet.
+        assert!(vfs.write_if(&note, b"v1", Expect::Absent).is_err());
+        vfs.create_dir_all(&dir).unwrap();
+
+        // Expecting a file that is not there: it was removed since read.
+        assert_eq!(
+            vfs.write_if(&note, b"v1", Expect::Etag(&etag(b"v0")))
+                .unwrap(),
+            WriteOutcome::Conflict { current: None }
+        );
+        assert!(!vfs.exists(&note));
+
+        let v1 = vfs.write_if(&note, b"v1", Expect::Absent).unwrap();
+        assert_eq!(v1, WriteOutcome::Written { etag: etag(b"v1") });
+        let v1 = v1.etag().unwrap().to_owned();
+
+        // Create-only refuses what is there, and names it.
+        assert_eq!(
+            vfs.write_if(&note, b"other", Expect::Absent).unwrap(),
+            WriteOutcome::Conflict {
+                current: Some(v1.clone())
+            }
+        );
+
+        let v2 = vfs.write_if(&note, b"v2", Expect::Etag(&v1)).unwrap();
+        assert_eq!(v2.etag(), Some(etag(b"v2").as_str()));
+
+        // The etag from before is stale now, and nothing is written.
+        assert_eq!(
+            vfs.write_if(&note, b"v3", Expect::Etag(&v1)).unwrap(),
+            WriteOutcome::Conflict {
+                current: Some(etag(b"v2"))
+            }
+        );
+        assert_eq!(vfs.read_file(&note).unwrap(), b"v2");
+
+        // The same bytes again touch nothing, not even the time.
+        let before = vfs.metadata(&note).unwrap().modified_ns;
+        assert_eq!(
+            vfs.write_if(&note, b"v2", Expect::Etag(&etag(b"v2")))
+                .unwrap(),
+            WriteOutcome::Unchanged { etag: etag(b"v2") }
+        );
+        assert_eq!(
+            vfs.write_if(&note, b"v2", Expect::Any).unwrap(),
+            WriteOutcome::Unchanged { etag: etag(b"v2") }
+        );
+        assert_eq!(vfs.metadata(&note).unwrap().modified_ns, before);
+
+        // A blind write goes through whatever is there.
+        assert!(matches!(
+            vfs.write_if(&note, b"v4", Expect::Any).unwrap(),
+            WriteOutcome::Written { .. }
+        ));
+        assert_eq!(vfs.read_file(&note).unwrap(), b"v4");
+
+        // A directory is never written over.
+        assert!(vfs.write_if(&dir, b"x", Expect::Any).is_err());
+    }
+
+    #[test]
+    fn write_if_on_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_if_contract(&NativeVfs, tmp.path());
+        assert_eq!(
+            NativeVfs.write_if_guarantee(),
+            WriteIfGuarantee::CheckThenReplace
+        );
+        // Every temp file was renamed away.
+        let names: Vec<String> = NativeVfs
+            .read_dir(&tmp.path().join("cas"))
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, vec!["note.md".to_owned()]);
+    }
+
+    #[test]
+    fn write_if_in_memory() {
+        let mem = MemVfs::new();
+        write_if_contract(&mem, Path::new("/v"));
+        assert_eq!(mem.write_if_guarantee(), WriteIfGuarantee::Atomic);
+    }
+
+    #[test]
+    fn write_if_in_a_preview_captures_and_reports_the_backend_guarantee() {
+        let mem = MemVfs::new();
+        mem.insert("/v/kept.md", "kept").unwrap();
+        let preview = PreviewVfs::over(&mem);
+        write_if_contract(&preview, Path::new("/v"));
+        assert_eq!(preview.write_if_guarantee(), WriteIfGuarantee::Atomic);
+        // Checked against what is underneath, and nothing reached it.
+        assert!(matches!(
+            preview
+                .write_if(Path::new("/v/kept.md"), b"new", Expect::Absent)
+                .unwrap(),
+            WriteOutcome::Conflict { .. }
+        ));
+        assert!(!mem.exists(Path::new("/v/cas")));
+        assert!(
+            preview
+                .into_writes()
+                .contains_key(Path::new("/v/cas/note.md"))
+        );
+    }
+
+    #[test]
+    fn a_shared_mem_vfs_lets_exactly_one_stale_writer_win() {
+        fn shareable<T: Send + Sync>() {}
+        shareable::<MemVfs>();
+        shareable::<NativeVfs>();
+
+        let mem = std::sync::Arc::new(MemVfs::new());
+        mem.insert("/v/n.md", "base").unwrap();
+        let base = etag(b"base");
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let mem = std::sync::Arc::clone(&mem);
+                let base = base.clone();
+                std::thread::spawn(move || {
+                    let bytes = format!("writer {i}");
+                    mem.write_if(Path::new("/v/n.md"), bytes.as_bytes(), Expect::Etag(&base))
+                        .unwrap()
+                })
+            })
+            .collect();
+        let written = handles
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .filter(|o| matches!(o, WriteOutcome::Written { .. }))
+            .count();
+        assert_eq!(written, 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn native_write_file_replaces_whole_and_keeps_the_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("run.sh");
+        std::fs::write(&file, b"old").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o750)).unwrap();
+
+        NativeVfs.write_file(&file, b"new").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"new");
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o750);
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+
+        // A link at the target is replaced, not written through.
+        let target = tmp.path().join("target.md");
+        let link = tmp.path().join("link.md");
+        std::fs::write(&target, b"target").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        NativeVfs.write_file(&link, b"replaced").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"target");
+        assert!(!NativeVfs.is_symlink(&link));
+        assert_eq!(std::fs::read(&link).unwrap(), b"replaced");
     }
 }
