@@ -1,5 +1,12 @@
 # @osdlc/markdown-contract
 
+## 0.8.2
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+  - @osdlc/cli-tool@0.23.0
+
 ## 0.8.1
 
 ### Patch Changes

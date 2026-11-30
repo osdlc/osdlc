@@ -1,5 +1,611 @@
 # @osdlc/pr-update
 
+## 0.18.0
+
+### Minor Changes
+
+- 5c7efc8: **Breaking:** your own hooks no longer run in the project root's run
+  worktrees, so a pre-push hook no longer runs on pr-update's pushes. Put a check
+  you need before a push in `verify:` instead.
+  
+  **Breaking:** git commands pr-update runs in a run worktree, a kept tree or a
+  `--repo` target get a `PATH` holding only the absolute entries of yours, so a
+  program git starts by name (`ssh`, a `!` credential helper, `gpg`) is no
+  longer found on a relative entry. Put such a program on an absolute `PATH`
+  entry.
+  
+  Fixed: hooks a PR commits no longer run in the project root's run worktrees.
+  In a repository with a relative `core.hooksPath` such as `.husky`, the
+  `worktree add`, the checkout of the PR's head and the push in the root's run
+  worktree ran the hooks the PR's author committed, with no trust gate. Every
+  git command in a run worktree or kept tree, the project root's included, now
+  runs with hooks off. The root's own fetch, survey, PR listing and branch
+  mode's sync, in your checkout, keep its hooks.
+  
+  Fixed: hooks stay off when pr-update runs from a git alias or hook started as
+  `git -c core.hooksPath=.husky`. git passes that setting on in
+  `GIT_CONFIG_PARAMETERS`, which it reads after the `GIT_CONFIG_COUNT` entry
+  that turned hooks off, so a target's checkout ran the PR's hooks. The setting
+  is now also appended to `GIT_CONFIG_PARAMETERS` (typed-git's `gitConfigEnv`).
+  The same goes for `maintenance.auto=false` and `gc.auto=0`: an inherited
+  `-c gc.auto=…` no longer starts a background `gc` in a managed clone after its
+  lock is let go. They are set with hooks off, so they reach every git call
+  pr-update makes in a `--repo` target and in the project root's run worktrees
+  and kept trees, and a target's `git-ref` record and lease. So pr-update's own
+  rebases, merges, commits and pushes there no longer start `gc --auto`, and in
+  a located checkout neither does its fetch. The project root's own fetch still
+  can, and so can your own git commands in any checkout.
+  
+  A managed clone's credential helper names `gh` by its absolute path, found on
+  the absolute `PATH` entries only, so a `gh` a PR commits never runs as the
+  helper when `.` is on `PATH`. When no `gh` is found that way, no helper is set,
+  a note says so, and the clone's fetches and pushes use the helper your git
+  config names: put `gh` on an absolute `PATH` entry before the clone is made,
+  or run `gh auth setup-git`.
+  
+  Fixed: with a relative entry such as `.` on `PATH`, git in a run worktree
+  could start a program the PR commits: the `ssh` of a push or fetch over ssh,
+  your global `!gh auth git-credential` helper, or `gpg`. Every git command
+  pr-update runs where a PR's files are checked out, and in a `--repo` target,
+  now gets a `PATH` with only the absolute entries of yours (command-seam's
+  `absolutePathEntries`); with none left, `/usr/bin:/bin` on Linux and macOS.
+  
+  With `--keep-failed` on a managed clone, keeping a failed PR's worktree and
+  adding the run worktree back happen under the clone's lock, so a
+  `mirror prune` cannot remove the clone between the two. When another run
+  holds the lock, the tree is not kept, `keepError` says `mirror busy`, and the
+  run goes on.
+  
+  Answering the first-run question holds the lock file `<machine file>.lock`
+  while the machine file is read and the answer written, taken over once its
+  holder has exited or it is ten minutes old, so of two runs answering at once
+  the first answer is the one saved. The question is asked outside the lock. A
+  run whose answer was not the one saved, or that was given another directory,
+  does not adopt the saved one: it clones nothing, and its targets with no
+  checkout are skipped with a note that says what the file holds and that
+  `pr-update mirror enable` or `pr-update mirror disable` changes it. The same
+  holds when the file is edited while the question is on screen.
+  
+  The scratch branch a run checks a PR's head out on, and a kept tree's branch,
+  are made with `--no-track`, so a run writes no `branch.<name>.remote` or
+  `.merge` keys into a located checkout's `.git/config`.
+  
+  `mirror prune --discard-kept` removes a kept worktree only through the clone
+  being pruned: the clone must list it, and the tree's own `.git` file must
+  name that clone. A kept tree of a moved clone, or one another git directory
+  owns, stays with its clone and the reason (run `git worktree repair` in the
+  clone), in `--dry-run` too. A kept tree still on disk whose
+  record names the clone keeps the clone too when the clone's list does not
+  show it (its record folder in the clone was dropped by a `git worktree prune`
+  that ran while the cache was not mounted, say). `--discard-kept` removes such
+  a tree as a plain folder, but never a live run's worktree, nor one whose
+  `.git` names another git directory, nor one whose `.git` cannot be read.
+  
+  Pruning never takes a path it cannot read for one that is not there: an
+  `lstat` that fails with anything but "no such file" (such as `EACCES`) is an
+  error, reported for that one entry under `failed`, and the rest are still
+  pruned; a size it cannot count is shown as 0. The same goes for the folders a
+  prune walks to find run worktrees, kept-tree records, clones and leftovers:
+  one it cannot list or look into is reported under `failed` as
+  `could not be read`, and its siblings are still pruned. `mirror list` notes
+  such a path and lists the rest. A dead run's worktree whose owning git
+  directory cannot be read is left and reported, and so is a clone with kept
+  trees whose `kept/` folder, or a record in it, cannot be read, and a clone
+  whose last-used stamp or lock cannot be read, or whose lock cannot be taken.
+  When the machine file cannot be read, no clone is removed for its age.
+  Everything a prune removes passes one check first (the folder rule, the
+  owner's `git worktree list`, the clone's lock), and `--dry-run` passes it too.
+  A clone's dead run worktree in a folder that cannot be read keeps the clone.
+  `survey --help` says it also writes a managed clone's last-used stamp and its
+  lock file, and what the `git maintenance run --auto` after the clone's fetch
+  writes.
+  
+  A worktree is removed with one `git worktree remove --force`. When git
+  refuses (a worktree locked with `git worktree lock`, say), that is a failure,
+  reported under `failed`, its clone stays, and pr-update never deletes its
+  folder or git's record of it by hand. `update` likewise leaves a killed run's
+  scratch worktree that git will not remove, and its branch. One lock is git's
+  own: a `git worktree add` that was killed leaves its worktree locked with the
+  reason `initializing`. A run worktree whose run is over, locked with exactly
+  that reason, is unlocked and removed; any other lock is still refused.
+  
+  When git will not remove a run's own worktree at the end of `update`, the
+  PR it last served keeps its outcome, its result says so in the new
+  `worktreeLeft`, and the text adds `worktree left: <why>`.
+  
+  With `--keep-failed`, when the run worktree that comes after a kept one
+  cannot be added, the kept tree and its record stay, `keepError` says so, and
+  the run updates no more PRs in that repository.
+  
+  A kept record no longer leads a removal to a folder it does not own. A tree
+  removed as a plain folder because a record names it (`mirror prune
+  --discard-kept` for a tree its clone does not list, or a discard whose
+  record's git directory is gone) stays when it is a live run's worktree, when
+  its `.git` names another git directory, or when its `.git` cannot be read. A
+  record naming a live run's worktree that is not on the record's branch is
+  refused, and `mirror prune` counts a live run's worktree as in use whatever a
+  record says.
+  
+  `mirror prune --dry-run` reads a clone's lock with file-lock's
+  `readHeldLock`, as a claim does, so it calls a clone busy exactly where the
+  real run would.
+  
+  A machine file that is read but not valid (a YAML error, no mapping, or a
+  value the schema refuses) is treated like one that cannot be read: no clone
+  is removed for its age unless you pass `--older-than` or `--all-clones`, and
+  the clone directory is reported once under `failed`. A key the schema does
+  not know still leaves the age as read.
+  
+  A worktree, kept tree or clone that a prune leaves whole because it cannot
+  list or empty a folder in it now names the fix, `chmod -R u+rwX <path>`.
+  
+  The note for a `--repo` target with no checkout and no clone follows the
+  machine file. With consent to clone, it says `update --apply` will clone it.
+  With `checkout: local`, it names the file that says so and
+  `pr-update mirror enable`, which changes it.
+  
+  A verify command that fails writing only to standard output, as many test
+  runners do, is now named with the last line it printed, as in
+  `verify \`check\` failed: 1 test failed`. Before, the reason ended at
+  `failed: `.
+- 7e8895f: New command: `pr-update kept push <pr> --to <remote-or-path> [--branch <name>] [--force]`
+  copies a failed PR's kept worktree out of pr-update's cache. It pushes the tree's HEAD commit to a
+  remote of the repository, a URL or a local repository, as `kept/<owner>-<name>-<number>` or
+  `--branch`. The pushed branch is the person's, so it is never under `pr-update/`, which pr-update
+  makes and deletes: a `--branch` starting `pr-update/` is a usage error. The git directory that
+  owns the tree is checked first, as a run checks a managed clone or a located checkout, and is not
+  used when it or its `config` belongs to another user or others can write it. `<pr>` is a number of the project root's repository, or of `--repo`, or
+  `owner/name#<number>`. A branch already there is refused unless `--force`, which replaces it with
+  a `--force-with-lease` pinned to the commit it held. The tree is found through its record and is
+  not changed. Hooks are off in the repository pushed from; a local repository pushed to runs its
+  own receive hooks, as a server does. `--json` prints `{ repo, number, worktree, sha, to, branch,
+  replaced }`. It exits 1 when the PR has no kept worktree, its owning git directory is not used,
+  the branch is there without `--force`, or the push fails.
+  
+  `kept` is a command group, as `mirror` and `trust` are: the noun for what is acted on, then the
+  verb.
+- a0cce01: **Breaking:** a `--repo` given as a URL is refused as a usage error. Pass
+  `owner/name` or `host/owner/name` instead.
+  
+  **Breaking:** `RepoTarget` has new required fields: `host`, `source`, `remote`
+  and `found`. Code that builds a `RepoTarget` must set them. For the project
+  root: its host (null when its remote names none), `source: 'root'`, its
+  remote, and `found: null`.
+  
+  `survey` now measures a `--repo` target in a checkout already on your machine.
+  It looks under the roots listed in the shared `~/.config/osdlc/repositories.yaml`,
+  or, with none listed, beside the project root, and matches each checkout's
+  `origin`. A shallow checkout is skipped. A checkout found this way is fetched
+  and measured through its `origin`, whatever `--remote` says, with no tags, no
+  `FETCH_HEAD` and no pruning, so refs its own fetch lines keep under `origin/`
+  stay. A `--repo` target's PRs are listed on its own host: through the project
+  root's code host when it is on the host of the project root's `origin`, else
+  through GitHub over `gh` with `GH_HOST` set to that host. Hosts are compared
+  without a port, and an SSH config alias in the project root's remote counts
+  as the host `ssh -G` resolves it to. When a target has
+  no checkout, a note names the roots searched and the file that sets them. The
+  JSON report gives each repository `checkout: { path, source }` (`root`,
+  `located` or `clone`), or `null`.
+  
+  `--repo` takes `host/owner/name` as well as `owner/name`. A bare `owner/name`
+  means the host of the project root's `origin` when that is GitHub, else
+  github.com. Targets are
+  lower-cased, so `Acme/API` and `acme/api` are one, and `--pr owner/name#N`
+  matches in any letter case. A `--repo` that is neither form, or one
+  `owner/name` on two hosts in one run, is a usage error.
+  
+  pr-update has a machine file, `~/.config/osdlc/pr-update/config.yaml`
+  (`PR_UPDATE_MACHINE_CONFIG` names another, as an absolute path), for the
+  settings of the clone cache: `checkout`, `mirror_dir` and
+  `mirror_max_age_days`. A project's `pr-update.yaml` cannot set them.
+  
+  For library hosts:
+  
+  - `Ports.locate` is now called with a lower-cased `owner/name` and a second
+    argument carrying the host, and may return `{ path, source, remote, others }`
+    to name the remote a checkout is read through and the repository's other
+    checkouts, which the `unpushed_local` guard also reads. A `locate` that
+    takes one argument and returns a path works as before. A checkout returned
+    either way is fetched without tags or `FETCH_HEAD`, and without pruning
+    unless its `source` is `clone`.
+  - A target other than the project root is lower-cased everywhere: in the
+    report's `repo`, in `owner/name#N` keys, and in the `repo` of attempt keys.
+    An attempt record a host's store holds under a mixed-case `repo` is no
+    longer matched, so that PR may be tried once more.
+  - Each repository in the report has a `checkout` field. It is optional when a
+    report is parsed, so an older report still parses.
+  - A `--repo` that is not `owner/name` or `host/owner/name`, such as a URL,
+    is now refused.
+  - `standalonePorts` takes a fifth argument, `StandalonePortsOptions`:
+    `git` and `env` for its `locate` and `targetHome`, `locator` for its
+    `CheckoutLocator`, and `clones`, the run's managed clones.
+  - `RepoTarget` has new required fields: `host`, `source` (`root`, `located`
+    or `clone`), `remote` and `found` (the `FoundCheckout` `locate` returned,
+    or null). Code that builds one must set them.
+  - `runUpdate` now updates every `--repo` target with a checkout, not only
+    the project root, in a worktree from that checkout. `UpdateEnv.targetTrust` is its
+    trust gate: asked once per such target, it gives null to go on or the
+    reason to skip the target. Without it no target is checked, and a host's
+    trust rules apply only through `Ports.resolveVerifyVerbs`.
+  - `selectedCodeHostFor` takes `projectRoot`, and a `SurveyEnv.codeHost`
+    factory is called with a `CodeHostTarget` (now exported): for a target other
+    than the project root it carries `host` and `onRootHost`.
+  - `SurveyEnv.resolveAlias` resolves an SSH config alias in the project root's
+    remotes when a run has `--repo` targets; by default it asks `ssh -G`.
+    `LocateTarget.host` carries no port.
+- 6af5996: **Breaking:** the trust store moved to `~/.local/state/osdlc/pr-update/trusted/`,
+  and trust granted by an earlier release no longer counts. Run `pr-update trust`
+  again in each repository you had trusted, or pass `--trust` for one run.
+  
+  `update` now updates a `--repo` target found as a checkout on this machine,
+  where before it only surveyed it and skipped its PRs. The run works in a
+  worktree under pr-update's cache directory
+  (`~/.cache/osdlc/pr-update/worktrees/<host>/<owner>/<name>/`), so the
+  checkout's own working tree, index and HEAD are not touched. Every git
+  command there runs with hooks off, so a hook the PR commits under a relative
+  `core.hooksPath` does not run, and the run never prunes the checkout's other
+  worktrees. If a target's own attempt record or lease fails, that target's PRs
+  are skipped with the error, and the run goes on. Its kept-tree records and
+  failed attempts go in pr-update's state directory, under the same
+  `<host>/<owner>/<name>`, and with `attempts.store: git-ref` its record and
+  lease are refs on that checkout's `origin`. A host that embeds the package
+  chooses these places with `Ports.targetHome`.
+  
+  Each target now passes the trust gate before `update` runs a command in it.
+  A checkout is trusted by its path: run `pr-update trust` inside it. An
+  untrusted target is skipped with a reason starting `untrusted:`, and the other
+  targets go on. `--trust` covers every target.
+  
+  The trust store has moved to `~/.local/state/osdlc/pr-update/trusted/`
+  (moved by `OSDLC_ROOT`). Trust recorded by an earlier release is not carried
+  over and no longer counts: run `pr-update trust` again in each repository you
+  had trusted. `pr-update trust` also takes a repository as `host/owner/name`,
+  such as `pr-update trust github.com/acme/api`.
+  
+  `--repo` is checked more strictly. Its `host/owner/name` must be a key a
+  repository can be trusted by, so an owner or name longer than trust-repo
+  allows, or a host that is not a host name, exits `2`. So does a name ending
+  in `.git`, with a message that gives the form without it. A host's port is left out of every path and trust key:
+  `--repo ghe.example:8443/acme/api` is trusted by
+  `pr-update trust ghe.example/acme/api`.
+  
+  A kept worktree's record now names the git directory that owns it. A run
+  served from another checkout of the same repository skips that PR as
+  `kept elsewhere`, restack children included, unless the PR moved or
+  `--discard-kept` is given; then the tree is removed through the git directory
+  that owns it. A kept record is used only when its path is a folder directly in
+  its repository's `worktrees/` folder. If a target's own record
+  cannot be saved after a PR ran, the error is shown on that PR, as
+  `recordError` in JSON and `record not saved:` in the text. An error from a
+  target's own record that no PR or skip shows is listed in `update --json`'s
+  new `recordErrors`, as `{ repo, error }`, and in the text as a line starting
+  with `!`.
+  
+  Fixed: a run started from a git hook, which exports `GIT_DIR`, no longer
+  acts on the hook's repository inside its own worktrees. In the project root's
+  run worktree that moved the main checkout's branch. Every git call in a run
+  worktree or kept tree, and every command started there (verify, resolvers,
+  `lockfile_install`, a repair command or agent), now runs without `GIT_DIR`,
+  `GIT_WORK_TREE`, `GIT_INDEX_FILE` and git's other repository variables. So
+  does every git call in a `--repo` target, and a target's `git-ref` record and
+  lease name its own repository. The project root's fetch, survey and listing
+  are unchanged. So `survey` and `update` now stop with exit 2 before they
+  fetch when `GIT_DIR`, `GIT_WORK_TREE` or another of these variables finds
+  another repository or another top level than the directory's own, as a
+  dotfiles setup's bare repository does. A git hook's own `GIT_DIR` passes.
+  
+  In branch mode, a target served from a checkout other than the project
+  root is skipped, and the `unpushed_local` guard reads every checkout of a
+  repository, not only the one the run uses.
+- b175966: **Breaking:** an unattended `update --apply` (no terminal) whose GitHub
+  `--repo` target has no checkout now exits 2, where it used to skip the target.
+  Run `pr-update mirror disable` once to skip such targets again, or
+  `pr-update mirror enable` (or pass `--mirror-dir`) to let it clone them.
+  
+  `update --apply` can now update a GitHub `--repo` target that has no checkout
+  on your machine, from a bare clone pr-update keeps for it. It clones only with
+  your consent: `--mirror-dir <dir>` on the run, `PR_UPDATE_MIRROR_DIR` in the
+  environment, or `checkout: mirror` in the machine file. With none of them it
+  asks once, and saves your answer in `~/.config/osdlc/pr-update/config.yaml`.
+  With no terminal to ask on it exits 2 and names `--mirror-dir`,
+  `PR_UPDATE_MIRROR_DIR`, `pr-update mirror enable` and `pr-update mirror
+  disable`. So an unattended `update --apply` whose GitHub `--repo` target has
+  no checkout now fails where it used to skip the target; `pr-update mirror
+  disable` makes it skip again.
+  
+  New commands: `pr-update mirror enable [--mirror-dir <dir>]` writes
+  `checkout: mirror`, and `pr-update mirror disable` writes `checkout: local`.
+  
+  Clones go to `~/.cache/osdlc/pr-update/repos/<host>/<owner>/<name>.git` by
+  default. The directory must be outside every git checkout and new, empty or
+  already pr-update's, and yours; on Linux and macOS no one else may write to
+  it, or to the `<host>` and `<owner>` folders in it (the error names the
+  `chmod go-w` that fixes it, and the ways to choose a clone directory on a
+  filesystem with Unix permissions). On Windows no ownership or mode check is
+  made, so keep the clone directory under your user profile, as the default is.
+  A clone pr-update did not make, a symbolic link
+  in its place, or one another user owns, is never used. Each clone is made with
+  `gh repo clone`, gets the `gh`
+  credential helper in its own config only, and keeps the `origin/<branch>`
+  layout. A clone that fails part-way is removed and the target is skipped
+  with the error. Each clone has a lock beside it. `update` takes the locks of
+  the clones it will use before its survey, in sorted path order, lets go of a
+  clone with no PR to update at once, and of the others once their worktree is
+  added. `update --apply` waits up to 60 seconds for a lock and then skips the
+  target as `mirror busy`; a rehearsal does not wait. A run never changes a
+  clone without its lock: taking a lock back to remove a worktree, or to
+  discard a kept one, it waits only when it holds no other lock. A run worktree
+  it cannot get the lock for is left, with a note, for the next run in that
+  clone or `pr-update mirror prune`; a kept worktree is left for another
+  `--discard-kept`.
+  
+  A bad value or a YAML error in the machine file is reported with the file's
+  path and ignored. When the file cannot take an answer (not YAML, or not a map
+  of keys), `update --apply` exits 14 before it asks, and so do `mirror enable`
+  and `mirror disable`.
+  
+  `survey` and rehearsals never clone. They use a clone that exists, fetch it
+  under its lock, and otherwise report the target as not measured with a note
+  naming `pr-update mirror enable`. A target on a host that is not GitHub gets
+  a note and no clone. A clone is trusted by repository: `pr-update trust
+  github.com/<owner>/<name>`. `survey` and `update` take `--mirror-dir`.
+  
+  For library hosts: a host that wants managed clones supplies its own
+  `ManagedClones` as `SurveyEnv.clones`, and its own `CloneLookup` as
+  `StandalonePortsOptions.clones` for `standalonePorts`' locate (a target with
+  no usable checkout is reported to it as a `MissedCheckout`). `LocateTarget`
+  and `RepoTarget` carry `github`, and `RepoTarget` carries `unserved`, the
+  reason a target looked for has no checkout.
+- 1080466: New commands: `pr-update mirror list` and `pr-update mirror prune`.
+  
+  `mirror list` (text or `--json`) shows each managed clone with its repository,
+  size, last use and kept worktrees, and every run worktree left in pr-update's
+  cache, with whether its run is still going. It takes no lock and changes
+  nothing.
+  
+  `mirror prune` removes the worktrees of runs that are gone, at any age, through
+  the checkout or clone that owns them, without a bare `git worktree prune`, so
+  your own worktrees are not touched. In a clone it does this only while holding
+  the clone's lock. It removes clones not used for `mirror_max_age_days`
+  (default 30; at `0` none, unless `--older-than <days>` or `--all-clones` is
+  given), and leftover temporary folders older than an hour. It never removes a
+  clone another run holds, one with a kept worktree (unless `--discard-kept`), one
+  in use by a running run, or a folder pr-update did not make, and it never
+  follows a symbolic link or removes anything from a folder others can write to.
+  It never waits for a lock. `--dry-run` only reports. `list` and `prune` take
+  `--mirror-dir`. `prune` exits 1 when something could not be removed.
+  
+  A run is gone when no process has its pid, or the process with that pid
+  started more than 10 minutes after the run began (a margin for clock steps),
+  so a reused pid keeps no dead run's worktree. The
+  cache and state directories belong to one machine and must not be shared.
+  
+  `update --apply` now prunes the same way when it ends, if it used a clone or
+  made a run worktree in the cache, unless a signal stopped it. It notes what it
+  removed, what it left for a folder someone else could write to, and the space
+  freed.
+  
+  The folder check of the clone directory and `worktrees/` accepts a
+  folder writable by its group only for a user private group (not on macOS; the
+  folder's group, your primary group and your uid are one number, as under the
+  umask `002` of Ubuntu, Debian and Fedora). A folder anyone can write to is
+  refused, sticky bit or not. pr-update makes the folders it creates with mode
+  `755` at most, whatever the umask, including the folders above each run
+  worktree and each folder of kept-tree records. `survey` holds a clone's lock
+  while it reads the clone (and drops what it read without the lock from a
+  clone a prune removed meanwhile), and a run that finds its clone removed before it
+  took the lock makes it again (`update --apply` with consent) or skips
+  the target with a note.
+- 21b73d0: **Breaking:** the project root's run worktrees, kept worktrees and file attempt records moved out
+  of `<root>/.pr-update/` to the same places every `--repo` target already used, keyed by
+  `<host>/<owner>/<name>`: run worktrees under `worktrees/` in pr-update's cache directory, and
+  attempt records under `attempts/` in its state directory. A failed PR's kept worktree is no longer
+  moved anywhere: it stays where it ran, a run worktree folder in `worktrees/`, on its PR's branch,
+  and its record in `kept/` in the state directory names it. So a kept tree is on the filesystem it
+  ran on, a PR with submodules can be kept, and a cache cleaner that empties the cache removes kept
+  trees too. The project
+  root now gets only git records (worktree registrations, `pr-update/*` branches and, with
+  `attempts.store: git-ref`, refs on its remote). An existing `.pr-update/` is neither read, moved nor
+  deleted; `update` prints one note that it is no longer used and can be deleted.
+  
+  **Breaking**, for library hosts: `Ports` gains a required `targetHome(target)`, asked about every
+  target, the project root included (`TargetCheckout.source` can be `'root'`). It returns where
+  that repository's run worktrees, kept-tree records, attempts and lease go (`TargetHome`, with
+  `worktreesRoot` for the folder check). `Ports.attempts` and `Ports.lease` still win for the
+  project root where set. The `attemptsDir` export is gone.
+  
+  **Breaking:** a kept worktree is pr-update's, whatever is in it. When its PR's head or base moves
+  it is removed even if you changed or committed in it, where before that PR was skipped with
+  `has local changes`; `--retry-failed`, `--discard-kept` and `mirror prune --discard-kept` remove it
+  the same way. To keep its commit, push it out first with `pr-update kept push`. pr-update reads no
+  worktree locks of its own: a worktree git will not remove (one locked with `git worktree lock`) is
+  a failure, reported, and nothing of it is deleted by hand. The one exception is git's own
+  `initializing` lock on a dead run's worktree, left by a killed `git worktree add`: that worktree is
+  unlocked and removed.
+  
+  A worktree in `worktrees/` that no kept record names is a run worktree, so `mirror prune` removes
+  one whose run is dead, with its scratch branch and any other `pr-update/` branch it is on.
+- 92d6372: git's rerere is now on in `update --apply` in a managed clone, as the docs
+  said it was, for one run at a time. There, its merges and rebases, and the
+  commits that finish them, run with `rerere.enabled=true` and
+  `rerere.autoUpdate=false` for those commands only. A resolution a resolver or
+  a repair made is recorded, and the same conflict met later in the same run, at
+  a later rebase stop or in a sibling PR, is replayed instead of resolved again.
+  So sibling PRs that meet one conflict need one resolution, and a repair is
+  called once, not once per PR. A replayed path a resolver claims is still
+  rebuilt by it; any other is listed in the result's new `replayed` field, the
+  text report and the merge commit's message, and `verify` is its only check. A
+  path counts as replayed only where git says it used a recorded resolution; a
+  binary or `-merge` conflict, which rerere never tracks, is a plain conflict.
+  git prints paths unquoted, so when any conflicted path holds a newline or a
+  carriage return, nothing counts as replayed. A replay that keeps our side's
+  whole file is not counted either, since a binary or `-merge` conflict leaves
+  the same bytes: such a path goes to a resolver, the repair or a person, so a
+  sibling PR whose recorded resolution kept our side can cost a repair.
+  
+  The clone's `rr-cache/` lives for one run. It is emptied when the run takes
+  the clone's rerere lock, before it integrates anything, which also clears what
+  a killed run left; whenever a PR ends without being pushed (failed, conflict, a declined
+  push, a rejected repair, an abandoned rebase or a throw); and when the run lets
+  go of the lock, after its last PR in the clone. So any resolution replayed was made in this run by a PR that was pushed,
+  or by the PR in flight. One run at a time holds a clone's cache, through the
+  clone's rerere lock (`pr-update-rerere.lock` in the clone), taken without
+  waiting: a run that cannot get it works without rerere, and a killed holder's
+  lock is taken over by a run that empties the cache first. When the cache
+  cannot be emptied, the run uses no rerere from then on. A rehearsal does not use rerere.
+  
+  Everywhere else, the project root and a located checkout included, every git
+  command pr-update runs passes `rerere.enabled=false`: your own `rr-cache/` and
+  rerere config are never used, and no `rr-cache/` is made there. The new
+  `pr_update.rerere: false` turns it off in clones too.
+- 5b933cc: Fixed: a kept worktree's record no longer decides what is deleted. Its
+  records were in `.pr-update/failed/`, inside the working tree, so a repository
+  could commit one that named another repository's git directory and a branch
+  there, and the next `update --apply` deleted that branch. Records now live in
+  pr-update's state directory, and a record is refused when its branch is not
+  `pr-update/failed-<owner>-<name>-<number>`, its path is not a folder directly
+  in its repository's run worktrees, its folder is a symbolic link, or
+  `git worktree list` does not show a worktree at its folder, or shows it on a
+  run's scratch branch. A refused record and its folder are left alone, listed
+  in the new `keptRefused` output, and the PR is updated as if nothing were
+  kept. A kept tree git will not remove (a locked one) is listed in the new
+  `keptLeft`, its PR is skipped, and the run exits 1. Every removal of a kept
+  tree, including a new keep replacing the PR's old tree, first checks the
+  folders it is in.
+  
+  Fetching a checkout found on the machine, or a managed clone, no longer
+  writes any ref but the remote's branches under `origin/*`. A checkout whose
+  own `remote.origin.fetch` had a forced line into `refs/heads/` (such as
+  `+refs/heads/topic:refs/heads/topic`) had that local branch overwritten,
+  losing commits not yet pushed. The fetch now passes `--refmap=`.
+  
+  A checkout found on the machine is fetched with `--no-prune`, so a
+  `fetch.prune` or `remote.origin.prune` in its config no longer deletes refs
+  its own fetch lines keep under `origin/`, such as `origin/pr/*`.
+  
+  A managed clone is no longer used when others can write to it. A new clone
+  has write for group and others taken off everything in it before it is put in
+  place, so a umask of `000` or `002` no longer leaves it open. An existing
+  clone whose folder or `config` others can write to, or whose `config` is a
+  symbolic link, is skipped with the fix to run, as the folders above it
+  already were.
+  
+  A restack child whose target's own attempt record fails while its new key is
+  looked up is skipped with the record's error.
+  
+  Before taking a clone's lock, `update` checks the `<host>` and `<owner>`
+  folders above it and makes the missing ones one level at a time, each under a
+  folder that passed the check. A `<host>` folder that is a symbolic link no
+  longer has a folder made where it points, and a folder that cannot be written
+  skips the target with why, where before the run ended with `EACCES`.
+  
+  A kept worktree is never removed from a folder someone else can write to.
+  `mirror prune --discard-kept` leaves such a tree, and its clone, with the
+  folder's problem and the `chmod` that fixes it; `update` leaves it too, saying
+  why in `keptRefused` or in the PR's skip. A host's `TargetHome` may give
+  `worktreesRoot`, the folder of its own that holds the run worktrees, which the
+  check starts from.
+  
+  When a prune removes a managed clone just before `survey` takes its lock, the
+  clone is checked again under the lock, and one that is gone is reported
+  unmeasured with a note.
+  
+  The pruning at the end of an `update --apply` also runs when a located
+  target's run worktree was made in the cache but none of its PRs got a result,
+  as when every lease was refused. The report says so in the new
+  `madeTargetWorktree`.
+  
+  The folder check before a removal compares the cache or state directory by its
+  real path, so a directory reached through a symbolic link still has every
+  folder between it and the tree checked, and a tree that is not under it is
+  left.
+  
+  A managed clone is made in a staging folder only its user can open, then
+  hardened and moved into place, with git's background maintenance turned off
+  in it (`maintenance.auto=false`, `gc.auto=0`), so no git process writes in it
+  while it is hardened or after. The `pr-update` command takes write for group
+  and others out of its umask when it starts, so it and the commands it runs
+  never create a file others can write to. A host that calls `runUpdate`
+  directly keeps its own umask.
+  
+  After each fetch of a managed clone, while it holds the clone's lock,
+  pr-update runs `git maintenance run --auto` in the foreground, so a clone
+  used every day is still repacked though nothing runs in the background there.
+
+### Patch Changes
+
+- 9135a17: The check for conflict markers a repair left, and for markers in a path rerere
+  says it replayed, reads each file's `conflict-marker-size` from
+  `.gitattributes` and matches markers of exactly that length, as
+  `git diff --check` does. Before, it matched only 7-character markers, so a file
+  with longer ones passed it. A longer run of `<` or `>`, such as a divider line,
+  is still not taken for a marker. The value is read as each supported git reads
+  it: git 2.48 and later take only a whole number from 1 to 2147483647, and
+  earlier git takes the leading digits, so `8abc` gives 8-character markers there
+  and 7-character ones from 2.48. A whole number in that range is read the same
+  by both, so only markers of that length match, and a file whose size is raised
+  may hold 7-character lines. Any other value matches every length either git
+  could write, 7 among them.
+- 2d1482d: `update --help` now says what a run without `--apply` does: it pushes, keeps
+  and records nothing, but still fetches, takes clone locks, makes worktrees,
+  scratch branches and commits, and runs resolvers and verify. It said that
+  nothing was written. The README's exit codes now say that a `survey` whose PR
+  listing failed exits with that failure's code, not 0.
+- 6b6933b: A `--repo` on one port of a host is no longer served by a clone or checkout
+  of another port of it. A managed clone records the host it was made for, port
+  included, and serves only that one; a clone of `ghe.local:3000` leaves
+  `--repo ghe.local:4000/o/n` unserved, with a note. A checkout found on this
+  machine is used only when its `origin` is an `http(s)` URL on the port
+  `--repo` names (none, or the scheme's own, when it names none); with a port
+  named, an ssh `origin` is not used, since its port cannot say. A bare
+  `owner/name` on the project root's GitHub host now takes the port of the
+  root's `origin` too. Two `--repo`s of one `owner/name` on two ports of a
+  host are a usage error, as on two hosts, where they used to be one target.
+  
+  Not yet: a `--repo` naming the project root's own repository on another port
+  of its host is still taken for the project root.
+- dfb3f47: A located checkout is used only when its work tree, git directory and
+  `config` file belong to you and others cannot write to them, the rule the
+  clone directory already follows. Its git config runs as you on every fetch
+  and push, so a checkout anyone could have put in place (under `/tmp`, say) is
+  skipped with a note naming the fix, and is not read by the `unpushed_local`
+  guard either. Writable by the group counts too, unless the group is your
+  private group, which is never so on macOS: a checkout made under umask 002 on
+  macOS is now skipped until you run `chmod go-w` on what the note names.
+- 43bc822: On Windows, pr-update compares and names checkouts, clones and worktrees by
+  their real path with any short name expanded (`C:\Users\RUNNER~1` becomes
+  `C:\Users\runneradmin`), as git reports them. A checkout reached by a short
+  name was named by that short name before, so it could differ from the path
+  git and the trust store gave for the same folder. On macOS the real path can
+  now also take the letter case the disk has, where before it kept the case it
+  was given.
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+- Updated dependencies [6a93ee1]
+- Updated dependencies [8995b20]
+- Updated dependencies [cb29609]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [f65f8b3]
+- Updated dependencies [61ce0e1]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+  - @osdlc/ecosystem@0.1.0
+  - @osdlc/file-lock@0.4.1
+  - @osdlc/trust-repo@0.6.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/agent-call@0.15.1
+  - @osdlc/agent-seat@0.10.4
+  - @osdlc/code-host@0.8.8
+  - @osdlc/ref-lease@0.3.9
+
 ## 0.17.2
 
 ### Patch Changes

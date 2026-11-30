@@ -1,5 +1,12 @@
 # @osdlc/package-checks
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
 ## 0.4.0
 
 ### Minor Changes

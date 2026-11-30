@@ -81,6 +81,7 @@ const CASES: Array<[string, unknown[]]> = [
   ['rebase', ['-x']],
   ['mergeTree', ['main', '-x']],
   ['checkout', ['--orphan=probe']],
+  ['checkAttr', [['--all'], ['a.md']]],
   ['branches', ['--all']],
   ['lsTree', ['-x']],
   ['diffText', ['-x']],
@@ -151,7 +152,7 @@ describe('leading-dash positionals', () => {
   test('the cases cover every guarded verb in verbs.ts', () => {
     const cased = new Set(CASES.map(([name]) => name))
     expect([...cased].sort()).toEqual([...guardedVerbs()].sort())
-    expect(cased.size).toBe(51)
+    expect(cased.size).toBe(52)
   })
 
   test.each([...CASES, ...MORE_CASES])('Git.%s refuses before spawning', (name, args) => {

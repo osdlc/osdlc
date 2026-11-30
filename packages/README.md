@@ -348,6 +348,10 @@ Developed here, in this repository:
   pull-request descriptions from that, and writes the review-prep manifest for
   a change: kept and dropped files, review groups by package root and
   reading-order flags)
+- `packages/ts/ecosystem` (`@osdlc/ecosystem` on npm once published, the
+  settings every osdlc tool shares, one module per concern: the family's
+  directories, and `repositories.yaml` with the roots to scan and finding a
+  person's checkouts of a repository by their `origin`)
 - `packages/ts/json-canvas-core` (`@osdlc/json-canvas-core` on npm, the model
   for JSON Canvas documents: types, validation, an immutable operation engine
   with undo and redo, geometry and a view model)

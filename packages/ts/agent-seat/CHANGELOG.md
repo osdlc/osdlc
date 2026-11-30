@@ -1,5 +1,20 @@
 # @osdlc/agent-seat
 
+## 0.10.4
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/agent-call@0.15.1
+  - @osdlc/detect-harness@0.7.5
+
 ## 0.10.3
 
 ### Patch Changes
