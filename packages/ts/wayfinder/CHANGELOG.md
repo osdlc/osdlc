@@ -1,5 +1,31 @@
 # @osdlc/wayfinder
 
+## 0.13.8
+
+### Patch Changes
+
+- f65f8b3: The JSON Schema of `way trust` output allows the optional `kind` field the
+  shared `trust` command now declares. wayfinder itself does not set it.
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [f65f8b3]
+- Updated dependencies [61ce0e1]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+  - @osdlc/trust-repo@0.6.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/detect-harness@0.7.5
+  - @osdlc/system-model@0.11.1
+
 ## 0.13.7
 
 ### Patch Changes
