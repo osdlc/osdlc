@@ -1,5 +1,12 @@
 # @osdlc/detect-harness
 
+## 0.7.5
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
 ## 0.7.4
 
 ### Patch Changes
