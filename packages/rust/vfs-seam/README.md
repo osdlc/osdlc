@@ -13,10 +13,20 @@ in memory, or a JavaScript object behind a wasm bridge.
   questions (`canonicalize`, `read_link`, `is_symlink`) with lexical defaults.
   It is not bound by `Send` or `Sync`, so a JavaScript-backed host can
   implement it.
-- `NativeVfs`: `std::fs` (the `native` feature, on by default).
+- `Vfs::write_if`: the compare-and-swap write. It writes only if the file is
+  still the one the caller read (`Expect::Etag`, a lowercase-hex sha256 from
+  `etag`) or is still absent (`Expect::Absent`). A stale write is
+  `WriteOutcome::Conflict` and writes nothing; bytes already there are
+  `WriteOutcome::Unchanged` and touch nothing. `write_if_guarantee` says how
+  the backend keeps that promise, and `write_if_by_check` is the plain
+  read-check-write for a backend with nothing better.
+- `NativeVfs`: `std::fs` (the `native` feature, on by default). `write_file`
+  writes a temp file and renames it over the target, so no reader sees a torn
+  file; `write_if` also flushes it to the drive.
 - `MemVfs`: a tree in memory, as strict as `std::fs` about missing parents and
   occupied destinations. Each write moves the file's modification time, and a
-  test can set one by hand.
+  test can set one by hand. It is `Send` and `Sync`, and its `write_if` checks
+  and writes under one lock.
 - `Metadata`: a file's size and its modification time in nanoseconds, which
   is exact and compares exactly. `modified_ms_f64` turns it into the
   fractional milliseconds node reports as `mtimeMs`, with node's arithmetic.
@@ -59,6 +69,22 @@ assert_eq!(word_count(&vfs, Path::new("/vault/a.md"))?, 3);
 
 On a native host, pass `&vfs_seam::NativeVfs` instead.
 
+A write that must not lose someone else's edit:
+
+```rust
+use std::path::Path;
+use vfs_seam::{Expect, MemVfs, Vfs, WriteOutcome};
+
+let vfs = MemVfs::new();
+vfs.insert("/vault/a.md", "draft")?;
+let seen = vfs_seam::etag(b"draft");
+
+vfs.insert("/vault/a.md", "edited elsewhere")?;
+let saved = vfs.write_if(Path::new("/vault/a.md"), b"mine", Expect::Etag(&seen))?;
+assert!(matches!(saved, WriteOutcome::Conflict { .. }));
+# Ok::<(), vfs_seam::VfsError>(())
+```
+
 ## Stability
 
 This is a 0.x crate. Breaking changes are possible between minor versions and
@@ -67,7 +93,8 @@ are listed in the [changelog](CHANGELOG.md).
 ## Platforms
 
 Linux, macOS and Windows with the `native` feature, and
-`wasm32-unknown-unknown` without it. The only dependency is `thiserror`. The
+`wasm32-unknown-unknown` without it. The dependencies are `sha2` and
+`thiserror`. The
 minimum supported Rust version is 1.89.
 
 ## License

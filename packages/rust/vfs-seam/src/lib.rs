@@ -13,15 +13,17 @@
 //! wasm bridge holds one implementation backed by a table of JS callbacks, so
 //! making every public function generic over it costs a type parameter and
 //! buys nothing. The trait is not bound by `Send` or `Sync` either, because
-//! a JavaScript-backed host is neither.
+//! a JavaScript-backed host is neither. [`NativeVfs`] and [`MemVfs`] are
+//! both, so a server can hold one as `Arc<dyn Vfs + Send + Sync>`.
 //!
 //! # The method set
 //!
-//! Ten required methods: reads ([`Vfs::read_file`], [`Vfs::read_dir`],
-//! [`Vfs::exists`], [`Vfs::metadata`], [`Vfs::is_executable`]) and writes
+//! Twelve required methods: reads ([`Vfs::read_file`], [`Vfs::read_dir`],
+//! [`Vfs::exists`], [`Vfs::metadata`], [`Vfs::is_executable`]), writes
 //! ([`Vfs::write_file`], [`Vfs::create_dir_all`], [`Vfs::set_executable`],
-//! [`Vfs::rename`], [`Vfs::remove`]). `rename` and `remove` are the two
-//! mutations an atomic swap is made of.
+//! [`Vfs::rename`], [`Vfs::remove`]), and the compare-and-swap write
+//! ([`Vfs::write_if`], [`Vfs::write_if_guarantee`]). `rename` and `remove`
+//! are the two mutations an atomic swap is made of.
 //!
 //! Four more have defaults, so they cost no host anything:
 //! [`Vfs::canonicalize`], [`Vfs::read_link`], [`Vfs::is_symlink`] and
@@ -35,6 +37,40 @@
 //! passes reads through, and captures mutations (writes as bytes, renames and
 //! removals as a [`PlannedOp`] list), which is how a dry run classifies what
 //! it would do without doing it.
+//!
+//! # Compare-and-swap writes
+//!
+//! [`Vfs::write_if`] writes only if the file is still the one the caller
+//! read, named by its [`etag`] (lowercase-hex sha256), or is still absent
+//! ([`Expect`]). A stale write is a [`WriteOutcome::Conflict`] and writes
+//! nothing, so a program never discards what a person typed since it read
+//! the file. Bytes already there are [`WriteOutcome::Unchanged`] and touch
+//! nothing.
+//!
+//! Each backend states how it keeps that promise ([`WriteIfGuarantee`]).
+//! [`MemVfs`] checks and writes under one lock. [`NativeVfs`] checks, then
+//! writes a flushed temp file and renames it over the target: no torn file,
+//! but another process can write between the check and the rename. A
+//! backend with nothing better calls [`write_if_by_check`].
+//!
+//! ```
+//! use std::path::Path;
+//! use vfs_seam::{Expect, MemVfs, Vfs, WriteOutcome};
+//!
+//! let vfs = MemVfs::new();
+//! vfs.insert("/v/note.md", "v1")?;
+//! let seen = vfs_seam::etag(b"v1");
+//!
+//! let note = Path::new("/v/note.md");
+//! let saved = vfs.write_if(note, b"v2", Expect::Etag(&seen))?;
+//! assert!(matches!(saved, WriteOutcome::Written { .. }));
+//!
+//! // The same etag again is stale now.
+//! let stale = vfs.write_if(note, b"v3", Expect::Etag(&seen))?;
+//! assert!(matches!(stale, WriteOutcome::Conflict { .. }));
+//! assert_eq!(vfs.read_file(note)?, b"v2");
+//! # Ok::<(), vfs_seam::VfsError>(())
+//! ```
 //!
 //! # Directory listings, not a walker
 //!
@@ -60,9 +96,12 @@
 //! - `native` (default): [`NativeVfs`] and [`SystemClock`]. Leave it off for
 //!   `wasm32-unknown-unknown`; the rest of the crate uses no `std::fs`.
 
+#[cfg(feature = "native")]
+mod atomic;
 mod clock;
 mod error;
 mod vfs;
+mod write_if;
 
 #[cfg(feature = "native")]
 pub use clock::SystemClock;
@@ -74,3 +113,4 @@ pub use vfs::{
     DirEntry, MemVfs, Metadata, PlannedOp, PreviewVfs, PreviewWrite, Vfs, ms_f64_to_ns, normalize,
     ns_to_ms, ns_to_ms_f64,
 };
+pub use write_if::{Expect, WriteIfGuarantee, WriteOutcome, etag, write_if_by_check};
