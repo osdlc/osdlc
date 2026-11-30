@@ -426,8 +426,9 @@ An <code>--allow</code> covers every row with that code in the plan.</li>
 <li><strong>deleted</strong> - every other plugin is told; best effort, failures go in the receipt.</li>
 </ul></li>
 </ol>
-<p><strong>Cost of deleting:</strong> <code>re-download</code> (it can be fetched again), <code>rebuild</code>
-(it can be built again) or <code>lost</code> (gone for good).</p>
+<p><strong>Cost of deleting:</strong> <code>none</code> (nothing you would miss: it is unused, or
+belongs to something already gone), <code>re-download</code> (it can be fetched again),
+<code>rebuild</code> (it can be built again) or <code>lost</code> (gone for good).</p>
 <p>The commands: <code>status</code> looks, <code>plan -o plan.json</code> saves what it found,
 <code>clean</code> deletes after asking. This page runs the look only.</p>
 `
