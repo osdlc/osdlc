@@ -1,5 +1,22 @@
 # @osdlc/code-stats
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/system-model@0.11.1
+  - @osdlc/typed-gh@0.20.1
+
 ## 0.2.1
 
 ### Patch Changes

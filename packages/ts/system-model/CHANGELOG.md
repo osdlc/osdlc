@@ -1,5 +1,12 @@
 # @osdlc/system-model
 
+## 0.11.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
 ## 0.11.0
 
 ### Minor Changes

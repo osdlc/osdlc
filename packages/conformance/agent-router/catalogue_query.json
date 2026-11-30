@@ -1,7 +1,7 @@
 {
   "family": "agent-router",
   "reference": "ts",
-  "referenceVersion": "0.4.6",
+  "referenceVersion": "0.4.7",
   "sections": {
     "catalogue_query": {
       "description": "queryCatalogue: findModel, modelsFor, offering, tierOf, tierModel, pinned, effortsFor",

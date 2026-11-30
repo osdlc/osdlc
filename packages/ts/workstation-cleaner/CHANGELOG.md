@@ -1,5 +1,24 @@
 # @osdlc/workstation-cleaner
 
+## 0.6.3
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/repo-cleaner@0.26.2
+
 ## 0.6.2
 
 ### Patch Changes
