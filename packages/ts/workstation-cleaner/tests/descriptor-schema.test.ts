@@ -395,7 +395,7 @@ describe('a bad descriptor names the field path', () => {
     [
       'an unknown costDescription',
       hfWith('{ path: hub, costDescription: cheap }'),
-      'line 5: candidates.0.costDescription: Invalid option: expected one of "re-download"|"rebuild"|"lost"',
+      'line 5: candidates.0.costDescription: Invalid option: expected one of "none"|"re-download"|"rebuild"|"lost"',
     ],
     [
       'idleHours below 0',
@@ -897,6 +897,35 @@ describe('a bad descriptor names the field path', () => {
       expect(jsonSchema(parse(text)), text).toBe(false)
       expect(jsonSchema.errors?.map((e) => e.instancePath)).toContain(path)
     }
+  })
+})
+
+describe('none is only for a prune', () => {
+  const PRUNE = "command: [uv, cache, prune, --cache-dir, '{path}']"
+  const UNUSED = UV.replace('costDescription: re-download', 'costDescription: none')
+  const NOT_A_PRUNE = 'none is only for a prune: a command with removes: unused'
+
+  test('a command with removes: unused may say none, in zod and in the JSON Schema', () => {
+    expect(issues(UNUSED)).toEqual([])
+    expect(jsonSchema(parse(UNUSED)), JSON.stringify(jsonSchema.errors)).toBe(true)
+  })
+
+  test.each([
+    ['a plain folder', hfWith('{ path: hub, costDescription: none }'), 'line 5'],
+    ['a wipe', hfWith(`{ path: hub, costDescription: none, ${PRUNE}, removes: all }`), 'line 5'],
+    ['a glob', hfWith("{ path: hub, glob: 'models--*/', costDescription: none }"), 'line 5'],
+  ])('anything else that says none is refused: %s', (_, text, line) => {
+    expect(issues(text)).toEqual([`${line}: candidates.0.costDescription: ${NOT_A_PRUNE}`])
+    expect(jsonSchema(parse(text)), text).toBe(false)
+  })
+
+  test('a build folder may not say none', () => {
+    const text = `${HUGGING_FACE}project:\n  - { dir: obj, marker: '*.csproj', costDescription: none }\n`
+    expect(issues(text)).toEqual([
+      expect.stringMatching(new RegExp(`project\\.0\\.costDescription: ${NOT_A_PRUNE}$`)),
+    ])
+    expect(jsonSchema(parse(text))).toBe(false)
+    expect(jsonSchema.errors?.map((e) => e.instancePath)).toContain('/project/0/costDescription')
   })
 })
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.23.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.22.0...osdlc-cli-tool/v0.23.0) - 2026-11-30
+
+### Other
+
+- No code change. The version moves to 0.23.0 so it keeps the major.minor of its TypeScript twin, `@osdlc/cli-tool`, which went to 0.23.0 in the release of [#1016](https://github.com/osdlc/osdlc/pull/1016).
+
 ## [0.22.0] - 2026-11-27
 
 First release on crates.io, published as `osdlc-cli-tool` because the name

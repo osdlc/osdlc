@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+### Changed
+
+- **Breaking:** built on `vfs-seam` 0.3, whose `Vfs` trait gains the required
+  `write_if` and `write_if_guarantee` methods. A caller passes a `vfs-seam`
+  0.3 `Vfs`; a caller's own `Vfs` implementation adds the two methods (a
+  wrapper delegates them to the backend it wraps). Nothing else changed.
+
 ## [0.4.4](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.4.3...markdown-relink/v0.4.4) - 2026-11-26
 
 ### Added
