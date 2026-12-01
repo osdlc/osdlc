@@ -242,6 +242,10 @@ tr[hidden] {
   background: var(--wc-status-error);
   color: var(--wc-bg-surface);
 }
+.c-none {
+  border-color: var(--wc-border);
+  color: var(--wc-text-secondary);
+}
 .c-lost {
   border-color: var(--wc-status-error);
   color: var(--wc-status-error);

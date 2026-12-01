@@ -8,8 +8,9 @@
  * Each storage folder names its workspace in `workspace.json`, as a `folder`
  * or a `workspace` (a `.code-workspace` file) URI. One whose `file:` URI
  * names nothing on disk is a candidate; deleting it costs the window's
- * settings and state (`re-download`), or, when it holds chat or agent history
- * (see {@link historyIn}), that history (`lost`). A remote URI cannot be checked from
+ * settings and state for a folder that is gone, which nobody would miss
+ * (`none`), or, when it holds chat or agent history (see {@link historyIn}),
+ * that history (`lost`). A remote URI cannot be checked from
  * here and a folder with no `workspace.json` is an empty window's, so both are
  * left alone. A `workspace.json` of any other shape is never guessed at: the
  * folder is proposed held and refused (`<plugin>-unknown-workspace`), so it shows under
@@ -1092,8 +1093,9 @@ function goneCandidate(
     path: dir,
     why,
     ...(bytes === null ? {} : { bytes }),
-    // `lost` alone holds it; see Candidate.costDescription in types.ts.
-    costDescription: lost ? 'lost' : 're-download',
+    // `lost` alone holds it; see Candidate.costDescription in types.ts. Without history it is
+    // state for a folder that is gone: it cannot be fetched again, and nothing needs it.
+    costDescription: lost ? 'lost' : 'none',
     // The core holds a `lost` one; this says what is lost.
     ...(lost
       ? {

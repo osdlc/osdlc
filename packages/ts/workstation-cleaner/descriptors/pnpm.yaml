@@ -1,7 +1,10 @@
 # yaml-language-server: $schema=https://unpkg.com/@osdlc/workstation-cleaner@1/schemas/descriptor-1.json
 # pnpm's content-addressable store, where `pnpm store path` says it is, and
 # its metadata cache. The store is pruned: `pnpm store prune` removes only the
-# packages no project references, so it runs with no idle check. pnpm prints
+# packages no project's node_modules links to, so it runs with no idle check.
+# It is still `re-download`: a project whose lockfile needs a package but that
+# has no node_modules right now, such as another branch's, downloads it again
+# at its next install. pnpm prints
 # the versioned folder inside the store (such as store/v10), and --store-dir
 # takes that folder as it is. Without pnpm on PATH the store is
 # npm_config_store_dir, else store under PNPM_HOME or pnpm's default home,

@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+A compare-and-swap write on the trait, and an in-memory backend a server can
+share.
+
+### Added
+
+- `Vfs::write_if(path, bytes, expect)` writes only if what is at `path`
+  matches `expect`: `Expect::Absent` (create only), `Expect::Etag(tag)` (the
+  file the caller read) or `Expect::Any` (a deliberate blind write). It
+  returns `WriteOutcome::Written { etag }`, `Unchanged { etag }` when the
+  bytes are already there (nothing is touched, not even the modification
+  time), or `Conflict { current }` when what is there does not match. An
+  `Expect::Etag` with nothing at the path is a conflict.
+- `Vfs::write_if_guarantee()` says how a backend keeps that promise:
+  `WriteIfGuarantee::Atomic` (`MemVfs`), `CheckThenReplace` (`NativeVfs`) or
+  `CheckThenWrite` (`PreviewVfs`, and `write_if_by_check`).
+- `write_if_by_check(vfs, path, bytes, expect)`: read, check, then
+  `write_file`, for a backend with nothing better (a JavaScript bridge).
+- `etag(bytes)`: lowercase-hex sha256, the one etag definition. It is the
+  same as `etag-write`'s, which will re-export it.
+- `NativeVfs::write_if` checks, then writes a temp file, flushes it, renames
+  it over the target and flushes the directory: the procedure `etag-write`'s
+  `write_atomic` uses.
+
+### Changed
+
+- **Breaking:** `write_if` and `write_if_guarantee` are required methods, so
+  every implementation of `Vfs` must add them. A wrapper delegates to the
+  backend it wraps; a backend with nothing better calls `write_if_by_check`.
+- `MemVfs` is `Send` and `Sync`: its tree is behind a `Mutex` and its clock
+  is an `AtomicI64`. Its API is unchanged.
+- `NativeVfs::write_file` writes a temp file beside the target and renames it
+  over the target, so a reader never sees a torn file. It is not flushed to
+  the drive (on macOS a flush costs milliseconds), so a power cut can still
+  lose it. The file's `0o777` mode bits are kept (the read-only flag on
+  Windows). Unlike `std::fs::write`, a symlink at the target is replaced by a
+  regular file rather than written through, and a hard link to the target no
+  longer sees the new bytes. On Unix the new file belongs to the writing
+  process, loses the setuid, setgid and sticky bits, extended attributes and
+  ACLs, and a read-only target in a writable directory is replaced rather
+  than refused. The temp file is `.vfs-seam-<pid>-<n>.tmp` in the target's
+  directory, which must be writable.
+- New dependency: `sha2`.
+
 ## [0.2.1](https://github.com/osdlc/osdlc/compare/vfs-seam/v0.2.0...vfs-seam/v0.2.1) - 2026-11-08
 
 ### Other

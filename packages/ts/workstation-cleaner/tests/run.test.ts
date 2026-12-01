@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
   BUILT_IN_PLUGINS,
+  COST_DESCRIPTIONS,
   DEFAULT_SELECTION,
   DELETE_LIMIT_MS,
   FatalRun,
@@ -552,17 +553,19 @@ describe('objection levels', () => {
     ])
   })
 
-  test('a lost candidate is held and protested discard-user-data; rebuild and re-download are not', async () => {
+  test('a lost candidate is held and protested discard-user-data; rebuild, re-download and none are not', async () => {
     const items = [
       cand('a:lost', 'a', { costDescription: 'lost' }),
       cand('a:built', 'a', { costDescription: 'rebuild' }),
       cand('a:fetched', 'a', { costDescription: 're-download' }),
+      cand('a:unused', 'a', { costDescription: 'none' }),
     ]
     const s = await survey([fake('a', items, [])], ctx)
     expect(s.candidates.map((c) => [c.id, c.held])).toEqual([
       ['a:lost', true],
       ['a:built', undefined],
       ['a:fetched', undefined],
+      ['a:unused', undefined],
     ])
     expect(plain(s.objections)).toEqual([
       {
@@ -576,7 +579,19 @@ describe('objection levels', () => {
     expect(decide(s.candidates, s.objections, DEFAULT_SELECTION, [DISCARD_USER_DATA]).run).toEqual([
       items[1],
       items[2],
+      items[3],
     ])
+  })
+
+  test('the costs run cheapest first, and a plan of each, or of one made before none, reads back', async () => {
+    expect(COST_DESCRIPTIONS).toEqual(['none', 're-download', 'rebuild', 'lost'])
+    const items = COST_DESCRIPTIONS.map((cost) => cand(`a:${cost}`, 'a', { costDescription: cost }))
+    const s = await survey([fake('a', items, [])], ctx)
+    const back = parsePlan(JSON.stringify(plan(s)), 'plan.json')
+    expect(back.candidates.map((c) => c.costDescription)).toEqual([...COST_DESCRIPTIONS])
+    // A plan written before `none` has only the other three, so it reads as it did.
+    const older = plan(await survey([fake('a', items.slice(1), [])], ctx))
+    expect(parsePlan(JSON.stringify(older), 'old.json').candidates).toHaveLength(3)
   })
 
   test("a lost candidate whose owner names the loss gets no discard-user-data; another plugin's claim does not count", async () => {
