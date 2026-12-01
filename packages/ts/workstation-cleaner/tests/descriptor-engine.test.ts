@@ -57,6 +57,8 @@ import {
   type RunCtx,
 } from '../src/index.ts'
 import { descriptorLegend } from '../src/descriptor/engine.ts'
+import { SHIPPED_DESCRIPTORS } from '../src/descriptor/load.ts'
+import { decisions, relabelled } from './decisions.ts'
 import { effectiveSettings, resolveSettings, settingsIssues } from '../src/settings.ts'
 import {
   ageTree as age,
@@ -165,7 +167,7 @@ paths:
   cache: { all: ~/.cache/uv }
 candidates:
   - path: cache
-    costDescription: re-download
+    costDescription: none
     command: [uv, cache, prune, --cache-dir, '{path}']
     removes: unused
 inUse:
@@ -415,6 +417,43 @@ candidates:
     expect(receipt.dropped).toMatchObject([{ reason: 'changed' }])
     expect(existsSync(join(h.home, '.local/share/pnpm/store'))).toBe(true)
   })
+})
+
+describe('a prune costs none', () => {
+  test('the shipped uv cache prune says none; the pnpm store prune stays re-download', () => {
+    const prunes: Array<[string, string]> = []
+    for (const file of readdirSync(SHIPPED_DESCRIPTORS).filter((f) => f.endsWith('.yaml'))) {
+      const d = parseDescriptor(readFileSync(join(SHIPPED_DESCRIPTORS, file), 'utf8'), file)
+      for (const c of d.candidates) {
+        if (c.removes === 'unused') prunes.push([`${file}:${c.path}`, c.costDescription])
+      }
+    }
+    // pnpm's prune also removes what a lockfile needs when its project has no node_modules now.
+    expect(prunes.sort()).toEqual([
+      ['pnpm.yaml:store', 're-download'],
+      ['uv.yaml:cache', 'none'],
+    ])
+  })
+
+  test.each([
+    ['uv', UV, true],
+    ['uv', UV, false],
+  ])(
+    '%s is decided as it was as re-download (its tool on PATH: %s)',
+    async (name, text, onPath) => {
+      const b = build(name, text, onPath ? { programs: { [name]: () => ({}) } } : {})
+      const s = await survey([b.plugin], ctxOf())
+      expect(s.candidates.map((c) => c.costDescription)).toEqual(['none'])
+      const allow = [NO_PRUNE_TOOL]
+      const now = await decisions(b.plugin, ctxOf(), allow)
+      expect(now).toEqual(
+        await decisions(relabelled(b.plugin, 'none', 're-download'), ctxOf(), allow),
+      )
+      // With the tool it runs by default; without, only when picked and allowed no-prune-tool.
+      expect(now.byDefault).toEqual(onPath ? [s.candidates[0]!.id] : [])
+      expect(now.allowed).toEqual([s.candidates[0]!.id])
+    },
+  )
 })
 
 describe('the plugin refuses an outside folder itself', () => {
@@ -1797,7 +1836,11 @@ candidates:
   })
 
   test('a wipe that changed after the re-check runs no command; a prune has no idle check', async () => {
-    const WIPE = UV.replace('removes: unused', 'removes: all')
+    // A wipe empties the folder, so it is `re-download`: `none` is a prune's alone.
+    const WIPE = UV.replace('removes: unused', 'removes: all').replace(
+      'costDescription: none',
+      'costDescription: re-download',
+    )
     for (const [text, calls] of [
       [WIPE, 0],
       [UV, 1],

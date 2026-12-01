@@ -69,7 +69,7 @@ export interface CandidateView {
   subkind: string | null
   owner: string
   why: string
-  /** `re-download`, `rebuild`, `lost`, or null when the plugin does not say. */
+  /** `none`, `re-download`, `rebuild`, `lost`, or null when the plugin does not say. */
   cost: string | null
   bytes: number | null
   /** Hours idle, read from the reason text when it gives them; null otherwise. */

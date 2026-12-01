@@ -231,10 +231,14 @@ Each candidate that runs is still judged by the rules above.
 
 ### What deleting costs
 
-A candidate may say what deleting it costs, in `costDescription`:
-`re-download` (it can be fetched again), `rebuild` (it can be built again) or
-`lost` (it is gone for good). The core applies one rule to every plugin's
-candidates: a `lost` one is held for review and carries a `discard-user-data`
+A candidate may say what deleting it costs, in `costDescription`: `none`
+(nothing you would miss, because the data is unused, as a prune removes, or
+belongs to something already gone), `re-download` (it can be fetched again),
+`rebuild` (it can be built again) or `lost` (it is gone for good). `none` is
+not a promise the data could come back: VS Code's state for a deleted folder
+cannot, but nothing needs it. In a descriptor, `none` is only for a prune
+(`removes: unused`). Of the cost labels, only `lost` holds a candidate: the
+core holds it for review and gives it a `discard-user-data`
 protest (by `workstation-cleaner`), so it runs only when it is picked and
 `--allow discard-user-data` is given. When the candidate's own plugin already
 protests that loss by name, its protest says so (`coversLoss: true` on the
@@ -243,7 +247,9 @@ with git's `abandon-unmerged`. A candidate with any other value is
 dropped with a warning. `status` shows the cost in a column of its own, `-`
 when a candidate does not say. Which candidates say what is in each plugin's
 section: `git`'s work no remote holds is `lost`, `cargo`'s folders are
-`rebuild` and `node`'s are `re-download`.
+`rebuild`, `node`'s are `re-download`, and `vscode`'s storage for a folder that
+is gone, with no chat history, is `none`, as is the `uv` cache, which is
+pruned.
 
 ### Paths, refs and containment
 
@@ -456,7 +462,7 @@ paths:
   cache: { all: ~/.cache/uv }
 candidates:
   - path: cache
-    costDescription: re-download
+    costDescription: none
     command: [uv, cache, prune, --cache-dir, '{path}']
     removes: unused
 inUse:
@@ -701,7 +707,7 @@ folder exists (and is not when it is not an absolute path, as with an empty
 
 | Phase | What it does |
 | --- | --- |
-| discover | Reads each folder's `workspace.json`. One whose `folder` or `workspace` (a `.code-workspace` file) is a `file:` URI naming nothing on disk is `workspace-storage:<path>`, with its size and `costDescription: re-download`. One that holds chat or agent history is `costDescription: lost` instead, so it is held and runs only when picked with `--allow discard-user-data`: history is a `chatSessions/` chat (VS Code's chats, a `.json` file or a `.jsonl` log) with at least one request, a `chatEditingSessions/<session>/` whose `contents/` has something in it (the file contents an agent's edits changed), anything in the Copilot extension's `GitHub.copilot-chat/transcripts` or `GitHub.copilot-chat/memory-tool/memories`, or a `state.vscdb` with an `interactive.sessions` row holding a chat with at least one request, where VS Code kept chats before `chatSessions/` (one whose bytes name the key is read with `node:sqlite`, and counts unless it can tell that no such row does; then `evidence.history` says why, as `state.vscdb (<reason>)`). An empty chat file, a chat with no requests, an editing session with an empty or missing `contents/`, and other files in `chatSessions/` do not count; a chat file it cannot parse, and a folder it cannot read, do. The `why` and `evidence.history` name the folders found. A remote URI, a folder with no `workspace.json` (an empty window's), a link, and a path on a volume that is not mounted are left alone. A `workspace.json` of any other shape is never guessed at: the folder is proposed held and refused `vscode-unknown-workspace`, naming what was found, so it shows under `--all-rows`. |
+| discover | Reads each folder's `workspace.json`. One whose `folder` or `workspace` (a `.code-workspace` file) is a `file:` URI naming nothing on disk is `workspace-storage:<path>`, with its size and `costDescription: none`: it cannot be fetched again, but it is state for a folder that is gone. One that holds chat or agent history is `costDescription: lost` instead, so it is held and runs only when picked with `--allow discard-user-data`: history is a `chatSessions/` chat (VS Code's chats, a `.json` file or a `.jsonl` log) with at least one request, a `chatEditingSessions/<session>/` whose `contents/` has something in it (the file contents an agent's edits changed), anything in the Copilot extension's `GitHub.copilot-chat/transcripts` or `GitHub.copilot-chat/memory-tool/memories`, or a `state.vscdb` with an `interactive.sessions` row holding a chat with at least one request, where VS Code kept chats before `chatSessions/` (one whose bytes name the key is read with `node:sqlite`, and counts unless it can tell that no such row does; then `evidence.history` says why, as `state.vscdb (<reason>)`). An empty chat file, a chat with no requests, an editing session with an empty or missing `contents/`, and other files in `chatSessions/` do not count; a chat file it cannot parse, and a folder it cannot read, do. The `why` and `evidence.history` name the folders found. A remote URI, a folder with no `workspace.json` (an empty window's), a link, and a path on a volume that is not mounted are left alone. A `workspace.json` of any other shape is never guessed at: the folder is proposed held and refused `vscode-unknown-workspace`, naming what was found, so it shows under `--all-rows`. |
 | object | While VS Code runs, or the process table cannot be read, refuses (`vscode-in-use`) a `git` worktree a VS Code process works in (by its working directory, such as a `Code Helper (Plugin)` process an extension started there), one the window state (`User/globalStorage/storage.json`, `windowsState`) names as open, and one a storage folder written since VS Code started names. Both name a worktree by a folder in it or a folder it is in (a window on `/repo` names `/repo/.worktrees/feat`), or by an open `.code-workspace` file's root in it or above it. The window state can miss a window opened since VS Code started; its storage does not. When VS Code's start cannot be read (`ps -o lstart=`), every worktree that storage names is refused; one that none names is not. Its own candidate is refused the same way: when a window still names the gone folder, or the candidate was written since VS Code started (or at any time, when that is not known). A window state, or an open workspace file it names, that cannot be read refuses every worktree and storage candidate not refused already (`vscode-state-unreadable`); a `workspace.json` or workspace file of storage written since that cannot be read refuses every such worktree. A worktree that is not refused and whose processes could not be listed carries a `note` (`vscode-unchecked`). |
 | prepare | Checks each `git` worktree and each of its own candidates again as `object` did, right before it is deleted, and fails it when VS Code may now have it open or works in it. Each check reads the process table afresh. |
 | delete | Reads the folder's `workspace.json` again, checks it is a folder directly in `workspaceStorage`, its workspace is still gone, and it holds no chat or agent history unless it was planned as `lost`, then removes it with `kit.remove`. |
@@ -1218,8 +1224,10 @@ each. Every folder must sit inside home and pass the same checks as a plugin's
 root. The full format is the JSON Schema in `schemas/descriptor-1.json`.
 
 The package ships these, for macOS and Linux: `pnpm` (the store, pruned with
-`pnpm store prune`, and the metadata cache), `uv` (the cache, pruned with
-`uv cache prune`), `huggingface-hub` (one candidate per model, dataset or space,
+`pnpm store prune`, and the metadata cache; the store stays `re-download`,
+since a project with no `node_modules` right now downloads what the prune
+removed again), `uv` (the cache, pruned with `uv cache prune`, at the cost
+`none`), `huggingface-hub` (one candidate per model, dataset or space,
 after 30 idle days; models are held, so one goes only when picked), `gradle`
 (the caches after a week and each wrapper distribution after 30 days; wrapper
 distributions are held, so one goes only when picked), `npm` (the package
