@@ -238,8 +238,17 @@ const idleHours = z
 const costDescription = z
   .enum(COST_DESCRIPTIONS)
   .describe(
-    'What deleting it costs. `lost` is always held, with a `discard-user-data` protest that only --allow grants.',
+    'What deleting it costs: `none` (nothing you would miss, as a prune removes only what nothing uses), `re-download`, `rebuild` or `lost`. `none` is only for a candidate whose command has `removes: unused`. `lost` is always held, with a `discard-user-data` protest that only --allow grants.',
   )
+
+/** Why a descriptor's `none` is refused anywhere but on a prune. */
+const NONE_ONLY_PRUNE = 'none is only for a prune: a command with removes: unused'
+
+/** The JSON Schema form of {@link NONE_ONLY_PRUNE}, for a candidate. */
+const NONE_NEEDS_PRUNE = {
+  if: { properties: { costDescription: { const: 'none' } }, required: ['costDescription'] },
+  then: { properties: { removes: { const: 'unused' } }, required: ['removes'] },
+}
 
 const NOT_A_NAME = 'the program must be a name on PATH, not a path'
 
@@ -357,6 +366,7 @@ export const DescriptorCandidateSchema = z
       maxEntries: ['glob'],
     },
     not: { required: ['command', 'glob'] },
+    ...NONE_NEEDS_PRUNE,
   })
   .superRefine((c, ctx) => addIssues(ctx, candidateIssues(c)))
 
@@ -427,6 +437,10 @@ function candidateIssues(c: Record<string, unknown>): Issue[] {
     if (c['env'] !== undefined) at('env', 'only with command')
   }
   if (c['maxEntries'] !== undefined && c['glob'] === undefined) at('maxEntries', 'only with glob')
+  // A descriptor cannot say its data belongs to something gone, so `none` is a prune's alone.
+  if (c['costDescription'] === 'none' && c['removes'] !== 'unused') {
+    at('costDescription', NONE_ONLY_PRUNE)
+  }
   return issues
 }
 
@@ -443,7 +457,10 @@ export const ProjectEntrySchema = z.strictObject({
   marker: globText
     .refine((g) => everyAlternative(g, isEntryName), 'must be a file name or glob, not a path')
     .describe('A file name or glob beside it that marks the project, such as `*.csproj`.'),
-  costDescription,
+  // A build folder is removed whole, so it is never a prune.
+  costDescription: costDescription
+    .refine((c) => c !== 'none', NONE_ONLY_PRUNE)
+    .meta({ not: { const: 'none' } }),
   idleHours,
 })
 

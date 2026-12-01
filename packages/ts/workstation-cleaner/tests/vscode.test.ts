@@ -38,6 +38,7 @@ import {
 } from '../src/index.ts'
 import { contractSuite, fakeContext, tempHome } from '../src/testing.ts'
 import { CURSOR_LEGEND, VSCODE_LEGEND } from '../src/vscode.ts'
+import { decisions, relabelled } from './decisions.ts'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -236,6 +237,32 @@ async function agentRefusals(plugins: Plugin[], home: string) {
 }
 
 describe('discover', () => {
+  test('storage for a gone folder with no history is none, and is decided as it was as re-download', async () => {
+    const h = home()
+    mkdirSync(join(h.projects, 'live'))
+    store(h.storage, 'aaa', folder(join(h.projects, 'live')))
+    deadStores(h, [
+      ['b', () => {}],
+      ['c', (d) => history(d, 'GitHub.copilot-chat/transcripts')],
+      ['d', () => {}],
+    ])
+    const plugin = vscodePlugin(h.options())
+    const s = await survey([plugin], ctxOf(h.home))
+    expect(s.candidates.map((c) => [basename(c.path!), c.costDescription])).toEqual([
+      ['b', 'none'],
+      ['c', 'lost'],
+      ['d', 'none'],
+    ])
+    const now = await decisions(plugin, ctxOf(h.home), [DISCARD_USER_DATA])
+    const before = await decisions(relabelled(plugin, 'none', 're-download'), ctxOf(h.home), [
+      DISCARD_USER_DATA,
+    ])
+    expect(now).toEqual(before)
+    // The gone folders run by default; the one with history only when picked and allowed.
+    expect(now.byDefault.map((id) => basename(id))).toEqual(['b', 'd'])
+    expect(now.allowed.map((id) => basename(id)).sort()).toEqual(['b', 'c', 'd'])
+  })
+
   test('a fixture with one live and one dead workspace proposes only the dead one', async () => {
     const h = home()
     mkdirSync(join(h.projects, 'live'))
@@ -250,7 +277,7 @@ describe('discover', () => {
         kind: 'workspace-storage',
         owner: 'vscode',
         path: dead,
-        costDescription: 're-download',
+        costDescription: 'none',
         why: `VS Code kept state for ${join(h.projects, 'dead')}, which no longer exists`,
         evidence: {
           kind: 'workspace-storage',
@@ -441,8 +468,8 @@ describe('chat and agent history', () => {
       [join(h.storage, 'b'), 'lost', ['GitHub.copilot-chat/transcripts']],
       [join(h.storage, 'c'), 'lost', ['GitHub.copilot-chat/memory-tool/memories']],
       [join(h.storage, 'd'), 'lost', ['chatSessions', 'chatEditingSessions']],
-      [join(h.storage, 'e'), 're-download', undefined],
-      [join(h.storage, 'f'), 're-download', undefined],
+      [join(h.storage, 'e'), 'none', undefined],
+      [join(h.storage, 'f'), 'none', undefined],
     ])
   })
 
@@ -493,7 +520,7 @@ describe('chat and agent history', () => {
     const s = await survey([vscodePlugin(h.options())], ctxOf(h.home))
     expect(s.warnings).toEqual([])
     expect(s.candidates.map((c) => [c.path, c.costDescription])).toEqual(
-      shapes.map(([hash]) => [join(h.storage, hash), kept.has(hash) ? 'lost' : 're-download']),
+      shapes.map(([hash]) => [join(h.storage, hash), kept.has(hash) ? 'lost' : 'none']),
     )
   })
 
@@ -509,10 +536,10 @@ describe('chat and agent history', () => {
 
     const s = await survey([vscodePlugin(h.options())], ctxOf(h.home))
     expect(s.candidates.map((c) => [c.path, c.costDescription])).toEqual([
-      [join(h.storage, 'a'), 're-download'],
-      [join(h.storage, 'b'), 're-download'],
+      [join(h.storage, 'a'), 'none'],
+      [join(h.storage, 'b'), 'none'],
       [join(h.storage, 'c'), 'lost'],
-      [join(h.storage, 'd'), 're-download'],
+      [join(h.storage, 'd'), 'none'],
     ])
   })
 
@@ -566,27 +593,27 @@ describe('chat and agent history', () => {
     const unread = [expect.stringMatching(/^state\.vscdb \(it could not be read: .+\)$/)]
     expect(s.candidates.map((c) => [c.path, c.costDescription, c.evidence.history])).toEqual([
       [join(h.storage, 'a'), 'lost', unread],
-      [join(h.storage, 'b'), 're-download', undefined],
+      [join(h.storage, 'b'), 'none', undefined],
       [join(h.storage, 'c'), 'lost', unread],
       // The row holds `[]`: no chat.
-      [join(h.storage, 'd'), 're-download', undefined],
-      [join(h.storage, 'e'), 're-download', undefined],
+      [join(h.storage, 'd'), 'none', undefined],
+      [join(h.storage, 'e'), 'none', undefined],
       [join(h.storage, 'f'), 'lost', ['state.vscdb (a log beside it is not read)']],
       [join(h.storage, 'g'), 'lost', ['state.vscdb']],
-      [join(h.storage, 'h'), 're-download', undefined],
+      [join(h.storage, 'h'), 'none', undefined],
       [join(h.storage, 'i'), 'lost', unread],
       [join(h.storage, 'j'), 'lost', ['state.vscdb (a log beside it is not read)']],
-      [join(h.storage, 'k'), 're-download', undefined],
+      [join(h.storage, 'k'), 'none', undefined],
     ])
     expect(readdirSync(join(h.storage, 'e')).sort()).toEqual(['state.vscdb', 'workspace.json'])
   })
 
-  test('delete refuses a storage folder planned as re-download that now holds chats', async () => {
+  test('delete refuses a storage folder planned as none that now holds chats', async () => {
     const h = home()
     const dead = store(h.storage, 'bbb', folder(join(h.projects, 'dead')))
     const plugin = vscodePlugin(h.options())
     const c = (await survey([plugin], ctxOf(h.home))).candidates[0]!
-    expect(c.costDescription).toBe('re-download')
+    expect(c.costDescription).toBe('none')
     chat(dead, [whole([REQUEST])])
     await expect(deleting(plugin, c, h.home)).rejects.toThrow(
       /now holds chat or agent history \(chatSessions\)/,

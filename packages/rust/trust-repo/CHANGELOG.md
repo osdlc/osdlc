@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/osdlc/osdlc/compare/trust-repo/v0.5.0...trust-repo/v0.6.0) - 2026-11-30
+
+### Other
+
+- No code change. The version moves to 0.6.0 so it keeps the major.minor of its TypeScript twin, `@osdlc/trust-repo`, which went to 0.6.0 in the release of [#1016](https://github.com/osdlc/osdlc/pull/1016).
+
 ## [0.5.0] - 2026-11-27
 
 First release on crates.io. The Rust port of the whole-repository part of
