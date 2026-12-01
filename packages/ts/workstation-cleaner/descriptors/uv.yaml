@@ -2,7 +2,8 @@
 # uv's cache: UV_CACHE_DIR, else where `uv cache dir` says, which follows
 # every setting uv reads; without uv on PATH, cache-dir in uv's user uv.toml,
 # else uv under XDG_CACHE_HOME, which uv uses on macOS too. It is pruned:
-# `uv cache prune` removes only unused entries, so it runs with no idle check.
+# `uv cache prune` removes only unused entries, so it runs with no idle check
+# and costs nothing you would miss (`none`).
 # Without uv on PATH it is listed with a no-prune-tool protest and left alone
 # (D12). Managed Pythons and installed tools are left out: deleting them
 # breaks environments and commands.
@@ -21,7 +22,7 @@ paths:
   cache: { macos: '${UV_CACHE_DIR}', linux: '${UV_CACHE_DIR}' }
 candidates:
   - path: cache
-    costDescription: re-download
+    costDescription: none
     command: [uv, cache, prune, --cache-dir, '{path}']
     removes: unused
 inUse:

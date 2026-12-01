@@ -1350,6 +1350,19 @@ ${extra}`
     expect(r.out).toContain('(threshold 24)')
   })
 
+  test('status shows none in the cost column, padded as the other labels are', async () => {
+    const h = withHome(['mine'])
+    const file = join(h.cwd, 'mine.yaml')
+    // `none` is a prune's alone, so this one prunes, with a tool that is not on PATH.
+    const prune = "none, command: [mine, prune, '{path}'], removes: unused }"
+    writeFileSync(file, store('.cache/mine').replace('re-download }', prune))
+    const r = await run(['status', '--descriptor', file, '--plugin', 'mine'], h.cwd, h.env, {
+      shippedDescriptors: h.shipped,
+    })
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('  review  none        mine:~/.cache/mine\n')
+  })
+
   test('a descriptor named git is an error, from the user folder or --descriptor', async () => {
     const h = withHome()
     writeFileSync(join(h.user, 'git.yaml'), store('.cache/git'))

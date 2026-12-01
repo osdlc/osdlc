@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.3](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.2...config-layers/v0.8.3) - 2026-11-30
+
+### Fixed
+
+- *(config-layers)* ~/… folds . and .. as the TypeScript package does
+
 ## [0.8.2](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.1...config-layers/v0.8.2) - 2026-11-10
 
 ### Other
