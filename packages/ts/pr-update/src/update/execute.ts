@@ -1479,8 +1479,8 @@ export function describeOutcome(o: UpdateOutcome): string {
  *   leaves both, with a note, when it cannot be had (`ManagedClones.removing`).
  *
  * Taking it back waits only in `update --apply` and only when the run holds no other clone's
- * lock. When `updateAll` throws before the worktree is added (`worktree add` fails, say), `added`
- * is never called, and the lock stays held until the host's `ManagedClones.close`.
+ * lock. When the worktree cannot be added (`worktree add` fails, say), `added` is called at once,
+ * as with no targets.
  */
 export interface CloneLock {
   added: () => void
@@ -1513,7 +1513,8 @@ function nextRunRoot(root: string): string {
  *
  * The worktree is created detached at the first target's base and removed in
  * a `finally`, so an exception anywhere still leaves no stray checkout and no
- * registered worktree. The scratch branch is deleted with it.
+ * registered worktree. The scratch branch is deleted with it. When it cannot be
+ * created, every target fails with the reason (`unrecorded`) and nothing throws.
  */
 export async function updateAll(
   git: Git,
@@ -1565,12 +1566,30 @@ export async function updateAll(
   }
 
   const records = opts.records ?? PRUNE_ALL
-  releaseStaleScratch(git, records)
   const start = `${settings.remote}/${targets[0]!.base}`
-  // The folders above the worktree are made here, not by git, which would make them under the
-  // umask: a prune refuses a folder someone else can write to.
-  mkdirSync(dirname(opts.worktreeRoot), { recursive: true, mode: FOLDER_MODE })
-  git.worktreeAdd(opts.worktreeRoot, { detach: true, startPoint: start })
+  try {
+    releaseStaleScratch(git, records)
+    // The folders above the worktree are made here, not by git, which would make them under the
+    // umask: a prune refuses a folder someone else can write to.
+    mkdirSync(dirname(opts.worktreeRoot), { recursive: true, mode: FOLDER_MODE })
+    git.worktreeAdd(opts.worktreeRoot, { detach: true, startPoint: start })
+  } catch (e) {
+    // This repository has no run worktree (a base ref that is not there, say), so none of its
+    // PRs can be tried. Each fails with the reason, and the caller goes on to its next
+    // repository: one stuck repository must not end the run. The failure says nothing about the
+    // PRs, so it is not recorded against them, and with no worktree the clone's lock goes now.
+    opts.lock?.added()
+    const reason = `the run worktree could not be added: ${errorLine(e)}`
+    for (const target of targets) {
+      const result: UpdateResult = {
+        ...target,
+        outcome: { status: 'failed', reason, unrecorded: true },
+      }
+      results.push(result)
+      opts.onResult?.(result)
+    }
+    return results
+  }
   holdRunTree(opts.worktreeRoot)
   // The run's worktree now: a new one after each PR kept in the one before.
   let root = opts.worktreeRoot

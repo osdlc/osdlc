@@ -1968,16 +1968,46 @@ describe('the executor against real git', () => {
         expect(results[1]!.outcome).not.toHaveProperty('replayed')
       })
 
-      test('a run whose first worktree cannot be added lets go of the rerere lock', async () => {
+      test('a run whose first worktree cannot be added fails each PR, unrecorded, and holds no rerere lock', async () => {
         // A base that is not there: `git worktree add` fails before any PR is tried.
-        await expect(
-          runAll([target({ number: 1, head: 'topic', base: 'gone' })], {}),
-        ).rejects.toThrow()
+        const results = await runAll(
+          [
+            target({ number: 1, head: 'topic', base: 'gone' }),
+            target({ number: 2, head: 'topic', base: 'gone' }),
+          ],
+          {},
+        )
+        expect(results.map((r) => [r.number, r.outcome.status])).toEqual([
+          [1, 'failed'],
+          [2, 'failed'],
+        ])
+        expect(results[0]!.outcome).toMatchObject({
+          reason: expect.stringMatching(/^the run worktree could not be added: /),
+          unrecorded: true,
+        })
         expect(existsSync(resolve(fx.worker.dir, rereLock()))).toBe(false)
         // A later run in this process gets the cache.
         const later = takeRerere(fx.worker.git)
         expect(later).not.toBeNull()
         later!.release()
+      })
+
+      test("a run whose first worktree cannot be added lets go of the clone's lock at once", async () => {
+        const calls: string[] = []
+        const lock = {
+          added: () => void calls.push('added'),
+          keeping: (_: string, fn: () => void) => (fn(), true),
+          removing: (_: string, fn: () => void) => fn(),
+        }
+        const results = await updateAll(
+          fx.worker.git,
+          [target({ number: 1, head: 'topic', base: 'gone' })],
+          settings({ rerere: true }),
+          recorder(),
+          { apply: true, worktreeRoot: wtRoot, lock },
+        )
+        expect(results.map((r) => r.outcome.status)).toEqual(['failed'])
+        expect(calls).toEqual(['added'])
       })
 
       test('a run whose clone lock cannot be let go lets go of the rerere lock too', async () => {

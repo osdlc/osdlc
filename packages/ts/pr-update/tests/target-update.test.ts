@@ -1004,6 +1004,32 @@ describe('the attempt record of each target', () => {
     expect(log).toContainEqual(['root', 'record', 'acme/api'])
   })
 
+  test('a target whose run worktree cannot be added fails, unrecorded, and the next target is updated (known problem 1)', async () => {
+    web = behindRepo('web')
+    const log: unknown[][] = []
+    // api's worktree folder sits under a file, so its run worktree cannot be made.
+    const blocker = join(scratch, 'not-a-folder')
+    writeFileSync(blocker, '')
+    const out = await update({
+      args: both,
+      ports: {
+        locate: locateBoth,
+        targetHome: (t) => ({
+          worktrees: t.name === 'api' ? join(blocker, 'api') : join(paths.worktrees, t.name),
+          kept: join(paths.kept, t.name),
+          attempts: spyStore(t.name, log),
+        }),
+      },
+    })
+    expect(out.results.map((r) => [r.repo, r.status])).toEqual([
+      ['acme/api', 'failed'],
+      ['acme/web', 'updated'],
+    ])
+    expect(out.results[0]!.detail).toMatch(/the run worktree could not be added: /)
+    // It says nothing about api's PR, so no failure is recorded that would skip it next run.
+    expect(log.filter((l) => l[1] === 'record')).toEqual([])
+  })
+
   test('a target whose own store fails is skipped with the error, and the others are updated', async () => {
     web = behindRepo('web')
     const log: unknown[][] = []
