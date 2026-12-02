@@ -1025,7 +1025,7 @@ describe('the attempt record of each target', () => {
       ['acme/api', 'failed'],
       ['acme/web', 'updated'],
     ])
-    expect(out.results[0]!.detail).toMatch(/the run worktree could not be added: /)
+    expect(out.results[0]!.detail).toMatch(/the run worktree could not be set up: /)
     // It says nothing about api's PR, so no failure is recorded that would skip it next run.
     expect(log.filter((l) => l[1] === 'record')).toEqual([])
   })

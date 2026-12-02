@@ -1472,15 +1472,15 @@ export function describeOutcome(o: UpdateOutcome): string {
  * (`ManagedClones.provide`).
  * - `added` lets the lock go once the run worktree is recorded in the clone, so the lock covers
  *   the survey's fetch, the removal of a killed run's worktree and `worktree add`. With no
- *   targets there is no worktree, and it is called at once.
+ *   targets, or when the worktree cannot be set up, there is no worktree, and it is called at
+ *   once.
  * - `keeping` takes it back to keep a failed PR's run worktree, `worktree`, where it is and add
  *   the run a new one (`ManagedClones.keeping`); false, with nothing done, when it cannot be had.
  * - `removing` takes it back to remove the run worktree `worktree` and its scratch branch, and
  *   leaves both, with a note, when it cannot be had (`ManagedClones.removing`).
  *
  * Taking it back waits only in `update --apply` and only when the run holds no other clone's
- * lock. When the worktree cannot be added (`worktree add` fails, say), `added` is called at once,
- * as with no targets.
+ * lock.
  */
 export interface CloneLock {
   added: () => void
@@ -1514,7 +1514,8 @@ function nextRunRoot(root: string): string {
  * The worktree is created detached at the first target's base and removed in
  * a `finally`, so an exception anywhere still leaves no stray checkout and no
  * registered worktree. The scratch branch is deleted with it. When it cannot be
- * created, every target fails with the reason (`unrecorded`) and nothing throws.
+ * set up, every target fails with the reason (`unrecorded`), and `updateAll`
+ * returns those results instead of throwing.
  */
 export async function updateAll(
   git: Git,
@@ -1579,7 +1580,7 @@ export async function updateAll(
     // repository: one stuck repository must not end the run. The failure says nothing about the
     // PRs, so it is not recorded against them, and with no worktree the clone's lock goes now.
     opts.lock?.added()
-    const reason = `the run worktree could not be added: ${errorLine(e)}`
+    const reason = `the run worktree could not be set up: ${errorLine(e)}`
     for (const target of targets) {
       const result: UpdateResult = {
         ...target,

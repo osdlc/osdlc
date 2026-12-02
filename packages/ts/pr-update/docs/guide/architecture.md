@@ -269,7 +269,7 @@ Items 1–19 were found while mapping the flow at `f5456df2`; 20–25 in the
 final check of S12; 26–32 in S13, after the CI review of the omnibus at
 `dbdb5d6e`; 33–34 with the ownership contract. The open items give lines at
 `252ee8725`; the fixed and moot ones keep the lines where the problem was.
-Those marked fixed were fixed in the commit named: S12's, or S13's. Those
+Those marked fixed were fixed in the commit named. Those
 marked moot describe code the ownership contract removed; their numbers are
 kept.
 

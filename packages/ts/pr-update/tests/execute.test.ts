@@ -1982,7 +1982,7 @@ describe('the executor against real git', () => {
           [2, 'failed'],
         ])
         expect(results[0]!.outcome).toMatchObject({
-          reason: expect.stringMatching(/^the run worktree could not be added: /),
+          reason: expect.stringMatching(/^the run worktree could not be set up: /),
           unrecorded: true,
         })
         expect(existsSync(resolve(fx.worker.dir, rereLock()))).toBe(false)
