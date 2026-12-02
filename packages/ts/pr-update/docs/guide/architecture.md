@@ -275,11 +275,12 @@ kept.
 
 ### Behaviour
 
-1. One repository can stop the whole run. `releaseStaleScratch` and
-   `git worktree add` sit outside `updateAll`'s `try`
+1. Fixed (`6f3caae02`). One repository could stop the whole run.
+   `releaseStaleScratch` and `git worktree add` sat outside `updateAll`'s `try`
    (`update/execute.ts:1568-1589`), and `updateRun` does not catch around
-   `updateAll`. A missing base ref in one repository skips every later one,
-   though the executor's design note says one stuck PR must not end the run.
+   `updateAll`, so a missing base ref in one repository skipped every later
+   one. Now each of that repository's PRs fails with the reason, unrecorded,
+   and the run goes on.
 2. A `--repo` target is cloned and fetched before its trust gate runs
    (`update.ts:639-641` against `736-747`), so an untrusted target costs a full
    clone that the run then skips.
