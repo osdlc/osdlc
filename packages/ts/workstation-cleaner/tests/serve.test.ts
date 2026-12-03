@@ -649,6 +649,8 @@ describe('cleaning from the web view', () => {
     expect(snapshot(s.home)).toEqual(before)
     expect(receipts()).toEqual(['link.json', 'receipt-2026-11-28T12-00-00-000Z.json'])
     expect(logLines()).toBe(lines)
+    // A dry run saves no plan; only a real run does.
+    expect(existsSync(join(s.receipts, '..', 'plans'))).toBe(false)
     // A dry run leaves the survey to clean from.
     const again = await clean({ run: 1, ids: [id('a')], allow: {}, dryRun: true })
     expect(again.status).toBe(200)
@@ -693,7 +695,12 @@ describe('cleaning from the web view', () => {
       steps: Array<{ id: string; result: string }>
     }
     expect(saved.status).toBe('complete')
-    expect(saved.plan).toBe('(web view: survey 1)')
+    // The survey's plan is saved beside the receipts, as `plan -o` writes one, and the receipt names it.
+    const plans = join(hostDirs({ HOME: s.home, WORKSTATION_CLEANER_ROOT: s.home }).state, 'plans')
+    expect(saved.plan.startsWith(`${plans}/plan-`)).toBe(true)
+    const kept = JSON.parse(readFileSync(saved.plan, 'utf8')) as Plan
+    expect(PlanSchema.parse(kept)).toEqual(kept)
+    expect(kept.candidates.map((c) => c.id)).toContain(id('held2'))
     expect(saved.steps.map((x) => [x.id, x.result]).sort()).toEqual(
       [
         [id('a'), 'ok'],
@@ -706,6 +713,14 @@ describe('cleaning from the web view', () => {
       (await s.call('GET', '/api/history', { headers: auth })).body,
     ) as HistoryView
     expect(history.receipts[0]?.name).toBe(name)
+    expect(history.receipts[0]?.source).toBe(saved.plan)
+    // History sizes and explains a web receipt from that plan, as it does a CLI one.
+    const shown = JSON.parse(
+      (await s.call('GET', `/api/receipt?name=${name}`, { headers: auth })).body,
+    ) as ReceiptView
+    expect(shown.planFound).toBe(true)
+    expect(shown.freed).toEqual({ count: 2, bytes: 200, unsized: 0 })
+    expect(shown.steps.map((x) => x.candidate?.why).sort()).toEqual(['row a', 'row held'])
 
     // The survey no longer says what is on disk: a second clean from it is refused.
     const twice = await clean({ run: 1, ids: [id('b')], allow: {}, dryRun: false })

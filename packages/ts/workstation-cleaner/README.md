@@ -1168,8 +1168,11 @@ find, or that it refused; an allow for a row not ticked or for a code the row
 does not carry; and any request while a survey or another clean runs. The
 route takes the bearer token, JSON only, and checks Host, Origin and
 `Sec-Fetch-Site` as every route does. The receipt goes to the state folder's
-`receipts/`, as `clean`'s does, and records its plan as
-`(web view: survey <n>)`. A library caller gets the same progress from
+`receipts/`, as `clean`'s does. A real clean also saves the survey's plan in
+the state folder's `plans/` as `plan-<time>.json`, the JSON `plan -o` writes,
+and the receipt names that file as `clean --plan`'s names its plan, so History
+shows a web receipt's sizes and reasons as it does a CLI one's. A dry run saves
+nothing. A library caller gets the same progress from
 `clean(plan, plugins, ctx, { onProgress })`.
 `node scripts/demo-home.mjs <folder>` in this package builds a demo home with
 repositories, worktrees, build folders and editor state to try it on.

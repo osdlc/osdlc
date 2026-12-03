@@ -1940,6 +1940,10 @@ function planContext(
 const receiptIn = (dirs: HostDirs, now: Date): string =>
   join(dirs.state, 'receipts', `receipt-${stamp(now)}.json`)
 
+/** Where the web view saves the plan a clean runs, beside `receipts/`: the state folder's `plans/`. */
+const planIn = (dirs: HostDirs, now: Date): string =>
+  join(dirs.state, 'plans', `plan-${stamp(now)}.json`)
+
 async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps): Promise<number> {
   const name = `${NAME} clean`
   const parsed = parseWith(cleanCli(), name, argv, ctx)
@@ -2517,11 +2521,16 @@ export function webData(
         const chosen: Plan = { ...plan, select: ids, pick: [], allow: [...plan.allow, ...codes] }
         const cctx = planContext(chosen, set.config, v, ctx, deps)
         const receiptPath = dryRun ? undefined : receiptIn(dirs!, now)
-        const source = `(web view: survey ${surveyed})`
+        // The survey's plan, saved as `plan -o` saves one, so the receipt names a
+        // file as `clean --plan` does, and History can size and explain its rows.
+        const planPath = dryRun ? undefined : planIn(dirs!, now)
+        const source = planPath ?? `(web view: survey ${surveyed})`
         let receipt: Receipt
         try {
-          if (receiptPath !== undefined) {
+          if (receiptPath !== undefined && planPath !== undefined) {
             mkdirSync(dirname(receiptPath), { recursive: true })
+            mkdirSync(dirname(planPath), { recursive: true })
+            writePlan(planPath, plan)
             // Whatever happens now, the survey no longer says what is on disk.
             kept.cleaned = true
           }
