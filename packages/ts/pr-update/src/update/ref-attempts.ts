@@ -13,7 +13,7 @@
  */
 
 import type { CommandRunner } from '@osdlc/command-seam'
-import { GitFailed, refKey, refStore } from '@osdlc/ref-lease'
+import { gitOptionsOf, GitFailed, refKey, refStore } from '@osdlc/ref-lease'
 
 import type { AttemptKey, AttemptRecord, AttemptStore } from '../ports.ts'
 import { isEntry, MAX_AGE_MS, type Entry } from './attempts.ts'
@@ -101,9 +101,7 @@ export function refAttemptStore(opts: RefAttemptStoreOptions): RefAttemptStore {
   const now = opts.now ?? (() => new Date())
   const store = refStore<Payload>({
     remote,
-    cwd: opts.cwd,
-    ...(opts.env === undefined ? {} : { env: opts.env }),
-    ...(opts.runner === undefined ? {} : { runner: opts.runner }),
+    ...gitOptionsOf(opts),
     prefix: opts.prefix ?? attemptsPrefix(DEFAULT_REF_PREFIX),
     decode,
     label: labelOf,

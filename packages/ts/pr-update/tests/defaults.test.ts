@@ -146,27 +146,6 @@ describe('standalonePorts', () => {
 })
 
 describe("the config of a target's git calls", () => {
-  /** What git reads for `key` in `cwd`, with `env` merged over the process environment. */
-  const read = (cwd: string, env: Record<string, string>, key: string): string =>
-    spawnRunner('git').run(['config', key], { cwd, env }).stdout.trim()
-
-  test("keeps hooks and background maintenance off, over a parent git's -c", () => {
-    spawnRunner('git').run(['init', '-q', dir], { cwd: dir })
-    // What a git alias or hook started as `git -c gc.auto=1 -c maintenance.auto=true` passes on.
-    vi.stubEnv(
-      'GIT_CONFIG_PARAMETERS',
-      "'gc.auto'='1' 'maintenance.auto'='true' 'core.hooksPath'='.husky'",
-    )
-    try {
-      const env = targetGitOptions().env
-      expect(read(dir, env, 'gc.auto')).toBe('0')
-      expect(read(dir, env, 'maintenance.auto')).toBe('false')
-      expect(read(dir, env, 'core.hooksPath')).toBe('/dev/null')
-    } finally {
-      vi.unstubAllEnvs()
-    }
-  })
-
   test("PATH holds only the parent's absolute entries, and never comes out empty", () => {
     const abs = process.platform === 'win32' ? ['C:\\Git\\cmd', 'D:\\bin'] : ['/usr/bin', '/bin']
     const path = ['.', abs[0], '', 'bin', abs[1]].join(delimiter)
@@ -178,13 +157,18 @@ describe("the config of a target's git calls", () => {
     expect(targetGitOptions().env.PATH).toBe(absolutePathEntries(process.env.PATH))
   })
 
-  test("a target's git client keeps background maintenance off, over a parent git's -c", () => {
+  test("a target's git client keeps hooks and background maintenance off, over a parent git's -c", () => {
     spawnRunner('git').run(['init', '-q', dir], { cwd: dir })
-    vi.stubEnv('GIT_CONFIG_PARAMETERS', "'gc.auto'='1' 'maintenance.auto'='true'")
+    // What a git alias or hook started as `git -c gc.auto=1 -c maintenance.auto=true` passes on.
+    vi.stubEnv(
+      'GIT_CONFIG_PARAMETERS',
+      "'gc.auto'='1' 'maintenance.auto'='true' 'core.hooksPath'='.husky'",
+    )
     try {
       const git = new Git(dir, targetGitOptions())
       expect(git.raw(['config', 'gc.auto']).stdout.trim()).toBe('0')
       expect(git.raw(['config', 'maintenance.auto']).stdout.trim()).toBe('false')
+      expect(git.raw(['config', 'core.hooksPath']).stdout.trim()).toBe('/dev/null')
     } finally {
       vi.unstubAllEnvs()
     }
