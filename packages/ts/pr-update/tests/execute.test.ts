@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os'
 import { execFileSync, spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
 
+import { processStartedAt } from '@osdlc/file-lock'
 import { Git } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
@@ -2933,6 +2934,33 @@ describe('updateAll', () => {
     expect(results.map((r) => r.outcome.status)).toEqual(['updated'])
     expect(existsSync(stale)).toBe(false)
   })
+
+  // The real probes: Windows, or a platform whose start times cannot be read, answers alive.
+  test.skipIf(process.platform === 'win32' || processStartedAt(process.ppid) === null)(
+    "a scratch worktree whose pid now names a later-started process is a dead run's, and is removed",
+    async () => {
+      const { git } = fx.worker
+      git.checkout('main', { branch: 'after' })
+      fx.worker.commit('work', { 'a.txt': 'a\n' })
+      git.push('origin', 'after')
+      git.checkout('main')
+      fx.worker.commit('main moves', { 'b.txt': 'b\n' })
+      git.push('origin', 'main')
+      git.fetch('origin')
+      // The parent process is alive, but it started long after this name's time: it reuses a
+      // dead run's pid. (This process's own pid would be judged by what its runs hold instead.)
+      const stale = join(fx.worker.dir, '.pr-update', `${process.ppid}.1`)
+      git.worktreeAdd(stale, { branch: WORK_BRANCH, startPoint: 'origin/main' })
+
+      const results = await updateAll(git, [target({ head: 'after' })], SETTINGS, recorder(), {
+        apply: true,
+        worktreeRoot: join(fx.worker.dir, '.pr-update', 'next'),
+      })
+      expect(results.map((r) => r.outcome.status)).toEqual(['updated'])
+      expect(existsSync(stale)).toBe(false)
+      expect(git.branches().filter((b) => b.startsWith(WORK_BRANCH))).toEqual([])
+    },
+  )
 
   test("a dead run's scratch worktree git will not remove (a locked one) stays, with its branch", async () => {
     const { git } = fx.worker

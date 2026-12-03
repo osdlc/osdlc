@@ -68,7 +68,7 @@ import {
 import { NO_MAINTENANCE } from '../clone-maintenance.ts'
 import { NothingDetectedError } from '../detect.ts'
 import { FOLDER_MODE } from '../folders.ts'
-import { RUN_NAME, WORK_BRANCH, holdRunTree, letGoRunTree } from '../run-trees.ts'
+import { RUN_NAME, WORK_BRANCH, holdRunTree, letGoRunTree, runTreeLive } from '../run-trees.ts'
 import { keepWorktree, type KeptPlace } from './kept.ts'
 import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
 import { takeRerere, type RerereCache } from './rerere.ts'
@@ -1734,32 +1734,22 @@ export async function updateAll(
 
 /**
  * Remove a worktree that a killed run left holding a {@link WORK_BRANCH} branch, and the branch
- * itself. Without this, scratch branches and worktrees pile up. A worktree whose `<pid>.` name
- * prefix is a live process is left alone, since it belongs to a run still going, and so is one
- * `records` does not count as the run's. One git will not remove (a locked one) stays, and so
- * does its branch, which it has checked out.
+ * itself. Without this, scratch branches and worktrees pile up. A worktree whose run is still
+ * going is left alone, and so is one `records` does not count as the run's. Whether its run is
+ * going is `runTreeLive`'s answer: by the pid in its `<pid>.<time>` name and when that process
+ * started, as prune judges it, or, for a tree named for this process, by whether a run of this
+ * process holds it. One git will not remove (a locked one) stays, and so does its branch, which
+ * it has checked out.
  */
 function releaseStaleScratch(git: Git, records: WorktreeRecords): void {
   const stale = git
     .worktrees()
     .filter(
       (w) =>
-        w.branch?.startsWith(WORK_BRANCH) === true &&
-        records.owns(w.path) &&
-        !isAlive(Number(basename(w.path).split('.')[0])),
+        w.branch?.startsWith(WORK_BRANCH) === true && records.owns(w.path) && !runTreeLive(w.path),
     )
   for (const w of stale) removeWorktree(git, w.path, records)
   for (const w of stale) if (w.branch) git.try.deleteBranch(w.branch, { force: true })
-}
-
-function isAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM'
-  }
 }
 
 /** Run-level totals, for the closing line of a report. */

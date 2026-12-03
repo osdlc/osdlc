@@ -613,9 +613,6 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
 - A folder check on Windows. Ownership and mode are checked on POSIX only:
   NTFS ACLs are not read, so on Windows a clone directory or `worktrees/`
   that another user can write to is not refused.
-- The next run's cleanup of a killed run's worktree (`releaseStaleScratch`)
-  judges the run by its pid alone; pruning also reads its start time (Build
-  notes).
 
 ## Build notes
 
@@ -1150,9 +1147,10 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   `toleranceMs`. A start time that cannot be read counts as alive.
   Pids belong to one machine, so the cache and state directories must not be
   shared between machines. The next run in the same git directory, which also removes a killed run's
-  worktree (`releaseStaleScratch`), still judges by pid alone: a reused pid
-  keeps a dead run's worktree there until the pid is free or pruning removes
-  it. It never removes a live run's.
+  worktree (`releaseStaleScratch`), first judged by the pid alone, so a reused
+  pid kept a dead run's worktree there until the pid was free or pruning
+  removed it. It now reads the start time too (`runTreeLive`). It never
+  removes a live run's.
 - **Removing a dead run's worktree.** As accepted, pruning removed the
   directory and then ran `git worktree prune` in the owner. Built, it checks
   that the owner's record names the directory back, runs `git worktree
@@ -1295,7 +1293,7 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
     in the clone's git directory, and takes them off when the PR is pushed or
     dropped. The next `update` served from the clone, under its lock and
     before it integrates anything, removes the variants each dead run listed
-    (by pid alone, as `releaseStaleScratch` judges a run) and the list. A
+    (by pid alone, as `releaseStaleScratch` then judged a run) and the list. A
     concurrent run already past that step can still replay a dead run's
     unaccepted resolution until then. (Build note: the list was first
     named after the run's worktree, which `updateAll`'s caller may put at any
