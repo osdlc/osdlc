@@ -37,7 +37,9 @@ them through your tool's output.
 When the file is missing or has no `roots`, `defaultRoots` works them out from
 `caller`, a path inside the caller's own checkout:
 
-1. Find the main checkout (a linked worktree counts as its main checkout).
+1. Find the main checkout (a linked worktree counts as its main checkout). A
+   repository kept as a bare store has none, so the store's folder takes its
+   place: `proj` for `proj/.bare` or a bare `proj/.git`.
 2. Take the directory that holds it.
 3. If that directory is named after the owner in the checkout's own `origin`,
    in any letter case, take the one above instead. So

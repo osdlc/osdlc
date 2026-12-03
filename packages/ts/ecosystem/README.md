@@ -129,7 +129,8 @@ resolves to the directory above every owner.
 
 It never steps up to the home directory or above it: a checkout directly in
 home uses home, the folder it is in, and a checkout that is home itself gets
-none. A linked worktree counts as its main checkout. Outside the home
+none. A linked worktree counts as its main checkout, and a worktree of a bare
+store (`proj/.bare`) counts as the store's folder, `proj`. Outside the home
 directory, a folder others can write to is never a default root: a checkout
 at `/tmp/proj` gets none, since anyone can put a checkout in `/tmp` (POSIX
 only, from the `o+w` bit, sticky or not).
@@ -183,11 +184,11 @@ const found = locateCheckout(target)
 
 Owner and name match in any letter case, and the host when both sides name
 one (`sameRepo`). Every match comes back, sorted by
-path, each repository's main checkout once:
+path, each repository once:
 
 ```ts
 interface LocatedCheckout {
-  path: string // the main checkout, absolute
+  path: string // the main checkout (for a bare store, a worktree), absolute
   origin: RemoteRepo // { host, owner, repo }, with an SSH alias resolved
 }
 ```
