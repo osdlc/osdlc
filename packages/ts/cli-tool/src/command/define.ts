@@ -9,9 +9,9 @@ import type { z } from 'zod'
 
 import type { FlagSpec, FlagValues, PositionalDecl } from '../define-cli.ts'
 import { DOMAIN_EXIT_MAX, DOMAIN_EXIT_MIN, EXIT, isDomainExit, type ExitCode } from '../exit.ts'
-import { EXIT_FAILURE } from '../failure.ts'
 import type { CliContext } from '../io.ts'
 import type { App } from './app.ts'
+import { UNIVERSAL_EXITS } from './shared-exits.ts'
 
 /**
  * The output contract of a data command: a Zod object schema.
@@ -182,13 +182,17 @@ export interface CommandCommon<F extends FlagSpec> {
    */
   rest?: { name: string }
   /**
-   * What the command's exit codes mean: `{ 1: 'the terms matched nothing', 10: 'nothing to do' }`.
+   * What the command's exit codes mean:
+   * `{ 1: 'the terms matched nothing, or any other failure', 10: 'nothing to do' }`.
    *
-   * A shared code (0, 1, 2, or a failure code 22-25) keeps its shared meaning;
-   * the entry says what it means for this command, and `help --full` shows it
-   * in place of the shared line. Any other code is the command's own outcome
-   * and must be in 10-63. Declaring a code changes only the help, never the
-   * code a run exits with.
+   * An entry for a shared code (0, 1, 2, or a failure code 22-25) says what it
+   * means for this command, and `help --full` shows it in place of the shared
+   * line. The code keeps its shared meaning, so the wording must still cover
+   * it: an entry for 1 ends with "or any other failure", because any thrown
+   * error exits 1, and an entry for 2 or 22-25 keeps what the shared line
+   * says, naming this command's cases only as examples. Any other code is the
+   * command's own outcome and must be in 10-63. Declaring a code changes only
+   * the help, never the code a run exits with.
    */
   exits?: Readonly<Record<number, string>>
   /** Command lines shown under `help --full`, without the leading app name. */
@@ -390,11 +394,10 @@ export interface CommandKit<G extends FlagSpec> {
 const RESERVED_KEYS = ['schemaVersion', 'kind'] as const
 
 /**
- * The codes every command shares (`EXIT` and `EXIT_FAILURE`, the codes of
- * `UNIVERSAL_EXITS` in help.ts). A command's entry for one rewords its help
+ * The codes every command shares. A command's entry for one rewords its help
  * line; it cannot make the code mean something else.
  */
-const SHARED_EXITS: readonly number[] = [...Object.values(EXIT), ...Object.values(EXIT_FAILURE)]
+const SHARED_EXITS: readonly number[] = UNIVERSAL_EXITS.map((e) => e.code)
 
 /**
  * Refuse a flag the app provides: a builtin name, `version`, or the `-h` short.

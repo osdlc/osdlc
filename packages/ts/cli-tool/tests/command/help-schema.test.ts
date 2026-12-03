@@ -120,7 +120,10 @@ describe('help', () => {
     const find = kit.command({
       summary: 'find a key',
       output: z.object({}),
-      exits: { 1: 'no key matched', 23: 'the store refused the token' },
+      exits: {
+        1: 'no key matched, or any other failure',
+        23: 'a service refused the caller or gave an unusable answer, for example the store refused the token',
+      },
       run: () => ({}),
     })
     const tool = defineApp({
@@ -130,18 +133,19 @@ describe('help', () => {
       globals: kit.globals,
       commands: { find },
     })
-    const text = (await runApp(tool, ['help', 'find', '--full'])).out
+    const text = tool.helpText(['find'], { full: true, width: 200 })
     expect(text.match(/^ +1 +/gm)).toHaveLength(1)
-    expect(text).toMatch(/^ +1 +no key matched$/m)
-    expect(text).toMatch(/^ +23 +the store refused the token$/m)
+    expect(text.match(/^ +23 +/gm)).toHaveLength(1)
+    expect(text).toMatch(/^ +1 +no key matched, or any other failure$/m)
+    expect(text).toMatch(/^ +23 +a service refused .*, for example the store refused the token$/m)
     expect(text).not.toContain('a well-formed command failed')
-    expect(text).not.toContain('a service refused the caller')
+    expect((await runApp(tool, ['help', 'find', '--full'])).out).toContain('no key matched')
 
     const doc = (await runApp(tool, ['help', 'find', '--full', '--json'])).json<{
       help: { exits: { code: number; meaning: string }[] }
     }>()
     expect(doc.help.exits.filter((e) => e.code === 1)).toEqual([
-      { code: 1, meaning: 'no key matched' },
+      { code: 1, meaning: 'no key matched, or any other failure' },
     ])
     expect(doc.help.exits.map((e) => e.code)).toEqual(UNIVERSAL_EXITS.map((e) => e.code))
   })
@@ -150,7 +154,11 @@ describe('help', () => {
     const sweep = kit.command({
       summary: 'sweep',
       output: z.object({}),
-      exits: { 12: 'b', 2: 'not with --all', 10: 'a' },
+      exits: {
+        12: 'b',
+        2: 'the command cannot run as typed, for example --all with a name',
+        10: 'a',
+      },
       run: () => ({}),
     })
     const tool = defineApp({
@@ -162,7 +170,10 @@ describe('help', () => {
     })
     const exits = tool.help(['sweep'], { full: true }).exits!
     expect(exits.map((e) => e.code)).toEqual([0, 1, 2, 22, 23, 24, 25, 10, 12])
-    expect(exits[2]).toEqual({ code: 2, meaning: 'not with --all' })
+    expect(exits[2]).toEqual({
+      code: 2,
+      meaning: 'the command cannot run as typed, for example --all with a name',
+    })
   })
 
   test('hidden groups appear only in the full help', async () => {

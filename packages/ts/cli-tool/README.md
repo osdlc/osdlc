@@ -161,11 +161,17 @@ The 10-63 range is for outcomes of the work ("nothing to sweep" versus
 `main`. It is not another spelling of the three universal codes above.
 
 A command on the command tree can say what a shared code means for it, such
-as `exits: { 1: 'the terms matched nothing' }`. `help --full` (and its JSON
-form) then shows that line in place of the shared one, so each code is listed
-once: the shared codes in order, then the command's own. The entry changes
-only the help. The code the run exits with, and what the code means across
-tools, stay the same.
+as `exits: { 1: 'the terms matched nothing, or any other failure' }`.
+`help --full` (and its JSON form) then shows that line in place of the shared
+one, so each code is listed once: the shared codes in order, then the
+command's own. The entry changes only the help. The code the run exits with,
+and what the code means across tools, stay the same.
+
+Because the line replaces the shared one, its wording must still cover the
+shared meaning. Any thrown error exits 1, so an entry for 1 ends with "or any
+other failure". An entry for 2 or 22-25 keeps what the shared line says and
+names this command's cases only as examples ("the command cannot run as
+typed, for example: ...").
 
 ### Failures
 
@@ -597,7 +603,7 @@ What a command declares:
 | `kind`, `schemaVersion` | the document's `kind` (default: the path joined with `-`) and version (default 1) |
 | `run(input, ctx)` | returns the output, or `outcome(output, exit)` to print it and exit non-zero |
 | `text(output, ctx)` | the text form. Default: the output as indented JSON |
-| `exits` | what its exit codes mean. An entry for a shared code (0, 1, 2, 22-25) words that code for this command and replaces the shared line in `help --full`; any other code is the command's own, in 10-63 |
+| `exits` | what its exit codes mean. An entry for a shared code (0, 1, 2, 22-25) words that code for this command, still covering the shared meaning (see [Exit codes](#exit-codes)), and replaces the shared line in `help --full`; any other code is the command's own, in 10-63 |
 | `examples`, `hidden`, `readOnly` | shown under `help --full`; left out of lists; changes nothing |
 | `destructive` | deletes or overwrites something that cannot be got back. MCP's `destructiveHint` |
 | `items: { field, kind }` | the array field `--output jsonl` prints one line per element of, and each line's `kind` |
