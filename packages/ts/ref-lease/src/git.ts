@@ -1,6 +1,6 @@
 /** Internal: the git client and failure reading shared by the operations. */
 
-import { stderrOrError, type CommandResult } from '@osdlc/command-seam'
+import { stderrOrError, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { Git, type GitFailure } from '@osdlc/typed-git'
 
 import { GitFailed } from './errors.ts'
@@ -10,14 +10,37 @@ import { GitFailed } from './errors.ts'
  * default `process.cwd()`: it holds the objects a push sends and the mirror
  * refs a fetch writes. `env` is merged over the process environment for every
  * git call, for settings such as `GIT_SSH_COMMAND`.
+ *
+ * `runner` starts every git call the operation makes, as typed-git's `Git`
+ * client takes one: wrap it to set or clear variables in each child (typed-git's
+ * `withoutRepositoryVars` clears the `GIT_DIR` a git hook exports), or pass a
+ * fake in tests. It is called with `cwd` and git's arguments, without the
+ * binary name. Without it, `git` is found on an absolute `PATH` entry. No
+ * operation reads output as bytes, so there is no bytes runner to pass.
  */
 export interface GitOptions {
   cwd?: string
   env?: Readonly<Record<string, string>>
+  runner?: CommandRunner
 }
 
 export function client(opts: GitOptions): Git {
-  return new Git(opts.cwd ?? process.cwd(), opts.env ? { env: { ...opts.env } } : undefined)
+  return new Git(opts.cwd ?? process.cwd(), {
+    ...(opts.env === undefined ? {} : { env: { ...opts.env } }),
+    ...(opts.runner === undefined ? {} : { runner: opts.runner }),
+  })
+}
+
+/**
+ * Only the {@link GitOptions} of `opts`, for an operation that passes its git
+ * settings on to another one.
+ */
+export function gitOptionsOf(opts: GitOptions): GitOptions {
+  return {
+    ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
+    ...(opts.env === undefined ? {} : { env: opts.env }),
+    ...(opts.runner === undefined ? {} : { runner: opts.runner }),
+  }
 }
 
 /**

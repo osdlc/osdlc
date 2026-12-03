@@ -128,7 +128,7 @@ Every item has TSDoc in the source. The entry point is `@osdlc/ref-lease`.
 
 | Item | What it is |
 |---|---|
-| `casCreate`, `casReplace`, `casDelete` | The three compare-and-swap writes. Options: `cwd`, `env` and `onMirrorSkip`. |
+| `casCreate`, `casReplace`, `casDelete` | The three compare-and-swap writes. Options: `cwd`, `env`, `runner` and `onMirrorSkip`. |
 | `fetchRef<T>` | Read one lease. Options: `payloadFile`, and `decode` to turn the JSON into your type. |
 | `fetchNamespace` | Every lease ref under a prefix, mapped to its sha. |
 | `buildLeaseCommit` | Write a lease commit. Options: `parentSha`, `extraParentShas`, `payloadFile`, `files`, `identity`, `commitDate`, `message`. |
@@ -138,7 +138,12 @@ Every item has TSDoc in the source. The entry point is `@osdlc/ref-lease`.
 | `RefLeaseError` and `CasFailed`, `RefNotFound`, `NamespaceConflict`, `GitFailed`, `PayloadUnreadable` | The errors. Each has a `kind` string. |
 
 Every option object takes `cwd`, the local repository (default `process.cwd()`), and `env`, merged
-over the process environment for each git call, for settings such as `GIT_SSH_COMMAND`.
+over the process environment for each git call, for settings such as `GIT_SSH_COMMAND`. It also
+takes `runner`, a `CommandRunner` from `@osdlc/command-seam` that starts every git call, as
+`@osdlc/typed-git`'s `Git` client takes one. Wrap it to set or clear variables in each child: run
+from a git hook, which exports `GIT_DIR`, pass `runner: withoutRepositoryVars()` from typed-git so
+git works on `cwd`'s repository and not the hook's. Tests can pass a fake. Without it, `git` is
+found on an absolute `PATH` entry.
 
 Refs and namespaces must be paths under `refs/` outside `refs/heads`, `refs/tags` and
 `refs/remotes`, and shas full object ids; anything else throws a `TypeError` before git runs. A
