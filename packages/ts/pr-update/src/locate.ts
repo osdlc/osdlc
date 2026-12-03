@@ -107,10 +107,11 @@ export interface CloneLookup {
  * a run with no `--repo` reads no file and scans nothing. Each target is
  * resolved once, and its notes printed once.
  *
- * Every match resolves to its main checkout. With more than one, the first by
- * path serves the run and the note names the others. They are returned as
- * `others`, shallow ones too, since the `unpushed_local` guard reads every
- * checkout that could hold a branch's unpushed commits.
+ * Every match resolves to its main checkout, or to its first worktree by path
+ * when the repository is kept as a bare store. With more than one match, the
+ * first by path serves the run and the note names the others. They are
+ * returned as `others`, shallow ones too, since the `unpushed_local` guard
+ * reads every checkout that could hold a branch's unpushed commits.
  */
 export function standaloneLocate(
   opts: StandaloneLocateOptions = {},

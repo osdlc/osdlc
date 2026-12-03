@@ -3,11 +3,11 @@
  * home and a fake SSH alias resolver.
  */
 
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { CommandRunner } from '@osdlc/command-seam'
-import { sshAliasResolver } from '@osdlc/typed-git'
+import { Git, sshAliasResolver } from '@osdlc/typed-git'
 import { makeGitFixture } from '@osdlc/typed-git/testing'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -22,6 +22,34 @@ beforeEach(() => {
   sb.writeFile('roots:\n  - ~/dev\n  - ~/work\n')
 })
 afterEach(() => sb.cleanup())
+
+/**
+ * A repository kept as a bare store at `rel` under the home directory: the
+ * repository in `<rel>/.bare`, cloned from a local seed, with `origin` set to
+ * `url`; `<rel>/.git` a file pointing at it unless `gitFile` is false; and a
+ * worktree at `<rel>/<name>` for each name, on a branch of that name. Returns
+ * the store's folder and a client bound to the repository.
+ */
+function bareStore(
+  rel: string,
+  url: string,
+  names: string[],
+  gitFile = true,
+): { dir: string; store: Git } {
+  const seed = makeGitFixture({ dir: join(sb.root, 'seed', rel) })
+  seed.commit('first')
+  const dir = join(sb.home, rel)
+  mkdirSync(dir, { recursive: true })
+  new Git(dir).clone(seed.dir, '.bare', { bare: true, quiet: true })
+  if (gitFile) writeFileSync(join(dir, '.git'), 'gitdir: ./.bare\n')
+  const store = new Git(join(dir, '.bare'))
+  store.configSet('remote.origin.url', url)
+  // `main` is the seed's branch, already in the store.
+  for (const name of names) {
+    store.worktreeAdd(join(dir, name), name === 'main' ? {} : { branch: name })
+  }
+  return { dir, store }
+}
 
 describe('locateCheckout', () => {
   test('finds a checkout by its origin, in any letter case', () => {
@@ -216,10 +244,70 @@ describe('locateCheckout', () => {
     ])
   })
 
-  test('a directory whose .git is a bare repository is not a checkout', () => {
+  test('a directory whose .git is a bare repository with no worktrees is not a checkout', () => {
     const bare = makeGitFixture({ dir: join(sb.home, 'dev', 'store', '.git'), bare: true })
     bare.git.remoteAdd('origin', 'git@github.com:acme/widgets.git')
     expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([])
+  })
+
+  test('a bare store with its worktrees beside it counts once, as its first worktree by path', () => {
+    const plain = sb.checkout('dev/gadgets', 'git@github.com:acme/gadgets.git')
+    const { dir, store } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
+      'main',
+      'feature-x',
+    ])
+    // A worktree of it under another root resolves to the same row.
+    store.worktreeAdd(join(sb.home, 'work', 'widgets-fix'), { branch: 'fix' })
+    expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([
+      { path: plain.dir, origin: { host: 'github.com', owner: 'acme', repo: 'gadgets' } },
+      {
+        path: join(dir, 'feature-x'),
+        origin: { host: 'github.com', owner: 'acme', repo: 'widgets' },
+      },
+    ])
+  })
+
+  test('a bare store with no .git file is found through its worktrees, once', () => {
+    const { dir } = bareStore(
+      'dev/widgets',
+      'git@github.com:acme/widgets.git',
+      ['main', 'feature-x'],
+      false,
+    )
+    expect(locateCheckout('acme/widgets', sb.opts)).toEqual([
+      {
+        path: join(dir, 'feature-x'),
+        origin: { host: 'github.com', owner: 'acme', repo: 'widgets' },
+      },
+    ])
+  })
+
+  test('a bare store passes over a worktree whose folder is gone', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
+      'main',
+      'feature-x',
+    ])
+    rmSync(join(dir, 'feature-x'), { recursive: true, force: true })
+    expect(locateCheckout('acme/widgets', sb.opts).map((c) => c.path)).toEqual([join(dir, 'main')])
+  })
+
+  test('a .git file pointing at a missing or empty bare store is skipped', () => {
+    sb.checkout('', 'git@github.com:me/dotfiles.git')
+    for (const name of ['missing', 'empty']) {
+      mkdirSync(join(sb.home, 'dev', name))
+      writeFileSync(join(sb.home, 'dev', name, '.git'), 'gitdir: ./.bare\n')
+    }
+    mkdirSync(join(sb.home, 'dev', 'empty', '.bare'))
+    const good = sb.checkout('dev/widgets', 'git@github.com:acme/widgets.git')
+    expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([
+      { path: good.dir, origin: { host: 'github.com', owner: 'acme', repo: 'widgets' } },
+    ])
+  })
+
+  test('maxDepth limits how deep a bare store is looked for', () => {
+    bareStore('dev/a/b/c/widgets', 'git@github.com:acme/widgets.git', ['main'])
+    expect(locateCheckout('acme/widgets', sb.opts)).toEqual([])
+    expect(locateCheckout('acme/widgets', { ...sb.opts, maxDepth: 4 })).toHaveLength(1)
   })
 
   test('no match is []', () => {

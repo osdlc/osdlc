@@ -59,15 +59,17 @@ const matches = locator.locate('github.com/acme/widgets')
 
 The first `locate` walks each root with typed-git's `scanForCheckouts`
 (three levels deep by default, `maxDepth` to change it), resolves each
-checkout to its main checkout, and reads its `origin` with `readRemote`. An
+checkout to its main checkout, and reads its `origin` with `readRemote`. A
+repository kept as a bare store has no main checkout; it resolves to its first
+worktree by path. An
 `origin` such as `git@github-work:acme/widgets.git` uses an SSH config alias;
 `readRemote` asks `ssh -G` for the host behind it. Pass `resolveAlias` to
 answer without ssh.
 
 A target matches when `sameRepo` says so: owner and name in any letter case,
 and the host when both name one. `acme/widgets` names no host, so it matches
-on any. Every match comes back, sorted by path, each repository's main
-checkout once, so a caller can check each one for unpushed work.
+on any. Every match comes back, sorted by path, each repository once, so a
+caller can check each one for unpushed work.
 
 A directory the walk finds (a symlink is followed) counts only when git, run
 in it, says it is the top of a working tree (`git rev-parse
@@ -85,8 +87,15 @@ repository. So inside a git hook, the default roots come from the caller's
 own checkout and the locator reads each checkout, not the hook's repository.
 
 A bare store with its worktrees beside it (`proj/.git` a file pointing at
-`proj/.bare`) is not found yet: `proj` is not a working tree, and the walk
-does not enter it.
+`proj/.bare`, or a bare `proj/.git` folder) is found as well. `proj` is not a
+working tree, but git says its `.git` is a bare repository, so the locator
+asks git for that repository's worktrees (`git worktree list`) instead of
+entering the folder. The first by path that git says is the top of a working
+tree is the repository's checkout: git lists a worktree whose folder is gone
+until it is pruned. A worktree of the store that the walk reaches on its own,
+such as one beside a bare store with no `.git` file, resolves to the same
+checkout, so each store gives one row. A `.git` file pointing at a missing or
+empty folder is skipped like any other `.git` git cannot use.
 
 When nothing matches, `locator.depthLimited` says how many directories the
 walk left unopened at `maxDepth`. Above zero, the checkout may sit deeper:

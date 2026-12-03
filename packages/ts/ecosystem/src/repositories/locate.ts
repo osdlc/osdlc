@@ -6,6 +6,13 @@
  * `Git#mainCheckout` finds a worktree's main checkout, and `readRemote` and
  * `sameRepo` read and match a remote. This module is the osdlc policy over
  * them: which roots, and one row per repository.
+ *
+ * A repository kept as a bare store has no main checkout, only worktrees.
+ * The scan finds it two ways: at a folder whose `.git` is the bare
+ * repository (`proj/.git` a file reading `gitdir: ./.bare`, or a bare
+ * `proj/.git` folder), where the walk stops, and at a worktree the walk
+ * reaches itself. Either way the repository's row is its first worktree by
+ * path (see `storeCheckout`).
  */
 
 import { realpathSync } from 'node:fs'
@@ -26,7 +33,11 @@ import { resolveRoots, type ResolvedRoots, type RootsOptions, type RootsSource }
 
 /** A checkout of a repository, found under a root. */
 export interface LocatedCheckout {
-  /** The main checkout, absolute. A linked worktree under a root counts as its main checkout. */
+  /**
+   * The main checkout, absolute. A linked worktree under a root counts as its
+   * main checkout. A repository kept as a bare store, which has no main
+   * checkout, counts as its first worktree by path.
+   */
   path: string
   /** What its `origin` names, with an SSH config alias resolved. */
   origin: RemoteRepo
@@ -38,7 +49,7 @@ export interface LocateOptions extends RootsOptions {
   maxDepth?: number | undefined
 }
 
-/** A checkout the scan found: its main checkout, and its `origin` read as written. */
+/** A checkout the scan found: its main checkout (or a bare store's first worktree), and its `origin` read as written. */
 interface ScannedCheckout {
   path: string
   url: string
@@ -102,8 +113,9 @@ export class CheckoutLocator {
 
   /**
    * Every checkout whose `origin` names `target`: owner and name in any
-   * letter case, and the host when both name one. Each repository's main
-   * checkout appears once, sorted by path. `[]` when none matches.
+   * letter case, and the host when both name one. Each repository appears
+   * once, as its main checkout or, for a bare store, its first worktree by
+   * path, sorted by path. `[]` when none matches.
    *
    * `target` is a {@link RepoCoordinate} or a string `owner/name` or
    * `host/owner/name` (see {@link parseRepoTarget}).
@@ -120,8 +132,8 @@ export class CheckoutLocator {
   }
 
   /**
-   * Every checkout under the roots that has a readable `origin`, one per main
-   * checkout. This resolves the SSH config alias of every one.
+   * Every checkout under the roots that has a readable `origin`, one per
+   * repository. This resolves the SSH config alias of every one.
    */
   checkouts(): readonly LocatedCheckout[] {
     return this.scanned().flatMap((c) => this.located(c))
@@ -154,14 +166,20 @@ export class CheckoutLocator {
         // The walk follows symlinks, so work on what the entry points to.
         const dir = realpathOr(found)
         const git = gitAt(dir, runner)
-        // Only the top of a working tree counts: a broken .git makes git answer with a
-        // repository around the root (see gitAt).
-        if (!isWorkTreeTop(git)) continue
-        // A worktree and its main checkout resolve to one row.
-        const main = git.try.mainCheckout()
-        if (!main.ok || main.value === null) continue
-        const path = realpathOr(main.value)
-        if (seen.has(path)) continue
+        let path: string | null
+        // Only the top of a working tree counts, or a folder whose .git is a bare
+        // repository: a broken .git makes git answer with a repository around the root
+        // (see gitAt), and that repository is not bare.
+        if (isWorkTreeTop(git)) {
+          // A worktree and its main checkout resolve to one row. A worktree of a bare
+          // store has no main checkout.
+          const main = git.try.mainCheckout()
+          if (!main.ok) continue
+          path = main.value === null ? storeCheckout(git, runner) : realpathOr(main.value)
+        } else if (isBare(git)) {
+          path = storeCheckout(git, runner)
+        } else continue
+        if (path === null || seen.has(path)) continue
         seen.add(path)
         const url = gitAt(path, runner).try.remoteGetUrl('origin')
         if (!url.ok || url.value === null) continue
@@ -203,6 +221,32 @@ function mayName(remote: RemoteRepo, want: RepoCoordinate): boolean {
 function isWorkTreeTop(git: Git): boolean {
   const out = git.try.revParse('--is-inside-work-tree', '--show-cdup')
   return out.ok && out.value === 'true'
+}
+
+/** Whether git, in the directory `git` is bound to, finds a bare repository. */
+function isBare(git: Git): boolean {
+  const out = git.try.revParse('--is-bare-repository')
+  return out.ok && out.value === 'true'
+}
+
+/**
+ * The checkout that stands for a repository kept as a bare store, `git` bound
+ * to the store or to one of its worktrees: its first worktree by real path
+ * that git says is the top of a working tree, or null when it has none. git
+ * lists them in no set order, so the first by path makes the answer the same
+ * on every scan and from every worktree the walk reaches. git lists a
+ * worktree whose folder is gone until it is pruned, so each is checked. Its
+ * worktrees are followed wherever they are, as a linked worktree is followed
+ * to its main checkout.
+ */
+function storeCheckout(git: Git, runner: CommandRunner): string | null {
+  const listed = git.try.worktrees()
+  if (!listed.ok) return null
+  const paths = listed.value
+    .filter((w) => !w.bare)
+    .map((w) => realpathOr(w.path))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  return paths.find((p) => isWorkTreeTop(gitAt(p, runner))) ?? null
 }
 
 /**

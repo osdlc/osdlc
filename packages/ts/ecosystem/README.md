@@ -161,9 +161,12 @@ outside one.
 It runs them through typed-git's `withoutRepositoryVars`, which a tool can
 use for its own git calls in a checkout the locator found.
 
-Not supported yet: a bare store with its worktrees beside it, where
-`proj/.git` is a file pointing at `proj/.bare`. The walk stops at `proj`,
-which is not a working tree, and does not look at the worktrees inside it.
+A repository kept as a bare store with its worktrees beside it, where
+`proj/.git` is a file pointing at `proj/.bare` (or is the bare repository
+itself), is found too. The walk stops at `proj`, git says its `.git` is a bare
+repository, and the locator asks git for its worktrees. The repository has no
+main checkout, so its row is its first worktree by path that is still on disk.
+A worktree of it the walk reaches directly gives the same row.
 
 `target` is `owner/name`, which matches on any host, `host/owner/name`, or a
 typed-git `RepoCoordinate`. `parseRepoTarget(text)` turns the first two into
