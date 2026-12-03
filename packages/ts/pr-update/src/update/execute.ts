@@ -68,7 +68,15 @@ import {
 import { NO_MAINTENANCE } from '../clone-maintenance.ts'
 import { NothingDetectedError } from '../detect.ts'
 import { FOLDER_MODE } from '../folders.ts'
-import { RUN_NAME, WORK_BRANCH, holdRunTree, letGoRunTree, runTreeLive } from '../run-trees.ts'
+import {
+  RUN_NAME,
+  WORK_BRANCH,
+  holdRunTree,
+  isRunning,
+  isScratchBranch,
+  letGoRunTree,
+  runAlive,
+} from '../run-trees.ts'
 import { keepWorktree, type KeptPlace } from './kept.ts'
 import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
 import { takeRerere, type RerereCache } from './rerere.ts'
@@ -1734,20 +1742,20 @@ export async function updateAll(
 
 /**
  * Remove a worktree that a killed run left holding a {@link WORK_BRANCH} branch, and the branch
- * itself. Without this, scratch branches and worktrees pile up. A worktree whose run is still
- * going is left alone, and so is one `records` does not count as the run's. Whether its run is
- * going is `runTreeLive`'s answer: by the pid in its `<pid>.<time>` name and when that process
- * started, as prune judges it, or, for a tree named for this process, by whether a run of this
- * process holds it. One git will not remove (a locked one) stays, and so does its branch, which
- * it has checked out.
+ * itself. Without this, scratch branches and worktrees pile up. Only a tree named `<pid>.<time>`
+ * is a run's, and it is removed only when that run is over by prune's rule (`isRunning` over
+ * `runAlive`): no process has the pid, or the process with it started more than
+ * `RUN_START_MARGIN_MS` after the time. A tree of any other name stays, as prune leaves it, and so
+ * does one `records` does not count as the run's. One git will not remove (a locked one) stays,
+ * and so does its branch, which it has checked out.
  */
 function releaseStaleScratch(git: Git, records: WorktreeRecords): void {
-  const stale = git
-    .worktrees()
-    .filter(
-      (w) =>
-        w.branch?.startsWith(WORK_BRANCH) === true && records.owns(w.path) && !runTreeLive(w.path),
+  const stale = git.worktrees().filter((w) => {
+    const run = RUN_NAME.exec(basename(w.path))
+    return (
+      isScratchBranch(w.branch) && records.owns(w.path) && run !== null && !isRunning(run, runAlive)
     )
+  })
   for (const w of stale) removeWorktree(git, w.path, records)
   for (const w of stale) if (w.branch) git.try.deleteBranch(w.branch, { force: true })
 }

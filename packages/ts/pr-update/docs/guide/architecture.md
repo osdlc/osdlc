@@ -294,14 +294,16 @@ kept.
    for a killed run's scratch worktree; prune, kept trees and worktree removal
    checked the pid and its start time (`runAliveWith`, `run-trees.ts:72-80`).
    A reused pid made them disagree: the next run left a killed run's scratch
-   worktree until that process ended (prune removed it). Now the executor asks
-   `runTreeLive` too, so it reads the start time as prune does and removes
-   that worktree. rerere no longer asks (review round 2): it
+   worktree until that process ended (prune removed it). Now the executor
+   judges by prune's own rule (`isRunning` over `runAlive`), so it reads the
+   start time and removes that worktree; a folder not named `<pid>.<time>`
+   stays, as prune leaves it. rerere no longer asks (review round 2): it
    goes by the clone's rerere lock. A run worktree named for the process doing
    the check counts as live under prune's check, so a library host that runs
    `update` and `mirror prune` in one long-lived process keeps its dead run
-   worktrees until it exits; `keptTreeCheck`, a record-led removal and the
-   executor ask which trees this process's runs hold now instead (`runTreeLive`,
+   worktrees until it exits (the executor judges the same way, so it keeps
+   them too); `keptTreeCheck` and a record-led removal ask
+   which trees this process's runs hold now instead (`runTreeLive`,
    `run-trees.ts:111-116`). The rerere ledger this item first named is gone with
    the one-run cache.
 6. `--keep-failed` and `--discard-kept` are checked for a missing `--apply`

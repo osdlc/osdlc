@@ -1149,8 +1149,10 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   shared between machines. The next run in the same git directory, which also removes a killed run's
   worktree (`releaseStaleScratch`), first judged by the pid alone, so a reused
   pid kept a dead run's worktree there until the pid was free or pruning
-  removed it. It now reads the start time too (`runTreeLive`). It never
-  removes a live run's.
+  removed it. It now judges by pruning's rule (`isRunning` over `runAlive`):
+  only a folder named `<pid>.<time>` is a run's, removed when no process has
+  the pid or the process with it started more than 10 minutes after the time;
+  a folder of any other name stays. It never removes a live run's.
 - **Removing a dead run's worktree.** As accepted, pruning removed the
   directory and then ran `git worktree prune` in the owner. Built, it checks
   that the owner's record names the directory back, runs `git worktree
