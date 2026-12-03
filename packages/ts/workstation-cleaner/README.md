@@ -1156,8 +1156,10 @@ survey and press Clean:
   again.
 - Ctrl-C while a clean runs says so in the terminal and stops it after the
   row it is deleting: the rest are skipped, the receipt ends `failed` with
-  its run-log line, and the server exits once the clean has stopped. A
-  second Ctrl-C does not cut a delete short.
+  its run-log line, and the server exits once the clean has stopped. During
+  the re-check it says so, and the clean stops before it deletes any row. A
+  second Ctrl-C (or SIGTERM) does not cut a delete short; a third quits at
+  once, for a delete that hangs, and leaves that clean's receipt `running`.
 
 The browser sends `POST /api/clean` the survey's number, the ticked ids and,
 per protest code, the held rows it is allowed for; never a plan. The server
@@ -1168,11 +1170,14 @@ find, or that it refused; an allow for a row not ticked or for a code the row
 does not carry; and any request while a survey or another clean runs. The
 route takes the bearer token, JSON only, and checks Host, Origin and
 `Sec-Fetch-Site` as every route does. The receipt goes to the state folder's
-`receipts/`, as `clean`'s does. A real clean also saves the survey's plan in
-the state folder's `plans/` as `plan-<time>.json`, the JSON `plan -o` writes,
-and the receipt names that file as `clean --plan`'s names its plan, so History
-shows a web receipt's sizes and reasons as it does a CLI one's. A dry run saves
-nothing. A library caller gets the same progress from
+`receipts/`, as `clean`'s does. A real clean also saves the plan of the rows
+you ticked in the state folder's `plans/` as `plan-<time>.json`, once its
+first receipt is written: the survey's plan with those rows as its selection.
+The receipt names that file as `clean --plan`'s names its plan, so History
+shows a web receipt's sizes and reasons as it does a CLI one's. The file keeps
+none of the page's yeses: `clean --plan` on it runs only the ticked rows, and
+a held or protested one among them needs its yes again (`-i` or `--allow`). A
+dry run saves nothing. A library caller gets the same progress from
 `clean(plan, plugins, ctx, { onProgress })`.
 `node scripts/demo-home.mjs <folder>` in this package builds a demo home with
 repositories, worktrees, build folders and editor state to try it on.

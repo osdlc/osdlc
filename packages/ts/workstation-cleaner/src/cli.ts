@@ -481,6 +481,8 @@ export interface MainDeps {
    * when it is not known. Defaults to the password entry's.
    */
   accountHome?: string | null | undefined
+  /** Ends the process, as `serve` does on a third Ctrl-C while a clean runs. Defaults to `process.exit`. */
+  exit?: (code: number) => void
 }
 
 const PAUSE = new Int32Array(new SharedArrayBuffer(4))
@@ -2257,8 +2259,11 @@ const CleanRequestSchema = z
  */
 /** {@link webData}'s answer: the routes' data, and the clean running, for a server that stops. */
 export interface WebData extends DataSource {
-  /** The clean running now, as rows done of rows to run; null when none runs. */
-  cleanRunning(): { done: number; total: number } | null
+  /**
+   * The clean running now: whether it is a dry run, and its rows done of
+   * rows to run, `total` null while it re-checks; null when none runs.
+   */
+  cleanRunning(): { dryRun: boolean; done: number; total: number | null } | null
   /** Settles once no clean runs. */
   settled(): Promise<void>
 }
@@ -2521,16 +2526,29 @@ export function webData(
         const chosen: Plan = { ...plan, select: ids, pick: [], allow: [...plan.allow, ...codes] }
         const cctx = planContext(chosen, set.config, v, ctx, deps)
         const receiptPath = dryRun ? undefined : receiptIn(dirs!, now)
-        // The survey's plan, saved as `plan -o` saves one, so the receipt names a
-        // file as `clean --plan` does, and History can size and explain its rows.
+        // The plan of the ticked rows, saved so the receipt names a file as
+        // `clean --plan`'s does, and History can size and explain its rows. It
+        // keeps the survey's `allow`, not the ticks' yeses: run again with
+        // `clean --plan`, a held or protested row needs its yes again.
         const planPath = dryRun ? undefined : planIn(dirs!, now)
         const source = planPath ?? `(web view: survey ${surveyed})`
+        let planError: string | undefined
+        let planSaved = false
+        // Only once the receipt is there, so no plan is left without one.
+        const savePlan = (): void => {
+          if (planPath === undefined || planSaved) return
+          planSaved = true
+          try {
+            mkdirSync(dirname(planPath), { recursive: true })
+            writePlan(planPath, { ...plan, select: ids, pick: [] })
+          } catch (err) {
+            planError = `the plan could not be saved to ${planPath}: ${errorText(err)}; History cannot size this clean's rows`
+          }
+        }
         let receipt: Receipt
         try {
-          if (receiptPath !== undefined && planPath !== undefined) {
+          if (receiptPath !== undefined) {
             mkdirSync(dirname(receiptPath), { recursive: true })
-            mkdirSync(dirname(planPath), { recursive: true })
-            writePlan(planPath, plan)
             // Whatever happens now, the survey no longer says what is on disk.
             kept.cleaned = true
           }
@@ -2542,16 +2560,21 @@ export function webData(
             // A tick on a held row covers only that row, at delete time too.
             grantedFor: granted,
             onProgress: (e) => {
+              // `checked` comes once the first receipt is saved.
+              if (e.type === 'checked') savePlan()
               run.events.push({ ...e, at: since(began) })
             },
             signal: options.signal,
           })
         } catch (err) {
           if (receiptPath !== undefined) {
+            // A receipt the run never wrote is not named.
+            const written = existsSync(receiptPath)
+            if (written) savePlan()
             logRun(dirs!.logs, {
               at: now.toISOString(),
               source,
-              receipt: receiptPath,
+              receipt: written ? receiptPath : null,
               status: 'failed',
             })
           }
@@ -2571,6 +2594,7 @@ export function webData(
           tilde,
           ...(receiptPath === undefined ? {} : { receiptName: basename(receiptPath) }),
         })
+        if (planError !== undefined) view.warnings.push(planError)
         if (dryRun) {
           const shown = new Set(view.run.map((r) => r.id))
           kept.dry = {
@@ -2595,7 +2619,11 @@ export function webData(
       if (cleaning?.state !== 'running') return null
       const checked = cleaning.events.find((e) => e.type === 'checked')
       const done = cleaning.events.filter((e) => e.type === 'step' && e.state !== 'running').length
-      return { done, total: checked?.type === 'checked' ? checked.run : 0 }
+      return {
+        dryRun: cleaning.dryRun,
+        done,
+        total: checked?.type === 'checked' ? checked.run : null,
+      }
     },
     async settled() {
       await cleaning?.answer
@@ -2650,22 +2678,54 @@ async function runServe(argv: readonly string[], ctx: CliContext, deps: MainDeps
     ctx.signal === undefined ? stopper.signal : AbortSignal.any([ctx.signal, stopper.signal])
   // Stopping stops a clean too, between rows: the row deleting finishes, the rest are skipped.
   const data = webData(v, positionals, ctx, deps, dirs, { signal })
-  const stopping = (): void => {
-    const busy = data.cleanRunning()
-    if (busy !== null) {
-      ctx.io.stderr(
-        `${NAME} serve: a clean is running (${busy.done} of ${busy.total} rows); it stops after the current row\n`,
-      )
+  /** What the clean running is doing, or null when none runs. */
+  const busy = (): { text: string; deleting: boolean } | null => {
+    const c = data.cleanRunning()
+    if (c === null) return null
+    if (c.dryRun) return { text: 'a dry run is running; it deletes nothing', deleting: false }
+    if (c.total === null) {
+      return {
+        text: 'a clean is re-checking its rows; it stops before it deletes any',
+        deleting: true,
+      }
+    }
+    return {
+      text: `a clean is running (${c.done} of ${c.total} rows); it stops after the current row`,
+      deleting: true,
     }
   }
-  signal.addEventListener('abort', stopping, { once: true })
-  // Kept until a clean has stopped, so a second Ctrl-C does not kill a delete halfway.
-  const stop = (): void => {
-    if (signal.aborted) stopping()
-    else stopper.abort()
+  // Presses after the first: the second says so again, the third quits at once.
+  let presses = 0
+  const say = (left: number): void => {
+    const b = busy()
+    if (b === null) return
+    const more = left === 1 ? 'once more' : 'twice more'
+    ctx.io.stderr(`${NAME} serve: ${b.text}; press Ctrl-C ${more} to quit now\n`)
   }
-  process.on('SIGINT', stop)
-  process.on('SIGTERM', stop)
+  signal.addEventListener('abort', () => say(2), { once: true })
+  // Kept until a clean has stopped, so one more Ctrl-C does not kill a delete halfway.
+  const stop = (code: number) => (): void => {
+    if (!signal.aborted) {
+      stopper.abort()
+      return
+    }
+    presses += 1
+    if (presses < 2) {
+      say(1)
+      return
+    }
+    const b = busy()
+    ctx.io.stderr(
+      `${NAME} serve: quitting now` +
+        (b?.deleting === true ? "; the clean's receipt may still say running" : '') +
+        '\n',
+    )
+    ;(deps.exit ?? ((c: number) => process.exit(c)))(code)
+  }
+  const onInt = stop(130)
+  const onTerm = stop(143)
+  process.on('SIGINT', onInt)
+  process.on('SIGTERM', onTerm)
   try {
     await serve({
       data,
@@ -2680,8 +2740,8 @@ async function runServe(argv: readonly string[], ctx: CliContext, deps: MainDeps
     return refusal(ctx, name, err)
   } finally {
     await data.settled()
-    process.off('SIGINT', stop)
-    process.off('SIGTERM', stop)
+    process.off('SIGINT', onInt)
+    process.off('SIGTERM', onTerm)
   }
   return EXIT.ok
 }

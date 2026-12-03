@@ -1504,8 +1504,9 @@ export interface CleanOptions {
 
 /**
  * One step of a {@link clean} as it happens, for a progress display: the
- * re-check's {@link SurveyEvent}s, then `checked` with how many run, then
- * each candidate's step, `running` and then its result.
+ * re-check's {@link SurveyEvent}s, then `checked` with how many run, once
+ * the receipt's first save is done, then each candidate's step, `running`
+ * and then its result.
  */
 export type CleanEvent =
   | SurveyEvent
@@ -1633,7 +1634,6 @@ async function cleanBound(
       ? checked.decision
       : onlyGranted(checked.decision, checked.survey.objections, opts.grantedFor)
   const s: Survey = { ...checked.survey, ctx: { ...checked.survey.ctx, run: [...decision.run] } }
-  emit({ type: 'checked', run: decision.run.length, dropped: decision.dropped.length })
   const receipt: Receipt = {
     ...head,
     status: opts.dryRun === true ? 'dry-run' : 'running',
@@ -1647,6 +1647,8 @@ async function cleanBound(
     if (opts.receiptPath !== undefined) writeReceipt(opts.receiptPath, receipt)
   }
   save()
+  // After the first save, so a listener can count on the receipt being there.
+  emit({ type: 'checked', run: decision.run.length, dropped: decision.dropped.length })
   const byName = new Map(s.plugins.map((q) => [q.name, q]))
   const stopped = new Set<string>()
   let fatal: string | null = null

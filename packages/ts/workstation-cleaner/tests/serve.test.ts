@@ -8,6 +8,7 @@
  */
 import { afterEach, describe, expect, test } from 'vitest'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -25,7 +26,7 @@ import { join } from 'node:path'
 
 import { captureContext } from '@osdlc/cli-tool'
 
-import { main, webData } from '../src/cli.ts'
+import { main, webData, type WebData } from '../src/cli.ts'
 import { hostDirs } from '../src/config.ts'
 import type { Plugin } from '../src/index.ts'
 import { PlanSchema, type Plan } from '../src/plan.ts'
@@ -94,6 +95,7 @@ function snapshot(dir: string): string[] {
 
 interface Started {
   web: WebServer
+  data: WebData
   home: string
   target: string
   plugin: Plugin & { removed: string[] }
@@ -211,7 +213,7 @@ async function start(
     return (JSON.parse(r.body) as { token: string }).token
   }
   const logFile = join(dirs.logs, 'workstation-cleaner.log')
-  return { web, home, target, plugin, receipts, logFile, interrupt, call, signIn }
+  return { web, data, home, target, plugin, receipts, logFile, interrupt, call, signIn }
 }
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
@@ -729,6 +731,86 @@ describe('cleaning from the web view', () => {
     expect(s.plugin.removed).toHaveLength(2)
   })
 
+  test('the saved plan holds the ticked rows and none of the yeses: clean --plan on it runs only them, and a held one needs its yes again', async () => {
+    const { s, id, survey, clean } = await setUp()
+    await survey()
+    const ticked = { run: 1, ids: [id('a'), id('held')], allow: { 'keep-me': [id('held')] } }
+    expect((await clean({ ...ticked, dryRun: true })).status).toBe(200)
+    const r = await clean({ ...ticked, dryRun: false })
+    expect(r.status).toBe(200)
+    const view = JSON.parse(r.body) as CleanView
+    const receipt = JSON.parse(readFileSync(join(s.receipts, view.receipt!.name), 'utf8')) as {
+      plan: string
+    }
+    const kept = PlanSchema.parse(JSON.parse(readFileSync(receipt.plan, 'utf8')))
+    expect(kept.select).toEqual([id('a'), id('held')])
+    expect(kept.pick).toEqual([])
+    expect(kept.allow).toEqual([])
+    const env = { HOME: s.home, WORKSTATION_CLEANER_ROOT: s.home, PATH: process.env['PATH'] ?? '' }
+    const ctx = captureContext({ cwd: s.home, env })
+    const code = await main(
+      ['clean', '--plan', receipt.plan, '--dry-run', '--format', 'json'],
+      ctx,
+      {
+        plugins: [s.plugin],
+        shippedDescriptors: tempDir(),
+        uid: 1000,
+      },
+    )
+    expect(code).toBe(0)
+    const dry = JSON.parse(ctx.io.out) as {
+      run: string[]
+      dropped: Array<{ id: string; reason: string }>
+    }
+    // Only the ticked rows: b and the other rows that delete by default are not in it.
+    expect(dry.run).toEqual([id('a')])
+    // The page's yes for held is not in the file: it needs its yes again.
+    expect(dry.dropped).toEqual([
+      expect.objectContaining({ id: id('held'), reason: 'not-allowed' }),
+    ])
+  })
+
+  test('the plan is saved only once a receipt is: no receipt, no plan and no receipt in the log; a plan that cannot be saved is a warning', async () => {
+    const { s, id, survey, clean, receipts } = await setUp()
+    const plans = join(s.receipts, '..', 'plans')
+    const lastLog = () =>
+      JSON.parse(readFileSync(s.logFile, 'utf8').trim().split('\n').at(-1)!) as {
+        receipt: string | null
+        status: string
+      }
+    const ticked = { run: 1, ids: [id('a')], allow: {} }
+    // The receipt cannot be written: the run fails before any row, and saves no plan.
+    await survey()
+    expect((await clean({ ...ticked, dryRun: true })).status).toBe(200)
+    const before = receipts()
+    chmodSync(s.receipts, 0o555)
+    try {
+      const r = await clean({ ...ticked, dryRun: false })
+      expect(r.status).toBe(422)
+    } finally {
+      chmodSync(s.receipts, 0o755)
+    }
+    expect(receipts()).toEqual(before)
+    expect(existsSync(plans)).toBe(false)
+    expect(lastLog()).toEqual(expect.objectContaining({ receipt: null, status: 'failed' }))
+    expect(s.plugin.removed).toEqual([])
+    // The plan cannot be saved: the clean runs, its receipt is logged, and it warns.
+    writeFileSync(plans, 'not a folder')
+    await survey()
+    expect((await clean({ ...ticked, run: 2, dryRun: true })).status).toBe(200)
+    const r = await clean({ ...ticked, run: 2, dryRun: false })
+    expect(r.status).toBe(200)
+    const view = JSON.parse(r.body) as CleanView
+    expect(s.plugin.removed).toEqual([id('a')])
+    expect(view.warnings.some((w) => w.startsWith('the plan could not be saved to '))).toBe(true)
+    expect(lastLog()).toEqual(
+      expect.objectContaining({
+        receipt: join(s.receipts, view.receipt!.name),
+        status: 'complete',
+      }),
+    )
+  })
+
   test('a clean and a survey never run at once; the clean shows its progress', async () => {
     const { s, auth, id, survey, clean } = await setUp()
     await survey()
@@ -890,7 +972,42 @@ describe('cleaning from the web view: stops, requirements, changes and races', (
     expect(after.body).toContain('the server is stopping')
   })
 
-  test('serve on Ctrl-C says a clean is running and waits for it to stop before it exits', async () => {
+  test('what a clean is doing, for the stop message: a dry run, the re-check, then rows; stopped in the re-check, it deletes nothing', async () => {
+    let calls = 0
+    // Each re-check after the survey waits for its own release.
+    const releases: Array<() => void> = []
+    const { s, id, survey, clean } = await cleanSetUp((target) => {
+      const plugin = many(target)
+      const discover = plugin.discover!
+      plugin.discover = async (ctx) => {
+        if (++calls === 1) return discover(ctx)
+        await new Promise<void>((r) => releases.push(r))
+        return discover(ctx)
+      }
+      return plugin
+    })
+    await survey()
+    expect(s.data.cleanRunning()).toBeNull()
+    const ticked = { run: 1, ids: [id('a'), id('b')], allow: {} }
+    const dry = clean({ ...ticked, dryRun: true })
+    await until(() => releases.length === 1)
+    expect(s.data.cleanRunning()).toEqual({ dryRun: true, done: 0, total: null })
+    releases[0]!()
+    expect((await dry).status).toBe(200)
+    const real = clean({ ...ticked, dryRun: false })
+    await until(() => releases.length === 2)
+    expect(s.data.cleanRunning()).toEqual({ dryRun: false, done: 0, total: null })
+    s.interrupt.abort()
+    releases[1]!()
+    const r = await real
+    expect(r.status).toBe(200)
+    const view = JSON.parse(r.body) as CleanView
+    expect(view.receipt!.view.steps.map((x) => x.result)).toEqual(['skipped', 'skipped'])
+    expect(s.plugin.removed).toEqual([])
+    expect(s.data.cleanRunning()).toBeNull()
+  })
+
+  test('serve on Ctrl-C says a clean is running and waits for it to stop before it exits; a third Ctrl-C quits at once', async () => {
     const home = tempDir()
     const target = join(home, 'dev')
     mkdirSync(target, { recursive: true })
@@ -900,10 +1017,13 @@ describe('cleaning from the web view: stops, requirements, changes and races', (
     const stop = new AbortController()
     const ctx = captureContext({ cwd: home, env, signal: stop.signal })
     let exited = false
+    const quit: number[] = []
+    const runner = process.listeners('SIGINT')
     const running = main(['serve', '--no-open', target], ctx, {
       plugins: [plugin],
       shippedDescriptors: tempDir(),
       uid: 1000,
+      exit: (code) => quit.push(code),
     }).finally(() => {
       exited = true
     })
@@ -952,10 +1072,22 @@ describe('cleaning from the web view: stops, requirements, changes and races', (
     })
     stop.abort()
     await until(() => ctx.io.err.includes('a clean is running'))
-    expect(ctx.io.err).toContain('a clean is running (0 of 2 rows); it stops after the current row')
+    expect(ctx.io.err).toContain(
+      'a clean is running (0 of 2 rows); it stops after the current row; press Ctrl-C twice more to quit now',
+    )
     // It waits for the row being deleted.
     await new Promise((r) => setTimeout(r, 100))
     expect(exited).toBe(false)
+    // The stop above was the first Ctrl-C: the next one says so again, the one after quits.
+    // Serve's own SIGINT listener is called, not the test runner's.
+    const ctrlC = process.listeners('SIGINT').filter((l) => !runner.includes(l))
+    expect(ctrlC).toHaveLength(1)
+    ctrlC[0]!('SIGINT')
+    expect(ctx.io.err).toContain('press Ctrl-C once more to quit now')
+    expect(quit).toEqual([])
+    ctrlC[0]!('SIGINT')
+    expect(quit).toEqual([130])
+    expect(ctx.io.err).toContain("quitting now; the clean's receipt may still say running")
     release()
     expect(await running).toBe(0)
     await cleaning
