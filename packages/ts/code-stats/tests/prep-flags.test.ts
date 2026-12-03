@@ -230,7 +230,11 @@ describe('a PR', () => {
       binary: 'gh',
       run: () => ({
         exitCode: 0,
-        stdout: JSON.stringify({ baseRefOid: 'a'.repeat(40), headRefOid: 'b'.repeat(40) }),
+        stdout: JSON.stringify({
+          number: 7,
+          baseRefOid: 'a'.repeat(40),
+          headRefOid: 'b'.repeat(40),
+        }),
         stderr: '',
       }),
     }

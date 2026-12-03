@@ -323,8 +323,8 @@ describe('code-stats describe', () => {
     const head = r.git('rev-parse', 'feature')
     let body = ''
     const gh = fakeRunner((argv) => {
-      if (argv.join(' ') === 'pr view 8 --json baseRefOid,headRefOid') {
-        return { stdout: JSON.stringify({ baseRefOid: base, headRefOid: head }) }
+      if (argv.join(' ') === 'pr view 8 --json number,baseRefOid,headRefOid') {
+        return { stdout: JSON.stringify({ number: 8, baseRefOid: base, headRefOid: head }) }
       }
       if (argv[0] === 'pr' && argv[1] === 'view')
         return { stdout: JSON.stringify({ number: 8, body }) }
