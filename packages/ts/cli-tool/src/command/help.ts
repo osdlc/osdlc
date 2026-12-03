@@ -146,7 +146,8 @@ export const HelpEntrySchema: z.ZodType<HelpEntry, HelpEntry> = z.lazy(() =>
 ) as unknown as z.ZodType<HelpEntry, HelpEntry>
 
 /**
- * The exit codes every app has, in order.
+ * The exit codes every app has, in order. A command's `exits` entry for one of
+ * these codes replaces its meaning in that command's help.
  * @experimental
  */
 export const UNIVERSAL_EXITS: readonly HelpExit[] = [
@@ -161,6 +162,21 @@ export const UNIVERSAL_EXITS: readonly HelpExit[] = [
   { code: EXIT_FAILURE.repository, meaning: 'there is no repository or remote to work on' },
   { code: EXIT_FAILURE.unreachable, meaning: 'a service could not be reached; try again later' },
 ]
+
+/**
+ * A command's exit codes for help: the shared codes in order, each in the
+ * command's words where it gives some, then the command's own codes in order.
+ */
+function exitsOf(declared: Readonly<Record<number, string>>): HelpExit[] {
+  const own = new Map(Object.entries(declared).map(([code, meaning]) => [Number(code), meaning]))
+  const shared = UNIVERSAL_EXITS.map((e) => ({
+    code: e.code,
+    meaning: own.get(e.code) ?? e.meaning,
+  }))
+  for (const e of UNIVERSAL_EXITS) own.delete(e.code)
+  const rest = [...own].sort(([a], [b]) => a - b).map(([code, meaning]) => ({ code, meaning }))
+  return [...shared, ...rest]
+}
 
 function spelling(name: string, decl: FlagDecl): string {
   const short = decl.short === undefined ? '' : `-${decl.short}, `
@@ -274,13 +290,7 @@ export function helpEntry(node: Placed, scope: HelpScope, opts: HelpDepth = {}):
   ]
   entry.flags = full ? flags : flags.filter((f) => !f.hidden)
   if (full) {
-    entry.exits = [
-      ...UNIVERSAL_EXITS,
-      ...Object.entries(cmd?.exits ?? {}).map(([code, meaning]) => ({
-        code: Number(code),
-        meaning,
-      })),
-    ]
+    entry.exits = exitsOf(cmd?.exits ?? {})
     if (cmd?.examples !== undefined) {
       entry.examples = cmd.examples.map((e) => `${scope.appName} ${e}`)
     }
