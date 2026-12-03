@@ -282,6 +282,20 @@ describe('locateCheckout', () => {
     ])
   })
 
+  test('a bare repository as the .git folder is found through its worktrees', () => {
+    const seed = makeGitFixture({ dir: join(sb.root, 'seed', 'widgets') })
+    seed.commit('first')
+    const dir = join(sb.home, 'dev', 'widgets')
+    mkdirSync(dir, { recursive: true })
+    new Git(dir).clone(seed.dir, '.git', { bare: true, quiet: true })
+    const store = new Git(join(dir, '.git'))
+    store.configSet('remote.origin.url', 'git@github.com:acme/widgets.git')
+    store.worktreeAdd(join(dir, 'main'))
+    expect(locateCheckout('acme/widgets', sb.opts)).toEqual([
+      { path: join(dir, 'main'), origin: { host: 'github.com', owner: 'acme', repo: 'widgets' } },
+    ])
+  })
+
   test('a bare store passes over a worktree whose folder is gone', () => {
     const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
       'main',
