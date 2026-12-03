@@ -789,7 +789,7 @@ exit throws the classified failure.
 | `topLevel()` | `rev-parse --show-toplevel` | `128` → `null` (not a repository) |
 | `gitCommonDir()` | `rev-parse --path-format=absolute --git-common-dir` | `128` → `null` |
 | `gitDir()` | `rev-parse --absolute-git-dir` | `128` → `null` — this worktree's own dir, `<common>/worktrees/<name>` in a linked worktree |
-| `mainCheckout()` | the parent of `gitCommonDir()` when that is `<checkout>/.git`, else `core.worktree` or the main worktree | `null` outside a repository, or for a bare store |
+| `mainCheckout()` | the parent of `gitCommonDir()` when that is named `.git`, bare or not (a bare `proj/.git` gives `proj`, no working tree), else `core.worktree`, this checkout when it is the main worktree, or the first `worktree list` entry | `null` outside a repository, or when that first entry is bare (a store such as `proj/.bare`) |
 | `symbolicRef(ref)` | `symbolic-ref <ref>` | `128` → `null` |
 | `currentBranch()` | `branch --show-current` | none — `null` when detached |
 | `statusPorcelain({ paths })` | `status --porcelain --untracked-files=normal`, so `status.showUntrackedFiles=no` hides nothing | none |

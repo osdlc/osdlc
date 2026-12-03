@@ -130,10 +130,13 @@ resolves to the directory above every owner.
 It never steps up to the home directory or above it: a checkout directly in
 home uses home, the folder it is in, and a checkout that is home itself gets
 none. A linked worktree counts as its main checkout, and a worktree of a bare
-store (`proj/.bare`) counts as the store's folder, `proj`. Outside the home
-directory, a folder others can write to is never a default root: a checkout
-at `/tmp/proj` gets none, since anyone can put a checkout in `/tmp` (POSIX
-only, from the `o+w` bit, sticky or not).
+store counts as the store's folder: `proj` for `proj/.bare` or a bare
+`proj/.git`. A store named without a dot is its own folder, so
+`~/dev/acme/widgets.git` gives `~/dev`, as a checkout there would, while
+`~/src/acme/widgets/widgets.git` gives `~/src/acme/widgets`, since `widgets`
+is not the owner. Outside the home directory, a folder others can write to is
+never a default root: a checkout at `/tmp/proj` gets none, since anyone can
+put a checkout in `/tmp` (POSIX only, from the `o+w` bit, sticky or not).
 
 ## Finding checkouts
 
@@ -168,7 +171,14 @@ itself), is found too. The walk stops at `proj`, git says its `.git` is a bare
 repository, and the locator asks git for its worktrees. The repository has no
 main checkout, so its row is the worktree on the store's own HEAD branch, or,
 when no worktree is on it, the first by path. Either must still be on disk. A
-worktree of it the walk reaches directly gives the same row.
+worktree of it the walk reaches directly gives the same row, wherever the
+store is.
+
+The same goes for a worktree of any bare repository that the walk reaches
+under a root, such as one beside `widgets.git`. pr-update's managed clones are
+bare repositories with run worktrees, but the default roots never reach them:
+they sit under `~/.cache`, a dot folder the walk skips, and deeper than
+`maxDepth`. Only a root listed inside that cache would find them.
 
 `target` is `owner/name`, which matches on any host, `host/owner/name`, or a
 typed-git `RepoCoordinate`. `parseRepoTarget(text)` turns the first two into

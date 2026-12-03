@@ -92,14 +92,15 @@ A bare store with its worktrees beside it (`proj/.git` a file pointing at
 `proj/.bare`, or a bare `proj/.git` folder) is found as well. `proj` is not a
 working tree, but git says its `.git` is a bare repository, so the locator
 asks git for that repository's worktrees (`git worktree list`) instead of
-entering the folder. The worktree on the store's own HEAD branch (what
-`git symbolic-ref HEAD` names in the store, such as `main`) is the
-repository's checkout. With none on that branch, the first by path is. Either
-way git must say it is the top of a working tree: git lists a worktree whose
-folder is gone until it is pruned. A worktree of the store that the walk reaches on its own,
-such as one beside a bare store with no `.git` file, resolves to the same
-checkout, so each store gives one row. A `.git` file pointing at a missing or
-empty folder is skipped like any other `.git` git cannot use.
+entering the folder. The worktree on the store's own HEAD branch (what `git
+symbolic-ref HEAD` names in the store, such as `main`) is the repository's
+checkout. With none on that branch, the first by path is. Either way git must
+say it is the top of a working tree: git lists a worktree whose folder is gone
+until it is pruned. A worktree of the store that the walk reaches on its own,
+inside `proj`, under another root, or with the store outside every root,
+resolves to the same checkout. Each repository is resolved once, by its real
+common directory, so each store gives one row. A `.git` file pointing at a
+missing or empty folder is skipped like any other `.git` git cannot use.
 
 When nothing matches, `locator.depthLimited` says how many directories the
 walk left unopened at `maxDepth`. Above zero, the checkout may sit deeper:

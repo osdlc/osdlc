@@ -25,24 +25,31 @@ afterEach(() => sb.cleanup())
 
 /**
  * A repository kept as a bare store at `rel` under the home directory: the
- * repository in `<rel>/.bare`, cloned from a local seed, with `origin` set to
- * `url`; `<rel>/.git` a file pointing at it unless `gitFile` is false; and a
- * worktree at `<rel>/<name>` for each name, on a branch of that name. Returns
- * the store's folder and a client bound to the repository.
+ * repository in `<rel>/<store>` (`.bare` by default), cloned from a local
+ * seed, with `origin` set to `url`; for `.bare`, `<rel>/.git` a file pointing
+ * at it unless `gitFile` is false; and a worktree at `<rel>/<name>` for each
+ * name, on a branch of that name. Returns the store's folder and a client
+ * bound to the repository.
  */
 function bareStore(
   rel: string,
   url: string,
   names: string[],
-  gitFile = true,
+  opts: { store?: '.bare' | '.git'; gitFile?: boolean } = {},
 ): { dir: string; store: Git } {
-  const seed = makeGitFixture({ dir: join(sb.root, 'seed', rel) })
+  const name = opts.store ?? '.bare'
+  // Under seed/, whatever `rel` climbs out of the home directory.
+  const seed = makeGitFixture({
+    dir: join(sb.root, 'seed', ...rel.split('/').filter((p) => p !== '..')),
+  })
   seed.commit('first')
   const dir = join(sb.home, rel)
   mkdirSync(dir, { recursive: true })
-  new Git(dir).clone(seed.dir, '.bare', { bare: true, quiet: true })
-  if (gitFile) writeFileSync(join(dir, '.git'), 'gitdir: ./.bare\n')
-  const store = new Git(join(dir, '.bare'))
+  new Git(dir).clone(seed.dir, name, { bare: true, quiet: true })
+  if (name === '.bare' && opts.gitFile !== false) {
+    writeFileSync(join(dir, '.git'), 'gitdir: ./.bare\n')
+  }
+  const store = new Git(join(dir, name))
   store.configSet('remote.origin.url', url)
   // `main` is the seed's branch, already in the store.
   for (const name of names) {
@@ -273,7 +280,7 @@ describe('locateCheckout', () => {
       'dev/widgets',
       'git@github.com:acme/widgets.git',
       ['main', 'feature-x'],
-      false,
+      { gitFile: false },
     )
     expect(locateCheckout('acme/widgets', sb.opts)).toEqual([
       {
@@ -284,18 +291,30 @@ describe('locateCheckout', () => {
   })
 
   test('a bare repository as the .git folder is found through its worktrees', () => {
-    const seed = makeGitFixture({ dir: join(sb.root, 'seed', 'widgets') })
-    seed.commit('first')
-    const dir = join(sb.home, 'dev', 'widgets')
-    mkdirSync(dir, { recursive: true })
-    new Git(dir).clone(seed.dir, '.git', { bare: true, quiet: true })
-    const store = new Git(join(dir, '.git'))
-    store.configSet('remote.origin.url', 'git@github.com:acme/widgets.git')
-    store.worktreeAdd(join(dir, 'main'))
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', ['main'], {
+      store: '.git',
+    })
     expect(locateCheckout('acme/widgets', sb.opts)).toEqual([
       { path: join(dir, 'main'), origin: { host: 'github.com', owner: 'acme', repo: 'widgets' } },
     ])
   })
+
+  test.each([
+    { store: '.git', rel: 'dev/widgets', where: 'under a root' },
+    { store: '.bare', rel: 'dev/widgets', where: 'under a root' },
+    { store: '.git', rel: '../elsewhere/widgets', where: 'outside the roots' },
+    { store: '.bare', rel: '../elsewhere/widgets', where: 'outside the roots' },
+  ] as const)(
+    'a bare $store store $where, with its only worktree under another root, is that worktree, once',
+    ({ store, rel }) => {
+      const { store: git } = bareStore(rel, 'git@github.com:acme/widgets.git', [], { store })
+      const worktree = join(sb.home, 'work', 'widgets-main')
+      git.worktreeAdd(worktree, { startPoint: 'main' })
+      expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([
+        { path: worktree, origin: { host: 'github.com', owner: 'acme', repo: 'widgets' } },
+      ])
+    },
+  )
 
   test('a bare store with no worktree on its HEAD branch counts as its first worktree by path', () => {
     const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
