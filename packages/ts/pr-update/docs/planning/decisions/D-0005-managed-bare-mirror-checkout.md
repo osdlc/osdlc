@@ -605,10 +605,12 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
 - Project config at `<repo>/.osdlc/pr-update.yaml` instead of `pr-update.yaml`
   at the root. No repository commits a `pr-update.yaml` today, so the move would
   break no one, but it is not part of this record.
-- ref-lease should take a runner. It makes its own git client, so a target's
-  `git-ref` record and lease cannot go through `withoutRepositoryVars` and
-  instead name the target's repository in their environment (Build note
-  "Repository variables (`GIT_DIR` and the rest)").
+- ref-lease should take a runner. Done: it takes one now, and a target's
+  `git-ref` record and lease run on the same runner and environment as the
+  target's other git calls (`targetGitOptions`), so they go through
+  `withoutRepositoryVars` too. They used to name the target's repository in
+  their environment instead (Build note "Repository variables (`GIT_DIR` and
+  the rest)").
 - A folder check on Windows. Ownership and mode are checked on POSIX only:
   NTFS ACLs are not read, so on Windows a clone directory or `worktrees/`
   that another user can write to is not refused.
@@ -993,9 +995,9 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   of the omnibus asked for the same for a clone's `NO_MAINTENANCE` keys, which
   an inherited `-c gc.auto=…` could turn back on: `targetGitEnv` sets
   `maintenance.auto=false` and `gc.auto=0` the same way, for every git call
-  in a target and for a target's `git-ref` record and lease (`refEnv` in
-  `defaults.ts`). Since `targetGitOptions` also serves the project root's
-  run worktrees and kept trees, pr-update's rebases, merges, commits and
+  in a target, a target's `git-ref` record and lease included. Since
+  `targetGitOptions` also serves the project root's run worktrees and kept
+  trees, pr-update's rebases, merges, commits and
   pushes there start no `gc --auto` either; the root's own fetch still can,
   and one rule for every call that carries hooks off keeps a per-call `env`
   from dropping a key. A clone's foreground maintenance still gets git's default
@@ -1009,7 +1011,8 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   `GIT_CEILING_DIRECTORIES` unset, through typed-git's
   `withoutRepositoryVars` (`REPOSITORY_VARS`), as the locator's own calls do:
   - every git call for a target other than the project root, including the
-    git that `gh repo clone` runs;
+    git that `gh repo clone` runs and its `git-ref` record and lease, which
+    get the runner through ref-lease's `runner` option;
   - every git call the update makes through the client it updates a checkout
     with, the project root's included, since that client runs in the run's
     worktrees and kept trees;
@@ -1035,16 +1038,8 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   and the later checks report what is missing. `GIT_CEILING_DIRECTORIES` is
   among these variables, though it chooses no repository: an inherited one can
   stop git finding the directory's own, so it is cleared with the rest
-  (typed-git's `REPOSITORY_VARS` gives the reasons). A target's `git-ref`
-  record and lease run through ref-lease, which makes its own git client and
-  takes no runner (Follow-ups). Their environment names the target's
-  repository instead: `GIT_DIR` and `GIT_COMMON_DIR` are its common directory,
-  `GIT_OBJECT_DIRECTORY` its objects, and `GIT_ALTERNATE_OBJECT_DIRECTORIES`
-  is empty, and a value set wins over an inherited one. ref-lease runs only
-  `hash-object`, `mktree`, `commit-tree`, `update-ref`, `fetch`, `push` and
-  `ls-remote`, which read neither a work tree nor an index, so an inherited
-  `GIT_WORK_TREE` or `GIT_INDEX_FILE` changes nothing there. A library host's
-  own `runVerb` and repair are its own to run.
+  (typed-git's `REPOSITORY_VARS` gives the reasons). A library host's own
+  `runVerb` and repair are its own to run.
 - **How a target's PRs are listed.** Every target other than the project
   root is listed by name. Through `gh` that is `--repo owner/name` with
   `GH_HOST` set to the target's host, port kept, github.com included, so a

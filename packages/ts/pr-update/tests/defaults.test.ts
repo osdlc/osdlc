@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
 import { prUpdateConfigSchema, prUpdateStandaloneSchema } from '../src/config.ts'
-import { commandRepair, refEnv, standalonePorts } from '../src/defaults.ts'
+import { commandRepair, standalonePorts } from '../src/defaults.ts'
 import { prUpdatePaths } from '../src/machine.ts'
 import { listAttempts } from '../src/update/attempts.ts'
 import type { RepairRequest } from '../src/ports.ts'
@@ -158,11 +158,10 @@ describe("the config of a target's git calls", () => {
       "'gc.auto'='1' 'maintenance.auto'='true' 'core.hooksPath'='.husky'",
     )
     try {
-      for (const env of [refEnv(dir, undefined), refEnv(join(dir, 'missing'), undefined)]) {
-        expect(read(dir, env, 'gc.auto')).toBe('0')
-        expect(read(dir, env, 'maintenance.auto')).toBe('false')
-        expect(read(dir, env, 'core.hooksPath')).toBe('/dev/null')
-      }
+      const env = targetGitOptions().env
+      expect(read(dir, env, 'gc.auto')).toBe('0')
+      expect(read(dir, env, 'maintenance.auto')).toBe('false')
+      expect(read(dir, env, 'core.hooksPath')).toBe('/dev/null')
     } finally {
       vi.unstubAllEnvs()
     }
@@ -176,9 +175,7 @@ describe("the config of a target's git calls", () => {
     if (process.platform === 'win32') expect(targetGitEnv({ Path: path }).PATH).toBe(abs.join(';'))
     else expect(targetGitEnv({ PATH: `.${delimiter}bin` }).PATH).toBe('/usr/bin:/bin')
     expect('PATH' in targetGitEnv({})).toBe(false)
-    for (const env of [refEnv(dir, undefined), targetGitOptions().env]) {
-      expect(env.PATH).toBe(absolutePathEntries(process.env.PATH))
-    }
+    expect(targetGitOptions().env.PATH).toBe(absolutePathEntries(process.env.PATH))
   })
 
   test("a target's git client keeps background maintenance off, over a parent git's -c", () => {

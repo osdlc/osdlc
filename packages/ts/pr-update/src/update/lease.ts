@@ -12,6 +12,7 @@
 import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 
+import type { CommandRunner } from '@osdlc/command-seam'
 import { CasFailed, claim, refKey, release } from '@osdlc/ref-lease'
 
 import type { BranchLease, LeaseGrant } from '../ports.ts'
@@ -34,6 +35,8 @@ export interface RefBranchLeaseOptions {
   cwd: string
   /** Merged over the process environment for every git call (see `targetGitEnv`). */
   env?: Readonly<Record<string, string>> | undefined
+  /** Starts every git call (see `targetGitOptions`). Default: ref-lease's own. */
+  runner?: CommandRunner | undefined
   /** The `ref_prefix` setting. Default `refs/pr-update/`. */
   refPrefix?: string
   ttlMs: number
@@ -72,7 +75,11 @@ function decode(v: unknown): LeasePayload {
 
 export function refBranchLease(opts: RefBranchLeaseOptions): BranchLease {
   const { remote } = opts
-  const git = { cwd: opts.cwd, ...(opts.env === undefined ? {} : { env: opts.env }) }
+  const git = {
+    cwd: opts.cwd,
+    ...(opts.env === undefined ? {} : { env: opts.env }),
+    ...(opts.runner === undefined ? {} : { runner: opts.runner }),
+  }
   const refPrefix = opts.refPrefix ?? DEFAULT_REF_PREFIX
   const holder = opts.holder ?? defaultHolder()
   const now = opts.now ?? (() => new Date())

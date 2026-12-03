@@ -12,6 +12,7 @@
  * a `GitFailed` that names the setting to fall back to (`attempts.store: file`).
  */
 
+import type { CommandRunner } from '@osdlc/command-seam'
 import { GitFailed, refKey, refStore } from '@osdlc/ref-lease'
 
 import type { AttemptKey, AttemptRecord, AttemptStore } from '../ports.ts'
@@ -47,6 +48,8 @@ export interface RefAttemptStoreOptions {
   cwd: string
   /** Merged over the process environment for every git call (see `targetGitEnv`). */
   env?: Readonly<Record<string, string>> | undefined
+  /** Starts every git call (see `targetGitOptions`). Default: ref-lease's own. */
+  runner?: CommandRunner | undefined
   /** Where attempt refs live. Default `refs/pr-update/attempts/`. */
   prefix?: string
   now?: () => Date
@@ -100,6 +103,7 @@ export function refAttemptStore(opts: RefAttemptStoreOptions): RefAttemptStore {
     remote,
     cwd: opts.cwd,
     ...(opts.env === undefined ? {} : { env: opts.env }),
+    ...(opts.runner === undefined ? {} : { runner: opts.runner }),
     prefix: opts.prefix ?? attemptsPrefix(DEFAULT_REF_PREFIX),
     decode,
     label: labelOf,
