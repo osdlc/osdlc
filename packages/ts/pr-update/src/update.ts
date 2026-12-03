@@ -463,7 +463,7 @@ export const output = z.object({
     .literal(true)
     .optional()
     .describe(
-      "Present when a run that writes made a run worktree where `Ports.targetHome` puts it (for the CLI, `worktrees/` in pr-update's cache directory), even when no PR there got as far as a result. The CLI's pruning after the run reads it.",
+      "Present when a run that writes made, or tried to make, a run worktree where `Ports.targetHome` puts it (for the CLI, `worktrees/` in pr-update's cache directory), even when no PR there got as far as a result. The CLI's pruning after the run reads it.",
     ),
   repos: z
     .array(repoEntry)
@@ -624,7 +624,7 @@ export async function runUpdate(args: UpdateArgs, env: UpdateEnv): Promise<Updat
   try {
     return await updateRun(args, env)
   } finally {
-    // A clone whose group never reached `worktree add` still holds its lock.
+    // A clone whose group's turn never came (the run ended first) still holds its lock.
     env.clones?.close()
   }
 }
@@ -816,8 +816,8 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     const git = gitOf(path, env)
     // `<run>` last: a later run reads the pid of a killed one from it.
     const worktreeRoot = join(at.worktrees, runId)
-    // `updateAll` makes it for any PR left, before it asks for a lease, so even a run whose
-    // every lease is refused wrote there.
+    // `updateAll` makes it, or tries to, for any PR left, before it asks for a lease, so even a
+    // run whose every lease is refused wrote there.
     if (writes && group.length > 0) madeTargetWorktree = true
     const verifyVerbs =
       verify === 'detect'
