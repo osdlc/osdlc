@@ -198,8 +198,7 @@ pub async fn require_signature(
     next: Next,
 ) -> Response {
     let (mut parts, body) = req.into_parts();
-    // Cheap checks first, none of which touches the key store or reads the body: header shapes,
-    // the timestamp window and the declared body size.
+    // Cheap checks first, before any key lookup or body read.
     let presented = match Presented::parse(|n| parts.headers.get(n).and_then(|v| v.to_str().ok())) {
         Ok(p) => p,
         Err(e) => return guard.reject(&e),
