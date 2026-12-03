@@ -559,10 +559,10 @@ export interface UpdateEnv extends SurveyEnv {
   /**
    * The trust gate for a target other than the project root: null when the run may start its
    * commands (resolvers, lockfile install, verify, repair) in that target's worktrees, else the
-   * reason its PRs are skipped. Asked once per such target the run would fetch or clone, one at
-   * a time, before any of them is cloned or fetched, and whether or not it turns out to have a
-   * PR to update: a located checkout or a managed clone that exists, and, when the run has
-   * `clones`, a GitHub target with no checkout yet (`path` and `source` null). An untrusted
+   * reason its PRs are skipped. Asked once per such target, one at a time, before any of them is
+   * cloned or fetched, and whether or not it turns out to have a PR to update: a located checkout
+   * or a managed clone that exists, and, when the run has `clones`, a GitHub target with no
+   * checkout yet (`path` and `source` null), whether or not this run clones it. An untrusted
    * target is never cloned or fetched. Absent means every target may: a host applies its own
    * trust rules in `Ports.resolveVerifyVerbs`.
    */
@@ -985,25 +985,19 @@ function gitOf(path: string, env: Pick<UpdateEnv, 'git'>): Git {
  * records (D-0005's Build notes list them). The project root is asked about as any other, with
  * `source: 'root'`; its record and lease are `Ports.attempts` and `Ports.lease` where set. Git
  * runs in each checkout with hooks off, and a path other than the project root's is resolved
- * through symlinks once, here.
+ * through symlinks once, here, by {@link identityOf}, as the trust gate saw it.
  */
 function servedTargets(repoTargets: readonly RepoTarget[], env: UpdateEnv): Map<string, Served> {
   const out = new Map<string, Served>()
   for (const t of repoTargets) {
     if (t.path === null) continue
     const root = isProjectRoot(t.path, t.source, env)
-    // Resolved once: the worktrees and the kept record see this path, as the trust gate did
-    // (`trustedTargets`).
-    const path = root ? t.path : realOr(t.path)
-    const [owner = '', name = ''] = t.repo.split('/')
+    // Resolved once: the worktrees and the kept record all see this path.
     const target: TargetCheckout = {
-      host: hostKey(t.host ?? 'github.com'),
-      owner,
-      name,
-      path,
+      ...identityOf(t, t.path, root),
       source: root ? 'root' : (t.source as Exclude<typeof t.source, 'root' | null>),
-      remote: t.remote,
     }
+    const path = target.path
     const home = env.ports.targetHome(target)
     const records = ownedUnder([home.worktrees, home.kept])
     out.set(t.repo, {
@@ -1039,13 +1033,33 @@ function isProjectRoot(
 }
 
 /**
+ * A target as the trust gate and `Ports.targetHome` are asked about it, but for `source`: the
+ * repository, its host without the port, its remote, and `path`, resolved through symlinks unless
+ * it is the project root's (`root`). One place, so a trust key and a served path cannot drift
+ * apart.
+ */
+function identityOf<P extends string | null>(
+  t: RepoTarget,
+  path: P,
+  root: boolean,
+): Omit<TrustTarget, 'path' | 'source'> & { path: P } {
+  const [owner = '', name = ''] = t.repo.split('/')
+  return {
+    host: hostKey(t.host ?? 'github.com'),
+    owner,
+    name,
+    path: (path === null || root ? path : realOr(path)) as P,
+    remote: t.remote,
+  }
+}
+
+/**
  * `targets`, each one `gate` refuses left with no checkout and the gate's reason as `unserved`, so
  * it is never cloned or fetched and its PRs are skipped with that reason. The gate is asked, one
- * target at a time since it may ask the person, about every target the run would fetch or clone
- * but the project root: one with a checkout (located, or a managed clone that exists), and, when
- * the run has `clones`, a GitHub target with no checkout yet. A target already unserved, or one
- * no clone can serve, is left as it is. A checkout's path is resolved through symlinks, as
- * {@link servedTargets} resolves it, so a grant on the resolved path matches.
+ * target at a time since it may ask the person, about every target but the project root that has
+ * a checkout (located, or a managed clone that exists), and, when the run has `clones`, about a
+ * GitHub target with no checkout yet, whether or not this run clones it (a rehearsal does not).
+ * A target already unserved, or one no clone can serve, is left as it is.
  */
 async function trustedTargets(
   targets: readonly RepoTarget[],
@@ -1068,15 +1082,7 @@ function trustTargetOf(t: RepoTarget, env: UpdateEnv): TrustTarget | null {
     return null
   }
   if (t.path !== null && isProjectRoot(t.path, t.source, env)) return null
-  const [owner = '', name = ''] = t.repo.split('/')
-  return {
-    host: hostKey(t.host ?? 'github.com'),
-    owner,
-    name,
-    path: t.path === null ? null : realOr(t.path),
-    source: t.source,
-    remote: t.remote,
-  }
+  return { ...identityOf(t, t.path, false), source: t.source }
 }
 
 /** The real path of the git common directory of the checkout at `path`, or undefined. */

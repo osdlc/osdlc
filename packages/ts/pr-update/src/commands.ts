@@ -36,7 +36,13 @@ import { homeDir } from '@osdlc/tiered-dirs'
 import { selectedCodeHostFor } from './code-host.ts'
 import { loadConfigLayers } from './config-file.ts'
 import { standalonePorts } from './defaults.ts'
-import { MirrorDirError, managedClones, mirrorDirFrom, type MirrorAsker } from './mirror.ts'
+import {
+  MirrorDirError,
+  managedClones,
+  mirrorDirFrom,
+  type MirrorAsker,
+  type StandaloneClones,
+} from './mirror.ts'
 import { formatBytes, pruneMirror } from './prune.ts'
 import { gitMissingFailure, preflight, repositoryVarsRefusal, type WhichSeam } from './preflight.ts'
 import {
@@ -295,7 +301,7 @@ function runEnv(
   remote = 'origin',
   notice: (line: string) => void = () => {},
   mirror: MirrorRun = { apply: false },
-): UpdateEnv {
+): UpdateEnv & { clones: StandaloneClones } {
   const git = gitRunner(seams)
   const gh = seams.gh ?? spawnRunner('gh', { absolutePathOnly: true })
   const projectRoot = ctx.cwd
@@ -775,16 +781,22 @@ export function updateCommand(seams: CliSeams) {
       )
       // A --repo target is gated by its own trust, whatever chose the command: the commands run
       // in its files. --trust covers it too. The gate runs before the target is cloned or
-      // fetched, so before the question about cloning: an untrusted target is never asked about.
-      // Only a run that writes asks about trust, and not under --no-trust.
+      // fetched, so before the question about cloning: an untrusted target is never the subject
+      // of that question. Only a run that writes asks about trust, and not under --no-trust.
+      const gate = targetTrustGate({
+        cfg: base.cfg,
+        trust: flags.trust === true,
+        env: ctx.env,
+        ...(flags.apply && flags.trust === undefined ? { ask } : {}),
+      })
       const env: UpdateEnv = {
         ...base,
-        targetTrust: targetTrustGate({
-          cfg: base.cfg,
-          trust: flags.trust === true,
-          env: ctx.env,
-          ...(flags.apply && flags.trust === undefined ? { ask } : {}),
-        }),
+        // Under `checkout: local` a target with no checkout is never cloned, so it is not asked
+        // about: `provide` skips it with its own reason, and no grant is saved for nothing.
+        targetTrust: (target) =>
+          target.path === null && base.clones.consent().consent === 'local'
+            ? Promise.resolve(null)
+            : gate(target),
       }
       noteOldPlace(ctx)
       let out: UpdateOutput

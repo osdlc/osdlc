@@ -925,6 +925,20 @@ describe('the trust gate for a clone', () => {
     expect(clonesMade()).toEqual([])
   })
 
+  test('under checkout: local, a target with no checkout is not asked about: it is skipped as never cloned', async () => {
+    gated()
+    writeMachine('checkout: local\n')
+    const t = answering('2')
+    const r = await runWith(t.seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
+    expect(r.code).toBe(EXIT.ok)
+    expect(t.asked()).toBe('')
+    expect(JSON.parse(r.out).skipped[0].reason).toBe(
+      `no checkout on this machine, and checkout: local in ${machinePath()} makes no clone`,
+    )
+    expect(clonesMade()).toEqual([])
+    expect(await trusted()).toBe(false)
+  })
+
   test('--trust answers for the run: nothing is asked or saved, and it is served', async () => {
     gated()
     const dir = join(scratch, 'clones')

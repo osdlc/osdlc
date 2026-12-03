@@ -186,15 +186,18 @@ export interface FoundCheckout {
 /**
  * A repository the trust gate (`UpdateEnv.targetTrust`) is asked about, before the run clones or
  * fetches it: the repository, lower-cased, and the checkout that would serve the run. A target
- * with no checkout yet, which a managed clone may serve, has null `path` and `source`. Every
- * {@link TargetCheckout} is one.
+ * with no checkout yet, which a managed clone may serve, has null `path` and `source`, so a gate
+ * must handle both being null.
  */
 export interface TrustTarget extends LocateTarget {
   /** The checkout that would serve the run, absolute; null for a target not cloned yet. */
   path: string | null
   /** Where {@link path} came from; null with it. The gate is not asked about the project root. */
   source: CheckoutSource | null
-  /** The remote the run would fetch from and push to. */
+  /**
+   * The remote the run would fetch from and push to. For a target not cloned yet it is the run's
+   * `--remote`, not the `origin` its clone is served through.
+   */
   remote: string
 }
 
@@ -202,7 +205,7 @@ export interface TrustTarget extends LocateTarget {
  * A repository the run updates, as {@link Ports.targetHome} is asked about it: the repository,
  * lower-cased, and the checkout serving the run.
  */
-export interface TargetCheckout extends LocateTarget {
+export interface TargetCheckout extends TrustTarget {
   /** The checkout the run is served from, absolute. */
   path: string
   /** Where {@link path} came from. */
