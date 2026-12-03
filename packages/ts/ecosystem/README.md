@@ -175,10 +175,13 @@ worktree of it the walk reaches directly gives the same row, wherever the
 store is.
 
 The same goes for a worktree of any bare repository that the walk reaches
-under a root, such as one beside `widgets.git`. pr-update's managed clones are
-bare repositories with run worktrees, but the default roots never reach them:
-they sit under `~/.cache`, a dot folder the walk skips, and deeper than
-`maxDepth`. Only a root listed inside that cache would find them.
+under a root, such as one beside `widgets.git`, and to a linked worktree of a
+repository whose main worktree folder is gone (a `--separate-git-dir` clone,
+say). pr-update's managed clones are bare repositories with run worktrees, but
+the default roots never reach them: they sit in the XDG cache directory
+(`~/.cache` unless `XDG_CACHE_HOME` moves it), deeper than `maxDepth`, and
+under a dot folder the walk skips in the default case. Only a root listed
+inside that cache would find them.
 
 `target` is `owner/name`, which matches on any host, `host/owner/name`, or a
 typed-git `RepoCoordinate`. `parseRepoTarget(text)` turns the first two into

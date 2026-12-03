@@ -205,8 +205,9 @@ function byPath(a: { path: string }, b: { path: string }): number {
  * whose real common directory is `common`. A checkout whose `.git` folder is
  * the common directory is its own main checkout. A linked worktree resolves
  * to its main checkout, when git names one and it is the top of a working
- * tree. Otherwise the repository is a bare store, and {@link storeCheckout}
- * picks one of its worktrees. typed-git's `mainCheckout` answers null for a
+ * tree. Otherwise (a bare store, or a `--separate-git-dir` repository whose
+ * main worktree folder is gone) {@link storeCheckout} picks one of its
+ * worktrees. typed-git's `mainCheckout` answers null for a
  * store such as `proj/.bare`, but `proj` for a bare `proj/.git`, which is no
  * working tree, so its answer is checked.
  */
