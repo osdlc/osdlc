@@ -425,7 +425,7 @@ without `--apply`, holds a clone's lock:
 - from before its survey, when it takes the locks of every clone it will use,
   in sorted path order; this is also when it clones;
 - until it knows the clone has no PR to update, after picking the PRs, or else
-  until that clone's run worktree is made. With several targets, a clone
+  until that clone's run worktree is made, or fails to be. With several targets, a clone
   whose turn comes later stays held while the targets before it are updated;
 - and again while it keeps a failed PR's worktree and adds the run's next
   one (`--keep-failed`), while it removes the run worktree, or while it
