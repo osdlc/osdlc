@@ -1,13 +1,19 @@
 /**
  * The web view's script: sign in with the boot token, then draw each tab from
- * the server's read-only routes. The plan and receipt views are
- * `render.ts`'s, the same markup the `report` command writes to a file.
+ * the server's routes, and clean the rows a person ticks once they confirm
+ * what a dry run of them shows. The plan and receipt views are `render.ts`'s,
+ * the same markup the `report` command writes to a file, with a tick per row.
  */
 
 import type { ConfigReport, PluginRow } from '../cli.ts'
+import { renderCleanProgress, renderConfirm, renderTickGroups, tickTotal } from './clean.ts'
 import {
   ACTION_LABELS,
   ACTIONS,
+  type CleanProgressEvent,
+  type CleanRequest,
+  type CleanStatus,
+  type CleanView,
   type HistoryView,
   type PlanView,
   type ProgressEvent,
@@ -24,6 +30,7 @@ import {
   renderReceipt,
   rowData,
   tallyText,
+  tickKind,
 } from './render.ts'
 
 const TOKEN_KEY = 'workstation-cleaner.token'
@@ -61,11 +68,23 @@ async function signIn(boot: string): Promise<boolean> {
   return true
 }
 
-/** One API call with the bearer token; throws with the server's message, or `notFound` for a 404. */
-async function api<T>(path: string, method: 'GET' | 'POST' = 'GET', notFound?: string): Promise<T> {
+/**
+ * One API call with the bearer token, and `send` as its JSON body when given; throws
+ * with the server's message, or `notFound` for a 404.
+ */
+async function api<T>(
+  path: string,
+  method: 'GET' | 'POST' = 'GET',
+  notFound?: string,
+  send?: unknown,
+): Promise<T> {
   const res = await fetch(path, {
     method,
-    headers: { authorization: `Bearer ${token}` },
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(send === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+    ...(send === undefined ? {} : { body: JSON.stringify(send) }),
     cache: 'no-store',
   })
   if (res.status === 401) throw new Error('signed out: start the server again for a new link')
@@ -262,6 +281,9 @@ const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 async function runSurvey(): Promise<void> {
   const button = $('run') as HTMLButtonElement
   button.disabled = true
+  // The rows on show are no longer the survey's to clean.
+  ticking = null
+  updateTicks()
   // Shown again when this survey ends: until then its plan is not there to see.
   ;($('raw-plan') as HTMLButtonElement).hidden = true
   $('run-state').textContent = 'Surveying...'
@@ -291,7 +313,7 @@ async function runSurvey(): Promise<void> {
             gone: 'This survey’s plan is gone: a later survey has ended since. Run the survey again.',
           }
     ;($('raw-plan') as HTMLButtonElement).hidden = rawSources.plan === null
-    $('status-out').innerHTML = renderPlan(view, {})
+    $('status-out').innerHTML = renderPlan(view, {}, true)
     options(
       $('f-plugin') as HTMLSelectElement,
       view.plugins.map((p) => [p, p]),
@@ -306,6 +328,7 @@ async function runSurvey(): Promise<void> {
     )
     $('filters').hidden = view.total.count === 0
     applyFilters()
+    setUpTicks(view)
     $('run-state').textContent =
       `Surveyed in ${((Date.now() - started) / 1000).toFixed(1)} s: ${tallyText(view.total)} found. Nothing was deleted.`
   } catch (err) {
@@ -317,6 +340,210 @@ async function runSurvey(): Promise<void> {
     ;($('progress-out') as HTMLDetailsElement).open = false
     button.disabled = false
   }
+}
+
+// ---------------------------------------------------------------- clean
+
+/** The survey whose rows are ticked, and each row's id with `~`; null while there is none to clean from. */
+let ticking: { run: number; labels: Map<string, string> } | null = null
+
+/** A clean or its dry run is running here. */
+let cleaning = false
+
+const tickBoxes = (): HTMLInputElement[] => [
+  ...$('status-out').querySelectorAll<HTMLInputElement>('input.tick'),
+]
+
+/** The rows a group tick takes: those that delete by default, whose `by` is `value`. */
+const groupBoxes = (by: string, value: string): HTMLInputElement[] =>
+  tickBoxes().filter((b) => b.dataset['kind'] === 'group' && b.closest('tr')?.dataset[by] === value)
+
+/** Draw the group ticks of `view`'s rows, and show the tick bar when any row has a tick. */
+function setUpTicks(view: PlanView): void {
+  const rows = view.groups.flatMap((g) => g.candidates)
+  const grouped = rows.filter((c) => tickKind(c) === 'group')
+  const counted = (values: string[], label: (v: string) => string = (v) => v) =>
+    [...new Set(values)].map((v) => ({
+      value: v,
+      label: label(v),
+      count: values.filter((x) => x === v).length,
+    }))
+  $('tick-groups').innerHTML = renderTickGroups([
+    { by: 'plugin', label: 'Plugin', values: counted(grouped.map((c) => c.owner)) },
+    { by: 'cost', label: 'Cost', values: counted(grouped.map((c) => c.cost ?? 'not said')) },
+    {
+      by: 'action',
+      label: 'By default',
+      values: counted(
+        grouped.map((c) => c.action),
+        (a) => ACTION_LABELS[a as keyof typeof ACTION_LABELS],
+      ),
+    },
+  ])
+  ticking =
+    view.run === undefined
+      ? null
+      : { run: view.run, labels: new Map(rows.map((c) => [c.id, c.label])) }
+  $('select-bar').hidden = rows.every((c) => tickKind(c) === null)
+  updateTicks()
+}
+
+/** The running total, the Clean button, and each group tick: on when all its rows are, half when some. */
+function updateTicks(): void {
+  let rows = 0
+  let held = 0
+  let bytes = 0
+  let unsized = 0
+  for (const b of tickBoxes()) {
+    if (!b.checked) continue
+    rows += 1
+    if (b.closest('tr')?.dataset['action'] === 'review') held += 1
+    const size = b.dataset['bytes']
+    if (size === undefined || size === '') unsized += 1
+    else bytes += Number(size)
+  }
+  $('tick-total').textContent = tickTotal(rows, held, bytes, unsized)
+  ;($('clean') as HTMLButtonElement).disabled = cleaning || ticking === null || rows === 0
+  for (const g of $('tick-groups').querySelectorAll<HTMLInputElement>('input.group-tick')) {
+    const boxes = groupBoxes(g.dataset['by']!, g.dataset['value']!)
+    const on = boxes.filter((b) => b.checked).length
+    g.checked = boxes.length > 0 && on === boxes.length
+    g.indeterminate = on > 0 && on < boxes.length
+  }
+}
+
+/** The ticked rows, and per protest code the held rows ticked that carry it: a yes for each alone. */
+function ticked(): Pick<CleanRequest, 'ids' | 'allow'> {
+  const ids: string[] = []
+  const allow: Record<string, string[]> = {}
+  for (const b of tickBoxes()) {
+    if (!b.checked) continue
+    const id = b.dataset['id']!
+    ids.push(id)
+    for (const code of JSON.parse(b.dataset['codes'] ?? '[]') as string[]) {
+      ;(allow[code] ??= []).push(id)
+    }
+  }
+  return { ids, allow }
+}
+
+/** The events of the clean the server runs, or ran last, as far as this page has them. */
+const seenClean: { run: number; events: CleanProgressEvent[]; next: number } = {
+  run: -1,
+  events: [],
+  next: 0,
+}
+
+async function pollClean(): Promise<CleanStatus> {
+  const status = await api<CleanStatus>(
+    `/api/clean/progress?run=${seenClean.run}&since=${seenClean.next}`,
+  )
+  if (status.run !== seenClean.run) {
+    seenClean.run = status.run
+    seenClean.events = []
+  }
+  seenClean.events.push(...status.events)
+  seenClean.next = status.next
+  const box = $('clean-progress')
+  box.hidden = status.state === 'idle'
+  box.innerHTML = renderCleanProgress(status, seenClean.events, ticking?.labels)
+  return status
+}
+
+/** Send `request` and show the clean's progress until it answers. */
+async function sendClean(request: CleanRequest): Promise<CleanView> {
+  cleaning = true
+  ;($('run') as HTMLButtonElement).disabled = true
+  updateTicks()
+  let ended = false
+  const answer = api<CleanView>('/api/clean', 'POST', undefined, request).finally(() => {
+    ended = true
+  })
+  const polling = (async () => {
+    while (!ended) {
+      await pollClean().catch(() => undefined)
+      await pause(250)
+    }
+    await pollClean().catch(() => undefined)
+  })()
+  try {
+    return await answer
+  } finally {
+    await polling
+    cleaning = false
+    ;($('run') as HTMLButtonElement).disabled = false
+    updateTicks()
+  }
+}
+
+/** The dry run the open confirmation shows, and what was ticked for it. */
+let pending: { view: CleanView; allow: CleanRequest['allow'] } | null = null
+
+/** Clean pressed: a dry run of the ticked rows, then the confirmation it builds. */
+async function startClean(): Promise<void> {
+  if (ticking === null) return
+  const asked = ticked()
+  $('clean-out').innerHTML = ''
+  try {
+    const view = await sendClean({ run: ticking.run, ...asked, dryRun: true })
+    pending = { view, allow: asked.allow }
+    $('confirm-body').innerHTML = renderConfirm(view)
+    ;($('confirm-yes') as HTMLButtonElement).disabled = view.run.length === 0
+    ;($('confirm-yes') as HTMLButtonElement).textContent =
+      view.run.length === 0 ? 'Delete' : `Delete ${tallyText(view.total)}`
+    ;($('confirm') as HTMLDialogElement).showModal()
+  } catch (err) {
+    $('clean-out').innerHTML = errorCard(err)
+  }
+}
+
+/**
+ * Confirm pressed: clean exactly the rows the dry run said would run, each
+ * held one allowed for itself alone. The server checks them once more and
+ * runs no row the dry run left out. Then the survey runs again: the rows on
+ * show are no longer what is on disk.
+ */
+async function confirmClean(): Promise<void> {
+  ;($('confirm') as HTMLDialogElement).close()
+  const shown = pending
+  pending = null
+  if (shown === null || ticking === null) return
+  const ids = shown.view.run.map((r) => r.id)
+  const allow = Object.fromEntries(
+    Object.entries(shown.allow)
+      .map(([code, rows]) => [code, rows.filter((id) => ids.includes(id))] as const)
+      .filter(([, rows]) => rows.length > 0),
+  )
+  try {
+    const view = await sendClean({ run: ticking.run, ids, allow, dryRun: false })
+    const receipt = view.receipt
+    $('clean-out').innerHTML =
+      receipt === undefined
+        ? ''
+        : `<section class="card"><div class="toolbar"><h2>Clean done</h2>` +
+          `<a href="#history" id="open-receipt">Open ${h(receipt.name)} in History</a></div>` +
+          renderReceipt(receipt.view, undefined) +
+          '</section>'
+    if (receipt !== undefined) {
+      $('open-receipt').addEventListener('click', (e) => {
+        e.preventDefault()
+        void openReceipt(receipt.name)
+      })
+    }
+  } catch (err) {
+    $('clean-out').innerHTML = errorCard(err)
+  } finally {
+    // The receipts list has a new one.
+    loaded.delete('history')
+  }
+  await runSurvey()
+}
+
+/** Show the History tab with the receipt `name` open. */
+async function openReceipt(name: string): Promise<void> {
+  loaded.add('history')
+  showTab('history')
+  await loadHistory(name)
 }
 
 // ---------------------------------------------------------------- plugins
@@ -424,7 +651,8 @@ async function showReceipt(name: string): Promise<void> {
   }
 }
 
-async function loadHistory(): Promise<void> {
+/** The History tab, with the receipt `open` shown, or else the newest. */
+async function loadHistory(open?: string): Promise<void> {
   const out = $('history-out')
   try {
     const view = await api<HistoryView>('/api/history')
@@ -460,7 +688,8 @@ async function loadHistory(): Promise<void> {
         if (e.key === 'Enter') open()
       })
     }
-    if (view.receipts[0] !== undefined) void showReceipt(view.receipts[0].name)
+    const first = open ?? view.receipts[0]?.name
+    if (first !== undefined) void showReceipt(first)
   } catch (err) {
     out.innerHTML = errorCard(err)
   }
@@ -500,6 +729,29 @@ async function start(): Promise<void> {
   $('receipt-out').addEventListener('toggle', (e) => fillFold(e, rawSources.receipt), true)
   for (const id of ['f-plugin', 'f-cost', 'f-action'])
     $(id).addEventListener('change', applyFilters)
+  $('status-out').addEventListener('change', (e) => {
+    if (e.target instanceof HTMLInputElement && e.target.classList.contains('tick')) updateTicks()
+  })
+  $('tick-groups').addEventListener('change', (e) => {
+    const g = e.target
+    if (!(g instanceof HTMLInputElement) || !g.classList.contains('group-tick')) return
+    for (const b of groupBoxes(g.dataset['by']!, g.dataset['value']!)) b.checked = g.checked
+    updateTicks()
+  })
+  $('tick-all').addEventListener('click', () => {
+    for (const b of tickBoxes()) if (b.dataset['kind'] === 'group') b.checked = true
+    updateTicks()
+  })
+  $('tick-none').addEventListener('click', () => {
+    for (const b of tickBoxes()) b.checked = false
+    updateTicks()
+  })
+  $('clean').addEventListener('click', () => void startClean())
+  $('confirm-yes').addEventListener('click', () => void confirmClean())
+  $('confirm-no').addEventListener('click', () => {
+    pending = null
+    ;($('confirm') as HTMLDialogElement).close()
+  })
   const tab = new URL(location.href).hash.slice(1)
   showTab(['status', 'plugins', 'history', 'how'].includes(tab) ? tab : 'status')
   // The survey is what the page is for: run it once on load.

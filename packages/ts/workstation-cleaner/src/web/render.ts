@@ -216,7 +216,45 @@ function objectionsBlock(c: CandidateView): string {
   )
 }
 
-function candidateRow(c: CandidateView, raw: RawOptions | undefined): string {
+/**
+ * Whether the web view's clean can take a row, and how. `group`: it deletes
+ * by default, so a group tick takes it. `alone`: it is held for review, so
+ * only its own tick takes it, and that tick allows its protests for it
+ * alone; or it waits on a row inside it, so it runs only with that row.
+ * Null: nothing lifts what stops it (a refusal), or there is nothing to
+ * delete.
+ */
+export function tickKind(c: CandidateView): 'group' | 'alone' | null {
+  if (c.action === 'run') return 'group'
+  if (c.action === 'review' || c.action === 'blocked') return 'alone'
+  return null
+}
+
+/** The protest codes a tick on `c` allows for it alone. */
+export const protestCodes = (c: CandidateView): string[] => [
+  ...new Set(c.objections.filter((o) => o.level === 'protest').map((o) => o.code)),
+]
+
+/** A row's tick cell: its checkbox, or a dash with why it has none. */
+function tickCell(c: CandidateView): string {
+  const kind = tickKind(c)
+  if (kind === null) {
+    return `<td class="tick"><span class="muted" title="${h(`cannot be cleaned: ${ACTION_LABELS[c.action]}`)}">-</span></td>`
+  }
+  const codes = c.action === 'review' ? protestCodes(c) : []
+  const note =
+    c.action === 'review'
+      ? `<div class="tick-note">a yes for this row only${codes.length === 0 ? '' : `: allows ${h(codes.join(', '))}`}</div>`
+      : c.action === 'blocked'
+        ? '<div class="tick-note">runs only with the rows it waits on</div>'
+        : ''
+  return (
+    `<td class="tick"><input type="checkbox" class="tick" data-id="${h(c.id)}" data-kind="${kind}"` +
+    ` data-bytes="${c.bytes ?? ''}" data-codes="${h(JSON.stringify(codes))}" aria-label="${h(`clean ${c.label}`)}">${note}</td>`
+  )
+}
+
+function candidateRow(c: CandidateView, raw: RawOptions | undefined, select: boolean): string {
   const kind =
     c.subkind === null ? h(c.kind) : `${h(c.kind)}<br><span class="muted">${h(c.subkind)}</span>`
   const detail =
@@ -226,6 +264,7 @@ function candidateRow(c: CandidateView, raw: RawOptions | undefined): string {
   const explained = c.explain === undefined ? '' : explainBlock(c.explain, c.explainKey)
   return (
     `<tr data-plugin="${h(c.owner)}" data-cost="${h(c.cost ?? 'not said')}" data-action="${h(c.action)}">` +
+    (select ? tickCell(c) : '') +
     `<td>${badge(c.action)}${detail}</td>` +
     `<td class="path"><div title="${h(c.label)}">${h(c.where)}</div><div class="why">${h(c.why)}</div>${objectionsBlock(c)}${explained}${rawFold(c.id, raw)}</td>` +
     `<td>${kind}</td>` +
@@ -236,9 +275,10 @@ function candidateRow(c: CandidateView, raw: RawOptions | undefined): string {
   )
 }
 
-const HEAD =
-  '<colgroup><col class="c-action"><col><col class="c-kind"><col class="c-cost"><col class="c-size"><col class="c-idle"></colgroup>' +
-  '<thead><tr><th>By default</th><th>Path and why</th><th>Kind</th><th>Cost</th><th class="num">Size</th><th class="num" title="Read from the reason text">Idle</th></tr></thead>'
+/** A plan table's columns and head; `select` adds the web view's tick column first. */
+const head = (select: boolean): string =>
+  `<colgroup>${select ? '<col class="c-tick">' : ''}<col class="c-action"><col><col class="c-kind"><col class="c-cost"><col class="c-size"><col class="c-idle"></colgroup>` +
+  `<thead><tr>${select ? '<th><span class="sr">Clean</span></th>' : ''}<th>By default</th><th>Path and why</th><th>Kind</th><th>Cost</th><th class="num">Size</th><th class="num" title="Read from the reason text">Idle</th></tr></thead>`
 
 const sizeText = (t: Tally): string => (t.count - t.unsized === 0 ? '-' : formatBytes(t.bytes))
 
@@ -271,8 +311,12 @@ function wouldDeleteTable(wd: PlanView['wouldDelete']): string {
   )
 }
 
-/** The plan view's "what would clean delete" summary, its counts, its meta, and each plugin's candidates. */
-export function renderPlan(view: PlanView, raw?: RawOptions): string {
+/**
+ * The plan view's "what would clean delete" summary, its counts, its meta, and
+ * each plugin's candidates. `select` gives each row a tick for the web view's
+ * clean (see {@link tickKind}); a report has none.
+ */
+export function renderPlan(view: PlanView, raw?: RawOptions, select = false): string {
   const wd = view.wouldDelete
   const counts = ACTIONS.filter((a) => view.byAction[a].count > 0)
     .map((a) => `<li>${badge(a)} ${h(tallyText(view.byAction[a]))}</li>`)
@@ -299,7 +343,7 @@ export function renderPlan(view: PlanView, raw?: RawOptions): string {
     .map(
       (g) =>
         `<section class="group" data-plugin="${h(g.plugin)}"><h3>${h(g.plugin)} <span class="muted">${h(tallyText(g.total))}; deletes ${h(tallyText(g.runs))}</span></h3>` +
-        `<div class="scroll"><table class="rows">${HEAD}<tbody>${g.candidates.map((c) => candidateRow(c, raw)).join('')}</tbody></table></div></section>`,
+        `<div class="scroll"><table class="rows">${head(select)}<tbody>${g.candidates.map((c) => candidateRow(c, raw, select)).join('')}</tbody></table></div></section>`,
     )
     .join('')
   const none =
@@ -430,5 +474,8 @@ An <code>--allow</code> covers every row with that code in the plan.</li>
 belongs to something already gone), <code>re-download</code> (it can be fetched again),
 <code>rebuild</code> (it can be built again) or <code>lost</code> (gone for good).</p>
 <p>The commands: <code>status</code> looks, <code>plan -o plan.json</code> saves what it found,
-<code>clean</code> deletes after asking. This page runs the look only.</p>
+<code>clean</code> deletes after asking. This page runs the look, and cleans the rows you tick: it
+checks them again, shows what would be deleted, and deletes only when you confirm, as
+<code>clean --plan</code> runs a saved plan. Ticking a held row is a yes for that row alone, as in
+<code>clean -i</code>.</p>
 `

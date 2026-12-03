@@ -1382,6 +1382,7 @@ export async function recheck(
   plugins: readonly Plugin[],
   ctx: RunCtx,
   known: Iterable<string> = plugins.map((q) => q.name),
+  options: SurveyOptions = {},
 ): Promise<{ decision: Decision; survey: Survey }> {
   const strangers = unknownOwners(p, known)
   if (strangers.length > 0) {
@@ -1391,7 +1392,7 @@ export async function recheck(
   }
   const decided = decidePlan(p)
   const ignore = [...new Set([...(ctx.ignore ?? []), ...p.ignore])]
-  const fresh = await survey(plugins, { ...ctx, ignore, allow: p.allow })
+  const fresh = await survey(plugins, { ...ctx, ignore, allow: p.allow }, options)
   const planned: Decision = { ...decided, run: [], dropped: [...decided.dropped] }
   const guarded = new Set(fresh.guarded)
   const skippedNow = (name: string): string => `${name} was ${fresh.notes[name] ?? 'skipped'}`
@@ -1491,7 +1492,20 @@ export interface CleanOptions {
    * carries one of these codes and was not asked about it is dropped.
    */
   grantedFor?: GrantedFor
+  /** Called with each {@link CleanEvent}; what it throws is ignored. */
+  onProgress?: ((event: CleanEvent) => void) | undefined
 }
+
+/**
+ * One step of a {@link clean} as it happens, for a progress display: the
+ * re-check's {@link SurveyEvent}s, then `checked` with how many run, then
+ * each candidate's step, `running` and then its result.
+ */
+export type CleanEvent =
+  | SurveyEvent
+  | { type: 'checked'; run: number; dropped: number }
+  | { type: 'step'; id: string; state: 'running' }
+  | { type: 'step'; id: string; state: Step['result']; error: string | null }
 
 /** Per protest code, the ids it was allowed for. */
 export type GrantedFor = ReadonlyMap<string, ReadonlySet<string>>
@@ -1578,9 +1592,16 @@ async function cleanBound(
 ): Promise<Receipt> {
   const now = opts.now ?? (() => new Date())
   const head = { version: RECEIPT_VERSION, plan: opts.source ?? '(swept)' } as const
+  const emit = (event: CleanEvent): void => {
+    try {
+      opts.onProgress?.(event)
+    } catch {
+      // A broken display does not stop the clean.
+    }
+  }
   let checked: Awaited<ReturnType<typeof recheck>>
   try {
-    checked = await recheck(p, plugins, ctx, opts.known)
+    checked = await recheck(p, plugins, ctx, opts.known, { onProgress: opts.onProgress })
   } catch (err) {
     // A throw from the re-check still leaves a receipt saying nothing ran.
     if (opts.receiptPath !== undefined && opts.dryRun !== true) {
@@ -1606,6 +1627,7 @@ async function cleanBound(
       ? checked.decision
       : onlyGranted(checked.decision, checked.survey.objections, opts.grantedFor)
   const s: Survey = { ...checked.survey, ctx: { ...checked.survey.ctx, run: [...decision.run] } }
+  emit({ type: 'checked', run: decision.run.length, dropped: decision.dropped.length })
   const receipt: Receipt = {
     ...head,
     status: opts.dryRun === true ? 'dry-run' : 'running',
@@ -1635,6 +1657,7 @@ async function cleanBound(
         notified: [],
       }
       receipt.steps.push(step)
+      emit({ type: 'step', id: c.id, state: 'running' })
       const halted = c.requires?.find((r) => stopped.has(r))
       const skip =
         fatal !== null
@@ -1653,6 +1676,7 @@ async function cleanBound(
       }
       if (step.result === 'failed' || step.result === 'skipped') stopped.add(c.id)
       save()
+      emit({ type: 'step', id: c.id, state: step.result, error: step.error })
     }
   } catch (err) {
     // A write or a plugin escaped: leave a receipt that says the run did not finish.

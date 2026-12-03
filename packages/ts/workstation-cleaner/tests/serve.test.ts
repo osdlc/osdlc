@@ -1,14 +1,17 @@
 /**
  * The web view's server over real HTTP: it listens on 127.0.0.1 only, signs a
- * browser in once, answers its data routes with JSON, and deletes nothing.
+ * browser in once, answers its data routes with JSON, and deletes only what
+ * `POST /api/clean` is sent, from the last survey's plan.
  *
  * HOME and the tool's folders are a temporary directory, and the plugin is a
  * fake one that records every delete it is asked for.
  */
 import { afterEach, describe, expect, test } from 'vitest'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
@@ -27,7 +30,11 @@ import { hostDirs } from '../src/config.ts'
 import type { Plugin } from '../src/index.ts'
 import { PlanSchema, type Plan } from '../src/plan.ts'
 import { startServer, type WebServer } from '../src/serve/index.ts'
+import { renderConfirm } from '../src/web/clean.ts'
+import { renderPlan, tickKind } from '../src/web/render.ts'
 import type {
+  CleanStatus,
+  CleanView,
   HistoryView,
   PlanView,
   ProgressEvent,
@@ -89,8 +96,9 @@ interface Started {
   web: WebServer
   home: string
   target: string
-  plugin: ReturnType<typeof fake>
+  plugin: Plugin & { removed: string[] }
   receipts: string
+  logFile: string
   call(
     method: string,
     path: string,
@@ -99,7 +107,9 @@ interface Started {
   signIn(): Promise<string>
 }
 
-async function start(): Promise<Started> {
+async function start(
+  make: (target: string) => Plugin & { removed: string[] } = fake,
+): Promise<Started> {
   const home = tempDir()
   const target = join(home, 'dev')
   mkdirSync(join(target, 'cache'), { recursive: true })
@@ -140,7 +150,7 @@ async function start(): Promise<Started> {
   writeFileSync(join(home, 'secret.json'), '{"secret": true}')
   symlinkSync(join(home, 'secret.json'), join(receipts, 'link.json'))
 
-  const plugin = fake(target)
+  const plugin = make(target)
   const ctx = captureContext({ cwd: home, env })
   const data = webData(
     {
@@ -195,7 +205,8 @@ async function start(): Promise<Started> {
     expect(r.status).toBe(200)
     return (JSON.parse(r.body) as { token: string }).token
   }
-  return { web, home, target, plugin, receipts, call, signIn }
+  const logFile = join(dirs.logs, 'workstation-cleaner.log')
+  return { web, home, target, plugin, receipts, logFile, call, signIn }
 }
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
@@ -226,11 +237,13 @@ describe('the web view server', () => {
     ).toBe(403)
   })
 
-  test('the page needs no token, says it is read-only and runs only its own script', async () => {
+  test('the page needs no token, says what it deletes and runs only its own script', async () => {
     const s = await start()
     const r = await s.call('GET', '/')
     expect(r.status).toBe(200)
-    expect(r.body).toContain('it deletes nothing')
+    expect(r.body).toContain('the survey deletes nothing')
+    expect(r.body).toContain('a clean deletes only the rows you tick, after you confirm')
+    expect(r.body).toContain('<dialog id="confirm"')
     const policy = String(r.headers['content-security-policy'])
     const nonce = /'nonce-([^']+)'/.exec(policy)?.[1]
     expect(nonce).toBeDefined()
@@ -248,6 +261,8 @@ describe('the web view server', () => {
       ['GET', '/api/receipt?name=x.json'],
       ['GET', '/api/survey/raw?run=1'],
       ['GET', '/api/receipt/raw?name=receipt-2026-11-28T12-00-00-000Z.json'],
+      ['POST', '/api/clean'],
+      ['GET', '/api/clean/progress'],
       ['GET', '/api/nothing'],
     ] as const) {
       expect((await s.call(method, path)).status).toBe(401)
@@ -314,7 +329,7 @@ describe('the web view server', () => {
     }
   })
 
-  test('no route deletes: the survey and every read leave the files as they were', async () => {
+  test('no route but the clean deletes: the survey and every read leave the files as they were', async () => {
     const s = await start()
     const auth = { headers: bearer(await s.signIn()) }
     const before = snapshot(s.home)
@@ -328,17 +343,11 @@ describe('the web view server', () => {
       ['GET', '/api/receipt?name=receipt-2026-11-28T12-00-00-000Z.json'],
       ['GET', '/api/survey/raw?run=2'],
       ['GET', '/api/receipt/raw?name=receipt-2026-11-28T12-00-00-000Z.json'],
+      ['GET', '/api/clean/progress'],
     ] as const) {
       expect((await s.call(method, path, auth)).status, path).toBe(200)
     }
-    for (const path of [
-      '/api/clean',
-      '/api/delete',
-      '/api/archive',
-      '/api/run',
-      '/run',
-      '/clean',
-    ]) {
+    for (const path of ['/api/delete', '/api/archive', '/api/run', '/run', '/clean']) {
       expect((await s.call('POST', path, auth)).status, path).toBe(404)
     }
     // Each route takes one method only.
@@ -420,6 +429,327 @@ describe('the web view server', () => {
     ])
     expect([a.status, b.status]).toEqual([200, 200])
     expect(discovers).toBe(1)
+  })
+})
+
+/**
+ * A plugin with five rows in `<target>`, each a folder it really removes:
+ * `a` and `b` delete by default; `held` and `held2` carry the protest
+ * `keep-me`, and `held` is held as well; `lost` costs `lost`, so the core
+ * holds it with `discard-user-data`; `busy` is refused.
+ */
+function many(target: string): Plugin & { removed: string[] } {
+  const removed: string[] = []
+  const names = ['a', 'b', 'held', 'held2', 'lost', 'busy']
+  for (const n of names) {
+    mkdirSync(join(target, n), { recursive: true })
+    writeFileSync(join(target, n, 'f'), 'x'.repeat(100))
+  }
+  const id = (n: string): string => `artifact:${join(target, n)}`
+  return {
+    name: 'fake',
+    detect: () => true,
+    discover: () =>
+      names.map((n) => ({
+        id: id(n),
+        kind: 'artifact',
+        path: join(target, n),
+        owner: 'fake',
+        why: `row ${n}`,
+        bytes: 100,
+        evidence: {},
+        costDescription: n === 'lost' ? ('lost' as const) : ('rebuild' as const),
+        ...(n === 'held'
+          ? {
+              held: true,
+              heldBecause: { title: 'Held: kept by hand', means: 'A person keeps it.' },
+            }
+          : {}),
+      })),
+    object: () => [
+      { by: 'fake', candidate: id('held'), level: 'protest', code: 'keep-me', reason: 'kept' },
+      { by: 'fake', candidate: id('held2'), level: 'protest', code: 'keep-me', reason: 'kept' },
+      { by: 'fake', candidate: id('busy'), level: 'refuse', code: 'in-use', reason: 'in use' },
+    ],
+    delete: (c) => {
+      removed.push(c.id)
+      rmSync(c.path!, { recursive: true, force: true })
+      return `removed ${c.path}`
+    },
+    removed,
+  }
+}
+
+describe('cleaning from the web view', () => {
+  const json = { 'content-type': 'application/json' }
+  const setUp = async () => {
+    const s = await start(many)
+    const auth = bearer(await s.signIn())
+    const id = (n: string): string => `artifact:${join(s.target, n)}`
+    const survey = async (): Promise<PlanView> => {
+      const r = await s.call('POST', '/api/survey', { headers: auth })
+      expect(r.status).toBe(200)
+      return JSON.parse(r.body) as PlanView
+    }
+    const clean = (body: unknown, headers: Record<string, string> = {}) =>
+      s.call('POST', '/api/clean', {
+        headers: { ...auth, ...json, ...headers },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      })
+    const receipts = (): string[] => readdirSync(s.receipts).filter((n) => n.endsWith('.json'))
+    const logLines = (): number => readFileSync(s.logFile, 'utf8').trim().split('\n').length
+    return { s, auth, id, survey, clean, receipts, logLines }
+  }
+
+  test('each row gets a tick by what stops it; a group tick takes only rows that delete by default', async () => {
+    const { survey, id } = await setUp()
+    const view = await survey()
+    const rows = new Map(view.groups.flatMap((g) => g.candidates).map((c) => [c.id, c]))
+    const kinds = Object.fromEntries(
+      ['a', 'b', 'held', 'held2', 'lost', 'busy'].map((n) => [n, tickKind(rows.get(id(n))!)]),
+    )
+    expect(kinds).toEqual({
+      a: 'group',
+      b: 'group',
+      held: 'alone',
+      held2: 'alone',
+      lost: 'alone',
+      busy: null,
+    })
+    for (const c of rows.values()) {
+      if (tickKind(c) === 'group') expect(c.action).toBe('run')
+      if (c.held || c.objections.some((o) => o.level !== 'note')) {
+        expect(tickKind(c)).not.toBe('group')
+      }
+    }
+    const html = renderPlan(view, {}, true)
+    expect(html.match(/data-kind="group"/g)).toHaveLength(2)
+    expect(html.match(/data-kind="alone"/g)).toHaveLength(3)
+    expect(html).toContain('a yes for this row only: allows keep-me')
+    expect(html).toContain('a yes for this row only: allows discard-user-data')
+    // The report has no ticks.
+    expect(renderPlan(view)).not.toContain('type="checkbox"')
+  })
+
+  test('a request is refused without the token, from another site, not as JSON, or naming what the survey did not find', async () => {
+    const { s, auth, id, survey, clean, receipts } = await setUp()
+    const before = snapshot(s.home)
+    const body = { run: 1, ids: [id('a')], allow: {}, dryRun: false }
+    // Before any survey there is no plan to clean from.
+    expect((await clean(body)).status).toBe(409)
+    const view = await survey()
+    expect(view.run).toBe(1)
+    const ok = JSON.stringify(body)
+    const refusals: Array<[string, Record<string, string>, string, number]> = [
+      ['no token', { ...json }, ok, 401],
+      ['a wrong token', { ...json, ...bearer('0'.repeat(32)) }, ok, 401],
+      ['another origin', { ...auth, ...json, origin: 'https://evil.example' }, ok, 403],
+      ['cross-site', { ...auth, ...json, 'sec-fetch-site': 'cross-site' }, ok, 403],
+      ['same-site', { ...auth, ...json, 'sec-fetch-site': 'same-site' }, ok, 403],
+      ['a form post', { ...auth, 'content-type': 'application/x-www-form-urlencoded' }, ok, 415],
+      ['text', { ...auth, 'content-type': 'text/plain' }, ok, 415],
+      ['no type', { ...auth }, ok, 415],
+      ['not JSON', { ...auth, ...json }, '{run:', 400],
+      ['too large', { ...auth, ...json }, 'x'.repeat(1024 * 1024 + 1), 413],
+    ]
+    for (const [what, headers, text, status] of refusals) {
+      const r = await s.call('POST', '/api/clean', { headers, body: text })
+      expect(r.status, what).toBe(status)
+    }
+    const refused: Array<[string, unknown, number, string]> = [
+      ['a plan', { ...body, plan: {} }, 400, 'send {'],
+      ['no ids', { ...body, ids: [] }, 400, 'tick at least one row'],
+      ['an unknown id', { ...body, ids: [id('a'), id('nope')] }, 400, 'is not in survey 1'],
+      ['a refused row', { ...body, ids: [id('busy')] }, 400, 'is refused'],
+      [
+        'an allow for a code the row lacks',
+        { ...body, ids: [id('held')], allow: { 'in-use': [id('held')] } },
+        400,
+        'carries no protest in-use',
+      ],
+      [
+        'an allow for a code another row carries',
+        { ...body, ids: [id('a')], allow: { 'keep-me': [id('a')] } },
+        400,
+        'carries no protest keep-me',
+      ],
+      [
+        'an allow for a row not ticked',
+        { ...body, ids: [id('a')], allow: { 'keep-me': [id('held2')] } },
+        400,
+        'which is not ticked',
+      ],
+      ['a stale run', { ...body, run: 7 }, 409, 'survey 7 is not the last to end'],
+    ]
+    for (const [what, sent, status, says] of refused) {
+      const r = await clean(sent)
+      expect(r.status, what).toBe(status)
+      expect(r.body, what).toContain(says)
+    }
+    // Only POST, as JSON.
+    expect((await s.call('GET', '/api/clean', { headers: auth })).status).toBe(405)
+    await survey()
+    expect((await clean(body)).status).toBe(409)
+    expect(s.plugin.removed).toEqual([])
+    expect(receipts()).toEqual(['link.json', 'receipt-2026-11-28T12-00-00-000Z.json'])
+    expect(snapshot(s.home)).toEqual(before)
+  })
+
+  test('a dry run deletes nothing and writes nothing; it says what would run, what it allows and what it leaves out', async () => {
+    const { s, id, survey, clean, receipts, logLines } = await setUp()
+    await survey()
+    const before = snapshot(s.home)
+    const lines = logLines()
+    const r = await clean({
+      run: 1,
+      ids: [id('a'), id('held'), id('held2'), id('lost')],
+      // held2 is ticked, but its keep-me is not allowed for it.
+      allow: { 'keep-me': [id('held')], 'discard-user-data': [id('lost')] },
+      dryRun: true,
+    })
+    expect(r.status).toBe(200)
+    const view = JSON.parse(r.body) as CleanView
+    expect(view).toMatchObject({ kind: 'clean', clean: 1, survey: 1, dryRun: true })
+    expect(view.run.map((x) => x.id).sort()).toEqual([id('a'), id('held'), id('lost')].sort())
+    expect(view.total).toEqual({ count: 3, bytes: 300, unsized: 0 })
+    expect(view.byPlugin).toEqual([{ plugin: 'fake', count: 3, bytes: 300, unsized: 0 }])
+    expect(view.allowed.map((x) => [x.id, x.held, x.protests.map((o) => o.code)])).toEqual(
+      expect.arrayContaining([
+        [id('held'), true, ['keep-me']],
+        [id('lost'), true, ['discard-user-data']],
+      ]),
+    )
+    expect(view.lost.map((x) => x.id)).toEqual([id('lost')])
+    expect(view.dropped).toEqual([
+      expect.objectContaining({ id: id('held2'), reason: 'not-allowed' }),
+    ])
+    expect(view.receipt).toBeUndefined()
+    const panel = renderConfirm(view)
+    expect(panel).toContain('Delete 3 items, 300 B')
+    expect(panel).toContain('Held rows you are allowing (2)')
+    expect(panel).toContain('Lost for good (1)')
+    expect(panel).toContain('Left out by the re-check (1)')
+    expect(panel).toContain('<code>keep-me</code>')
+    expect(s.plugin.removed).toEqual([])
+    expect(snapshot(s.home)).toEqual(before)
+    expect(receipts()).toEqual(['link.json', 'receipt-2026-11-28T12-00-00-000Z.json'])
+    expect(logLines()).toBe(lines)
+    // A dry run leaves the survey to clean from.
+    const again = await clean({ run: 1, ids: [id('a')], allow: {}, dryRun: true })
+    expect(again.status).toBe(200)
+  })
+
+  test('a real run deletes exactly the ticked rows, a held row for its own yes only, and writes a receipt and a log line', async () => {
+    const { s, auth, id, survey, clean, receipts, logLines } = await setUp()
+    await survey()
+    const lines = logLines()
+    const r = await clean({
+      run: 1,
+      // held2 carries keep-me as held does, but only held got a yes; lost is not ticked.
+      ids: [id('a'), id('held'), id('held2')],
+      allow: { 'keep-me': [id('held')] },
+      dryRun: false,
+    })
+    expect(r.status).toBe(200)
+    const view = JSON.parse(r.body) as CleanView
+    expect(view.dryRun).toBe(false)
+    expect(s.plugin.removed.sort()).toEqual([id('a'), id('held')].sort())
+    for (const n of ['a', 'held']) expect(existsSync(join(s.target, n)), n).toBe(false)
+    for (const n of ['b', 'held2', 'lost', 'busy'])
+      expect(existsSync(join(s.target, n)), n).toBe(true)
+    expect(view.dropped).toEqual([
+      expect.objectContaining({ id: id('held2'), reason: 'not-allowed' }),
+    ])
+    // The receipt is where the CLI writes it, and the history lists it.
+    const name = view.receipt!.name
+    expect(receipts()).toContain(name)
+    expect(name).toMatch(/^receipt-.*\.json$/)
+    const saved = JSON.parse(readFileSync(join(s.receipts, name), 'utf8')) as {
+      status: string
+      plan: string
+      steps: Array<{ id: string; result: string }>
+    }
+    expect(saved.status).toBe('complete')
+    expect(saved.plan).toBe('(web view: survey 1)')
+    expect(saved.steps.map((x) => [x.id, x.result]).sort()).toEqual(
+      [
+        [id('a'), 'ok'],
+        [id('held'), 'ok'],
+      ].sort(),
+    )
+    expect(view.receipt!.view.freed).toEqual({ count: 2, bytes: 200, unsized: 0 })
+    expect(logLines()).toBe(lines + 1)
+    const history = JSON.parse(
+      (await s.call('GET', '/api/history', { headers: auth })).body,
+    ) as HistoryView
+    expect(history.receipts[0]?.name).toBe(name)
+
+    // The survey no longer says what is on disk: a second clean from it is refused.
+    const twice = await clean({ run: 1, ids: [id('b')], allow: {}, dryRun: false })
+    expect(twice.status).toBe(409)
+    expect(twice.body).toContain('a clean has run since survey 1')
+    expect(s.plugin.removed).toHaveLength(2)
+  })
+
+  test('a clean and a survey never run at once; the clean shows its progress', async () => {
+    const { s, auth, id, survey, clean } = await setUp()
+    await survey()
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const remove = s.plugin.delete!
+    s.plugin.delete = async (c, ctx) => {
+      await gate
+      return remove(c, ctx)
+    }
+    const running = clean({ run: 1, ids: [id('a'), id('b')], allow: {}, dryRun: false })
+    const progress = async (): Promise<CleanStatus> =>
+      JSON.parse(
+        (await s.call('GET', '/api/clean/progress?run=0&since=0', { headers: auth })).body,
+      ) as CleanStatus
+    let status = await progress()
+    for (let i = 0; i < 300 && !status.events.some((e) => e.type === 'step'); i++) {
+      await new Promise((r) => setTimeout(r, 10))
+      status = await progress()
+    }
+    expect(status).toMatchObject({ run: 1, survey: 1, dryRun: false, state: 'running' })
+    expect(status.events[0]).toMatchObject({ type: 'start', plugins: ['fake'] })
+    expect(status.events.find((e) => e.type === 'checked')).toMatchObject({ run: 2, dropped: 0 })
+    expect(status.events.at(-1)).toMatchObject({ type: 'step', state: 'running' })
+
+    const surveyed = await s.call('POST', '/api/survey', { headers: auth })
+    expect(surveyed.status).toBe(409)
+    expect(surveyed.body).toContain('a clean is running')
+    const second = await clean({ run: 1, ids: [id('b')], allow: {}, dryRun: true })
+    expect(second.status).toBe(409)
+    expect(second.body).toContain('another clean is running')
+
+    release()
+    expect((await running).status).toBe(200)
+    const done = await progress()
+    expect(done.state).toBe('done')
+    expect(done.events.filter((e) => e.type === 'step' && e.state === 'ok')).toHaveLength(2)
+
+    // And no clean while a survey runs.
+    let open!: () => void
+    const held = new Promise<void>((r) => (open = r))
+    const discover = s.plugin.discover!
+    s.plugin.discover = async (ctx) => {
+      await held
+      return discover(ctx)
+    }
+    const surveying = s.call('POST', '/api/survey', { headers: auth })
+    for (let i = 0; i < 300; i++) {
+      const p = JSON.parse(
+        (await s.call('GET', '/api/survey/progress?run=0&since=0', { headers: auth })).body,
+      ) as SurveyStatus
+      if (p.run === 2 && p.state === 'running') break
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    const during = await clean({ run: 1, ids: [id('b')], allow: {}, dryRun: true })
+    expect(during.status).toBe(409)
+    expect(during.body).toContain('a survey is running')
+    open()
+    expect((await surveying).status).toBe(200)
   })
 })
 
@@ -577,7 +907,7 @@ describe('serve on the command line', () => {
       await new Promise((r) => setTimeout(r, 20))
     }
     expect(ctx.io.out).toMatch(/open {7}http:\/\/127\.0\.0\.1:\d+\/\?boot=[0-9a-f]{32}/)
-    expect(ctx.io.out).toContain('it deletes nothing')
+    expect(ctx.io.out).toContain('the page cleans only the rows you tick, after you confirm')
     stop.abort()
     expect(await running).toBe(0)
   })
