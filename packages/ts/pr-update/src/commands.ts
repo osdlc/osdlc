@@ -4,7 +4,8 @@
  *
  * Each command loads the config layers, checks the run's tools before any PR
  * is listed (`preflight.ts`), and runs the engine. Classified failures are
- * thrown; `cli.ts` lists the exit codes.
+ * thrown. README.md lists the exit codes; each command's `exits` says what a
+ * code means for it, which `help --full` shows.
  */
 
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
@@ -664,6 +665,7 @@ export function updateCommand(seams: CliSeams) {
     },
     exits: {
       1: 'a PR ended conflict or failed, or git would not remove a kept worktree a discard named',
+      2: 'the command cannot run as typed: a malformed flag, --repo or --pr, a --branch with no open PR, repair flags that do not go together, an --apply that must ask about cloning with no terminal, or a GIT_DIR that names another repository',
       14: 'the config file is invalid or unreadable, or the machine file cannot take the answer about cloning (not YAML, or not a map)',
       [EXIT_UNTRUSTED]: "refused: the repository's config names commands it is not trusted to run",
     },
