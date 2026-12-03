@@ -244,7 +244,7 @@ function tickCell(c: CandidateView): string {
   const codes = c.action === 'review' ? protestCodes(c) : []
   const note =
     c.action === 'review'
-      ? `<div class="tick-note">a yes for this row only${codes.length === 0 ? '' : `: allows ${h(codes.join(', '))}`}</div>`
+      ? `<div class="tick-note">a yes for this row only${codes.length === 0 ? '' : `, allowing ${codes.map((code) => `<code>${h(code)}</code>`).join(' ')}`}</div>`
       : c.action === 'blocked'
         ? '<div class="tick-note">runs only with the rows it waits on</div>'
         : ''

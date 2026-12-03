@@ -525,8 +525,8 @@ describe('cleaning from the web view', () => {
     const html = renderPlan(view, {}, true)
     expect(html.match(/data-kind="group"/g)).toHaveLength(2)
     expect(html.match(/data-kind="alone"/g)).toHaveLength(3)
-    expect(html).toContain('a yes for this row only: allows keep-me')
-    expect(html).toContain('a yes for this row only: allows discard-user-data')
+    expect(html).toContain('a yes for this row only, allowing <code>keep-me</code>')
+    expect(html).toContain('a yes for this row only, allowing <code>discard-user-data</code>')
     // The report has no ticks.
     expect(renderPlan(view)).not.toContain('type="checkbox"')
   })

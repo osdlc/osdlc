@@ -38,11 +38,11 @@ export function renderTickGroups(groups: readonly TickGroup[]): string {
 export function tickTotal(rows: number, held: number, bytes: number, unsized: number): string {
   if (rows === 0) return 'Nothing ticked.'
   const size = tallyText({ count: rows, bytes, unsized }).replace(/^\d+ items?, /, '')
-  return `${rows} ticked${held === 0 ? '' : ` (${held} held, each a yes for itself)`}, ${size}`
+  return `${rows} ticked${held === 0 ? '' : ` (${held} held, each allowed for itself alone)`}, ${size}`
 }
 
 const sizeOf = (bytes: number | null): string =>
-  bytes === null ? '<span class="muted">-</span>' : h(formatBytes(bytes))
+  bytes === null ? '' : ` <span class="muted">${h(formatBytes(bytes))}</span>`
 
 /**
  * The confirmation, from a dry run of the ticked rows after the re-check:
@@ -75,7 +75,7 @@ export function renderConfirm(view: CleanView): string {
         view.allowed
           .map(
             (r) =>
-              `<li><code>${h(r.label)}</code> <span class="muted">${sizeOf(r.bytes)}</span>` +
+              `<li><code>${h(r.label)}</code>${sizeOf(r.bytes)}` +
               (r.held ? ` <span class="badge a-review">held by ${h(r.owner)}</span>` : '') +
               (r.protests.length === 0
                 ? ''
@@ -96,12 +96,7 @@ export function renderConfirm(view: CleanView): string {
       ? ''
       : `<section class="confirm-part lost-part"><h3>Lost for good (${view.lost.length})</h3>` +
         '<p class="muted">Nothing fetches or builds these again.</p><ul class="confirm-list">' +
-        view.lost
-          .map(
-            (r) =>
-              `<li><code>${h(r.label)}</code> <span class="muted">${sizeOf(r.bytes)}</span></li>`,
-          )
-          .join('') +
+        view.lost.map((r) => `<li><code>${h(r.label)}</code>${sizeOf(r.bytes)}</li>`).join('') +
         '</ul></section>'
   return (
     `<p class="big">Delete ${h(tallyText(view.total))}</p>` +

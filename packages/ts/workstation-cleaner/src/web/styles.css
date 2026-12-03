@@ -508,7 +508,7 @@ dl.legend dd {
 
 /* The web view's clean: a tick per row, group ticks, the confirmation and its progress. */
 table.rows col.c-tick {
-  width: 64px;
+  width: 116px;
 }
 td.tick {
   text-align: center;
@@ -523,6 +523,11 @@ td.tick input {
   line-height: 1.25;
   color: var(--wc-status-warning);
   margin-top: 2px;
+  word-break: normal;
+}
+.tick-note code {
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
 }
 tr:has(input.tick:checked) td {
   background: var(--wc-bg-hover);
