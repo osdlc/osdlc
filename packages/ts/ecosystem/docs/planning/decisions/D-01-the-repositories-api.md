@@ -54,15 +54,17 @@ created: 2026-11-23
   checkout. The runner
   is wrapped to pass them as `undefined`, which command-seam drops from the
   child's environment; typed-git is unchanged.
-- **A bare store with worktrees beside it counts as its first worktree by
-  path.** In that layout `proj/.git` is a file pointing at `proj/.bare`, so
+- **A bare store with worktrees beside it counts as the worktree on its HEAD
+  branch.** In that layout `proj/.git` is a file pointing at `proj/.bare`, so
   the walk stops at `proj`, which is not a working tree. The scan keeps such a
   folder when `git rev-parse --is-bare-repository` prints `true` (a broken
   `.git` answering with a repository around the root is not bare), and asks
   `git worktree list` for its worktrees. The store has no main checkout to
-  stand for it, so the first worktree by real path that is the top of a
-  working tree does: git lists worktrees in no set order, and keeps listing
-  one whose folder is gone. A worktree of the store the walk reaches itself,
+  stand for it, so the worktree on the branch the store's own HEAD names does,
+  the nearest thing to one. With no worktree on that branch, the first by real
+  path does, since git lists worktrees in no set order. Either must be the top
+  of a working tree, since git keeps listing a worktree whose folder is
+  gone. A worktree of the store the walk reaches itself,
   whose `mainCheckout` is null, resolves the same way, so a store is one row
   however the walk meets it.
 - **`depthLimited` is on the locator,** summed over the roots, so a caller

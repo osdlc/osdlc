@@ -250,8 +250,9 @@ describe('locateCheckout', () => {
     expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([])
   })
 
-  test('a bare store with its worktrees beside it counts once, as its first worktree by path', () => {
+  test('a bare store with its worktrees beside it counts once, as the worktree on its HEAD branch', () => {
     const plain = sb.checkout('dev/gadgets', 'git@github.com:acme/gadgets.git')
+    // feature-x sorts before main; main is the store's HEAD.
     const { dir, store } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
       'main',
       'feature-x',
@@ -261,7 +262,7 @@ describe('locateCheckout', () => {
     expect(new CheckoutLocator(sb.opts).checkouts()).toEqual([
       { path: plain.dir, origin: { host: 'github.com', owner: 'acme', repo: 'gadgets' } },
       {
-        path: join(dir, 'feature-x'),
+        path: join(dir, 'main'),
         origin: { host: 'github.com', owner: 'acme', repo: 'widgets' },
       },
     ])
@@ -276,7 +277,7 @@ describe('locateCheckout', () => {
     )
     expect(locateCheckout('acme/widgets', sb.opts)).toEqual([
       {
-        path: join(dir, 'feature-x'),
+        path: join(dir, 'main'),
         origin: { host: 'github.com', owner: 'acme', repo: 'widgets' },
       },
     ])
@@ -296,13 +297,26 @@ describe('locateCheckout', () => {
     ])
   })
 
+  test('a bare store with no worktree on its HEAD branch counts as its first worktree by path', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
+      'zeta',
+      'feature-x',
+    ])
+    expect(locateCheckout('acme/widgets', sb.opts).map((c) => c.path)).toEqual([
+      join(dir, 'feature-x'),
+    ])
+  })
+
   test('a bare store passes over a worktree whose folder is gone', () => {
     const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', [
       'main',
       'feature-x',
     ])
-    rmSync(join(dir, 'feature-x'), { recursive: true, force: true })
-    expect(locateCheckout('acme/widgets', sb.opts).map((c) => c.path)).toEqual([join(dir, 'main')])
+    // The worktree on the HEAD branch is gone, so the first by path stands in.
+    rmSync(join(dir, 'main'), { recursive: true, force: true })
+    expect(locateCheckout('acme/widgets', sb.opts).map((c) => c.path)).toEqual([
+      join(dir, 'feature-x'),
+    ])
   })
 
   test('a .git file pointing at a missing or empty bare store is skipped', () => {

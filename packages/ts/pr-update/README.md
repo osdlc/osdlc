@@ -245,8 +245,8 @@ directory itself gets no default root. A root you list in `repositories.yaml`
 is searched wherever it is. Outside your home directory, a folder others can
 write to (`/tmp`, say) is never a default root. A linked worktree counts as
 its main checkout. A repository kept as a bare store with its worktrees beside
-it (`proj/.git` pointing at `proj/.bare`) counts as its first worktree by
-path. A shallow checkout is skipped, since it cannot measure
+it (`proj/.git` pointing at `proj/.bare`) counts as the worktree on the
+store's HEAD branch, else its first worktree by path. A shallow checkout is skipped, since it cannot measure
 drift. So is one whose work tree, git directory or `config` file belongs to
 another user or can be written by others, with a note
 (`<path> is not used: <why>; run \`chmod go-w <path>\``): its git config runs

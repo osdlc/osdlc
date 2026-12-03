@@ -165,8 +165,9 @@ A repository kept as a bare store with its worktrees beside it, where
 `proj/.git` is a file pointing at `proj/.bare` (or is the bare repository
 itself), is found too. The walk stops at `proj`, git says its `.git` is a bare
 repository, and the locator asks git for its worktrees. The repository has no
-main checkout, so its row is its first worktree by path that is still on disk.
-A worktree of it the walk reaches directly gives the same row.
+main checkout, so its row is the worktree on the store's own HEAD branch, or,
+when no worktree is on it, the first by path. Either must still be on disk. A
+worktree of it the walk reaches directly gives the same row.
 
 `target` is `owner/name`, which matches on any host, `host/owner/name`, or a
 typed-git `RepoCoordinate`. `parseRepoTarget(text)` turns the first two into

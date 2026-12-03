@@ -11,8 +11,9 @@
  * The scan finds it two ways: at a folder whose `.git` is the bare
  * repository (`proj/.git` a file reading `gitdir: ./.bare`, or a bare
  * `proj/.git` folder), where the walk stops, and at a worktree the walk
- * reaches itself. Either way the repository's row is its first worktree by
- * path (see `storeCheckout`).
+ * reaches itself. Either way the repository's row is the worktree on the
+ * store's own HEAD branch, else its first worktree by path (see
+ * `storeCheckout`).
  */
 
 import { realpathSync } from 'node:fs'
@@ -36,7 +37,8 @@ export interface LocatedCheckout {
   /**
    * The main checkout, absolute. A linked worktree under a root counts as its
    * main checkout. A repository kept as a bare store, which has no main
-   * checkout, counts as its first worktree by path.
+   * checkout, counts as the worktree on the store's HEAD branch, else its
+   * first worktree by path.
    */
   path: string
   /** What its `origin` names, with an SSH config alias resolved. */
@@ -49,7 +51,7 @@ export interface LocateOptions extends RootsOptions {
   maxDepth?: number | undefined
 }
 
-/** A checkout the scan found: its main checkout (or a bare store's first worktree), and its `origin` read as written. */
+/** A checkout the scan found: its main checkout (or the worktree that stands for a bare store), and its `origin` read as written. */
 interface ScannedCheckout {
   path: string
   url: string
@@ -114,8 +116,9 @@ export class CheckoutLocator {
   /**
    * Every checkout whose `origin` names `target`: owner and name in any
    * letter case, and the host when both name one. Each repository appears
-   * once, as its main checkout or, for a bare store, its first worktree by
-   * path, sorted by path. `[]` when none matches.
+   * once, as its main checkout or, for a bare store, the worktree that
+   * stands for it (see {@link LocatedCheckout.path}), sorted by path. `[]`
+   * when none matches.
    *
    * `target` is a {@link RepoCoordinate} or a string `owner/name` or
    * `host/owner/name` (see {@link parseRepoTarget}).
@@ -231,22 +234,39 @@ function isBare(git: Git): boolean {
 
 /**
  * The checkout that stands for a repository kept as a bare store, `git` bound
- * to the store or to one of its worktrees: its first worktree by real path
- * that git says is the top of a working tree, or null when it has none. git
- * lists them in no set order, so the first by path makes the answer the same
- * on every scan and from every worktree the walk reaches. git lists a
- * worktree whose folder is gone until it is pruned, so each is checked. Its
- * worktrees are followed wherever they are, as a linked worktree is followed
- * to its main checkout.
+ * to the store or to one of its worktrees, or null when it has none: the
+ * worktree on the store's own HEAD branch (`main` in a store cloned from a
+ * repository whose default branch is `main`), as near as a store comes to a
+ * main checkout, else the first worktree by real path. git lists worktrees in
+ * no set order, so the sort makes the answer the same on every scan and from
+ * every worktree the walk reaches. git lists a worktree whose folder is gone
+ * until it is pruned, so each is checked to be the top of a working tree.
+ * Its worktrees are followed wherever they are, as a linked worktree is
+ * followed to its main checkout.
  */
 function storeCheckout(git: Git, runner: CommandRunner): string | null {
   const listed = git.try.worktrees()
   if (!listed.ok) return null
-  const paths = listed.value
+  const trees = listed.value
     .filter((w) => !w.bare)
-    .map((w) => realpathOr(w.path))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-  return paths.find((p) => isWorkTreeTop(gitAt(p, runner))) ?? null
+    .map((w) => ({ path: realpathOr(w.path), branch: w.branch }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  const head = storeHead(git, runner)
+  const onHead = trees.filter((t) => head !== null && t.branch === head)
+  const usable = (t: { path: string }): boolean => isWorkTreeTop(gitAt(t.path, runner))
+  return (onHead.find(usable) ?? trees.find(usable))?.path ?? null
+}
+
+/**
+ * The branch the store's own HEAD names, as a short name, or null when it
+ * names none. Read in the store, since in a worktree HEAD is the worktree's.
+ */
+function storeHead(git: Git, runner: CommandRunner): string | null {
+  const common = git.try.gitCommonDir()
+  if (!common.ok || common.value === null) return null
+  const ref = gitAt(realpathOr(common.value), runner).try.symbolicRef('HEAD')
+  if (!ref.ok || ref.value === null || !ref.value.startsWith('refs/heads/')) return null
+  return ref.value.slice('refs/heads/'.length)
 }
 
 /**

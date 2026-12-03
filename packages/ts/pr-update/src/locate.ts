@@ -107,7 +107,7 @@ export interface CloneLookup {
  * a run with no `--repo` reads no file and scans nothing. Each target is
  * resolved once, and its notes printed once.
  *
- * Every match resolves to its main checkout, or a bare store's first worktree by path. With more
+ * Every match resolves to its main checkout, or the worktree a bare store's HEAD names. With more
  * than one, the first by path serves the run and the note names the others. They are returned as
  * `others`, shallow ones too, since the `unpushed_local` guard reads every checkout that could
  * hold a branch's unpushed commits.
