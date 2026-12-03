@@ -75,7 +75,7 @@ function attributesOf(
   return options.linguist === false ? new Map() : linguistAttributes(repo, paths, rev)
 }
 
-/** The tree's files as {@link buildCountReport} asks for them, read one `cat-file` batch at a time. */
+/** The tree's files as {@link buildCountReport} asks for them, read one `catFileBatch` chunk at a time. */
 function* treeFiles(
   repo: Repo,
   tree: readonly TreeFile[],
