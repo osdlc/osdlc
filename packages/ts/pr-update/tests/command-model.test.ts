@@ -96,7 +96,10 @@ describe('the top level', () => {
     const r = await run(cwd, env, 'help', 'update', '--full')
     expect(r.code).toBe(EXIT.ok)
     expect(r.out).toMatch(/^\s+1\s+a PR ended conflict or failed/m)
-    expect(r.out).toMatch(/^\s+2\s+the command cannot run as typed: a malformed flag/m)
+    expect(r.out).toMatch(/^\s+2\s+the command cannot run as typed, for example: a malformed/m)
+    expect(r.out.replace(/\s+/g, ' ')).toContain(
+      'a kept worktree a discard named, or any other failure',
+    )
     expect(r.out.match(/^\s+1\s/gm)).toHaveLength(1)
     expect(r.out.match(/^\s+2\s/gm)).toHaveLength(1)
     expect(r.out).not.toContain('a well-formed command failed')
