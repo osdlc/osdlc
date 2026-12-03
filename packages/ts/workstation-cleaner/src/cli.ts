@@ -2251,13 +2251,23 @@ const CleanRequestSchema = z
  * ticked rows of the last survey's plan as `clean --plan` runs a saved one,
  * with `clean -i`'s yes per row for each held row ticked.
  */
+/** {@link webData}'s answer: the routes' data, and the clean running, for a server that stops. */
+export interface WebData extends DataSource {
+  /** The clean running now, as rows done of rows to run; null when none runs. */
+  cleanRunning(): { done: number; total: number } | null
+  /** Settles once no clean runs. */
+  settled(): Promise<void>
+}
+
 export function webData(
   v: SweepValues,
   positionals: readonly string[],
   ctx: CliContext,
   deps: MainDeps = {},
   dirs: HostDirs | undefined = resolveDirs(ctx),
-): DataSource {
+  /** `signal` stops a clean between rows, as Ctrl-C does. */
+  options: { signal?: AbortSignal | undefined } = {},
+): WebData {
   const home = homeOf(ctx)
   const tilde = (id: string): string => tildeId(id, home)
   const receipts = dirs === undefined ? null : join(dirs.state, 'receipts')
@@ -2280,7 +2290,16 @@ export function webData(
   const since = (began: number): number => Math.round(performance.now() - began)
   // The plan of the last survey to end, for its raw JSON and for a clean.
   // `cleaned` once a clean has run from it: its rows are no longer what it says.
-  let ended: { run: number; plan: Plan; cleaned: boolean } | undefined
+  // `dry` is its last dry run's rows that would run and their grants: a real
+  // clean takes no row, and no yes, that a dry run did not show.
+  let ended:
+    | {
+        run: number
+        plan: Plan
+        cleaned: boolean
+        dry?: { ids: Set<string>; granted: Map<string, Set<string>> }
+      }
+    | undefined
   // One clean at a time, and never beside a survey: a dry run checks again
   // as a real one does. The last clean's events stay until the next starts.
   let cleans = 0
@@ -2295,6 +2314,7 @@ export function webData(
         state: 'running' | 'done' | 'failed'
         tookMs?: number
         error?: string
+        answer: Promise<unknown>
       }
     | undefined
   const readReceipt = (file: string): unknown => {
@@ -2348,6 +2368,8 @@ export function webData(
         },
         (err: unknown) => {
           Object.assign(run, { state: 'failed', tookMs: since(began), error: errorText(err) })
+          // The last survey failed: no earlier one stands in for it.
+          ended = undefined
           throw err
         },
       )
@@ -2413,6 +2435,7 @@ export function webData(
       if (cleaning?.state === 'running') {
         throw new Refused('another clean is running; wait for it to end', 409)
       }
+      if (options.signal?.aborted === true) throw new Refused('the server is stopping', 409)
       const kept = ended
       if (kept === undefined || kept.run !== surveyed) {
         throw new Refused(`survey ${surveyed} is not the last to end; run the survey again`, 409)
@@ -2446,6 +2469,28 @@ export function webData(
           granted.set(code, (granted.get(code) ?? new Set()).add(id))
         }
       }
+      if (!dryRun) {
+        // Only what the confirmation showed: the last dry run's rows, each with its own yes.
+        const shown = kept.dry
+        const unseen = ids.find((id) => shown?.ids.has(id) !== true)
+        if (unseen !== undefined) {
+          throw new Refused(
+            `${tilde(unseen)} was not in the last dry run of survey ${surveyed}; run a dry run of these rows first`,
+            409,
+          )
+        }
+        // A dry run runs a row only with a yes to each protest it carries, so this follows
+        // from the ids today; it is kept so a yes can never widen what was shown.
+        for (const [code, rows] of granted) {
+          const unshown = [...rows].find((id) => shown?.granted.get(code)?.has(id) !== true)
+          if (unshown !== undefined) {
+            throw new Refused(
+              `the yes to ${code} for ${tilde(unshown)} was not in the last dry run; run a dry run of these rows first`,
+              409,
+            )
+          }
+        }
+      }
       // The receipt and the log need the folders; a dry run writes neither.
       if (!dryRun && dirs === undefined) throw new Error(NO_HOME)
       const number = ++cleans
@@ -2458,9 +2503,10 @@ export function webData(
         startedAt: new Date().toISOString(),
         events: [] as CleanProgressEvent[],
         state: 'running' as 'running' | 'done' | 'failed',
+        answer: Promise.resolve() as Promise<unknown>,
       }
       cleaning = run
-      try {
+      const answer = (async (): Promise<CleanView> => {
         const now = new Date()
         if (!dryRun) refuseUnread(v, ctx, dirs)
         const set = await setUp(v, ctx, deps, { dirs, strict: true })
@@ -2489,6 +2535,7 @@ export function webData(
             onProgress: (e) => {
               run.events.push({ ...e, at: since(began) })
             },
+            signal: options.signal,
           })
         } catch (err) {
           if (receiptPath !== undefined) {
@@ -2509,17 +2556,40 @@ export function webData(
             status: receipt.status,
           })
         }
-        Object.assign(run, { state: 'done', tookMs: since(began) })
-        return cleanView(receipt, plan, {
+        const view = cleanView(receipt, plan, {
           clean: number,
           survey: surveyed,
           tilde,
           ...(receiptPath === undefined ? {} : { receiptName: basename(receiptPath) }),
         })
-      } catch (err) {
+        if (dryRun) {
+          const shown = new Set(view.run.map((r) => r.id))
+          kept.dry = {
+            ids: shown,
+            granted: new Map(
+              [...granted].map(([code, rows]) => [
+                code,
+                new Set([...rows].filter((id) => shown.has(id))),
+              ]),
+            ),
+          }
+        }
+        Object.assign(run, { state: 'done', tookMs: since(began) })
+        return view
+      })()
+      run.answer = answer.catch((err: unknown) => {
         Object.assign(run, { state: 'failed', tookMs: since(began), error: errorText(err) })
-        throw err
-      }
+      })
+      return answer
+    },
+    cleanRunning() {
+      if (cleaning?.state !== 'running') return null
+      const checked = cleaning.events.find((e) => e.type === 'checked')
+      const done = cleaning.events.filter((e) => e.type === 'step' && e.state !== 'running').length
+      return { done, total: checked?.type === 'checked' ? checked.run : 0 }
+    },
+    async settled() {
+      await cleaning?.answer
     },
     async cleanProgress(from: number, run: number | undefined): Promise<CleanStatus> {
       if (cleaning === undefined) {
@@ -2566,18 +2636,33 @@ async function runServe(argv: readonly string[], ctx: CliContext, deps: MainDeps
   } catch (err) {
     return refusal(ctx, name, err)
   }
-  const data = webData(v, positionals, ctx, deps, dirs)
   const stopper = new AbortController()
-  const stop = (): void => stopper.abort()
-  process.once('SIGINT', stop)
-  process.once('SIGTERM', stop)
+  const signal =
+    ctx.signal === undefined ? stopper.signal : AbortSignal.any([ctx.signal, stopper.signal])
+  // Stopping stops a clean too, between rows: the row deleting finishes, the rest are skipped.
+  const data = webData(v, positionals, ctx, deps, dirs, { signal })
+  const stopping = (): void => {
+    const busy = data.cleanRunning()
+    if (busy !== null) {
+      ctx.io.stderr(
+        `${NAME} serve: a clean is running (${busy.done} of ${busy.total} rows); it stops after the current row\n`,
+      )
+    }
+  }
+  signal.addEventListener('abort', stopping, { once: true })
+  // Kept until a clean has stopped, so a second Ctrl-C does not kill a delete halfway.
+  const stop = (): void => {
+    if (signal.aborted) stopping()
+    else stopper.abort()
+  }
+  process.on('SIGINT', stop)
+  process.on('SIGTERM', stop)
   try {
     await serve({
       data,
       port,
       open: v.open,
-      signal:
-        ctx.signal === undefined ? stopper.signal : AbortSignal.any([ctx.signal, stopper.signal]),
+      signal,
       cwd: ctx.cwd,
       stdout: (t) => ctx.io.stdout(t),
       stderr: (t) => ctx.io.stderr(t),
@@ -2585,6 +2670,7 @@ async function runServe(argv: readonly string[], ctx: CliContext, deps: MainDeps
   } catch (err) {
     return refusal(ctx, name, err)
   } finally {
+    await data.settled()
     process.off('SIGINT', stop)
     process.off('SIGTERM', stop)
   }

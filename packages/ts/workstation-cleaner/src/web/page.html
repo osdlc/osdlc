@@ -7,7 +7,7 @@
 <div class="wrap">
   <header class="top">
     <h1>workstation-cleaner</h1>
-    <span class="readonly">
+    <span class="mode">
       the survey deletes nothing; a clean deletes only the rows you tick, after you confirm
     </span>
   </header>
@@ -48,18 +48,18 @@
     <section class="card select" id="select-bar" hidden>
       <div class="toolbar">
         <strong>Tick to clean</strong>
-        <button class="plain" id="tick-all">All that delete by default</button>
+        <button class="plain" id="tick-all">All shown that delete by default</button>
         <button class="plain" id="tick-none">Clear</button>
         <span id="tick-total" role="status">Nothing ticked.</span>
         <button class="danger" id="clean" disabled>Clean the ticked rows...</button>
       </div>
       <div id="tick-groups"></div>
       <p class="muted">
-        A group tick takes only the rows that delete by default. Tick a held row on its own: that is
-        a yes for that row alone, as answering yes in
+        A group tick takes only the rows the filters show that delete by default. Tick a row held
+        for review or protested on its own: that is a yes for that row alone, as in
         <code>clean -i</code>
-        . Clean checks the ticked rows again and shows what it would delete before anything is
-        deleted.
+        when you answer yes. Clean checks the ticked rows again and lists every row it would delete
+        before anything is deleted.
       </p>
     </section>
     <section class="card" id="clean-progress" hidden></section>

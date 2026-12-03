@@ -30,7 +30,7 @@ import {
   renderReceipt,
   rowData,
   tallyText,
-  tickKind,
+  tickKinds,
 } from './render.ts'
 
 const TOKEN_KEY = 'workstation-cleaner.token'
@@ -251,6 +251,8 @@ function applyFilters(): void {
     shown += left
   }
   $('f-count').textContent = `${shown} shown`
+  // The group ticks and their counts follow what the filters show.
+  updateTicks()
 }
 
 /** The events of the survey the server runs, or ran last, as far as this page has them. */
@@ -354,63 +356,73 @@ const tickBoxes = (): HTMLInputElement[] => [
   ...$('status-out').querySelectorAll<HTMLInputElement>('input.tick'),
 ]
 
-/** The rows a group tick takes: those that delete by default, whose `by` is `value`. */
-const groupBoxes = (by: string, value: string): HTMLInputElement[] =>
-  tickBoxes().filter((b) => b.dataset['kind'] === 'group' && b.closest('tr')?.dataset[by] === value)
+/** Whether the filters hide the row of `box`. */
+const hiddenRow = (box: HTMLInputElement): boolean => box.closest('tr')?.hidden === true
+
+/** The rows a group tick takes: those the filters show that delete by default, whose `by` is `value`; all such rows without `by`. */
+const groupBoxes = (by?: string, value?: string): HTMLInputElement[] =>
+  tickBoxes().filter(
+    (b) =>
+      b.dataset['kind'] === 'group' &&
+      !hiddenRow(b) &&
+      (by === undefined || b.closest('tr')?.dataset[by] === value),
+  )
 
 /** Draw the group ticks of `view`'s rows, and show the tick bar when any row has a tick. */
 function setUpTicks(view: PlanView): void {
   const rows = view.groups.flatMap((g) => g.candidates)
-  const grouped = rows.filter((c) => tickKind(c) === 'group')
-  const counted = (values: string[], label: (v: string) => string = (v) => v) =>
-    [...new Set(values)].map((v) => ({
-      value: v,
-      label: label(v),
-      count: values.filter((x) => x === v).length,
-    }))
+  const kinds = tickKinds(view)
+  const grouped = rows.filter((c) => kinds.get(c.id) === 'group')
+  const values = (vs: string[]) => [...new Set(vs)].map((v) => ({ value: v, label: v }))
+  // No group by default action: a group tick takes only one action, `run`.
   $('tick-groups').innerHTML = renderTickGroups([
-    { by: 'plugin', label: 'Plugin', values: counted(grouped.map((c) => c.owner)) },
-    { by: 'cost', label: 'Cost', values: counted(grouped.map((c) => c.cost ?? 'not said')) },
-    {
-      by: 'action',
-      label: 'By default',
-      values: counted(
-        grouped.map((c) => c.action),
-        (a) => ACTION_LABELS[a as keyof typeof ACTION_LABELS],
-      ),
-    },
+    { by: 'plugin', label: 'Plugin', values: values(grouped.map((c) => c.owner)) },
+    { by: 'cost', label: 'Cost', values: values(grouped.map((c) => c.cost ?? 'not said')) },
   ])
   ticking =
     view.run === undefined
       ? null
       : { run: view.run, labels: new Map(rows.map((c) => [c.id, c.label])) }
-  $('select-bar').hidden = rows.every((c) => tickKind(c) === null)
+  $('select-bar').hidden = rows.every((c) => kinds.get(c.id) === null)
   updateTicks()
 }
 
-/** The running total, the Clean button, and each group tick: on when all its rows are, half when some. */
+/**
+ * The running total, the Clean button, and each group tick over the rows the
+ * filters show: on when all its rows are ticked, half when some, off and
+ * disabled when the filters show none of them.
+ */
 function updateTicks(): void {
-  let rows = 0
-  let held = 0
-  let bytes = 0
-  let unsized = 0
+  const t = { rows: 0, yes: 0, hidden: 0, bytes: 0, unsized: 0 }
   for (const b of tickBoxes()) {
     if (!b.checked) continue
-    rows += 1
-    if (b.closest('tr')?.dataset['action'] === 'review') held += 1
+    t.rows += 1
+    if (b.closest('tr')?.dataset['action'] === 'review') t.yes += 1
+    if (hiddenRow(b)) t.hidden += 1
     const size = b.dataset['bytes']
-    if (size === undefined || size === '') unsized += 1
-    else bytes += Number(size)
+    if (size === undefined || size === '') t.unsized += 1
+    else t.bytes += Number(size)
   }
-  $('tick-total').textContent = tickTotal(rows, held, bytes, unsized)
-  ;($('clean') as HTMLButtonElement).disabled = cleaning || ticking === null || rows === 0
+  $('tick-total').textContent = tickTotal(t)
+  ;($('clean') as HTMLButtonElement).disabled = cleaning || ticking === null || t.rows === 0
   for (const g of $('tick-groups').querySelectorAll<HTMLInputElement>('input.group-tick')) {
     const boxes = groupBoxes(g.dataset['by']!, g.dataset['value']!)
     const on = boxes.filter((b) => b.checked).length
     g.checked = boxes.length > 0 && on === boxes.length
     g.indeterminate = on > 0 && on < boxes.length
+    g.disabled = boxes.length === 0
+    const count = g.parentElement?.querySelector('.count')
+    if (count) count.textContent = String(boxes.length)
   }
 }
+
+/** The ids of the ticked rows the filters hide. */
+const hiddenTicked = (): Set<string> =>
+  new Set(
+    tickBoxes()
+      .filter((b) => b.checked && hiddenRow(b))
+      .map((b) => b.dataset['id']!),
+  )
 
 /** The ticked rows, and per protest code the held rows ticked that carry it: a yes for each alone. */
 function ticked(): Pick<CleanRequest, 'ids' | 'allow'> {
@@ -487,7 +499,7 @@ async function startClean(): Promise<void> {
   try {
     const view = await sendClean({ run: ticking.run, ...asked, dryRun: true })
     pending = { view, allow: asked.allow }
-    $('confirm-body').innerHTML = renderConfirm(view)
+    $('confirm-body').innerHTML = renderConfirm(view, hiddenTicked())
     ;($('confirm-yes') as HTMLButtonElement).disabled = view.run.length === 0
     ;($('confirm-yes') as HTMLButtonElement).textContent =
       view.run.length === 0 ? 'Delete' : `Delete ${tallyText(view.total)}`
@@ -739,7 +751,7 @@ async function start(): Promise<void> {
     updateTicks()
   })
   $('tick-all').addEventListener('click', () => {
-    for (const b of tickBoxes()) if (b.dataset['kind'] === 'group') b.checked = true
+    for (const b of groupBoxes()) b.checked = true
     updateTicks()
   })
   $('tick-none').addEventListener('click', () => {

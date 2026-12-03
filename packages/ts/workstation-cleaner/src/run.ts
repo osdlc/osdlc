@@ -1494,6 +1494,12 @@ export interface CleanOptions {
   grantedFor?: GrantedFor
   /** Called with each {@link CleanEvent}; what it throws is ignored. */
   onProgress?: ((event: CleanEvent) => void) | undefined
+  /**
+   * Stops the run between candidates once aborted, such as on Ctrl-C: the
+   * candidate deleting goes on to its end, and each one after it is
+   * `skipped`, so the receipt ends `failed`.
+   */
+  signal?: AbortSignal | undefined
 }
 
 /**
@@ -1658,6 +1664,7 @@ async function cleanBound(
       }
       receipt.steps.push(step)
       emit({ type: 'step', id: c.id, state: 'running' })
+      if (fatal === null && opts.signal?.aborted === true) fatal = 'interrupted'
       const halted = c.requires?.find((r) => stopped.has(r))
       const skip =
         fatal !== null

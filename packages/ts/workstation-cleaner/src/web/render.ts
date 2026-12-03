@@ -216,32 +216,53 @@ function objectionsBlock(c: CandidateView): string {
   )
 }
 
+/** How the web view's clean takes a row; see {@link tickKinds}. */
+export type TickKind = 'group' | 'alone' | null
+
 /**
- * Whether the web view's clean can take a row, and how. `group`: it deletes
- * by default, so a group tick takes it. `alone`: it is held for review, so
- * only its own tick takes it, and that tick allows its protests for it
- * alone; or it waits on a row inside it, so it runs only with that row.
- * Null: nothing lifts what stops it (a refusal), or there is nothing to
- * delete.
+ * Whether the web view's clean can take each row of `view`, and how, by id.
+ * `group`: it deletes by default, so a group tick takes it. `alone`: it is
+ * held for review or protested, so only its own tick takes it, and that tick
+ * allows its protests for it alone; or it waits on rows inside it that can
+ * all be ticked, so it runs only with them. Null: nothing lifts what stops
+ * it (a refusal, here or in a row it waits on), or there is nothing to delete.
  */
-export function tickKind(c: CandidateView): 'group' | 'alone' | null {
-  if (c.action === 'run') return 'group'
-  if (c.action === 'review' || c.action === 'blocked') return 'alone'
-  return null
+export function tickKinds(view: PlanView): Map<string, TickKind> {
+  const byId = new Map(view.groups.flatMap((g) => g.candidates).map((c) => [c.id, c]))
+  const kinds = new Map<string, TickKind>()
+  const kindOf = (id: string, seen: ReadonlySet<string>): TickKind => {
+    const known = kinds.get(id)
+    if (known !== undefined) return known
+    const c = byId.get(id)
+    let kind: TickKind = null
+    if (c?.action === 'run') kind = 'group'
+    else if (c?.action === 'review') kind = 'alone'
+    else if (c?.action === 'blocked' && !seen.has(id)) {
+      const inner = new Set([...seen, id])
+      kind = c.requires.every((r) => kindOf(r, inner) !== null) ? 'alone' : null
+    }
+    kinds.set(id, kind)
+    return kind
+  }
+  for (const id of byId.keys()) kindOf(id, new Set())
+  return kinds
 }
 
-/** The protest codes a tick on `c` allows for it alone. */
-export const protestCodes = (c: CandidateView): string[] => [
-  ...new Set(c.objections.filter((o) => o.level === 'protest').map((o) => o.code)),
+/** The protest codes a tick on `c` allows for it alone: those the plan's `allow` does not already. */
+export const protestCodes = (c: CandidateView, allow: readonly string[] = []): string[] => [
+  ...new Set(
+    c.objections.filter((o) => o.level === 'protest' && !allow.includes(o.code)).map((o) => o.code),
+  ),
 ]
 
 /** A row's tick cell: its checkbox, or a dash with why it has none. */
-function tickCell(c: CandidateView): string {
-  const kind = tickKind(c)
+function tickCell(c: CandidateView, kind: TickKind, allow: readonly string[]): string {
   if (kind === null) {
-    return `<td class="tick"><span class="muted" title="${h(`cannot be cleaned: ${ACTION_LABELS[c.action]}`)}">-</span></td>`
+    const why =
+      c.action === 'blocked' ? 'a row it waits on cannot be cleaned' : ACTION_LABELS[c.action]
+    return `<td class="tick"><span class="muted" title="${h(`cannot be cleaned: ${why}`)}">-</span></td>`
   }
-  const codes = c.action === 'review' ? protestCodes(c) : []
+  const codes = c.action === 'review' ? protestCodes(c, allow) : []
   const note =
     c.action === 'review'
       ? `<div class="tick-note">a yes for this row only${codes.length === 0 ? '' : `, allowing ${codes.map((code) => `<code>${h(code)}</code>`).join(' ')}`}</div>`
@@ -254,7 +275,13 @@ function tickCell(c: CandidateView): string {
   )
 }
 
-function candidateRow(c: CandidateView, raw: RawOptions | undefined, select: boolean): string {
+/** The web view's tick for each row, and the plan's allow; absent in a report. */
+interface Select {
+  kinds: ReadonlyMap<string, TickKind>
+  allow: readonly string[]
+}
+
+function candidateRow(c: CandidateView, raw: RawOptions | undefined, select?: Select): string {
   const kind =
     c.subkind === null ? h(c.kind) : `${h(c.kind)}<br><span class="muted">${h(c.subkind)}</span>`
   const detail =
@@ -264,7 +291,7 @@ function candidateRow(c: CandidateView, raw: RawOptions | undefined, select: boo
   const explained = c.explain === undefined ? '' : explainBlock(c.explain, c.explainKey)
   return (
     `<tr data-plugin="${h(c.owner)}" data-cost="${h(c.cost ?? 'not said')}" data-action="${h(c.action)}">` +
-    (select ? tickCell(c) : '') +
+    (select === undefined ? '' : tickCell(c, select.kinds.get(c.id) ?? null, select.allow)) +
     `<td>${badge(c.action)}${detail}</td>` +
     `<td class="path"><div title="${h(c.label)}">${h(c.where)}</div><div class="why">${h(c.why)}</div>${objectionsBlock(c)}${explained}${rawFold(c.id, raw)}</td>` +
     `<td>${kind}</td>` +
@@ -314,9 +341,10 @@ function wouldDeleteTable(wd: PlanView['wouldDelete']): string {
 /**
  * The plan view's "what would clean delete" summary, its counts, its meta, and
  * each plugin's candidates. `select` gives each row a tick for the web view's
- * clean (see {@link tickKind}); a report has none.
+ * clean (see {@link tickKinds}); a report has none.
  */
 export function renderPlan(view: PlanView, raw?: RawOptions, select = false): string {
+  const ticks = select ? { kinds: tickKinds(view), allow: view.allow } : undefined
   const wd = view.wouldDelete
   const counts = ACTIONS.filter((a) => view.byAction[a].count > 0)
     .map((a) => `<li>${badge(a)} ${h(tallyText(view.byAction[a]))}</li>`)
@@ -343,7 +371,7 @@ export function renderPlan(view: PlanView, raw?: RawOptions, select = false): st
     .map(
       (g) =>
         `<section class="group" data-plugin="${h(g.plugin)}"><h3>${h(g.plugin)} <span class="muted">${h(tallyText(g.total))}; deletes ${h(tallyText(g.runs))}</span></h3>` +
-        `<div class="scroll"><table class="rows">${head(select)}<tbody>${g.candidates.map((c) => candidateRow(c, raw, select)).join('')}</tbody></table></div></section>`,
+        `<div class="scroll"><table class="rows">${head(select)}<tbody>${g.candidates.map((c) => candidateRow(c, raw, ticks)).join('')}</tbody></table></div></section>`,
     )
     .join('')
   const none =

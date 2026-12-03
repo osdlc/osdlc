@@ -8,15 +8,18 @@ import type { CleanProgressEvent, CleanStatus, CleanView, ProgressEvent } from '
 import { foldProgress, renderProgress } from './progress.ts'
 import { escapeHtml as h, formatBytes, tallyText } from './render.ts'
 
-/** One way to tick a group of rows: by plugin, by cost or by default action. */
+/** One way to tick a group of rows: by plugin or by cost. */
 export interface TickGroup {
-  /** The row's `data-` attribute it matches: `plugin`, `cost` or `action`. */
-  by: 'plugin' | 'cost' | 'action'
+  /** The row's `data-` attribute it matches. */
+  by: 'plugin' | 'cost'
   label: string
-  values: Array<{ value: string; label: string; count: number }>
+  values: Array<{ value: string; label: string }>
 }
 
-/** The group ticks: one checkbox per plugin, cost and default action that has rows a group tick takes. */
+/**
+ * The group ticks: one checkbox per plugin and cost that has rows a group
+ * tick takes. The page fills each count with the rows the filters show.
+ */
 export function renderTickGroups(groups: readonly TickGroup[]): string {
   return groups
     .filter((g) => g.values.length > 0)
@@ -26,7 +29,7 @@ export function renderTickGroups(groups: readonly TickGroup[]): string {
         g.values
           .map(
             (v) =>
-              `<label class="chip"><input type="checkbox" class="group-tick" data-by="${h(g.by)}" data-value="${h(v.value)}"> ${h(v.label)} <span class="muted">${v.count}</span></label>`,
+              `<label class="chip"><input type="checkbox" class="group-tick" data-by="${h(g.by)}" data-value="${h(v.value)}"> ${h(v.label)} <span class="muted count"></span></label>`,
           )
           .join('') +
         '</div>',
@@ -34,23 +37,46 @@ export function renderTickGroups(groups: readonly TickGroup[]): string {
     .join('')
 }
 
-/** The ticks' running total: how many rows, how many of them held, and their size. */
-export function tickTotal(rows: number, held: number, bytes: number, unsized: number): string {
-  if (rows === 0) return 'Nothing ticked.'
-  const size = tallyText({ count: rows, bytes, unsized }).replace(/^\d+ items?, /, '')
-  return `${rows} ticked${held === 0 ? '' : ` (${held} held, each allowed for itself alone)`}, ${size}`
+/** What is ticked, for the running total. */
+export interface Ticked {
+  rows: number
+  /** Ticked rows held for review or protested: each a yes for itself. */
+  yes: number
+  /** Ticked rows the filters hide. */
+  hidden: number
+  bytes: number
+  unsized: number
 }
+
+/** The ticks' running total: how many rows, how many are a yes, how many the filters hide, and their size. */
+export function tickTotal(t: Ticked): string {
+  if (t.rows === 0) return 'Nothing ticked.'
+  const size = tallyText({ count: t.rows, bytes: t.bytes, unsized: t.unsized }).replace(
+    /^\d+ items?, /,
+    '',
+  )
+  const notes = [
+    ...(t.yes === 0 ? [] : [`${t.yes} held or protested, each a yes for itself alone`]),
+    ...(t.hidden === 0 ? [] : [`${t.hidden} not shown by the filters`]),
+  ]
+  return `${t.rows} ticked${notes.length === 0 ? '' : ` (${notes.join('; ')})`}, ${size}`
+}
+
+/** The most rows the confirmation lists unfolded. */
+const OPEN_ROWS = 20
 
 const sizeOf = (bytes: number | null): string =>
   bytes === null ? '' : ` <span class="muted">${h(formatBytes(bytes))}</span>`
 
 /**
  * The confirmation, from a dry run of the ticked rows after the re-check:
- * how many would be deleted and their size, by plugin; each held row being
- * allowed, with its protests; each `lost` row; and each ticked row the
- * re-check left out, with why.
+ * how many would be deleted and their size, by plugin; every row it deletes,
+ * folded when there are more than {@link OPEN_ROWS}, each the filters hide
+ * (`hidden`) said so; each row held or protested that a tick says yes to,
+ * with its protests; each `lost` row; and each ticked row the re-check left
+ * out, with why.
  */
-export function renderConfirm(view: CleanView): string {
+export function renderConfirm(view: CleanView, hidden: ReadonlySet<string> = new Set()): string {
   if (view.run.length === 0) {
     return (
       '<p class="big">Nothing would be deleted.</p>' +
@@ -70,7 +96,7 @@ export function renderConfirm(view: CleanView): string {
   const allowed =
     view.allowed.length === 0
       ? ''
-      : `<section class="confirm-part warn-part"><h3>Held rows you are allowing (${view.allowed.length})</h3>` +
+      : `<section class="confirm-part warn-part"><h3>Rows held or protested that you say yes to (${view.allowed.length})</h3>` +
         '<p class="muted">Each tick is a yes for that row alone, as answering yes in <code>clean -i</code>: another row with the same code is not covered.</p><ul class="confirm-list">' +
         view.allowed
           .map(
@@ -98,9 +124,24 @@ export function renderConfirm(view: CleanView): string {
         '<p class="muted">Nothing fetches or builds these again.</p><ul class="confirm-list">' +
         view.lost.map((r) => `<li><code>${h(r.label)}</code>${sizeOf(r.bytes)}</li>`).join('') +
         '</ul></section>'
+  const unseen = view.run.filter((r) => hidden.has(r.id)).length
+  const rows =
+    `<details class="confirm-part every-row"${view.run.length <= OPEN_ROWS ? ' open' : ''}><summary>Every row it deletes (${view.run.length})` +
+    (unseen === 0 ? '' : `, ${unseen} not shown by the filters`) +
+    '</summary><div class="scroll"><table class="rows every"><thead><tr><th>Row</th><th>Plugin</th><th>Cost</th><th class="num">Size</th></tr></thead><tbody>' +
+    view.run
+      .map(
+        (r) =>
+          `<tr><td class="path">${h(r.label)}${hidden.has(r.id) ? ' <span class="badge a-review">not shown by the filters</span>' : ''}</td>` +
+          `<td>${h(r.owner)}</td><td>${r.cost === null ? '<span class="muted">not said</span>' : `<span class="cost c-${h(r.cost)}">${h(r.cost)}</span>`}</td>` +
+          `<td class="num">${r.bytes === null ? '<span class="muted">-</span>' : h(formatBytes(r.bytes))}</td></tr>`,
+      )
+      .join('') +
+    '</tbody></table></div></details>'
   return (
     `<p class="big">Delete ${h(tallyText(view.total))}</p>` +
     plugins +
+    rows +
     allowed +
     lost +
     droppedBlock(view) +

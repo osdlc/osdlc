@@ -30,8 +30,8 @@ import { hostDirs } from '../src/config.ts'
 import type { Plugin } from '../src/index.ts'
 import { PlanSchema, type Plan } from '../src/plan.ts'
 import { startServer, type WebServer } from '../src/serve/index.ts'
-import { renderConfirm } from '../src/web/clean.ts'
-import { renderPlan, tickKind } from '../src/web/render.ts'
+import { renderConfirm, tickTotal } from '../src/web/clean.ts'
+import { renderPlan, tickKinds } from '../src/web/render.ts'
 import type {
   CleanStatus,
   CleanView,
@@ -99,6 +99,8 @@ interface Started {
   plugin: Plugin & { removed: string[] }
   receipts: string
   logFile: string
+  /** Stops a clean between rows, as Ctrl-C does `serve`'s. */
+  interrupt: AbortController
   call(
     method: string,
     path: string,
@@ -152,6 +154,7 @@ async function start(
 
   const plugin = make(target)
   const ctx = captureContext({ cwd: home, env })
+  const interrupt = new AbortController()
   const data = webData(
     {
       worktrees: false,
@@ -165,6 +168,8 @@ async function start(
     [target],
     ctx,
     { plugins: [plugin], shippedDescriptors: tempDir(), uid: 1000 },
+    dirs,
+    { signal: interrupt.signal },
   )
   const web = await startServer({
     data,
@@ -206,7 +211,7 @@ async function start(
     return (JSON.parse(r.body) as { token: string }).token
   }
   const logFile = join(dirs.logs, 'workstation-cleaner.log')
-  return { web, home, target, plugin, receipts, logFile, call, signIn }
+  return { web, home, target, plugin, receipts, logFile, interrupt, call, signIn }
 }
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
@@ -480,33 +485,38 @@ function many(target: string): Plugin & { removed: string[] } {
   }
 }
 
-describe('cleaning from the web view', () => {
-  const json = { 'content-type': 'application/json' }
-  const setUp = async () => {
-    const s = await start(many)
-    const auth = bearer(await s.signIn())
-    const id = (n: string): string => `artifact:${join(s.target, n)}`
-    const survey = async (): Promise<PlanView> => {
-      const r = await s.call('POST', '/api/survey', { headers: auth })
-      expect(r.status).toBe(200)
-      return JSON.parse(r.body) as PlanView
-    }
-    const clean = (body: unknown, headers: Record<string, string> = {}) =>
-      s.call('POST', '/api/clean', {
-        headers: { ...auth, ...json, ...headers },
-        body: typeof body === 'string' ? body : JSON.stringify(body),
-      })
-    const receipts = (): string[] => readdirSync(s.receipts).filter((n) => n.endsWith('.json'))
-    const logLines = (): number => readFileSync(s.logFile, 'utf8').trim().split('\n').length
-    return { s, auth, id, survey, clean, receipts, logLines }
+const json = { 'content-type': 'application/json' }
+
+/** A server on `make`'s plugin, signed in, with calls for the survey and the clean. */
+async function cleanSetUp(make: (target: string) => Plugin & { removed: string[] } = many) {
+  const s = await start(make)
+  const auth = bearer(await s.signIn())
+  const id = (n: string): string => `artifact:${join(s.target, n)}`
+  const survey = async (): Promise<PlanView> => {
+    const r = await s.call('POST', '/api/survey', { headers: auth })
+    expect(r.status).toBe(200)
+    return JSON.parse(r.body) as PlanView
   }
+  const clean = (body: unknown, headers: Record<string, string> = {}) =>
+    s.call('POST', '/api/clean', {
+      headers: { ...auth, ...json, ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    })
+  const receipts = (): string[] => readdirSync(s.receipts).filter((n) => n.endsWith('.json'))
+  const logLines = (): number => readFileSync(s.logFile, 'utf8').trim().split('\n').length
+  return { s, auth, id, survey, clean, receipts, logLines }
+}
+
+describe('cleaning from the web view', () => {
+  const setUp = (): ReturnType<typeof cleanSetUp> => cleanSetUp()
 
   test('each row gets a tick by what stops it; a group tick takes only rows that delete by default', async () => {
     const { survey, id } = await setUp()
     const view = await survey()
     const rows = new Map(view.groups.flatMap((g) => g.candidates).map((c) => [c.id, c]))
+    const tickKind = (c: { id: string }) => tickKinds(view).get(c.id)
     const kinds = Object.fromEntries(
-      ['a', 'b', 'held', 'held2', 'lost', 'busy'].map((n) => [n, tickKind(rows.get(id(n))!)]),
+      ['a', 'b', 'held', 'held2', 'lost', 'busy'].map((n) => [n, tickKind({ id: id(n) })]),
     )
     expect(kinds).toEqual({
       a: 'group',
@@ -626,7 +636,12 @@ describe('cleaning from the web view', () => {
     expect(view.receipt).toBeUndefined()
     const panel = renderConfirm(view)
     expect(panel).toContain('Delete 3 items, 300 B')
-    expect(panel).toContain('Held rows you are allowing (2)')
+    expect(panel).toContain('Rows held or protested that you say yes to (2)')
+    expect(panel).toContain('Every row it deletes (3)')
+    expect(panel).toContain('<details class="confirm-part every-row" open>')
+    for (const n of ['a', 'held', 'lost']) expect(panel).toContain(`artifact:~/dev/${n}<`)
+    const flagged = renderConfirm(view, new Set([id('a')]))
+    expect(flagged).toContain('Every row it deletes (3), 1 not shown by the filters')
     expect(panel).toContain('Lost for good (1)')
     expect(panel).toContain('Left out by the re-check (1)')
     expect(panel).toContain('<code>keep-me</code>')
@@ -643,13 +658,23 @@ describe('cleaning from the web view', () => {
     const { s, auth, id, survey, clean, receipts, logLines } = await setUp()
     await survey()
     const lines = logLines()
-    const r = await clean({
+    const ticked = {
       run: 1,
       // held2 carries keep-me as held does, but only held got a yes; lost is not ticked.
       ids: [id('a'), id('held'), id('held2')],
       allow: { 'keep-me': [id('held')] },
-      dryRun: false,
-    })
+    }
+    const dry = JSON.parse((await clean({ ...ticked, dryRun: true })).body) as CleanView
+    expect(dry.run.map((x) => x.id).sort()).toEqual([id('a'), id('held')].sort())
+    expect(dry.dropped).toEqual([
+      expect.objectContaining({ id: id('held2'), reason: 'not-allowed' }),
+    ])
+    // Delete takes only what the dry run showed: held2 was not in it.
+    const unshown = await clean({ ...ticked, dryRun: false })
+    expect(unshown.status).toBe(409)
+    expect(unshown.body).toContain('was not in the last dry run')
+    expect(s.plugin.removed).toEqual([])
+    const r = await clean({ ...ticked, ids: [id('a'), id('held')], dryRun: false })
     expect(r.status).toBe(200)
     const view = JSON.parse(r.body) as CleanView
     expect(view.dryRun).toBe(false)
@@ -657,9 +682,7 @@ describe('cleaning from the web view', () => {
     for (const n of ['a', 'held']) expect(existsSync(join(s.target, n)), n).toBe(false)
     for (const n of ['b', 'held2', 'lost', 'busy'])
       expect(existsSync(join(s.target, n)), n).toBe(true)
-    expect(view.dropped).toEqual([
-      expect.objectContaining({ id: id('held2'), reason: 'not-allowed' }),
-    ])
+    expect(view.dropped).toEqual([])
     // The receipt is where the CLI writes it, and the history lists it.
     const name = view.receipt!.name
     expect(receipts()).toContain(name)
@@ -701,6 +724,9 @@ describe('cleaning from the web view', () => {
       await gate
       return remove(c, ctx)
     }
+    expect((await clean({ run: 1, ids: [id('a'), id('b')], allow: {}, dryRun: true })).status).toBe(
+      200,
+    )
     const running = clean({ run: 1, ids: [id('a'), id('b')], allow: {}, dryRun: false })
     const progress = async (): Promise<CleanStatus> =>
       JSON.parse(
@@ -711,7 +737,7 @@ describe('cleaning from the web view', () => {
       await new Promise((r) => setTimeout(r, 10))
       status = await progress()
     }
-    expect(status).toMatchObject({ run: 1, survey: 1, dryRun: false, state: 'running' })
+    expect(status).toMatchObject({ run: 2, survey: 1, dryRun: false, state: 'running' })
     expect(status.events[0]).toMatchObject({ type: 'start', plugins: ['fake'] })
     expect(status.events.find((e) => e.type === 'checked')).toMatchObject({ run: 2, dropped: 0 })
     expect(status.events.at(-1)).toMatchObject({ type: 'step', state: 'running' })
@@ -750,6 +776,297 @@ describe('cleaning from the web view', () => {
     expect(during.body).toContain('a survey is running')
     open()
     expect((await surveying).status).toBe(200)
+  })
+})
+
+/** Rows in `<target>`: `o` holds `o/i`, both deleting by default; `p` holds `p/r`, which is refused; `q` holds `q/h`, which is held. */
+function nested(target: string): Plugin & { removed: string[] } {
+  const removed: string[] = []
+  const paths = ['o', 'o/i', 'p', 'p/r', 'q', 'q/h']
+  for (const p of paths) mkdirSync(join(target, p), { recursive: true })
+  const id = (p: string): string => `artifact:${join(target, p)}`
+  return {
+    name: 'fake',
+    detect: () => true,
+    discover: () =>
+      paths.map((p) => ({
+        id: id(p),
+        kind: 'artifact',
+        path: join(target, p),
+        owner: 'fake',
+        why: `row ${p}`,
+        bytes: 1,
+        evidence: {},
+        costDescription: 'rebuild' as const,
+        ...(p === 'q/h' ? { held: true } : {}),
+      })),
+    object: () => [
+      { by: 'fake', candidate: id('p/r'), level: 'refuse', code: 'in-use', reason: 'in use' },
+    ],
+    delete: (c) => {
+      removed.push(c.id)
+      rmSync(c.path!, { recursive: true, force: true })
+      return `removed ${c.path}`
+    },
+    removed,
+  }
+}
+
+/** Waits until `ok` holds, polling. */
+async function until(ok: () => Promise<boolean> | boolean): Promise<void> {
+  for (let i = 0; i < 500; i++) {
+    if (await ok()) return
+    await new Promise((r) => setTimeout(r, 10))
+  }
+  throw new Error('timed out')
+}
+
+describe('cleaning from the web view: stops, requirements, changes and races', () => {
+  /** Makes the plugin's deletes wait for the returned `release`. */
+  const gated = (plugin: Plugin): (() => void) => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const remove = plugin.delete!
+    plugin.delete = async (c, ctx) => {
+      await gate
+      return remove(c, ctx)
+    }
+    return release
+  }
+
+  test('an interrupt stops a clean after the row it is deleting; the rest are skipped, and the receipt and the log say failed', async () => {
+    const { s, auth, id, survey, clean, receipts, logLines } = await cleanSetUp()
+    await survey()
+    const ticked = { run: 1, ids: [id('a'), id('b')], allow: {} }
+    expect((await clean({ ...ticked, dryRun: true })).status).toBe(200)
+    const lines = logLines()
+    const release = gated(s.plugin)
+    const running = clean({ ...ticked, dryRun: false })
+    await until(async () => {
+      const st = JSON.parse(
+        (await s.call('GET', '/api/clean/progress?run=0&since=0', { headers: auth })).body,
+      ) as CleanStatus
+      return st.events.some((e) => e.type === 'step')
+    })
+    s.interrupt.abort()
+    release()
+    const r = await running
+    expect(r.status).toBe(200)
+    const view = JSON.parse(r.body) as CleanView
+    expect(s.plugin.removed).toHaveLength(1)
+    const steps = view.receipt!.view.steps.map((x) => [x.result, x.error])
+    expect(steps).toEqual([
+      ['ok', null],
+      ['skipped', 'the run stopped: interrupted'],
+    ])
+    const saved = JSON.parse(readFileSync(join(s.receipts, view.receipt!.name), 'utf8')) as {
+      status: string
+    }
+    expect(saved.status).toBe('failed')
+    expect(receipts()).toContain(view.receipt!.name)
+    expect(logLines()).toBe(lines + 1)
+    const logged = JSON.parse(readFileSync(s.logFile, 'utf8').trim().split('\n').at(-1)!) as {
+      status: string
+    }
+    expect(logged.status).toBe('failed')
+    // Once stopping, no clean starts.
+    const after = await clean({ ...ticked, dryRun: true })
+    expect(after.status).toBe(409)
+    expect(after.body).toContain('the server is stopping')
+  })
+
+  test('serve on Ctrl-C says a clean is running and waits for it to stop before it exits', async () => {
+    const home = tempDir()
+    const target = join(home, 'dev')
+    mkdirSync(target, { recursive: true })
+    const plugin = many(target)
+    const release = gated(plugin)
+    const env = { HOME: home, WORKSTATION_CLEANER_ROOT: home, PATH: process.env['PATH'] ?? '' }
+    const stop = new AbortController()
+    const ctx = captureContext({ cwd: home, env, signal: stop.signal })
+    let exited = false
+    const running = main(['serve', '--no-open', target], ctx, {
+      plugins: [plugin],
+      shippedDescriptors: tempDir(),
+      uid: 1000,
+    }).finally(() => {
+      exited = true
+    })
+    await until(() => ctx.io.out.includes('boot='))
+    const [, port, boot] = /127\.0\.0\.1:(\d+)\/\?boot=([0-9a-f]+)/.exec(ctx.io.out)!
+    const call = (method: string, path: string, headers: Record<string, string>, body?: string) =>
+      new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = httpRequest(
+          {
+            host: '127.0.0.1',
+            port: Number(port),
+            method,
+            path,
+            headers: { host: `127.0.0.1:${port}`, ...headers },
+          },
+          (res) => {
+            let text = ''
+            res.setEncoding('utf8')
+            res.on('data', (c: string) => (text += c))
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }))
+          },
+        )
+        req.on('error', reject)
+        if (body !== undefined) req.write(body)
+        req.end()
+      })
+    const token = (
+      JSON.parse((await call('POST', '/session', json, JSON.stringify({ boot }))).body) as {
+        token: string
+      }
+    ).token
+    const auth = bearer(token)
+    expect((await call('POST', '/api/survey', auth)).status).toBe(200)
+    const ticked = {
+      run: 1,
+      ids: [join(target, 'a'), join(target, 'b')].map((p) => `artifact:${p}`),
+      allow: {},
+    }
+    const send = (dryRun: boolean) =>
+      call('POST', '/api/clean', { ...auth, ...json }, JSON.stringify({ ...ticked, dryRun }))
+    expect((await send(true)).status).toBe(200)
+    const cleaning = send(false).catch(() => ({ status: -1, body: '' }))
+    await until(async () => {
+      const st = JSON.parse((await call('GET', '/api/clean/progress', auth)).body) as CleanStatus
+      return st.events.some((e) => e.type === 'step')
+    })
+    stop.abort()
+    await until(() => ctx.io.err.includes('a clean is running'))
+    expect(ctx.io.err).toContain('a clean is running (0 of 2 rows); it stops after the current row')
+    // It waits for the row being deleted.
+    await new Promise((r) => setTimeout(r, 100))
+    expect(exited).toBe(false)
+    release()
+    expect(await running).toBe(0)
+    await cleaning
+    expect(plugin.removed).toHaveLength(1)
+    const dirs = hostDirs(env)
+    const [name] = readdirSync(join(dirs.state, 'receipts'))
+    const saved = JSON.parse(readFileSync(join(dirs.state, 'receipts', name!), 'utf8')) as {
+      status: string
+    }
+    expect(saved.status).toBe('failed')
+    expect(readFileSync(join(dirs.logs, 'workstation-cleaner.log'), 'utf8')).toContain(
+      '"status":"failed"',
+    )
+  })
+
+  test('Delete takes only rows the last dry run showed would run', async () => {
+    const { s, id, survey, clean } = await cleanSetUp()
+    await survey()
+    // No dry run yet.
+    const none = await clean({ run: 1, ids: [id('a')], allow: {}, dryRun: false })
+    expect(none.status).toBe(409)
+    expect(none.body).toContain('was not in the last dry run of survey 1')
+    expect((await clean({ run: 1, ids: [id('a')], allow: {}, dryRun: true })).status).toBe(200)
+    // More than it showed.
+    const more = await clean({ run: 1, ids: [id('a'), id('b')], allow: {}, dryRun: false })
+    expect(more.status).toBe(409)
+    // A later dry run replaces it.
+    expect((await clean({ run: 1, ids: [id('b')], allow: {}, dryRun: true })).status).toBe(200)
+    expect((await clean({ run: 1, ids: [id('a')], allow: {}, dryRun: false })).status).toBe(409)
+    expect(s.plugin.removed).toEqual([])
+    expect((await clean({ run: 1, ids: [id('b')], allow: {}, dryRun: false })).status).toBe(200)
+    expect(s.plugin.removed).toEqual([id('b')])
+  })
+
+  test('two real cleans sent at once: one runs, the other is refused', async () => {
+    const { s, id, survey, clean } = await cleanSetUp()
+    await survey()
+    expect((await clean({ run: 1, ids: [id('a'), id('b')], allow: {}, dryRun: true })).status).toBe(
+      200,
+    )
+    const [x, y] = await Promise.all([
+      clean({ run: 1, ids: [id('a')], allow: {}, dryRun: false }),
+      clean({ run: 1, ids: [id('b')], allow: {}, dryRun: false }),
+    ])
+    expect([x.status, y.status].sort()).toEqual([200, 409])
+    expect(s.plugin.removed).toHaveLength(1)
+  })
+
+  test('rows that hold others: the outer alone is blocked; with its inner row, inner goes first; one whose inner row is refused gets no tick', async () => {
+    const { s, id, survey, clean } = await cleanSetUp(nested)
+    const view = await survey()
+    const kinds = tickKinds(view)
+    expect(['o', 'o/i', 'p', 'p/r', 'q', 'q/h'].map((p) => [p, kinds.get(id(p))])).toEqual([
+      ['o', 'group'],
+      ['o/i', 'group'],
+      ['p', null],
+      ['p/r', null],
+      ['q', 'alone'],
+      ['q/h', 'alone'],
+    ])
+    expect(renderPlan(view, {}, true)).toContain(
+      'cannot be cleaned: a row it waits on cannot be cleaned',
+    )
+    const alone = JSON.parse(
+      (await clean({ run: 1, ids: [id('o')], allow: {}, dryRun: true })).body,
+    ) as CleanView
+    expect(alone.run).toEqual([])
+    expect(alone.dropped.map((d) => [d.id, d.reason])).toEqual([[id('o'), 'blocked']])
+    const ids = [id('o'), id('o/i'), id('q'), id('q/h')]
+    const dry = JSON.parse(
+      (await clean({ run: 1, ids, allow: {}, dryRun: true })).body,
+    ) as CleanView
+    expect(dry.run.map((r) => r.id)).toEqual([id('o/i'), id('o'), id('q/h'), id('q')])
+    expect((await clean({ run: 1, ids, allow: {}, dryRun: false })).status).toBe(200)
+    expect(s.plugin.removed).toEqual([id('o/i'), id('o'), id('q/h'), id('q')])
+  })
+
+  test('a row whose evidence moved between the dry run and Delete is left out', async () => {
+    const { s, id, survey, clean } = await cleanSetUp()
+    await survey()
+    const ticked = { run: 1, ids: [id('a'), id('b')], allow: {} }
+    const dry = JSON.parse((await clean({ ...ticked, dryRun: true })).body) as CleanView
+    expect(dry.run).toHaveLength(2)
+    const discover = s.plugin.discover!
+    s.plugin.discover = async (ctx) =>
+      (await discover(ctx)).map((c) => (c.id === id('a') ? { ...c, evidence: { moved: 1 } } : c))
+    const real = JSON.parse((await clean({ ...ticked, dryRun: false })).body) as CleanView
+    expect(real.dropped.map((d) => [d.id, d.reason])).toEqual([[id('a'), 'changed']])
+    expect(s.plugin.removed).toEqual([id('b')])
+  })
+
+  test('the token is the gate: a request with it and no Origin or Sec-Fetch-Site is answered; a preflight is not', async () => {
+    const { s, id, survey, clean } = await cleanSetUp()
+    await survey()
+    expect((await clean({ run: 1, ids: [id('a')], allow: {}, dryRun: true })).status).toBe(200)
+    const preflight = await s.call('OPTIONS', '/api/clean', {
+      headers: {
+        origin: 'https://evil.example',
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'authorization,content-type',
+      },
+    })
+    expect(preflight.status).toBe(403)
+    expect(preflight.headers['access-control-allow-origin']).toBeUndefined()
+    expect((await s.call('OPTIONS', '/api/clean')).status).toBe(401)
+  })
+
+  test('a survey that fails leaves no earlier survey to clean from', async () => {
+    const { s, auth, id, survey, clean } = await cleanSetUp()
+    await survey()
+    const dirs = hostDirs({ HOME: s.home, WORKSTATION_CLEANER_ROOT: s.home })
+    mkdirSync(dirs.config, { recursive: true })
+    writeFileSync(join(dirs.config, 'config.json'), '{ not json')
+    const failed = await s.call('POST', '/api/survey', { headers: auth })
+    expect(failed.status).not.toBe(200)
+    rmSync(join(dirs.config, 'config.json'))
+    const r = await clean({ run: 1, ids: [id('a')], allow: {}, dryRun: true })
+    expect(r.status).toBe(409)
+    expect(r.body).toContain('survey 1 is not the last to end')
+  })
+
+  test('the tick total says how many ticked rows the filters hide', () => {
+    expect(tickTotal({ rows: 3, yes: 1, hidden: 2, bytes: 2048, unsized: 0 })).toBe(
+      '3 ticked (1 held or protested, each a yes for itself alone; 2 not shown by the filters), 2 KB',
+    )
+    expect(tickTotal({ rows: 0, yes: 0, hidden: 0, bytes: 0, unsized: 0 })).toBe('Nothing ticked.')
   })
 })
 

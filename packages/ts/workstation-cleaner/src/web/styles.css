@@ -51,7 +51,8 @@ header.top {
   align-items: baseline;
   margin-bottom: 12px;
 }
-.readonly {
+.readonly,
+.mode {
   border: 1px solid var(--wc-status-success);
   color: var(--wc-status-success);
   border-radius: var(--wc-radius-pill);
@@ -571,6 +572,24 @@ label.chip {
 }
 label.chip:has(input:checked) {
   border-color: var(--wc-accent);
+}
+label.chip:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+.mode {
+  border-color: var(--wc-status-warning);
+  color: var(--wc-status-warning);
+}
+details.every-row > summary {
+  font-weight: 600;
+}
+details.every-row table {
+  margin-top: 6px;
+}
+table.rows.every {
+  table-layout: auto;
+  min-width: 0;
 }
 .r-running {
   border-color: var(--wc-accent);

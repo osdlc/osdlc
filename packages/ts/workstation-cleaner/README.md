@@ -215,7 +215,10 @@ clean(saved, [git], ctx, { known: ['git', 'cargo'] }) // cargo's candidates are 
 `clean`'s `onProgress` option is called with each step as it happens (a
 `CleanEvent`): the re-check's survey events, then `checked` with how many run
 and how many were dropped, then each candidate's `step`, `running` and then
-its result. `recheck` takes the survey's options as a fifth argument.
+its result. `recheck` takes the survey's options as a fifth argument. Its
+`signal` option stops the run between candidates once aborted: the one
+deleting finishes, and each after it is `skipped` ("the run stopped:
+interrupted"), so the receipt ends `failed`.
 
 What a plan runs uses repo-cleaner's words, with their meaning:
 
@@ -1126,31 +1129,41 @@ The survey deletes nothing. To clean from the page, tick rows of the last
 survey and press Clean:
 
 - Every row the clean could delete has a tick. A refused row has none, with
-  its reason shown as before.
-- The group ticks take the rows of a plugin, a cost or a default action, and
-  "All that delete by default" takes every such row; Clear unticks all. A
-  group tick takes only the rows that delete by default, never a held one.
-  The bar shows how many rows are ticked and their size.
-- A row held for review (by its plugin, a protest, or a `lost` cost) is
+  its reason shown as before, and so has a row that waits on one that cannot
+  be cleaned.
+- The group ticks take the rows of a plugin or a cost, and "All shown that
+  delete by default" takes every such row; Clear unticks all. A group tick
+  takes only the rows the filters show that delete by default, never a held
+  or protested one. The bar shows how many rows are ticked, their size, and
+  how many of them the filters hide.
+- A row held for review (by its plugin, or a `lost` cost) or protested is
   ticked on its own. That tick is a yes for that row alone, as answering yes
   in `clean -i` is: its protest codes are allowed for it and for no other
   row, at delete time too. A row that waits on a row inside it (`blocked`)
   runs only when that row is ticked too.
 - Clean first runs a dry run of the ticked rows on the server: the same
-  re-check `clean --plan` runs. A panel shows how many rows would be
-  deleted and their size by plugin, each held row you are allowing with its
-  protests, each `lost` row by name, and each ticked row the re-check left
+  re-check `clean --plan` runs. A panel lists every row it would delete, with
+  its plugin, cost and size (folded past 20 rows, and marking any the filters
+  hide), then the size by plugin, each held or protested row you say yes to
+  with its protests, each `lost` row, and each ticked row the re-check left
   out, with why. Nothing is deleted until you press Delete there.
-- Delete sends only the rows the dry run said would run. The server checks
-  them once more and deletes them as `clean --plan` does, with the same
-  re-check, fingerprints, receipt and run-log line; a row that changed since
-  is left out, never another added. The page shows each step as it runs, then
-  the receipt, with a link to it in History, and runs the survey again.
+- Delete sends only the rows the dry run said would run; the server refuses
+  any row, or any yes, the last dry run of that survey did not show. It
+  checks them once more and deletes them as `clean --plan` does, with the
+  same re-check, fingerprints, receipt and run-log line; a row that changed
+  since is left out, never another added. The page shows each step as it
+  runs, then the receipt, with a link to it in History, and runs the survey
+  again.
+- Ctrl-C while a clean runs says so in the terminal and stops it after the
+  row it is deleting: the rest are skipped, the receipt ends `failed` with
+  its run-log line, and the server exits once the clean has stopped. A
+  second Ctrl-C does not cut a delete short.
 
 The browser sends `POST /api/clean` the survey's number, the ticked ids and,
 per protest code, the held rows it is allowed for; never a plan. The server
 uses the plan it kept from that survey. It refuses a survey that is not the
-last to end, or that a clean has run from since; an id that survey did not
+last to end (a survey that fails leaves none), or that a clean has run from
+since; a real clean of rows its last dry run did not show; an id that survey did not
 find, or that it refused; an allow for a row not ticked or for a code the row
 does not carry; and any request while a survey or another clean runs. The
 route takes the bearer token, JSON only, and checks Host, Origin and
