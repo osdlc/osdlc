@@ -1266,19 +1266,21 @@ under [A checkout found on this machine](#a-checkout-found-on-this-machine), wit
 `attempts/<host>/<owner>/<name>/` in the state directory (`fileAttemptStore`). With
 `attempts.store: git-ref` the project root's record and lease are refs on the `--remote`
 (`refAttemptStore`, `refBranchLease`), as `Ports.attempts` and `Ports.lease`, and every other
-target's are refs on its own `origin`.
-`standaloneTargetHome(cfg, { env, git })` is that `targetHome` alone, for a host that supplies its
-own `locate` and the rest. With it, each repository's run worktrees, kept trees and records go
-where `pr-update` itself puts them, so `pr-update kept push` finds a kept tree a host's run left,
-and a kept tree is removed only when the folders from pr-update's `worktrees/` down pass the folder
-rule. It reads only
-`attempts`, `lease` and `repair.timeout_seconds` from `cfg` (a `PrUpdateConfig` with no
-`attempts` gets the file store), the directories from `env`, and runs `git` only to find a
-target's git directory for its `git-ref` record. With `git-ref`, the project root's home names no
-record or lease, as above, so the host supplies `Ports.attempts` and `Ports.lease`, or the project
-root has none. `standalonePorts` builds its own `targetHome` with it. It answers `verify: test` with
+target's are refs on its own `origin`. It answers `verify: test` with
 `test_command`, and refuses `verify: check`. A standalone run has no host registry to look up
 `check` in, so set `verify: 'none'`, or embed this package as a library and supply real ports.
+
+`standaloneTargetHome(cfg, { env, git })` is the `targetHome` of `standalonePorts` alone, for a
+host that supplies its own `locate` and the rest. With it, each repository's run worktrees, kept
+trees and records go where `pr-update` itself puts them, so `pr-update kept push` finds a kept
+tree a host's run left, and a kept tree is removed only when the folders from pr-update's
+`worktrees/` down pass the folder rule. It reads only `attempts`, `lease` and
+`repair.timeout_seconds` from `cfg`, each with its default when left out (a `PrUpdateConfig` with
+no `attempts` gets the file store); the directories and the home directory from `env`; and runs
+`git` only to find a target's git directory for its `git-ref` record. With `git-ref`, the project
+root's home names no record or lease, as above, so the host supplies `Ports.attempts` and
+`Ports.lease`, or the project root has none. `standalonePorts` builds its own `targetHome` with it.
+
 `runUpdate` updates every target with a checkout, not only the project root. Before it runs a
 command in a target's worktree it asks `UpdateEnv.targetTrust(target)`, which gives null to go
 on or the reason to skip the target. Without `targetTrust` no target is checked: each may run

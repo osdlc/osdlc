@@ -6,6 +6,7 @@ import { absolutePathEntries, spawnRunner } from '@osdlc/command-seam'
 import { osdlcDirs } from '@osdlc/ecosystem'
 import { Git } from '@osdlc/typed-git'
 import { tmpdir } from 'node:os'
+import type { z } from 'zod'
 import { delimiter, join } from 'node:path'
 
 import { prUpdateConfigSchema, prUpdateStandaloneSchema } from '../src/config.ts'
@@ -184,6 +185,22 @@ describe('standaloneTargetHome', () => {
       }
     },
   )
+
+  test('takes a config with keys left out, each taking its default', () => {
+    spawnRunner('git').run(['init', '-q', dir], { cwd: dir })
+    const env = isolatedEnv(join(dir, 'env'))
+    const t: TargetCheckout = { ...target('located'), path: dir }
+    const refs = standaloneTargetHome({ attempts: { store: 'git-ref' } }, { env })(t)
+    expect(typeof refs.attempts!.prune).toBe('function')
+    expect(refs.lease).toBeDefined()
+    const input: z.input<typeof prUpdateStandaloneSchema> = {
+      attempts: {},
+      lease: { ttl_seconds: 60 },
+    }
+    const files = standaloneTargetHome(input, { env })(t)
+    expect(files.attempts!.prune).toBeUndefined()
+    expect(files.lease).toBeUndefined()
+  })
 })
 
 describe("the config of a target's git calls", () => {
