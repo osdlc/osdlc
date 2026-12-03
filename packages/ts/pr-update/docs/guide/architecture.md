@@ -281,9 +281,11 @@ kept.
    `updateAll`, so a missing base ref in one repository skipped every later
    one. Now each of that repository's PRs fails with the reason, unrecorded,
    and the run goes on.
-2. A `--repo` target is cloned and fetched before its trust gate runs
-   (`update.ts:639-641` against `736-747`), so an untrusted target costs a full
-   clone that the run then skips.
+2. Fixed (`b4041bbd6`). A `--repo` target was cloned and fetched before its
+   trust gate ran (`update.ts:639-641` against `736-747`), so an untrusted
+   target cost a full clone that the run then skipped. Now the gate is asked
+   before anything is cloned or fetched, and an untrusted target is skipped
+   with no download.
 3. Signal forwarding is installed only when `update` is the first argument
    (`bin.ts:19`). With a leading flag, such as `--output json update`, an
    agent started by the run gets no forwarded Ctrl-C.
