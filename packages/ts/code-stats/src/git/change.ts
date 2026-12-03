@@ -1,6 +1,4 @@
-import { runFailed } from '@osdlc/command-seam'
-
-import { CodeStatsError, commandError, guardCommand } from '../error.ts'
+import { CodeStatsError, guardCommand } from '../error.ts'
 import type { Change, ChangeSpec } from '../types.ts'
 import type { Repo } from './repo.ts'
 
@@ -99,41 +97,23 @@ function mergeBase(repo: Repo, a: string, b: string): string {
   return sha
 }
 
-function parseOids(stdout: string): { base: string; head: string } | null {
-  try {
-    const { baseRefOid, headRefOid } = JSON.parse(stdout) as Record<string, unknown>
-    if (typeof baseRefOid !== 'string' || typeof headRefOid !== 'string') return null
-    if (baseRefOid === '' || headRefOid === '') return null
-    return { base: baseRefOid, head: headRefOid }
-  } catch {
-    return null
-  }
-}
-
 /**
  * A PR's commits, when its base and head commits and their merge-base are in
  * this checkout; otherwise (not fetched, or a shallow clone) a change with no
- * commits, measured from GitHub's diff alone. The oids are read with a raw
- * `gh pr view` for `baseRefOid,headRefOid`, which `@osdlc/typed-gh`'s
- * `PullRequest` also holds (see docs/planning/tasks/T-01).
+ * commits, measured from GitHub's diff alone.
  */
 function resolvePr(repo: Repo, number: number): Change {
   const view = guardCommand(
     `could not read PR #${number}`,
-    () =>
-      parseOids(
-        repo.gh.rawChecked(['pr', 'view', String(number), '--json', 'baseRefOid,headRefOid'])
-          .stdout,
-      ),
+    () => repo.gh.prView(number, { fields: ['baseRefOid', 'headRefOid'] }),
     'gh',
   )
-  if (view === null) throw new CodeStatsError(`could not read PR #${number}`)
+  const [baseOid, headOid] = [view?.baseRefOid ?? '', view?.headRefOid ?? '']
+  if (baseOid === '' || headOid === '') throw new CodeStatsError(`could not read PR #${number}`)
   const change = { kind: 'pr' as const, label: `PR #${number}`, pr: number }
-  const local = repo.git.objectExists(view.head) && repo.git.objectExists(view.base)
-  const base = local ? repo.git.soft.mergeBase(view.base, view.head) : null
-  return base === null
-    ? { ...change, base: null, head: null }
-    : { ...change, base, head: view.head }
+  const local = repo.git.objectExists(headOid) && repo.git.objectExists(baseOid)
+  const base = local ? repo.git.soft.mergeBase(baseOid, headOid) : null
+  return base === null ? { ...change, base: null, head: null } : { ...change, base, head: headOid }
 }
 
 /** Resolves `spec`; with none, the current branch against {@link defaultBase}. */
@@ -175,8 +155,9 @@ export function resolveChange(repo: Repo, spec: ChangeSpec | null): Change {
  * not read), a submodule as one line (`--submodule=short`, so
  * `diff.submodule` cannot list its own files as ours), fixed prefixes
  * (`diff.noprefix`, `diff.mnemonicPrefix`), no colour, no external diff or
- * textconv. For any `git diff` that `parseDiff` reads, in this package or out.
- * typed-git's diff verbs pin similar settings; see docs/planning/tasks/T-01.
+ * textconv. For a `git diff` that `parseDiff` reads and typed-git has no verb
+ * for, such as `--no-index` between two files; code-stats reads its own diffs
+ * through typed-git's `diffText` and `diffAddedFile`, which pin the same.
  */
 export const DIFF_FLAGS: readonly string[] = [
   '-M',
@@ -189,21 +170,9 @@ export const DIFF_FLAGS: readonly string[] = [
 ]
 
 /**
- * An untracked file as an added-file diff. `--no-index` exits 1 when the files
- * differ, which is the success here.
- */
-function untrackedDiff(repo: Repo, path: string): string {
-  const r = repo.git.raw(['diff', '--no-index', ...DIFF_FLAGS, '--', '/dev/null', path])
-  if (runFailed(r, (run) => run.exitCode === 1 && run.stderr.trim() === '')) {
-    throw commandError(`could not read the diff of untracked ${path}`, r)
-  }
-  return r.stdout
-}
-
-/**
- * The unified diff of a change: `git diff -U0` between its commits, plus
- * untracked files for the working tree, or GitHub's diff for a PR whose
- * commits are not here.
+ * The unified diff of a change: typed-git's `diffText` with no context and
+ * renames found, between its commits, plus untracked files for the working
+ * tree, or GitHub's diff for a PR whose commits are not here.
  */
 export function readDiff(repo: Repo, change: Change): string {
   if (change.base === null) {
@@ -211,14 +180,16 @@ export function readDiff(repo: Repo, change: Change): string {
     if (pr === null) throw new CodeStatsError(`${change.label} has no commits to diff`)
     return guardCommand(`could not read the diff of PR #${pr}`, () => repo.gh.prDiff(pr), 'gh')
   }
-  const argv = ['diff', '-U0', ...DIFF_FLAGS, change.base]
-  if (change.head !== null) argv.push(change.head)
+  const rev = change.head === null ? change.base : `${change.base}..${change.head}`
   return guardCommand('could not read the diff', () => {
-    let text = repo.git.rawChecked(argv).stdout
+    let text = repo.git.diffText(rev, { context: 0, findRenames: true })
     if (change.kind === 'worktree') {
       // A nested repository is listed as `dir/` and has no diff of its own.
       for (const path of repo.git.lsFiles({ others: true, excludeStandard: true })) {
-        if (!path.endsWith('/')) text += untrackedDiff(repo, path)
+        if (path.endsWith('/')) continue
+        text += guardCommand(`could not read the diff of untracked ${path}`, () =>
+          repo.git.diffAddedFile(path, { context: 0 }),
+        )
       }
     }
     return text

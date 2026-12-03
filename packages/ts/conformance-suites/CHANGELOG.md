@@ -1,5 +1,11 @@
 # @osdlc/conformance-suites
 
+## 0.3.0
+
+### Minor Changes
+
+- a24415a: Check for same-name pairs: a name in both the Rust and TypeScript library roots must be a registered family, in `unmigrated`, or exempt through the new `notFamilies` (a binding) or `noSuiteYet` (a pair with no shared cases yet) config.json keys. An exemption for a registered family is stale and fails. Exports `unlistedPairs`.
+
 ## 0.2.1
 
 ### Patch Changes

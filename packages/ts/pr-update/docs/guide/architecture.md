@@ -269,17 +269,18 @@ Items 1–19 were found while mapping the flow at `f5456df2`; 20–25 in the
 final check of S12; 26–32 in S13, after the CI review of the omnibus at
 `dbdb5d6e`; 33–34 with the ownership contract. The open items give lines at
 `252ee8725`; the fixed and moot ones keep the lines where the problem was.
-Those marked fixed were fixed in the commit named: S12's, or S13's. Those
+Those marked fixed were fixed in the commit named. Those
 marked moot describe code the ownership contract removed; their numbers are
 kept.
 
 ### Behaviour
 
-1. One repository can stop the whole run. `releaseStaleScratch` and
-   `git worktree add` sit outside `updateAll`'s `try`
+1. Fixed (`6f3caae02`). One repository could stop the whole run.
+   `releaseStaleScratch` and `git worktree add` sat outside `updateAll`'s `try`
    (`update/execute.ts:1568-1589`), and `updateRun` does not catch around
-   `updateAll`. A missing base ref in one repository skips every later one,
-   though the executor's design note says one stuck PR must not end the run.
+   `updateAll`, so a missing base ref in one repository skipped every later
+   one. Now each of that repository's PRs fails with the reason, unrecorded,
+   and the run goes on.
 2. A `--repo` target is cloned and fetched before its trust gate runs
    (`update.ts:639-641` against `736-747`), so an untrusted target costs a full
    clone that the run then skips.

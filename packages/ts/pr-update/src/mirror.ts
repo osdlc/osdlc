@@ -826,7 +826,7 @@ function keyOf(t: { host: string | null; repo: string }): string {
  *   never wait on each other in a cycle. `update --apply` waits up to `waitMs` for each; a
  *   rehearsal does not wait;
  * - until {@link ManagedClones.release}: `update` releases a clone with no PR to update as soon
- *   as it knows, and the others once their run worktree is added;
+ *   as it knows, and the others once their run worktree is added, or fails to be;
  * - and again while a failed PR's run worktree is kept and the run worktree added back
  *   ({@link ManagedClones.keeping}), and while the run worktree, or a kept worktree it discards,
  *   is removed ({@link ManagedClones.removing}). That wait happens only when the run holds no other

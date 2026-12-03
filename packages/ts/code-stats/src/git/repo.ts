@@ -21,27 +21,14 @@ export interface Runners {
   gh?: CommandRunner
 }
 
-/** A repository to read, rooted at its top level, so paths match the ones git prints. */
+/**
+ * A repository to read, rooted at its top level, so paths match the ones git
+ * prints. typed-gh turns `gh`'s colour off for every verb code-stats calls.
+ */
 export interface Repo {
   root: string
   git: Git
-  gitBytes: BytesCommandRunner
   gh: Gh
-}
-
-/**
- * `gh` colours its output into a pipe when `CLICOLOR_FORCE` or `GH_FORCE_TTY`
- * is set, which would hide every diff header and break JSON. Both are removed
- * and `NO_COLOR` set, over any `env` a call passes too: no call here wants
- * colour, so the override is deliberate. typed-gh's parsed verbs set the same
- * variables; this covers the raw `gh` calls made here too.
- */
-function withoutColor(runner: CommandRunner): CommandRunner {
-  const env = { NO_COLOR: '1', CLICOLOR_FORCE: undefined, GH_FORCE_TTY: undefined }
-  return {
-    binary: runner.binary,
-    run: (argv, opts) => runner.run(argv, { ...opts, env: { ...opts.env, ...env } }),
-  }
 }
 
 /** The repository's top level, or a `needs-git` error when git is not installed or `cwd` is in no repository. */
@@ -65,8 +52,10 @@ export function openRepo(cwd: string, runners: Runners = {}): Repo {
   const root = topLevel(cwd, gitRunner)
   return {
     root,
-    git: new Git(root, { runner: gitRunner }),
-    gitBytes: runners.gitBytes ?? spawnRunnerBytes('git'),
-    gh: new Gh(root, { runner: withoutColor(runners.gh ?? spawnRunner('gh')) }),
+    git: new Git(root, {
+      runner: gitRunner,
+      bytesRunner: runners.gitBytes ?? spawnRunnerBytes('git'),
+    }),
+    gh: new Gh(root, { runner: runners.gh ?? spawnRunner('gh') }),
   }
 }
