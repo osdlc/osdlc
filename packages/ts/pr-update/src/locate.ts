@@ -236,8 +236,8 @@ function notFound(locator: CheckoutLocator): string {
  * git is asked for the git directory (`rev-parse --git-common-dir`, hooks off) and that is
  * checked. All of it runs before pr-update's other git calls in the checkout (`portProblem`,
  * `isShallow`, the fetch, `worktree add` and push), and after the locator's read-only scan
- * (`rev-parse`, `mainCheckout`'s `config` and `worktree list`, `remote get-url`, and `ssh -G`
- * for a matching checkout's alias).
+ * (`rev-parse`, `mainCheckout`'s `config` and `worktree list`, a bare store's `symbolic-ref HEAD`
+ * and a `rev-parse` in each worktree it lists, `remote get-url`, `ssh -G` for a match's alias).
  */
 function checkoutProblem(
   path: string,
