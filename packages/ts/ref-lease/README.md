@@ -134,6 +134,7 @@ Every item has TSDoc in the source. The entry point is `@osdlc/ref-lease`.
 | `buildLeaseCommit` | Write a lease commit. Options: `parentSha`, `extraParentShas`, `payloadFile`, `files`, `identity`, `commitDate`, `message`. |
 | `DEFAULT_PAYLOAD_FILE`, `DEFAULT_IDENTITY`, `DETERMINISTIC_EPOCH` | The defaults, and a fixed date for tests that need stable shas. |
 | `checkNamespaceConflict` | Fail early when a literal ref blocks the namespace. |
+| `gitOptionsOf` | Only the `cwd`, `env` and `runner` of an options object, for a wrapper that passes them on. |
 | `canonicalJson` | The payload encoding. |
 | `RefLeaseError` and `CasFailed`, `RefNotFound`, `NamespaceConflict`, `GitFailed`, `PayloadUnreadable` | The errors. Each has a `kind` string. |
 

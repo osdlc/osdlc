@@ -1,4 +1,7 @@
-/** Internal: the git client and failure reading shared by the operations. */
+/**
+ * The git client and failure reading shared by the operations. `GitOptions` and
+ * `gitOptionsOf` are public; the rest is internal.
+ */
 
 import { stderrOrError, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { Git, type GitFailure } from '@osdlc/typed-git'
@@ -17,11 +20,13 @@ import { GitFailed } from './errors.ts'
  * fake in tests. It is called with `cwd` and git's arguments, without the
  * binary name. Without it, `git` is found on an absolute `PATH` entry. No
  * operation reads output as bytes, so there is no bytes runner to pass.
+ *
+ * An `undefined` field means the same as a missing one.
  */
 export interface GitOptions {
-  cwd?: string
-  env?: Readonly<Record<string, string>>
-  runner?: CommandRunner
+  cwd?: string | undefined
+  env?: Readonly<Record<string, string>> | undefined
+  runner?: CommandRunner | undefined
 }
 
 export function client(opts: GitOptions): Git {
@@ -32,8 +37,10 @@ export function client(opts: GitOptions): Git {
 }
 
 /**
- * Only the {@link GitOptions} of `opts`, for an operation that passes its git
- * settings on to another one.
+ * Only the {@link GitOptions} of `opts`, with the missing ones left out, for
+ * code that passes its git settings on to an operation. A wrapper whose own
+ * options extend `GitOptions` passes `...gitOptionsOf(opts)`, so a field added
+ * here later reaches every call without another edit.
  */
 export function gitOptionsOf(opts: GitOptions): GitOptions {
   return {
