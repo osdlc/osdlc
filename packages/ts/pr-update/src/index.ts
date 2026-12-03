@@ -37,7 +37,14 @@ export {
   type CallAgent,
   type RepairAgent,
 } from './repair/agents.ts'
-export { commandRepair, standalonePorts, type StandalonePortsOptions } from './defaults.ts'
+export {
+  commandRepair,
+  standalonePorts,
+  standaloneTargetHome,
+  type StandalonePortsOptions,
+  type StandaloneTargetHomeConfig,
+  type StandaloneTargetHomeOptions,
+} from './defaults.ts'
 export type { CloneLookup, MissedCheckout } from './locate.ts'
 export { detectVerifyCommand, NothingDetectedError, type DetectedVerify } from './detect.ts'
 export { attemptFile, fileAttemptStore, listAttempts } from './update/attempts.ts'

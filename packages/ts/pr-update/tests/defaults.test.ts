@@ -9,10 +9,10 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
 import { prUpdateConfigSchema, prUpdateStandaloneSchema } from '../src/config.ts'
-import { commandRepair, refEnv, standalonePorts } from '../src/defaults.ts'
+import { commandRepair, refEnv, standalonePorts, standaloneTargetHome } from '../src/defaults.ts'
 import { prUpdatePaths } from '../src/machine.ts'
 import { listAttempts } from '../src/update/attempts.ts'
-import type { RepairRequest } from '../src/ports.ts'
+import type { RepairRequest, TargetCheckout } from '../src/ports.ts'
 import { targetGitEnv, targetGitOptions } from '../src/update/execute.ts'
 import { isolatedEnv } from './support.ts'
 
@@ -143,6 +143,47 @@ describe('standalonePorts', () => {
       }),
     ).rejects.toThrow('verify: check has no meaning in a standalone run')
   })
+})
+
+describe('standaloneTargetHome', () => {
+  const target = (source: 'located' | 'clone'): TargetCheckout => ({
+    host: 'github.com',
+    owner: 'o',
+    name: source,
+    path: join(dir, source),
+    source,
+    remote: 'origin',
+  })
+
+  test.each(['located', 'clone'] as const)(
+    "is standalonePorts' targetHome for a %s target: the same directories and file store, no lease",
+    (source) => {
+      const env = isolatedEnv(join(dir, 'env'))
+      const t = target(source)
+      for (const cfg of [undefined, prUpdateConfigSchema.parse({})]) {
+        const ours = standaloneTargetHome(cfg, { env })(t)
+        const theirs = standalonePorts(cfg, dir, 'origin', () => {}, { env }).targetHome(t)
+        const paths = prUpdatePaths(osdlcDirs({ env }))
+        expect(ours.worktrees).toBe(join(paths.worktrees, 'github.com', 'o', source))
+        expect(ours.kept).toBe(join(paths.kept, 'github.com', 'o', source))
+        expect(ours.worktreesRoot).toBe(paths.worktrees)
+        expect([ours.worktrees, ours.kept, ours.worktreesRoot]).toEqual([
+          theirs.worktrees,
+          theirs.kept,
+          theirs.worktreesRoot,
+        ])
+        expect(ours.lease).toBeUndefined()
+        expect(theirs.lease).toBeUndefined()
+        // The file store has no `prune`; both name the same directory.
+        expect(ours.attempts!.prune).toBeUndefined()
+        const key = { repo: `o/${source}`, head: 'h', headOid: '1', base: 'main', baseOid: '2' }
+        ours.attempts!.recordFailure(key, 'boom')
+        expect(theirs.attempts!.get(key)).toMatchObject({ reason: 'boom' })
+        theirs.attempts!.clear(key.repo, key.head, key.base)
+        expect(listAttempts(join(paths.attempts, 'github.com', 'o', source))).toHaveLength(0)
+      }
+    },
+  )
 })
 
 describe("the config of a target's git calls", () => {
