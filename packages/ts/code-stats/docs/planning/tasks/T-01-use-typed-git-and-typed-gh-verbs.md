@@ -1,7 +1,7 @@
 ---
 id: T-01
 type: task
-state: open
+state: done
 created: 2026-11-22
 ---
 
@@ -35,5 +35,20 @@ one:
 
 ## Acceptance criteria
 
-- [ ] `grep -rn "cat-file\|'pr', 'view'" src` finds nothing.
-- [ ] `tests/git.test.ts` and `tests/cli.test.ts` pass unchanged.
+- [x] `grep -rn "cat-file\|'pr', 'view'" src` finds nothing.
+- [x] `tests/git.test.ts` and `tests/cli.test.ts` pass. Two kinds of fixture changed with the
+  verbs: a fake `gh` answers the argv `prView` sends, which always asks for `number`, and a
+  counting bytes runner is passed to `openRepo` now that `Repo` has no `gitBytes`.
+
+## Outcome
+
+- Blobs are read with typed-git's `catFileBatchChunks`; `Runners.gitBytes` is the `Git`
+  client's bytes runner, and `Repo.gitBytes` is gone.
+- A change's diff is `diffText` (`context: 0`, `findRenames: true`), and an untracked file's is
+  `diffAddedFile`.
+- A PR's base and head come from typed-gh's `prView` with `fields: ['baseRefOid',
+  'headRefOid']`, and `withoutColor` is gone, since typed-gh turns colour off for its verbs.
+- Output matches the published 0.2.2 byte for byte on a repository with a binary file, a file
+  that is not UTF-8, an edited rename, untracked text, binary and empty files, under forced
+  colour, `diff.noprefix` and `diff.renames=copies`; and on four ranges of this repository's
+  history, up to 1,235 files.
