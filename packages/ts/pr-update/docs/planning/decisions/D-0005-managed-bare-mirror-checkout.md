@@ -925,10 +925,12 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   `untrusted:`. `update --apply` in a terminal asks the person, and a yes
   records the grant as `pr-update trust` does; `--trust` answers yes for the
   run, `--no-trust` answers no; a rehearsal and a run with no terminal skip
-  without asking. Since the gate runs before PRs are selected, a person may be
-  asked about a repository with no PR to update. `UpdateEnv.targetTrust` takes
-  a `TrustTarget`, whose `path` and `source` are null for a target not cloned
-  yet.
+  without asking. Under `checkout: local` a target with no checkout is not
+  asked about, since it is never cloned. Since the gate runs before PRs are
+  selected, a person may be asked about a repository with no PR to update.
+  `UpdateEnv.targetTrust` takes a `TrustTarget`, whose `path` and `source`
+  are null for a target not cloned yet, which breaks a host's own gate
+  written for a `TargetCheckout`.
 - **When the clone is made.** `survey` never clones. `update --apply`
   resolves its targets once, clones those with no checkout after consent, and
   then surveys the resolved targets. For a target that can be cloned it holds
