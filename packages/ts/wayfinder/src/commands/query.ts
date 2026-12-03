@@ -33,7 +33,7 @@ export function queryCommand(home: string) {
     output: QueryOutput,
     kind: 'query',
     items: { field: 'tasks', kind: 'task' },
-    exits: { 1: 'the terms matched nothing' },
+    exits: { 1: 'the terms matched nothing, or any other failure' },
     readOnly: true,
     examples: ['query build', 'query "\'dev" web --json', 'query test --services'],
     async run({ flags, globals, positionals }, ctx) {
