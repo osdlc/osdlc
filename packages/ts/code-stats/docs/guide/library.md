@@ -192,9 +192,11 @@ report.skipped // [{ path: 'logo.png', reason: 'binary' }]
 both sides' files (or `null` for none).
 
 To read a change's diff yourself, `openRepo(cwd)` opens the repository and `readDiff(repo,
-change)` returns its unified diff, read with the same pinned flags `diffChange` uses.
-`runPrep`, in `@osdlc/code-stats/prep`, builds on these. To run `git diff` yourself for `parseDiff`, pass it `DIFF_FLAGS`,
-those flags, so the user's git config cannot change the diff it reads.
+change)` returns its unified diff, read as `diffChange` reads it: through typed-git's `diffText`
+with no context lines and renames found, so the user's git config cannot change it. `runPrep`, in
+`@osdlc/code-stats/prep`, builds on these. To run a `git diff` yourself for `parseDiff` that
+typed-git has no verb for, such as `--no-index` between two files, pass it `DIFF_FLAGS`, the
+same pins.
 
 ## Building blocks
 
@@ -272,7 +274,12 @@ The package is ESM and runs under Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0` (
 ## Running commands
 
 Every git and `gh` call goes through [`@osdlc/command-seam`][command-seam] runners, which you
-can replace: `runners: { git, gitBytes, gh }`. Tests use this to stand in a fake `gh`, and a
-host can use it to add timeouts or logging.
+can replace: `runners: { git, gitBytes, gh }`, where `gitBytes` is the byte-output `git` that
+reads file contents. Tests use this to stand in a fake `gh`, and a host can use it to add
+timeouts or logging. The commands themselves come from [`@osdlc/typed-git`][typed-git] and
+[`@osdlc/typed-gh`][typed-gh], which pin their output against the user's settings, such as
+forced colour.
 
 [command-seam]: https://www.npmjs.com/package/@osdlc/command-seam
+[typed-git]: https://www.npmjs.com/package/@osdlc/typed-git
+[typed-gh]: https://www.npmjs.com/package/@osdlc/typed-gh
