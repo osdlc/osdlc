@@ -30,7 +30,7 @@ import { hostDirs } from '../src/config.ts'
 import type { Plugin } from '../src/index.ts'
 import { PlanSchema, type Plan } from '../src/plan.ts'
 import { startServer, type WebServer } from '../src/serve/index.ts'
-import { renderConfirm, tickTotal } from '../src/web/clean.ts'
+import { renderConfirm, renderTickGroups, tickTotal } from '../src/web/clean.ts'
 import { renderPlan, tickKinds } from '../src/web/render.ts'
 import type {
   CleanStatus,
@@ -1082,6 +1082,30 @@ describe('cleaning from the web view: stops, requirements, changes and races', (
       '3 ticked (1 held or protested, each a yes for itself alone; 2 not shown by the filters), 2 KB',
     )
     expect(tickTotal({ rows: 0, yes: 0, hidden: 0, bytes: 0, unsized: 0 })).toBe('Nothing ticked.')
+  })
+
+  test('a row whose cost is none has its cost group tick and its pill in the confirmation, and is not lost', () => {
+    const groups = renderTickGroups([
+      { by: 'cost', label: 'Cost', values: [{ value: 'none', label: 'none' }] },
+    ])
+    expect(groups).toContain('data-by="cost" data-value="none"')
+    const row = { id: 'x', label: '~/dev/x', owner: 'fake', cost: 'none', bytes: 10 }
+    const view: CleanView = {
+      kind: 'clean',
+      clean: 1,
+      survey: 1,
+      dryRun: true,
+      run: [row],
+      total: { count: 1, bytes: 10, unsized: 0 },
+      byPlugin: [{ plugin: 'fake', count: 1, bytes: 10, unsized: 0 }],
+      allowed: [],
+      lost: [],
+      dropped: [],
+      warnings: [],
+    }
+    const panel = renderConfirm(view)
+    expect(panel).toContain('<span class="cost c-none">none</span>')
+    expect(panel).not.toContain('Lost for good')
   })
 })
 
