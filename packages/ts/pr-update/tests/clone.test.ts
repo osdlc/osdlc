@@ -34,6 +34,7 @@ import { makeGitFixture } from '@osdlc/typed-git/testing'
 import { main, type CliSeams } from '../src/cli.ts'
 import { machineFile, prUpdatePaths } from '../src/machine.ts'
 import { pruneMirror } from '../src/prune.ts'
+import { prUpdateTrustStore } from '../src/trust.ts'
 import {
   CLONE_MARKER,
   CLONE_STAMP,
@@ -802,11 +803,17 @@ describe('the clone steps', () => {
 })
 
 describe('the trust gate for a clone', () => {
-  test('is keyed by host/owner/name: untrusted is skipped, `pr-update trust github.com/acme/api` lets it run', async () => {
+  /** A run that starts a command in each target's worktree, so a target needs trust. */
+  const gated = () =>
     writeFileSync(
       join(project, 'pr-update.local.yaml'),
       "pr_update:\n  verify: test\n  test_command: 'true'\n",
     )
+  const KEY = 'github.com/acme/api'
+  const trusted = () => prUpdateTrustStore(env).isTrusted({ repo: KEY })
+
+  test('is keyed by host/owner/name: untrusted is skipped before any clone, `pr-update trust github.com/acme/api` lets it run', async () => {
+    gated()
     const dir = join(scratch, 'clones')
     const refused = await run(
       'update',
@@ -818,14 +825,13 @@ describe('the trust gate for a clone', () => {
       '--json',
     )
     expect(refused.code).toBe(EXIT.ok)
-    expect(JSON.parse(refused.out).skipped[0].reason).toContain(
-      'run `pr-update trust github.com/acme/api`',
-    )
-    // The clone is made before the trust gate: cloning has its own consent, and runs nothing
-    // from the repository. The gate then keeps its commands from running.
-    expect(existsSync(join(cloneOf(dir), CLONE_MARKER))).toBe(true)
-    expect(git(remote, 'rev-parse', 'topic')).toBe(topic)
-    expect(await run('trust', 'github.com/acme/api')).toMatchObject({ code: EXIT.ok })
+    const [skip] = JSON.parse(refused.out).skipped
+    expect(skip.reason).toMatch(/^untrusted: /)
+    expect(skip.reason).toContain('run `pr-update trust github.com/acme/api`')
+    // Asked before the clone: nothing was downloaded.
+    expect(clonesMade()).toEqual([])
+    expect(existsSync(cloneOf(dir))).toBe(false)
+    expect(await run('trust', KEY)).toMatchObject({ code: EXIT.ok })
     const allowed = await run(
       'update',
       '--repo',
@@ -836,6 +842,162 @@ describe('the trust gate for a clone', () => {
       '--json',
     )
     expect(JSON.parse(allowed.out).results).toMatchObject([{ number: 7, status: 'updated' }])
+  })
+
+  test('with no terminal, skips it before the question about cloning, which would have ended the run', async () => {
+    gated()
+    // Nothing says whether to clone: an allowed target would exit 2 here.
+    const r = await run('update', '--repo', 'acme/api', '--apply', '--json')
+    expect(r.code).toBe(EXIT.ok)
+    expect(JSON.parse(r.out).skipped[0].reason).toMatch(/^untrusted: /)
+    expect(clonesMade()).toEqual([])
+    expect(readMachine()).toBeNull()
+    expect(existsSync(repos)).toBe(false)
+  })
+
+  test('in a terminal, asks before the clone; yes saves the grant, then clones and updates', async () => {
+    gated()
+    const dir = join(scratch, 'clones')
+    const t = answering('2')
+    const r = await runWith(
+      t.seams,
+      {},
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--json',
+    )
+    expect(r.code).toBe(EXIT.ok)
+    expect(t.asked()).toContain(`${KEY} is not trusted to run verify: test`)
+    expect(t.asked()).toContain('before it is cloned')
+    expect(await trusted()).toBe(true)
+    expect(clonesMade()).toHaveLength(1)
+    expect(JSON.parse(r.out).results).toMatchObject([{ number: 7, status: 'updated' }])
+  })
+
+  test('in a terminal, no skips it, downloads nothing and saves nothing', async () => {
+    gated()
+    const dir = join(scratch, 'clones')
+    const t = answering('1')
+    const r = await runWith(
+      t.seams,
+      {},
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--json',
+    )
+    expect(r.code).toBe(EXIT.ok)
+    expect(t.asked()).toContain('is not trusted')
+    expect(JSON.parse(r.out).skipped[0].reason).toMatch(/^untrusted: /)
+    expect(clonesMade()).toEqual([])
+    expect(existsSync(cloneOf(dir))).toBe(false)
+    expect(await trusted()).toBe(false)
+  })
+
+  test('asks about trust before the question about cloning', async () => {
+    gated()
+    const t = answering('2', '')
+    const r = await runWith(t.seams, {}, 'update', '--repo', 'acme/api', '--apply', '--json')
+    expect(r.code).toBe(EXIT.ok)
+    const asked = t.asked()
+    expect(asked.indexOf('is not trusted')).toBeGreaterThanOrEqual(0)
+    expect(asked.indexOf('no checkout on this machine')).toBeGreaterThan(
+      asked.indexOf('is not trusted'),
+    )
+    expect(clonesMade()).toHaveLength(1)
+  })
+
+  test('no to trust asks nothing about cloning, and writes no machine file', async () => {
+    gated()
+    const t = answering('1')
+    const r = await runWith(t.seams, {}, 'update', '--repo', 'acme/api', '--apply')
+    expect(r.code).toBe(EXIT.ok)
+    expect(t.asked()).toContain('is not trusted')
+    expect(t.asked()).not.toContain('no checkout on this machine')
+    expect(readMachine()).toBeNull()
+    expect(clonesMade()).toEqual([])
+  })
+
+  test('--trust answers for the run: nothing is asked or saved, and it is served', async () => {
+    gated()
+    const dir = join(scratch, 'clones')
+    const t = answering()
+    const r = await runWith(
+      t.seams,
+      {},
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--trust',
+      '--json',
+    )
+    expect(r.code).toBe(EXIT.ok)
+    expect(t.asked()).toBe('')
+    expect(JSON.parse(r.out).results).toMatchObject([{ number: 7, status: 'updated' }])
+    expect(await trusted()).toBe(false)
+  })
+
+  test('--no-trust answers no ahead: nothing is asked, and it is skipped before any clone', async () => {
+    gated()
+    const dir = join(scratch, 'clones')
+    const t = answering('2')
+    const r = await runWith(
+      t.seams,
+      {},
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--apply',
+      '--no-trust',
+      '--json',
+    )
+    expect(r.code).toBe(EXIT.ok)
+    expect(t.asked()).toBe('')
+    expect(JSON.parse(r.out).skipped[0].reason).toMatch(/^untrusted: /)
+    expect(clonesMade()).toEqual([])
+    expect(await trusted()).toBe(false)
+  })
+
+  test('a rehearsal asks nothing, reports the target untrusted, and does not fetch its clone', async () => {
+    const dir = join(scratch, 'clones')
+    // The clone exists, made by a run that needed no trust.
+    expect((await run('update', '--repo', 'acme/api', '--mirror-dir', dir, '--apply')).code).toBe(
+      EXIT.ok,
+    )
+    const before = git(cloneOf(dir), 'rev-parse', 'refs/remotes/origin/main')
+    // main moves on the remote; only a fetch would show it.
+    const work = join(scratch, 'work')
+    git(work, 'commit', '-q', '--allow-empty', '-m', 'main again')
+    git(work, 'push', '-q', remote, 'main')
+    gated()
+    const t = answering('2')
+    const r = await runWith(
+      t.seams,
+      {},
+      'update',
+      '--repo',
+      'acme/api',
+      '--mirror-dir',
+      dir,
+      '--json',
+    )
+    expect(r.code).toBe(EXIT.ok)
+    expect(t.asked()).toBe('')
+    expect(JSON.parse(r.out).skipped[0].reason).toMatch(/^untrusted: /)
+    expect(git(cloneOf(dir), 'rev-parse', 'refs/remotes/origin/main')).toBe(before)
+    expect(await trusted()).toBe(false)
   })
 })
 
@@ -1453,6 +1615,8 @@ describe('--discard-kept in a clone', () => {
       mirrorClaim: (path, wait) =>
         path === lock && ++claims > 1 ? null : claimCloneLock(path, wait),
     }
+    // With --trust, as the first run: an untrusted target is left before the run takes its
+    // clone, and its kept worktrees with it.
     const left = await runWith(
       busy,
       {},
@@ -1462,6 +1626,7 @@ describe('--discard-kept in a clone', () => {
       '--mirror-dir',
       dir,
       '--apply',
+      '--trust',
       '--discard-kept',
       '--json',
     )
@@ -1479,6 +1644,7 @@ describe('--discard-kept in a clone', () => {
       '--mirror-dir',
       dir,
       '--apply',
+      '--trust',
       '--discard-kept',
       '--json',
     )

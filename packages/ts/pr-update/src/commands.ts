@@ -83,8 +83,9 @@ export interface CliSeams {
   /** The config file to read instead of {@link PR_UPDATE_CONFIG_FILE}. */
   configFile?: ConfigFileSpec
   /**
-   * Where the question about cloning is asked: whether someone can answer, and the descriptor
-   * answers are read from and where the question is written. Default the terminal.
+   * Where the questions about cloning and about trusting a `--repo` target are asked: whether
+   * someone can answer, and the descriptor answers are read from and where the question is
+   * written. Default the terminal.
    */
   terminal?: { canPrompt: () => boolean; fd?: number; write?: (text: string) => void }
   /**
@@ -238,8 +239,11 @@ export function aliasResolver(seams: CliSeams, notice: (line: string) => void): 
   })
 }
 
-/** The first-run question on the terminal, or where `seams.terminal` says. */
-function mirrorAsker(seams: CliSeams): MirrorAsker {
+/**
+ * The terminal questions of `update` (whether to clone, whether to trust a `--repo` target), on
+ * the terminal or where `seams.terminal` says.
+ */
+function terminalAsker(seams: CliSeams): MirrorAsker {
   const at = seams.terminal
   const where = {
     ...(at?.fd === undefined ? {} : { fd: at.fd }),
@@ -275,6 +279,8 @@ interface MirrorRun {
   dir?: string | undefined
   /** `update --apply`: the run may clone, and waits for a clone another run holds. */
   apply: boolean
+  /** Where the question about cloning is asked; default {@link terminalAsker}. */
+  ask?: MirrorAsker | undefined
 }
 
 function runEnv(
@@ -302,7 +308,7 @@ function runEnv(
     gh,
     git,
     notice,
-    ask: mirrorAsker(seams),
+    ask: mirror.ask ?? terminalAsker(seams),
     waitMs: seams.mirrorWaitMs,
     claim: seams.mirrorClaim,
   })
@@ -611,8 +617,10 @@ export function updateCommand(seams: CliSeams) {
         help: 'Update only this PR; repeatable. A number selects that PR in every repository of the run; owner/name#n one PR of one repository.',
       },
       trust: {
-        kind: 'boolean',
-        help: "Treat every repository of this run as trusted for this run (satisfies the trust gate on commands and agents the project file names, and on commands run in a --repo target's checkout).",
+        kind: 'tristate',
+        help: "Treat every repository of this run as trusted for this run, saving nothing (satisfies the trust gate on commands and agents the project file names, and on commands run in a --repo target's checkout). With --apply in a terminal, an untrusted --repo target is otherwise asked about before it is cloned or fetched; this answers yes for the run.",
+        offHelp:
+          'Ask nothing about trust: an untrusted --repo target is skipped, before it is cloned or fetched. Answers no ahead of the question --apply asks in a terminal.',
       },
       restack: {
         kind: 'tristate',
@@ -722,7 +730,7 @@ export function updateCommand(seams: CliSeams) {
         project:
           consented.length > 0 ? withoutRepairChoice(layers.project, consented) : layers.project,
         local: layers.local,
-        trust: flags.trust,
+        trust: flags.trust === true,
         env: ctx.env,
       })
       if (refusal !== null) {
@@ -751,6 +759,7 @@ export function updateCommand(seams: CliSeams) {
       ) {
         throw new UsageError('repair mode interactive needs a terminal on stdin, stdout and stderr')
       }
+      const ask = terminalAsker(seams)
       const base = runEnv(
         ctx,
         layers,
@@ -762,13 +771,20 @@ export function updateCommand(seams: CliSeams) {
         },
         flags.remote,
         (line) => ctx.note(line),
-        { dir: mirrorDirFlag(ctx, flags.mirrorDir), apply: flags.apply },
+        { dir: mirrorDirFlag(ctx, flags.mirrorDir), apply: flags.apply, ask },
       )
       // A --repo target is gated by its own trust, whatever chose the command: the commands run
-      // in its files. --trust covers it too.
+      // in its files. --trust covers it too. The gate runs before the target is cloned or
+      // fetched, so before the question about cloning: an untrusted target is never asked about.
+      // Only a run that writes asks about trust, and not under --no-trust.
       const env: UpdateEnv = {
         ...base,
-        targetTrust: targetTrustGate({ cfg: base.cfg, trust: flags.trust, env: ctx.env }),
+        targetTrust: targetTrustGate({
+          cfg: base.cfg,
+          trust: flags.trust === true,
+          env: ctx.env,
+          ...(flags.apply && flags.trust === undefined ? { ask } : {}),
+        }),
       }
       noteOldPlace(ctx)
       let out: UpdateOutput
@@ -785,7 +801,7 @@ export function updateCommand(seams: CliSeams) {
             confirmPush: flags.confirmPush,
             pr,
             ...(branch !== undefined ? { branch } : {}),
-            trust: flags.trust,
+            trust: flags.trust === true,
             retryFailed: flags.retryFailed,
             ...(flags.restack !== undefined ? { restack: flags.restack } : {}),
             ...(flags.keepFailed !== undefined ? { keepFailed: flags.keepFailed } : {}),

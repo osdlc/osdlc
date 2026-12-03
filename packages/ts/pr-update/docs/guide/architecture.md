@@ -27,7 +27,9 @@ flowchart TD
   rt -->|yes| pre["Preflight<br/>git · gh or curl · the remote"]
   pre -->|tool missing| x22(["exit 22–25"])
   pre --> tg["Resolve targets<br/>this checkout + each --repo"]
-  tg --> loc{"--repo: checkout<br/>on this machine?"}
+  tg -->|each --repo| tt{"--repo target trusted<br/>to run commands?<br/>--apply in a terminal asks"}
+  tt -->|no| unt["Its PRs skipped: untrusted<br/>nothing cloned or fetched"]
+  tt -->|yes| loc{"--repo: checkout<br/>on this machine?"}
   loc -->|yes| yours["Use that checkout"]
   loc -->|no| ok{"Clones allowed?<br/>machine file or first-run question"}
   ok -->|no| none["Skipped: no checkout"]
@@ -36,9 +38,7 @@ flowchart TD
   tg -->|this checkout| sv
   clone --> sv["Survey<br/>list open PRs · fetch · measure drift · pick rebase, merge or skip"]
   sv --> sel["Select PRs<br/>--pr · drafts · blocked stacks · failed-attempt limit"]
-  sel --> tt{"--repo target trusted<br/>to run commands?"}
-  tt -->|no| unt["Its PRs skipped: untrusted"]
-  tt -->|yes| kept["Settle kept trees<br/>--discard-kept · stale ones go · current ones skip the PR"]
+  sel --> kept["Settle kept trees<br/>--discard-kept · stale ones go · current ones skip the PR"]
   kept --> wt["Per repository: remove killed runs' scratch worktrees<br/>(git keeps a locked one) · in a clone, empty rr-cache · one run worktree at the base"]
   wt --> loop[["Per PR: next chart"]]
   loop --> rm["Remove the run worktree<br/>and scratch branch"]
@@ -75,10 +75,10 @@ lists it all. An old
 | Project-root trust gate | `commands.ts:708-730`, `trust.ts:62-142` |
 | Preflight | `commands.ts:416-431`, `preflight.ts:61-85` |
 | Resolve targets, find checkouts | `survey.ts:685-756`, `1011-1052`, `locate.ts:115-212`; the folder rule and the port for a located checkout `locate.ts:242-316` |
+| Per-target trust gate | `trustedTargets` in `update.ts`, before `provide`; `targetTrustGate` in `trust.ts` |
 | Managed clones | `mirror.ts:841-1280` (`provide` `1133-1209`, `makeClone` `572-648`; the port a clone serves, `cloneHostProblem` `253-269`) |
 | Survey | `survey.ts:1073-1290`, `strategy.ts:107-164` |
 | Select PRs | `update.ts:163-283` |
-| Per-target trust gate | `update.ts:736-747`, `trust.ts:151-202` |
 | Settle kept trees | `update.ts:1127-1259`, `update/kept.ts` |
 | Run worktree per repository | `update/execute.ts:1518-1589`; killed runs' scratch worktrees `releaseStaleScratch` `1722-1733`; in a clone, the rerere lock taken and `rr-cache/` emptied `1587` (`update/rerere.ts`) |
 | Cleanup of the run worktree | `update/execute.ts:1684-1711`, `update/registrations.ts` (`removeWorktree` `123-138`: one `git worktree remove --force`; a refusal is reported, but for git's own `initializing` lock on a dead run's worktree, `addLeftLock` `105-115`) |

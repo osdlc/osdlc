@@ -110,8 +110,10 @@ export function createApp(seams: CliSeams = {}, options: AppOptions = {}): App {
           'authorize running it, so update refuses them (exit 21) until the repository is ' +
           'trusted. Trust is kept outside the repository, keyed on its resolved path, or on ' +
           'host/owner/name when one is named (github.com/acme/api). A --repo target is ' +
-          'trusted the same way before update runs commands in it, and is skipped until it is. ' +
-          '--trust on update allows one run without recording anything.',
+          'trusted the same way, before update clones or fetches it, and is skipped until it ' +
+          'is; update --apply in a terminal asks, and a yes records it as this command does. ' +
+          '--trust on update allows one run without recording anything; --no-trust skips ' +
+          'without asking.',
       }),
     },
     ...(options.checkOutput === true ? { checkOutput: true } : {}),
