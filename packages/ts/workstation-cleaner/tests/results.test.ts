@@ -16,7 +16,7 @@ import {
 } from '../src/index.ts'
 import { receiptView } from '../src/view.ts'
 import { renderReceipt } from '../src/web/render.ts'
-import { shortName, shortPath } from '../src/web/names.ts'
+import { plainText, shortName, shortPath } from '../src/web/names.ts'
 
 const ctx: RunCtx = { cwd: '/work', targets: [], allow: [] }
 
@@ -364,5 +364,12 @@ describe('short names', () => {
       ),
     ).toBe('…/scratchpad/wt/hc-fix-B')
     expect(shortName('orca-record:abc', tilde, { ref: 'abc', at: '/Users/me/wt' })).toBe('wt · abc')
+    // An id in a message reads as its short name; a byte count in a person's units.
+    expect(
+      plainText(
+        'requires worktree:/Users/me/dev/app/.worktrees/app/x, which did not complete; freed 2048 bytes',
+        (n) => `${n / 1024} KB`,
+      ),
+    ).toBe('requires app · .worktrees/app/x, which did not complete; freed 2 KB')
   })
 })

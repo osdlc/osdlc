@@ -4,8 +4,8 @@
  * as the delete.
  */
 
-import { lstatSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { existsSync, lstatSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
@@ -644,6 +644,18 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
   }
   const isRisk = (code: string): code is Risk => (RISKS as readonly string[]).includes(code)
 
+  /** The worktrees of `repo` a `git worktree prune` drops: unlocked, with no `.git`; none when git cannot list them. */
+  const prunableOf = (repo: string): string[] => {
+    try {
+      return new Git(repo, { runner: opts.git })
+        .worktrees()
+        .filter((w) => !w.locked && !existsSync(join(w.path, '.git')))
+        .map((w) => resolve(w.path))
+    } catch {
+      return []
+    }
+  }
+
   /** Whether the local branch `row` names still resolves. */
   const branchResolves = (row: CleanCandidate): boolean =>
     new Git(row.repo, { runner: opts.git }).resolveRef(`refs/heads/${row.path}`) !== null
@@ -657,7 +669,14 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
     const reason = result.reason
     const why = result.error ?? undefined
     if (reason?.code === 'prune-drops-others') {
-      const all = [...new Set([resolve(row.path), ...reason.others.map((p) => resolve(p))])].sort()
+      // Every prunable worktree of the repository, so each refused row of it says the same.
+      const all = [
+        ...new Set([
+          resolve(row.path),
+          ...reason.others.map((p) => resolve(p)),
+          ...prunableOf(row.repo),
+        ]),
+      ].sort()
       const running = new Set(
         (ctx.run ?? []).flatMap((c) =>
           c.owner === 'git' && c.kind === 'worktree' && c.path !== undefined

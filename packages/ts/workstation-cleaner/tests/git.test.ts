@@ -38,6 +38,7 @@ import {
   inspect,
   plan,
   pluginKit,
+  summarize,
   survey,
   type Ctx,
   type DeleteResult,
@@ -945,6 +946,30 @@ describe('explanations', () => {
     )
     const listed = sh(fx.root, ['worktree', 'list', '--porcelain'])
     for (const at of [a, b, c]) expect(listed).not.toContain(at)
+  })
+
+  test('broken worktrees of one repository refused together share one explanation, so one card', async () => {
+    const fx = fixture()
+    const away = realpathSync(mkdtempSync(join(tmpdir(), 'hc-prune-')))
+    cleanups.push(() => rmSync(away, { recursive: true, force: true }))
+    const [a, b, c] = [join(away, 'left-a'), join(away, 'left-b'), join(away, 'gone-c')]
+    for (const at of [a, b, c]) {
+      sh(fx.root, ['worktree', 'add', '-q', '-b', basename(at), at, 'main'])
+    }
+    rmSync(join(a, '.git'))
+    rmSync(join(b, '.git'))
+    rmSync(c, { recursive: true })
+    const ctx = fakeContext({ cwd: fx.root, targets: [fx.root, away] })
+    const s = await survey([fx.plugin], ctx)
+    const ids = [a, b].map((at) => `worktree:${at}`)
+    const receipt = await clean(plan(s, { select: ids }), [fx.plugin], ctx)
+    expect(receipt.steps.map((x) => x.result)).toEqual(['failed', 'failed'])
+    const [first, second] = receipt.steps.map((x) => x.explain!)
+    expect(first).toEqual(second)
+    expect(first!.why).toContain('3 registered worktrees')
+    expect(first!.why).toContain('Not in this clean: gone-c.')
+    const refused = summarize(receipt).sections.find((x) => x.key === 'refused')!
+    expect(refused.cards.map((card) => card.rows.length)).toEqual([2])
   })
 
   test('a branch deleted since the survey is recorded as already gone', async () => {

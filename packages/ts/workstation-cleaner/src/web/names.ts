@@ -73,13 +73,20 @@ export function shortName(id: string, tilde?: Tilde, facts: NameFacts = {}): str
   return rest.startsWith('/') ? shortPath(rest, tilde) : rest
 }
 
-/** Every absolute path in `text` by {@link shortPath}, and each byte count `N bytes` in a person's units. */
+/**
+ * `text` for a person: each candidate id (`kind:/path`) by {@link shortName},
+ * every other absolute path by {@link shortPath}, and each byte count
+ * `N bytes` in a person's units.
+ */
 export function plainText(
   text: string,
   formatBytes: (bytes: number) => string,
   tilde?: Tilde,
 ): string {
   return text
+    .replace(/(^|[\s(])([a-z][a-z-]*:\/[^\s'"`),;]*)/g, (_m, pre: string, id: string) => {
+      return pre + shortName(id, tilde)
+    })
     .replace(/(^|[\s(:'"`])(\/[^\s'"`),;]*)/g, (_m, pre: string, path: string) => {
       return pre + shortPath(path, tilde)
     })
