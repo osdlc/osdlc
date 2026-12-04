@@ -913,9 +913,24 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   decide what each of these runs. With none set, no trust is needed. The gate
   runs before any verify list is asked for and before kept trees are
   settled. A grant by name does not cover a located checkout.
-- **A clone is made before the trust gate.** Cloning has its own consent and
+- **A clone is made before the trust gate.** *Superseded by Build note "Trust before the clone"; kept as the record of what was built before it.* Cloning has its own consent and
   runs nothing from the repository. An untrusted target's clone stays, and
   nothing runs or is pushed in it.
+- **Trust before the clone.** An untrusted target still cost a full clone, or
+  a fetch, that the run then skipped (Known problem 2 in
+  `docs/guide/architecture.md`). The owner decided to ask the trust gate
+  first: `update` asks it about every target but the project root before
+  anything is cloned or fetched, and before the question about cloning. An
+  untrusted target is left with no checkout and its PRs are skipped
+  `untrusted:`. `update --apply` in a terminal asks the person, and a yes
+  records the grant as `pr-update trust` does; `--trust` answers yes for the
+  run, `--no-trust` answers no; a rehearsal and a run with no terminal skip
+  without asking. Under `checkout: local` a target with no checkout is not
+  asked about, since it is never cloned. Since the gate runs before PRs are
+  selected, a person may be asked about a repository with no PR to update.
+  `UpdateEnv.targetTrust` takes a `TrustTarget`, whose `path` and `source`
+  are null for a target not cloned yet, which breaks a host's own gate
+  written for a `TargetCheckout`.
 - **When the clone is made.** `survey` never clones. `update --apply`
   resolves its targets once, clones those with no checkout after consent, and
   then surveys the resolved targets. For a target that can be cloned it holds

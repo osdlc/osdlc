@@ -330,10 +330,11 @@ run, as it always has.
 
 Commands the config names run in that worktree, so each target passes the
 trust gate on its own (see Config): a checkout found this way is trusted by
-its path, so run `pr-update trust` inside it. An untrusted target's PRs are
-listed under `skipped` with a reason that starts `untrusted:` and names the
-command to run; the other targets go on. `--trust` covers every target of the
-run.
+its path, so run `pr-update trust` inside it. The gate is asked before the
+checkout is fetched, so an untrusted one is not fetched. An untrusted target's
+PRs are listed under `skipped` with a reason that starts `untrusted:` and
+names the command to run; the other targets go on. `--trust` covers every
+target of the run.
 
 ### A target with no checkout: the managed clone
 
@@ -453,7 +454,9 @@ before a run took its lock is made again, under that lock, by `update
 
 A clone is updated, kept and trusted as a found checkout is (above), except
 that its trust is keyed by repository: run `pr-update trust
-github.com/<owner>/<name>`.
+github.com/<owner>/<name>`. The trust gate is asked before the clone is made
+or fetched, and before the question about cloning: an untrusted target is
+never downloaded, and is never asked about cloning.
 
 ### The `mirror` commands
 
@@ -1193,6 +1196,22 @@ Every `--repo` target passes this gate before `update` runs a command in it
 or `repair.agent`, from any config layer or flag). An untrusted target is
 skipped, not refused: the run exits `21` only for the project root.
 
+The gate is asked before `update` clones or fetches the target, so an
+untrusted target costs no download. When the run writes (`--apply`) and has a
+terminal, `update` asks about an untrusted target there. Yes records the
+grant, as `pr-update trust` does, and the run goes on with the target; no, the
+default, skips it. Like the question about cloning, it is written to stderr
+and read from stdin, so it is asked under `--json` too when both are a
+terminal. Without a terminal it is skipped without asking. A rehearsal never
+asks: it reports the target `untrusted:`. Under `checkout: local` a target with
+no checkout is not asked about, since it is never cloned: it is skipped for
+that. Two flags answer
+ahead of time: `--trust` is yes for this run only and saves nothing;
+`--no-trust` is no, and asks nothing. Since the gate runs before the PRs are
+selected, you may be asked about a repository that turns out to have no PR to
+update. An untrusted target is not touched at all: its kept worktrees stay,
+under `--discard-kept` too.
+
 ### The machine file
 
 What a repository may not decide, because it is about this machine, lives in
@@ -1269,10 +1288,15 @@ under [A checkout found on this machine](#a-checkout-found-on-this-machine), wit
 target's are refs on its own `origin`. It answers `verify: test` with
 `test_command`, and refuses `verify: check`. A standalone run has no host registry to look up
 `check` in, so set `verify: 'none'`, or embed this package as a library and supply real ports.
-`runUpdate` updates every target with a checkout, not only the project root. Before it runs a
-command in a target's worktree it asks `UpdateEnv.targetTrust(target)`, which gives null to go
-on or the reason to skip the target. Without `targetTrust` no target is checked: each may run
-its commands, and the host's own trust rules apply only through `Ports.resolveVerifyVerbs`.
+`runUpdate` updates every target with a checkout, not only the project root. Before it clones or
+fetches any target other than the project root, it asks `UpdateEnv.targetTrust(target)` about
+each one, one at a time, whether or not it has a PR to update. `target` is a `TrustTarget`: the
+repository and the checkout that would serve it. A GitHub target with no checkout yet, asked
+about only when the run has `clones`, has `path` and `source` null. For a host that supplies its
+own `targetTrust` this is a breaking change from 0.18: a gate written for a `TargetCheckout` no
+longer fits, and must accept a `TrustTarget` and handle a null `path` and `source`. The gate gives null to go
+on, or the reason to skip the target, which is then never cloned or fetched. Without `targetTrust` no target is checked: each may run its commands,
+and the host's own trust rules apply only through `Ports.resolveVerifyVerbs`.
 `commandRepair(command, timeoutSeconds)` and `agentRepair(agent, options)` are the command and
 agent repairs, for a host that does its own trust check. `planRepair` shows the call a preset would
 make without running it.
