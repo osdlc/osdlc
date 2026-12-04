@@ -561,7 +561,10 @@ describe('a kept tree whose owner claims to be a managed clone', () => {
     `its owner ${owner} is not a clone pr-update may change: ${why}`
   /** Why a git directory outside the clone directory is not used. */
   const outside = (gitDir: string) =>
-    notAClone(gitDir, `${gitDir} is not in the clone directory ${clonesDir()}, so it is not used`)
+    notAClone(
+      gitDir,
+      `${gitDir} is not in the clone directory ${clonesDir()}, so it is not used; if pr-update made it in ${dirname(dirname(dirname(gitDir)))}, name that directory with --mirror-dir, PR_UPDATE_MIRROR_DIR or the machine file's mirror_dir`,
+    )
 
   test('a marker copied into the checkout, outside the clone directory: --discard-kept leaves it and its owner alone, and says why', async () => {
     verifyOk = false

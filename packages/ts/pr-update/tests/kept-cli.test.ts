@@ -362,6 +362,30 @@ describe('kept push', () => {
     expect(tip(mine, 'kept/acme-api-7')).toBe(sha)
   })
 
+  test('a managed clone owner in another clone directory is pushed from with that --mirror-dir, and refused without it', async () => {
+    const elsewhere = join(scratch, 'old-clones')
+    const clone = join(elsewhere, 'github.com', 'acme', 'api.git')
+    mkdirSync(join(clone, '..'), { recursive: true })
+    git(scratch, 'clone', '-q', '--bare', root, clone)
+    writeFileSync(join(clone, CLONE_MARKER), '{}\n')
+    const { sha } = keep(7, 'acme/api', clone)
+
+    const refused = await run(root, 'kept', 'push', '7', '--to', mine)
+    expect(refused.code).toBe(EXIT.error)
+    expect(refused.err).toContain(
+      `the git directory of its kept worktree is not used: ${clone} is not in the clone directory ${paths.repos}, so it is not used; if pr-update made it in ${elsewhere}, name that directory with --mirror-dir, PR_UPDATE_MIRROR_DIR or the machine file's mirror_dir`,
+    )
+    expect(git(mine, 'for-each-ref')).toBe('')
+
+    const notAbsolute = await run(root, 'kept', 'push', '7', '--to', mine, '--mirror-dir', 'old')
+    expect(notAbsolute.code).toBe(EXIT.usage)
+    expect(notAbsolute.err).toContain('--mirror-dir must be an absolute path or start with ~/')
+
+    const r = await run(root, 'kept', 'push', '7', '--to', mine, '--mirror-dir', elsewhere)
+    expect(r.code, r.err).toBe(EXIT.ok)
+    expect(tip(mine, 'kept/acme-api-7')).toBe(sha)
+  })
+
   test.skipIf(process.platform === 'win32')(
     "the pushing repository's hooks do not run; a local repository's own receive hooks do",
     async () => {

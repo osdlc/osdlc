@@ -210,10 +210,15 @@ export function checkClone(
  * Why the git directory `gitDir` is not a clone of the clone directory `dir`, or null: the clone
  * directory it would be in (`<dir>/<host>/<owner>/<name>.git`, {@link cloneRoot}) is not `dir`,
  * compared by real path. A marker copied into a checkout elsewhere then does not make it a clone.
+ * The reason ends with how to name the clone directory it would be in, for a clone made there.
  */
 export function cloneDirProblem(dir: string, gitDir: string): string | null {
-  if (realOr(cloneRoot(gitDir)) === realOr(dir)) return null
-  return `${gitDir} is not in the clone directory ${dir}, so it is not used`
+  const root = cloneRoot(gitDir)
+  if (realOr(root) === realOr(dir)) return null
+  return (
+    `${gitDir} is not in the clone directory ${dir}, so it is not used; if pr-update made it in ` +
+    `${root}, name that directory with --mirror-dir, ${MIRROR_DIR_ENV} or the machine file's mirror_dir`
+  )
 }
 
 /**

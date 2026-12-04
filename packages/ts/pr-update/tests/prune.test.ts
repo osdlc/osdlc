@@ -239,7 +239,7 @@ describe('dead run worktrees under worktrees/', () => {
         kind: 'worktree',
         path: dead,
         skip: 'foreign',
-        reason: `its owner ${gitDir} is not a clone pr-update may change: ${gitDir} is not in the clone directory ${paths.repos}, so it is not used`,
+        reason: `its owner ${gitDir} is not a clone pr-update may change: ${gitDir} is not in the clone directory ${paths.repos}, so it is not used; if pr-update made it in ${dirname(dirname(dirname(gitDir)))}, name that directory with --mirror-dir, PR_UPDATE_MIRROR_DIR or the machine file's mirror_dir`,
       }),
     ])
     expect(existsSync(dead)).toBe(true)

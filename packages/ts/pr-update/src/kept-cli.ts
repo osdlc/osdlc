@@ -37,6 +37,7 @@ import { isGone } from './folders.ts'
 import { gitDirProblem } from './locate.ts'
 import { machineFile } from './machine.ts'
 import { checkClaimedClone, claimsToBeClone, cloneKeyOf, loadMirrorSetting } from './mirror.ts'
+import { walkedDir } from './mirror-cli.ts'
 import { SurveyUsageError, parsePrKey, surveyTargets } from './survey.ts'
 import { isScratchBranch, worktreeAt } from './run-trees.ts'
 import { targetGitOptions } from './update/execute.ts'
@@ -44,18 +45,19 @@ import { findKept, keptPushBranch, type KeptRefusal } from './update/kept.ts'
 
 /**
  * Why `gitDir`, which claims to be a managed clone, may not be used, or null: it must be a clone of
- * the clone directory a run would use, `--mirror-dir` aside ({@link loadMirrorSetting} over
- * `env`), that passes {@link checkClaimedClone}.
+ * the clone directory, `flag` (`--mirror-dir`, absolute) or else the one a run would use
+ * ({@link loadMirrorSetting} over `env`), that passes {@link checkClaimedClone}.
  */
 function cloneProblem(
   gitDir: string,
+  flag: string | undefined,
   env: Record<string, string | undefined>,
   notice: (line: string) => void,
 ): string | null {
   let dir: string
   try {
-    dir = loadMirrorSetting(machineFile({ env }), { env, home: homeDir({ env }), notice }).setting
-      .dir
+    dir = loadMirrorSetting(machineFile({ env }), { flag, env, home: homeDir({ env }), notice })
+      .setting.dir
   } catch (e) {
     return `the clone directory to check ${gitDir} against cannot be had: ${(e as Error).message}`
   }
@@ -167,7 +169,8 @@ export function keptCommand(seams: CliSeams = {}): Group {
           'runs its own receive hooks, as a server does. The git directory that owns the tree ' +
           'is checked first, as a run checks a clone or a located checkout, and not used when ' +
           'it or its config belongs to another user or others can write it, or when it holds ' +
-          'the clone marker outside the clone directory. Exits 1 when the ' +
+          'the clone marker outside the clone directory (--mirror-dir, PR_UPDATE_MIRROR_DIR, ' +
+          'mirror_dir or the default). Exits 1 when the ' +
           'PR has no kept worktree, its owner is not used, the branch is there without --force, ' +
           'or the push fails.',
         positionals: [
@@ -192,6 +195,14 @@ export function keptCommand(seams: CliSeams = {}): Group {
           force: {
             kind: 'boolean',
             help: 'Replace a branch that is there already, with --force-with-lease.',
+          },
+          mirrorDir: {
+            kind: 'string',
+            valueName: 'dir',
+            help:
+              'The clone directory a managed clone that owns the tree must be in, an absolute ' +
+              'path or one starting ~/, instead of PR_UPDATE_MIRROR_DIR, mirror_dir or the ' +
+              'default: the one update --mirror-dir named when it kept the tree, say.',
           },
           repo: {
             kind: 'string',
@@ -218,6 +229,7 @@ export function keptCommand(seams: CliSeams = {}): Group {
           if (key !== null && flags.repo !== undefined) {
             throw new UsageError(`<pr> ${word} names its repository; leave out --repo`)
           }
+          const mirrorDir = walkedDir(flags.mirrorDir, ctx.env)
           if (flags.branch !== undefined) {
             const problem = branchNameProblem(flags.branch)
             if (problem !== null) throw new UsageError(problem)
@@ -273,7 +285,7 @@ export function keptCommand(seams: CliSeams = {}): Group {
           // checked as a run checks it before any git runs in it: a managed clone as a clone, any
           // other git directory as a located checkout's.
           const ownerProblem = claimsToBeClone(record.gitDir)
-            ? cloneProblem(record.gitDir, ctx.env, (l) => ctx.note(l))
+            ? cloneProblem(record.gitDir, mirrorDir, ctx.env, (l) => ctx.note(l))
             : gitDirProblem(record.gitDir)
           if (ownerProblem !== null) {
             throw new CommandError(

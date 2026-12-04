@@ -1063,7 +1063,7 @@ your work on a copy. `kept push` (below) makes that copy.
 ### `kept push`
 
 ```sh
-pr-update kept push <pr> --to <remote-or-path> [--branch <name>] [--force] [--repo <owner/name>]
+pr-update kept push <pr> --to <remote-or-path> [--branch <name>] [--force] [--repo <owner/name>] [--mirror-dir <dir>]
 ```
 
 Pushes the HEAD commit of `<pr>`'s kept worktree to `--to`, as the branch
@@ -1079,9 +1079,10 @@ checkout it serves: a `--branch` that starts `pr-update/` is a usage error.
   worktree list of the git directory that owns it. Nothing in the tree changes, and no git runs
   in it.
 - The git directory that owns it is checked first, as a run checks it: one that holds pr-update's
-  clone marker as a clone of the clone directory a run would use (`PR_UPDATE_MIRROR_DIR`, the
-  machine file's `mirror_dir`, or the default; see the clone directory, above), any other as a
-  located checkout's git directory. One outside that clone directory, or that, or whose `config`,
+  clone marker as a clone of the clone directory (`--mirror-dir`, else the one a run would use:
+  `PR_UPDATE_MIRROR_DIR`, the machine file's `mirror_dir`, or the default; see the clone
+  directory, above), any other as a located checkout's git directory. A tree kept by
+  `update --mirror-dir <dir>` needs the same `--mirror-dir <dir>` here. One outside that clone directory, or that, or whose `config`,
   belongs to another user or others can write, is not used, since whoever can write that `config`
   chooses what git runs there. Nothing runs in it then.
 - A branch already there is refused, naming the commit it holds. `--force` replaces it with
