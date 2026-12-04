@@ -5,8 +5,10 @@ language: markdown
 layer: "[profiles](../layers/profiles.md)"
 states: [present, target]
 status: published
-version: "0.1.0"
+version: "0.2.0"
 registry: "https://www.npmjs.com/package/@osdlc/corpus-profile-claims"
+published:
+  npm: "0.2.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/profiles/claims
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
