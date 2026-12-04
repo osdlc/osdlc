@@ -194,6 +194,24 @@ describe('sameProcess', () => {
     expect(sameProcess(42, new Date(STARTED - minutes(11)).toISOString(), wide)).toBe(false)
   })
 
+  test('a toleranceMs that is not a finite number of 0 or more is refused', () => {
+    for (const toleranceMs of [
+      Number.NaN,
+      -1,
+      -Infinity,
+      Infinity,
+      '600000' as unknown as number,
+    ]) {
+      expect(() => sameProcess(42, STARTED, { ...live, toleranceMs })).toThrow(RangeError)
+      // Even for a dead pid: the option is wrong whatever the answer.
+      expect(() => sameProcess(42, STARTED, { alive: () => false, toleranceMs })).toThrow(
+        RangeError,
+      )
+    }
+    expect(sameProcess(42, STARTED, { ...live, toleranceMs: 0 })).toBe(true)
+    expect(sameProcess(42, STARTED - 1, { ...live, toleranceMs: 0 })).toBe(false)
+  })
+
   test('toleranceMs does not widen the match of zoneless ps text', () => {
     // Seven minutes off every zone offset: a ten-minute tolerance would match it.
     const wide = { ...live, toleranceMs: 10 * 60_000 }
@@ -373,6 +391,12 @@ describe('holderGone with recorded start times', () => {
     })
     expect(wide(held({ pid: 42, startedAt: recorded }))).toBe(false)
     expect(wide(held({ pid: 42, startedAt: '2026-11-01T08:19:59Z' }))).toBe(true)
+  })
+
+  test('a toleranceMs that is not a finite number of 0 or more is refused when the rule is built', () => {
+    for (const toleranceMs of [Number.NaN, -5000]) {
+      expect(() => holderGone<Owner>((c) => [c.pid], { toleranceMs })).toThrow(RangeError)
+    }
   })
 
   test('a holder recorded without a start time is judged on liveness alone', () => {

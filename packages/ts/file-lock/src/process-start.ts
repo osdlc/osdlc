@@ -66,9 +66,12 @@ export interface SameProcessOptions extends ProcessStartOptions {
    * It applies only to an instant (a number, `start:<ms>`, ISO-8601, epoch
    * text). Zoneless `ps` text always uses 2 s: it matches when it is off a
    * real time-zone offset, and offsets are 15 minutes apart, so a tolerance
-   * of 7.5 minutes or more would match any text. A Linux identity does not
-   * use it either: it counts clock ticks since boot, which a change to the
-   * wall clock does not move, and is compared exactly.
+   * of 7.5 minutes or more would match any text within the range of real
+   * offsets. A Linux identity does not use it either: it counts clock ticks
+   * since boot, which a change to the wall clock does not move, and is
+   * compared exactly.
+   *
+   * @throws RangeError when it is not a finite number of 0 or more.
    *
    * @experimental
    */
@@ -161,9 +164,9 @@ export function processIdentity(pid: number, options: ProcessStartOptions = {}):
 
 /**
  * Whether `pid` still names the process that started at `startedAt`. False
- * when the pid is gone, a Linux identity names another boot, the process
- * started more than 2 s (or `toleranceMs`) after an instant, or zoneless `ps`
- * text matches its start in no time zone. A pid is reused only after its
+ * when the pid is gone, a Linux identity names another boot or a later
+ * start, the process started more than 2 s (or `toleranceMs`) after an
+ * instant, or zoneless `ps` text matches its start in no time zone. A pid is reused only after its
  * holder exits, so a reuser always starts after the holder did; an instant
  * later than the real start still matches, so a writer that recorded when it
  * took the lock, rather than when it started, keeps its lock. True when
@@ -178,6 +181,9 @@ export function processIdentity(pid: number, options: ProcessStartOptions = {}):
  *   `Sun Nov  1 01:30:00 2026`. It matches when it is the real start time in
  *   some zone, so the writer's zone need not be known.
  *
+ * @throws RangeError when `options.toleranceMs` is not a finite number of 0
+ *   or more.
+ *
  * @experimental
  */
 export function sameProcess(
@@ -185,6 +191,7 @@ export function sameProcess(
   startedAt: string | number,
   options: SameProcessOptions = {},
 ): boolean {
+  checkToleranceMs(options.toleranceMs)
   const alive = options.alive ?? pidAlive
   if (!alive(pid)) return false
   const recorded = readRecorded(startedAt)
@@ -194,6 +201,20 @@ export function sameProcess(
   if (actual === null) return true
   if (recorded.kind === 'zoneless') return inSomeTimeZone(recorded.utcMs, actual)
   return actual <= recorded.ms + (options.toleranceMs ?? TOLERANCE_MS)
+}
+
+/**
+ * Throws unless `toleranceMs` is absent or a finite number of 0 or more. NaN
+ * or a negative value would make a live holder look gone, and Infinity would
+ * turn the start-time check off.
+ */
+export function checkToleranceMs(toleranceMs: number | undefined): void {
+  if (toleranceMs === undefined) return
+  if (typeof toleranceMs !== 'number' || !Number.isFinite(toleranceMs) || toleranceMs < 0) {
+    throw new RangeError(
+      `toleranceMs ${String(toleranceMs)} is not a tolerance: use a finite number of ms, 0 or more`,
+    )
+  }
 }
 
 /** A recorded start: an instant, zoneless `ps` text read as if it were UTC, or a Linux identity. */

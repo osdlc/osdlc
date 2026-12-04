@@ -169,9 +169,9 @@ its `kind`.
 
 `isStale` is any function of a `HeldLock`. Two are ready-made:
 
-- `holderGone(pids, { alive?, startedAt?, toleranceMs? })`: stale once no holder that `pids`
-  reads from the content is alive. A lock whose content cannot be parsed is
-  never judged gone by this rule. `alive` defaults to `pidAlive(pid)`, which
+- `holderGone(pids, { alive?, startedAt?, toleranceMs? })`: stale once no
+  holder that `pids` reads from the content is alive. A lock whose content
+  cannot be parsed is never judged gone by this rule. `alive` defaults to `pidAlive(pid)`, which
   sends signal 0 and counts `EPERM` (another user's process) as alive.
   `HolderGoneOptions` is its options type. A pid can be recycled by a later
   process, which would keep the lock held: record the holder's start time and
@@ -236,23 +236,26 @@ new Date(processStartedAt(process.pid) ?? 0).toISOString() // when this process 
   platform or the `/proc` root.
 - `sameProcess(pid, startedAt, options?)`: false only when the pid is gone, or
   belongs to a process that started more than 2 s after `startedAt` (or, for
-  a Linux identity, after it at all, or in another boot). A pid is reused only after its holder exits, so
-  a reuser always starts later; a process that started earlier is taken for
-  the holder, so a writer that recorded an instant later than its start, such
-  as when it took the lock, keeps it. Zoneless `ps` text is the exception: it
-  must be the process's own start, so record it only as `ps -o lstart` printed
-  it. When either start time cannot be read, true: the owner cannot be ruled
-  out, and a reused pid keeps the lock held, as with `pidAlive`. Record
-  `processIdentity(process.pid)` to get the protection. `startedAt` may be ms or seconds
-  since the epoch, an ISO-8601 time with a zone, or what `ps -o lstart`
-  printed in the C locale in any time zone, which matches when it is the real
-  start time in some zone. So the writer's zone need not be known, and the
-  repeated hour of a daylight-saving change cannot make a live owner look
-  gone. `SameProcessOptions` adds the `alive` and `startedAt` probes, and
+  a Linux identity, after it at all, or in another boot). A pid is reused
+  only after its holder exits, so a reuser always starts later; a process
+  that started earlier is taken for the holder, so a writer that recorded an
+  instant later than its start, such as when it took the lock, keeps it.
+  Zoneless `ps` text is the exception: it must be the process's own start, so
+  record it only as `ps -o lstart` printed it. When either start time cannot
+  be read, true: the owner cannot be ruled out, and a reused pid keeps the
+  lock held, as with `pidAlive`. Record `processIdentity(process.pid)` to get
+  the protection. `startedAt` may be ms or seconds since the epoch, an
+  ISO-8601 time with a zone, or what `ps -o lstart` printed in the C locale
+  in any time zone, which matches when it is the real start time in some
+  zone. So the writer's zone need not be known, and the repeated hour of a
+  daylight-saving change cannot make a live owner look gone.
+  `SameProcessOptions` adds the `alive` and `startedAt` probes, and
   `toleranceMs`, which widens the 2 s after an instant for one read from a
   wall clock that may have been stepped. It does not widen the match of
   zoneless `ps` text, whose time-zone offsets are only 15 minutes apart, nor
-  the check of a Linux identity, which counts ticks since boot.
+  the check of a Linux identity, which counts ticks since boot. A
+  `toleranceMs` that is not a finite number of 0 or more throws a
+  `RangeError`, from `sameProcess` and when `holderGone` builds its rule.
 
 The approach follows `@rushstack/node-core-library`'s `LockFile`, whose
 start-time helpers are internal there.

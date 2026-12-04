@@ -1,7 +1,7 @@
 /** Ready-made staleness rules for `claimLock`. */
 
 import type { HeldLock, LockContent, StaleRule } from './held.ts'
-import { sameProcess } from './process-start.ts'
+import { checkToleranceMs, sameProcess } from './process-start.ts'
 
 /**
  * True when a process with `pid` exists. Signal 0 checks without delivering
@@ -33,7 +33,8 @@ export interface HolderGoneOptions {
   /**
    * How long after a recorded instant a holder's process may have started
    * and still be the holder, in ms. Default 2000. See
-   * `SameProcessOptions.toleranceMs`.
+   * `SameProcessOptions.toleranceMs`. `holderGone` throws a `RangeError`
+   * when it is not a finite number of 0 or more.
    *
    * @experimental
    */
@@ -57,11 +58,15 @@ export type Holder = number | { pid: number; startedAt?: string | number | undef
  * it stale: it belongs to some other program and is left alone.
  *
  * See {@link Holder}.
+ *
+ * @throws RangeError when `options.toleranceMs` is not a finite number of 0
+ *   or more.
  */
 export function holderGone<F extends object = Record<string, unknown>>(
   holders: (content: LockContent<F>) => readonly unknown[],
   options: HolderGoneOptions = {},
 ): StaleRule<F> {
+  checkToleranceMs(options.toleranceMs)
   const alive = options.alive ?? pidAlive
   const live = (holder: unknown): boolean => {
     if (typeof holder === 'number') return alive(holder)

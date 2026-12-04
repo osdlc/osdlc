@@ -37,7 +37,7 @@ created: 2026-11-12
   than its start (when it took the lock) is not mistaken for a reuser. A
   caller can widen that margin with `toleranceMs`; zoneless text keeps two
   seconds, since a margin near half the 15-minute offset step would match
-  any text.
+  any text within the range of real offsets.
 - When either start time cannot be read, `sameProcess` answers true. A lock
   held a little too long costs less than a live holder's work taken over.
 - The `ps` call is the caller's to replace (`PsRunner`), so a host that runs
