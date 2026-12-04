@@ -12,7 +12,8 @@ Pull requests are taken. A good pull request:
 - updates `CHANGELOG.md` under "Unreleased",
 - passes `cargo test --all-features` and `cargo test` on the minimum Rust version in the README,
 - keeps the wire format as it is, unless the change is about the wire format: the vectors in
-  `tests/vectors.json` are produced by `tests/gen_vectors.py` and a change to them breaks every peer.
+  `tests/vectors.json` are produced by `tests/gen_vectors.py` and a change to them breaks every
+  peer.
 
 A change that lets more requests through a verifier needs a reason in the pull
 request: which request, why it is safe, and the test that proves it.

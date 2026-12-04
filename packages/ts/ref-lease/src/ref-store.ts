@@ -8,7 +8,7 @@
  */
 
 import { PayloadUnreadable, RefNotFound } from './errors.ts'
-import { client, type GitOptions } from './git.ts'
+import { client, gitOptionsOf, type GitOptions } from './git.ts'
 import { DEFAULT_PAYLOAD_FILE, fetchNamespace, fetchRef } from './primitives.ts'
 import { refKey } from './ref-key.ts'
 import { DEFAULT_ATTEMPTS, release, updateWithRetry, type UpdateOutcome } from './recipes.ts'
@@ -57,10 +57,7 @@ export interface RefStore<T> {
 export function refStore<T>(opts: RefStoreOptions<T>): RefStore<T> {
   const { remote, decode } = opts
   const prefix = opts.prefix
-  const git: GitOptions = {
-    ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
-    ...(opts.env === undefined ? {} : { env: opts.env }),
-  }
+  const git = gitOptionsOf(opts)
   const retry = {
     ...git,
     decode,

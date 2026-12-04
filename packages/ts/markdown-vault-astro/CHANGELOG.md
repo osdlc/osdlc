@@ -1,5 +1,12 @@
 # @osdlc/markdown-vault-astro
 
+## 0.9.3
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
 ## 0.9.2
 
 ### Patch Changes

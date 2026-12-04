@@ -5,8 +5,10 @@ language: ts
 layer: "[formats](../layers/formats.md)"
 states: [present, target]
 status: published
-version: "0.3.1"
+version: "0.4.0"
 registry: "https://www.npmjs.com/package/@osdlc/yaml-splice"
+published:
+  npm: "0.4.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/yaml-splice
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

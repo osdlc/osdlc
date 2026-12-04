@@ -8,16 +8,16 @@ use sha2::Sha256;
 use crate::canonical::{CanonicalError, Direction, Parts, body_sha256_hex, canonical_string, hex};
 use crate::clock::Clock;
 
-/// Header carrying the key id: `x-det-id`.
-pub const HEADER_ID: &str = "x-det-id";
-/// Header carrying the key generation as plain decimal digits: `x-det-epoch`.
-pub const HEADER_EPOCH: &str = "x-det-epoch";
-/// Header carrying the signing time in unix seconds: `x-det-ts`.
-pub const HEADER_TS: &str = "x-det-ts";
-/// Header carrying the single-use nonce: `x-det-nonce`.
-pub const HEADER_NONCE: &str = "x-det-nonce";
-/// Header carrying the signature as lowercase hex: `x-det-sig`.
-pub const HEADER_SIG: &str = "x-det-sig";
+/// Header carrying the key id: `x-signed-id`.
+pub const HEADER_ID: &str = "x-signed-id";
+/// Header carrying the key generation as plain decimal digits: `x-signed-epoch`.
+pub const HEADER_EPOCH: &str = "x-signed-epoch";
+/// Header carrying the signing time in unix seconds: `x-signed-ts`.
+pub const HEADER_TS: &str = "x-signed-ts";
+/// Header carrying the single-use nonce: `x-signed-nonce`.
+pub const HEADER_NONCE: &str = "x-signed-nonce";
+/// Header carrying the signature as lowercase hex: `x-signed-sig`.
+pub const HEADER_SIG: &str = "x-signed-sig";
 
 /// Lowercase hex HMAC-SHA256 of `canonical` under `secret`. Any key length is accepted,
 /// including an empty one: choosing a long random secret is the caller's job.

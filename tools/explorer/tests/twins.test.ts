@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardFace, categoryOf, titleOf } from '../src/model/card'
+import { cardFace, categoryOf, publicationOf, titleOf } from '../src/model/card'
 import { parseEcosystem } from '../src/model/data'
 import { displayEdgeIdOf, groupTwins } from '../src/model/twins'
 import { edgeId } from '../src/model/types'
@@ -112,6 +112,25 @@ describe('twin cards', () => {
   it('shows both versions only when they differ', () => {
     expect(cardFace(cardOf('markdown-link'), 'compare', fixture.repos).versions).toBe('0.3.0 / 0.5.0')
     expect(cardFace(cardOf('markdown-corpus-ts'), 'present', fixture.repos).versions).toBeNull()
+  })
+})
+
+describe('publicationOf', () => {
+  const on = (published: { npm?: string; crates?: string }) => ({ ...node('etag-write'), published: { npm: null, crates: null, ...published } })
+
+  it('names each registry with the latest version, a twin pair on both', () => {
+    expect(publicationOf([on({ npm: '0.7.0' })])).toEqual({ text: 'npm 0.7.0', published: true })
+    expect(publicationOf([on({ crates: '0.6.0' })])).toEqual({ text: 'crates 0.6.0', published: true })
+    expect(publicationOf([on({ npm: '0.7.0' }), on({ crates: '0.6.0' })])).toEqual({ text: 'npm 0.7.0 · crates 0.6.0', published: true })
+  })
+
+  it('marks a package or crate on no registry as unpublished, and leaves other kinds blank', () => {
+    expect(publicationOf([{ ...on({}), kind: 'package' }])).toEqual({ text: 'unpublished', published: false })
+    expect(publicationOf([{ ...on({}), kind: 'spec' }])).toBeNull()
+  })
+
+  it('is on the card face', () => {
+    expect(cardFace(cardOf('etag-write'), 'present', fixture.repos).publication).toEqual(publicationOf([node('etag-write')]))
   })
 })
 

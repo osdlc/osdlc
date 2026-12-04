@@ -163,18 +163,19 @@ let client = SignedClient::new(http, "https://control.internal:8443", signer);
 let response = client.post_json("/orders", br#"{"qty":2}"#).await?;
 ```
 
-Paths given to the client must start with `/`. See `examples/signed_client.rs`.
+Paths given to the client must start with `/`; any other path is refused and
+nothing is sent. See `examples/signed_client.rs`.
 
 ## Wire format
 
-Five request headers: `x-det-id` (key id), `x-det-epoch` (key generation,
-plain decimal digits), `x-det-ts` (unix seconds), `x-det-nonce` (16 to 64
-characters of `A-Za-z0-9_-`) and `x-det-sig` (lowercase hex HMAC-SHA256). The
-`det` in the names is only a prefix. The signature is over a string of ten
-lines joined by `\n`, with no trailing newline:
+Five request headers: `x-signed-id` (key id), `x-signed-epoch` (key generation,
+plain decimal digits), `x-signed-ts` (unix seconds), `x-signed-nonce` (16 to 64
+characters of `A-Za-z0-9_-`) and `x-signed-sig` (lowercase hex HMAC-SHA256).
+The signature is over a string of ten lines joined by `\n`, with no trailing
+newline:
 
 ```text
-det-signed-request/v1
+signed-request/v1
 <direction>            tenant-to-control | control-to-tenant
 <audience>             who the message is for ("control", or a tenant id)
 <key id>
@@ -203,7 +204,7 @@ The signature covers the direction, the audience, the key id, the key epoch, the
 method, the request target (path and query, as sent), the timestamp, the nonce
 and the SHA-256 of the body.
 
-**No HTTP header other than the five `x-det-*` ones is covered.** `Content-Type`,
+**No HTTP header other than the five `x-signed-*` ones is covered.** `Content-Type`,
 `Host`, `Authorization`, an `Idempotency-Key` and every other header can be
 changed in transit without invalidating the signature. A value that must be
 protected has to be in the body or the query string. Signing the target
@@ -248,14 +249,15 @@ Known limits you should design around:
   hides them. There is no minimum key length; an empty secret signs and verifies.
   Use at least 32 random bytes.
 - **Redirects leak the identity headers.** reqwest follows redirects by default
-  and forwards the `x-det-id` and `x-det-epoch` headers. Build the client with
+  and forwards the `x-signed-id` and `x-signed-epoch` headers. Build the client with
   `redirect::Policy::none()`. The signature itself is for one target and is useless
   at another.
 - **Replay protection is per process and the clock can be stepped back.** See above.
 - **Headers are not signed.** See above.
-- **Path handling.** The client builds its URL by joining the base and the path,
-  so a path that does not start with `/` can change the destination. Pass paths
-  your own code produced. In the middleware, a router protected with `protect` must
+- **Path handling.** The client builds its URL by joining the base and the path.
+  It refuses a path that does not start with `/` and a target whose origin
+  differs from the base's, since either could carry a valid signature to another
+  host. In the middleware, a router protected with `protect` must
   not be `nest`ed under a prefix (the prefix is stripped before the check and every
   request is refused): nest first, then protect the result. Routes added to the
   router after `protect` are not covered.

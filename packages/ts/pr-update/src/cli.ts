@@ -7,8 +7,9 @@
  * `kept push` copies a failed PR's kept worktree out as a branch (`kept-cli.ts`).
  * `pr-update` alone prints the help and exits 0.
  *
- * Config layers and exit codes: see README.md (## Config, ## Exit codes); each
- * command's own exits are declared in commands.ts.
+ * Config layers and exit codes: see README.md (## Config, ## Exit codes). What
+ * each code means for a command is declared with the command (`exits`, in
+ * commands.ts and mirror-cli.ts).
  *
  * `--remote` is the remote fetched, measured against (`<remote>/<branch>`) and,
  * for `update`, pushed to. `selectedCodeHostFor` in `code-host.ts` says how the
@@ -110,8 +111,10 @@ export function createApp(seams: CliSeams = {}, options: AppOptions = {}): App {
           'authorize running it, so update refuses them (exit 21) until the repository is ' +
           'trusted. Trust is kept outside the repository, keyed on its resolved path, or on ' +
           'host/owner/name when one is named (github.com/acme/api). A --repo target is ' +
-          'trusted the same way before update runs commands in it, and is skipped until it is. ' +
-          '--trust on update allows one run without recording anything.',
+          'trusted the same way, before update clones or fetches it, and is skipped until it ' +
+          'is; update --apply in a terminal asks, and a yes records it as this command does. ' +
+          '--trust on update allows one run without recording anything; --no-trust skips ' +
+          'without asking.',
       }),
     },
     ...(options.checkOutput === true ? { checkOutput: true } : {}),

@@ -7,6 +7,8 @@ states: [present, target]
 status: published
 version: "1.1.3"
 registry: "https://crates.io/crates/frontmatter-lossless"
+published:
+  crates: "1.1.3"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/rust/frontmatter-lossless
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

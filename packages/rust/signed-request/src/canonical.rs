@@ -156,7 +156,7 @@ pub fn canonical_string(p: &Parts<'_>) -> Result<String, CanonicalError> {
     }
     let target = check_target(p.path_and_query)?;
     Ok(format!(
-        "det-signed-request/v1\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "signed-request/v1\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         p.direction.as_str(),
         p.audience,
         p.key_id,

@@ -8,11 +8,8 @@
 //!
 //! # Order of the checks
 //!
-//! [`Verifier::verify`] checks, in this order: keys given, timestamp in the window, a key for the
-//! presented epoch, the MAC in constant time, and only then records the nonce, so a forged
-//! request never reaches the replay cache. The axum middleware does its cheap checks before
-//! asking for keys: header shapes, the window, the declared body size, the key lookup, and only
-//! then the body and the MAC.
+//! [`Verifier::verify`] documents the order its checks run in. The axum middleware runs its
+//! cheaper checks first; its module docs list them.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 

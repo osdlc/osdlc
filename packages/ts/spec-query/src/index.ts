@@ -1,10 +1,8 @@
 /**
  * Minimal diffs against a defaults object, and a readable query string over them.
  *
- * THE DEFAULTS OBJECT IS ALSO THE SCHEMA. To decode `prune.minFanIn=3` you need
- * to know the field is a number, and `defaults.prune.minFanIn === 0` says so.
- * Booleans, numbers, strings and arrays all infer from their own default. No
- * schema declaration, no decorators, no validation library.
+ * THE DEFAULTS OBJECT IS ALSO THE SCHEMA: booleans, numbers, strings and arrays
+ * all infer their type from their own default.
  *
  * The one place inference cannot reach is a `null` default, which carries no
  * type. The stated convention is NULLABLE STRING — see "Null defaults" in
@@ -28,8 +26,10 @@ export type DeepPartial<T> = {
       : T[K]
 }
 
+const FIELD_TYPES = ['string', 'number', 'boolean', 'string[]', 'number[]', 'boolean[]'] as const
+
 /** The value domain the query grammar can carry. */
-export type FieldType = 'string' | 'number' | 'boolean' | 'string[]' | 'number[]' | 'boolean[]'
+export type FieldType = (typeof FIELD_TYPES)[number]
 
 /**
  * Per-call options for the query codec ({@link specQueryKeys},
@@ -68,13 +68,18 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   return proto === Object.prototype || proto === null
 }
 
-const hasOwn = (node: object, key: string): boolean =>
-  Object.prototype.hasOwnProperty.call(node, key)
+/**
+ * `node[key]` when it is an own property, so an inherited name (`valueOf`,
+ * `__proto__`) reads as absent.
+ */
+const getOwn = (node: Record<string, unknown>, key: string): unknown =>
+  Object.hasOwn(node, key) ? node[key] : undefined
 
 /**
  * Assign `key` as an own data property. A plain `out[key] = v` with the key
  * `__proto__` would swap the prototype instead (an input from `JSON.parse` can
- * carry such an own key); this always writes data.
+ * carry such an own key); this always writes data. Results built whole use
+ * `Object.fromEntries`, which writes data the same way.
  */
 function setOwn(out: Record<string, unknown>, key: string, value: unknown): void {
   Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true })
@@ -83,42 +88,50 @@ function setOwn(out: Record<string, unknown>, key: string, value: unknown): void
 function deepClone<T>(value: T): T {
   if (Array.isArray(value)) return value.map(deepClone) as unknown as T
   if (isPlainObject(value)) {
-    const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(value)) setOwn(out, k, deepClone(v))
-    return out as T
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, deepClone(v)])) as T
   }
   return value
 }
 
-// --- the value half -------------------------------------------------------
+/**
+ * Leaf equality for {@link diff}, which lists the rules. `0` equals `-0`. Other
+ * non-plain objects compare by identity because their JSON form can hide what
+ * they hold.
+ */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b || Object.is(a, b)) return true
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => same(v, b[i]))
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const keys = Object.keys(a)
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]))
+    )
+  }
+  return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime())
+}
 
 function difference(value: unknown, base: unknown): unknown {
   if (isPlainObject(value) && isPlainObject(base)) {
-    const out: Record<string, unknown> = {}
-    for (const [key, v] of Object.entries(value)) {
-      const d = difference(v, hasOwn(base, key) ? base[key] : undefined)
-      if (d !== undefined) setOwn(out, key, d)
-    }
-    return Object.keys(out).length > 0 ? out : undefined
+    const changed = Object.entries(value)
+      .map(([key, v]) => [key, difference(v, getOwn(base, key))] as const)
+      .filter(([, d]) => d !== undefined)
+    return changed.length > 0 ? Object.fromEntries(changed) : undefined
   }
-  // `===` keeps 0 and -0 equal; `Object.is` keeps NaN equal to NaN. A primitive
-  // that is not equal is different, so NaN and Infinity never pass for `null`
-  // through their shared JSON form.
-  if (value === base || Object.is(value, base)) return undefined
-  if (typeof value !== 'object' || value === null || typeof base !== 'object' || base === null) {
-    return deepClone(value)
-  }
-  return JSON.stringify(value) === JSON.stringify(base) ? undefined : deepClone(value)
+  return same(value, base) ? undefined : deepClone(value)
 }
 
 /**
  * What differs from the defaults, recursively. `{}` when nothing does.
  *
- * Plain objects recurse; arrays and scalars compare whole (arrays and other
- * non-plain objects such as a `Date` by JSON identity, primitives by value,
- * with `NaN` equal to itself). Comparing arrays whole is right for the
- * sets-written-as-lists a view spec holds: half of one is not a meaningful
- * saving. The result shares no structure with `value`.
+ * Plain objects recurse; arrays and other leaves compare whole: primitives by
+ * value (`NaN` equal to itself, never to `null`), arrays element by element, a
+ * `Date` by its time, any other object (a `Map`, a class instance) by identity.
+ * Arrays compare whole because a view spec holds sets written as lists, and half
+ * of one is not a meaningful saving. Plain objects and arrays in the result are
+ * fresh copies; an opaque leaf is returned by reference.
  */
 export function diff<T extends object>(value: T, defaults: T): DeepPartial<T> {
   return (difference(value, defaults) ?? {}) as DeepPartial<T>
@@ -128,8 +141,9 @@ export function diff<T extends object>(value: T, defaults: T): DeepPartial<T> {
  * A stored or decoded diff back to a whole value.
  *
  * Recurses plain objects against the defaults, replaces arrays, scalars and
- * other non-plain objects (a `Date`) whole, and ignores keys the defaults do not have. The result is a fresh deep
- * clone, so no caller shares structure with `defaults`.
+ * other non-plain objects (a `Date`) whole, and ignores keys the defaults do not
+ * have. The result is a fresh deep clone, so no caller shares structure with
+ * `defaults`.
  */
 export function merge<T extends object>(patch: unknown, defaults: T): T {
   return mergeValue(patch, defaults) as T
@@ -138,25 +152,23 @@ export function merge<T extends object>(patch: unknown, defaults: T): T {
 function mergeValue(patch: unknown, base: unknown): unknown {
   if (!isPlainObject(base)) return patch === undefined ? deepClone(base) : deepClone(patch)
   if (!isPlainObject(patch)) return deepClone(base)
-  const out: Record<string, unknown> = {}
-  for (const [key, baseValue] of Object.entries(base)) {
-    setOwn(out, key, hasOwn(patch, key) ? mergeValue(patch[key], baseValue) : deepClone(baseValue))
-  }
-  return out
+  return Object.fromEntries(
+    Object.entries(base).map(([key, baseValue]) => [
+      key,
+      Object.hasOwn(patch, key) ? mergeValue(patch[key], baseValue) : deepClone(baseValue),
+    ]),
+  )
 }
-
-// --- the query half -------------------------------------------------------
 
 /**
  * The type a default implies, or `undefined` for a value outside the domain.
  *
- * `null` is NULLABLE STRING by convention, not by inference — every other type
- * reads off its own default and this one cannot, so the library says out loud
- * what it assumes. An array's element type comes from its first element, so an
- * empty default array is `string[]`; {@link CodecOptions.types} is the fix when
- * that is wrong.
+ * `null` is NULLABLE STRING by convention, not by inference: every other type
+ * reads off its own default and `null` cannot. An array's element type comes
+ * from its first element, so an empty default array is `string[]`;
+ * {@link CodecOptions.types} is the fix when that is wrong.
  *
- * Not exported: the README's "Null defaults" section is the public statement.
+ * The README's "Null defaults" section is the public statement.
  */
 function fieldType(value: unknown): FieldType | undefined {
   if (value === null) return 'string'
@@ -186,28 +198,19 @@ interface Field {
   type: FieldType
 }
 
-const FIELD_TYPES: ReadonlySet<string> = new Set<FieldType>([
-  'string',
-  'number',
-  'boolean',
-  'string[]',
-  'number[]',
-  'boolean[]',
-])
-
 /** The declared type for `dotted`: an own entry that is a real `FieldType`. */
 function declaredType(
   types: Readonly<Record<string, FieldType>>,
   dotted: string,
 ): FieldType | undefined {
-  if (!hasOwn(types, dotted)) return undefined
-  const declared: unknown = types[dotted]
-  return typeof declared === 'string' && FIELD_TYPES.has(declared)
-    ? (declared as FieldType)
-    : undefined
+  const declared = getOwn(types, dotted)
+  return FIELD_TYPES.find((t) => t === declared)
 }
 
-/** True when the string has no lone surrogate, so `encodeURIComponent` will not throw. */
+/**
+ * True when the string has no lone surrogate, so `encodeURIComponent` will not
+ * throw. `String.prototype.isWellFormed` is ES2024; this package's lib is ES2022.
+ */
 const isWellFormed = (text: string): boolean =>
   !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(text)
 
@@ -252,7 +255,10 @@ export function specQueryKeys<T extends object>(defaults: T, options?: CodecOpti
   return fields(defaults, options).map((f) => f.key)
 }
 
-/** `encodeURIComponent`, with `/`, `:` and space relaxed back for readability. */
+/**
+ * `encodeURIComponent`, with `/`, `:` and space (as `+`) relaxed back for
+ * readability, and `~` escaped to `%7E` so it never reads as {@link NULL_TOKEN}.
+ */
 function enc(text: string): string {
   return encodeURIComponent(text)
     .replace(/%2F/g, '/')
@@ -270,14 +276,9 @@ function dec(text: string): string {
     try {
       return decodeURIComponent(run)
     } catch {
-      // Not valid UTF-8 as a whole: keep what decodes escape by escape.
-      return run.replace(/%[0-9A-Fa-f]{2}/g, (one) => {
-        try {
-          return decodeURIComponent(one)
-        } catch {
-          return one
-        }
-      })
+      // Not valid UTF-8 as a whole. A lone escape decodes only when it is ASCII
+      // (`%00`-`%7F`); every other byte stays as written.
+      return run.replace(/%[0-7][0-9A-Fa-f]/g, (one) => decodeURIComponent(one))
     }
   })
 }
@@ -287,7 +288,7 @@ const MISSING = Symbol('missing')
 function readPath(root: unknown, path: string[]): unknown | typeof MISSING {
   let node: unknown = root
   for (const key of path) {
-    if (!isPlainObject(node) || !hasOwn(node, key)) return MISSING
+    if (!isPlainObject(node) || !Object.hasOwn(node, key)) return MISSING
     node = node[key]
   }
   return node
@@ -296,7 +297,7 @@ function readPath(root: unknown, path: string[]): unknown | typeof MISSING {
 function writePath(root: Record<string, unknown>, path: string[], value: unknown): void {
   let node = root
   for (const key of path.slice(0, -1)) {
-    const next = hasOwn(node, key) ? node[key] : undefined
+    const next = getOwn(node, key)
     if (!isPlainObject(next)) setOwn(node, key, {})
     node = node[key] as Record<string, unknown>
   }
@@ -306,15 +307,13 @@ function writePath(root: Record<string, unknown>, path: string[], value: unknown
 const elementType = (type: FieldType): FieldType =>
   type.endsWith('[]') ? (type.slice(0, -2) as FieldType) : type
 
-// --- the pair level -------------------------------------------------------
-
 /**
  * One query pair, carrying RAW text.
  *
  * No percent-encoding and no reserved tokens: a value is what the field
- * actually holds. `null` is an explicit null, which vue-router and
- * `URLSearchParams` both render as a valueless key. An array field takes the
- * `string[]` form only when an element contains `,`; otherwise it is
+ * actually holds. `null` is an explicit null, which vue-router renders as a
+ * valueless key and `URLSearchParams` writes as the text `null`. An array field
+ * takes the `string[]` form only when an element contains `,`; otherwise it is
  * comma-joined, which is what keeps a link readable.
  */
 export interface SpecEntry {
@@ -423,16 +422,18 @@ export function encodeEntries<T extends object>(
   defaults: T,
   options?: CodecOptions,
 ): SpecEntry[] {
-  const patch = diff(value, defaults)
   const out: SpecEntry[] = []
   for (const field of fields(defaults, options)) {
-    const found = readPath(patch, field.path)
+    const found = readPath(value, field.path)
     if (found === MISSING) continue
-    // TODO: A null value over a non-null default is emitted as an explicit null, but
-    // `decodeEntries` only accepts null when the default is null and falls back to the default.
-    // Drop such a null here, or let decode keep it.
+    const base = readPath(defaults, field.path)
+    // `decodeEntries` accepts a null only where the default is null, so any other null would
+    // come back as the default: drop it here instead.
+    if (found === null && base !== null) continue
+    // Convert before comparing, so a value the grammar cannot carry (a cyclic object, a BigInt)
+    // is dropped without ever being walked.
     const raw = rawField(found, field.type)
-    if (raw === undefined) continue
+    if (raw === undefined || same(found, base)) continue
     out.push({ key: field.key, value: raw })
   }
   return out
@@ -463,8 +464,6 @@ export function decodeEntries<T extends object>(
   }
   return merge(patch, defaults)
 }
-
-// --- the string level -----------------------------------------------------
 
 /** A raw pair value to its escaped form in the joined grammar. */
 function escapeValue(raw: SpecEntry['value'], type: FieldType): string {

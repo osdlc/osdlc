@@ -1,5 +1,12 @@
 # @osdlc/repo-cleaner
 
+## 0.26.3
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
 ## 0.26.2
 
 ### Patch Changes

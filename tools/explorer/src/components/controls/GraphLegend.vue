@@ -14,6 +14,8 @@ defineProps<{ view: ViewMode }>()
       <li><span class="swatch swatch--removed">−</span>Going away</li>
       <li><span class="swatch swatch--added">+</span>To make</li>
       <li><span class="badge">⇢ moves</span>Changes repo</li>
+      <li><span class="badge badge--pub">npm 1.0 · crates 1.0</span>Published, latest version</li>
+      <li><span class="badge badge--unpub">unpublished</span>On no registry</li>
       <template v-if="view === 'compare'">
         <li>
           <svg class="line" viewBox="0 0 36 8" aria-hidden="true"><line x1="0" y1="4" x2="36" y2="4" class="line--both" /></svg>
@@ -114,6 +116,18 @@ defineProps<{ view: ViewMode }>()
   border-radius: 4px;
   font-size: 10.5px;
   white-space: nowrap;
+}
+
+.badge--pub {
+  border-color: var(--twin);
+  background: var(--twin-bg);
+  font-family: var(--mono);
+}
+
+.badge--unpub {
+  border-style: dashed;
+  color: var(--muted);
+  font-family: var(--mono);
 }
 
 .line {

@@ -16,9 +16,9 @@
       "body": "",
       "ts": 1767225600,
       "nonce": "aaaaaaaaaaaaaaaa0000000000000001",
-      "canonical": "det-signed-request/v1\ntenant-to-control\ncontrol\ntnt_0123456789abcdef\n3\nGET\n/control/v1/whoami\n1767225600\naaaaaaaaaaaaaaaa0000000000000001\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "signed-request/v1\ntenant-to-control\ncontrol\ntnt_0123456789abcdef\n3\nGET\n/control/v1/whoami\n1767225600\naaaaaaaaaaaaaaaa0000000000000001\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "signature": "87e0d4a9920ec0e765df11a6af18c2e30e5880cdf6e1b2a49ed4ff027d14a03b"
+      "signature": "6873b8061e0f453f657efcf2baa277105e432563d8b8ba6573a38bc516ac2ae5"
     },
     {
       "name": "control-heartbeat-query-as-sent",
@@ -32,9 +32,9 @@
       "body": "{\"version\":\"0.1.0\",\"busy\":false}",
       "ts": 1767225600,
       "nonce": "aaaaaaaaaaaaaaaa0000000000000002",
-      "canonical": "det-signed-request/v1\ntenant-to-control\ncontrol\ntnt_0123456789abcdef\n3\nPOST\n/control/v1/heartbeat?z=2&a=1&&b=%41&a=0\n1767225600\naaaaaaaaaaaaaaaa0000000000000002\n419935dcb8b9ad1d57f4a8c363ddb5f04fc7ea59f4d6255e0efac05f4622f75e",
+      "canonical": "signed-request/v1\ntenant-to-control\ncontrol\ntnt_0123456789abcdef\n3\nPOST\n/control/v1/heartbeat?z=2&a=1&&b=%41&a=0\n1767225600\naaaaaaaaaaaaaaaa0000000000000002\n419935dcb8b9ad1d57f4a8c363ddb5f04fc7ea59f4d6255e0efac05f4622f75e",
       "body_sha256": "419935dcb8b9ad1d57f4a8c363ddb5f04fc7ea59f4d6255e0efac05f4622f75e",
-      "signature": "8ca5fd6786a3fbc439327af36845769a2ce0f96d8030b96979a2efbce5bf2682"
+      "signature": "feece73053d84ad9c16ec95fab510af465ab6aee4cded1116c329ad1d0a3831b"
     },
     {
       "name": "control-empty-query-marker",
@@ -48,9 +48,9 @@
       "body": "",
       "ts": 1767225600,
       "nonce": "aaaaaaaaaaaaaaaa0000000000000003",
-      "canonical": "det-signed-request/v1\ntenant-to-control\ncontrol\ntnt_0123456789abcdef\n3\nGET\n/control/v1/whoami?\n1767225600\naaaaaaaaaaaaaaaa0000000000000003\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "signed-request/v1\ntenant-to-control\ncontrol\ntnt_0123456789abcdef\n3\nGET\n/control/v1/whoami?\n1767225600\naaaaaaaaaaaaaaaa0000000000000003\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "signature": "ffe584b7689cc90b00bdbb0ea22b6ce3c131b32253cd89d3d03fde1241eb8057"
+      "signature": "129ba87c62c682240caa93ca5ef64bca0e7841143cdf4c6defb28bdb83aba76c"
     },
     {
       "name": "trigger-ping",
@@ -64,9 +64,9 @@
       "body": "",
       "ts": 1767225600,
       "nonce": "bbbbbbbbbbbbbbbb0000000000000001",
-      "canonical": "det-signed-request/v1\ncontrol-to-tenant\ntnt_0123456789abcdef\ntnt_0123456789abcdef\n3\nGET\n/internal/ping\n1767225600\nbbbbbbbbbbbbbbbb0000000000000001\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "signed-request/v1\ncontrol-to-tenant\ntnt_0123456789abcdef\ntnt_0123456789abcdef\n3\nGET\n/internal/ping\n1767225600\nbbbbbbbbbbbbbbbb0000000000000001\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "signature": "1c27e5087b3dfec3233130682b5d628604587d033ee05715d24bb2690914a36c"
+      "signature": "0037fdc385ecfc16d55b6b46053c611d7bedd242bea7b48d2047d8bc0f172980"
     },
     {
       "name": "trigger-scheduled-with-body",
@@ -80,9 +80,9 @@
       "body": "{\"due\":\"2026-01-01T00:00:00Z\"}",
       "ts": 1767225600,
       "nonce": "bbbbbbbbbbbbbbbb0000000000000002",
-      "canonical": "det-signed-request/v1\ncontrol-to-tenant\ntnt_0123456789abcdef\ntnt_0123456789abcdef\n3\nPOST\n/internal/scheduled/backup?run=7\n1767225600\nbbbbbbbbbbbbbbbb0000000000000002\n763ee0318bfd12b68974e4422e0eac676a64bcb881498fc102c67fe1115b136e",
+      "canonical": "signed-request/v1\ncontrol-to-tenant\ntnt_0123456789abcdef\ntnt_0123456789abcdef\n3\nPOST\n/internal/scheduled/backup?run=7\n1767225600\nbbbbbbbbbbbbbbbb0000000000000002\n763ee0318bfd12b68974e4422e0eac676a64bcb881498fc102c67fe1115b136e",
       "body_sha256": "763ee0318bfd12b68974e4422e0eac676a64bcb881498fc102c67fe1115b136e",
-      "signature": "6cb2a57108a3eda8d4a3a769ceaac60d7f385f91a0e80e84cad0aae0be65b847"
+      "signature": "20fccf396690319c9332823ae355cc91ceedf4511616e401f209818e26a3b378"
     }
   ],
   "cross_direction": [
