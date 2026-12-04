@@ -1,5 +1,12 @@
 # @osdlc/story-harness
 
+## 0.5.2
+
+### Patch Changes
+
+- Updated dependencies [8614b27]
+  - @osdlc/file-lock@0.5.0
+
 ## 0.5.1
 
 ### Patch Changes
