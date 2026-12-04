@@ -5,8 +5,10 @@ language: ts
 layer: "[render](../layers/render.md)"
 states: [present, target]
 status: published
-version: "0.8.0"
+version: "0.8.1"
 registry: "https://www.npmjs.com/package/@osdlc/markdown-render-vue"
+published:
+  npm: "0.8.1"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/markdown-render-vue
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
@@ -29,5 +31,5 @@ diagrams, code and tables.
 
 - It was markdown-render's `./vue` entry. First release 0.8.0 on npm, from osdlc/osdlc
   (osdlc/osdlc#720).
-- Its package.json is at 0.8.1 after osdlc/osdlc#781, but npm's latest is still 0.8.0.
+- 0.8.1 (osdlc/osdlc#781) is the latest on npm.
 - vue ^3.5 is its only peer. The host injects a NoteSource that resolves links and loads embeds.

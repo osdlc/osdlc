@@ -455,8 +455,17 @@
       "milestone": "m-model",
       "type": "functional",
       "after": [],
-      "prs": [],
-      "text": "Teach markdown-link to resolve links. Land [osdlc/osdlc#649](https://github.com/osdlc/osdlc/pull/649) and then [#651](https://github.com/osdlc/osdlc/pull/651), which is stacked on it. Then add a TypeScript resolver taken from vault-graph-core's copy of the Rust one, with shared cases. Can start now.",
+      "prs": [
+        {
+          "label": "osdlc/osdlc#649",
+          "url": "https://github.com/osdlc/osdlc/pull/649"
+        },
+        {
+          "label": "osdlc/osdlc#651",
+          "url": "https://github.com/osdlc/osdlc/pull/651"
+        }
+      ],
+      "text": "Teach markdown-link to resolve links. [osdlc/osdlc#649](https://github.com/osdlc/osdlc/pull/649) and [#651](https://github.com/osdlc/osdlc/pull/651) have merged, so the Rust crate resolves links (`LinkIndex`). Left: add a TypeScript resolver taken from vault-graph-core's copy of the Rust one, with shared cases. Can start now.",
       "source": "docs/planning/markdown/tasks/11 Link resolver.md"
     },
     {

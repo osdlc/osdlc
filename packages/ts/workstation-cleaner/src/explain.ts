@@ -288,8 +288,9 @@ export const CORE_LEGEND: Legend = {
   },
   'step:stopped': {
     title: 'Skipped: the run stopped',
-    means: 'An earlier step stopped the whole run, so this one did not start.',
-    todo: [{ text: 'Fix what stopped the run, then run clean again' }],
+    means:
+      'An earlier step, or an interrupt such as Ctrl-C, stopped the whole run, so this one did not start.',
+    todo: [{ text: 'Fix what stopped the run, or let it finish, then run clean again' }],
   },
   'step:requires-failed': {
     title: 'Skipped: something it needs failed',

@@ -99,8 +99,9 @@ are in scope.
   the target's `git-ref` record and lease, included) gets a `PATH` holding
   only the absolute entries of yours. With none left, it is `/usr/bin:/bin`
   on Linux and macOS, never an empty `PATH`, which a shell reads as the
-  current folder. The project root's own fetch, survey, PR listing and branch
-  mode's sync run in your checkout with your `PATH`. Commands from config
+  current folder. The project root's own fetch, survey, PR listing, branch
+  mode's sync and its `git-ref` record and lease run in your checkout with
+  your `PATH`. Commands from config
   (verify, resolvers, `lockfile_install`, a repair command or agent) run
   the PR's code by design, under the trust gate, with your `PATH`, and so do
   your own git commands in a kept tree (a kept tree is evidence to copy with
@@ -110,14 +111,15 @@ are in scope.
   runs act on the hook's repository; in a linked worktree that moves the
   main checkout's branch. So `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and
   git's other repository variables are unset for every git call in a
-  `--repo` target (the git that `gh repo clone` runs included), for every git
-  call in a run worktree or kept tree, the project root's included, and for
-  every command started there: verify, resolvers, `lockfile_install` and a
-  repair command or agent. A target's `git-ref` record and lease name the
-  target's own repository instead. The project root's fetch, survey, PR
-  listing and branch mode's sync keep them, since they run where you ran pr-update. So `survey` and
-  `update` refuse to start, with exit 2, when these variables find another
-  repository than the directory's own, as a dotfiles setup's do.
+  `--repo` target (the git that `gh repo clone` runs and its `git-ref` record
+  and lease included), for every git call in a run worktree or kept tree, the
+  project root's included, and for every command started there: verify,
+  resolvers, `lockfile_install` and a repair command or agent. The project
+  root's fetch, survey, PR listing, branch mode's sync and its `git-ref`
+  record and lease keep them, since they run where you ran pr-update. So
+  `survey` and `update` refuse to start, with exit 2, when these variables
+  find another repository than the directory's own, as a dotfiles setup's
+  do.
 - **PR content picks submodule URLs.** With `submodules: auto`, the update
   clones the submodules a PR's `.gitmodules` names, over the network with the
   run's credentials. Local paths and `ext::` URLs are refused; `https` and

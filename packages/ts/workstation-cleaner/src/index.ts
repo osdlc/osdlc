@@ -61,6 +61,7 @@ export {
   recheck,
   spares,
   survey,
+  type CleanEvent,
   type CleanOptions,
   type Decision,
   type Inspection,

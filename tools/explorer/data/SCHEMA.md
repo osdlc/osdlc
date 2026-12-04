@@ -36,6 +36,7 @@ target is planned.
       "status": "published",            // published | unpublished | in-progress | planned | retiring | proposal
       "version": "0.2.1",               // latest published version, or null
       "registry": "https://www.npmjs.com/package/@osdlc/corpus-schema",  // or crates.io, or null
+      "published": { "npm": "0.6.0", "crates": null },  // latest version on each registry, null where not there
       "twin": "corpus-schema-rs",       // id of the same library in another language, or null
       "purpose": "One or two plain sentences: what it does and who uses it.",
       "notes": ["Short facts worth knowing: a move, a rename, an open question."],

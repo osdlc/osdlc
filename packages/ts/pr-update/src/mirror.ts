@@ -1133,8 +1133,11 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
     provide(targets, { apply }) {
       applying = apply
       const wait = apply ? waitMs : 0
-      // Only `update --apply` clones, so only it needs consent.
-      const want = apply ? targets.filter((t) => t.source === null && t.github === true) : []
+      // Only `update --apply` clones, so only it needs consent. A target already unserved (one the
+      // trust gate refused, say) is not cloned, and not asked about.
+      const want = apply
+        ? targets.filter((t) => t.source === null && t.github === true && t.unserved === undefined)
+        : []
       let s: MirrorSetting | null = null
       /** Why this run's targets with no checkout are not cloned, when its answer lost a race. */
       let refused: string | null = null

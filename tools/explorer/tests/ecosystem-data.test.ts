@@ -13,6 +13,15 @@ describe.skipIf(raw === undefined)('data/ecosystem.json', () => {
     expect(parseEcosystem(raw).problems).toEqual([])
   })
 
+  it('lists a published version for every component that has a registry page', () => {
+    const { eco } = parseEcosystem(raw)
+    for (const node of eco.nodes) {
+      const registries = Object.values(node.published).filter((v) => v !== null)
+      if (node.registry) expect(registries, node.id).toContain(node.version)
+      else expect(registries, node.id).toEqual([])
+    }
+  })
+
   it('backs every overlap edge with a kind and a note', () => {
     const { eco } = parseEcosystem(raw)
     const overlaps = eco.edges.filter((edge) => edge.kind === 'overlaps')

@@ -1,7 +1,8 @@
 /**
  * The web view: a local page that shows the plugins, runs the same survey
- * `status` and `plan` run, and reads the saved receipts. It deletes nothing:
- * there is no route that cleans (see `routes.ts`).
+ * `status` and `plan` run, reads the saved receipts, and cleans the rows a
+ * person ticks. The survey deletes nothing; only `POST /api/clean` does, on
+ * the last survey's plan, as `clean --plan` runs a saved one (see `routes.ts`).
  *
  * It listens on 127.0.0.1 only, through cli-tool's `serveHttp`, and signs a
  * browser in with a one-shot boot token in the URL (`auth.ts`), as wayfinder's
@@ -15,7 +16,7 @@ import { buildPage } from '../page.ts'
 import { createSignIn, type SignIn } from './auth.ts'
 import { createRoutes, type DataSource } from './routes.ts'
 
-export type { DataSource } from './routes.ts'
+export { Refused, type DataSource } from './routes.ts'
 
 /** What {@link startServer} and {@link serve} need. */
 export interface ServeOptions {
@@ -93,7 +94,9 @@ export async function serve(options: ServeOptions): Promise<void> {
   const url = `${web.server.url}/?boot=${web.signIn.bootToken}`
   web.signIn.arm()
   options.stdout(`workstation-cleaner web view  ${web.server.url}\n`)
-  options.stdout('  read-only  it runs the status survey and reads receipts; it deletes nothing\n')
+  options.stdout(
+    '  clean      the survey deletes nothing; the page cleans only the rows you tick, after you confirm\n',
+  )
   options.stdout('  stop       Ctrl-C\n')
   if (options.open === false) {
     options.stdout(`  open       ${url}\n`)

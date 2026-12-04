@@ -5,8 +5,10 @@ language: rust
 layer: "[formats](../layers/formats.md)"
 states: [present, target]
 status: published
-version: "0.3.4"
+version: "0.4.1"
 registry: "https://crates.io/crates/yaml-splice"
+published:
+  crates: "0.4.1"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/rust/yaml-splice
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
