@@ -65,7 +65,7 @@ import {
   type GroupOptions,
   type OwnedCheck,
 } from './folders.ts'
-import type { CloneLookup, MissedCheckout } from './locate.ts'
+import { gitDirProblem, type CloneLookup, type MissedCheckout } from './locate.ts'
 import {
   machineFile,
   prUpdatePaths,
@@ -101,9 +101,8 @@ export const CLONE_MARKER = 'pr-update-clone.json'
 /**
  * Whether the git directory at `gitDir` says it is a managed clone: something is at its
  * {@link CLONE_MARKER}, in any form, a dangling symbolic link included. One that cannot be looked
- * at counts as a claim too, so the caller takes the cautious path. A claim is not proof: prune,
- * `kept push` and `update`'s discard of a kept tree go on to {@link checkClaimedClone} before any
- * git runs there.
+ * at counts as a claim too, so the caller takes the cautious path. A claim is not proof: the
+ * owner of a kept or run tree is checked with {@link treeOwnerProblem} before git runs there.
  */
 export function claimsToBeClone(gitDir: string): boolean {
   try {
@@ -210,15 +209,79 @@ export function checkClone(
  * Why the git directory `gitDir` is not a clone of the clone directory `dir`, or null: the clone
  * directory it would be in (`<dir>/<host>/<owner>/<name>.git`, {@link cloneRoot}) is not `dir`,
  * compared by real path. A marker copied into a checkout elsewhere then does not make it a clone.
- * The reason ends with how to name the clone directory it would be in, for a clone made there.
+ * When `gitDir` is named as a clone is (`<name>.git`, not a checkout's `.git`), the reason ends
+ * with how to name the clone directory it would be in.
  */
-export function cloneDirProblem(dir: string, gitDir: string): string | null {
+function cloneDirProblem(dir: string, gitDir: string): string | null {
   const root = cloneRoot(gitDir)
   if (realOr(root) === realOr(dir)) return null
+  const refused = `${gitDir} is not in the clone directory ${dir}, so it is not used`
+  const name = basename(gitDir)
+  if (!name.endsWith('.git') || name === '.git') return refused
   return (
-    `${gitDir} is not in the clone directory ${dir}, so it is not used; if pr-update made it in ` +
-    `${root}, name that directory with --mirror-dir, ${MIRROR_DIR_ENV} or the machine file's mirror_dir`
+    `${refused}; if pr-update made it in ${root}, name that directory with --mirror-dir, ` +
+    `${MIRROR_DIR_ENV} or the machine file's mirror_dir`
   )
+}
+
+/** Why {@link treeOwnerProblem} will not have git run in a git directory, with the read error, if one. */
+export interface OwnerProblem {
+  /** The reason, starting with the git directory's path. */
+  reason: string
+  /** The error when the clone checks could not read something. */
+  readError?: unknown
+}
+
+/**
+ * Why git may not run in `gitDir`, the git directory that owns a kept or run tree as a record or
+ * the tree's `.git` names it, or null. `update`, `kept push` and `mirror prune` ask it before any
+ * git runs there, since whoever can write its `config` chooses what git runs:
+ * - a `gitDir` that `resolve` would spell otherwise (`<clones>/../proj/.git`, say) is refused
+ *   first: the checks below go by how the path is spelled;
+ * - one that claims to be a managed clone ({@link claimsToBeClone}) must be a sound clone of the
+ *   clone directory `dir` ({@link checkClaimedClone}); with no `dir` (undefined, or a function
+ *   that throws), it is refused;
+ * - with `plain`, any other must pass `gitDirProblem`, as a located checkout's git directory does.
+ *   One that is gone passes: nothing runs in it.
+ */
+export function treeOwnerProblem(
+  gitDir: string,
+  opts: {
+    dir: string | (() => string) | undefined
+    plain: boolean
+    owned?: OwnedCheck | undefined
+    group?: GroupOptions | undefined
+  },
+): OwnerProblem | null {
+  const plainPath = resolve(gitDir)
+  if (plainPath !== gitDir) {
+    return { reason: `${gitDir} is not used: it is not written as a plain path (${plainPath})` }
+  }
+  const owned = opts.owned ?? ownedByMe
+  if (claimsToBeClone(gitDir)) {
+    const claim = `${gitDir} claims to be a managed clone (it holds ${CLONE_MARKER})`
+    let dir: string | undefined
+    try {
+      dir = typeof opts.dir === 'function' ? opts.dir() : opts.dir
+    } catch (e) {
+      const line = (e as Error).message.split('\n')[0]
+      return {
+        reason: `${claim}, and the clone directory to check it against cannot be had: ${line}`,
+      }
+    }
+    if (dir === undefined) {
+      return { reason: `${claim}, and there is no clone directory to check it against` }
+    }
+    const state = checkClaimedClone(dir, gitDir, owned, opts.group)
+    if (state === 'clone') return null
+    const why = state === 'missing' ? 'it is gone' : state.foreign
+    const reason = `${gitDir} is not a clone pr-update may change: ${why}`
+    const readError = state === 'missing' ? undefined : (state.readError ?? state.folderReadError)
+    return readError === undefined ? { reason } : { reason, readError }
+  }
+  if (!opts.plain || isGone(gitDir)) return null
+  const why = gitDirProblem(gitDir, { owned, folders: opts.group })
+  return why === null ? null : { reason: `${gitDir} is not used: ${why}` }
 }
 
 /**
@@ -226,7 +289,7 @@ export function cloneDirProblem(dir: string, gitDir: string): string | null {
  * ({@link claimsToBeClone}), found by a path a record or a worktree gave, not under the clone
  * directory: `foreign` unless it is in the clone directory `dir` ({@link cloneDirProblem}).
  */
-export function checkClaimedClone(
+function checkClaimedClone(
   dir: string,
   gitDir: string,
   owned: OwnedCheck = ownedByMe,

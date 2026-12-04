@@ -561,10 +561,7 @@ describe('a kept tree whose owner claims to be a managed clone', () => {
     `its owner ${owner} is not a clone pr-update may change: ${why}`
   /** Why a git directory outside the clone directory is not used. */
   const outside = (gitDir: string) =>
-    notAClone(
-      gitDir,
-      `${gitDir} is not in the clone directory ${clonesDir()}, so it is not used; if pr-update made it in ${dirname(dirname(dirname(gitDir)))}, name that directory with --mirror-dir, PR_UPDATE_MIRROR_DIR or the machine file's mirror_dir`,
-    )
+    notAClone(gitDir, `${gitDir} is not in the clone directory ${clonesDir()}, so it is not used`)
 
   test('a marker copied into the checkout, outside the clone directory: --discard-kept leaves it and its owner alone, and says why', async () => {
     verifyOk = false
@@ -583,6 +580,31 @@ describe('a kept tree whose owner claims to be a managed clone', () => {
     expect(existsSync(kept)).toBe(true)
     expect(worktreesOf(api.worker.dir)).toContain(realpathSync.native(kept))
     expect(renderUpdateText(out)).toContain(`! kept record ${recordFile()} left alone: ${why}`)
+  })
+
+  test('a record that spells its owner through `..` into the clone directory is refused, and no lock is asked for', async () => {
+    verifyOk = false
+    await update({ args: { keepFailed: true } })
+    const kept = keptTree()
+    writeFileSync(join(ownGitDir(), CLONE_MARKER), '{}\n')
+    // A clone directory beside the checkout: `<beside>/../<checkout>/.git` is three levels under
+    // it, as a clone's `<host>/<owner>/<name>.git` is, though it is the checkout's own.
+    const checkout = dirname(ownGitDir())
+    const beside = join(dirname(checkout), 'clones')
+    mkdirSync(beside)
+    const spelled = `${beside}/../${basename(checkout)}/.git`
+    const record = JSON.parse(readFileSync(recordFile(), 'utf8'))
+    writeFileSync(recordFile(), JSON.stringify({ ...record, gitDir: spelled }))
+    const asked: string[] = []
+    const out = await update({
+      args: { discardKept: true },
+      clones: { ...hostClones(asked), cloneDir: () => beside },
+    })
+    const why = `its owner ${spelled} is not used: it is not written as a plain path (${ownGitDir()})`
+    expect(asked).toEqual([])
+    expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
+    expect(existsSync(kept)).toBe(true)
+    expect(worktreesOf(api.worker.dir)).toContain(realpathSync.native(kept))
   })
 
   test('a marker copied into another checkout, outside the clone directory: no git runs there, a moved PR and --discard-kept leave it', async () => {
@@ -700,7 +722,7 @@ describe('a kept tree whose owner claims to be a managed clone', () => {
   test('a clone, with no clone directory to check it against, is refused and its PR skipped', async () => {
     const clone = realClone()
     const kept = keptIn(clone)
-    const why = `its owner ${clone} claims to be a managed clone (it holds ${CLONE_MARKER}), and this run has no clone directory to check it against`
+    const why = `its owner ${clone} claims to be a managed clone (it holds ${CLONE_MARKER}), and there is no clone directory to check it against`
     const out = await update({ args: { discardKept: true } })
     expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
     expect(out.skipped.map((s) => s.reason)).toEqual([`kept worktree ${kept} stays: ${why}`])
@@ -1103,7 +1125,7 @@ describe('a located target kept worktree, when something is off', () => {
         expect((await update({ args: { discardKept: true } })).keptRefused).toEqual([
           {
             record: recordFile(),
-            reason: `its owner ${gitDir} claims to be a managed clone (it holds ${CLONE_MARKER}), and this run has no clone directory to check it against`,
+            reason: `its owner ${gitDir} claims to be a managed clone (it holds ${CLONE_MARKER}), and there is no clone directory to check it against`,
           },
         ])
         expect((await update()).skipped.map((s) => s.reason)).toEqual([
