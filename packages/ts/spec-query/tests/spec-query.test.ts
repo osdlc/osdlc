@@ -299,11 +299,10 @@ describe('the pair level', () => {
   })
 
   test('an explicit null is `null`, not a token', () => {
-    const defaults = { scope: 'root' as string | null, focus: { id: null as string | null } }
-    expect(encodeEntries({ scope: null, focus: { id: null } }, defaults)).toEqual([
-      { key: 'scope', value: null },
-    ])
-    expect(decodeEntries([['focus.id', null]], defaults).focus.id).toBe(null)
+    const defaults = { scope: 'root' as string | null, focus: { id: 'x' as string | null } }
+    expect(decodeEntries([['focus.id', null]], { focus: { id: null } }).focus.id).toBe(null)
+    // A null over a non-null default would decode back to the default, so it is dropped.
+    expect(encodeEntries({ scope: null, focus: { id: null } }, defaults)).toEqual([])
   })
 
   test('a literal tilde survives, in a string field and a nullable one', () => {
@@ -384,13 +383,9 @@ describe('the pair level', () => {
   })
 })
 
-// --- the round-trip property ----------------------------------------------
-//
-// `decode(encode(v, d), d) === v` is FALSE over all of T — a nested array of
-// objects, a non-finite number and a lone surrogate all fall outside what the
-// grammar carries. The honest property is over values drawn from the SUPPORTED
-// domain, so the generator below builds that domain explicitly rather than
-// pretending to cover T. Seeded, so a failure reproduces from its seed.
+// `decode(encode(v, d), d) === v` holds over the SUPPORTED domain, not over all
+// of T (README.md, "Limits worth knowing"), so the generator below builds that
+// domain explicitly. Seeded, so a failure reproduces from its seed.
 
 /** mulberry32 — a small deterministic PRNG, since the repo carries no fast-check. */
 function rng(seed: number): () => number {

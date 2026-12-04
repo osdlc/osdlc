@@ -223,11 +223,11 @@ fn headers<'a>(over: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<&'a st
             .find(|(k, _)| *k == name)
             .map(|(_, v)| *v)
             .or(match name {
-                "x-det-id" => Some("tnt_a"),
-                "x-det-epoch" => Some("1"),
-                "x-det-ts" => Some("1800000000"),
-                "x-det-nonce" => Some("0123456789abcdef0123"),
-                "x-det-sig" => Some("00ff"),
+                "x-signed-id" => Some("tnt_a"),
+                "x-signed-epoch" => Some("1"),
+                "x-signed-ts" => Some("1800000000"),
+                "x-signed-nonce" => Some("0123456789abcdef0123"),
+                "x-signed-sig" => Some("00ff"),
                 _ => None,
             })
     }
@@ -245,23 +245,23 @@ fn strict_parsing_accepts_the_canonical_shapes() {
 #[test]
 fn strict_parsing_refuses_other_encodings() {
     for (name, bad) in [
-        ("x-det-sig", "+f"),
-        ("x-det-sig", "00FF"),
-        ("x-det-sig", "0"),
-        ("x-det-sig", "0x"),
-        ("x-det-sig", " 0f"),
-        ("x-det-sig", ""),
-        ("x-det-epoch", "+1"),
-        ("x-det-epoch", "01"),
-        ("x-det-epoch", "-1"),
-        ("x-det-epoch", " 1"),
-        ("x-det-epoch", "1.0"),
-        ("x-det-ts", "+1800000000"),
-        ("x-det-ts", "-5"),
-        ("x-det-ts", "0x10"),
-        ("x-det-nonce", "short"),
-        ("x-det-nonce", "0123456789abcdef!!!!"),
-        ("x-det-id", "has space"),
+        ("x-signed-sig", "+f"),
+        ("x-signed-sig", "00FF"),
+        ("x-signed-sig", "0"),
+        ("x-signed-sig", "0x"),
+        ("x-signed-sig", " 0f"),
+        ("x-signed-sig", ""),
+        ("x-signed-epoch", "+1"),
+        ("x-signed-epoch", "01"),
+        ("x-signed-epoch", "-1"),
+        ("x-signed-epoch", " 1"),
+        ("x-signed-epoch", "1.0"),
+        ("x-signed-ts", "+1800000000"),
+        ("x-signed-ts", "-5"),
+        ("x-signed-ts", "0x10"),
+        ("x-signed-nonce", "short"),
+        ("x-signed-nonce", "0123456789abcdef!!!!"),
+        ("x-signed-id", "has space"),
     ] {
         let over = [(name, bad)];
         assert!(
@@ -275,10 +275,10 @@ fn strict_parsing_refuses_other_encodings() {
 }
 
 #[test]
-fn malformed_headers_are_refused() {
+fn a_missing_header_is_refused() {
     assert_eq!(
         Presented::parse(|_| None),
-        Err(VerifyError::MissingHeader("x-det-id"))
+        Err(VerifyError::MissingHeader("x-signed-id"))
     );
 }
 

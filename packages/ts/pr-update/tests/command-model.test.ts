@@ -95,6 +95,14 @@ describe('the top level', () => {
   test('help --full documents the exit codes and examples', async () => {
     const r = await run(cwd, env, 'help', 'update', '--full')
     expect(r.code).toBe(EXIT.ok)
+    expect(r.out).toMatch(/^\s+1\s+a PR ended conflict or failed/m)
+    expect(r.out).toMatch(/^\s+2\s+the command cannot run as typed, for example: a malformed/m)
+    expect(r.out.replace(/\s+/g, ' ')).toContain(
+      'a kept worktree a discard named, or any other failure',
+    )
+    expect(r.out.match(/^\s+1\s/gm)).toHaveLength(1)
+    expect(r.out.match(/^\s+2\s/gm)).toHaveLength(1)
+    expect(r.out).not.toContain('a well-formed command failed')
     expect(r.out).toMatch(/^\s+14\s+the config file is invalid/m)
     expect(r.out).toMatch(/^\s+21\s+refused/m)
     expect(r.out).toContain('pr-update update --branch --apply')

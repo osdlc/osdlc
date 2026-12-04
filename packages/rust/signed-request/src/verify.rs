@@ -269,6 +269,9 @@ impl ReplayCache {
 /// accepted direction and audience (for example in an `Arc`): the replay cache lives inside it.
 pub struct Verifier {
     cfg: VerifierConfig,
+    /// `cfg.window_secs`, never negative: the one value used to judge a timestamp and to expire a
+    /// nonce.
+    window: i64,
     clock: Arc<dyn Clock>,
     replay: Mutex<ReplayCache>,
 }
@@ -277,7 +280,13 @@ impl Verifier {
     /// A verifier with an empty replay cache sized from `cfg`, reading time from `clock`.
     pub fn new(cfg: VerifierConfig, clock: Arc<dyn Clock>) -> Self {
         let replay = Mutex::new(ReplayCache::new(cfg.replay_capacity, cfg.replay_per_key));
-        Self { cfg, clock, replay }
+        let window = cfg.window_secs.max(0);
+        Self {
+            cfg,
+            window,
+            clock,
+            replay,
+        }
     }
 
     /// The configuration this verifier was built with.
@@ -285,13 +294,8 @@ impl Verifier {
         &self.cfg
     }
 
-    /// The window, never negative: the one value used to judge a timestamp and to expire a nonce.
-    fn window(&self) -> i64 {
-        self.cfg.window_secs.max(0)
-    }
-
     fn check_window(&self, presented: &Presented, now: i64) -> Result<(), VerifyError> {
-        if presented.ts.abs_diff(now) > self.window().unsigned_abs() {
+        if presented.ts.abs_diff(now) > self.window.unsigned_abs() {
             return Err(VerifyError::Stale);
         }
         Ok(())
@@ -360,7 +364,7 @@ impl Verifier {
             return Err(VerifyError::BadSignature);
         }
         // Only a request that proved the key reaches the cache, so strangers cannot fill it.
-        let expires = presented.ts.saturating_add(self.window());
+        let expires = presented.ts.saturating_add(self.window);
         self.replay
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

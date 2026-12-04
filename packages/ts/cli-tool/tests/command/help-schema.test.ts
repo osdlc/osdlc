@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { z } from 'zod'
 
-import { commandKit, defineApp } from '../../src/command/index.ts'
+import { UNIVERSAL_EXITS, commandKit, defineApp } from '../../src/command/index.ts'
 import { checkApp, runApp } from '../../src/testing.ts'
 import { inputSchema } from '../../src/command/schema.ts'
 
@@ -109,6 +109,71 @@ describe('help', () => {
     ]) {
       expect(full.out).toContain(text)
     }
+  })
+
+  test('with no entry for a shared code, every shared line is as it was', () => {
+    const exits = app.help(['config', 'get'], { full: true }).exits!
+    expect(exits).toEqual([...UNIVERSAL_EXITS, { code: 12, meaning: 'nothing to read' }])
+  })
+
+  test("a command's entry for a shared code replaces the shared line, once", async () => {
+    const find = kit.command({
+      summary: 'find a key',
+      output: z.object({}),
+      exits: {
+        1: 'no key matched, or any other failure',
+        23: 'a service refused the caller or gave an unusable answer, for example the store refused the token',
+      },
+      run: () => ({}),
+    })
+    const tool = defineApp({
+      name: 'tooly',
+      version: '1.0.0',
+      summary: 'a test tool',
+      globals: kit.globals,
+      commands: { find },
+    })
+    const text = tool.helpText(['find'], { full: true, width: 200 })
+    expect(text.match(/^ +1 +/gm)).toHaveLength(1)
+    expect(text.match(/^ +23 +/gm)).toHaveLength(1)
+    expect(text).toMatch(/^ +1 +no key matched, or any other failure$/m)
+    expect(text).toMatch(/^ +23 +a service refused .*, for example the store refused the token$/m)
+    expect(text).not.toContain('a well-formed command failed')
+    expect((await runApp(tool, ['help', 'find', '--full'])).out).toContain('no key matched')
+
+    const doc = (await runApp(tool, ['help', 'find', '--full', '--json'])).json<{
+      help: { exits: { code: number; meaning: string }[] }
+    }>()
+    expect(doc.help.exits.filter((e) => e.code === 1)).toEqual([
+      { code: 1, meaning: 'no key matched, or any other failure' },
+    ])
+    expect(doc.help.exits.map((e) => e.code)).toEqual(UNIVERSAL_EXITS.map((e) => e.code))
+  })
+
+  test("shared codes come first in order, then the command's own codes in order", () => {
+    const sweep = kit.command({
+      summary: 'sweep',
+      output: z.object({}),
+      exits: {
+        12: 'b',
+        2: 'the command cannot run as typed, for example --all with a name',
+        10: 'a',
+      },
+      run: () => ({}),
+    })
+    const tool = defineApp({
+      name: 'tooly',
+      version: '1.0.0',
+      summary: 'a test tool',
+      globals: kit.globals,
+      commands: { sweep },
+    })
+    const exits = tool.help(['sweep'], { full: true }).exits!
+    expect(exits.map((e) => e.code)).toEqual([0, 1, 2, 22, 23, 24, 25, 10, 12])
+    expect(exits[2]).toEqual({
+      code: 2,
+      meaning: 'the command cannot run as typed, for example --all with a name',
+    })
   })
 
   test('hidden groups appear only in the full help', async () => {

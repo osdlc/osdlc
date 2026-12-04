@@ -64,6 +64,7 @@ export type {
   RepairResult,
   RunVerb,
   TargetCheckout,
+  TrustTarget,
   TargetHome,
   VerifyVerbsRequest,
   VerifyWhich,

@@ -15,13 +15,14 @@ import { makeGitFixture } from '@osdlc/typed-git/testing'
 import { main } from '../src/cli.ts'
 
 import { prUpdateConfigSchema, type PrUpdateConfig } from '../src/config.ts'
-import type { TargetCheckout } from '../src/ports.ts'
+import type { TargetCheckout, TrustTarget } from '../src/ports.ts'
 import {
   prUpdateTrustStore,
   projectSourcedCommands,
   targetTrustGate,
   targetTrustKey,
   untrustedMessage,
+  type TrustAsker,
   withoutRepairChoice,
   worktreeCommands,
 } from '../src/trust.ts'
@@ -200,6 +201,78 @@ describe('a target other than the project root', () => {
   test('a located checkout is trusted by its path, a clone by host/owner/name', () => {
     expect(targetTrustKey(target('/srv/y'))).toBe('/srv/y')
     expect(targetTrustKey(target('/cache/y.git', 'clone'))).toEqual({ repo: 'forgejo.local/x/y' })
+  })
+
+  /** A target not cloned yet, which only a managed clone can serve. */
+  const notCloned: TrustTarget = {
+    host: 'forgejo.local',
+    owner: 'x',
+    name: 'y',
+    path: null,
+    source: null,
+    remote: 'origin',
+  }
+
+  test('a target not cloned yet is trusted by host/owner/name, as its clone will be', () => {
+    expect(targetTrustKey(notCloned)).toEqual({ repo: 'forgejo.local/x/y' })
+  })
+
+  /** An asker that answers `answer` (a choice's index) and records each question. */
+  function asker(answer: number, can = true): TrustAsker & { asked: string[] } {
+    const asked: string[] = []
+    return {
+      asked,
+      canPrompt: () => can,
+      choose: (question, choices) => {
+        asked.push(`${question}\n${choices.join('\n')}`)
+        return answer
+      },
+    }
+  }
+
+  test('asks about an untrusted target when it can; yes saves the grant, as `pr-update trust` does', async () => {
+    const { env } = repo()
+    const ask = asker(1)
+    const gate = targetTrustGate({ cfg: cfg({ verify: 'test' }), trust: false, env, ask })
+    expect(await gate(notCloned)).toBeNull()
+    expect(ask.asked).toHaveLength(1)
+    expect(ask.asked[0]).toContain('forgejo.local/x/y is not trusted to run verify: test')
+    expect(ask.asked[0]).toContain('before it is cloned')
+    expect(await prUpdateTrustStore(env).isTrusted({ repo: 'forgejo.local/x/y' })).toBe(true)
+    // Saved: the next run is not asked.
+    const again = asker(0)
+    const next = targetTrustGate({ cfg: cfg({ verify: 'test' }), trust: false, env, ask: again })
+    expect(await next(notCloned)).toBeNull()
+    expect(again.asked).toEqual([])
+  })
+
+  test('no skips the target with the untrusted reason and saves nothing; No is the first choice', async () => {
+    const { root, env } = repo()
+    const ask = asker(0)
+    const gate = targetTrustGate({ cfg: cfg({ verify: 'test' }), trust: false, env, ask })
+    expect(await gate(target(root))).toMatch(/^untrusted: /)
+    expect(ask.asked[0]).toContain('before it is fetched')
+    expect(ask.asked[0]!.split('\n').at(-2)).toMatch(/^No: /)
+    expect(await prUpdateTrustStore(env).list()).toEqual([])
+  })
+
+  test('asks nothing when no one can answer, when trust is given, or when nothing would run', async () => {
+    const { root, env } = repo()
+    const cannot = asker(1, false)
+    const gated = cfg({ verify: 'test' })
+    expect(
+      await targetTrustGate({ cfg: gated, trust: false, env, ask: cannot })(target(root)),
+    ).toMatch(/^untrusted: /)
+    const given = asker(0)
+    expect(
+      await targetTrustGate({ cfg: gated, trust: true, env, ask: given })(target(root)),
+    ).toBeNull()
+    const idle = asker(0)
+    expect(
+      await targetTrustGate({ cfg: none, trust: false, env, ask: idle })(target(root)),
+    ).toBeNull()
+    expect([...cannot.asked, ...given.asked, ...idle.asked]).toEqual([])
+    expect(await prUpdateTrustStore(env).list()).toEqual([])
   })
 
   test('needs no trust when the run starts no command in it', async () => {
