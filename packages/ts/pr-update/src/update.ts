@@ -82,7 +82,7 @@ import type {
   TargetCheckout,
   TrustTarget,
 } from './ports.ts'
-import { CLONE_MARKER, claimsToBeClone } from './mirror.ts'
+import { CLONE_MARKER, checkClone, claimsToBeClone, cloneRoot } from './mirror.ts'
 import { realOr } from './real-path.ts'
 import { terminalConfirmPush } from './update/confirm.ts'
 import {
@@ -453,7 +453,7 @@ export const output = z.object({
     )
     .optional()
     .describe(
-      'Kept records the run would not act on: one that names another branch, path or git directory than pr-update gives it, whose path is a symbolic link, or whose folder its checkout does not list as a worktree. Neither the record nor its folder is removed, and its PR is updated as if nothing were kept.',
+      "Kept records the run would not act on: one that names another branch, path or git directory than pr-update gives it, whose path is a symbolic link, or whose folder its checkout does not list as a worktree. Neither the record nor its folder is removed, and its PR is updated as if nothing were kept. Under `--discard-kept` it also lists a record whose tree's folders fail the folder rule, or whose owner holds pr-update's clone marker but fails the clone check; that PR is skipped.",
     ),
   keptLeft: z
     .array(z.object({ path: z.string(), reason: z.string() }))
@@ -1178,6 +1178,11 @@ function routeAttempts(
  * tree never keeps it: it is pr-update's. One git will not remove (a locked one) is listed in
  * `left`, and its PR is skipped.
  *
+ * A record whose owner claims to be a managed clone (it holds `CLONE_MARKER`) that is not one of
+ * this run's clones is checked as `mirror prune` and `kept push` check it (`checkClone`) before
+ * any git runs there. One that fails is left alone, tree and owner, as a tree in folders that
+ * fail the folder rule is: `--discard-kept` refuses its record, and its PR is skipped.
+ *
  * @returns the paths removed, the records refused, and the trees a discard could not remove.
  */
 function settleKept(
@@ -1206,10 +1211,23 @@ function settleKept(
     if (s.target?.source === 'clone') clones.set(realOr(s.path), s.path)
   }
   /**
+   * Why `record`'s owner may not be used, or null: one that claims to be a managed clone
+   * (`claimsToBeClone`) and is not one of the run's must pass `checkClone`, as in a prune.
+   */
+  const ownerProblem = (checkout: string, record: KeptRecord): string | null => {
+    const owner = record.gitDir ?? realOr(checkout)
+    if (clones.has(owner) || !claimsToBeClone(owner)) return null
+    const state = checkClone(cloneRoot(owner), owner)
+    if (state === 'clone') return null
+    const why = state === 'missing' ? 'it is gone' : state.foreign
+    return `its owner ${owner} is not a clone pr-update may change: ${why}`
+  }
+  /**
    * Discard `record`. One whose owner is, or claims to be, a managed clone (`claimsToBeClone`) is
    * discarded only under the clone's lock (`ManagedClones.removing`): `busy` when the lock could
    * not be had, and the tree stays; `refused` when the run has no `ManagedClones` to take it. A
-   * refused record is told to `onRefused`; why git would not remove the tree is returned.
+   * refused record is told to `onRefused`; why git would not remove the tree is returned. The
+   * caller has checked the owner first (`ownerProblem`).
    */
   const discard = (
     git: Git,
@@ -1259,6 +1277,11 @@ function settleKept(
     for (const { checkout, place } of places.values()) {
       const git = gitOf(checkout, env)
       for (const record of listKept(place, onRefused)) {
+        const owner = ownerProblem(checkout, record)
+        if (owner !== null) {
+          onRefused(keptRefusal(place, record, owner))
+          continue
+        }
         const tree = treeOf(git, place, record)
         if (tree.kind === 'forged') continue
         const why = keptFolderProblem(place, record)
@@ -1289,6 +1312,8 @@ function settleKept(
       if (owner !== null && (child || args.retryFailed === true || !moved)) {
         return skip(`kept elsewhere: ${record.path} is a worktree of ${owner}`)
       }
+      const unusable = ownerProblem(group.path, record)
+      if (unusable !== null) return skip(`kept worktree ${record.path} stays: ${unusable}`)
       const tree = treeOf(git, place, record)
       if (tree.kind === 'forged' || child) return true
       if (args.retryFailed === true || moved) {

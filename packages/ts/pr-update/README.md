@@ -1047,6 +1047,11 @@ your work on a copy. `kept push` (below) makes that copy.
   (see the clone directory, above); otherwise it stays, and `keptRefused` says why, as does the
   skip of a PR that moved. The same check holds whenever a kept tree is removed, including when a
   new keep replaces the old tree of the same PR.
+- A kept tree whose owning git directory holds pr-update's clone marker (`pr-update-clone.json`),
+  but is not a clone the run uses, is checked as `mirror prune` checks a clone before any git runs
+  there. When the check fails (the marker is a symbolic link, or cannot be read, say), the tree
+  and its owner are left alone: `--discard-kept` lists the record in `keptRefused` with why, and
+  the PR is skipped with reason `kept worktree <path> stays: <why>`.
 - An old `<root>/.pr-update/` folder, from 0.17 or earlier, is no longer read; see
   [Upgrading from 0.17 or earlier](#upgrading-from-017-or-earlier).
 
