@@ -1056,11 +1056,11 @@ your work on a copy. `kept push` (below) makes that copy.
   refused. One that holds pr-update's clone marker (`pr-update-clone.json`) must be a clone in the
   clone directory, `<dir>/<host>/<owner>/<name>.git`, that passes the clone checks; a marker
   copied into a checkout does not make it a clone, the checkout serving the run included. Any
-  other, except the checkout serving the run, must be a git directory a located checkout could
-  have. When the check fails, the tree and its owner are left alone: the PR is skipped with
+  other, except the checkout serving the run and the project root, must be a git directory a
+  located checkout could have. When the check fails, the tree and its owner are left alone: the PR is skipped with
   reason `kept worktree <path> stays: <why>`, and `--discard-kept` also lists the record in
   `keptRefused` with why. A PR whose tree another checkout owns is skipped as `kept elsewhere`
-  before any check while it has not moved, and under `--retry-failed`.
+  before any check while it has not moved, for a restack child, and under `--retry-failed`.
 - An old `<root>/.pr-update/` folder, from 0.17 or earlier, is no longer read; see
   [Upgrading from 0.17 or earlier](#upgrading-from-017-or-earlier).
 

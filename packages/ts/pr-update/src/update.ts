@@ -1178,11 +1178,11 @@ function routeAttempts(
  * tree never keeps it: it is pr-update's. One git will not remove (a locked one) is listed in
  * `left`, and its PR is skipped.
  *
- * A record whose owner is neither one of this run's clones nor the git directory serving it is
- * checked as `kept push` checks it before any git runs there: one that claims to be a managed
- * clone (it holds `CLONE_MARKER`) must be a sound clone of the host's clone directory, as in a
- * prune, and any other a git directory a located checkout could have. The run's own checkout is
- * held to the first rule too. One that fails is left alone, tree and owner, as a tree in folders
+ * A record whose owner is not one of this run's clones is checked as `kept push` checks it before
+ * any git runs there: one spelled through `..` is refused; one that claims to be a managed clone
+ * (it holds `CLONE_MARKER`) must be a sound clone of the host's clone directory, as in a prune;
+ * and any other but the git directory serving the run and the project root's must be one a
+ * located checkout could have. One that fails is left alone, tree and owner, as a tree in folders
  * that fail the folder rule is: `--discard-kept` refuses its record, and its PR is skipped.
  *
  * @returns the paths removed, the records refused, and the trees a discard could not remove.
@@ -1212,18 +1212,29 @@ function settleKept(
   for (const s of served.values()) {
     if (s.target?.source === 'clone') clones.set(realOr(s.path), s.path)
   }
+  // Called on the host, so a `cloneDir` written as a method that uses `this` works.
+  const host = env.clones
+  const cloneDir =
+    host?.cloneDir === undefined ? undefined : (): string => host.cloneDir!.call(host)
+  // The project root's git directory, read once, when an owner elsewhere first needs it.
+  let rootGitDir: string | null | undefined
+  const isRootGitDir = (owner: string): boolean => {
+    if (rootGitDir === undefined) rootGitDir = commonDirOf(env.projectRoot, env) ?? null
+    return rootGitDir !== null && realOr(owner) === rootGitDir
+  }
   /**
    * Why `record`'s owner may not be used, or null: `treeOwnerProblem`, as `kept push` and prune
    * ask it, against the host's clone directory (`ManagedClones.cloneDir`). One of the run's
-   * clones is in use by the run already, and so is the git directory serving `place`, which is
-   * not held to the rule for a git directory that makes no claim.
+   * clones is in use by the run already. The git directory serving `place`, and the project
+   * root's, are not held to the rule for a git directory that makes no claim: the run runs git
+   * in both anyway.
    */
   const ownerProblem = (checkout: string, place: KeptPlace, record: KeptRecord): string | null => {
     const owner = record.gitDir ?? realOr(checkout)
     if (clones.has(owner)) return null
     const problem = treeOwnerProblem(owner, {
-      dir: env.clones?.cloneDir,
-      plain: keptOwnerElsewhere(place, record) !== null,
+      dir: cloneDir,
+      plain: keptOwnerElsewhere(place, record) !== null && !isRootGitDir(owner),
     })
     return problem === null ? null : `its owner ${problem.reason}`
   }

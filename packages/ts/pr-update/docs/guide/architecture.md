@@ -10,11 +10,10 @@ through the calls the code makes. It was mapped from the source at
 `f5456df2`, not from the other docs; where the two disagreed, the code won and
 the disagreement is listed under [Known problems](#known-problems). Its line
 references were brought up to date in S16, at `252ee8725`, after the fixes
-from the readiness reviews. Those above Known problems were moved again for
-the trust gate's move before the clone
-([#1170](https://github.com/osdlc/osdlc/pull/1170)), and with the open items'
-for the kept and run tree owner checks
-([#1181](https://github.com/osdlc/osdlc/pull/1181)).
+from the readiness reviews. Those above Known problems, and the open items'
+lines, were moved again for the trust gate's move before the clone
+([#1170](https://github.com/osdlc/osdlc/pull/1170)) and for the kept and run
+tree owner checks ([#1181](https://github.com/osdlc/osdlc/pull/1181)).
 
 File and line references are relative to `src/`.
 
@@ -85,7 +84,7 @@ lists it all. An old
 | Managed clones | `mirror.ts:935-1379` (`provide` `1229-1308`, `makeClone` `666-742`; the port a clone serves, `cloneHostProblem` `347-363`) |
 | Survey | `survey.ts:1083-1300`, `strategy.ts:107-164` |
 | Select PRs | `update.ts:165-285` |
-| Settle kept trees | `update.ts:1190-1346`, `update/kept.ts` |
+| Settle kept trees | `update.ts:1190-1357`, `update/kept.ts` |
 | Run worktree per repository | `update/execute.ts:1518-1589`; killed runs' scratch worktrees `releaseStaleScratch` `1722-1733`; in a clone, the rerere lock taken and `rr-cache/` emptied `1587` (`update/rerere.ts`) |
 | Cleanup of the run worktree | `update/execute.ts:1684-1711`, `update/registrations.ts` (`removeWorktree` `123-138`: one `git worktree remove --force`; a refusal is reported, but for git's own `initializing` lock on a dead run's worktree, `addLeftLock` `105-115`) |
 | `--branch` sync | `update.ts:529-551`, `890-902` |
@@ -221,7 +220,7 @@ marker must be a sound clone of the clone directory (`--mirror-dir`, else the
 one a run would use); any other must pass `gitDirProblem` (`locate.ts`).
 `update`'s `settleKept` asks the same before git runs in a kept tree's owner,
 except for the run's own clones, and does not hold the checkout serving the
-run to `gitDirProblem`. Prune asks it before it lists a kept tree's owner's
+run, or the project root, to `gitDirProblem`: the run runs git in both anyway. Prune asks it before it lists a kept tree's owner's
 worktrees (`listedOnScratch`), and, without the `gitDirProblem` part, before
 it removes a dead run's worktree through its owner (`checkRunWorktree`): a run
 worktree is made only in a checkout a run served, the project root among

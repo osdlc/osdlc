@@ -1389,7 +1389,7 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
     (`treeOwnerProblem`), so a marker copied into a checkout does not pass.
     `update` checks a kept tree's owner the same way before git runs there,
     except for the run's own clones, and without the located-checkout rule
-    for the checkout serving the run. Prune checks a kept tree's owner before
+    for the checkout serving the run or the project root. Prune checks a kept tree's owner before
     it lists its worktrees, and a dead run worktree's owner, without the
     located-checkout rule, before it removes the worktree through it.
   - Locks. Accepted: prune honoured `git worktree lock` and kept a locked

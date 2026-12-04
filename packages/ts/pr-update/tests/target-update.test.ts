@@ -165,6 +165,8 @@ interface Run {
   /** The `gh` the run lists PRs through; the fake above by default. */
   gh?: CommandRunner
   clones?: UpdateEnv['clones']
+  /** The run's project root; the acme/root checkout by default. */
+  projectRoot?: string
 }
 
 async function update(run: Run = {}) {
@@ -197,7 +199,7 @@ async function update(run: Run = {}) {
   return runUpdate(
     { ...ARGS, ...run.args },
     {
-      projectRoot: root.worker.dir,
+      projectRoot: run.projectRoot ?? root.worker.dir,
       dryRun: false,
       git: runner,
       gh: run.gh ?? gh,
@@ -719,6 +721,41 @@ describe('a kept tree whose owner claims to be a managed clone', () => {
     expect(existsSync(kept)).toBe(false)
   })
 
+  test('a host whose cloneDir is a method using `this` has its clone’s kept tree discarded', async () => {
+    const clone = realClone()
+    const kept = keptIn(clone)
+    /** A host written as a class, as a library host may write one. */
+    class Host implements ManagedClones {
+      root = clonesDir()
+      asked: string[] = []
+      provide(targets: Parameters<ManagedClones['provide']>[0]) {
+        return [...targets]
+      }
+      use<T>(_clone: string, read: (mayFetch: boolean) => T): T {
+        return read(true)
+      }
+      release(): void {}
+      removing(clone: string, _tree: unknown, remove: () => void): boolean {
+        this.asked.push(clone)
+        remove()
+        return true
+      }
+      keeping(): boolean {
+        return true
+      }
+      close(): void {}
+      cloneDir(): string {
+        return this.root
+      }
+    }
+    const host = new Host()
+    const out = await update({ args: { discardKept: true }, clones: host })
+    expect(out.keptRefused ?? []).toEqual([])
+    expect(host.asked).toEqual([clone])
+    expect(out.discarded).toEqual([kept])
+    expect(existsSync(kept)).toBe(false)
+  })
+
   test('a clone, with no clone directory to check it against, is refused and its PR skipped', async () => {
     const clone = realClone()
     const kept = keptIn(clone)
@@ -773,6 +810,36 @@ describe('a kept tree whose owner is another checkout', () => {
       }
       expect(existsSync(kept)).toBe(true)
       expect(worktreesOf(api.worker.dir)).toContain(realpathSync.native(kept))
+    },
+  )
+
+  test.runIf(canDenyAccess)(
+    'that is the project root, whose config others can write: a moved PR served from another checkout still discards it',
+    async () => {
+      // acme/api's checkout is the project root, and serves the first run.
+      const asRoot = { projectRoot: api.worker.dir }
+      verifyOk = false
+      await update({ ...asRoot, args: { keepFailed: true } })
+      const kept = keptTree()
+      api.worker.commit('main again', { 'n.txt': 'n\n' })
+      api.worker.git.push('origin', 'main')
+      const other = join(scratch, 'other')
+      sh(scratch, 'clone', '-q', api.bare.dir, other)
+      // Past what the folder rule allows of a located checkout's git directory; the run runs git
+      // in the project root anyway.
+      const config = join(ownGitDir(), 'config')
+      chmodSync(config, 0o666)
+      verifyOk = true
+      let out: Awaited<ReturnType<typeof update>>
+      try {
+        out = await update({ ...asRoot, checkout: other })
+      } finally {
+        chmodSync(config, 0o644)
+      }
+      expect(out.discarded).toEqual([kept])
+      expect(out.results.map((r) => r.status)).toEqual(['updated'])
+      expect(existsSync(kept)).toBe(false)
+      expect(worktreesOf(api.worker.dir)).toEqual([realpathSync.native(api.worker.dir)])
     },
   )
 })
