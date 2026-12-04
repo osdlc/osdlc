@@ -6,7 +6,7 @@
  */
 
 import type { Explanation } from '../explain.ts'
-import type { SurveyEvent } from '../run.ts'
+import type { CleanEvent, SurveyEvent } from '../run.ts'
 
 export type { Explanation }
 
@@ -218,6 +218,74 @@ export interface SurveyStatus {
   elapsedMs: number
   events: ProgressEvent[]
   /** The `since` to ask with next. */
+  next: number
+  error?: string | undefined
+}
+
+/** What the page sends to `POST /api/clean`: the ticked rows of survey `run`, never a plan. */
+export interface CleanRequest {
+  /** The survey whose plan the server kept: the last to end. */
+  run: number
+  /** The ticked rows' ids. */
+  ids: string[]
+  /** Per protest code, the ticked held rows it is allowed for: a yes for each row alone. */
+  allow: Record<string, string[]>
+  /** Check again and say what would run; delete nothing. */
+  dryRun: boolean
+}
+
+/** One row a clean runs, or would run, named for a person. */
+export interface CleanRow {
+  id: string
+  label: string
+  owner: string
+  cost: string | null
+  bytes: number | null
+}
+
+/** The answer to `POST /api/clean`: what ran, or would, after the re-check. */
+export interface CleanView {
+  kind: 'clean'
+  /** The clean's number, for `GET /api/clean/progress`. */
+  clean: number
+  /** The survey whose plan it ran. */
+  survey: number
+  dryRun: boolean
+  /** The rows that run, or would, in the order they run. */
+  run: CleanRow[]
+  total: Tally
+  byPlugin: Array<{ plugin: string } & Tally>
+  /** Each row that runs only because its box was ticked: one its plugin holds, or that carries a protest, with each protest. */
+  allowed: Array<
+    CleanRow & { held: boolean; protests: Array<{ by: string; code: string; reason: string }> }
+  >
+  /** Each row whose cost of deleting is `lost`. */
+  lost: CleanRow[]
+  /** Each ticked row the re-check left out, and why. */
+  dropped: Array<{ id: string; label: string; reason: string; detail: string }>
+  warnings: string[]
+  /** A real run's receipt: its file name in `receipts/`, and as the history shows it. */
+  receipt?: { name: string; view: ReceiptView } | undefined
+}
+
+/** One step of a clean as the page gets it: a {@link CleanEvent} and when it came, in milliseconds since the clean began. */
+export type CleanProgressEvent = CleanEvent & { at: number }
+
+/**
+ * The clean the server runs, or ran last, as `GET /api/clean/progress`
+ * answers; as {@link SurveyStatus}. A dry run counts as a clean: it checks
+ * again as a real one does.
+ */
+export interface CleanStatus {
+  /** 0 before the first clean. */
+  run: number
+  /** The survey whose plan it runs. */
+  survey: number
+  dryRun: boolean
+  state: 'idle' | 'running' | 'done' | 'failed'
+  startedAt: string | null
+  elapsedMs: number
+  events: CleanProgressEvent[]
   next: number
   error?: string | undefined
 }
