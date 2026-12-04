@@ -1270,6 +1270,10 @@ describe("a run started with GIT_DIR set to the project root's .git", () => {
     expect(sh(api.bare.dir, 'for-each-ref', '--format=%(refname)', 'refs/pr-update/')).toMatch(
       /^refs\/pr-update\/attempts\//,
     )
+    // ref-lease's local copy of the record is in the target's own repository too.
+    expect(sh(api.worker.dir, 'for-each-ref', '--format=%(refname)', 'refs/pr-update/')).toMatch(
+      /^refs\/pr-update\/attempts\//,
+    )
     expect(sh(root.bare.dir, 'for-each-ref', 'refs/pr-update/')).toBe('')
     expect(sh(root.worker.dir, 'for-each-ref', 'refs/pr-update/')).toBe('')
   })
