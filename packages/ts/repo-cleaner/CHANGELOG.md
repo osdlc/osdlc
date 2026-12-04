@@ -1,5 +1,12 @@
 # @osdlc/repo-cleaner
 
+## 0.26.4
+
+### Patch Changes
+
+- Updated dependencies [8614b27]
+  - @osdlc/file-lock@0.5.0
+
 ## 0.26.3
 
 ### Patch Changes
