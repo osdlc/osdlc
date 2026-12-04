@@ -83,6 +83,7 @@ import {
   checkClone,
   claimCloneLock,
   claimsToBeClone,
+  cloneDirProblem,
   cloneRoot,
   cloneFolders,
   cloneLockHeld,
@@ -804,6 +805,11 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     const clone = claimsToBeClone(owner.common)
     const foreign = (reason: string): { left: Left } => ({ left: { skip: 'foreign', reason } })
     if (clone) {
+      // A marker copied into a checkout outside the clone directory does not make it a clone.
+      const outside = cloneDirProblem(at.mirrorDir, owner.common)
+      if (outside !== null) {
+        return foreign(`its owner ${owner.common} is not a clone pr-update may change: ${outside}`)
+      }
       const state = cloneState(cloneRoot(owner.common), owner.common, owned, group)
       if (state !== 'clone') {
         const why = state === 'missing' ? 'it is gone' : state.foreign

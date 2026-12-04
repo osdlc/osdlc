@@ -10,10 +10,11 @@
  * directory), with every check `findKept` makes, and its commit is read from the list of
  * worktrees of the git directory the record names. No git runs in the tree itself, and every git
  * runs with hooks off (`targetGitOptions`): the pushing repository's hooks never run. Before
- * any git runs in that git directory it is checked as a run checks it (`checkClone` for a
- * managed clone, `gitDirProblem` otherwise), since whoever can write its `config` chooses what
- * git runs there. A local repository pushed to runs its own receive hooks, as a server does: git
- * starts its `receive-pack` without the config pr-update passes.
+ * any git runs in that git directory it is checked as a run checks it (`checkClaimedClone` for a
+ * managed clone, against the clone directory a run would use, `gitDirProblem` otherwise), since
+ * whoever can write its `config` chooses what git runs there. A local repository pushed to runs
+ * its own receive hooks, as a server does: git starts its `receive-pack` without the config
+ * pr-update passes.
  */
 
 import {
@@ -34,18 +35,31 @@ import { aliasResolver, checkCheckout, gitRunner, loadLayers, type CliSeams } fr
 import { standaloneTrees } from './defaults.ts'
 import { isGone } from './folders.ts'
 import { gitDirProblem } from './locate.ts'
-import { checkClone, claimsToBeClone, cloneKeyOf, cloneRoot } from './mirror.ts'
+import { machineFile } from './machine.ts'
+import { checkClaimedClone, claimsToBeClone, cloneKeyOf, loadMirrorSetting } from './mirror.ts'
 import { SurveyUsageError, parsePrKey, surveyTargets } from './survey.ts'
 import { isScratchBranch, worktreeAt } from './run-trees.ts'
 import { targetGitOptions } from './update/execute.ts'
 import { findKept, keptPushBranch, type KeptRefusal } from './update/kept.ts'
 
 /**
- * Why the managed clone at `gitDir` (`<root>/<host>/<owner>/<name>.git`) may not be used, or
- * null: {@link checkClone} from the clone directory it is in.
+ * Why `gitDir`, which claims to be a managed clone, may not be used, or null: it must be a clone of
+ * the clone directory a run would use, `--mirror-dir` aside ({@link loadMirrorSetting} over
+ * `env`), that passes {@link checkClaimedClone}.
  */
-function cloneProblem(gitDir: string): string | null {
-  const check = checkClone(cloneRoot(gitDir), gitDir)
+function cloneProblem(
+  gitDir: string,
+  env: Record<string, string | undefined>,
+  notice: (line: string) => void,
+): string | null {
+  let dir: string
+  try {
+    dir = loadMirrorSetting(machineFile({ env }), { env, home: homeDir({ env }), notice }).setting
+      .dir
+  } catch (e) {
+    return `the clone directory to check ${gitDir} against cannot be had: ${(e as Error).message}`
+  }
+  const check = checkClaimedClone(dir, gitDir)
   if (check === 'clone') return null
   return check === 'missing' ? `${gitDir} is gone` : check.foreign
 }
@@ -152,7 +166,8 @@ export function keptCommand(seams: CliSeams = {}): Group {
           'changed. Hooks are off in the repository pushed from; a local repository pushed to ' +
           'runs its own receive hooks, as a server does. The git directory that owns the tree ' +
           'is checked first, as a run checks a clone or a located checkout, and not used when ' +
-          'it or its config belongs to another user or others can write it. Exits 1 when the ' +
+          'it or its config belongs to another user or others can write it, or when it holds ' +
+          'the clone marker outside the clone directory. Exits 1 when the ' +
           'PR has no kept worktree, its owner is not used, the branch is there without --force, ' +
           'or the push fails.',
         positionals: [
@@ -258,7 +273,7 @@ export function keptCommand(seams: CliSeams = {}): Group {
           // checked as a run checks it before any git runs in it: a managed clone as a clone, any
           // other git directory as a located checkout's.
           const ownerProblem = claimsToBeClone(record.gitDir)
-            ? cloneProblem(record.gitDir)
+            ? cloneProblem(record.gitDir, ctx.env, (l) => ctx.note(l))
             : gitDirProblem(record.gitDir)
           if (ownerProblem !== null) {
             throw new CommandError(

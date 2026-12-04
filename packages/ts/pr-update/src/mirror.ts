@@ -102,8 +102,8 @@ export const CLONE_MARKER = 'pr-update-clone.json'
  * Whether the git directory at `gitDir` says it is a managed clone: something is at its
  * {@link CLONE_MARKER}, in any form, a dangling symbolic link included. One that cannot be looked
  * at counts as a claim too, so the caller takes the cautious path. A claim is not proof: prune,
- * `kept push` and `update`'s discard of a kept tree go on to {@link checkClone} before any git
- * runs there.
+ * `kept push` and `update`'s discard of a kept tree go on to {@link checkClaimedClone} before any
+ * git runs there.
  */
 export function claimsToBeClone(gitDir: string): boolean {
   try {
@@ -204,6 +204,32 @@ export function checkClone(
   } catch (e) {
     return { foreign: `${path} cannot be read, so it is not used`, readError: e }
   }
+}
+
+/**
+ * Why the git directory `gitDir` is not a clone of the clone directory `dir`, or null: the clone
+ * directory it would be in (`<dir>/<host>/<owner>/<name>.git`, {@link cloneRoot}) is not `dir`,
+ * compared by real path. A marker copied into a checkout elsewhere then does not make it a clone.
+ */
+export function cloneDirProblem(dir: string, gitDir: string): string | null {
+  if (realOr(cloneRoot(gitDir)) === realOr(dir)) return null
+  return `${gitDir} is not in the clone directory ${dir}, so it is not used`
+}
+
+/**
+ * {@link checkClone} of a git directory that claims to be a managed clone
+ * ({@link claimsToBeClone}), found by a path a record or a worktree gave, not under the clone
+ * directory: `foreign` unless it is in the clone directory `dir` ({@link cloneDirProblem}).
+ */
+export function checkClaimedClone(
+  dir: string,
+  gitDir: string,
+  owned: OwnedCheck = ownedByMe,
+  group: GroupOptions = {},
+): CloneState {
+  const outside = cloneDirProblem(dir, gitDir)
+  if (outside !== null) return { foreign: outside }
+  return checkClone(cloneRoot(gitDir), gitDir, owned, group)
 }
 
 /** What {@link checkClone} finds at a clone path. */
@@ -1092,6 +1118,8 @@ export function managedClones(opts: ManagedClonesOptions): StandaloneClones {
 
   return {
     deferMissing: opts.apply,
+
+    cloneDir: () => current().dir,
 
     existing(target: LocateTarget): string | null {
       if (target.github !== true) return null

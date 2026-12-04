@@ -82,7 +82,9 @@ import type {
   TargetCheckout,
   TrustTarget,
 } from './ports.ts'
-import { CLONE_MARKER, checkClone, claimsToBeClone, cloneRoot } from './mirror.ts'
+import { isGone } from './folders.ts'
+import { gitDirProblem } from './locate.ts'
+import { CLONE_MARKER, checkClaimedClone, claimsToBeClone } from './mirror.ts'
 import { realOr } from './real-path.ts'
 import { terminalConfirmPush } from './update/confirm.ts'
 import {
@@ -1178,10 +1180,12 @@ function routeAttempts(
  * tree never keeps it: it is pr-update's. One git will not remove (a locked one) is listed in
  * `left`, and its PR is skipped.
  *
- * A record whose owner claims to be a managed clone (it holds `CLONE_MARKER`) that is not one of
- * this run's clones is checked as `mirror prune` and `kept push` check it (`checkClone`) before
- * any git runs there. One that fails is left alone, tree and owner, as a tree in folders that
- * fail the folder rule is: `--discard-kept` refuses its record, and its PR is skipped.
+ * A record whose owner is neither one of this run's clones nor the git directory serving it is
+ * checked as `kept push` checks it before any git runs there: one that claims to be a managed
+ * clone (it holds `CLONE_MARKER`) must be a sound clone of the host's clone directory, as in a
+ * prune, and any other a git directory a located checkout could have. The run's own checkout is
+ * held to the first rule too. One that fails is left alone, tree and owner, as a tree in folders
+ * that fail the folder rule is: `--discard-kept` refuses its record, and its PR is skipped.
  *
  * @returns the paths removed, the records refused, and the trees a discard could not remove.
  */
@@ -1211,13 +1215,31 @@ function settleKept(
     if (s.target?.source === 'clone') clones.set(realOr(s.path), s.path)
   }
   /**
-   * Why `record`'s owner may not be used, or null: one that claims to be a managed clone
-   * (`claimsToBeClone`) and is not one of the run's must pass `checkClone`, as in a prune.
+   * Why `record`'s owner may not be used, or null, judged as `kept push` judges it, before any git
+   * runs there. One of the run's clones, or the git directory serving `place`, is in use by the
+   * run already, and one that is gone has nothing to run git in. One that claims to be a managed
+   * clone (`claimsToBeClone`) must be a clone of the host's clone directory
+   * (`ManagedClones.cloneDir`) that passes `checkClaimedClone`, as in a prune; any other must
+   * pass `gitDirProblem`, as a located checkout's git directory does.
    */
-  const ownerProblem = (checkout: string, record: KeptRecord): string | null => {
+  const ownerProblem = (checkout: string, place: KeptPlace, record: KeptRecord): string | null => {
     const owner = record.gitDir ?? realOr(checkout)
-    if (clones.has(owner) || !claimsToBeClone(owner)) return null
-    const state = checkClone(cloneRoot(owner), owner)
+    if (clones.has(owner)) return null
+    if (!claimsToBeClone(owner)) {
+      if (keptOwnerElsewhere(place, record) === null || isGone(owner)) return null
+      const why = gitDirProblem(owner)
+      return why === null ? null : `its owner ${owner} is not used: ${why}`
+    }
+    const claim = `its owner ${owner} claims to be a managed clone (it holds ${CLONE_MARKER})`
+    let dir: string | undefined
+    try {
+      dir = env.clones?.cloneDir?.()
+    } catch (e) {
+      return `${claim}, and the clone directory to check it against cannot be had: ${errorLine(e)}`
+    }
+    if (dir === undefined)
+      return `${claim}, and this run has no clone directory to check it against`
+    const state = checkClaimedClone(dir, owner)
     if (state === 'clone') return null
     const why = state === 'missing' ? 'it is gone' : state.foreign
     return `its owner ${owner} is not a clone pr-update may change: ${why}`
@@ -1227,7 +1249,9 @@ function settleKept(
    * discarded only under the clone's lock (`ManagedClones.removing`): `busy` when the lock could
    * not be had, and the tree stays; `refused` when the run has no `ManagedClones` to take it. A
    * refused record is told to `onRefused`; why git would not remove the tree is returned. The
-   * caller has checked the owner first (`ownerProblem`).
+   * caller checked the owner just before (`ownerProblem`) and it is not checked again here: an
+   * owner whose marker appears, or that stops being readable, in between is taken as a clone, and
+   * its tree is removed only under that owner's lock.
    */
   const discard = (
     git: Git,
@@ -1277,7 +1301,7 @@ function settleKept(
     for (const { checkout, place } of places.values()) {
       const git = gitOf(checkout, env)
       for (const record of listKept(place, onRefused)) {
-        const owner = ownerProblem(checkout, record)
+        const owner = ownerProblem(checkout, place, record)
         if (owner !== null) {
           onRefused(keptRefusal(place, record, owner))
           continue
@@ -1312,7 +1336,7 @@ function settleKept(
       if (owner !== null && (child || args.retryFailed === true || !moved)) {
         return skip(`kept elsewhere: ${record.path} is a worktree of ${owner}`)
       }
-      const unusable = ownerProblem(group.path, record)
+      const unusable = ownerProblem(group.path, place, record)
       if (unusable !== null) return skip(`kept worktree ${record.path} stays: ${unusable}`)
       const tree = treeOf(git, place, record)
       if (tree.kind === 'forged' || child) return true

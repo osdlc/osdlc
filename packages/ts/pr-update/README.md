@@ -492,7 +492,9 @@ and changes nothing.
   `git worktree list` has it. A kept worktree is not a dead run's: a run
   worktree a valid kept record names stays (see
   [Keeping a failed PR's worktree](#keeping-a-failed-prs-worktree)). In a clone it does this only
-  while holding the clone's lock. It
+  while holding the clone's lock, and only in a clone of the clone directory it walks: a run
+  worktree whose owner holds pr-update's clone marker but is not in that directory stays, named
+  as not a clone pr-update may change. It
   never runs a bare `git worktree prune`, so your own worktrees whose folders
   are missing stay listed. With the owner gone, only the folder goes;
 - leftover `.tmp-*` clone folders more than an hour old;
@@ -1047,11 +1049,14 @@ your work on a copy. `kept push` (below) makes that copy.
   (see the clone directory, above); otherwise it stays, and `keptRefused` says why, as does the
   skip of a PR that moved. The same check holds whenever a kept tree is removed, including when a
   new keep replaces the old tree of the same PR.
-- A kept tree whose owning git directory holds pr-update's clone marker (`pr-update-clone.json`),
-  but is not a clone the run uses, is checked as `mirror prune` checks a clone before any git runs
-  there. When the check fails (the marker is a symbolic link, or cannot be read, say), the tree
-  and its owner are left alone: `--discard-kept` lists the record in `keptRefused` with why, and
-  the PR is skipped with reason `kept worktree <path> stays: <why>`.
+- Before any git runs in the git directory that owns a kept tree, other than a clone the run uses
+  or the checkout serving it, that directory is checked as `kept push` checks it (below). One that
+  holds pr-update's clone marker (`pr-update-clone.json`) must be a clone in the clone directory,
+  `<dir>/<host>/<owner>/<name>.git`, that passes the clone checks; a marker copied into a checkout
+  elsewhere does not make it a clone. Any other must be a git directory a located checkout could
+  have. The checkout serving the run is held to the first rule. When the check fails, the tree and
+  its owner are left alone: the PR is skipped with reason `kept worktree <path> stays: <why>`, and
+  `--discard-kept` also lists the record in `keptRefused` with why.
 - An old `<root>/.pr-update/` folder, from 0.17 or earlier, is no longer read; see
   [Upgrading from 0.17 or earlier](#upgrading-from-017-or-earlier).
 
@@ -1073,10 +1078,12 @@ checkout it serves: a `--branch` that starts `pr-update/` is a usage error.
 - The tree is found through its record, with every check above, and its commit is read from the
   worktree list of the git directory that owns it. Nothing in the tree changes, and no git runs
   in it.
-- The git directory that owns it is checked first, as a run checks it: a managed clone as a
-  clone (see the clone directory, above), any other as a located checkout's git directory. One
-  that, or whose `config`, belongs to another user or others can write is not used, since whoever
-  can write that `config` chooses what git runs there. Nothing runs in it then.
+- The git directory that owns it is checked first, as a run checks it: one that holds pr-update's
+  clone marker as a clone of the clone directory a run would use (`PR_UPDATE_MIRROR_DIR`, the
+  machine file's `mirror_dir`, or the default; see the clone directory, above), any other as a
+  located checkout's git directory. One outside that clone directory, or that, or whose `config`,
+  belongs to another user or others can write, is not used, since whoever can write that `config`
+  chooses what git runs there. Nothing runs in it then.
 - A branch already there is refused, naming the commit it holds. `--force` replaces it with
   `--force-with-lease`, pinned to that commit, so a push that landed in between is not lost.
 - Hooks are off in the repository pushed from, as for every git pr-update runs. A local

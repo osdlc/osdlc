@@ -307,7 +307,7 @@ describe('kept push', () => {
   test.skipIf(process.platform === 'win32')(
     'a managed clone owner whose config others can write is refused, and nothing in it runs',
     async () => {
-      const clone = join(scratch, 'clones', 'github.com', 'acme', 'api.git')
+      const clone = join(paths.repos, 'github.com', 'acme', 'api.git')
       mkdirSync(join(clone, '..'), { recursive: true })
       git(scratch, 'clone', '-q', '--bare', root, clone)
       writeFileSync(join(clone, CLONE_MARKER), '')
@@ -325,7 +325,7 @@ describe('kept push', () => {
   test.skipIf(process.platform === 'win32')(
     'an owner whose clone marker is a dangling link is checked as a managed clone, and refused',
     async () => {
-      const clone = join(scratch, 'clones', 'github.com', 'acme', 'api.git')
+      const clone = join(paths.repos, 'github.com', 'acme', 'api.git')
       mkdirSync(join(clone, '..'), { recursive: true })
       git(scratch, 'clone', '-q', '--bare', root, clone)
       symlinkSync(join(scratch, 'nowhere'), join(clone, CLONE_MARKER))
@@ -336,6 +336,31 @@ describe('kept push', () => {
       expect(git(mine, 'for-each-ref')).toBe('')
     },
   )
+
+  test('a checkout owner outside the clone directory that holds a clone marker is refused', async () => {
+    keep(7)
+    // A marker copied in: a plain file the person owns, in a checkout no one else can write to.
+    const gitDir = realpathSync.native(join(root, '.git'))
+    writeFileSync(join(gitDir, CLONE_MARKER), '{}\n')
+    const r = await run(root, 'kept', 'push', '7', '--to', 'mine')
+    expect(r.code).toBe(EXIT.error)
+    expect(r.err).toContain(
+      `the git directory of its kept worktree is not used: ${gitDir} is not in the clone directory ${paths.repos}, so it is not used`,
+    )
+    expect(git(mine, 'for-each-ref')).toBe('')
+  })
+
+  test('a managed clone owner in the clone directory is pushed from', async () => {
+    const clone = join(paths.repos, 'github.com', 'acme', 'api.git')
+    mkdirSync(join(clone, '..'), { recursive: true })
+    git(scratch, 'clone', '-q', '--bare', root, clone)
+    writeFileSync(join(clone, CLONE_MARKER), '{}\n')
+    const { sha } = keep(7, 'acme/api', clone)
+    // The clone has no remote named `mine`: its path, then.
+    const r = await run(root, 'kept', 'push', '7', '--to', mine)
+    expect(r.code, r.err).toBe(EXIT.ok)
+    expect(tip(mine, 'kept/acme-api-7')).toBe(sha)
+  })
 
   test.skipIf(process.platform === 'win32')(
     "the pushing repository's hooks do not run; a local repository's own receive hooks do",

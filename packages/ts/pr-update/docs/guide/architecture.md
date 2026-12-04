@@ -213,8 +213,11 @@ of the git directory the record names (it refuses a tree on a scratch branch,
 as `keptTreeCheck` does, `update/kept.ts:345-370`), and pushes it with
 `--force-with-lease` pinned to what `ls-remote` showed. No git runs in the
 tree, and hooks are off in the repository pushed from. Before any git runs in
-the owning git directory, it is checked as a run checks it: `checkClone` for a
-managed clone, `gitDirProblem` (`locate.ts`) otherwise. Its default branch is
+the owning git directory, it is checked as a run checks it: `checkClaimedClone`
+(`mirror.ts`) for one that holds the clone marker, which must be a clone of the
+clone directory a run would use, `gitDirProblem` (`locate.ts`) otherwise.
+`update`'s `settleKept` and prune's run-worktree check hold a kept or run
+tree's owner to the same rules before any git runs there. Its default branch is
 `kept/<owner>-<name>-<number>` (`keptPushBranch`), and a `--branch` under
 `pr-update/` is refused, since pr-update makes and deletes those.
 
