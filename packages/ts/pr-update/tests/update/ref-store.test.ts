@@ -6,16 +6,17 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 
-import { GitFailed } from '@osdlc/ref-lease'
+import { GitFailed, fetchRef } from '@osdlc/ref-lease'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { prUpdateStandaloneSchema } from '../../src/config.ts'
-import { standalonePorts } from '../../src/defaults.ts'
-import type { AttemptKey, BranchLease } from '../../src/ports.ts'
+import { standalonePorts, standaloneTargetHome } from '../../src/defaults.ts'
+import type { AttemptKey, BranchLease, TargetCheckout } from '../../src/ports.ts'
 import { updateAll, type UpdateTarget } from '../../src/update/execute.ts'
 import { defaultHolder, refBranchLease } from '../../src/update/lease.ts'
 import { refAttemptStore } from '../../src/update/ref-attempts.ts'
 import { attemptRef } from '../../src/update/ref-attempts.ts'
+import { isolatedEnv } from '../support.ts'
 import { lockRef } from '../../src/update/lease.ts'
 
 const KEY: AttemptKey = { repo: 'o/r', head: 'topic', headOid: 'h1', base: 'main', baseOid: 'b1' }
@@ -331,6 +332,77 @@ describe('ref store and lease', () => {
       ).toThrow()
       expect(() => prUpdateStandaloneSchema.parse({ attempts: { ref_prefix: 'x/' } })).toThrow()
       expect(() => prUpdateStandaloneSchema.parse({ attempts: { store: 'nfs' } })).toThrow()
+    })
+  })
+
+  describe('standaloneTargetHome', () => {
+    const cfg = prUpdateStandaloneSchema.parse({
+      attempts: { store: 'git-ref' },
+      lease: { ttl_seconds: 120 },
+    })
+    /** A located checkout (the worker), or a managed clone: a bare clone of the remote. */
+    const target = (source: 'located' | 'clone'): TargetCheckout => {
+      let path = cwd
+      if (source === 'clone') {
+        path = join(fx.parent, 'clone.git')
+        execFileSync('git', ['clone', '-q', '--bare', fx.bare.dir, path])
+      }
+      return { host: 'github.com', owner: 'o', name: 'r', path, source, remote: 'origin' }
+    }
+
+    test.each(['located', 'clone'] as const)(
+      "is standalonePorts' targetHome for a %s target: the same directories, ref store and lease",
+      (source) => {
+        const env = isolatedEnv(join(fx.parent, 'env'))
+        const t = target(source)
+        const ours = standaloneTargetHome(cfg, { env })(t)
+        const theirs = standalonePorts(cfg, cwd, 'origin', () => {}, { env }).targetHome(t)
+        expect([ours.worktrees, ours.kept, ours.worktreesRoot]).toEqual([
+          theirs.worktrees,
+          theirs.kept,
+          theirs.worktreesRoot,
+        ])
+
+        // Both are ref stores (`prune`) on the target's own remote.
+        expect(typeof ours.attempts!.prune).toBe('function')
+        expect(typeof theirs.attempts!.prune).toBe('function')
+        ours.attempts!.recordFailure(KEY, 'x')
+        expect(remoteRefs()).toEqual([
+          attemptRef('refs/pr-update/attempts/', 'o/r', 'topic', 'main'),
+        ])
+        expect(theirs.attempts!.get(KEY)).toMatchObject({ reason: 'x' })
+        theirs.attempts!.clear('o/r', 'topic', 'main')
+
+        // The same lock ref, held for lease.ttl_seconds by either; holders differ per lease.
+        const ttl = (): number => {
+          const held = fetchRef<{ startedAt: string; expiresAt: string }>(
+            'origin',
+            lockRef('refs/pr-update/', 'topic'),
+            { cwd },
+          ).payload
+          return Date.parse(held.expiresAt) - Date.parse(held.startedAt)
+        }
+        const pairs: [BranchLease, BranchLease][] = [
+          [ours.lease!, theirs.lease!],
+          [theirs.lease!, ours.lease!],
+        ]
+        for (const [first, second] of pairs) {
+          const got = first.acquire({ head: 'topic', pr: 1 })
+          expect(got.ok).toBe(true)
+          expect(second.acquire({ head: 'topic', pr: 1 }).ok).toBe(false)
+          expect(ttl()).toBe(120_000)
+          if (got.ok) got.release()
+        }
+        expect(remoteRefs()).toEqual([])
+      },
+    )
+
+    test("names no record or lease for the project root, whose are Ports' own", () => {
+      const root: TargetCheckout = { ...target('located'), source: 'root' }
+      const ours = standaloneTargetHome(cfg)(root)
+      expect(ours.attempts).toBeUndefined()
+      expect(ours.lease).toBeUndefined()
+      expect(standalonePorts(cfg, cwd).targetHome(root).attempts).toBeUndefined()
     })
   })
 })

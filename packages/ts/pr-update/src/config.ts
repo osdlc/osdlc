@@ -245,7 +245,9 @@ export const prUpdateConfigSchema = z
  * What a standalone run's `pr_update:` block accepts: the shared block plus
  * `test_command`, `attempts` and `lease`, the keys only a standalone run reads
  * (`standalonePorts`). A host that embeds the package supplies `Ports.attempts` and
- * `Ports.lease` itself.
+ * `Ports.lease` itself. One that uses `standaloneTargetHome` passes it `attempts` and `lease`,
+ * which choose every repository's record and lease there, except the project root's `git-ref`
+ * ones, which stay the host's.
  */
 export const prUpdateStandaloneSchema = prUpdateConfigSchema.extend({
   attempts: z

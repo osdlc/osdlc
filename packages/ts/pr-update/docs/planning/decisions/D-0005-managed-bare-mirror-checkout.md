@@ -501,17 +501,16 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   Pruning also walks `worktrees/` in the cache, which holds the run
   worktrees of located checkouts as well as clones. A directory whose run is
   dead is removed. A run directory is named `<pid>.<time>`, the time in ms
-  when the run began; the run is dead when no process has that pid
-  (`pidAlive`) or the process with it started more than 10 minutes after
-  that time (`processStartedAt`, both from `@osdlc/file-lock`), so a reused
-  pid keeps no dead run's worktree. The margin is wide because the start time
-  is read against the wall clock, which a clock step (NTP, a suspended
-  laptop) can move by more than `sameProcess`'s 2 seconds, and a live run
-  misread as dead would lose its worktree. A start time that cannot be read
-  counts as alive. Pids
-  belong to one machine, so the cache and state directories must not be
-  shared between machines. First its `.git` file is read: it
-  names `<common-dir>/worktrees/<id>`, whose `commondir` file gives the
+  when the run began; the run is dead when no process has that pid or the
+  process with it started more than 10 minutes after that time
+  (`sameProcess` from `@osdlc/file-lock`, with a `toleranceMs` of 10
+  minutes), so a reused pid keeps no dead run's worktree. The margin is wide
+  because the start time is read against the wall clock, which a clock step
+  (NTP, a suspended laptop) can move by more than `sameProcess`'s default 2
+  seconds, and a live run misread as dead would lose its worktree. A start
+  time that cannot be read counts as alive. Pids belong to one machine, so
+  the cache and state directories must not be shared between machines.
+  First its `.git` file is read: it names `<common-dir>/worktrees/<id>`, whose `commondir` file gives the
   owning git directory; that record's `gitdir` must name the directory back.
   When the owner still exists, pruning runs `git worktree remove --force`
   there and deletes the dead run's scratch branch and any other `pr-update/`
@@ -1146,8 +1145,9 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   for the CLI, not for a host with its own event loop.
 - **Telling a dead run.** Pruning reads the run folder's `<pid>.<time>`: the
   run is dead when no process has the pid, or the process with it started
-  more than 10 minutes after the time. `sameProcess`'s 2 seconds was too
-  tight for a clock step. A start time that cannot be read counts as alive.
+  more than 10 minutes after the time. `sameProcess`'s default 2 seconds
+  was too tight for a clock step, so the check passes it a 10-minute
+  `toleranceMs`. A start time that cannot be read counts as alive.
   Pids belong to one machine, so the cache and state directories must not be
   shared between machines. The next run in the same git directory, which also removes a killed run's
   worktree (`releaseStaleScratch`), still judges by pid alone: a reused pid
