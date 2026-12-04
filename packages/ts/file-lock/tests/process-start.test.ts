@@ -178,6 +178,29 @@ describe('sameProcess', () => {
     expect(sameProcess(42, '2026-11-01T09:30:00Z', live)).toBe(true)
   })
 
+  test('toleranceMs widens the margin after an instant; the default stays two seconds', () => {
+    const minutes = (n: number) => n * 60_000
+    const wide = { ...live, toleranceMs: minutes(10) }
+    // The default: two seconds, at the boundary and past it.
+    expect(sameProcess(42, STARTED - 2000, live)).toBe(true)
+    expect(sameProcess(42, STARTED - 2001, live)).toBe(false)
+    expect(sameProcess(42, STARTED - 2000, { ...live, toleranceMs: undefined })).toBe(true)
+    expect(sameProcess(42, STARTED - 2001, { ...live, toleranceMs: undefined })).toBe(false)
+    // Ten minutes: a start within it matches, one beyond it does not.
+    expect(sameProcess(42, STARTED - minutes(5), wide)).toBe(true)
+    expect(sameProcess(42, STARTED - minutes(10), wide)).toBe(true)
+    expect(sameProcess(42, STARTED - minutes(10) - 1, wide)).toBe(false)
+    expect(sameProcess(42, `start:${STARTED - minutes(10)}`, wide)).toBe(true)
+    expect(sameProcess(42, new Date(STARTED - minutes(11)).toISOString(), wide)).toBe(false)
+  })
+
+  test('toleranceMs does not widen the match of zoneless ps text', () => {
+    // Seven minutes off every zone offset: a ten-minute tolerance would match it.
+    const wide = { ...live, toleranceMs: 10 * 60_000 }
+    expect(sameProcess(42, 'Sun Nov  1 08:37:00 2026', wide)).toBe(false)
+    expect(sameProcess(42, 'Sun Nov  1 00:30:00 2026', wide)).toBe(true)
+  })
+
   test('epoch seconds and ms match, as numbers or text', () => {
     for (const recorded of [STARTED, STARTED / 1000, String(STARTED), String(STARTED / 1000)]) {
       expect(sameProcess(42, recorded, live)).toBe(true)
@@ -301,6 +324,20 @@ describe('processIdentity', () => {
     expect(sameProcess(42, 'linux:11111111-2222-3333-4444-555555555555:12345', options)).toBe(false)
   })
 
+  test('toleranceMs does not change the check of a Linux identity', () => {
+    const root = fakeProc(BOOT, { 42: statLine(42, 'node', 12_345) })
+    const options = {
+      platform: 'linux' as const,
+      procRoot: root,
+      alive: () => true,
+      toleranceMs: 10 * 60_000,
+    }
+    expect(sameProcess(42, `linux:${BOOT_ID}:12345`, options)).toBe(true)
+    // One tick, or 3 s, after the recorded holder is still a reused pid.
+    expect(sameProcess(42, `linux:${BOOT_ID}:12344`, options)).toBe(false)
+    expect(sameProcess(42, `linux:${BOOT_ID}:12045`, options)).toBe(false)
+  })
+
   test('a Linux identity cannot be checked off Linux, so it rules nothing out', () => {
     expect(sameProcess(42, `linux:${BOOT_ID}:1`, { platform: 'darwin', alive: () => true })).toBe(
       true,
@@ -324,6 +361,18 @@ describe('holderGone with recorded start times', () => {
   test('a live pid that started after the recorded holder is a reused pid: the lock is stale', () => {
     expect(rule(held({ pid: 42, startedAt: '2026-11-01T08:30:00Z' }))).toBe(false)
     expect(rule(held({ pid: 42, startedAt: '2026-11-01T06:00:00Z' }))).toBe(true)
+  })
+
+  test('toleranceMs passes through to sameProcess', () => {
+    const recorded = '2026-11-01T08:25:00Z'
+    expect(rule(held({ pid: 42, startedAt: recorded }))).toBe(true)
+    const wide = holderGone<Owner>((c) => [{ pid: c.pid!, startedAt: c.startedAt }], {
+      alive: () => true,
+      startedAt: () => STARTED,
+      toleranceMs: 10 * 60_000,
+    })
+    expect(wide(held({ pid: 42, startedAt: recorded }))).toBe(false)
+    expect(wide(held({ pid: 42, startedAt: '2026-11-01T08:19:59Z' }))).toBe(true)
   })
 
   test('a holder recorded without a start time is judged on liveness alone', () => {

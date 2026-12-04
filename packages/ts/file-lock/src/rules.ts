@@ -30,6 +30,14 @@ export interface HolderGoneOptions {
    * @experimental
    */
   startedAt?: ((pid: number) => number | null) | undefined
+  /**
+   * How long after a recorded instant a holder's process may have started
+   * and still be the holder, in ms. Default 2000. See
+   * `SameProcessOptions.toleranceMs`.
+   *
+   * @experimental
+   */
+  toleranceMs?: number | undefined
 }
 
 /**
@@ -61,7 +69,11 @@ export function holderGone<F extends object = Record<string, unknown>>(
     const { pid, startedAt } = holder as { pid?: unknown; startedAt?: unknown }
     if (typeof pid !== 'number') return false
     if (typeof startedAt !== 'string' && typeof startedAt !== 'number') return alive(pid)
-    return sameProcess(pid, startedAt, { alive, startedAt: options.startedAt })
+    return sameProcess(pid, startedAt, {
+      alive,
+      startedAt: options.startedAt,
+      toleranceMs: options.toleranceMs,
+    })
   }
   return (held: HeldLock<F>) => {
     if (held.content === null) return false

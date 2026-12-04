@@ -34,7 +34,10 @@ created: 2026-11-12
   instant, only a process that started more than two seconds after it counts
   as a different one: a pid is reused only after its holder exits, so a
   reuser always starts later, and a writer that recorded something later
-  than its start (when it took the lock) is not mistaken for a reuser.
+  than its start (when it took the lock) is not mistaken for a reuser. A
+  caller can widen that margin with `toleranceMs`; zoneless text keeps two
+  seconds, since a margin near half the 15-minute offset step would match
+  any text.
 - When either start time cannot be read, `sameProcess` answers true. A lock
   held a little too long costs less than a live holder's work taken over.
 - The `ps` call is the caller's to replace (`PsRunner`), so a host that runs
@@ -75,7 +78,9 @@ created: 2026-11-12
   start later, so it looks replaced. A holder recorded with
   `processIdentity` is not affected; hence the advice to record it. Where
   `ps` derives the start from the boot time, as on the BSDs, the `start:<ms>`
-  identity has the same weakness.
+  identity has the same weakness. A caller that records an instant can pass
+  a wider `toleranceMs` to `sameProcess` or `holderGone`, at the cost of
+  taking a reuser that starts within it for the holder.
 - Zoneless `ps` text is matched both ways, since its zone is unknown: it must
   be the process's own start as `ps -o lstart` printed it, in a whole
   quarter-hour zone. Text written later, or in a custom zone such as
