@@ -507,11 +507,10 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
   minutes), so a reused pid keeps no dead run's worktree. The margin is wide
   because the start time is read against the wall clock, which a clock step
   (NTP, a suspended laptop) can move by more than `sameProcess`'s default 2
-  seconds, and a live run misread as dead would lose its worktree. A start time that cannot be read
-  counts as alive. Pids
-  belong to one machine, so the cache and state directories must not be
-  shared between machines. First its `.git` file is read: it
-  names `<common-dir>/worktrees/<id>`, whose `commondir` file gives the
+  seconds, and a live run misread as dead would lose its worktree. A start
+  time that cannot be read counts as alive. Pids belong to one machine, so
+  the cache and state directories must not be shared between machines.
+  First its `.git` file is read: it names `<common-dir>/worktrees/<id>`, whose `commondir` file gives the
   owning git directory; that record's `gitdir` must name the directory back.
   When the owner still exists, pruning runs `git worktree remove --force`
   there and deletes the dead run's scratch branch and any other `pr-update/`
