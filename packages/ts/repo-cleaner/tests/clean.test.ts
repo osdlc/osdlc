@@ -1875,6 +1875,64 @@ describe('candidatesOf and removeCandidate', () => {
       expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(gone)
     })
 
+    describe('removingAlso: a prune of worktrees the caller removes together', () => {
+      /** The fixture's worktree left without its .git, and `n` more worktrees whose folders are gone. */
+      const prunable = (n: number) => {
+        const fx = buildFixture()
+        const gone = Array.from({ length: n }, (_, i) => {
+          const at = join(fx.root, '..', `wt-gone-${i}`)
+          sh(fx.root, ['worktree', 'add', '-q', '-b', `gone-${i}`, at, 'main'])
+          return realpathSync(at)
+        })
+        rmSync(join(fx.worktree, '.git'))
+        for (const at of gone) rmSync(at, { recursive: true, force: true })
+        // Read before the prune, which drops them from git's list.
+        const rows = [fx.worktree, ...gone].map((at) => candidate(fx, wt(at)))
+        return { fx, gone, rows }
+      }
+
+      test('every one the prune drops is removed too: it goes ahead, and the rest are gone', () => {
+        const { fx, gone, rows } = prunable(1)
+        const all = [fx.worktree, ...gone]
+        const first = removeCandidate(rows[0]!, {
+          cwd: fx.root,
+          probe: idle,
+          removingAlso: all.slice(1),
+        })
+        expect(first).toMatchObject({ ok: true, reason: null })
+        expect(first.steps.at(-1)).toMatchObject({ action: 'prune-worktrees', result: 'ok' })
+        expect(first.steps.at(-1)!.gone).toBeUndefined()
+        const second = removeCandidate(rows[1]!, {
+          cwd: fx.root,
+          probe: idle,
+          removingAlso: [fx.worktree],
+        })
+        expect(second).toMatchObject({ ok: true, reason: null })
+        expect(second.steps.at(-1)).toMatchObject({
+          action: 'prune-worktrees',
+          result: 'ok',
+          gone: true,
+          verification: 'already pruned with another worktree',
+        })
+        const listed = sh(fx.root, ['worktree', 'list', '--porcelain'])
+        for (const at of all) expect(listed).not.toContain(at)
+      })
+
+      test('one the prune would drop is not removed: still refused, naming only that one', () => {
+        const { fx, gone, rows } = prunable(2)
+        const out = removeCandidate(rows[0]!, {
+          cwd: fx.root,
+          probe: idle,
+          removingAlso: [gone[0]!],
+        })
+        expect(out).toMatchObject({
+          ok: false,
+          reason: { code: 'prune-drops-others', others: [gone[1]] },
+        })
+        expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(gone[0])
+      })
+    })
+
     test('checked-out-elsewhere names the worktree; failed for a git error', () => {
       const fx = buildFixture()
       mergeWorktreeBranch(fx)

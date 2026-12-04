@@ -938,6 +938,8 @@ function execute(
     }
     case 'prune-worktrees': {
       if (row?.kind !== 'worktree') throw new Error('prune without a worktree')
+      // A prune for another worktree this run removes already dropped it.
+      if (!registered(row.name)) return new Gone('already pruned with another worktree')
       // A worktree whose directory is gone goes on its own.
       if (row.evidence.directoryLeft !== true) {
         at.worktreeRemove(row.name)
@@ -1218,6 +1220,14 @@ export interface RemoveCandidateOptions extends Runners {
   now?: (() => Date) | undefined
   /** Told after each step, with its `result` set. */
   onStepDone?: ((step: Step) => void) | undefined
+  /**
+   * Other worktrees of the same repository the caller removes in the same
+   * run, by path. A `git worktree prune` that would drop only these besides
+   * the candidate goes ahead, as `run` lets it; one that would drop any other
+   * is still refused (`prune-drops-others`). A worktree a prune already
+   * dropped completes as gone.
+   */
+  removingAlso?: readonly string[] | undefined
 }
 
 /**
@@ -1555,7 +1565,11 @@ export function removeCandidate(
   const ctx: StepContext = {
     git: new Git(opts.cwd ?? process.cwd(), { runner: opts.git }),
     probe: opts.probe ?? defaultProcessProbe(),
-    removedHere: new Set(row.kind === 'worktree' ? [resolve(row.name)] : []),
+    removedHere: new Set(
+      row.kind === 'worktree'
+        ? [resolve(row.name), ...(opts.removingAlso ?? []).map((p) => resolve(p))]
+        : [],
+    ),
     measure: (path) => sizeOf(path, { du: opts.du }),
     unlocked: new Set(),
     stamps,

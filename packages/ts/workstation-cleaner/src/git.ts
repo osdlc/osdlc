@@ -300,7 +300,11 @@ export const GIT_LEGEND: Legend = {
     means:
       'Its folder is missing or has no .git, so git drops its record only with git worktree prune, and that drops every such worktree of the repository at once. It stopped rather than drop the others with it. Nothing was removed.',
     todo: [
-      { text: 'Prune them all yourself, then sweep again', flag: 'git -C <repo> worktree prune' },
+      { text: 'Tick them all together and clean again' },
+      {
+        text: 'Or prune them all yourself, then sweep again',
+        flag: 'git -C <repo> worktree prune',
+      },
     ],
   },
   'fail:checked-out-elsewhere': {
@@ -568,12 +572,13 @@ export function pruneDropsOthersExplain(
   ].join(' ')
   const prune: TodoItem =
     repo === null
-      ? { text: 'To finish: run git worktree prune in the repository, then sweep again' }
+      ? { text: 'Or run git worktree prune in the repository, then sweep again' }
       : {
-          text: 'To finish: prune them all yourself, then sweep again',
+          text: 'Or prune them all yourself, then sweep again',
           flag: shellJoin(['git', '-C', repo, 'worktree', 'prune']),
         }
-  return tellOnly('fail:prune-drops-others', why, [prune])
+  const together: TodoItem = { text: `To finish: tick all ${n} together and clean again` }
+  return tellOnly('fail:prune-drops-others', why, [together, prune])
 }
 
 /** What `steps`, a removal of `row` that completed, did, for a person. */
@@ -586,6 +591,8 @@ function doneText(row: CleanCandidate, steps: readonly GitStep[]): string {
         case 'remove-worktree':
           return "removed the worktree folder and git's record of it"
         case 'prune-worktrees':
+          if (step.gone === true)
+            return "git's record of it was already dropped by the prune of another worktree in this clean"
           return (row.evidence as WorktreeEvidence).directoryLeft === true
             ? "pruned git's record of it; the folder, which has no .git, stays"
             : "dropped git's record of it; its folder was already gone"
@@ -611,6 +618,8 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
   let rows = new Map<string, CleanCandidate>()
   /** The archive this run pushed for each repository, by its root; `detect` and `discover` empty it. */
   const archives = new Map<string, CandidateArchive>()
+  /** The worktrees whose delete failed in this run, by resolved path; `detect` and `discover` empty it. */
+  const failedHere = new Set<string>()
   const runners = { git: opts.git, gh: opts.gh, glab: opts.glab, probe: opts.probe }
   const own = objector('git')
 
@@ -678,6 +687,18 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
     }
     return tell(refusalKey(reason), why)
   }
+
+  /**
+   * The other worktrees of `row`'s repository this run removes: those in
+   * `ctx.run`, less any whose delete failed already. A prune that drops only
+   * these goes ahead.
+   */
+  const removingAlso = (row: CleanCandidate, ctx: Ctx): string[] =>
+    (ctx.run ?? []).flatMap((c) => {
+      const other = rows.get(c.id)
+      if (other?.kind !== 'worktree' || other.repo !== row.repo || other.id === row.id) return []
+      return failedHere.has(resolve(other.path)) ? [] : [other.path]
+    })
 
   const rowOf = (c: Candidate): CleanCandidate => {
     const row = rows.get(c.id)
@@ -747,12 +768,14 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
     detect: () => {
       rows = new Map()
       archives.clear()
+      failedHere.clear()
       return true
     },
     discover(ctx) {
       const found = candidatesOf(sweep(ctx.targets, { ...opts.sweep, ...runners, cwd: ctx.cwd }))
       rows = new Map(found.map((row) => [candidateId(row), row]))
       archives.clear()
+      failedHere.clear()
       return found.map((row): Candidate => {
         const id = candidateId(row)
         // A tip is looked up only for a branch that would otherwise be lost.
@@ -859,8 +882,10 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         cwd: ctx.cwd,
         archived,
         allow: ctx.allow.filter(isRisk),
+        ...(row.kind === 'worktree' ? { removingAlso: removingAlso(row, ctx) } : {}),
       })
       if (!result.ok) {
+        if (row.kind === 'worktree') failedHere.add(resolve(row.path))
         throw new ExplainedError(result.error ?? 'failed', refusalExplain(row, result, ctx))
       }
       const held = archived?.record?.parents.some((p) => p.rows.includes(row.id)) === true

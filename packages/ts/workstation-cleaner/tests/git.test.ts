@@ -909,14 +909,42 @@ describe('explanations', () => {
         `This repo (${basename(fx.root)}) has 2 registered worktrees whose folders are missing or broken (git calls them prunable): gone-a and gone-b. ` +
         'Removing one prunes them all, so it stopped. Not in this clean: gone-b.',
       todo: [
+        { text: 'To finish: tick all 2 together and clean again' },
         {
-          text: 'To finish: prune them all yourself, then sweep again',
+          text: 'Or prune them all yourself, then sweep again',
           flag: shellJoin(['git', '-C', realpathSync(fx.root), 'worktree', 'prune']),
         },
       ],
     })
     // Nothing was pruned.
     expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(b)
+  })
+
+  test('broken worktrees ticked together are pruned together: one prune, the rest already gone', async () => {
+    const fx = fixture()
+    const away = realpathSync(mkdtempSync(join(tmpdir(), 'hc-prune-')))
+    cleanups.push(() => rmSync(away, { recursive: true, force: true }))
+    const [a, b, c] = [join(away, 'left-a'), join(away, 'left-b'), join(away, 'gone-c')]
+    for (const at of [a, b, c])
+      sh(fx.root, ['worktree', 'add', '-q', '-b', basename(at), at, 'main'])
+    rmSync(join(a, '.git'))
+    rmSync(join(b, '.git'))
+    rmSync(c, { recursive: true })
+    const ctx = fakeContext({ cwd: fx.root, targets: [fx.root, away] })
+    const s = await survey([fx.plugin], ctx)
+    const ids = [a, b, c].map((at) => `worktree:${at}`)
+    const receipt = await clean(plan(s, { select: ids }), [fx.plugin], ctx)
+    const by = new Map(receipt.steps.map((x) => [x.id, x]))
+    expect(ids.map((id) => by.get(id)!.result)).toEqual(['ok', 'ok', 'ok'])
+    // One of them ran the prune; each other was dropped by it, or went on its own first.
+    const outcomes = ids.map((id) => by.get(id)!.outcome)
+    expect(outcomes.filter((o) => o === 'removed').length).toBeGreaterThanOrEqual(1)
+    expect(outcomes.filter((o) => o === 'already-gone').length).toBeGreaterThanOrEqual(1)
+    expect(receipt.steps.find((x) => x.outcome === 'already-gone')!.delete).toBe(
+      "git's record of it was already dropped by the prune of another worktree in this clean",
+    )
+    const listed = sh(fx.root, ['worktree', 'list', '--porcelain'])
+    for (const at of [a, b, c]) expect(listed).not.toContain(at)
   })
 
   test('a branch deleted since the survey is recorded as already gone', async () => {
