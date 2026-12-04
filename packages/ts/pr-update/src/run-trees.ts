@@ -7,13 +7,16 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import { pidAlive, processStartedAt } from '@osdlc/file-lock'
+import { sameProcess, type SameProcessOptions } from '@osdlc/file-lock'
 
 import type { Worktree } from '@osdlc/typed-git'
 
 import { realOr } from './real-path.ts'
 
-/** A run worktree's folder name: `<pid>.<time>`, as `update` names it, the time in ms. */
+/**
+ * A run worktree's folder name: `<pid>.<time>`. `update` writes the time as `Date.now()`, in ms.
+ * The run check reads the time as `sameProcess` reads a number (see {@link runAliveWith}).
+ */
 export const RUN_NAME = /^(\d+)\.(\d+)$/
 
 /**
@@ -37,46 +40,52 @@ export function isScratchBranch(branch: string | null | undefined): boolean {
 }
 
 /**
- * Whether the run with `pid`, which started its run at `startedAt` (ms), is still going. Default
- * {@link runAlive}; a test ends a run this way.
+ * Whether the run with `pid`, which started its run at `startedAt`, is still going. Default
+ * {@link runAlive}; a test ends a run this way. `update` records `startedAt` in ms; the default
+ * check reads it as {@link runAliveWith} says.
  */
 export type RunAlive = (pid: number, startedAt: number) => boolean
 
 /**
  * How long after the time in a run folder's name the process with its pid may have started and
- * still be read as that run. A run names its folder with the time it began, after its process
- * started, so its own process always started earlier. But the start time is read against the
- * wall clock, which a clock step (NTP, a suspended laptop, a person setting the time) can move
- * by more than the 2 s `sameProcess` allows, and a run misread as dead has its worktree
+ * still be read as that run; passed to `sameProcess` from `@osdlc/file-lock` as its
+ * `toleranceMs`. A run names its folder with the time it began, after its process started, so
+ * its own process always started earlier. But the start time is read against the wall clock,
+ * which a clock step (NTP, a suspended laptop, a person setting the time) can move by more than
+ * the 2 s `sameProcess` allows by default, and a run misread as dead has its worktree
  * force-removed. So the margin is wide. The cost is small: an unrelated process that reuses a
  * dead run's pid within the margin of that run's start keeps its worktree until the pid is free
  * again.
  */
 export const RUN_START_MARGIN_MS = 10 * 60 * 1000
 
-/** The probes {@link runAliveWith} uses. Defaults: `pidAlive` and `processStartedAt` from `@osdlc/file-lock`. */
-export interface RunProbes {
-  /** Whether a process with the pid exists. */
-  alive?: ((pid: number) => boolean) | undefined
-  /** When the process with the pid started, in ms, or null when that cannot be read. */
-  startedAt?: ((pid: number) => number | null) | undefined
-}
+/**
+ * The probes {@link runAliveWith} passes to `sameProcess`. Defaults: `pidAlive` and
+ * `processStartedAt` from `@osdlc/file-lock`.
+ */
+export type RunProbes = Pick<SameProcessOptions, 'alive' | 'startedAt'>
 
 /**
- * The run check over `probes`: a run is dead only when no process has its pid, or when the
- * process with that pid started more than {@link RUN_START_MARGIN_MS} after the time the folder
- * name records, so it is another, later process. A start time that cannot be read counts as
- * alive: the run is not ruled out. Pids name processes of one machine, so the cache must not be
- * shared between machines.
+ * The run check over `probes`: `sameProcess` from `@osdlc/file-lock` with
+ * {@link RUN_START_MARGIN_MS} as its tolerance. A run is dead only when no process has its pid,
+ * or when the process with that pid started more than the margin after the time the folder name
+ * records, so it is another, later process. A start time that cannot be read counts as alive:
+ * the run is not ruled out. Pids name processes of one machine, so the cache must not be shared
+ * between machines.
+ *
+ * The recorded time is read as `sameProcess` reads a number. `update` writes `Date.now()` ms,
+ * which is read as written. A value below 10^11 is read as seconds: a test's short name such as
+ * `<pid>.1` is long before any real start, so it is dead for a live pid, but a seconds-sized
+ * value near now is alive for a process that started before it. 0 is read as not recorded, so
+ * `<pid>.0` is alive for a live pid.
  */
 export function runAliveWith(probes: RunProbes = {}): RunAlive {
-  const alive = probes.alive ?? pidAlive
-  const startedAt = probes.startedAt ?? ((pid: number) => processStartedAt(pid))
-  return (pid, recorded) => {
-    if (!alive(pid)) return false
-    const start = startedAt(pid)
-    return start === null || start - recorded <= RUN_START_MARGIN_MS
+  const options = {
+    alive: probes.alive,
+    startedAt: probes.startedAt,
+    toleranceMs: RUN_START_MARGIN_MS,
   }
+  return (pid, recorded) => sameProcess(pid, recorded, options)
 }
 
 /** The default run check: {@link runAliveWith} over this machine's processes. */

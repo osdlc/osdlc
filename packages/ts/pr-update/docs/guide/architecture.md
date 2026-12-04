@@ -296,20 +296,20 @@ kept.
 4. What the automatic prune removes appears only as notes
    (`commands.ts:382-394`). It is in neither the JSON output nor `--report`.
 5. Two answers to "is this run alive?": the executor checks the pid alone
-   (`isAlive`, `update/execute.ts:1735-1743`) for a killed run's scratch
+   (`isAlive`, `update/execute.ts:1755-1763`) for a killed run's scratch
    worktree; prune, kept trees and worktree removal check the pid and its
-   start time (`runAliveWith`, `run-trees.ts:72-80`). A reused pid makes them
-   disagree: the next run leaves a killed run's scratch worktree until that
-   process ends (prune removes it). rerere no longer asks (review round 2): it
+   start time (`runAliveWith`, `run-trees.ts:82-89`, through file-lock's
+   `sameProcess`). A reused pid makes them disagree: the next run leaves a
+   killed run's scratch worktree until that process ends (prune removes it). rerere no longer asks (review round 2): it
    goes by the clone's rerere lock. A run worktree named for the process doing
    the check counts as live under prune's check, so a library host that runs
    `update` and `mirror prune` in one long-lived process keeps its dead run
    worktrees until it exits; `keptTreeCheck` and a record-led removal ask
    which trees this process's runs hold now instead (`runTreeLive`,
-   `run-trees.ts:111-116`). The rerere ledger this item first named is gone with
+   `run-trees.ts:120-125`). The rerere ledger this item first named is gone with
    the one-run cache.
 6. `--keep-failed` and `--discard-kept` are checked for a missing `--apply`
-   only after the survey's listings and fetches (`update.ts:695-698`).
+   only after the survey's listings and fetches (`update.ts:705-708`).
 7. Moot under the ownership contract (D-0005, Build note "The ownership contract"). A probe folder left by a hard kill in the project root's `.pr-update/`
    was outside every prune walk (`crossesDevice` in `update/kept.ts` and the probe walk of
    `pruneMirror` in `prune.ts`, at `5561c33d3`, before kept trees stopped moving).

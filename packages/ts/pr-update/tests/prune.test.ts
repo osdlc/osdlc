@@ -1294,7 +1294,12 @@ describe('a run is judged by its pid and its start time', () => {
     expect(check(recorded - 60_000)).toBe(true)
     expect(check(recorded + 5_000)).toBe(true)
     expect(check(recorded + RUN_START_MARGIN_MS)).toBe(true)
+    expect(check(recorded + RUN_START_MARGIN_MS + 1)).toBe(false)
     expect(check(recorded + 11 * 60_000)).toBe(false)
+    // A test's short name, such as `<pid>.1`, is long before any real start: dead.
+    expect(runAliveWith({ alive: () => true, startedAt: () => recorded })(41, 1)).toBe(false)
+    // `sameProcess` reads 0 as not recorded, so `<pid>.0` is alive while the pid is.
+    expect(runAliveWith({ alive: () => true, startedAt: () => recorded })(41, 0)).toBe(true)
     expect(check(null)).toBe(true)
     expect(check(recorded, false)).toBe(false)
     expect(RUN_START_MARGIN_MS).toBe(10 * 60_000)
