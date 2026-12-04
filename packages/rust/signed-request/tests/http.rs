@@ -10,7 +10,7 @@ use axum::{Json, Router};
 use signed_request::client::SignedClient;
 use signed_request::middleware::{Guard, KeyResolver, protect};
 use signed_request::{
-    Direction, ManualClock, Signer, Verified, Verifier, VerifierConfig, VerifyKey,
+    Direction, ManualClock, SignedHeaders, Signer, Verified, Verifier, VerifierConfig, VerifyKey,
 };
 
 struct Keys;
@@ -55,16 +55,65 @@ async fn serve() -> (String, Arc<ManualClock>) {
     (base, clock)
 }
 
-fn client(base: &str, id: &str, secret: &[u8], clock: &Arc<ManualClock>) -> SignedClient {
-    let signer = Signer::new(
+fn signer(id: &str, secret: &[u8], clock: &Arc<ManualClock>) -> Signer {
+    Signer::new(
         id,
         1,
         secret,
         Direction::TenantToControl,
         "control",
         clock.clone(),
-    );
-    SignedClient::new(reqwest::Client::new(), base, signer)
+    )
+}
+
+fn client(base: &str, id: &str, secret: &[u8], clock: &Arc<ManualClock>) -> SignedClient {
+    SignedClient::new(reqwest::Client::new(), base, signer(id, secret, clock))
+}
+
+/// Tenant A's headers for an empty `POST /echo` signed 600 s before the server's clock.
+fn stale_headers(clock: &Arc<ManualClock>) -> SignedHeaders {
+    signer("tnt_a", b"key-a", clock)
+        .sign_at(
+            "POST",
+            "/echo",
+            b"",
+            1_800_000_000 - 600,
+            "0123456789abcdef0123",
+        )
+        .unwrap()
+}
+
+/// Send `POST /echo` as a raw HTTP/1.1 head with `framing` and `h`, and no body. Return the
+/// response head; fail if none arrives within 5 s.
+///
+/// With no body sent, nothing is left unread in the server's socket, so it closes with a FIN, not
+/// an RST that could cut the response short. A server that read the body first would wait for it
+/// and time out.
+async fn send_head(base: &str, framing: &str, h: &SignedHeaders) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let addr = base.trim_start_matches("http://");
+    let mut head =
+        format!("POST /echo HTTP/1.1\r\nhost: {addr}\r\n{framing}\r\nconnection: close\r\n");
+    for (k, v) in h.pairs() {
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    head.push_str("\r\n");
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(head.as_bytes()).await.unwrap();
+    let mut resp = Vec::new();
+    let read = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        let mut buf = [0u8; 1024];
+        while !resp.windows(4).any(|w| w == b"\r\n\r\n") {
+            match s.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => resp.extend_from_slice(&buf[..n]),
+            }
+        }
+    })
+    .await;
+    let resp = String::from_utf8_lossy(&resp).into_owned();
+    assert!(read.is_ok(), "no response before the body was sent: {resp}");
+    resp
 }
 
 #[tokio::test]
@@ -121,15 +170,9 @@ async fn oversized_body_is_413() {
 async fn a_replayed_request_gets_401() {
     use signed_request::{HEADER_EPOCH, HEADER_ID, HEADER_NONCE, HEADER_SIG, HEADER_TS};
     let (base, clock) = serve().await;
-    let signer = Signer::new(
-        "tnt_a",
-        1,
-        b"key-a".as_slice(),
-        Direction::TenantToControl,
-        "control",
-        clock,
-    );
-    let h = signer.sign("GET", "/whoami", b"").unwrap();
+    let h = signer("tnt_a", b"key-a", &clock)
+        .sign("GET", "/whoami", b"")
+        .unwrap();
     let send = || {
         reqwest::Client::new()
             .get(format!("{base}/whoami"))
@@ -146,7 +189,7 @@ async fn a_replayed_request_gets_401() {
 
 #[tokio::test]
 async fn the_client_signs_the_target_reqwest_sends() {
-    // Dot segments and percent-encoding: `Url` rewrites both, and the signature must follow.
+    // Each target is one `Url` rewrites: see `SignedClient::prepare` in src/client.rs.
     let (base, clock) = serve().await;
     let c = client(&base, "tnt_a", b"key-a", &clock);
     for target in [
@@ -161,27 +204,10 @@ async fn the_client_signs_the_target_reqwest_sends() {
 }
 
 #[tokio::test]
-async fn an_unknown_key_never_gets_its_body_read_and_stale_is_refused_early() {
+async fn a_stale_request_gets_401() {
     let (base, clock) = serve().await;
-    let stale = Signer::new(
-        "tnt_a",
-        1,
-        b"key-a".as_slice(),
-        Direction::TenantToControl,
-        "control",
-        clock.clone(),
-    );
-    let h = stale
-        .sign_at(
-            "POST",
-            "/echo",
-            b"",
-            1_800_000_000 - 600,
-            "0123456789abcdef0123",
-        )
-        .unwrap();
     let mut rb = reqwest::Client::new().post(format!("{base}/echo"));
-    for (k, v) in h.pairs() {
+    for (k, v) in stale_headers(&clock).pairs() {
         rb = rb.header(k, v);
     }
     assert_eq!(rb.send().await.unwrap().status(), 401);
@@ -196,4 +222,47 @@ async fn put_json_signs_and_sends_the_body() {
         .unwrap();
     assert_eq!(r.status(), 200);
     assert_eq!(r.text().await.unwrap(), "{\"a\":2}");
+}
+
+#[tokio::test]
+async fn a_stale_request_over_the_size_limit_gets_401_not_413() {
+    // The clock-skew precheck runs before the Content-Length check. The body is declared, not sent.
+    let (base, clock) = serve().await;
+    let resp = send_head(&base, "content-length: 200", &stale_headers(&clock)).await;
+    assert!(resp.starts_with("HTTP/1.1 401"), "{resp}");
+}
+
+#[tokio::test]
+async fn an_unknown_key_id_with_a_streamed_oversized_body_gets_401_not_413() {
+    // Chunked, so no Content-Length: only reading the body could find it too large, and the key
+    // lookup runs first.
+    let (base, clock) = serve().await;
+    let h = signer("tnt_zzz", b"key-a", &clock)
+        .sign("POST", "/echo", b"")
+        .unwrap();
+    let resp = send_head(&base, "transfer-encoding: chunked", &h).await;
+    assert!(resp.starts_with("HTTP/1.1 401"), "{resp}");
+}
+
+#[tokio::test]
+async fn the_client_refuses_a_path_that_could_change_the_destination() {
+    use signed_request::client::ClientError;
+    let (base, clock) = serve().await;
+    let c = client(&base, "tnt_a", b"key-a", &clock);
+    for path in [
+        "@evil.example/whoami",
+        ".evil.example/whoami",
+        "whoami",
+        "",
+        "?a=1",
+    ] {
+        let err = c.get(path).await.unwrap_err();
+        assert!(matches!(err, ClientError::Sign(_)), "{path}: {err:?}");
+    }
+    // A leading `/` stays on the base's host, even when it looks like an authority: this server
+    // verifies the signature and finds no such route.
+    for path in ["//evil.example/whoami", "/\\evil.example/whoami"] {
+        let r = c.get(path).await.unwrap();
+        assert_eq!(r.status(), 404, "{path}");
+    }
 }

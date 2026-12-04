@@ -13,11 +13,10 @@ depends_going:
   - "[markdown-link](markdown-link.md)"
 ---
 
-A private copy of markdown-tags in the dev repo, at version 0.1.0. dev's markdown-vault,
-markdown-render, markdown-editor and determined's notes experience use it through workspace:*.
+A private copy of markdown-tags that the dev repo had, at version 0.1.0. It is gone: dev's main no
+longer has packages/ts/markdown-tags.
 
 ## Notes
 
-- The plan does not mention this copy. It says markdown-tags moved into osdlc in osdlc/osdlc#714. It
-  is shown as going away because it is an @osdlc package living in dev (problem F11) and the target
-  has none.
+- Problem F11: an @osdlc package living in dev. The record stays so that links to it still resolve,
+  as with the markdown-link copy.

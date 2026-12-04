@@ -152,14 +152,18 @@ function stepText(s: StepProgress): string {
 /**
  * The progress card: the elapsed time, the phase running, how many plugins
  * are through, the candidates found so far, then a row per plugin and each
- * warning as it came.
+ * warning as it came. `title` names what runs: the survey, or a clean's re-check.
  */
-export function renderProgress(status: SurveyStatus, view: ProgressView): string {
+export function renderProgress(
+  status: Pick<SurveyStatus, 'state' | 'elapsedMs' | 'error'>,
+  view: ProgressView,
+  title = 'Survey',
+): string {
   const total = view.plugins.length
   const now = view.plugins.find((p) => p.state === 'running')
   const head =
     status.state === 'running'
-      ? `Survey running: ${seconds(status.elapsedMs)}, ` +
+      ? `${h(title)} running: ${seconds(status.elapsedMs)}, ` +
         (view.phase === null
           ? 'loading the plugins'
           : `phase <code>${h(view.phase)}</code>` +
@@ -168,8 +172,8 @@ export function renderProgress(status: SurveyStatus, view: ProgressView): string
               : `: ${h(now.name)}, plugin ${view.plugins.indexOf(now) + 1} of ${total}`)) +
         `; ${view.candidates} candidate(s) so far`
       : status.state === 'failed'
-        ? `The survey failed after ${seconds(status.elapsedMs)}: ${h(status.error ?? 'unknown error')}`
-        : `Last survey: ${seconds(status.elapsedMs)}, ${view.done?.candidates ?? view.candidates} candidate(s)`
+        ? `The ${h(title.toLowerCase())} failed after ${seconds(status.elapsedMs)}: ${h(status.error ?? 'unknown error')}`
+        : `Last ${h(title.toLowerCase())}: ${seconds(status.elapsedMs)}, ${view.done?.candidates ?? view.candidates} candidate(s)`
   const rows = view.plugins
     .map(
       (p) =>

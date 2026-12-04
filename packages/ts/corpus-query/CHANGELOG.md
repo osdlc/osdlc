@@ -1,5 +1,12 @@
 # @osdlc/corpus-query
 
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
 ## 0.1.8
 
 ### Patch Changes

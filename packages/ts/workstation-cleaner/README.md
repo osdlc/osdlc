@@ -212,6 +212,14 @@ candidates dropped as `gone`, so a caller that passes only some plugins passes
 clean(saved, [git], ctx, { known: ['git', 'cargo'] }) // cargo's candidates are `gone`
 ```
 
+`clean`'s `onProgress` option is called with each step as it happens (a
+`CleanEvent`): the re-check's survey events, then `checked` with how many run
+and how many were dropped, then each candidate's `step`, `running` and then
+its result. `recheck` takes the survey's options as a fifth argument. Its
+`signal` option stops the run between candidates once aborted: the one
+deleting finishes, and each after it is `skipped` ("the run stopped:
+interrupted"), so the receipt ends `failed`.
+
 What a plan runs uses repo-cleaner's words, with their meaning:
 
 - **The default:** every candidate nothing refuses or protests and no owner
@@ -1085,7 +1093,7 @@ workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glo
 workstation-cleaner config [--format json]   # every plugin's effective settings
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
 workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json] [--raw]   # one HTML file; deletes nothing
-workstation-cleaner serve [target...] [--port N] [--no-open]   # a read-only web view; deletes nothing
+workstation-cleaner serve [target...] [--port N] [--no-open]   # a local web view; cleans only the rows you tick, once you confirm
 ```
 
 `report` writes a saved plan, or a receipt, as one HTML file with its styles
@@ -1114,8 +1122,63 @@ share one survey and see the same progress. A Raw JSON button on the survey
 and on each receipt shows the plan, as `plan -o` would save it, or the
 receipt's data, re-formatted, with Copy and Download; each row's `raw` fold shows its own
 part. The data is fetched only when asked for. A library caller gets the same
-steps from `survey(plugins, ctx, { onProgress })`. It has no clean: nothing on the page deletes. It takes
+steps from `survey(plugins, ctx, { onProgress })`. It takes
 `status`'s flags for which plugins and targets it surveys.
+
+The survey deletes nothing. To clean from the page, tick rows of the last
+survey and press Clean:
+
+- Every row the clean could delete has a tick. A refused row has none, with
+  its reason shown as before, and so has a row that waits on one that cannot
+  be cleaned.
+- The group ticks take the rows of a plugin or a cost, and "All shown that
+  delete by default" takes every such row; Clear unticks all. A group tick
+  takes only the rows the filters show that delete by default, never a held
+  or protested one. The bar shows how many rows are ticked, their size, and
+  how many of them the filters hide.
+- A row held for review (by its plugin, or a `lost` cost) or protested is
+  ticked on its own. That tick is a yes for that row alone, as answering yes
+  in `clean -i` is: its protest codes are allowed for it and for no other
+  row, at delete time too. A row that waits on a row inside it (`blocked`)
+  runs only when that row is ticked too.
+- Clean first runs a dry run of the ticked rows on the server: the same
+  re-check `clean --plan` runs. A panel lists every row it would delete, with
+  its plugin, cost and size (folded past 20 rows, and marking any the filters
+  hide), then the size by plugin, each held or protested row you say yes to
+  with its protests, each `lost` row, and each ticked row the re-check left
+  out, with why. Nothing is deleted until you press Delete there.
+- Delete sends only the rows the dry run said would run; the server refuses
+  any row, or any yes, the last dry run of that survey did not show. It
+  checks them once more and deletes them as `clean --plan` does, with the
+  same re-check, fingerprints, receipt and run-log line; a row that changed
+  since is left out, never another added. The page shows each step as it
+  runs, then the receipt, with a link to it in History, and runs the survey
+  again.
+- Ctrl-C while a clean runs says so in the terminal and stops it after the
+  row it is deleting: the rest are skipped, the receipt ends `failed` with
+  its run-log line, and the server exits once the clean has stopped. During
+  the re-check it says so, and the clean stops before it deletes any row. A
+  second Ctrl-C (or SIGTERM) does not cut a delete short; a third quits at
+  once, for a delete that hangs, and leaves that clean's receipt `running`.
+
+The browser sends `POST /api/clean` the survey's number, the ticked ids and,
+per protest code, the held rows it is allowed for; never a plan. The server
+uses the plan it kept from that survey. It refuses a survey that is not the
+last to end (a survey that fails leaves none), or that a clean has run from
+since; a real clean of rows its last dry run did not show; an id that survey did not
+find, or that it refused; an allow for a row not ticked or for a code the row
+does not carry; and any request while a survey or another clean runs. The
+route takes the bearer token, JSON only, and checks Host, Origin and
+`Sec-Fetch-Site` as every route does. The receipt goes to the state folder's
+`receipts/`, as `clean`'s does. A real clean also saves the plan of the rows
+you ticked in the state folder's `plans/` as `plan-<time>.json`, once its
+first receipt is written: the survey's plan with those rows as its selection.
+The receipt names that file as `clean --plan`'s names its plan, so History
+shows a web receipt's sizes and reasons as it does a CLI one's. The file keeps
+none of the page's yeses: `clean --plan` on it runs only the ticked rows, and
+a held or protested one among them needs its yes again (`-i` or `--allow`). A
+dry run saves nothing. A library caller gets the same progress from
+`clean(plan, plugins, ctx, { onProgress })`.
 `node scripts/demo-home.mjs <folder>` in this package builds a demo home with
 repositories, worktrees, build folders and editor state to try it on.
 

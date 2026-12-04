@@ -69,6 +69,19 @@ describe('build-data', () => {
     ])
   })
 
+  it('carries each registry version into the data, null where not published', () => {
+    const { ecosystem } = buildData(planning, repo)
+    const byId = new Map(ecosystem.nodes.map((n) => [n.id, n]))
+    expect(byId.get('etag-write').published).toEqual({ npm: byId.get('etag-write').version, crates: null })
+    expect(byId.get('etag-write-rs').published).toEqual({ npm: null, crates: byId.get('etag-write-rs').version })
+    expect(byId.get('markdown-store').published).toEqual({ npm: null, crates: null })
+  })
+
+  it('checks that the version is one of the published versions', () => {
+    const problems = problemsAfter(({ edit }) => edit('components/etag-write.md', 'published:\n  npm: "', 'published:\n  npm: "9.'))
+    expect(problems).toContainEqual(expect.stringMatching(/etag-write\.md: published: version .* is not one of the published versions/))
+  })
+
   it('needs both markers in BEELINE.md', () => {
     const problems = problemsAfter(({ edit }) => edit('BEELINE.md', '<!-- beeline:end -->', ''))
     expect(problems).toEqual([

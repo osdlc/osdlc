@@ -5,8 +5,10 @@ language: ts
 layer: "[note-parts](../layers/note-parts.md)"
 states: [present, target]
 status: published
-version: "0.5.0"
+version: "0.5.1"
 registry: "https://www.npmjs.com/package/@osdlc/gfm-table"
+published:
+  npm: "0.5.1"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/gfm-table
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

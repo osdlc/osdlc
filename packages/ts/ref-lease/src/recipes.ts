@@ -10,7 +10,7 @@
 
 import { buildLeaseCommit, type LeaseIdentity } from './commit.ts'
 import { CasFailed, PayloadUnreadable, RefNotFound } from './errors.ts'
-import { sleepSync, type GitOptions } from './git.ts'
+import { gitOptionsOf, sleepSync, type GitOptions } from './git.ts'
 import { casCreate, casDelete, casReplace, fetchRef } from './primitives.ts'
 
 export const DEFAULT_ATTEMPTS = 5
@@ -37,8 +37,7 @@ export type UpdateOutcome<T> =
 
 function commitOptions<T>(opts: RetryOptions<T>, parentSha: string | null) {
   return {
-    ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
-    ...(opts.env === undefined ? {} : { env: opts.env }),
+    ...gitOptionsOf(opts),
     ...(opts.payloadFile === undefined ? {} : { payloadFile: opts.payloadFile }),
     ...(opts.identity === undefined ? {} : { identity: opts.identity }),
     parentSha,
@@ -58,8 +57,7 @@ function read<T>(
 ): { sha: string; payload: T } | { sha: string; payload: null } | null {
   try {
     return fetchRef<T>(authority, ref, {
-      ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
-      ...(opts.env === undefined ? {} : { env: opts.env }),
+      ...gitOptionsOf(opts),
       ...(opts.payloadFile === undefined ? {} : { payloadFile: opts.payloadFile }),
       decode: opts.decode,
     })

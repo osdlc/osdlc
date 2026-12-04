@@ -60,6 +60,27 @@ export interface CardFace {
   move: { from: string; to: string } | null
   /** Both versions when a twin card's members differ, else null. */
   versions: string | null
+  /** Where the card's members are published, e.g. "npm 0.7.0 · crates 0.6.0", or null when it is not worth showing. */
+  publication: Publication | null
+}
+
+export interface Publication {
+  text: string
+  /** False for a package or crate on no registry. */
+  published: boolean
+}
+
+/** The registries a card's members are on, or "unpublished" for a package or crate on neither. */
+export function publicationOf(members: readonly EcoNode[]): Publication | null {
+  const parts: string[] = []
+  for (const member of members) {
+    if (member.published.npm) parts.push(`npm ${member.published.npm}`)
+    if (member.published.crates) parts.push(`crates ${member.published.crates}`)
+  }
+  if (parts.length > 0) return { text: parts.join(' · '), published: true }
+  return members.some((member) => member.kind === 'package' || member.kind === 'crate')
+    ? { text: 'unpublished', published: false }
+    : null
 }
 
 /** Change colouring only applies in Compare; a single-state view draws everything neutral. */
@@ -118,6 +139,7 @@ export function cardFace(node: DisplayNode, view: ViewMode, repos: readonly Repo
     move: moving
       ? { from: repoLabel(repos, moving.repo.present), to: repoLabel(repos, moving.repo.target) }
       : null,
+    publication: publicationOf(shown),
     versions: shown.length > 1 && new Set(versions).size > 1 ? versions.join(' / ') : null,
   }
 }

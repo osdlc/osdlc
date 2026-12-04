@@ -77,6 +77,11 @@ describe('a lone surrogate is dropped, not thrown on', () => {
   })
 })
 
+test('diff compares arrays element by element, so NaN is not null there either', () => {
+  expect(diff({ a: [NaN] }, { a: [null] } as unknown as { a: number[] })).toEqual({ a: [NaN] })
+  expect(diff({ a: [NaN, -0] }, { a: [NaN, 0] })).toEqual({})
+})
+
 describe('non-plain objects are opaque leaves', () => {
   test('diff tells two Dates apart and equal Dates together', () => {
     expect(diff({ d: new Date(1) }, { d: new Date(2) })).toEqual({ d: new Date(1) })
@@ -93,8 +98,13 @@ describe('non-plain objects are opaque leaves', () => {
     class P {
       x = 1
     }
-    expect(diff({ p: new P() }, { p: new P() })).toEqual({})
+    // Compared by identity: their JSON form can hide what they hold.
+    const p = new P()
+    expect(diff({ p }, { p })).toEqual({})
+    expect(diff({ p: new P() }, { p })).toEqual({ p: new P() })
     const m = new Map([[1, 2]])
+    expect(diff({ m }, { m: new Map([[1, 3]]) }).m).toBe(m)
+    expect(diff({ m }, { m })).toEqual({})
     expect(merge({ m }, { m: new Map() }).m).toBe(m)
   })
 
@@ -179,5 +189,26 @@ describe('README claims', () => {
     expect(specQueryKeys(defaults)).toEqual(['a.b', 'a.b'])
     // Both fields answer to `a.b`; the later one wins the key.
     expect(decode('a.b=9', defaults)).toEqual({ 'a.b': 1, a: { b: 9 } })
+  })
+})
+
+describe('encode drops what decode cannot give back', () => {
+  test('a null over a non-null default', () => {
+    const defaults = { n: 1 as number | null, s: 'a' as string | null }
+    expect(encode({ n: null, s: 'b' }, defaults)).toBe('s=b')
+    expect(encodeEntries({ n: null, s: null }, defaults)).toEqual([])
+    expect(decode(encode({ n: null, s: null }, defaults), defaults)).toEqual(defaults)
+  })
+
+  test('a BigInt', () => {
+    expect(encode({ n: 10n, k: 'x' } as never, { n: 1, k: '' })).toBe('k=x')
+  })
+
+  test('a cyclic value, at a leaf and under a group', () => {
+    const cyclic: Record<string, unknown> = { a: 1 }
+    cyclic.self = cyclic
+    expect(encode({ o: cyclic, k: 'x' } as never, { o: null, k: '' })).toBe('k=x')
+    expect(encode({ o: cyclic } as never, { o: { a: 1 } })).toBe('')
+    expect(encodeEntries({ o: [cyclic] } as never, { o: [] as string[] })).toEqual([])
   })
 })

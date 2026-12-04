@@ -66,6 +66,7 @@ import {
   selectorLabel,
   surveyTargets,
   surveyWithTargets,
+  withoutCheckout,
   type ManagedClones,
   type PrSelector,
   type RepoTarget,
@@ -79,6 +80,7 @@ import type {
   ConfirmPush,
   Ports,
   TargetCheckout,
+  TrustTarget,
 } from './ports.ts'
 import { CLONE_MARKER, claimsToBeClone } from './mirror.ts'
 import { realOr } from './real-path.ts'
@@ -557,11 +559,14 @@ export interface UpdateEnv extends SurveyEnv {
   /**
    * The trust gate for a target other than the project root: null when the run may start its
    * commands (resolvers, lockfile install, verify, repair) in that target's worktrees, else the
-   * reason its PRs are skipped. Asked once per such target with a PR to update, before any
-   * verify list is resolved and before anything is updated. Absent means every target may: a
-   * host applies its own trust rules in `Ports.resolveVerifyVerbs`.
+   * reason its PRs are skipped. Asked once per such target, one at a time, before any of them is
+   * cloned or fetched, and whether or not it turns out to have a PR to update: a located checkout
+   * or a managed clone that exists, and, when the run has `clones`, a GitHub target with no
+   * checkout yet (`path` and `source` null), whether or not this run clones it. An untrusted
+   * target is never cloned or fetched. Absent means every target may: a host applies its own
+   * trust rules in `Ports.resolveVerifyVerbs`.
    */
-  targetTrust?: ((target: TargetCheckout) => Promise<string | null>) | undefined
+  targetTrust?: ((target: TrustTarget) => Promise<string | null>) | undefined
 }
 
 /**
@@ -634,6 +639,11 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
   const effectiveCfg = applyStrategyOverride(env.cfg, args.strategy)
   const writes = wantsWrite(args, env.dryRun)
   const resolved = surveyTargets(args, env)
+  // Before anything is cloned or fetched, so an untrusted target costs no download: it is left
+  // with no checkout, and its PRs are skipped with the gate's reason (`unserved`).
+  if (env.targetTrust !== undefined) {
+    resolved.targets = await trustedTargets(resolved.targets, env, env.targetTrust)
+  }
   // The clones the run uses are locked before the survey fetches them. Only `update --apply`
   // makes clones, and before its survey, so the survey measures them.
   if (env.clones !== undefined) {
@@ -731,20 +741,6 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     }
   }
   releaseIdle()
-  // Before any verify list is asked for, so a list the host refuses for a target skipped here
-  // does not stop the run.
-  const refused = new Set<string>()
-  for (const [repo, group] of groups) {
-    const target = served.get(repo)?.target ?? null
-    if (target === null || env.targetTrust === undefined) continue
-    const why = await env.targetTrust(target)
-    if (why === null) continue
-    refused.add(repo)
-    groups.delete(repo)
-    for (const t of group.targets) {
-      skipped.push({ repo: t.repo, number: t.number, head: t.head, reason: why })
-    }
-  }
   const runId = `${process.pid}.${Date.now()}`
   // Once per repository, not inside `updateAll`'s per-PR loop (`detect` resolves per PR
   // instead; see `verifyVerbs` in update/execute.ts). All of them
@@ -752,14 +748,15 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
   // the run before anything in any repository is pushed. And every surveyed
   // checkout, not only those with a PR to update, so a missing or refused
   // list is reported on every run, not first on the run that needs it. Not one
-  // the trust gate refused, or whose listing failed or drift was not measured.
+  // whose listing failed or drift was not measured, which takes in one the trust
+  // gate refused: it has no checkout.
   const verify = effectiveCfg.verify
   const verifyVerbsOf = new Map<string, readonly string[]>()
   if (verify !== 'none' && verify !== 'detect') {
     const toAsk = new Map<string, string>()
     for (const { repo, measurable, failure } of report.repos) {
       const checkout = served.get(repo)?.path
-      if (measurable && failure === undefined && checkout !== undefined && !refused.has(repo)) {
+      if (measurable && failure === undefined && checkout !== undefined) {
         toAsk.set(repo, checkout)
       }
     }
@@ -777,7 +774,7 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
     removed: discarded,
     refused: keptRefused,
     left: keptLeft,
-  } = settleKept(args, writes, env, served, refused, groups, skipped)
+  } = settleKept(args, writes, env, served, groups, skipped)
   const settings = {
     resolvers: effectiveCfg.resolvers,
     lockfileInstall: effectiveCfg.lockfile_install,
@@ -791,7 +788,7 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
   }
   // Records too old to matter go before this run writes new ones. A rehearsal writes nothing.
   // A target's own store is pruned only when the run updates it, so not for one the trust gate
-  // refused, and a store that fails leaves that target out.
+  // refused (it has no checkout, so no store), and a store that fails leaves that target out.
   if (writes) {
     routed?.prune(new Set(groups.keys()))
     for (const [repo, group] of groups) {
@@ -807,7 +804,7 @@ async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput
   // A repository `settleKept` left with no PR (each one kept, say) has nothing to do either.
   // Dropped only now, so `routed.prune` above treated its attempt store as one the run updates.
   for (const [repo, group] of groups) if (group.targets.length === 0) groups.delete(repo)
-  // Those the trust gate, a broken record or `settleKept` took out.
+  // Those a broken record or `settleKept` took out. One the trust gate refused holds no lock.
   releaseIdle()
   const results: UpdateResult[] = []
   let madeTargetWorktree = false
@@ -953,7 +950,7 @@ interface Group {
 interface Served {
   path: string
   remote: string
-  /** The target as the trust gate sees it; null for the project root, which it is not asked about. */
+  /** The target, as `Ports.targetHome` was asked about it; null for the project root. */
   target: TargetCheckout | null
   /** The directory the run worktrees go under. */
   worktrees: string
@@ -988,26 +985,19 @@ function gitOf(path: string, env: Pick<UpdateEnv, 'git'>): Git {
  * records (D-0005's Build notes list them). The project root is asked about as any other, with
  * `source: 'root'`; its record and lease are `Ports.attempts` and `Ports.lease` where set. Git
  * runs in each checkout with hooks off, and a path other than the project root's is resolved
- * through symlinks once, here.
+ * through symlinks once, here, by {@link identityOf}, as the trust gate saw it.
  */
 function servedTargets(repoTargets: readonly RepoTarget[], env: UpdateEnv): Map<string, Served> {
   const out = new Map<string, Served>()
   for (const t of repoTargets) {
     if (t.path === null) continue
-    // A host's `locate` may answer with the project root's own checkout: that is the project root.
-    const root =
-      t.source === 'root' || t.source === null || realOr(t.path) === realOr(env.projectRoot)
-    // Resolved once: the trust gate, the worktrees and the kept record all see this path.
-    const path = root ? t.path : realOr(t.path)
-    const [owner = '', name = ''] = t.repo.split('/')
+    const root = isProjectRoot(t.path, t.source, env)
+    // Resolved once: the worktrees and the kept record all see this path.
     const target: TargetCheckout = {
-      host: hostKey(t.host ?? 'github.com'),
-      owner,
-      name,
-      path,
+      ...identityOf(t, t.path, root),
       source: root ? 'root' : (t.source as Exclude<typeof t.source, 'root' | null>),
-      remote: t.remote,
     }
+    const path = target.path
     const home = env.ports.targetHome(target)
     const records = ownedUnder([home.worktrees, home.kept])
     out.set(t.repo, {
@@ -1028,6 +1018,71 @@ function servedTargets(repoTargets: readonly RepoTarget[], env: UpdateEnv): Map<
     })
   }
   return out
+}
+
+/**
+ * Whether the checkout at `path` is the project root: by its source, or because a host's `locate`
+ * answered with the project root's own checkout.
+ */
+function isProjectRoot(
+  path: string,
+  source: RepoTarget['source'],
+  env: Pick<UpdateEnv, 'projectRoot'>,
+): boolean {
+  return source === 'root' || source === null || realOr(path) === realOr(env.projectRoot)
+}
+
+/**
+ * A target as the trust gate and `Ports.targetHome` are asked about it, but for `source`: the
+ * repository, its host without the port, its remote, and `path`, resolved through symlinks unless
+ * it is the project root's (`root`). One place, so a trust key and a served path cannot drift
+ * apart.
+ */
+function identityOf<P extends string | null>(
+  t: RepoTarget,
+  path: P,
+  root: boolean,
+): Omit<TrustTarget, 'path' | 'source'> & { path: P } {
+  const [owner = '', name = ''] = t.repo.split('/')
+  return {
+    host: hostKey(t.host ?? 'github.com'),
+    owner,
+    name,
+    path: (path === null || root ? path : realOr(path)) as P,
+    remote: t.remote,
+  }
+}
+
+/**
+ * `targets`, each one `gate` refuses left with no checkout and the gate's reason as `unserved`, so
+ * it is never cloned or fetched and its PRs are skipped with that reason. The gate is asked, one
+ * target at a time since it may ask the person, about every target but the project root that has
+ * a checkout (located, or a managed clone that exists), and, when the run has `clones`, about a
+ * GitHub target with no checkout yet, whether or not this run clones it (a rehearsal does not).
+ * A target already unserved, or one no clone can serve, is left as it is.
+ */
+async function trustedTargets(
+  targets: readonly RepoTarget[],
+  env: UpdateEnv,
+  gate: (target: TrustTarget) => Promise<string | null>,
+): Promise<RepoTarget[]> {
+  const out: RepoTarget[] = []
+  for (const t of targets) {
+    const asked = trustTargetOf(t, env)
+    const why = asked === null ? null : await gate(asked)
+    out.push(why === null ? t : withoutCheckout(t, why))
+  }
+  return out
+}
+
+/** What the trust gate is asked about `t`, or null when it is not asked (see {@link trustedTargets}). */
+function trustTargetOf(t: RepoTarget, env: UpdateEnv): TrustTarget | null {
+  if (t.unserved !== undefined) return null
+  if (t.path === null && !(t.source === null && t.github === true && env.clones !== undefined)) {
+    return null
+  }
+  if (t.path !== null && isProjectRoot(t.path, t.source, env)) return null
+  return { ...identityOf(t, t.path, false), source: t.source }
 }
 
 /** The real path of the git common directory of the checkout at `path`, or undefined. */
@@ -1114,7 +1169,8 @@ function routeAttempts(
  * A kept worktree another git directory owns (a target served from another checkout this time)
  * is removed only when the PR moved or `--discard-kept` asks, and through that directory. Else
  * the PR is skipped as `kept elsewhere`, and the tree and its owner are left alone. A target the
- * trust gate `refused` is not touched.
+ * trust gate refused is not touched: it has no checkout, so it is in neither `served` nor
+ * `groups`.
  *
  * A record the checkout's content could have forged is refused (`KeptRefusal`): one that breaks
  * `readRecord`'s rules, or whose folder its owner does not list as a worktree at that path. It
@@ -1129,7 +1185,6 @@ function settleKept(
   writes: boolean,
   env: UpdateEnv,
   served: ReadonlyMap<string, Served>,
-  refused: ReadonlySet<string>,
   groups: Map<string, Group>,
   skipped: SkippedPr[],
 ): { removed: string[]; refused: KeptRefusal[]; left: { path: string; reason: string }[] } {
@@ -1195,9 +1250,7 @@ function settleKept(
     }
   }
   const places = new Map<string, { checkout: string; place: KeptPlace }>()
-  for (const [repo, s] of served) {
-    if (!refused.has(repo)) places.set(s.kept.dir, { checkout: s.path, place: s.kept })
-  }
+  for (const s of served.values()) places.set(s.kept.dir, { checkout: s.path, place: s.kept })
   for (const [repo, group] of groups) {
     const place = served.get(repo)!.kept
     if (!places.has(place.dir)) places.set(place.dir, { checkout: group.path, place })

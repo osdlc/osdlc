@@ -7,6 +7,8 @@ states: [present, target]
 status: published
 version: "0.3.4"
 registry: "https://crates.io/crates/path-guard"
+published:
+  crates: "0.3.4"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/rust/path-guard
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
