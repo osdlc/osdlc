@@ -5,10 +5,10 @@ language: markdown
 layer: "[apps](../layers/apps.md)"
 states: [present, target]
 status: published
-repo_present: "[osdlc/skillwright](../repos/osdlc-skillwright.md)"
-path_present: harness-reference/corpora/beta
-repo_target: "[osdlc/skillwright](../repos/osdlc-skillwright.md)"
-path_target: harness-reference/corpora/beta
+repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
+path_present: packages/corpora/harness-reference/corpus
+repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
+path_target: packages/corpora/harness-reference/corpus
 tasks:
   - "[8 Use npm](../tasks/8%20Use%20npm.md)"
   - "[23 Claims profile](../tasks/23%20Claims%20profile.md)"

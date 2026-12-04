@@ -37,6 +37,16 @@ properties:
     description: Its page on npm or crates.io. Left out when it is not published.
     type: string
     format: uri
+  published:
+    description: >-
+      Where it is on a registry today, with the latest published version: `npm` and `crates` (crates.io).
+      Left out when it is on neither. The explorer shows it on the card.
+    type: object
+    additionalProperties: false
+    minProperties: 1
+    properties:
+      npm: { type: string, minLength: 1 }
+      crates: { type: string, minLength: 1 }
   repo_present:
     description: The repo that holds it today. Left out when it is not in a repo today.
     type: string

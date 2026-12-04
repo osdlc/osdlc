@@ -301,13 +301,13 @@ A twin can have extras the other doesn't need. It just has to pass the shared ca
 
 | Job | Today | Target |
 |---|---|---|
-| Note parts | osdlc; dev also has a private copy of markdown-tags | osdlc, used from npm and crates.io |
+| Note parts | osdlc; dev's private copies are gone | osdlc, used from npm and crates.io |
 | Corpus model, TypeScript | markdown-vault and vault-graph-core in dev | markdown-corpus in osdlc |
 | Corpus model, Rust | markdown-corpus in osdlc | the same |
-| corpus-schema | osdlc; 0.2.1 is on npm, published from osdlc | the same |
-| Profiles, packs, starter corpora | model-schema and packs in dev, merged to a branch that is not on main yet; the claims and sdlc profiles and the starter are in open pull requests (osdlc/markdown#15, #16 and #19, osdlc/models#1); the planning profile is in osdlc, with the plan | profiles and the starter in osdlc, place not decided (proposed `packages/profiles/*` and `packages/corpora/*`); model-schema and the packs stay in dev for now |
-| Query | markdown-vault-query in dev | dev for now; no move is planned |
-| Render, edit, sites | markdown-render, markdown-render-vue and markdown-vault-astro in osdlc; the rest in dev | the same; no move out of dev is planned |
+| corpus-schema | osdlc; 0.6.0 is on npm, published from osdlc | the same |
+| Profiles, packs, starter corpora | model-schema and packs in dev, merged to a branch that is not on main yet; the claims and sdlc profiles and the starter are in osdlc (`packages/profiles/*`, `packages/corpora/*`) and on npm; the planning profile is in osdlc, with the plan | profiles and the starter in osdlc, at `packages/profiles/*` and `packages/corpora/*`; model-schema and the packs stay in dev for now |
+| Query | markdown-vault-query in dev; corpus-query in osdlc | markdown-vault-query moves to osdlc in the open [osdlc/osdlc#1015](https://github.com/osdlc/osdlc/pull/1015) |
+| Render, edit, sites | markdown-render, markdown-render-vue, markdown-vault-astro and corpus-site in osdlc; markdown-editor and markdown-ui in dev | the same; no move out of dev is planned |
 | Typed records from Rust | markdown-store in rust-ontogen | on the shared parts; it stays in rust-ontogen for now |
 
 The order of the moves is in the plan's [tasks and milestones](../planning/markdown/README.md).

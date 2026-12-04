@@ -38,6 +38,9 @@ after corpus-schema changes.
   yellow ("new") for one that exists only in the target. Red and yellow win over green and blue when
   the whole card is in one state. New edges are yellow, going-away edges are red and dashed, edges in
   both states are grey. The left stripe is the repo, in greys.
+- Each card shows where it is published: a green pill with the registry and its latest version
+  (`npm 0.7.0`, `crates 0.6.0`, or both for a twin pair), or a dashed grey `unpublished` for a
+  package or crate on no registry. The record's `published` field holds it.
 - Each card shows its language as a logo in the top-right corner: TypeScript, Rust, Markdown or YAML.
 - A twin pair, the same library in TypeScript and Rust, is one card with both logos. The data keeps
   two nodes; only the view merges them. Edges to either member attach to the card. When the two

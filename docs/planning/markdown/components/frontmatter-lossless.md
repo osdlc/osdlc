@@ -7,6 +7,8 @@ states: [present, target]
 status: published
 version: "1.1.2"
 registry: "https://www.npmjs.com/package/@osdlc/frontmatter-lossless"
+published:
+  npm: "1.1.2"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/frontmatter-lossless
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

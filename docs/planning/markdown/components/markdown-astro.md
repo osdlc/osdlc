@@ -5,8 +5,10 @@ language: ts
 layer: "[render](../layers/render.md)"
 states: [present, target]
 status: published
-version: "0.8.0"
+version: "0.9.2"
 registry: "https://www.npmjs.com/package/@osdlc/markdown-vault-astro"
+published:
+  npm: "0.9.2"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/markdown-vault-astro
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
@@ -37,7 +39,6 @@ wikilinks at build time.
 - Renamed from @osdlc/markdown-astro. First release 0.8.0 on npm, from osdlc/osdlc
   (osdlc/osdlc#720; #719 merged into its branch). It ships a markdown-vault-astro command.
 - It also depends on @osdlc/cli-tool, a general library with no record here.
-- sksizer/dev still has its own private copy at packages/ts/markdown-astro. Nothing moves out of
-  dev yet (decision D19).
+- sksizer/dev no longer has its own copy: packages/ts/markdown-astro is gone from dev's main.
 - Problem F1: it resolves links its own way (resolveRef takes the first match and finds embeds by
   file name). Task 13 switches it to the shared model and resolver.

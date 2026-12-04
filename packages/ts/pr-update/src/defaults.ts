@@ -82,15 +82,36 @@ export function commandRepair(command: string, timeoutSeconds: number | null = n
   }
 }
 
-/** Options for {@link standalonePorts} beyond its positional ones. */
-export interface StandalonePortsOptions {
-  /** Runs git for `locate`. Defaults to typed-git's. */
+/** Options for {@link standaloneTargetHome}. */
+export interface StandaloneTargetHomeOptions {
+  /**
+   * Runs git: for `locate` in {@link standalonePorts}, and for a target's `git-ref` record and
+   * lease. Defaults to typed-git's.
+   */
   git?: CommandRunner | undefined
   /**
-   * The environment `locate` and `targetHome` read the osdlc directories and
-   * the home directory from. Defaults to `process.env`.
+   * The environment the osdlc directories and the home directory are read from. When given, it
+   * is the only environment read for them. Defaults to `process.env`.
    */
   env?: Record<string, string | undefined> | undefined
+}
+
+/** `T` with every key optional, `undefined` allowed. */
+type Loose<T> = { [K in keyof T]?: T[K] | undefined }
+
+/**
+ * The config keys {@link standaloneTargetHome} reads, each with the schema's default when left
+ * out. A `PrUpdateConfig`, with or without the standalone keys, is one, and so is
+ * `{ attempts: { store: 'git-ref' } }`. With no `attempts.store`, records are files.
+ */
+export interface StandaloneTargetHomeConfig {
+  attempts?: Loose<PrUpdateStandaloneConfig['attempts']> | undefined
+  lease?: Loose<PrUpdateStandaloneConfig['lease']> | undefined
+  repair?: Loose<Pick<PrUpdateConfig['repair'], 'timeout_seconds'>> | undefined
+}
+
+/** Options for {@link standalonePorts} beyond its positional ones. */
+export interface StandalonePortsOptions extends StandaloneTargetHomeOptions {
   /** Passed to `locate`'s `CheckoutLocator` as given: the CLI's SSH alias resolver, or a test's settings. */
   locator?: StandaloneLocateOptions['locator']
   /** The run's managed clones, which serve a target with no checkout (`mirror.ts`). Default none. */
@@ -103,15 +124,10 @@ export interface StandalonePortsOptions {
  * beside the project root's main checkout (`locate.ts`). One locator serves
  * every call on the returned ports, so make one `Ports` per run.
  *
- * Every repository the run updates, the project root included, keeps what the run makes for it
- * in pr-update's osdlc directories (`machine.ts`), under `<host>/<owner>/<name>` with the host's
- * port left out: run worktrees, and the failed ones kept as evidence, in the cache's
- * `worktrees/`; the records of kept ones in the state's `kept/`; and file attempts in the
- * state's `attempts/`. What it still writes in its checkout's git directory: README, "A checkout
- * found on this machine" (`TargetHome`).
- * With `attempts.store: git-ref`, its record and lease are refs on its own checkout's remote,
- * the project root's on `remote` (default `origin`), as `Ports.attempts` and `Ports.lease`; any
- * other target's through its git options (`targetGitOptions`).
+ * Its `targetHome` is `standaloneTargetHome(cfg, opts)`, which says where each repository's
+ * run worktrees, kept trees and records go. With `attempts.store: git-ref`, the project root's
+ * record and lease are refs on `remote` (default `origin`) of `projectRoot`, as `Ports.attempts`
+ * and `Ports.lease`.
  *
  * With `opts.clones`, a target with no checkout is served from its managed clone when one exists.
  *
@@ -190,7 +206,7 @@ export function standalonePorts(
     ...(projectRoot !== undefined && cfg?.attempts?.store === 'git-ref'
       ? refRecords(cfg, remote, projectRoot)
       : {}),
-    targetHome: (target) => standaloneTargetHome(cfg, target, opts.env, opts.git),
+    targetHome: standaloneTargetHome(cfg, opts),
   }
 }
 
@@ -199,7 +215,7 @@ export function standalonePorts(
  * the runner that starts every git call and the environment merged into each one.
  */
 function refRecords(
-  cfg: Partial<PrUpdateStandaloneConfig> & Pick<PrUpdateConfig, 'repair'>,
+  cfg: StandaloneTargetHomeConfig,
   remote: string,
   cwd: string,
   options: { runner?: CommandRunner; env?: Record<string, string> } = {},
@@ -212,27 +228,36 @@ function refRecords(
       remote,
       ...git,
       refPrefix,
-      ttlMs: (cfg.lease?.ttl_seconds ?? defaultLeaseTtlSeconds(cfg.repair.timeout_seconds)) * 1000,
+      ttlMs:
+        (cfg.lease?.ttl_seconds ?? defaultLeaseTtlSeconds(cfg.repair?.timeout_seconds ?? null)) *
+        1000,
     }),
   }
 }
 
 /**
- * A repository's own places in pr-update's directories, read from `env` when asked.
- * `target.host` carries no port, so no path segment holds a `:`. The project root's `git-ref`
- * record and lease are `Ports.attempts` and `Ports.lease`, so its home names none.
+ * The standalone `pr-update` run's `Ports.targetHome`, for a host that wants each repository's
+ * run worktrees, kept trees and records where `pr-update` itself puts them, so
+ * `pr-update kept push` finds a kept tree. It reads `attempts`, `lease` and
+ * `repair.timeout_seconds` from `cfg`, and the directories from `opts.env` when asked.
+ *
+ * Every repository, the project root included, gets `worktrees/<host>/<owner>/<name>/` in the
+ * cache directory, `kept/<host>/<owner>/<name>/` in the state directory and, with the file store,
+ * `attempts/<host>/<owner>/<name>/` in the state directory (`machine.ts`). `target.host` carries
+ * no port, so no path segment holds a `:`. With `attempts.store: git-ref`, a target's record and
+ * lease are refs on its own checkout's remote, through its git options (`targetGitOptions`: hooks
+ * off, and `opts.git` run without the variables that pick a repository); the project root's home
+ * names none, since the project root's are `Ports.attempts` and `Ports.lease`. What a run still
+ * writes in a checkout's git directory: README, "A checkout found on this machine"
+ * (`TargetHome`).
  */
-function standaloneTargetHome(
-  cfg: (PrUpdateConfig & Partial<PrUpdateStandaloneConfig>) | undefined,
-  target: TargetCheckout,
-  env: Record<string, string | undefined> | undefined,
-  git: CommandRunner | undefined,
-): TargetHome {
-  const paths = prUpdatePaths(osdlcDirs(env === undefined ? {} : { env }))
-  const own = (dir: string): string => join(dir, target.host, target.owner, target.name)
-  return {
-    ...standaloneTrees(target, env),
-    ...standaloneRecords(cfg, target, git, own(paths.attempts)),
+export function standaloneTargetHome(
+  cfg?: StandaloneTargetHomeConfig,
+  opts: StandaloneTargetHomeOptions = {},
+): Ports['targetHome'] {
+  return (target) => {
+    const { attempts, ...trees } = ownDirs(target, opts.env)
+    return { ...trees, ...standaloneRecords(cfg, target, opts.git, attempts) }
   }
 }
 
@@ -245,14 +270,28 @@ export function standaloneTrees(
   target: Pick<TargetCheckout, 'host' | 'owner' | 'name'>,
   env: Record<string, string | undefined> | undefined,
 ): Pick<TargetHome, 'worktrees' | 'kept' | 'worktreesRoot'> {
+  const { worktrees, kept, worktreesRoot } = ownDirs(target, env)
+  return { worktrees, kept, worktreesRoot }
+}
+
+/** A repository's own directories in pr-update's, its file attempts' among them, read once. */
+function ownDirs(
+  target: Pick<TargetCheckout, 'host' | 'owner' | 'name'>,
+  env: Record<string, string | undefined> | undefined,
+): { worktrees: string; kept: string; worktreesRoot: string; attempts: string } {
   const paths = prUpdatePaths(osdlcDirs(env === undefined ? {} : { env }))
   const own = (dir: string): string => join(dir, target.host, target.owner, target.name)
-  return { worktrees: own(paths.worktrees), kept: own(paths.kept), worktreesRoot: paths.worktrees }
+  return {
+    worktrees: own(paths.worktrees),
+    kept: own(paths.kept),
+    worktreesRoot: paths.worktrees,
+    attempts: own(paths.attempts),
+  }
 }
 
 /** The standalone run's attempt record and lease of a repository (see `standaloneTargetHome`). */
 function standaloneRecords(
-  cfg: (PrUpdateConfig & Partial<PrUpdateStandaloneConfig>) | undefined,
+  cfg: StandaloneTargetHomeConfig | undefined,
   target: TargetCheckout,
   git: CommandRunner | undefined,
   attempts: string,
