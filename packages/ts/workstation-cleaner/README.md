@@ -66,8 +66,8 @@ export default definePlugin({
 | decide | core | `refuse` blocks, `protest` needs `--allow <code>`, `note` does not gate |
 | re-check | core | discovers and objects again; a candidate now refused is `blocked`, a protest not granted `not-allowed`, a vanished one `gone`, one whose evidence moved, that its owner holds now and did not in the plan, or a `capped` one that grew, `changed`; a plan with a candidate whose owner is no known plugin throws `StalePlan` |
 | prepare | every plugin | before the delete; a throw stops only that candidate, a `FatalRun` stops the run. `ctx.run` holds the candidates the run deletes. A returned sentence is kept in the step's `prepared`, even if the candidate then fails |
-| delete | the owner | returns the receipt sentence |
-| deleted | every other plugin | after the delete; best effort, failures are in the receipt |
+| delete | the owner | returns the receipt sentence, or `{ text, outcome?, freed? }` (see [What a delete came to](#what-a-delete-came-to)) |
+| deleted | every other plugin | after the delete; best effort, failures are in the receipt. Returns `{ outcome: 'not-tracked', text? }` when it keeps no record of the candidate, which the receipt notes and is not an error |
 
 Any hook may answer straight away or return a promise. The core awaits each
 one in turn, one plugin at a time, so `survey`, `recheck` and `clean` return
@@ -366,6 +366,7 @@ without it to the kit it builds; a kit no run has bound removes nothing.
 | `kit.onPath(program)` | Whether a program is on PATH. |
 | `kit.candidate({ kind, path \| ref, ... })` | A candidate with its id (`<kind>:<path>` or `<kind>:<ref>`) and the plugin as owner. |
 | `kit.run(argv, { signal, check })` | Runs a program through `@osdlc/command-seam`, with a time limit (`RUN_LIMIT_MS`, 30 seconds) and stopped when `ctx.signal` aborts; `ok` when it exited 0, a `CommandFailed` throw with `check`. |
+| `kit.removeFolder(path, ctx?)` | `kit.remove`, answered as `delete` may answer: `{ text, outcome: 'removed', freed }` with the bytes measured just before (no `freed` when they could not be read), or `{ text, outcome: 'already-gone' }`. Return it from `delete`. |
 | `kit.remove(path, ctx?)` | Removes a folder only if it is still inside the plugin's roots, is one of its self roots, or is inside a target or a linked worktree of one (as in [containment](#paths-refs-and-containment)) by its real path, as the core bound them this run; checks it is gone and returns the receipt sentence. Where something in it may not be removed, its read-only folders and files are made writable and the removal tried once more. It removes nothing in a survey's hooks before that survey binds it, in a ref candidate's `delete`, or once `clean` is over. With `ctx`, it removes nothing once `ctx.signal` has aborted, and given `delete`'s `ctx` it holds to that call's bounds even while another run binds the same plugin. |
 
 `idleHoursSetting` is the `idleHours` setting: a plugin that declares it
@@ -386,6 +387,33 @@ walk that finishes at the re-check does not read as `changed`.
 A candidate whose delete takes whatever is there by then, as a prune does, sets
 `capped: true`. The re-check drops one whose `bytes` are more than the plan
 showed as `changed`; fewer are fine.
+
+### What a delete came to
+
+`delete` may return a plain string, the receipt sentence, or an object that
+says more:
+
+```ts
+delete: (c, ctx) => ({ text: `removed ${c.path}`, outcome: 'removed', freed: 1_234_567 })
+```
+
+| Field | Meaning |
+| --- | --- |
+| `text` | The receipt sentence, as a string answer is. |
+| `outcome` | `removed`: it deleted something. `already-gone`: there was nothing left to delete. `freed-nothing`: it ran, as a prune or a cache command does, and took no space back. Leave it out when you cannot tell. |
+| `freed` | Bytes it freed, measured: a folder's size just before it went, or a cache's size before less its size after. |
+
+The receipt keeps them on the step (`outcome`, `freed`), and the results every
+view shows count on them: the headline's freed total, and the cards for
+deleted, already gone and freed nothing. `kit.removeFolder` answers this way.
+An unknown `outcome` or a `freed` that is not a count of bytes is dropped; a
+string answer is still a whole answer. `DELETE_OUTCOMES` lists the outcomes.
+
+A `deleted` hook that had nothing to do because it keeps no record of the
+candidate returns `{ outcome: 'not-tracked', text? }`, as the `orca` plugin
+does when Orca had already let the worktree go. The receipt records it beside
+the plugin (`notified[].outcome`), and the results list it as a note, not an
+error. A throw is still an error.
 
 ### Explaining states
 

@@ -1912,7 +1912,9 @@ candidates:
       { shippedDescriptors: h.shipped },
     )
     expect(r.code).toBe(0)
-    expect(r.out).toMatch(/done\s+mine:~\/\.cache\/mine/)
+    expect(r.out).toMatch(
+      /^Done: 1 deleted, [\d.]+ KB freed\n\nDeleted \(1\)\n  - ~\/\.cache\/mine/,
+    )
     expect(existsSync(join(h.home, '.cache', 'mine'))).toBe(false)
   })
 })
@@ -1978,7 +1980,7 @@ describe('packages', () => {
       join(h.cwd, 'r.json'),
     ])
     expect(clean.code).toBe(0)
-    expect(clean.out).toMatch(/done\s+scratch:~\/\.fixture\/old/)
+    expect(clean.out).toMatch(/Deleted \(1\)\n  - ~\/\.fixture\/old/)
     expect(existsSync(join(h.home, '.fixture', 'old'))).toBe(false)
     expect(existsSync(join(h.home, '.fixture', 'kept'))).toBe(true)
   })
@@ -2719,7 +2721,8 @@ describe('plan and clean', () => {
     // The archive's first parent is the remote main, the second the work it holds.
     expect(git(bare, ['rev-parse', `${archive}^2`])).toBe(wip)
     expect(git(dir, ['branch', '--format=%(refname:short)'])).not.toContain('topic')
-    expect(r.out).toContain(`done branch:${dir}:topic`)
+    expect(r.out).toContain('Deleted (1)\n  - worker · branch topic\n')
+    expect(r.out).toContain('; deleted branch topic\n')
     expect(r.out).toContain(archive)
   })
 
@@ -3240,12 +3243,14 @@ describe('plan and clean', () => {
     }
     const r = await run(['clean', '--yes'], cwd, env, { plugins: [p] })
     expect(r.code).toBe(11)
+    // Each line of the message stays under its card.
+    expect(r.out).toMatch(/Failed \(1\)\n  The delete failed \(1\)\n    .+\n/)
     expect(r.out).toContain(
-      '  FAILED  artifact:multi\n' +
-        '          command failed (exit 1): tool rm x\n' +
-        '          error: first line\n' +
-        '          error: second line\n',
+      '    command failed (exit 1): tool rm x\n' +
+        '    error: first line\n' +
+        '    error: second line\n',
     )
+    expect(r.out).toContain('    - multi\n')
   })
 
   test('-i: a yes to a protest allows only the row asked about', async () => {
@@ -3297,7 +3302,10 @@ describe('plan and clean', () => {
     })
     expect(r.code).toBe(0)
     expect(b.removed).toEqual([])
-    expect(r.out).toContain('  skip    artifact:b\n          not-allowed: you said no to lossy')
+    expect(r.out).toContain('Done: 1 deleted · 1 left out\n')
+    expect(r.out).toMatch(
+      /Skipped or left out \(1\)\n.*\n.*\n    you said no to lossy.*\n.*\n    - b\n/,
+    )
     const saved = JSON.parse(readFileSync(receipt, 'utf8')) as Receipt
     expect(saved.dropped).toEqual([
       expect.objectContaining({
@@ -3585,7 +3593,8 @@ describe('plan and clean', () => {
     expect(a.removed).toEqual(['artifact:a'])
     expect(b.removed).toEqual([])
     // The preview and the receipt each name the skip and why.
-    expect(r.out.split('  skip    artifact:b\n          blocked: b: in use\n')).toHaveLength(3)
+    expect(r.out).toContain('  skip    artifact:b\n          blocked: b: in use\n')
+    expect(r.out).toMatch(/Skipped or left out \(1\)\n(.*\n)*    b: in use\n(.*\n)*    - b\n/)
   })
 
   test('--help and a missing plan file', async () => {

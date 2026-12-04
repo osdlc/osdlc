@@ -5,7 +5,7 @@
  * Types only, so the browser bundle pulls in nothing of Node.
  */
 
-import type { Explanation } from '../explain.ts'
+import type { Explanation, TodoItem } from '../explain.ts'
 import type { CleanEvent, SurveyEvent } from '../run.ts'
 
 export type { Explanation }
@@ -145,6 +145,77 @@ export interface StepView {
   explain?: Explanation | undefined
 }
 
+/**
+ * What a run came to, for a person: the receipt's `outcome`, `dry-run` for a
+ * dry run, and `running` for one not finished (or that stopped without
+ * saying so).
+ */
+export type ResultOutcome =
+  'done' | 'partly-done' | 'nothing-deleted' | 'stopped' | 'dry-run' | 'running'
+
+/** One row of a result card. */
+export interface ResultRow {
+  id: string
+  /** The short name: `<repo> · .worktrees/x`, `…/scratchpad/wt/x`, `~/.cache/uv`. */
+  name: string
+  /** The full id, with `~` for home, for a hover or a fold. */
+  full: string
+  kind: string
+  owner: string
+  /** What happened to it, in plain words; null when the card says it all. */
+  text: string | null
+  /** Bytes it freed, or would; null when not known. */
+  bytes: number | null
+  /** The facts a fold shows: the plugin, what it said, who prepared it, who was told. */
+  details: Array<{ label: string; value: string }>
+}
+
+/**
+ * Rows with one cause, told once: the explanation's title, what it means,
+ * why (when it is the same for every row) and what to do, then the rows.
+ */
+export interface ResultCard {
+  title: string
+  means?: string | undefined
+  why?: string | undefined
+  todo?: TodoItem[] | undefined
+  rows: ResultRow[]
+  /** What the rows freed, or would: in a Deleted card. */
+  bytes?: Tally | undefined
+}
+
+/** One kind of result: what was deleted, refused, failed, skipped, or noted. */
+export interface ResultSection {
+  key: 'deleted' | 'would-run' | 'refused' | 'failed' | 'skipped' | 'notes'
+  title: string
+  /** How many rows it holds; a note counts once per row it names. */
+  count: number
+  cards: ResultCard[]
+}
+
+/**
+ * A run's results as one model: the headline, the counts, and the rows by
+ * outcome with rows of one cause merged. The web clean, History, the
+ * report and the command line all show this.
+ */
+export interface ResultSummary {
+  outcome: ResultOutcome
+  /** `Done`, `Partly done`, `Nothing deleted`, `Stopped`, `Dry run`, `Not finished`. */
+  label: string
+  /** `Partly done: 14 deleted, 17.4 GB freed · 10 refused · 1 skipped`. */
+  headline: string
+  counts: {
+    deleted: number
+    wouldRun: number
+    refused: number
+    failed: number
+    skipped: number
+    leftOut: number
+  }
+  freed: Tally
+  sections: ResultSection[]
+}
+
 /** A receipt, ready to show. */
 export interface ReceiptView {
   kind: 'receipt'
@@ -169,6 +240,8 @@ export interface ReceiptView {
   skipped: number
   /** What each state on the page means. */
   legend: LegendRow[]
+  /** The results as a person reads them. */
+  summary: ResultSummary
 }
 
 /** One receipt in the state folder, as the history lists it. */
@@ -177,6 +250,9 @@ export interface ReceiptEntry {
   name: string
   startedAt: string | null
   status: string | null
+  /** What the run came to, and its headline; null when it could not be read. */
+  outcome: ResultOutcome | null
+  headline: string | null
   source: string | null
   steps: number
   deleted: number

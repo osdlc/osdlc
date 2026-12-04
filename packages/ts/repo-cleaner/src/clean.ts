@@ -773,11 +773,19 @@ function assertNoLiveProcess(path: string, probe: ProcessProbe): void {
   try {
     busy = busyHolders(probe.holders(path, { fresh: true }))
   } catch (err) {
-    throw new Error(`refused: cannot tell whether a process runs in ${path}: ${errorText(err)}`)
+    throw new Refusal(`refused: cannot tell whether a process runs in ${path}: ${errorText(err)}`, {
+      code: 'process-unknown',
+      path,
+    })
   }
   if (busy.length > 0) {
-    throw new Error(
+    throw new Refusal(
       `refused: running in ${path}: ${busy.map((h) => `${h.command} (pid ${h.pid})`).join(', ')}`,
+      {
+        code: 'live-process',
+        path,
+        processes: busy.map((h) => ({ command: h.command, pid: h.pid })),
+      },
     )
   }
 }
@@ -799,7 +807,9 @@ function assertSafeToForce(path: string, git: Git, a: Accepted): void {
   }
   const report = inspectSubmodules(git, path)
   reasons.push(...submoduleHazards(report, { discard: a.discard, abandon: a.abandon }))
-  if (reasons.length > 0) throw new Error(`refused: ${reasons.join('; ')}`)
+  if (reasons.length > 0) {
+    throw new Refusal(`refused: ${reasons.join('; ')}`, { code: 'unsafe-force', path, reasons })
+  }
 }
 
 /**
@@ -907,9 +917,19 @@ function execute(
       // The sweep that accepted this row is behind us; ask again just before
       // acting, so an owner that came back keeps its lock.
       const owner = parseLockOwner(row.evidence.lockReason ?? null)
-      if (owner === null) throw new Error(`refused: lock on ${path} names no owner`)
-      if (probe.alive(owner.pid, owner.startedAt))
-        throw new Error(`refused: lock owner pid ${owner.pid} is alive`)
+      if (owner === null) {
+        throw new Refusal(`refused: lock on ${path} names no owner`, {
+          code: 'lock-no-owner',
+          path,
+        })
+      }
+      if (probe.alive(owner.pid, owner.startedAt)) {
+        throw new Refusal(`refused: lock owner pid ${owner.pid} is alive`, {
+          code: 'lock-owner-alive',
+          path,
+          pid: owner.pid,
+        })
+      }
       if (row.evidence.onDisk !== false) assertNoLiveProcess(path, probe)
       at.worktreeUnlock(path)
       const entry = at.worktrees().find((w) => resolve(w.path) === resolve(path))
@@ -928,7 +948,10 @@ function execute(
       // asked again, so one that went stale since the check is not taken.
       const others = pruneCollateral(at, removedHere)
       if (others.length > 0) {
-        throw new Error(`refused: pruning would also drop ${others.join(', ')}`)
+        throw new Refusal(`refused: pruning would also drop ${others.join(', ')}`, {
+          code: 'prune-drops-others',
+          others,
+        })
       }
       at.worktreePrune()
       if (registered(row.name)) throw new Error('still registered after prune')
@@ -944,7 +967,10 @@ function execute(
         stamp !==
           worktreeStamp(at.at(path), archive.options!, row.risks.includes('discard-changes'))
       ) {
-        throw new Error(`refused: ${path} changed since it was archived`)
+        throw new Refusal(`refused: ${path} changed since it was archived`, {
+          code: 'changed-since-archived',
+          path,
+        })
       }
       const force = removeIsForced(row.evidence)
       if (force) assertSafeToForce(path, git, a!)
@@ -961,7 +987,12 @@ function execute(
       if (row?.kind !== 'branch') throw new Error('delete-branch without a branch')
       const name = row.name
       const holder = at.worktrees().find((w) => w.branch === name)
-      if (holder !== undefined) throw new Error(`refused: checked out in ${holder.path}`)
+      if (holder !== undefined) {
+        throw new Refusal(`refused: checked out in ${holder.path}`, {
+          code: 'checked-out-elsewhere',
+          path: holder.path,
+        })
+      }
       at.deleteRef(`refs/heads/${name}`, { expected: step.expectedSha! })
       // `update-ref -d` does not remove the `branch.<name>` config section.
       at.configRemoveSection(`branch.${name}`)
@@ -999,7 +1030,10 @@ function execute(
           return new Gone(`already gone from ${remote}`)
         }
         const why = refused.rawReason === null ? '' : ` (${refused.rawReason})`
-        throw new Error(`${refused.summary}${why}: ${PUSH_REJECTIONS[refused.rejection].message}`)
+        throw new Refusal(
+          `${refused.summary}${why}: ${PUSH_REJECTIONS[refused.rejection].message}`,
+          { code: 'push-rejected' },
+        )
       }
       if (remoteTip(remote, ref) !== undefined) throw new Error(`ls-remote still lists ${ref}`)
       return 'ls-remote lists nothing'
@@ -1021,6 +1055,8 @@ interface StepContext {
   unlocked: Set<string>
   /** Each archived worktree's stamp, by `<repo>\0<row>`. */
   stamps: Map<string, string>
+  /** Why each failed step failed, by step, when `removeCandidate` asks. */
+  reasons?: Map<Step, RemovalReason>
 }
 
 /** Run one step and record how it went on the step: its `result`, `verification` and `error`. Never throws. */
@@ -1046,6 +1082,7 @@ function runStep(
   } catch (err) {
     step.result = 'failed'
     step.error = errorText(err)
+    ctx.reasons?.set(step, err instanceof Refusal ? err.reason : { code: 'failed' })
     if (a !== null && step.action !== 'unlock-worktree' && ctx.unlocked.has(a.row.name)) {
       step.error += `; the lock on ${a.row.name} was cleared earlier in this run and is not restored`
     }
@@ -1183,6 +1220,85 @@ export interface RemoveCandidateOptions extends Runners {
   onStepDone?: ((step: Step) => void) | undefined
 }
 
+/**
+ * Why {@link removeCandidate} did not complete, as a code a caller can act
+ * on, with the facts it rests on. `error` keeps the same reason as text.
+ *
+ * - `not-runnable`: the row is not one a run deletes (blocked, kept, or with no action).
+ * - `caller-inside`: the worktree is the one the caller stands in.
+ * - `risks-unreadable`: what it risks could not be read.
+ * - `needs-allow`: it carries risks not granted; `missing` names them.
+ * - `no-remote`: an archive was asked for and the repository has no remote.
+ * - `not-archived`: the archive it was given does not hold it.
+ * - `changed-since-archived`: it changed after it was archived.
+ * - `archive-failed`: the archive push failed; nothing was deleted.
+ * - `lock-no-owner`, `lock-owner-alive`: its lock names no owner, or one still alive.
+ * - `process-unknown`, `live-process`: whether a program works in it could not be
+ *   told, or one does; `processes` names them.
+ * - `unsafe-force`: a forced remove would now lose what was not allowed; `reasons` says what.
+ * - `prune-drops-others`: its record goes only by `git worktree prune`, which would also
+ *   drop the records of `others`, worktrees of the repository whose folders are missing
+ *   or have no `.git` (git calls them prunable).
+ * - `checked-out-elsewhere`: the branch is checked out in the worktree at `path`.
+ * - `push-rejected`: the remote refused the delete push.
+ * - `failed`: a git command failed, or what it did could not be confirmed.
+ */
+export type RemovalReason =
+  | { code: 'not-runnable' }
+  | { code: 'caller-inside' }
+  | { code: 'risks-unreadable' }
+  | { code: 'needs-allow'; missing: Risk[] }
+  | { code: 'no-remote'; repo: string }
+  | { code: 'not-archived' }
+  | { code: 'changed-since-archived'; path: string }
+  | { code: 'archive-failed' }
+  | { code: 'lock-no-owner'; path: string }
+  | { code: 'lock-owner-alive'; path: string; pid: number }
+  | { code: 'process-unknown'; path: string }
+  | { code: 'live-process'; path: string; processes: Array<{ command: string; pid: number }> }
+  | { code: 'unsafe-force'; path: string; reasons: string[] }
+  | { code: 'prune-drops-others'; others: string[] }
+  | { code: 'checked-out-elsewhere'; path: string }
+  | { code: 'push-rejected' }
+  | { code: 'failed' }
+
+/** Every {@link RemovalReason} code. */
+export const REMOVAL_CODES = [
+  'not-runnable',
+  'caller-inside',
+  'risks-unreadable',
+  'needs-allow',
+  'no-remote',
+  'not-archived',
+  'changed-since-archived',
+  'archive-failed',
+  'lock-no-owner',
+  'lock-owner-alive',
+  'process-unknown',
+  'live-process',
+  'unsafe-force',
+  'prune-drops-others',
+  'checked-out-elsewhere',
+  'push-rejected',
+  'failed',
+] as const satisfies ReadonlyArray<RemovalReason['code']>
+
+/** A refusal or failure thrown inside a step, carrying its {@link RemovalReason}. */
+class Refusal extends Error {
+  override name = 'Refusal'
+  readonly reason: RemovalReason
+  constructor(message: string, reason: RemovalReason) {
+    super(message)
+    this.reason = reason
+  }
+}
+
+/** Why a candidate is refused before any step runs: the text, and its code. */
+interface Refused {
+  error: string
+  reason: RemovalReason
+}
+
 /** What taking one candidate did. */
 export interface CandidateRemoval {
   /** Every step taken, the failed one last. Empty when the candidate was refused before any. */
@@ -1192,6 +1308,8 @@ export interface CandidateRemoval {
   archiveFailed: boolean
   /** Why it did not complete: the failed step's error, or the refusal. Null when `ok`. */
   error: string | null
+  /** `error` as a code with its facts. Null when `ok`. */
+  reason: RemovalReason | null
 }
 
 /** The row a candidate stands for. */
@@ -1213,14 +1331,19 @@ function acceptCandidate(
   candidate: CleanCandidate,
   opts: RemoveCandidateOptions,
   archive: ArchiveOptions | undefined,
-): Accepted | string {
+): Accepted | Refused {
+  const no = (error: string, reason: RemovalReason): Refused => ({ error, reason })
   const row = rowOfCandidate(candidate)
-  if (!runnable(row)) return `refused: ${candidate.id} ${candidate.why}`
+  if (!runnable(row)) {
+    return no(`refused: ${candidate.id} ${candidate.why}`, { code: 'not-runnable' })
+  }
   const cwd = opts.cwd ?? process.cwd()
   // Anchored without folding `..`, as the sweep does, so a `..` after a symlink is judged where it really is.
   const absCwd = isAbsolute(cwd) ? cwd : `${process.cwd()}${sep}${cwd}`
   if (row.kind === 'worktree' && nodeGuard.contains(row.name, absCwd)) {
-    return `refused: ${candidate.id} is the worktree the caller stands in`
+    return no(`refused: ${candidate.id} is the worktree the caller stands in`, {
+      code: 'caller-inside',
+    })
   }
   const allow = new Set(opts.allow ?? [])
   let judged: ReturnType<typeof judgeRisks>
@@ -1232,10 +1355,13 @@ function acceptCandidate(
       (path) => new Git(path, { runner: opts.git }),
     )
   } catch (err) {
-    return `refused: ${candidate.id}: ${errorText(err)}`
+    return no(`refused: ${candidate.id}: ${errorText(err)}`, { code: 'risks-unreadable' })
   }
   if (judged.missing.length > 0) {
-    return `refused: ${candidate.id} needs ${judged.missing.join(', ')}`
+    return no(`refused: ${candidate.id} needs ${judged.missing.join(', ')}`, {
+      code: 'needs-allow',
+      missing: [...judged.missing],
+    })
   }
   return {
     repo: candidate.repo,
@@ -1291,7 +1417,7 @@ export function archiveCandidates(
   for (const c of candidates) {
     if (!mayContribute(c)) continue
     const a = acceptCandidate(c, opts, opts.archive)
-    if (typeof a === 'string') refused.set(c.id, a)
+    if ('error' in a) refused.set(c.id, a.error)
     else jobs.push({ id: c.id, row: a.row, discardAllowed: a.discardNamed })
   }
   const made = { repo: first.repo, options: opts.archive, refused }
@@ -1319,16 +1445,24 @@ const tipOf = (row: Row): string => (row.kind === 'worktree' ? '' : row.evidence
  * by the commit its candidate names, which `delete-branch` deletes it at; a
  * worktree's files are not read here.
  */
-function notArchived(candidate: CleanCandidate, archived: CandidateArchive): string | null {
+function notArchived(candidate: CleanCandidate, archived: CandidateArchive): Refused | null {
   if (!mayContribute(candidate)) return null
   const left = archived.refused.get(candidate.id)
-  if (left !== undefined) return left
+  if (left !== undefined) return { error: left, reason: { code: 'not-archived' } }
   const stamp = archived.repo === candidate.repo ? archived.stamps.get(candidate.id) : undefined
-  if (stamp === undefined) return `refused: ${candidate.id} was not archived`
+  if (stamp === undefined) {
+    return {
+      error: `refused: ${candidate.id} was not archived`,
+      reason: { code: 'not-archived' },
+    }
+  }
   const row = rowOfCandidate(candidate)
   return row.kind === 'worktree' || stamp === tipOf(row)
     ? null
-    : `refused: ${candidate.path} changed since it was archived`
+    : {
+        error: `refused: ${candidate.path} changed since it was archived`,
+        reason: { code: 'changed-since-archived', path: candidate.path },
+      }
 }
 
 /**
@@ -1342,7 +1476,7 @@ export function archiveProblem(
   opts: Pick<Runners, 'git'> = {},
 ): string | null {
   const missing = notArchived(candidate, archived)
-  if (missing !== null || !mayContribute(candidate)) return missing
+  if (missing !== null || !mayContribute(candidate)) return missing?.error ?? null
   const row = rowOfCandidate(candidate)
   if (row.kind !== 'worktree') return null
   let now: string
@@ -1378,15 +1512,16 @@ export function removeCandidate(
   opts: RemoveCandidateOptions = {},
 ): CandidateRemoval {
   const now = opts.now ?? (() => new Date())
-  const refused = (error: string): CandidateRemoval => ({
+  const refused = ({ error, reason }: Refused): CandidateRemoval => ({
     steps: [],
     ok: false,
     archiveFailed: false,
     error,
+    reason,
   })
   const archive = opts.archived?.options ?? opts.archive
   const a = acceptCandidate(candidate, opts, archive)
-  if (typeof a === 'string') return refused(a)
+  if ('error' in a) return refused(a)
   const { row } = a
   const steps: Array<[Step, Accepted | null]> = stepsFor(a).map((step) => [step, a])
   const stamps = new Map<string, string>()
@@ -1398,7 +1533,12 @@ export function removeCandidate(
     const stamp = opts.archived.stamps.get(row.id)
     if (stamp !== undefined) stamps.set(`${a.repo}\0${row.id}`, stamp)
   } else if (archive !== undefined && mayContribute(row)) {
-    if (candidate.remote === null) return refused(noRemote(candidate.repo))
+    if (candidate.remote === null) {
+      return refused({
+        error: noRemote(candidate.repo),
+        reason: { code: 'no-remote', repo: candidate.repo },
+      })
+    }
     const step = pending(
       candidate.repo,
       row.id,
@@ -1419,6 +1559,7 @@ export function removeCandidate(
     measure: (path) => sizeOf(path, { du: opts.du }),
     unlocked: new Set(),
     stamps,
+    reasons: new Map(),
   }
   const taken: Step[] = []
   for (const [step, accepted] of steps) {
@@ -1430,13 +1571,17 @@ export function removeCandidate(
     })
     opts.onStepDone?.(step)
     if (step.result === 'failed') {
+      const archiveFailed = step.action === 'archive'
       return {
         steps: taken,
         ok: false,
-        archiveFailed: step.action === 'archive',
+        archiveFailed,
         error: step.error ?? 'failed',
+        reason: archiveFailed
+          ? { code: 'archive-failed' }
+          : (ctx.reasons!.get(step) ?? { code: 'failed' }),
       }
     }
   }
-  return { steps: taken, ok: true, archiveFailed: false, error: null }
+  return { steps: taken, ok: true, archiveFailed: false, error: null, reason: null }
 }

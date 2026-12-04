@@ -21,7 +21,7 @@ import { shellJoin, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { RISKS, type Kind } from '@osdlc/repo-cleaner'
+import { REMOVAL_CODES, RISKS, type Kind } from '@osdlc/repo-cleaner'
 
 import {
   BUILT_IN_PLUGINS,
@@ -40,11 +40,12 @@ import {
   pluginKit,
   survey,
   type Ctx,
+  type DeleteResult,
   type GitPluginOptions,
   type Plugin,
 } from '../src/index.ts'
 import { explanationOf, shellQuote, shellWords } from '../src/explain.ts'
-import { GIT_LEGEND, costOf } from '../src/git.ts'
+import { GIT_LEGEND, costOf, refusalKey } from '../src/git.ts'
 import { planView } from '../src/view.ts'
 import { contractSuite, fakeContext, fakeRunner } from '../src/testing.ts'
 
@@ -277,7 +278,15 @@ describe('the git plugin', () => {
     const pick = [`worktree:${fx.worktree}`, `branch:${realpathSync(fx.root)}:wt-branch`]
     const receipt = await clean(plan(s, { select: pick }), [fx.plugin], fx.ctx, { receiptPath })
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual(pick.map((id) => [id, 'ok']))
-    expect(receipt.steps[0]!.delete).toBe('directory gone and unregistered')
+    expect(receipt.steps[0]).toMatchObject({
+      delete: "removed the worktree folder and git's record of it",
+      outcome: 'removed',
+      freed: expect.any(Number),
+    })
+    expect(receipt.steps[1]).toMatchObject({
+      delete: 'deleted branch wt-branch',
+      outcome: 'removed',
+    })
     expect(existsSync(fx.worktree)).toBe(false)
     expect(branches(fx.root)).not.toContain('wt-branch')
     expect(branches(fx.root)).toContain('unmerged')
@@ -523,7 +532,7 @@ describe('the git plugin', () => {
     for (const name of ['unmerged', 'other']) {
       const c = found.find((x) => x.id === `branch:${realpathSync(fx.root)}:${name}`)!
       expect(plugin.prepare!(c, ctx)).toContain('refs/heads/archive/')
-      expect(plugin.delete!(c, ctx)).toContain('refs/heads/archive/')
+      expect((plugin.delete!(c, ctx) as DeleteResult).text).toContain('refs/heads/archive/')
     }
     expect(branches(fx.root)).not.toContain('other')
     expect(archives(fx.bare)).toHaveLength(2)
@@ -863,6 +872,72 @@ describe('explanations', () => {
     const row = s.candidates.find((c) => c.id === id)!
     expect(row.heldBecause?.title).toBe(GIT_LEGEND['held:blocked']!.title)
     expect((row.heldBecause!.todo ?? []).some((t) => t.flag?.startsWith('--pick'))).toBe(false)
+  })
+
+  test("each of repo-cleaner's refusal codes has its own legend entry, saying what it means and what to do", () => {
+    const keys = REMOVAL_CODES.map((code) =>
+      refusalKey({ code } as Parameters<typeof refusalKey>[0]),
+    )
+    expect(new Set(keys).size).toBe(REMOVAL_CODES.length)
+    for (const key of keys) {
+      expect(GIT_LEGEND[key]?.title, key).toBeTruthy()
+      expect(GIT_LEGEND[key]?.means, key).toBeTruthy()
+      expect(GIT_LEGEND[key]?.todo?.length, key).toBeGreaterThan(0)
+    }
+    expect(refusalKey(null)).toBe('fail:git-failed')
+  })
+
+  test('a prune that would drop other broken worktrees names them all and the exact command', async () => {
+    const fx = fixture()
+    const away = realpathSync(mkdtempSync(join(tmpdir(), 'hc-prune-')))
+    cleanups.push(() => rmSync(away, { recursive: true, force: true }))
+    const [a, b] = [join(away, 'gone-a'), join(away, 'gone-b')]
+    // Each folder stays, without its .git: only git worktree prune drops its record.
+    for (const at of [a, b]) {
+      sh(fx.root, ['worktree', 'add', '-q', '-b', basename(at), at, 'main'])
+      rmSync(join(at, '.git'))
+    }
+    const ctx = fakeContext({ cwd: fx.root, targets: [fx.root, away] })
+    const s = await survey([fx.plugin], ctx)
+    const receipt = await clean(plan(s, { select: [`worktree:${a}`] }), [fx.plugin], ctx)
+    const step = receipt.steps[0]!
+    expect(step).toMatchObject({ result: 'failed', error: `refused: pruning would also drop ${b}` })
+    expect(step.explain).toEqual({
+      title: GIT_LEGEND['fail:prune-drops-others']!.title,
+      means: GIT_LEGEND['fail:prune-drops-others']!.means,
+      why:
+        `This repo (${basename(fx.root)}) has 2 registered worktrees whose folders are missing or broken (git calls them prunable): gone-a and gone-b. ` +
+        'Removing one prunes them all, so it stopped. Not in this clean: gone-b.',
+      todo: [
+        {
+          text: 'To finish: prune them all yourself, then sweep again',
+          flag: shellJoin(['git', '-C', realpathSync(fx.root), 'worktree', 'prune']),
+        },
+      ],
+    })
+    // Nothing was pruned.
+    expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(b)
+  })
+
+  test('a branch deleted since the survey is recorded as already gone', async () => {
+    const fx = fixture()
+    const s = await survey([fx.plugin], fx.ctx)
+    const id = `branch:${realpathSync(fx.root)}:wt-branch`
+    const p = plan(s, { select: [`worktree:${fx.worktree}`, id] })
+    const steps = (await clean(p, [fx.plugin], fx.ctx)).steps
+    expect(steps.map((x) => [x.id, x.result, x.outcome])).toEqual([
+      [`worktree:${fx.worktree}`, 'ok', 'removed'],
+      [id, 'ok', 'removed'],
+    ])
+    const again = fixture()
+    const s2 = await survey([again.plugin], again.ctx)
+    const id2 = `branch:${realpathSync(again.root)}:unmerged`
+    sh(again.root, ['branch', '-q', '-D', 'unmerged'])
+    const c = s2.candidates.find((x) => x.id === id2)!
+    expect(again.plugin.delete!(c, again.ctx)).toEqual({
+      text: 'branch unmerged was already gone',
+      outcome: 'already-gone',
+    })
   })
 
   test('a delete it cannot do says why, with the message unchanged', () => {

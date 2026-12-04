@@ -125,6 +125,7 @@ import {
   type PluginDefinition,
   type RunCtx,
 } from './types.ts'
+import { summarize, summaryText } from './results.ts'
 import { cleanView, planView, receiptView } from './view.ts'
 import type {
   CleanProgressEvent,
@@ -1826,24 +1827,13 @@ function renderPreview(d: Decision, home: string, archived: readonly string[]): 
   return block(lines) + push + `would delete: ${d.run.length} item(s)\n`
 }
 
-/** `text` under a receipt row: every line indented, as a `CommandFailed`'s stderr runs over several. */
-const underRow = (text: string): string => `          ${text.replace(/\n/g, '\n          ')}`
-
-function renderReceipt(r: Receipt, path: string, home: string): string {
-  const lines: string[] = []
-  for (const s of r.steps) {
-    lines.push(
-      `  ${s.result === 'ok' ? 'done' : s.result.toUpperCase().padEnd(7)} ${tildeId(s.id, home)}`,
-      underRow(s.delete ?? s.error ?? ''),
-    )
-    for (const p of s.prepared ?? []) lines.push(underRow(p))
-    for (const n of s.notified)
-      if (n.error !== null) lines.push(underRow(`${n.plugin}: ${n.error}`))
-  }
-  for (const x of r.dropped) {
-    lines.push(`  skip    ${tildeId(x.id, home)}`, underRow(`${x.reason}: ${x.detail}`))
-  }
-  return block(lines) + `receipt: ${stripControls(path)} (${r.status})\n`
+/** What a clean did, as the results every view shows (see `results.ts`), then where its receipt is. */
+function renderReceipt(r: Receipt, path: string, home: string, plan?: Plan): string {
+  const summary = summarize(r, { plan, tilde: (id) => tildeId(id, home) })
+  return (
+    stripControls(summaryText(summary), { newline: true }) +
+    `receipt: ${stripControls(path)} (${r.status})\n`
+  )
 }
 
 const stamp = (d: Date): string => d.toISOString().replace(/[:.]/g, '-')
@@ -2106,7 +2096,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   ctx.io.stdout(
     json
       ? `${JSON.stringify({ receiptPath, notes, receipt }, null, 2)}\n`
-      : renderReceipt(receipt, receiptPath, home),
+      : renderReceipt(receipt, receiptPath, home, plan),
   )
   return receipt.status === 'failed' ? EXIT_STEP_FAILED : EXIT.ok
 }
@@ -2168,10 +2158,13 @@ function receiptEntries(dir: string): ReceiptEntry[] {
     .map((n): ReceiptEntry => {
       try {
         const r = ReceiptSchema.parse(JSON.parse(readFileSync(join(dir, n), 'utf8')))
+        const summary = summarize(r)
         return {
           name: n,
           startedAt: r.startedAt,
           status: r.status,
+          outcome: summary.outcome,
+          headline: summary.headline,
           source: r.plan,
           steps: r.steps.length,
           deleted: r.steps.filter((s) => s.result === 'ok').length,
@@ -2184,6 +2177,8 @@ function receiptEntries(dir: string): ReceiptEntry[] {
           name: n,
           startedAt: null,
           status: null,
+          outcome: null,
+          headline: null,
           source: null,
           steps: 0,
           deleted: 0,

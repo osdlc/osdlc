@@ -33,6 +33,7 @@ import {
   check,
   networkRemoteKey,
   removeCandidate,
+  REMOVAL_CODES,
   run,
   type CheckOptions,
   type Preview,
@@ -1742,7 +1743,156 @@ describe('candidatesOf and removeCandidate', () => {
       archive: {},
     })
     expect(out).toMatchObject({ ok: false, archiveFailed: true })
+    expect(out.reason).toEqual({ code: 'archive-failed' })
     expect(out.steps.map((s) => s.action)).toEqual(['archive'])
     expect(refs(fx.root)).toContain('refs/heads/unmerged ')
+  })
+
+  describe('a refusal carries its reason code beside its text', () => {
+    test('done: no reason', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const out = removeCandidate(candidate(fx, wt(fx.worktree)), { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({ ok: true, error: null, reason: null })
+    })
+
+    test('not-runnable, caller-inside and needs-allow, before any step', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const blocked = { ...candidate(fx, 'branch:merged-a'), verdict: 'blocked' as const }
+      expect(
+        removeCandidate({ ...blocked, action: null }, { cwd: fx.root, probe: idle }),
+      ).toMatchObject({ ok: false, steps: [], reason: { code: 'not-runnable' } })
+      const inside = removeCandidate(candidate(fx, wt(fx.worktree)), {
+        cwd: fx.worktree,
+        probe: idle,
+      })
+      expect(inside.reason).toEqual({ code: 'caller-inside' })
+      const needs = removeCandidate(candidate(fx, 'branch:unmerged'), { cwd: fx.root, probe: idle })
+      expect(needs).toMatchObject({
+        error: expect.stringContaining('needs abandon-unmerged'),
+        reason: { code: 'needs-allow', missing: ['abandon-unmerged'] },
+      })
+    })
+
+    test('no-remote, not-archived and changed-since-archived', () => {
+      const fx = buildFixture()
+      const branch = candidate(fx, 'branch:unmerged')
+      const opts = {
+        cwd: fx.root,
+        probe: idle,
+        allow: ['abandon-unmerged' as const, 'discard-changes' as const],
+      }
+      const noRemote = removeCandidate({ ...branch, remote: null }, { ...opts, archive: {} })
+      expect(noRemote.reason).toEqual({ code: 'no-remote', repo: branch.repo })
+      writeFileSync(join(fx.worktree, 'wip.txt'), 'wip\n')
+      const worktree = candidate(fx, wt(fx.worktree))
+      const archived = archiveCandidates([branch], { ...opts, archive: {} })
+      expect(removeCandidate(worktree, { ...opts, archived }).reason).toEqual({
+        code: 'not-archived',
+      })
+      sh(fx.root, ['checkout', '-q', 'unmerged'])
+      sh(fx.root, ['commit', '--allow-empty', '-m', 'wip: after the archive'])
+      sh(fx.root, ['checkout', '-q', 'main'])
+      const moved = candidate(fx, 'branch:unmerged')
+      expect(removeCandidate(moved, { ...opts, archived }).reason).toEqual({
+        code: 'changed-since-archived',
+        path: 'unmerged',
+      })
+    })
+
+    test('live-process names the programs; process-unknown when the table cannot be read', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const c = candidate(fx, wt(fx.worktree))
+      const busy = {
+        alive: () => false,
+        holders: () => [{ pid: 42, command: 'node', cwd: fx.worktree, ppid: 1 }],
+      } as never
+      expect(removeCandidate(c, { cwd: fx.root, probe: busy }).reason).toEqual({
+        code: 'live-process',
+        path: fx.worktree,
+        processes: [{ command: 'node', pid: 42 }],
+      })
+      const blind = {
+        alive: () => false,
+        holders: () => {
+          throw new Error('lsof failed')
+        },
+      } as never
+      expect(removeCandidate(c, { cwd: fx.root, probe: blind }).reason).toEqual({
+        code: 'process-unknown',
+        path: fx.worktree,
+      })
+    })
+
+    test('lock-owner-alive and lock-no-owner, at the unlock', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      sh(fx.root, ['worktree', 'lock', '--reason', 'held by pid 999999', fx.worktree])
+      const c = candidate(fx, wt(fx.worktree))
+      const alive = { alive: () => true, holders: () => [] }
+      expect(removeCandidate(c, { cwd: fx.root, probe: alive })).toMatchObject({
+        error: 'refused: lock owner pid 999999 is alive',
+        reason: { code: 'lock-owner-alive', path: fx.worktree, pid: 999999 },
+      })
+      const ownerless = { ...c, evidence: { ...c.evidence, lockReason: 'nobody said' } }
+      expect(removeCandidate(ownerless as never, { cwd: fx.root, probe: idle }).reason).toEqual({
+        code: 'lock-no-owner',
+        path: fx.worktree,
+      })
+    })
+
+    test('unsafe-force says what a forced remove would lose', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const c = candidate(fx, wt(fx.worktree))
+      // Forced because its branch is gone; a file written since the sweep is not allowed to go.
+      const forced = { ...c, evidence: { ...c.evidence, branchExists: false } }
+      writeFileSync(join(fx.worktree, 'late.txt'), 'late\n')
+      const out = removeCandidate(forced as never, { cwd: fx.root, probe: idle })
+      expect(out.reason).toMatchObject({
+        code: 'unsafe-force',
+        path: fx.worktree,
+        reasons: [expect.stringContaining('modified or untracked')],
+      })
+      expect(existsSync(join(fx.worktree, 'late.txt'))).toBe(true)
+    })
+
+    test('prune-drops-others lists every other prunable worktree', () => {
+      const fx = buildFixture()
+      const other = join(fx.root, '..', 'wt-gone')
+      sh(fx.root, ['worktree', 'add', '-q', '-b', 'gone-branch', other, 'main'])
+      const gone = realpathSync(other)
+      rmSync(join(fx.worktree, '.git'))
+      rmSync(gone, { recursive: true, force: true })
+      const out = removeCandidate(candidate(fx, wt(fx.worktree)), { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        error: `refused: pruning would also drop ${gone}`,
+        reason: { code: 'prune-drops-others', others: [gone] },
+      })
+      expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(gone)
+    })
+
+    test('checked-out-elsewhere names the worktree; failed for a git error', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const branch = candidate(fx, 'branch:wt-branch')
+      expect(removeCandidate(branch, { cwd: fx.root, probe: idle }).reason).toEqual({
+        code: 'checked-out-elsewhere',
+        path: fx.worktree,
+      })
+      // Deleted once, its ref is gone: a second delete fails in git.
+      const merged = candidate(fx, 'branch:merged-a')
+      expect(removeCandidate(merged, { cwd: fx.root, probe: idle }).ok).toBe(true)
+      expect(removeCandidate(merged, { cwd: fx.root, probe: idle }).reason).toEqual({
+        code: 'failed',
+      })
+    })
+
+    test('every code is listed', () => {
+      expect(new Set(REMOVAL_CODES).size).toBe(REMOVAL_CODES.length)
+    })
   })
 })

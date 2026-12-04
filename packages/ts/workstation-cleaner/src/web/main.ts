@@ -17,6 +17,7 @@ import {
   type HistoryView,
   type PlanView,
   type ProgressEvent,
+  type ReceiptEntry,
   type ReceiptView,
   type SurveyStatus,
 } from './model.ts'
@@ -532,7 +533,7 @@ async function confirmClean(): Promise<void> {
     $('clean-out').innerHTML =
       receipt === undefined
         ? ''
-        : `<section class="card"><div class="toolbar"><h2>Clean done</h2>` +
+        : `<section class="card clean-done"><div class="toolbar"><h2>Clean finished</h2>` +
           `<a href="#history" id="open-receipt">Open ${h(receipt.name)} in History</a></div>` +
           renderReceipt(receipt.view, undefined) +
           '</section>'
@@ -663,6 +664,16 @@ async function showReceipt(name: string): Promise<void> {
   }
 }
 
+/** A receipt's result in the History list: its outcome, and its headline after the label. */
+function historyResult(r: ReceiptEntry): string {
+  if (r.outcome === null || r.headline === null) {
+    return `<span class="badge s-${h(r.status ?? '')}">${h(r.status ?? '')}</span>`
+  }
+  const label = r.headline.split(': ')[0]!
+  const rest = r.headline.slice(label.length + 2)
+  return `<span class="badge o-${h(r.outcome)}">${h(label)}</span> <span class="muted">${h(rest)}</span>`
+}
+
 /** The History tab, with the receipt `open` shown, or else the newest. */
 async function loadHistory(open?: string): Promise<void> {
   const out = $('history-out')
@@ -671,11 +682,11 @@ async function loadHistory(open?: string): Promise<void> {
     const receipts =
       view.receipts.length === 0
         ? '<p class="muted">No receipts yet. <code>clean</code> writes one each time it deletes.</p>'
-        : '<div class="scroll"><table class="rows history"><thead><tr><th>Started</th><th>Status</th><th class="num">Deleted</th><th class="num">Failed</th><th class="num">Steps</th><th>Plan</th></tr></thead><tbody>' +
+        : '<div class="scroll"><table class="rows history"><thead><tr><th>Started</th><th>Result</th><th class="num">Deleted</th><th class="num">Not deleted</th><th>Plan</th></tr></thead><tbody>' +
           view.receipts
             .map(
               (r) =>
-                `<tr data-name="${h(r.name)}" tabindex="0"><td>${h(r.startedAt ?? r.name)}</td><td>${r.error === null ? `<span class="badge s-${h(r.status ?? '')}">${h(r.status ?? '')}</span>` : `<span class="error">${h(r.error)}</span>`}</td><td class="num">${r.deleted}</td><td class="num">${r.failed}</td><td class="num">${r.steps}</td><td class="path">${h(r.source ?? '')}</td></tr>`,
+                `<tr data-name="${h(r.name)}" tabindex="0"><td>${h(r.startedAt ?? r.name)}</td><td>${r.error === null ? historyResult(r) : `<span class="error">${h(r.error)}</span>`}</td><td class="num">${r.deleted}</td><td class="num">${r.steps - r.deleted}</td><td class="path">${h(r.source ?? '')}</td></tr>`,
             )
             .join('') +
           '</tbody></table></div>'

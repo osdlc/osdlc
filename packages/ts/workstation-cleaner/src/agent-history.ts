@@ -542,7 +542,7 @@ function agentHistoryPlugin(kit: Kit, env: Readonly<Record<string, string | unde
         const text = `${c.id} is not a Claude Code project folder in ${projects}`
         throw new ExplainedError(text, tell('fail:not-project', text))
       }
-      if (!present(c.path)) return `already gone: ${c.path}`
+      if (!present(c.path)) return { text: `already gone: ${c.path}`, outcome: 'already-gone' }
       // Not sized again: `kit.remove` sizes it.
       const now = rowFor(kit, c.path, lookAt(ctx), { sized: false })
       checkAgain(c, now)
@@ -550,7 +550,7 @@ function agentHistoryPlugin(kit: Kit, env: Readonly<Record<string, string | unde
         const text = `${c.path} changed since it was proposed`
         throw new ExplainedError(text, tell('fail:changed', text))
       }
-      return kit.remove(c.path, ctx)
+      return kit.removeFolder(c.path, ctx)
     },
   })
 }
