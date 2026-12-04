@@ -1,5 +1,18 @@
 # @osdlc/pr-update
 
+## 0.20.0
+
+### Minor Changes
+
+- b648ed0: `standaloneTargetHome(cfg, { env, git })` is the standalone run's `Ports.targetHome` on its own, for a library host: each repository's run worktrees, kept trees and attempt records go where `pr-update` itself puts them, so `pr-update kept push` finds a host's kept tree. It reads only `attempts`, `lease` and `repair.timeout_seconds` from `cfg`. `standalonePorts` builds its `targetHome` with it.
+
+### Patch Changes
+
+- 3ee0b14: The check that a run folder's run is still alive now calls file-lock's `sameProcess` with the new `toleranceMs` option set to the 10-minute margin, instead of repeating its rule. The rule is unchanged for every folder name `update` writes. A hand-made name is now read as `sameProcess` reads a number: `<pid>.0` counts as alive while the pid is, and a time below 10^11 is read as seconds.
+- Updated dependencies [8614b27]
+  - @osdlc/file-lock@0.5.0
+  - @osdlc/ecosystem@0.1.1
+
 ## 0.19.0
 
 ### Minor Changes
