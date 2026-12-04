@@ -2,4 +2,4 @@
 "@osdlc/repo-cleaner": minor
 ---
 
-`removeCandidate` takes `removingAlso`, the other worktrees of the repository the caller removes in the same run. A `git worktree prune` that would drop only those goes ahead, as `run` already allows; one that would drop any other worktree is still refused with `prune-drops-others`. A worktree such a prune already dropped completes as gone.
+`removeCandidate` takes `inRun`, the repository's other worktrees in the caller's run. A `git worktree prune` for the candidate keeps their records: each one the prune would drop is locked for it (`git worktree lock`, with a reason naming this process) and unlocked after, so each goes only by its own removal. A prune that would drop a worktree not listed is still refused with `prune-drops-others`. A worktree no longer registered completes as gone. A lock left by a crash names a dead process, so a later run clears it as stale.

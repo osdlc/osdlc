@@ -695,6 +695,11 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
   return { steps, dropped, accepted: ordered, removedHere, notes: rechecked.notes, archives }
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
+/** The reason on a lock that keeps a worktree's record through another's prune; it names this process as its owner. */
+const PRUNE_HOLD = (): string => `repo-cleaner: kept through a prune (pid ${process.pid})`
+
 /** A worktree row whose deletion takes the repository-wide prune: its directory is left without its `.git`. */
 function prunesAll(row: Row): boolean {
   return row.kind === 'worktree' && row.action === 'prune' && row.evidence.directoryLeft === true
@@ -874,6 +879,8 @@ function execute(
   git: Git,
   probe: ProcessProbe,
   removedHere: ReadonlySet<string>,
+  /** Worktrees whose records a prune keeps, by resolved path. */
+  keep: ReadonlySet<string>,
   /** A directory's size on disk, null when it could not be read. */
   measure: (path: string) => number | null,
   archive: {
@@ -938,8 +945,8 @@ function execute(
     }
     case 'prune-worktrees': {
       if (row?.kind !== 'worktree') throw new Error('prune without a worktree')
-      // A prune for another worktree this run removes already dropped it.
-      if (!registered(row.name)) return new Gone('already pruned with another worktree')
+      // Its record is gone already, as after an earlier prune.
+      if (!registered(row.name)) return new Gone('no longer registered')
       // A worktree whose directory is gone goes on its own.
       if (row.evidence.directoryLeft !== true) {
         at.worktreeRemove(row.name)
@@ -948,16 +955,41 @@ function execute(
       }
       // `git worktree prune` drops every gone worktree, not just this row's;
       // asked again, so one that went stale since the check is not taken.
-      const others = pruneCollateral(at, removedHere)
-      if (others.length > 0) {
+      const collateral = pruneCollateral(at, removedHere)
+      const refuse = (others: string[]): never => {
         throw new Refusal(`refused: pruning would also drop ${others.join(', ')}`, {
           code: 'prune-drops-others',
           others,
         })
       }
-      at.worktreePrune()
+      const others = collateral.filter((p) => !keep.has(resolve(p)))
+      if (others.length > 0) refuse(others)
+      // The caller's other rows keep their records: prune skips a locked
+      // worktree. Only the locks taken here are released; a lock left by a
+      // crash names this process, so a later run finds its owner dead.
+      const held: string[] = []
+      const stuck: string[] = []
+      try {
+        for (const path of collateral) {
+          at.rawChecked(['worktree', 'lock', '--reason', PRUNE_HOLD(), path])
+          held.push(path)
+        }
+        const left = pruneCollateral(at, removedHere)
+        if (left.length > 0) refuse(left)
+        at.worktreePrune()
+      } finally {
+        for (const path of held) {
+          try {
+            at.worktreeUnlock(path)
+          } catch {
+            stuck.push(path)
+          }
+        }
+      }
       if (registered(row.name)) throw new Error('still registered after prune')
-      return 'unregistered'
+      return stuck.length === 0
+        ? 'unregistered'
+        : `unregistered; still locked: ${stuck.join(', ')} (its lock names this process, so a later run clears it)`
     }
     case 'remove-worktree': {
       if (row?.kind !== 'worktree') throw new Error('remove without a worktree')
@@ -1059,6 +1091,8 @@ interface StepContext {
   stamps: Map<string, string>
   /** Why each failed step failed, by step, when `removeCandidate` asks. */
   reasons?: Map<Step, RemovalReason>
+  /** Worktrees whose records a prune keeps, locked for it, by resolved path: `removeCandidate`'s `inRun`. */
+  keep?: ReadonlySet<string>
 }
 
 /** Run one step and record how it went on the step: its `result`, `verification` and `error`. Never throws. */
@@ -1069,10 +1103,19 @@ function runStep(
   archive: { job: ArchiveJob | undefined; options: ArchiveOptions | undefined; now: Date },
 ): void {
   try {
-    const done = execute(step, a, ctx.git, ctx.probe, ctx.removedHere, ctx.measure, {
-      ...archive,
-      stamps: ctx.stamps,
-    })
+    const done = execute(
+      step,
+      a,
+      ctx.git,
+      ctx.probe,
+      ctx.removedHere,
+      ctx.keep ?? NONE,
+      ctx.measure,
+      {
+        ...archive,
+        stamps: ctx.stamps,
+      },
+    )
     if (done instanceof Gone) {
       step.verification = done.verification
       step.gone = true
@@ -1221,13 +1264,14 @@ export interface RemoveCandidateOptions extends Runners {
   /** Told after each step, with its `result` set. */
   onStepDone?: ((step: Step) => void) | undefined
   /**
-   * Other worktrees of the same repository the caller removes in the same
-   * run, by path. A `git worktree prune` that would drop only these besides
-   * the candidate goes ahead, as `run` lets it; one that would drop any other
-   * is still refused (`prune-drops-others`). A worktree a prune already
-   * dropped completes as gone.
+   * The other worktrees of the repository in the caller's run, by path,
+   * whether removed already, still to come, or failed. A `git worktree
+   * prune` for the candidate keeps their records: each one it would drop is
+   * locked for the prune and unlocked after, so each goes only by its own
+   * removal. A prune that would drop a worktree not listed is still refused
+   * (`prune-drops-others`). A worktree no longer registered completes as gone.
    */
-  removingAlso?: readonly string[] | undefined
+  inRun?: readonly string[] | undefined
 }
 
 /**
@@ -1565,11 +1609,8 @@ export function removeCandidate(
   const ctx: StepContext = {
     git: new Git(opts.cwd ?? process.cwd(), { runner: opts.git }),
     probe: opts.probe ?? defaultProcessProbe(),
-    removedHere: new Set(
-      row.kind === 'worktree'
-        ? [resolve(row.name), ...(opts.removingAlso ?? []).map((p) => resolve(p))]
-        : [],
-    ),
+    removedHere: new Set(row.kind === 'worktree' ? [resolve(row.name)] : []),
+    keep: new Set((opts.inRun ?? []).map((p) => resolve(p))),
     measure: (path) => sizeOf(path, { du: opts.du }),
     unlocked: new Set(),
     stamps,

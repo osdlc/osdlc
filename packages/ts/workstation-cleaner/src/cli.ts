@@ -2301,7 +2301,8 @@ export function webData(
         run: number
         plan: Plan
         cleaned: boolean
-        dry?: { ids: Set<string>; granted: Map<string, Set<string>> }
+        /** The last dry run: the rows it would run, each yes it showed, and the ticked rows it left out. */
+        dry?: { ids: Set<string>; granted: Map<string, Set<string>>; dropped: Dropped[] }
       }
     | undefined
   // One clean at a time, and never beside a survey: a dry run checks again
@@ -2547,9 +2548,12 @@ export function webData(
             // Whatever happens now, the survey no longer says what is on disk.
             kept.cleaned = true
           }
+          // A ticked row the dry run left out is not sent again; the receipt still names it.
+          const leftOut = dryRun ? [] : (kept.dry?.dropped ?? []).filter((d) => !ids.includes(d.id))
           receipt = await clean(chosen, set.plugins, cctx, {
             source,
             dryRun,
+            ...(leftOut.length === 0 ? {} : { dropped: leftOut }),
             ...(receiptPath === undefined ? {} : { receiptPath }),
             known: set.known,
             // A tick on a held row covers only that row, at delete time too.
@@ -2594,6 +2598,7 @@ export function webData(
           const shown = new Set(view.run.map((r) => r.id))
           kept.dry = {
             ids: shown,
+            dropped: receipt.dropped,
             granted: new Map(
               [...granted].map(([code, rows]) => [
                 code,

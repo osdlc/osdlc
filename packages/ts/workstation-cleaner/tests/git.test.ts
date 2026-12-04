@@ -921,31 +921,85 @@ describe('explanations', () => {
     expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(b)
   })
 
-  test('broken worktrees ticked together are pruned together: one prune, the rest already gone', async () => {
+  /** The fixture's repository with broken worktrees: `left` ones without their .git, `gone` ones with no folder. */
+  const broken = (left: string[], gone: string[] = []) => {
     const fx = fixture()
     const away = realpathSync(mkdtempSync(join(tmpdir(), 'hc-prune-')))
     cleanups.push(() => rmSync(away, { recursive: true, force: true }))
-    const [a, b, c] = [join(away, 'left-a'), join(away, 'left-b'), join(away, 'gone-c')]
-    for (const at of [a, b, c])
-      sh(fx.root, ['worktree', 'add', '-q', '-b', basename(at), at, 'main'])
-    rmSync(join(a, '.git'))
-    rmSync(join(b, '.git'))
-    rmSync(c, { recursive: true })
+    const at = (name: string): string => join(away, name)
+    for (const name of [...left, ...gone]) {
+      sh(fx.root, ['worktree', 'add', '-q', '-b', name, at(name), 'main'])
+    }
+    for (const name of left) rmSync(join(at(name), '.git'))
+    for (const name of gone) rmSync(at(name), { recursive: true })
     const ctx = fakeContext({ cwd: fx.root, targets: [fx.root, away] })
-    const s = await survey([fx.plugin], ctx)
-    const ids = [a, b, c].map((at) => `worktree:${at}`)
-    const receipt = await clean(plan(s, { select: ids }), [fx.plugin], ctx)
-    const by = new Map(receipt.steps.map((x) => [x.id, x]))
-    expect(ids.map((id) => by.get(id)!.result)).toEqual(['ok', 'ok', 'ok'])
-    // One of them ran the prune; each other was dropped by it, or went on its own first.
-    const outcomes = ids.map((id) => by.get(id)!.outcome)
-    expect(outcomes.filter((o) => o === 'removed').length).toBeGreaterThanOrEqual(1)
-    expect(outcomes.filter((o) => o === 'already-gone').length).toBeGreaterThanOrEqual(1)
-    expect(receipt.steps.find((x) => x.outcome === 'already-gone')!.delete).toBe(
-      "git's record of it was already dropped by the prune of another worktree in this clean",
+    const listed = (): string => sh(fx.root, ['worktree', 'list', '--porcelain'])
+    return { fx, at, ctx, listed, id: (name: string) => `worktree:${at(name)}` }
+  }
+
+  test('broken worktrees ticked together: each prune drops only its own record', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'], ['gone-c'])
+    const ids = ['left-a', 'left-b', 'gone-c'].map(id)
+    const receipt = await clean(
+      plan(await survey([fx.plugin], ctx), { select: ids }),
+      [fx.plugin],
+      ctx,
     )
-    const listed = sh(fx.root, ['worktree', 'list', '--porcelain'])
-    for (const at of [a, b, c]) expect(listed).not.toContain(at)
+    expect(receipt.steps.map((x) => [x.id, x.result, x.outcome])).toEqual(
+      ids.map((i) => [i, 'ok', 'removed']),
+    )
+    for (const name of ['left-a', 'left-b', 'gone-c']) expect(listed()).not.toContain(at(name))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('a row whose prepare failed keeps its record through the prune of another', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'])
+    const failing = acting((cid) => {
+      if (cid === id('left-b')) throw new Error('prepare failed')
+    })
+    const plugins = [fx.plugin, failing]
+    const ids = ['left-a', 'left-b'].map(id)
+    const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
+    const by = new Map(receipt.steps.map((x) => [x.id, x]))
+    expect(by.get(id('left-a'))).toMatchObject({ result: 'ok', outcome: 'removed' })
+    expect(by.get(id('left-b'))).toMatchObject({ result: 'failed', delete: null })
+    expect(listed()).not.toContain(at('left-a'))
+    // Still registered, and not left locked.
+    expect(listed()).toContain(at('left-b'))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('a row the re-check drops is not in the run, so a prune that would drop it is refused', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'])
+    // Another plugin refuses left-b once the plan is made, so the re-check drops it.
+    let refusing = false
+    const blocker: Plugin = {
+      name: 'blocker',
+      detect: () => true,
+      object: () =>
+        refusing
+          ? [
+              {
+                by: 'blocker',
+                candidate: id('left-b'),
+                level: 'refuse',
+                code: 'busy',
+                reason: 'busy',
+              },
+            ]
+          : [],
+    }
+    const plugins = [fx.plugin, blocker]
+    const p = plan(await survey(plugins, ctx), { select: ['left-a', 'left-b'].map(id) })
+    refusing = true
+    const receipt = await clean(p, plugins, ctx)
+    expect(receipt.dropped.map((d) => [d.id, d.reason])).toEqual([[id('left-b'), 'blocked']])
+    expect(receipt.steps.map((x) => x.id)).toEqual([id('left-a')])
+    expect(receipt.steps[0]).toMatchObject({
+      result: 'failed',
+      error: `refused: pruning would also drop ${at('left-b')}`,
+    })
+    for (const name of ['left-a', 'left-b']) expect(listed()).toContain(at(name))
   })
 
   test('broken worktrees of one repository refused together share one explanation, so one card', async () => {

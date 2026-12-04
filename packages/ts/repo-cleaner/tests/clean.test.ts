@@ -1875,7 +1875,7 @@ describe('candidatesOf and removeCandidate', () => {
       expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(gone)
     })
 
-    describe('removingAlso: a prune of worktrees the caller removes together', () => {
+    describe('inRun: a prune keeps the records of the rest of the run', () => {
       /** The fixture's worktree left without its .git, and `n` more worktrees whose folders are gone. */
       const prunable = (n: number) => {
         const fx = buildFixture()
@@ -1886,50 +1886,65 @@ describe('candidatesOf and removeCandidate', () => {
         })
         rmSync(join(fx.worktree, '.git'))
         for (const at of gone) rmSync(at, { recursive: true, force: true })
-        // Read before the prune, which drops them from git's list.
+        // Read before the prune.
         const rows = [fx.worktree, ...gone].map((at) => candidate(fx, wt(at)))
         return { fx, gone, rows }
       }
+      const listed = (root: string) => sh(root, ['worktree', 'list', '--porcelain'])
 
-      test('every one the prune drops is removed too: it goes ahead, and the rest are gone', () => {
-        const { fx, gone, rows } = prunable(1)
-        const all = [fx.worktree, ...gone]
-        const first = removeCandidate(rows[0]!, {
-          cwd: fx.root,
-          probe: idle,
-          removingAlso: all.slice(1),
-        })
+      test("the prune drops only the candidate's record; the others stay, unlocked, for their own removal", () => {
+        const { fx, gone, rows } = prunable(2)
+        const first = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone })
         expect(first).toMatchObject({ ok: true, reason: null })
-        expect(first.steps.at(-1)).toMatchObject({ action: 'prune-worktrees', result: 'ok' })
-        expect(first.steps.at(-1)!.gone).toBeUndefined()
-        const second = removeCandidate(rows[1]!, {
-          cwd: fx.root,
-          probe: idle,
-          removingAlso: [fx.worktree],
-        })
-        expect(second).toMatchObject({ ok: true, reason: null })
-        expect(second.steps.at(-1)).toMatchObject({
+        expect(first.steps.at(-1)).toMatchObject({
           action: 'prune-worktrees',
           result: 'ok',
-          gone: true,
-          verification: 'already pruned with another worktree',
+          verification: 'unregistered',
         })
-        const listed = sh(fx.root, ['worktree', 'list', '--porcelain'])
-        for (const at of all) expect(listed).not.toContain(at)
+        expect(listed(fx.root)).not.toContain(fx.worktree)
+        for (const at of gone) expect(listed(fx.root)).toContain(at)
+        // No lock was left behind.
+        expect(listed(fx.root)).not.toMatch(/^locked/m)
+        // Each other goes by its own removal.
+        for (const [i, row] of rows.slice(1).entries()) {
+          const out = removeCandidate(row, {
+            cwd: fx.root,
+            probe: idle,
+            inRun: [fx.worktree, ...gone],
+          })
+          expect(out).toMatchObject({ ok: true, reason: null })
+          expect(listed(fx.root)).not.toContain(gone[i])
+        }
       })
 
-      test('one the prune would drop is not removed: still refused, naming only that one', () => {
+      test('a worktree the prune would drop that is not in the run: still refused, naming only that one', () => {
         const { fx, gone, rows } = prunable(2)
-        const out = removeCandidate(rows[0]!, {
-          cwd: fx.root,
-          probe: idle,
-          removingAlso: [gone[0]!],
-        })
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: [gone[0]!] })
         expect(out).toMatchObject({
           ok: false,
           reason: { code: 'prune-drops-others', others: [gone[1]] },
         })
-        expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(gone[0])
+        for (const at of [fx.worktree, ...gone]) expect(listed(fx.root)).toContain(at)
+        expect(listed(fx.root)).not.toMatch(/^locked/m)
+      })
+
+      test('a lock someone else holds is left as it is', () => {
+        const { fx, gone, rows } = prunable(1)
+        sh(fx.root, ['worktree', 'lock', '--reason', 'mine', gone[0]!])
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone })
+        expect(out).toMatchObject({ ok: true })
+        const block = listed(fx.root)
+          .split('\n\n')
+          .find((b) => b.startsWith(`worktree ${gone[0]}\n`))
+        expect(block).toMatch(/^locked mine$/m)
+      })
+
+      test('a worktree no longer registered completes as gone', () => {
+        const { fx, rows } = prunable(1)
+        sh(fx.root, ['worktree', 'prune'])
+        const out = removeCandidate(rows[1]!, { cwd: fx.root, probe: idle })
+        expect(out).toMatchObject({ ok: true })
+        expect(out.steps.at(-1)).toMatchObject({ gone: true, verification: 'no longer registered' })
       })
     })
 

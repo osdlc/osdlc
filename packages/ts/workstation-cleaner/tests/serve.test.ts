@@ -686,7 +686,14 @@ describe('cleaning from the web view', () => {
     for (const n of ['a', 'held']) expect(existsSync(join(s.target, n)), n).toBe(false)
     for (const n of ['b', 'held2', 'lost', 'busy'])
       expect(existsSync(join(s.target, n)), n).toBe(true)
-    expect(view.dropped).toEqual([])
+    // held2, ticked and left out by the dry run, is named in the result with its reason.
+    expect(view.dropped).toEqual([
+      expect.objectContaining({ id: id('held2'), reason: 'not-allowed' }),
+    ])
+    const summary = view.receipt!.view.summary
+    expect(summary.headline).toBe('Done: 2 deleted, 200 B freed · 1 left out')
+    const skipped = summary.sections.find((x) => x.key === 'skipped')!
+    expect(skipped.cards.flatMap((c) => c.rows.map((r) => r.id))).toEqual([id('held2')])
     // The receipt is where the CLI writes it, and the history lists it.
     const name = view.receipt!.name
     expect(receipts()).toContain(name)
