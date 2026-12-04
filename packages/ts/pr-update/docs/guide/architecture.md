@@ -298,7 +298,8 @@ kept.
 5. Two answers to "is this run alive?": the executor checks the pid alone
    (`isAlive`, `update/execute.ts:1735-1743`) for a killed run's scratch
    worktree; prune, kept trees and worktree removal check the pid and its
-   start time (`runAliveWith`, `run-trees.ts:72-80`). A reused pid makes them
+   start time (`runAliveWith`, `run-trees.ts:77-84`, through file-lock's
+   `sameProcess`). A reused pid makes them
    disagree: the next run leaves a killed run's scratch worktree until that
    process ends (prune removes it). rerere no longer asks (review round 2): it
    goes by the clone's rerere lock. A run worktree named for the process doing
@@ -306,7 +307,7 @@ kept.
    `update` and `mirror prune` in one long-lived process keeps its dead run
    worktrees until it exits; `keptTreeCheck` and a record-led removal ask
    which trees this process's runs hold now instead (`runTreeLive`,
-   `run-trees.ts:111-116`). The rerere ledger this item first named is gone with
+   `run-trees.ts:115-120`). The rerere ledger this item first named is gone with
    the one-run cache.
 6. `--keep-failed` and `--discard-kept` are checked for a missing `--apply`
    only after the survey's listings and fetches (`update.ts:695-698`).
