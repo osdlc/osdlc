@@ -38,6 +38,11 @@ export interface Link {
   url: string
 }
 
+export interface Published {
+  npm: string | null
+  crates: string | null
+}
+
 export interface EcoNode {
   id: string
   name: string
@@ -50,6 +55,8 @@ export interface EcoNode {
   status: NodeStatus
   version: string | null
   registry: string | null
+  /** The latest version on each registry, or null where it is not published there. */
+  published: Published
   twin: string | null
   purpose: string
   notes: string[]

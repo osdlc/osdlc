@@ -5,8 +5,10 @@ language: rust
 layer: "[note-parts](../layers/note-parts.md)"
 states: [present, target]
 status: published
-version: "0.4.1"
+version: "0.4.2"
 registry: "https://crates.io/crates/markdown-tags"
+published:
+  crates: "0.4.2"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/rust/markdown-tags
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

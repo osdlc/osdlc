@@ -5,8 +5,10 @@ language: rust
 layer: "[apps](../layers/apps.md)"
 states: [present, target]
 status: published
-version: "0.12.0"
+version: "0.12.1"
 registry: "https://crates.io/crates/skillwright"
+published:
+  crates: "0.12.1"
 repo_present: "[osdlc/skillwright](../repos/osdlc-skillwright.md)"
 path_present: packages/rust/skillwright
 repo_target: "[osdlc/skillwright](../repos/osdlc-skillwright.md)"

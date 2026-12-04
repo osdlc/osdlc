@@ -5,8 +5,10 @@ language: rust
 layer: "[corpus-model](../layers/corpus-model.md)"
 states: [present]
 status: retiring
-version: "0.4.1"
+version: "0.5.0"
 registry: "https://crates.io/crates/markdown-relink"
+published:
+  crates: "0.5.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/rust/markdown-relink
 tasks:

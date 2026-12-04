@@ -61,6 +61,13 @@ const overlapTitle = computed(() =>
     <div v-if="data.subtitle" class="card__sub">{{ data.subtitle }}</div>
     <div class="card__meta">
       <span class="card__kind">{{ data.kind }}</span>
+      <span
+        v-if="data.publication"
+        class="card__pub"
+        :class="{ 'card__pub--none': !data.publication.published }"
+        :title="data.publication.published ? `Published: ${data.publication.text}` : 'Not published to npm or crates.io'"
+        >{{ data.publication.text }}</span
+      >
       <span v-if="data.versions" class="card__versions" :title="`Versions: ${data.versions}`">{{ data.versions }}</span>
       <span v-if="data.overlaps > 0" class="card__overlap" :title="overlapTitle">
         <span aria-hidden="true">≈</span><span class="visually-hidden">{{ overlapTitle }}</span>
@@ -196,6 +203,27 @@ const overlapTitle = computed(() =>
   color: var(--muted);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.card__pub {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--twin);
+  border-radius: 4px;
+  background: var(--twin-bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* Not on a registry: a dashed outline and muted text, so it differs by more than colour. */
+.card__pub--none {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: transparent;
+  color: var(--muted);
 }
 
 .card__versions {

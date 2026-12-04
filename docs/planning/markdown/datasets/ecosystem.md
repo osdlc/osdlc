@@ -1,6 +1,10 @@
 ---
-as_of: "2026-11-12"
+as_of: "2026-12-03"
 sources:
+  - >-
+    Rechecked 2026-12-03: osdlc/osdlc main (c29d6335b) packages/ts and packages/rust manifests,
+    with the latest npm and crates.io versions behind each record's `published`; sksizer/dev main
+    (d57dfe3c59) packages/ts.
   - >-
     Rechecked 2026-11-12: osdlc/osdlc main (480c02a4) packages/ts/*/package.json and
     packages/rust/*/Cargo.toml, with npm and crates.io versions; sksizer/dev main (0408c39271)
