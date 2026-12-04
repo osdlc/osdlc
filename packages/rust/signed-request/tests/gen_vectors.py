@@ -4,7 +4,7 @@ hmac and hashlib), so the wire format is checked against something that shares n
 
     python3 -I tests/gen_vectors.py
 
-The canonical string (ten lines joined by "\\n"): the literal det-signed-request/v1, direction,
+The canonical string (ten lines joined by "\\n"): the literal signed-request/v1, direction,
 audience, key id, epoch, METHOD, the request target exactly as sent (path and query, not sorted,
 not decoded), ts, nonce, hex sha256 of the body. A change to the output is a wire-format change.
 """
@@ -20,7 +20,7 @@ T = "tnt_0123456789abcdef"
 def case(name, direction, aud, method, target, body, nonce, secret="vector-secret-0123456789abcdef0123456789abcdef", epoch=3, key=T, ts=NOW):
     body_hash = hashlib.sha256(body.encode()).hexdigest()
     canonical = "\n".join([
-        "det-signed-request/v1", direction, aud, key, str(epoch), method, target, str(ts), nonce, body_hash,
+        "signed-request/v1", direction, aud, key, str(epoch), method, target, str(ts), nonce, body_hash,
     ])
     sig = hmac.new(secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     return dict(name=name, key_id=key, epoch=epoch, secret=secret, direction=direction, audience=aud,

@@ -32,11 +32,12 @@ impl SignedClient {
     /// `http://127.0.0.1:8081`; trailing slashes are dropped), signing with `signer`.
     ///
     /// Build `http` with `redirect::Policy::none()`: reqwest follows redirects by default and
-    /// would send the `x-det-*` headers (key id and epoch) to wherever the server points.
+    /// would send the `x-signed-*` headers (key id and epoch) to wherever the server points.
     ///
     /// Paths passed to the request methods must start with `/`. The base and the path are joined
-    /// as text, so a path that does not (such as `@other-host/x`) can change the destination:
-    /// pass only paths your own code produced.
+    /// as text, so a path that does not (such as `@other-host/x`) could change the destination.
+    /// Such a path is refused with [`ClientError::Sign`], as is any target whose origin differs
+    /// from the base's, and nothing is sent.
     pub fn new(http: reqwest::Client, base: impl Into<String>, signer: Signer) -> Self {
         Self {
             http,
@@ -45,17 +46,25 @@ impl SignedClient {
         }
     }
 
-    /// Build the URL first and sign what reqwest will put on the wire: `Url` resolves dot
-    /// segments and normalises percent-encoding, so signing the string given would sign a target
-    /// the server never sees.
+    /// Sign the target `Url` produces, not the one given: it resolves dot segments (`%2e` too)
+    /// and percent-encodes characters it disallows, and that is what the server sees.
     fn prepare(
         &self,
         method: &str,
         path_and_query: &str,
         body: &[u8],
     ) -> Result<(reqwest::Url, crate::SignedHeaders), ClientError> {
-        let url = reqwest::Url::parse(&format!("{}{path_and_query}", self.base))
-            .map_err(|_| CanonicalError::Invalid("not a valid URL"))?;
+        if !path_and_query.starts_with('/') {
+            return Err(CanonicalError::Invalid("the path must start with `/`").into());
+        }
+        let parse = |text: &str| {
+            reqwest::Url::parse(text).map_err(|_| CanonicalError::Invalid("not a valid URL"))
+        };
+        let url = parse(&format!("{}{path_and_query}", self.base))?;
+        // A backstop: with a leading `/` the join cannot reach another host today.
+        if url.origin() != parse(&self.base)?.origin() {
+            return Err(CanonicalError::Invalid("the path changes the destination").into());
+        }
         let target = match url.query() {
             Some(q) => format!("{}?{q}", url.path()),
             None => url.path().to_string(),
