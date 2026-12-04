@@ -20,7 +20,6 @@ import {
 import { join } from 'node:path'
 
 import { osdlcDirs } from '@osdlc/ecosystem'
-import { Git } from '@osdlc/typed-git'
 
 import { DETECT_LOOKED_FOR, NothingDetectedError, detectVerifyCommand } from './detect.ts'
 import type { PrUpdateConfig, PrUpdateStandaloneConfig } from './config.ts'
@@ -37,7 +36,7 @@ import type {
 import { agentRepair } from './repair/agents.ts'
 import { seatRepair } from './repair/seat.ts'
 import { fileAttemptStore } from './update/attempts.ts'
-import { targetGitEnv, targetGitOptions, UNSET_REPOSITORY_VARS } from './update/execute.ts'
+import { targetGitOptions, UNSET_REPOSITORY_VARS } from './update/execute.ts'
 import { defaultLeaseTtlSeconds, refBranchLease } from './update/lease.ts'
 import { DEFAULT_REF_PREFIX, attemptsPrefix, refAttemptStore } from './update/ref-attempts.ts'
 
@@ -86,8 +85,8 @@ export function commandRepair(command: string, timeoutSeconds: number | null = n
 /** Options for {@link standaloneTargetHome}. */
 export interface StandaloneTargetHomeOptions {
   /**
-   * Runs git: for `locate` in {@link standalonePorts}, and to find a target's git directory for
-   * its `git-ref` record and lease. Defaults to typed-git's.
+   * Runs git: for `locate` in {@link standalonePorts}, and for a target's `git-ref` record and
+   * lease. Defaults to typed-git's.
    */
   git?: CommandRunner | undefined
   /**
@@ -212,17 +211,17 @@ export function standalonePorts(
 }
 
 /**
- * The `git-ref` record and lease of `cfg`, on `remote` of the checkout at `cwd`, with `env`
- * merged into every git call.
+ * The `git-ref` record and lease of `cfg`, on `remote` of the checkout at `cwd`. `options` is
+ * the runner that starts every git call and the environment merged into each one.
  */
 function refRecords(
   cfg: StandaloneTargetHomeConfig,
   remote: string,
   cwd: string,
-  env?: Record<string, string>,
+  options: { runner?: CommandRunner; env?: Record<string, string> } = {},
 ): { attempts: AttemptStore; lease: BranchLease } {
   const refPrefix = cfg.attempts?.ref_prefix ?? DEFAULT_REF_PREFIX
-  const git = { cwd, ...(env === undefined ? {} : { env }) }
+  const git = { cwd, ...options }
   return {
     attempts: refAttemptStore({ remote, ...git, prefix: attemptsPrefix(refPrefix) }),
     lease: refBranchLease({
@@ -246,7 +245,8 @@ function refRecords(
  * cache directory, `kept/<host>/<owner>/<name>/` in the state directory and, with the file store,
  * `attempts/<host>/<owner>/<name>/` in the state directory (`machine.ts`). `target.host` carries
  * no port, so no path segment holds a `:`. With `attempts.store: git-ref`, a target's record and
- * lease are refs on its own checkout's remote, with hooks off (`refEnv`); the project root's home
+ * lease are refs on its own checkout's remote, through its git options (`targetGitOptions`: hooks
+ * off, and `opts.git` run without the variables that pick a repository); the project root's home
  * names none, since the project root's are `Ports.attempts` and `Ports.lease`. What a run still
  * writes in a checkout's git directory: README, "A checkout found on this machine"
  * (`TargetHome`).
@@ -300,26 +300,5 @@ function standaloneRecords(
     ? { attempts: fileAttemptStore(attempts) }
     : target.source === 'root'
       ? {}
-      : refRecords(cfg, target.remote, target.path, refEnv(target.path, git))
-}
-
-/**
- * The environment of a target's `git-ref` record and lease. ref-lease makes its own git client
- * and takes no runner, so the inherited `GIT_DIR` of a git hook cannot be unset there. A set
- * value wins over an inherited one, so this names the target's own repository: `GIT_DIR` and
- * `GIT_COMMON_DIR` are its common directory, its objects are its own, and no alternates are
- * added. ref-lease reads no work tree or index, so an inherited `GIT_WORK_TREE` or
- * `GIT_INDEX_FILE` changes nothing. Hooks and background maintenance are off (`targetGitEnv`),
- * as for every git call in a target. Exported for its tests.
- */
-export function refEnv(path: string, git: CommandRunner | undefined): Record<string, string> {
-  const common = new Git(path, targetGitOptions(git)).try.gitCommonDir()
-  if (!common.ok || common.value === null) return targetGitEnv()
-  return {
-    ...targetGitEnv(),
-    GIT_DIR: common.value,
-    GIT_COMMON_DIR: common.value,
-    GIT_OBJECT_DIRECTORY: join(common.value, 'objects'),
-    GIT_ALTERNATE_OBJECT_DIRECTORIES: '',
-  }
+      : refRecords(cfg, target.remote, target.path, targetGitOptions(git))
 }
