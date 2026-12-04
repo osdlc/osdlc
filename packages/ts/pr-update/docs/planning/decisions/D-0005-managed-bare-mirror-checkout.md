@@ -1385,9 +1385,13 @@ Option A. B lost on criterion 1, C on cost and the guard. Details to build:
     checkout's git directory (`gitDirProblem`), since whoever can write its
     `config` chooses what git runs there (review round 2). After the release,
     an owner that holds the clone marker must also be a clone of the clone
-    directory (`checkClaimedClone`), so a marker copied into a checkout does
-    not pass; `update` and prune check a kept or run tree's owner the same
-    way before any git runs there.
+    directory, and an owner spelled through `..` is refused
+    (`treeOwnerProblem`), so a marker copied into a checkout does not pass.
+    `update` checks a kept tree's owner the same way before git runs there,
+    except for the run's own clones, and without the located-checkout rule
+    for the checkout serving the run. Prune checks a kept tree's owner before
+    it lists its worktrees, and a dead run worktree's owner, without the
+    located-checkout rule, before it removes the worktree through it.
   - Locks. Accepted: prune honoured `git worktree lock` and kept a locked
     tree and its clone, except git's own `initializing`. Built: no lock is
     read; git's refusal is a failure (exit 1). After review round 2, one lock

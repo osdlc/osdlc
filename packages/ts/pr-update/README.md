@@ -494,7 +494,9 @@ and changes nothing.
   [Keeping a failed PR's worktree](#keeping-a-failed-prs-worktree)). In a clone it does this only
   while holding the clone's lock, and only in a clone of the clone directory it walks: a run
   worktree whose owner holds pr-update's clone marker but is not in that directory stays, named
-  as not a clone pr-update may change. It
+  as not a clone pr-update may change. Before it asks a kept tree's owner whether the tree is on
+  a scratch branch, it checks that owner as `kept push` does; one that fails is not asked, and
+  the tree stays. It
   never runs a bare `git worktree prune`, so your own worktrees whose folders
   are missing stay listed. With the owner gone, only the folder goes;
 - leftover `.tmp-*` clone folders more than an hour old;
@@ -1049,14 +1051,16 @@ your work on a copy. `kept push` (below) makes that copy.
   (see the clone directory, above); otherwise it stays, and `keptRefused` says why, as does the
   skip of a PR that moved. The same check holds whenever a kept tree is removed, including when a
   new keep replaces the old tree of the same PR.
-- Before any git runs in the git directory that owns a kept tree, other than a clone the run uses
-  or the checkout serving it, that directory is checked as `kept push` checks it (below). One that
-  holds pr-update's clone marker (`pr-update-clone.json`) must be a clone in the clone directory,
-  `<dir>/<host>/<owner>/<name>.git`, that passes the clone checks; a marker copied into a checkout
-  elsewhere does not make it a clone. Any other must be a git directory a located checkout could
-  have. The checkout serving the run is held to the first rule. When the check fails, the tree and
-  its owner are left alone: the PR is skipped with reason `kept worktree <path> stays: <why>`, and
-  `--discard-kept` also lists the record in `keptRefused` with why.
+- Before any git runs in the git directory that owns a kept tree, other than a clone the run uses,
+  that directory is checked as `kept push` checks it (below). One a record spells through `..` is
+  refused. One that holds pr-update's clone marker (`pr-update-clone.json`) must be a clone in the
+  clone directory, `<dir>/<host>/<owner>/<name>.git`, that passes the clone checks; a marker
+  copied into a checkout does not make it a clone, the checkout serving the run included. Any
+  other, except the checkout serving the run, must be a git directory a located checkout could
+  have. When the check fails, the tree and its owner are left alone: the PR is skipped with
+  reason `kept worktree <path> stays: <why>`, and `--discard-kept` also lists the record in
+  `keptRefused` with why. A PR whose tree another checkout owns is skipped as `kept elsewhere`
+  before any check while it has not moved, and under `--retry-failed`.
 - An old `<root>/.pr-update/` folder, from 0.17 or earlier, is no longer read; see
   [Upgrading from 0.17 or earlier](#upgrading-from-017-or-earlier).
 
@@ -1082,9 +1086,10 @@ checkout it serves: a `--branch` that starts `pr-update/` is a usage error.
   clone marker as a clone of the clone directory (`--mirror-dir`, else the one a run would use:
   `PR_UPDATE_MIRROR_DIR`, the machine file's `mirror_dir`, or the default; see the clone
   directory, above), any other as a located checkout's git directory. A tree kept by
-  `update --mirror-dir <dir>` needs the same `--mirror-dir <dir>` here. One outside that clone directory, or that, or whose `config`,
-  belongs to another user or others can write, is not used, since whoever can write that `config`
-  chooses what git runs there. Nothing runs in it then.
+  `update --mirror-dir <dir>` needs the same `--mirror-dir <dir>` here. It is not used when it is
+  outside that clone directory, when its record spells it through `..`, or when it or its
+  `config` belongs to another user or others can write to it, since whoever can write that
+  `config` chooses what git runs there. Nothing runs in it then.
 - A branch already there is refused, naming the commit it holds. `--force` replaces it with
   `--force-with-lease`, pinned to that commit, so a push that landed in between is not lost.
 - Hooks are off in the repository pushed from, as for every git pr-update runs. A local
