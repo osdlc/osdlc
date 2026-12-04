@@ -1,5 +1,6 @@
 /**
- * The web view's routes. Read-only: no route deletes, archives or writes.
+ * The web view's routes. Every route reads, but `POST /api/clean`, which runs
+ * the ticked rows of the last survey as `clean --plan` runs a saved plan.
  *
  * | Route | Answers |
  * |---|---|
@@ -13,9 +14,14 @@
  * | `GET /api/receipt?name=<file>` | one receipt from the state folder, as the report shows it |
  * | `GET /api/survey/raw?run=<n>` | survey `n`'s plan as `plan -o` saves it; 404 once a later survey has ended |
  * | `GET /api/receipt/raw?name=<file>` | one receipt's JSON, as the file holds it |
+ * | `POST /api/clean` | a JSON `CleanRequest` (`web/model.ts`): checks the ticked rows again, then deletes them, or with `dryRun` says what it would |
+ * | `GET /api/clean/progress?run=<n>&since=<i>` | the running or last clean: the re-check's steps, then each delete |
  *
  * Every route checks Host and Origin first, as cli-tool's HTTP adapter does;
- * every `/api` route needs the bearer token in `Authorization`.
+ * every `/api` route needs the bearer token in `Authorization`. A route that
+ * takes a body takes JSON only, as `content-type: application/json`, which a
+ * page on another site cannot send without a CORS preflight this server
+ * never answers.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -31,6 +37,9 @@ const HEADERS = {
 
 /** The largest body `/session` reads: one short string. */
 const MAX_BODY = 4 * 1024
+
+/** The largest body `/api/clean` reads: some thousands of ids, each a path. */
+const MAX_CLEAN_BODY = 1024 * 1024
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
@@ -60,7 +69,17 @@ const text = (body: string, status: number, extra: Record<string, string> = {}):
     headers: { ...HEADERS, 'content-type': 'text/plain; charset=utf-8', ...extra },
   })
 
-/** Where the page's data comes from. Each reads; none deletes. */
+/** A request the data source refuses, with the status it answers. */
+export class Refused extends Error {
+  override name = 'Refused'
+  readonly status: number
+  constructor(message: string, status: 400 | 409) {
+    super(message)
+    this.status = status
+  }
+}
+
+/** Where the page's data comes from. Each reads, but {@link DataSource.clean}. */
 export interface DataSource {
   plugins(): Promise<unknown>
   config(): Promise<unknown>
@@ -74,6 +93,15 @@ export interface DataSource {
   surveyRaw(run: number | undefined): Promise<unknown>
   /** The JSON in the receipt `name`, as the file holds it; null when there is none. */
   receiptRaw(name: string): Promise<unknown>
+  /**
+   * Clean the rows `body` ticks, a `CleanRequest` (`web/model.ts`), or with
+   * `dryRun` say what would run. Throws {@link Refused} for a body that is
+   * not one, or names what the survey did not find, and while a survey or
+   * another clean runs.
+   */
+  clean(body: unknown): Promise<unknown>
+  /** The running or last clean's events from `since` on; from the first when `run` is not that clean's. */
+  cleanProgress(since: number, run: number | undefined): Promise<unknown>
 }
 
 /** What {@link createRoutes} needs. */
@@ -119,10 +147,14 @@ const count = (url: URL, name: string): number | undefined => {
   return raw !== null && /^\d{1,9}$/.test(raw) ? Number(raw) : undefined
 }
 
-/** What each `/api` path answers, with its one method. */
+/** What each `/api` path answers, with its one method; `body` routes get the JSON body. */
 const API: Record<
   string,
-  { method: 'GET' | 'POST'; call(data: DataSource, url: URL): Promise<unknown> }
+  {
+    method: 'GET' | 'POST'
+    body?: true
+    call(data: DataSource, url: URL, body: unknown): Promise<unknown>
+  }
 > = {
   '/api/plugins': { method: 'GET', call: (d) => d.plugins() },
   '/api/config': { method: 'GET', call: (d) => d.config() },
@@ -141,6 +173,25 @@ const API: Record<
     method: 'GET',
     call: (d, url) => d.receiptRaw(url.searchParams.get('name') ?? ''),
   },
+  '/api/clean': { method: 'POST', body: true, call: (d, _url, body) => d.clean(body) },
+  '/api/clean/progress': {
+    method: 'GET',
+    call: (d, url) => d.cleanProgress(count(url, 'since') ?? 0, count(url, 'run')),
+  },
+}
+
+/** `request`'s JSON body, or the response that refuses it: not JSON by its type, too large, or not parsed. */
+async function jsonBody(request: Request, max: number): Promise<{ body: unknown } | Response> {
+  if (!/^application\/json\b/i.test(request.headers.get('content-type') ?? '')) {
+    return text('send application/json', 415)
+  }
+  const raw = await readBody(request, max)
+  if (raw === null) return text('the body is too large', 413)
+  try {
+    return { body: JSON.parse(raw) as unknown }
+  } catch {
+    return text('the body is not JSON', 400)
+  }
 }
 
 /** The request handler for the web view. */
@@ -165,17 +216,9 @@ export function createRoutes(opts: RoutesOptions): (request: Request) => Promise
     }
     if (path === '/session') {
       if (method !== 'POST') return text('use POST', 405, { allow: 'POST' })
-      if (!/^application\/json\b/i.test(request.headers.get('content-type') ?? '')) {
-        return text('send application/json', 415)
-      }
-      const raw = await readBody(request, MAX_BODY)
-      if (raw === null) return text('the body is too large', 413)
-      let boot: unknown
-      try {
-        boot = (JSON.parse(raw) as { boot?: unknown } | null)?.boot
-      } catch {
-        return text('the body is not JSON', 400)
-      }
+      const read = await jsonBody(request, MAX_BODY)
+      if (read instanceof Response) return read
+      const boot = (read.body as { boot?: unknown } | null)?.boot
       // One answer for every failure, so a caller cannot tell which check failed.
       if (!opts.signIn.redeem(boot)) return text('unauthorized', 401)
       return json({ token: opts.token })
@@ -188,11 +231,18 @@ export function createRoutes(opts: RoutesOptions): (request: Request) => Promise
       const route = API[path]
       if (route === undefined) return text('not found', 404)
       if (method !== route.method) return text(`use ${route.method}`, 405, { allow: route.method })
+      let given: unknown
+      if (route.body === true) {
+        const read = await jsonBody(request, MAX_CLEAN_BODY)
+        if (read instanceof Response) return read
+        given = read.body
+      }
       try {
-        const body = await route.call(opts.data, url)
+        const body = await route.call(opts.data, url, given)
         return body === null ? text('not found', 404) : json(body)
       } catch (err) {
-        return json({ error: err instanceof Error ? err.message : String(err) }, 422)
+        const status = err instanceof Refused ? err.status : 422
+        return json({ error: err instanceof Error ? err.message : String(err) }, status)
       }
     }
     return text('not found', 404)

@@ -7,11 +7,12 @@
 import { z } from 'zod'
 
 import type { FlagDecl, FlagSpec, PositionalDecl } from '../define-cli.ts'
-import { EXIT } from '../exit.ts'
-import { EXIT_FAILURE } from '../failure.ts'
 import { columns, wrapText } from '../wrap.ts'
 import { isInteractive, type Command } from './define.ts'
 import { kebab } from './schema.ts'
+import { UNIVERSAL_EXITS, type HelpExit } from './shared-exits.ts'
+
+export { UNIVERSAL_EXITS, type HelpExit }
 
 /**
  * A node of the tree after the app has placed it.
@@ -58,15 +59,6 @@ export interface HelpPositional {
   help: string
   required: boolean
   variadic: boolean
-}
-
-/**
- * One exit code and its meaning.
- * @experimental
- */
-export interface HelpExit {
-  code: number
-  meaning: string
 }
 
 /**
@@ -146,21 +138,19 @@ export const HelpEntrySchema: z.ZodType<HelpEntry, HelpEntry> = z.lazy(() =>
 ) as unknown as z.ZodType<HelpEntry, HelpEntry>
 
 /**
- * The exit codes every app has, in order.
- * @experimental
+ * A command's exit codes for help: the shared codes in order, each in the
+ * command's words where it gives some, then the command's own codes in order.
  */
-export const UNIVERSAL_EXITS: readonly HelpExit[] = [
-  { code: EXIT.ok, meaning: 'the command did what it was asked' },
-  { code: EXIT.error, meaning: 'a well-formed command failed against the state it found' },
-  { code: EXIT.usage, meaning: 'the command cannot run as typed; fix the command line' },
-  { code: EXIT_FAILURE.missingTool, meaning: 'a program the run needs is not installed' },
-  {
-    code: EXIT_FAILURE.service,
-    meaning: 'a service refused the caller or gave an unusable answer',
-  },
-  { code: EXIT_FAILURE.repository, meaning: 'there is no repository or remote to work on' },
-  { code: EXIT_FAILURE.unreachable, meaning: 'a service could not be reached; try again later' },
-]
+function exitsOf(declared: Readonly<Record<number, string>>): HelpExit[] {
+  const own = new Map(Object.entries(declared).map(([code, meaning]) => [Number(code), meaning]))
+  const shared = UNIVERSAL_EXITS.map((e) => ({
+    code: e.code,
+    meaning: own.get(e.code) ?? e.meaning,
+  }))
+  for (const e of UNIVERSAL_EXITS) own.delete(e.code)
+  const rest = [...own].sort(([a], [b]) => a - b).map(([code, meaning]) => ({ code, meaning }))
+  return [...shared, ...rest]
+}
 
 function spelling(name: string, decl: FlagDecl): string {
   const short = decl.short === undefined ? '' : `-${decl.short}, `
@@ -274,13 +264,7 @@ export function helpEntry(node: Placed, scope: HelpScope, opts: HelpDepth = {}):
   ]
   entry.flags = full ? flags : flags.filter((f) => !f.hidden)
   if (full) {
-    entry.exits = [
-      ...UNIVERSAL_EXITS,
-      ...Object.entries(cmd?.exits ?? {}).map(([code, meaning]) => ({
-        code: Number(code),
-        meaning,
-      })),
-    ]
+    entry.exits = exitsOf(cmd?.exits ?? {})
     if (cmd?.examples !== undefined) {
       entry.examples = cmd.examples.map((e) => `${scope.appName} ${e}`)
     }

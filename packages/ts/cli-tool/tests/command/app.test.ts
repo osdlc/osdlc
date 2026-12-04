@@ -9,6 +9,7 @@ import {
   defineCommand,
   defineGroup,
   outcome,
+  UNIVERSAL_EXITS,
 } from '../../src/command/index.ts'
 import { captureContext } from '../../src/io.ts'
 import { NotInteractiveError } from '../../src/prompt.ts'
@@ -443,10 +444,17 @@ describe('declaration checks', () => {
     ).toThrow("flag 'json' is provided by the app")
   })
 
-  test('exit codes must be 1 or in 10-63', () => {
-    expect(() =>
-      defineCommand({ summary: 'x', exits: { 2: 'no' }, output: z.object({}), run: () => ({}) }),
-    ).toThrow('exit code 2')
+  test('exit codes must be a shared code or in 10-63', () => {
+    for (const code of [3, 9, 64, 130]) {
+      expect(() =>
+        defineCommand({
+          summary: 'x',
+          exits: { [code]: 'no' },
+          output: z.object({}),
+          run: () => ({}),
+        }),
+      ).toThrow(`exit code ${code} must be a shared code`)
+    }
   })
 
   test('a command needs an output or interactive: true', () => {
@@ -517,8 +525,8 @@ describe('declaration checks', () => {
     ).toThrow('declares -C, which a global flag takes')
   })
 
-  test('a command may not give a meaning to the shared failure codes 22-25', () => {
-    for (const code of [22, 25]) {
+  test('a command may word every shared code, the failure codes 22-25 included', () => {
+    for (const { code } of UNIVERSAL_EXITS) {
       expect(() =>
         defineCommand({
           summary: 'x',
@@ -526,7 +534,7 @@ describe('declaration checks', () => {
           output: z.object({}),
           run: () => ({}),
         }),
-      ).toThrow(`exit code ${code} is one of the shared failure codes`)
+      ).not.toThrow()
     }
   })
 

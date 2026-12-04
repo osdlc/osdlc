@@ -32,7 +32,7 @@ import { touchedCache } from '../src/commands.ts'
 import { standalonePorts } from '../src/defaults.ts'
 import { prUpdatePaths, type PrUpdatePaths } from '../src/machine.ts'
 import { CLONE_MARKER } from '../src/mirror.ts'
-import type { AttemptStore, FoundCheckout, Ports, TargetCheckout } from '../src/ports.ts'
+import type { AttemptStore, FoundCheckout, Ports, TrustTarget } from '../src/ports.ts'
 import type { ManagedClones } from '../src/survey.ts'
 import { targetTrustGate } from '../src/trust.ts'
 import {
@@ -357,8 +357,48 @@ describe('the trust gate for a located target', () => {
     expect(verifiedIn).toEqual([])
   })
 
+  test('is asked before the target is fetched: an untrusted one is not fetched', async () => {
+    const fetchedIn: string[] = []
+    const spy: CommandRunner = {
+      run: (argv, opts) => {
+        if (argv.includes('fetch')) fetchedIn.push(realpathSync.native(String(opts?.cwd)))
+        return git.run(argv, opts)
+      },
+    }
+    const refused = await update({
+      args: { noFetch: false },
+      runner: spy,
+      targetTrust: async () => 'untrusted: not this one',
+    })
+    expect(refused.skipped).toEqual([
+      { repo: 'acme/api', number: 1, head: 'topic', reason: 'untrusted: not this one' },
+    ])
+    expect(fetchedIn).not.toContain(realpathSync.native(api.worker.dir))
+    // The same run, trusted, fetches it: the spy sees a fetch there.
+    const allowed = await update({
+      args: { noFetch: false },
+      runner: spy,
+      targetTrust: async () => null,
+    })
+    expect(allowed.results.map((r) => r.status)).toEqual(['updated'])
+    expect(fetchedIn).toContain(realpathSync.native(api.worker.dir))
+  })
+
+  test('is asked about a target with no PR to update too, since it is asked before the survey', async () => {
+    const asked: string[] = []
+    const out = await update({
+      args: { pr: [99] },
+      targetTrust: async (t) => {
+        asked.push(`${t.owner}/${t.name}`)
+        return null
+      },
+    })
+    expect(out.notFound).toEqual(['#99'])
+    expect(asked).toEqual(['acme/api'])
+  })
+
   test('is asked about the target, its host without the port', async () => {
-    const asked: TargetCheckout[] = []
+    const asked: TrustTarget[] = []
     await update({
       args: { repo: ['ghe.example:8443/acme/api'] },
       targetTrust: async (t) => {
@@ -1228,6 +1268,10 @@ describe("a run started with GIT_DIR set to the project root's .git", () => {
     const out = await withRootGitDir({ cfg: { attempts: { store: 'git-ref' } }, gh: listed })
     expect(out.results.map((r) => r.status)).toEqual(['failed'])
     expect(sh(api.bare.dir, 'for-each-ref', '--format=%(refname)', 'refs/pr-update/')).toMatch(
+      /^refs\/pr-update\/attempts\//,
+    )
+    // ref-lease's local copy of the record is in the target's own repository too.
+    expect(sh(api.worker.dir, 'for-each-ref', '--format=%(refname)', 'refs/pr-update/')).toMatch(
       /^refs\/pr-update\/attempts\//,
     )
     expect(sh(root.bare.dir, 'for-each-ref', 'refs/pr-update/')).toBe('')

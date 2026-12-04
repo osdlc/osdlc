@@ -1,11 +1,20 @@
 # @osdlc/spec-query
 
-All notable changes to this project will be documented in this file.
+## 0.2.1
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
-[Semantic Versioning](https://semver.org/).
+First public release. `@osdlc/spec-query` stores view state as its difference from a defaults object
+and puts that difference in a URL: `diff` and `merge` for storage, `encodeEntries`/`decodeEntries`
+and `encode`/`decode` for query pairs and strings. The defaults object is the schema. No
+dependencies.
 
-## [Unreleased]
+### Changed
+
+- `encode` and `encodeEntries` drop a `null` over a non-null default instead of writing `key=~`,
+  which `decode` read back as the default. They also drop a `BigInt` and a cyclic value instead of
+  overflowing the stack.
+- The package ships built ESM from `dist/` only, with types beside it, and resolves only through
+  `exports`; the `main` and `types` fields are gone. It declares `engines.node >=22`.
+- The licence is now `MIT OR Apache-2.0` (was `MIT`), with `SECURITY.md` and `CONTRIBUTING.md`.
 
 ### Fixed
 
@@ -17,21 +26,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - `encode` and `encodeEntries` drop a string, or a key, holding a lone surrogate instead of throwing
   `URIError`.
 - `diff` and `merge` treat a `Date`, `Map` or class instance as one opaque value instead of an empty
-  object, so two different dates now differ.
+  object: `diff` compares a `Date` by its time and anything else by identity, so two different
+  dates, or two different maps, now differ.
 - `decode` keeps valid `%XX` escapes around a malformed one (`a%20b%` reads `a b%`) instead of
   leaving the whole text undecoded.
-- `diff` tells `NaN` and `Infinity` apart from `null`.
+- `diff` tells `NaN` and `Infinity` apart from `null`, in arrays too.
 - `diff` returns a fresh copy; mutating the result no longer changes the input.
 
-### Changed
+## History before the first public release
 
-- The package ships built ESM from `dist/` only, with types beside it; tests live in
-  `tests/` and run under Vitest; licence is now `MIT OR Apache-2.0` (adds `LICENSE-APACHE`), with
-  `SECURITY.md` and `CONTRIBUTING.md`.
+These versions were never published. They are rebuilt from the git history.
 
-## [0.1.0] - 2026-09-07
+### [0.2.0] - 2026-10-22 (unpublished)
 
-### Added
+#### Changed
 
-- Initial release: `diff`/`merge` of a value against a defaults object, and
-  `encode`/`decode` of that difference as a readable query string, so view state can live in the URL. No dependencies.
+- Breaking: the package scope changed to `@osdlc`; update the import specifier.
+
+### [0.1.0] - 2026-09-07 (unpublished)
+
+#### Added
+
+- `diff` and `merge` of a value against a defaults object.
+- `encode` and `decode` of that difference as a readable query string, and `encodeEntries`,
+  `decodeEntries` and `specQueryKeys` for a router that owns percent-encoding.
+- `CodecOptions.omit` and `CodecOptions.types`.

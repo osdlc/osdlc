@@ -5,8 +5,10 @@ language: ts
 layer: "[note-parts](../layers/note-parts.md)"
 states: [present, target]
 status: published
-version: "0.9.0"
+version: "0.11.1"
 registry: "https://www.npmjs.com/package/@osdlc/markdown-link"
+published:
+  npm: "0.11.1"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/markdown-link
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

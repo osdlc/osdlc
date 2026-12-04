@@ -7,6 +7,8 @@ states: [present, target]
 status: published
 version: "0.2.0"
 registry: "https://crates.io/crates/slug-collate"
+published:
+  crates: "0.2.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/rust/slug-collate
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

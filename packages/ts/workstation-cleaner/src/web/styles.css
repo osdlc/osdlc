@@ -51,7 +51,8 @@ header.top {
   align-items: baseline;
   margin-bottom: 12px;
 }
-.readonly {
+.readonly,
+.mode {
   border: 1px solid var(--wc-status-success);
   color: var(--wc-status-success);
   border-radius: var(--wc-radius-pill);
@@ -285,11 +286,18 @@ nav.tabs button[aria-selected='true'] {
   border-bottom-color: var(--wc-accent);
 }
 button.primary,
-button.plain {
+button.plain,
+button.danger {
   font: inherit;
   border-radius: var(--wc-radius-sm);
   padding: 6px 12px;
   cursor: pointer;
+}
+button.danger {
+  background: var(--wc-status-error);
+  color: var(--wc-bg-surface);
+  border: 1px solid var(--wc-status-error);
+  font-weight: 600;
 }
 button.primary {
   background: var(--wc-accent);
@@ -497,4 +505,143 @@ dl.legend dd {
 .l-failed {
   border-color: var(--wc-status-error);
   color: var(--wc-status-error);
+}
+
+/* The web view's clean: a tick per row, group ticks, the confirmation and its progress. */
+table.rows col.c-tick {
+  width: 116px;
+}
+td.tick {
+  text-align: center;
+}
+td.tick input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+.tick-note {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--wc-status-warning);
+  margin-top: 2px;
+  word-break: normal;
+}
+.tick-note code {
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+tr:has(input.tick:checked) td {
+  background: var(--wc-bg-hover);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.select p.muted {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+}
+.select .toolbar {
+  margin-bottom: 8px;
+}
+#tick-total {
+  font-weight: 600;
+}
+.tick-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  margin: 4px 0;
+}
+.tick-groups > .muted {
+  min-width: 80px;
+}
+label.chip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  border: 1px solid var(--wc-border);
+  border-radius: var(--wc-radius-pill);
+  padding: 1px 10px 1px 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+label.chip:has(input:checked) {
+  border-color: var(--wc-accent);
+}
+label.chip:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+.mode {
+  border-color: var(--wc-status-warning);
+  color: var(--wc-status-warning);
+}
+details.every-row > summary {
+  font-weight: 600;
+}
+details.every-row table {
+  margin-top: 6px;
+}
+table.rows.every {
+  table-layout: auto;
+  min-width: 0;
+}
+.r-running {
+  border-color: var(--wc-accent);
+  color: var(--wc-accent);
+}
+details.recheck > summary {
+  font-weight: 600;
+}
+dialog#confirm {
+  width: min(820px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 14px 18px;
+  background: var(--wc-bg-surface);
+  color: var(--wc-text-primary);
+  border: 1px solid var(--wc-border);
+  border-radius: var(--wc-radius-md);
+}
+dialog#confirm::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+dialog#confirm .big {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 4px 0 10px;
+}
+dialog#confirm .toolbar {
+  margin: 14px 0 0;
+}
+.confirm-part {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--wc-border);
+  border-radius: var(--wc-radius-sm);
+}
+.confirm-part.warn-part {
+  border-color: var(--wc-status-warning);
+}
+.confirm-part.lost-part {
+  border-color: var(--wc-status-error);
+}
+.confirm-part p {
+  margin: 0 0 6px;
+}
+ul.confirm-list {
+  margin: 0;
+  padding-left: 18px;
+}
+ul.confirm-list code {
+  word-break: break-all;
+}
+table.rows.dropped {
+  table-layout: auto;
+  min-width: 0;
 }

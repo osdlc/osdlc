@@ -157,7 +157,8 @@ export interface RepoTarget {
   github?: boolean | undefined
   /**
    * Why the run has no checkout for this target although it looked for one, such as a managed
-   * clone another run holds (`mirror busy`). `update` skips its PRs with this reason.
+   * clone another run holds (`mirror busy`), or a target the trust gate refused (`untrusted: …`).
+   * `update` skips its PRs with this reason.
    */
   unserved?: string | undefined
 }
@@ -192,6 +193,8 @@ export interface ManagedClones {
    * path order, and return the targets. With `apply` (`update --apply`) it first serves each
    * target with no checkout from a clone where consent allows, making the clone when there is
    * none, and waits for a lock another run holds; a rehearsal makes no clone and does not wait.
+   * A target that already has {@link RepoTarget.unserved} set (one the trust gate refused) is
+   * returned as it is: never cloned, and never the subject of the question about cloning.
    * A target it serves points at its clone; one it cannot has {@link RepoTarget.unserved} set
    * (`mirror busy`, say).
    *

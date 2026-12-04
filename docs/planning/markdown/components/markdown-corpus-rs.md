@@ -5,8 +5,10 @@ language: rust
 layer: "[corpus-model](../layers/corpus-model.md)"
 states: [present, target]
 status: published
-version: "0.3.1"
+version: "0.6.0"
 registry: "https://crates.io/crates/markdown-corpus"
+published:
+  crates: "0.6.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/rust/markdown-corpus
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

@@ -50,4 +50,4 @@ export {
   type RefLeaseErrorKind,
   type RefNotFoundInit,
 } from './errors.ts'
-export { type GitOptions } from './git.ts'
+export { gitOptionsOf, type GitOptions } from './git.ts'

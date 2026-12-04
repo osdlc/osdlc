@@ -5,8 +5,10 @@ language: rust
 layer: "[files](../layers/files.md)"
 states: [present, target]
 status: published
-version: "0.6.1"
+version: "0.9.0"
 registry: "https://crates.io/crates/markdown-vault-fs"
+published:
+  crates: "0.9.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/rust/markdown-vault-fs
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

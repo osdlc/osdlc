@@ -296,6 +296,10 @@ function buildEcosystem(corpus, problems, { target, refId, refs }) {
             return [s, value !== null && field === 'repo' ? fullName.get(value) : value]
           }),
         )
+      const published = Object.values(d.published ?? {})
+      if (published.length > 0 && !published.includes(d.version)) {
+        problems.push(`${c.name}: published: version ${d.version ?? '(none)'} is not one of the published versions`)
+      }
       return {
         id: c.id,
         name: d.name,
@@ -308,6 +312,7 @@ function buildEcosystem(corpus, problems, { target, refId, refs }) {
         status: d.status,
         version: d.version ?? null,
         registry: d.registry ?? null,
+        published: { npm: d.published?.npm ?? null, crates: d.published?.crates ?? null },
         twin: refId(c, 'twin', 'components'),
         ...purposeAndNotes(c, problems),
         tasks: refs(c, 'tasks', 'tasks').map((t) => numberOf.get(t.id)),

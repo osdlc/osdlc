@@ -36,8 +36,8 @@ ESM only. Node.js 22 or later.
   router binding, this package brings neither.
 - **The state is not plain data.** Functions, class instances, `Date`s, `Map`s,
   `BigInt` and cyclic structures are outside the grammar. `diff`/`merge` treat a
-  `Date` or class instance as one opaque value, and `BigInt` and cycles make
-  `diff` throw. Serialise such state yourself first.
+  `Date` or class instance as one opaque value, and a cycle makes `diff` and
+  `merge` overflow the stack. Serialise such state yourself first.
 - **You need an opaque or very large payload in the URL.** The point here is a
   link a person can read. For a blob, store it elsewhere and put its id in the
   query.
@@ -88,11 +88,11 @@ interface CodecOptions {
 type FieldType = 'string' | 'number' | 'boolean' | 'string[]' | 'number[]' | 'boolean[]'
 ```
 
-`diff` returns the recursive minimal difference against the defaults — `{}` when
-nothing differs. Plain objects recurse; arrays and scalars compare whole (`NaN`
-equals `NaN`, and `NaN` or `Infinity` never pass for `null`). A `Date`, `Map` or
-class instance is one opaque value, compared by its JSON form. The result shares
-no structure with the input.
+`diff` returns the recursive minimal difference against the defaults — `{}` when nothing differs.
+Plain objects recurse; arrays and scalars compare whole. A scalar compares by value (`NaN` equals
+`NaN`, and `NaN` or `Infinity` never pass for `null`), an array element by element. A `Date`, `Map`
+or class instance is one opaque value: a `Date` compares by its time, anything else by identity.
+Plain objects and arrays in the result are fresh copies; an opaque value is returned by reference.
 
 `merge` is the inverse: a stored or decoded diff back to a whole value. It
 recurses plain objects against the defaults, replaces arrays and scalars whole,
@@ -152,7 +152,7 @@ and diff it in a bug report — which is the whole reason it is not a base64 blo
 ## Pairs, for a router
 
 `encode`/`decode` own the whole string, escaping included. A router does not
-work that way: vue-router's `route.query` hands out DECODED values and
+work that way: vue-router's `route.query` hands out DECODED values and Nuxt's
 `navigateTo` re-encodes whatever it is given, so a codec-escaped token pushed
 through it comes back double-escaped. The alternative is for the host to keep a
 copy of this package's escaping rules, and a copy drifts.
@@ -221,9 +221,10 @@ octal, exponent (`1e3`) and a leading `+` are all accepted. An empty or
 whitespace-only value, and anything that is not finite (`Infinity`, `NaN`,
 `1e999`) or does not parse, falls back to the default.
 
-**Null** is the reserved token `~`: `scope=~` is an explicit null. In practice
-`~` almost never appears on encode, because a field whose default is null is
-absent from the query exactly when it is null.
+**Null** is the reserved token `~`: `scope=~` is an explicit null, and `decode`
+accepts it where the default is null. `encode` does not write it: a field whose
+default is null is absent from the query exactly when it is null, and a null over
+any other default is dropped.
 
 ## Null defaults
 
@@ -241,7 +242,7 @@ decode(query, DEFAULTS, { types: { 'focus.until': 'number' } })
 
 One map at the call site — not a schema declaration, not a validation library.
 Note the two consequences. A null default with a non-string true type and no
-override round-trips as a string: the value survives, the type does not. And
+override drops a non-string value on encode, so it decodes back to null. And
 `diff`/`merge` are unaffected, because they compare and merge by value and need
 no type at all.
 
@@ -266,14 +267,16 @@ Naming a group omits its whole subtree: `omit: ['prune']` drops
 - **The round trip holds over the supported domain, not over all of `T`.** A
   nested array of objects, a non-finite number and a lone surrogate (in a value
   or a key) are outside what the grammar carries. `encode` DROPS such a value
-  rather than throwing; `decode` falls back to the default. `BigInt` and cyclic
-  values are not dropped: `diff` throws on them. The test suite generates from the
-  supported domain explicitly for exactly this reason.
-- **A `null` over a non-null default does not round-trip.** `encode` writes
-  `key=~`, but `decode` accepts a null only where the default is null, so the
-  default comes back.
+  rather than throwing, and so it drops a `BigInt` and a cyclic value; `decode`
+  falls back to the default. The test suite generates from the supported domain
+  explicitly for exactly this reason.
+- **A `null` over a non-null default is dropped.** `decode` accepts a null only
+  where the default is null, so `encode` writes no pair for any other null and
+  the default comes back.
 - **A malformed escape stays literal.** `decode('s=a%20b%')` reads `a b%`: valid
-  `%XX` runs decode and only the malformed part is kept as written.
+  `%XX` runs decode and only the malformed part is kept as written. A run of
+  escapes that is not valid UTF-8 as a whole decodes escape by escape, so a
+  multi-byte character inside it stays encoded too (`%C3%A9%E0` reads as written).
 - **`[""]` and `[]` share one encoding.** Both are `key=`, and both decode to
   `[]`.
 - **A one-element array whose element contains `,` cannot survive a router.**

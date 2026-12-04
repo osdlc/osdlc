@@ -1,5 +1,13 @@
 # @osdlc/markdown-contract
 
+## 0.8.3
+
+### Patch Changes
+
+- 6e9201e: The exit 1 line in `--help --full` ends with "or any other failure" for wayfinder's `clean` and `query` and markdown-contract's two commands that word it, since any thrown error also exits 1. With `@osdlc/cli-tool`'s shared-code wording, that line replaces the shared one instead of sitting beside it.
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
 ## 0.8.2
 
 ### Patch Changes
