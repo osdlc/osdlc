@@ -48,6 +48,7 @@ export {
   check,
   noRemote,
   prunableWorktrees,
+  PruneListUnreadable,
   removeCandidate,
   REMOVAL_CODES,
   run,

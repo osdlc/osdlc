@@ -33,6 +33,8 @@ import {
   archiveProblem,
   check,
   networkRemoteKey,
+  prunableWorktrees,
+  PruneListUnreadable,
   removeCandidate,
   REMOVAL_CODES,
   run,
@@ -2030,6 +2032,118 @@ describe('candidatesOf and removeCandidate', () => {
         const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
         expect(out).toMatchObject({ ok: true })
         expect(lockOf(fx.root, gone[0]!)).toBe('locked theirs')
+      })
+
+      /** A git on this machine that translates the prune's lines into German, or null. */
+      const germanGit = (root: string): string | null => {
+        for (const bin of ['git', '/opt/homebrew/bin/git', '/usr/local/bin/git']) {
+          const r = spawnRunner(bin).run(['worktree', 'prune', '--dry-run', '--verbose'], {
+            cwd: root,
+            env: { LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', LANGUAGE: 'de' },
+          })
+          if (r.exitCode === 0 && /^Entferne /m.test(r.stderr + r.stdout)) return bin
+        }
+        return null
+      }
+      /** `fn` with the process (so every git it starts) in a German locale. */
+      const inGerman = <T>(fn: () => T): T => {
+        const keys = ['LC_ALL', 'LANG', 'LANGUAGE'] as const
+        const was = keys.map((k) => process.env[k])
+        Object.assign(process.env, { LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', LANGUAGE: 'de' })
+        try {
+          return fn()
+        } finally {
+          keys.forEach((k, i) => {
+            if (was[i] === undefined) delete process.env[k]
+            else process.env[k] = was[i]
+          })
+        }
+      }
+
+      test("in a translated locale git's dry run is still read: the others are refused or kept", (ctx) => {
+        const { fx, gone, rows } = prunable(1)
+        const bin = germanGit(fx.root)
+        if (bin === null) return ctx.skip()
+        const git = spawnRunner(bin)
+        const refused = inGerman(() =>
+          removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, git }),
+        )
+        expect(refused).toMatchObject({
+          ok: false,
+          reason: { code: 'prune-drops-others', others: [gone[0]] },
+        })
+        for (const at of [fx.worktree, ...gone]) expect(listed(fx.root)).toContain(at)
+        const out = inGerman(() =>
+          removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git }),
+        )
+        expect(out).toMatchObject({ ok: true })
+        expect(listed(fx.root)).not.toContain(fx.worktree)
+        expect(listed(fx.root)).toContain(gone[0])
+        expect(listed(fx.root)).not.toMatch(/^locked/m)
+      })
+
+      /** Real git, but the prune's dry run prints `stdout` and `stderr`. */
+      const dryRunSays = (stdout: string, stderr: string): CommandRunner =>
+        gitWith((argv) =>
+          isVerb(argv, 'prune') && argv.includes('--dry-run')
+            ? { exitCode: 0, stdout, stderr }
+            : undefined,
+        )
+
+      test('a dry run that prints a line not understood, or does not list the candidate, is refused', () => {
+        const cases: Array<[string, string, string]> = [
+          [
+            'translated',
+            '',
+            'Entferne worktrees/x: gitdir-Datei verweist auf nicht existierenden Ort\n',
+          ],
+          [
+            'one line not understood',
+            '',
+            'Removing worktrees/wt: gitdir file points to non-existent location\nwarning: something\n',
+          ],
+          ['silent', '', ''],
+          [
+            'only another record',
+            '',
+            'Removing worktrees/wt-gone-0: gitdir file points to non-existent location\n',
+          ],
+        ]
+        for (const [name, stdout, stderr] of cases) {
+          const { fx, gone, rows } = prunable(1)
+          const git = dryRunSays(stdout, stderr)
+          const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
+          expect(out, name).toMatchObject({
+            ok: false,
+            reason: { code: 'prune-unreadable', path: fx.worktree },
+          })
+          expect(out.error, name).toMatch(/^refused: git worktree prune --dry-run /)
+          for (const at of [fx.worktree, ...gone]) expect(listed(fx.root), name).toContain(at)
+          expect(listed(fx.root), name).not.toMatch(/^locked/m)
+        }
+      })
+
+      test("git's lines are read from stdout as well as stderr", () => {
+        const { fx, rows } = prunable(0)
+        const id = fx.worktree.split('/').at(-1)!
+        const git = dryRunSays(
+          `Removing worktrees/${id}: gitdir file points to non-existent location\n`,
+          '',
+        )
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, git })
+        expect(out).toMatchObject({ ok: true })
+        expect(listed(fx.root)).not.toContain(fx.worktree)
+      })
+
+      test('prunableWorktrees throws on a line it cannot read', () => {
+        const { fx } = prunable(0)
+        const git = dryRunSays('', 'Entferne worktrees/x: weg\n')
+        expect(() => prunableWorktrees(new Git(fx.root, { runner: git }))).toThrow(
+          PruneListUnreadable,
+        )
+        expect(prunableWorktrees(new Git(fx.root))).toMatchObject([
+          { path: fx.worktree, reason: 'gitdir file points to non-existent location' },
+        ])
       })
 
       test('a worktree no longer registered completes as gone', () => {

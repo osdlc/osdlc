@@ -308,6 +308,18 @@ export const GIT_LEGEND: Legend = {
       },
     ],
   },
+  'fail:prune-unreadable': {
+    title: "Git's answer was not understood",
+    means:
+      'Its folder has no .git, so git drops its record only with git worktree prune, which drops every broken worktree of the repository. Asked first what the prune would drop, git did not list this worktree, or printed a line that could not be read, so it stopped. Nothing was removed.',
+    todo: [
+      {
+        text: 'See what a prune would drop, then prune yourself if that is all right',
+        flag: 'git -C <repo> worktree prune --dry-run --verbose',
+      },
+      SWEEP_AGAIN,
+    ],
+  },
   'fail:checked-out-elsewhere': {
     title: 'Branch checked out in a worktree',
     means: 'The branch is checked out in a worktree now, so it was not deleted.',
@@ -532,6 +544,7 @@ const REFUSAL_KEYS: Record<RemovalReason['code'], string> = {
   'live-process': 'fail:live-process',
   'unsafe-force': 'fail:unsafe-force',
   'prune-drops-others': 'fail:prune-drops-others',
+  'prune-unreadable': 'fail:prune-unreadable',
   'checked-out-elsewhere': 'fail:checked-out-elsewhere',
   'push-rejected': 'fail:push-rejected',
   failed: 'fail:git-failed',
@@ -715,6 +728,15 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         {
           text: 'Unlock it once nothing needs it',
           flag: shellJoin(['git', '-C', row.repo, 'worktree', 'unlock', reason.path]),
+        },
+        SWEEP_AGAIN,
+      ])
+    }
+    if (reason?.code === 'prune-unreadable') {
+      return tellOnly('fail:prune-unreadable', why, [
+        {
+          text: 'See what a prune would drop, then prune yourself if that is all right',
+          flag: shellJoin(['git', '-C', row.repo, 'worktree', 'prune', '--dry-run', '--verbose']),
         },
         SWEEP_AGAIN,
       ])

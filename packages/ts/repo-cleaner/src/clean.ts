@@ -654,14 +654,17 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
   )
   const accepted = unique.accepted.filter((a) => {
     if (!prunesAll(a.row)) return true
-    const others = pruneCollateral(git.at(a.repo), removedHere)
-    if (others.length === 0) return true
-    dropped.push({
-      repo: a.repo,
-      row: a.row.id,
-      reason: 'blocked',
-      detail: `pruning it would also drop ${others.join(', ')}, which this run does not remove`,
-    })
+    let detail: string
+    try {
+      // Not `mustList`: a lock this process left on the row comes off only at its step.
+      const others = pruneCollateral(git.at(a.repo), removedHere, a.row.name, false)
+      if (others.length === 0) return true
+      detail = `pruning it would also drop ${others.join(', ')}, which this run does not remove`
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err
+      detail = err.message.replace(/^refused: /, '')
+    }
+    dropped.push({ repo: a.repo, row: a.row.id, reason: 'blocked', detail })
     return false
   })
   const ordered = KINDS.flatMap((kind) => {
@@ -746,20 +749,38 @@ export interface PrunableWorktree {
   reason: string
 }
 
+/** git's environment for output read by its words: English, whatever the caller's locale. */
+const C_LOCALE: Record<string, string> = { LC_ALL: 'C', LANGUAGE: '' }
+
+/** `git worktree prune --dry-run --verbose` printed a line {@link prunableWorktrees} cannot read. */
+export class PruneListUnreadable extends Error {
+  override name = 'PruneListUnreadable'
+  /** The first line not read. */
+  readonly line: string
+  constructor(line: string) {
+    super(`git worktree prune --dry-run printed a line not understood: ${JSON.stringify(line)}`)
+    this.line = line
+  }
+}
+
 /**
  * What a `git worktree prune` in `at` would drop now, as git itself says:
- * `git worktree prune --dry-run --verbose`. Unlike `git worktree list`, this
- * shows a record whose `gitdir` file is missing, which the prune drops though
- * its checkout may be intact. A locked worktree is not in it.
+ * `git worktree prune --dry-run --verbose`, run with `LC_ALL=C` because git
+ * translates its lines. Unlike `git worktree list`, this shows a record whose
+ * `gitdir` file is missing, which the prune drops though its checkout may be
+ * intact. A locked worktree is not in it. Both streams are read, and a line
+ * that is not one of git's `Removing worktrees/<id>: <reason>` throws
+ * {@link PruneListUnreadable}.
  */
 export function prunableWorktrees(at: Git): PrunableWorktree[] {
-  const said = at.rawChecked(['worktree', 'prune', '--dry-run', '--verbose']).stderr
+  const ran = at.rawChecked(['worktree', 'prune', '--dry-run', '--verbose'], { env: C_LOCALE })
   const common = at
     .rawChecked(['rev-parse', '--path-format=absolute', '--git-common-dir'])
     .stdout.trim()
-  return said.split('\n').flatMap((line): PrunableWorktree[] => {
+  const lines = `${ran.stdout}\n${ran.stderr}`.split('\n').filter((l) => l.trim() !== '')
+  return lines.map((line): PrunableWorktree => {
     const m = /^Removing worktrees\/(.+?): (.+)$/.exec(line.trim())
-    if (m === null) return []
+    if (m === null) throw new PruneListUnreadable(line)
     const admin = join(common, 'worktrees', m[1]!)
     let gitdir = ''
     try {
@@ -769,16 +790,37 @@ export function prunableWorktrees(at: Git): PrunableWorktree[] {
     }
     // A relative gitdir (`worktree.useRelativePaths`) is relative to its admin folder.
     const path = gitdir === '' ? null : resolve(admin, gitdir, '..')
-    return [{ id: m[1]!, admin, path, reason: m[2]! }]
+    return { id: m[1]!, admin, path, reason: m[2]! }
   })
 }
 
 /**
  * What a `git worktree prune` in `at` would drop besides the worktrees in
  * `removed`, by path, or by its admin folder for a record that names no path.
+ * `own` is the worktree the prune is for. At the step, its own lock off, git
+ * must list it (`mustList`), or its answer was not understood and the prune is
+ * refused (`prune-unreadable`), as it is for a line that cannot be read.
  */
-function pruneCollateral(at: Git, removed: ReadonlySet<string>): string[] {
-  return prunableWorktrees(at)
+function pruneCollateral(
+  at: Git,
+  removed: ReadonlySet<string>,
+  own: string,
+  mustList = true,
+): string[] {
+  let found: PrunableWorktree[]
+  try {
+    found = prunableWorktrees(at)
+  } catch (err) {
+    if (!(err instanceof PruneListUnreadable)) throw err
+    throw new Refusal(`refused: ${err.message}`, { code: 'prune-unreadable', path: own })
+  }
+  if (mustList && !found.some((w) => w.path !== null && resolve(w.path) === resolve(own))) {
+    throw new Refusal(
+      `refused: git worktree prune --dry-run does not list ${own}, so what a prune would drop is not known`,
+      { code: 'prune-unreadable', path: own },
+    )
+  }
+  return found
     .filter((w) => w.path === null || !removed.has(resolve(w.path)))
     .map((w) => w.path ?? w.admin)
 }
@@ -1026,7 +1068,7 @@ function execute(
       // `git worktree prune` drops every record git finds broken, not just
       // this row's; git is asked what it would drop, so one that broke since
       // the check, or one `git worktree list` does not show, is not taken.
-      const collateral = pruneCollateral(at, removedHere)
+      const collateral = pruneCollateral(at, removedHere, row.name)
       const refuse = (others: string[]): never => {
         throw new Refusal(`refused: pruning would also drop ${others.join(', ')}`, {
           code: 'prune-drops-others',
@@ -1047,8 +1089,8 @@ function execute(
           at.rawChecked(['worktree', 'lock', '--reason', reason, path])
           held.push({ path, reason })
         }
-        // What the prune drops now, as git says: this row alone.
-        const left = pruneCollateral(at, removedHere)
+        // What the prune drops now, as git says: this row alone, and listed.
+        const left = pruneCollateral(at, removedHere, row.name)
         if (left.length > 0) refuse(left)
         at.worktreePrune()
       } finally {
@@ -1380,6 +1422,8 @@ export type RemovalReason =
   | { code: 'live-process'; path: string; processes: Array<{ command: string; pid: number }> }
   | { code: 'unsafe-force'; path: string; reasons: string[] }
   | { code: 'prune-drops-others'; others: string[] }
+  /** git's dry run of the prune did not list `path` itself, or printed a line not understood. */
+  | { code: 'prune-unreadable'; path: string }
   | { code: 'checked-out-elsewhere'; path: string }
   | { code: 'push-rejected' }
   | { code: 'failed' }
@@ -1400,6 +1444,7 @@ export const REMOVAL_CODES = [
   'live-process',
   'unsafe-force',
   'prune-drops-others',
+  'prune-unreadable',
   'checked-out-elsewhere',
   'push-rejected',
   'failed',

@@ -220,6 +220,11 @@ its result. `recheck` takes the survey's options as a fifth argument. Its
 deleting finishes, and each after it is `skipped` ("the run stopped:
 interrupted"), so the receipt ends `failed`.
 
+A receipt's `status` is `failed` when any row's step failed or was skipped.
+Its `outcome` says how much was done: `done`, `partly-done`, `nothing-deleted`
+or `stopped`. Rows the re-check left out (`dropped`) count only in `outcome`,
+so `status: complete` can come with `outcome: partly-done`.
+
 What a plan runs uses repo-cleaner's words, with their meaning:
 
 - **The default:** every candidate nothing refuses or protests and no owner

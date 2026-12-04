@@ -156,7 +156,11 @@ export type RunOutcome = (typeof RUN_OUTCOMES)[number]
 export const ReceiptSchema = z.object({
   version: z.literal(RECEIPT_VERSION),
   plan: z.string(),
-  /** `failed` when any row failed or was skipped; see `outcome` for how much was done. */
+  /**
+   * `failed` when any row's step failed or was skipped; see `outcome` for how much was
+   * done. Rows the re-check left out (`dropped`) do not count here, so `complete` can
+   * come with `outcome: 'partly-done'`.
+   */
   status: z.enum(['dry-run', 'running', 'complete', 'failed']),
   /** What the run came to, once it finished; absent in a dry run, a running one, and an older receipt. */
   outcome: z.enum(RUN_OUTCOMES).optional(),

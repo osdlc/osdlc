@@ -988,6 +988,92 @@ describe('explanations', () => {
     expect(listed()).not.toMatch(/^locked/m)
   })
 
+  test("an earlier row whose prepare failed keeps its record through a later row's prune", async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'])
+    const failing = acting((cid) => {
+      if (cid === id('left-a')) throw new Error('prepare failed')
+    })
+    const plugins = [fx.plugin, failing]
+    const ids = ['left-a', 'left-b'].map(id)
+    const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
+    expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
+      [id('left-a'), 'failed'],
+      [id('left-b'), 'ok'],
+    ])
+    expect(listed()).toContain(at('left-a'))
+    expect(listed()).not.toContain(at('left-b'))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('stopped (Ctrl-C) after the pruning row, the skipped row keeps its record', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'])
+    const stop = new AbortController()
+    const stopping = acting((cid) => {
+      if (cid === id('left-a')) stop.abort()
+    })
+    const plugins = [fx.plugin, stopping]
+    const ids = ['left-a', 'left-b'].map(id)
+    const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx, {
+      signal: stop.signal,
+    })
+    expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
+      [id('left-a'), 'ok'],
+      [id('left-b'), 'skipped'],
+    ])
+    expect(listed()).not.toContain(at('left-a'))
+    expect(listed()).toContain(at('left-b'))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('in a German locale, a later row that fails keeps its record, and one outside the run is not pruned', async (t) => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b', 'left-c'])
+    const bin = ['git', '/opt/homebrew/bin/git', '/usr/local/bin/git'].find((b) =>
+      /^Entferne /m.test(
+        (({ stdout, stderr }) => stdout + stderr)(
+          spawnRunner(b).run(['worktree', 'prune', '--dry-run', '--verbose'], {
+            cwd: fx.root,
+            env: { LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', LANGUAGE: 'de' },
+          }),
+        ),
+      ),
+    )
+    if (bin === undefined) return t.skip()
+    const keys = ['LC_ALL', 'LANG', 'LANGUAGE'] as const
+    const was = keys.map((k) => process.env[k])
+    Object.assign(process.env, { LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', LANGUAGE: 'de' })
+    try {
+      const git = gitPlugin({
+        probe: idle,
+        git: spawnRunner(bin),
+        sweep: { remotes: [''], offline: true, provider: 'none' },
+      })
+      const failing = acting((cid) => {
+        if (cid === id('left-b')) throw new Error('prepare failed')
+      })
+      const plugins = [git, failing]
+      // left-c is not ticked: no prune may drop it.
+      const ids = ['left-a', 'left-b'].map(id)
+      const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
+      expect(receipt.steps.map((x) => x.result)).not.toContain('ok')
+      for (const name of ['left-a', 'left-b', 'left-c']) expect(listed()).toContain(at(name))
+      // Ticked with left-c, left-a goes and left-b, whose prepare fails, stays.
+      const all = ['left-a', 'left-b', 'left-c'].map(id)
+      const again = await clean(plan(await survey(plugins, ctx), { select: all }), plugins, ctx)
+      expect(again.steps.map((x) => [x.id, x.result])).toEqual([
+        [id('left-a'), 'ok'],
+        [id('left-b'), 'failed'],
+        [id('left-c'), 'ok'],
+      ])
+      expect(listed()).toContain(at('left-b'))
+      expect(listed()).not.toMatch(/^locked/m)
+    } finally {
+      keys.forEach((k, i) => {
+        if (was[i] === undefined) delete process.env[k]
+        else process.env[k] = was[i]
+      })
+    }
+  })
+
   test('a record git lists no folder for is never pruned, and the advice does not say to prune', async () => {
     const { fx, ctx, listed, id, at } = broken(['left-a'])
     // No background gc: it would prune the record itself.

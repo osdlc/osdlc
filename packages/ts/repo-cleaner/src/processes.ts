@@ -85,7 +85,15 @@ export function pruneHoldReason(now: Date = new Date()): string {
   return `${HOLD}, run ${RUN_TOKEN} (pid ${process.pid} start ${now.toISOString()})`
 }
 
-/** Whether `reason` is a lock {@link pruneHoldReason} made in this process, left by an unlock that failed. */
+/**
+ * Whether `reason` is a lock {@link pruneHoldReason} made in this process, left by an unlock that failed.
+ *
+ * It matches every hold this process made, including one a prune still holds.
+ * That is safe only because `removeCandidate` takes its locks and releases them
+ * in one synchronous call, so no sweep or clean of this process runs while a
+ * hold is live. Making that path async, or letting a host sweep during a
+ * clean, would let this read a live hold as stale.
+ */
 export function isOwnPruneHold(reason: string | null | undefined): boolean {
   return reason?.startsWith(`${HOLD}, run ${RUN_TOKEN} (pid ${process.pid} `) === true
 }
