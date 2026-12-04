@@ -205,7 +205,12 @@ export interface ResultSummary {
   /** `Partly done: 14 deleted, 17.4 GB freed · 10 refused · 1 skipped`. */
   headline: string
   counts: {
+    /** Deleted: removed, space back. */
     deleted: number
+    /** Done, though there was nothing left to delete. */
+    alreadyGone: number
+    /** Done, and no space came back. */
+    freedNothing: number
     wouldRun: number
     refused: number
     failed: number
@@ -255,7 +260,10 @@ export interface ReceiptEntry {
   headline: string | null
   source: string | null
   steps: number
+  /** Rows deleted, as its headline counts them: not those already gone or that freed nothing. */
   deleted: number
+  /** Rows not done: refused, failed or skipped. */
+  notDone: number
   failed: number
   /** Why it could not be read, when it could not. */
   error: string | null
@@ -308,6 +316,11 @@ export interface CleanRequest {
   allow: Record<string, string[]>
   /** Check again and say what would run; delete nothing. */
   dryRun: boolean
+  /**
+   * With a real run: the rows still ticked that the last dry run left out,
+   * which the receipt names with the dry run's reason. Others are not named.
+   */
+  leftOut?: string[]
 }
 
 /** One row a clean runs, or would run, named for a person. */

@@ -27,7 +27,7 @@
  * verified, and the receipt is rewritten after each.
  */
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
@@ -56,7 +56,14 @@ import { localDeleteCommand, remoteDeleteCommand } from './branches.ts'
 import type { Annotate } from './hooks.ts'
 import type { CleanCandidate } from './candidates.ts'
 import { fingerprint, runnable, sameFingerprint, type Plan, type PlanRepo } from './plan.ts'
-import { busyHolders, defaultProcessProbe, parseLockOwner, type ProcessProbe } from './processes.ts'
+import {
+  busyHolders,
+  defaultProcessProbe,
+  isOwnPruneHold,
+  parseLockOwner,
+  pruneHoldReason,
+  type ProcessProbe,
+} from './processes.ts'
 import {
   RECEIPT_VERSION,
   type ArchiveRecord,
@@ -697,24 +704,83 @@ function planSteps(plan: Plan, approval: ResolvedApproval, opts: CheckOptions): 
 
 const NONE: ReadonlySet<string> = new Set()
 
-/** The reason on a lock that keeps a worktree's record through another's prune; it names this process as its owner. */
-const PRUNE_HOLD = (): string => `repo-cleaner: kept through a prune (pid ${process.pid})`
+/**
+ * Take off each lock in `held` that is still as this process took it; one
+ * another tool took meanwhile stays. Returns the paths whose lock could not
+ * be taken off.
+ */
+function release(at: Git, held: ReadonlyArray<{ path: string; reason: string }>): string[] {
+  if (held.length === 0) return []
+  let now: Map<string, string | null>
+  try {
+    now = new Map(at.worktrees().map((w) => [resolve(w.path), w.locked ? w.lockReason : null]))
+  } catch {
+    return held.map((h) => h.path)
+  }
+  const stuck: string[] = []
+  for (const { path, reason } of held) {
+    if (now.get(resolve(path)) !== reason) continue
+    try {
+      at.worktreeUnlock(path)
+    } catch {
+      stuck.push(path)
+    }
+  }
+  return stuck
+}
 
 /** A worktree row whose deletion takes the repository-wide prune: its directory is left without its `.git`. */
 function prunesAll(row: Row): boolean {
   return row.kind === 'worktree' && row.action === 'prune' && row.evidence.directoryLeft === true
 }
 
+/** One record `git worktree prune` would drop. */
+export interface PrunableWorktree {
+  /** Its folder under the repository's `worktrees/`. */
+  id: string
+  /** That folder, absolute. */
+  admin: string
+  /** The checkout its `gitdir` file names; null when the file is missing or empty, so git lists no path for it. */
+  path: string | null
+  /** Why git drops it, as git says. */
+  reason: string
+}
+
 /**
- * The gone worktrees a `git worktree prune` in `at` would drop besides those
- * in `removed`: every one whose checkout is gone and that is not locked
- * (prune skips a locked one).
+ * What a `git worktree prune` in `at` would drop now, as git itself says:
+ * `git worktree prune --dry-run --verbose`. Unlike `git worktree list`, this
+ * shows a record whose `gitdir` file is missing, which the prune drops though
+ * its checkout may be intact. A locked worktree is not in it.
+ */
+export function prunableWorktrees(at: Git): PrunableWorktree[] {
+  const said = at.rawChecked(['worktree', 'prune', '--dry-run', '--verbose']).stderr
+  const common = at
+    .rawChecked(['rev-parse', '--path-format=absolute', '--git-common-dir'])
+    .stdout.trim()
+  return said.split('\n').flatMap((line): PrunableWorktree[] => {
+    const m = /^Removing worktrees\/(.+?): (.+)$/.exec(line.trim())
+    if (m === null) return []
+    const admin = join(common, 'worktrees', m[1]!)
+    let gitdir = ''
+    try {
+      gitdir = readFileSync(join(admin, 'gitdir'), 'utf8').trim()
+    } catch {
+      // No gitdir file: git knows no checkout for it.
+    }
+    // A relative gitdir (`worktree.useRelativePaths`) is relative to its admin folder.
+    const path = gitdir === '' ? null : resolve(admin, gitdir, '..')
+    return [{ id: m[1]!, admin, path, reason: m[2]! }]
+  })
+}
+
+/**
+ * What a `git worktree prune` in `at` would drop besides the worktrees in
+ * `removed`, by path, or by its admin folder for a record that names no path.
  */
 function pruneCollateral(at: Git, removed: ReadonlySet<string>): string[] {
-  return at
-    .worktrees()
-    .filter((w) => !w.locked && !existsSync(join(w.path, '.git')) && !removed.has(resolve(w.path)))
-    .map((w) => w.path)
+  return prunableWorktrees(at)
+    .filter((w) => w.path === null || !removed.has(resolve(w.path)))
+    .map((w) => w.path ?? w.admin)
 }
 
 /** Plan repositories kept in the remote URL cache must still push only where they fetch from. */
@@ -930,7 +996,8 @@ function execute(
           path,
         })
       }
-      if (probe.alive(owner.pid, owner.startedAt)) {
+      const ours = isOwnPruneHold(row.evidence.lockReason)
+      if (!ours && probe.alive(owner.pid, owner.startedAt)) {
         throw new Refusal(`refused: lock owner pid ${owner.pid} is alive`, {
           code: 'lock-owner-alive',
           path,
@@ -947,14 +1014,18 @@ function execute(
       if (row?.kind !== 'worktree') throw new Error('prune without a worktree')
       // Its record is gone already, as after an earlier prune.
       if (!registered(row.name)) return new Gone('no longer registered')
+      // A lock this process took for another's prune and could not take off.
+      const self = at.worktrees().find((w) => resolve(w.path) === resolve(row.name))
+      if (self?.locked === true && isOwnPruneHold(self.lockReason)) at.worktreeUnlock(row.name)
       // A worktree whose directory is gone goes on its own.
       if (row.evidence.directoryLeft !== true) {
         at.worktreeRemove(row.name)
         if (registered(row.name)) throw new Error('still registered after remove')
         return 'unregistered'
       }
-      // `git worktree prune` drops every gone worktree, not just this row's;
-      // asked again, so one that went stale since the check is not taken.
+      // `git worktree prune` drops every record git finds broken, not just
+      // this row's; git is asked what it would drop, so one that broke since
+      // the check, or one `git worktree list` does not show, is not taken.
       const collateral = pruneCollateral(at, removedHere)
       const refuse = (others: string[]): never => {
         throw new Refusal(`refused: pruning would also drop ${others.join(', ')}`, {
@@ -965,31 +1036,28 @@ function execute(
       const others = collateral.filter((p) => !keep.has(resolve(p)))
       if (others.length > 0) refuse(others)
       // The caller's other rows keep their records: prune skips a locked
-      // worktree. Only the locks taken here are released; a lock left by a
-      // crash names this process, so a later run finds its owner dead.
-      const held: string[] = []
+      // worktree. Only the locks taken here, and still as taken, are released.
+      // A lock left behind names this process: the next clean of this process
+      // takes it off, and a later process finds its owner gone.
+      const held: Array<{ path: string; reason: string }> = []
       const stuck: string[] = []
       try {
         for (const path of collateral) {
-          at.rawChecked(['worktree', 'lock', '--reason', PRUNE_HOLD(), path])
-          held.push(path)
+          const reason = pruneHoldReason()
+          at.rawChecked(['worktree', 'lock', '--reason', reason, path])
+          held.push({ path, reason })
         }
+        // What the prune drops now, as git says: this row alone.
         const left = pruneCollateral(at, removedHere)
         if (left.length > 0) refuse(left)
         at.worktreePrune()
       } finally {
-        for (const path of held) {
-          try {
-            at.worktreeUnlock(path)
-          } catch {
-            stuck.push(path)
-          }
-        }
+        stuck.push(...release(at, held))
       }
       if (registered(row.name)) throw new Error('still registered after prune')
       return stuck.length === 0
         ? 'unregistered'
-        : `unregistered; still locked: ${stuck.join(', ')} (its lock names this process, so a later run clears it)`
+        : `unregistered; still locked by this run: ${stuck.join(', ')} (the next clean unlocks it)`
     }
     case 'remove-worktree': {
       if (row?.kind !== 'worktree') throw new Error('remove without a worktree')
@@ -1443,6 +1511,8 @@ export interface CandidateArchive {
   stamps: ReadonlyMap<RowId, string>
   /** Why a candidate was left out of it. */
   refused: ReadonlyMap<RowId, string>
+  /** The same, as each one's {@link RemovalReason}. */
+  refusedFor?: ReadonlyMap<RowId, RemovalReason> | undefined
 }
 
 /**
@@ -1467,14 +1537,17 @@ export function archiveCandidates(
     throw new Error("archive: takes one repository's candidates")
   }
   const refused = new Map<RowId, string>()
+  const refusedFor = new Map<RowId, RemovalReason>()
   const jobs: ArchiveRowJob[] = []
   for (const c of candidates) {
     if (!mayContribute(c)) continue
     const a = acceptCandidate(c, opts, opts.archive)
-    if ('error' in a) refused.set(c.id, a.error)
-    else jobs.push({ id: c.id, row: a.row, discardAllowed: a.discardNamed })
+    if ('error' in a) {
+      refused.set(c.id, a.error)
+      refusedFor.set(c.id, a.reason)
+    } else jobs.push({ id: c.id, row: a.row, discardAllowed: a.discardNamed })
   }
-  const made = { repo: first.repo, options: opts.archive, refused }
+  const made = { repo: first.repo, options: opts.archive, refused, refusedFor }
   if (jobs.length === 0) return { ...made, record: null, stamps: new Map() }
   if (first.remote === null) throw new Error(noRemote(first.repo))
   const pushed = pushArchive(
@@ -1502,7 +1575,13 @@ const tipOf = (row: Row): string => (row.kind === 'worktree' ? '' : row.evidence
 function notArchived(candidate: CleanCandidate, archived: CandidateArchive): Refused | null {
   if (!mayContribute(candidate)) return null
   const left = archived.refused.get(candidate.id)
-  if (left !== undefined) return { error: left, reason: { code: 'not-archived' } }
+  if (left !== undefined) {
+    // Left out for a reason of its own, such as a risk not granted: that reason.
+    return {
+      error: left,
+      reason: archived.refusedFor?.get(candidate.id) ?? { code: 'not-archived' },
+    }
+  }
   const stamp = archived.repo === candidate.repo ? archived.stamps.get(candidate.id) : undefined
   if (stamp === undefined) {
     return {

@@ -21,6 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 
+import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { Git, PUSH_REJECTIONS } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
@@ -1937,6 +1938,98 @@ describe('candidatesOf and removeCandidate', () => {
           .split('\n\n')
           .find((b) => b.startsWith(`worktree ${gone[0]}\n`))
         expect(block).toMatch(/^locked mine$/m)
+      })
+
+      /** Real git, but `hook` answers first for the calls it returns a result for. */
+      const gitWith = (hook: (argv: string[]) => CommandResult | undefined): CommandRunner => {
+        const real = spawnRunner('git')
+        return { binary: 'git', run: (argv, o) => hook(argv) ?? real.run(argv, o) }
+      }
+      const isVerb = (argv: string[], ...verb: string[]): boolean =>
+        verb.every((v, i) => argv[argv.indexOf('worktree') + 1 + i] === v)
+      const lockOf = (root: string, path: string): string | undefined =>
+        listed(root)
+          .split('\n\n')
+          .find((b) => b.startsWith(`worktree ${path}\n`))
+          ?.split('\n')
+          .find((l) => l.startsWith('locked'))
+
+      test('a checkout whose admin gitdir file is missing is never pruned with another', () => {
+        for (const n of [0, 1]) {
+          const { fx, gone, rows } = prunable(n)
+          // Intact: its folder and .git file stay, only git's gitdir file for it goes.
+          const intact = realpathSync(join(fx.root, '..'))
+          const c = join(intact, 'wt-intact')
+          // No background gc: it would prune the record itself.
+          sh(fx.root, ['config', 'gc.auto', '0'])
+          sh(fx.root, ['config', 'maintenance.auto', 'false'])
+          sh(fx.root, ['worktree', 'add', '-q', '--detach', c, 'main'])
+          sh(c, ['commit', '-q', '--allow-empty', '-m', 'only here'])
+          const admin = join(realpathSync(fx.root), '.git', 'worktrees', 'wt-intact')
+          rmSync(join(admin, 'gitdir'))
+          // `git worktree list` no longer shows it; the prune would still drop it.
+          expect(listed(fx.root)).not.toContain(c)
+          const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone })
+          expect(out, `with ${n} more`).toMatchObject({
+            ok: false,
+            reason: { code: 'prune-drops-others', others: [admin] },
+          })
+          expect(existsSync(admin)).toBe(true)
+          expect(sh(c, ['status', '--porcelain'])).toBe('')
+          for (const at of [fx.worktree, ...gone]) expect(listed(fx.root)).toContain(at)
+          expect(listed(fx.root)).not.toMatch(/^locked/m)
+        }
+      })
+
+      test('a lock that fails part way releases the locks already taken, and prunes nothing', () => {
+        const { fx, gone, rows } = prunable(2)
+        let locks = 0
+        const git = gitWith((argv) =>
+          isVerb(argv, 'lock') && ++locks === 2
+            ? { exitCode: 128, stdout: '', stderr: 'fatal: cannot lock' }
+            : undefined,
+        )
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
+        expect(out).toMatchObject({ ok: false, reason: { code: 'failed' } })
+        expect(out.error).toContain('cannot lock')
+        for (const at of [fx.worktree, ...gone]) expect(listed(fx.root)).toContain(at)
+        expect(listed(fx.root)).not.toMatch(/^locked/m)
+      })
+
+      test('an unlock that fails is named, and the next clean of this process takes the lock off', () => {
+        const { fx, gone, rows } = prunable(1)
+        const git = gitWith((argv) =>
+          isVerb(argv, 'unlock') ? { exitCode: 1, stdout: '', stderr: 'fatal: no' } : undefined,
+        )
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
+        expect(out).toMatchObject({ ok: true })
+        expect(out.steps.at(-1)!.verification).toBe(
+          `unregistered; still locked by this run: ${gone[0]} (the next clean unlocks it)`,
+        )
+        expect(lockOf(fx.root, gone[0]!)).toMatch(
+          /^locked repo-cleaner: kept through a prune, run [0-9a-f]+ \(pid \d+ start /,
+        )
+        // A survey reads this process's own lock as stale, though this process is alive.
+        const again = candidate(fx, wt(gone[0]!))
+        expect(again.evidence).toMatchObject({ staleLock: true })
+        const real = { alive: () => true, holders: () => [] }
+        const done = removeCandidate(again, { cwd: fx.root, probe: real, inRun: [fx.worktree] })
+        expect(done).toMatchObject({ ok: true })
+        expect(listed(fx.root)).not.toContain(gone[0])
+      })
+
+      test('a lock another tool put on meanwhile is left on', () => {
+        const { fx, gone, rows } = prunable(1)
+        const git = gitWith((argv) => {
+          if (!isVerb(argv, 'prune') || argv.includes('--dry-run')) return undefined
+          // Just before the prune, another tool replaces our lock with its own.
+          sh(fx.root, ['worktree', 'unlock', gone[0]!])
+          sh(fx.root, ['worktree', 'lock', '--reason', 'theirs', gone[0]!])
+          return undefined
+        })
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
+        expect(out).toMatchObject({ ok: true })
+        expect(lockOf(fx.root, gone[0]!)).toBe('locked theirs')
       })
 
       test('a worktree no longer registered completes as gone', () => {

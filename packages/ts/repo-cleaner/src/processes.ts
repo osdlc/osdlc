@@ -12,6 +12,7 @@
  * through the command seam.
  */
 
+import { randomBytes } from 'node:crypto'
 import { existsSync, realpathSync } from 'node:fs'
 
 import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
@@ -68,6 +69,25 @@ export function parseLockOwner(reason: string | null): LockOwner | null {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null
   const startedAt = found[2]?.trim()
   return startedAt ? { pid, startedAt } : { pid }
+}
+
+/** This process's token on the locks it takes to keep a worktree's record through a prune. */
+const RUN_TOKEN = randomBytes(6).toString('hex')
+const HOLD = 'repo-cleaner: kept through a prune'
+
+/**
+ * The reason on a lock that keeps a worktree's record through another
+ * worktree's prune: this process's token, and its pid with the time the lock
+ * was taken, which {@link parseLockOwner} reads. A process that started later
+ * with the same pid is not its owner, so a lock left by a crash reads as stale.
+ */
+export function pruneHoldReason(now: Date = new Date()): string {
+  return `${HOLD}, run ${RUN_TOKEN} (pid ${process.pid} start ${now.toISOString()})`
+}
+
+/** Whether `reason` is a lock {@link pruneHoldReason} made in this process, left by an unlock that failed. */
+export function isOwnPruneHold(reason: string | null | undefined): boolean {
+  return reason?.startsWith(`${HOLD}, run ${RUN_TOKEN} (pid ${process.pid} `) === true
 }
 
 /** Shells that sit idle in a directory and do not make a worktree live. */

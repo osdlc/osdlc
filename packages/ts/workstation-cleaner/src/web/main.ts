@@ -528,7 +528,8 @@ async function confirmClean(): Promise<void> {
       .filter(([, rows]) => rows.length > 0),
   )
   try {
-    const view = await sendClean({ run: ticking.run, ids, allow, dryRun: false })
+    const leftOut = shown.view.dropped.map((d) => d.id)
+    const view = await sendClean({ run: ticking.run, ids, allow, dryRun: false, leftOut })
     const receipt = view.receipt
     $('clean-out').innerHTML =
       receipt === undefined
@@ -682,11 +683,11 @@ async function loadHistory(open?: string): Promise<void> {
     const receipts =
       view.receipts.length === 0
         ? '<p class="muted">No receipts yet. <code>clean</code> writes one each time it deletes.</p>'
-        : '<div class="scroll"><table class="rows history"><thead><tr><th>Started</th><th>Result</th><th class="num">Deleted</th><th class="num">Not deleted</th><th>Plan</th></tr></thead><tbody>' +
+        : '<div class="scroll"><table class="rows history"><thead><tr><th>Started</th><th>Result</th><th class="num">Deleted</th><th class="num">Not done</th><th>Plan</th></tr></thead><tbody>' +
           view.receipts
             .map(
               (r) =>
-                `<tr data-name="${h(r.name)}" tabindex="0"><td>${h(r.startedAt ?? r.name)}</td><td>${r.error === null ? historyResult(r) : `<span class="error">${h(r.error)}</span>`}</td><td class="num">${r.deleted}</td><td class="num">${r.steps - r.deleted}</td><td class="path">${h(r.source ?? '')}</td></tr>`,
+                `<tr data-name="${h(r.name)}" tabindex="0"><td>${h(r.startedAt ?? r.name)}</td><td>${r.error === null ? historyResult(r) : `<span class="error">${h(r.error)}</span>`}</td><td class="num">${r.deleted}</td><td class="num">${r.notDone}</td><td class="path">${h(r.source ?? '')}</td></tr>`,
             )
             .join('') +
           '</tbody></table></div>'

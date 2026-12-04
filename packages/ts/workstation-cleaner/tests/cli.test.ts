@@ -3302,7 +3302,7 @@ describe('plan and clean', () => {
     })
     expect(r.code).toBe(0)
     expect(b.removed).toEqual([])
-    expect(r.out).toContain('Done: 1 deleted · 1 left out\n')
+    expect(r.out).toContain('Partly done: 1 deleted · 1 left out\n')
     expect(r.out).toMatch(
       /Skipped or left out \(1\)\n.*\n.*\n    you said no to lossy.*\n.*\n    - b\n/,
     )

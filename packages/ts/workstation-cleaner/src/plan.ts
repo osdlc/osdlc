@@ -175,16 +175,17 @@ export const STOPPED_PREFIX = 'the run stopped: '
 /**
  * What a finished run of `steps` came to (see {@link RUN_OUTCOMES}).
  * `stopped`: the run stopped before its end; unset, read from the steps, as
- * an older receipt that records no outcome says it only there.
+ * an older receipt that records no outcome says it only there. `leftOut`:
+ * how many rows the re-check left out, which keep a run from being done.
  */
-export function runOutcome(steps: readonly Step[], stopped?: boolean): RunOutcome {
+export function runOutcome(steps: readonly Step[], stopped?: boolean, leftOut = 0): RunOutcome {
   const halted =
     stopped ??
     steps.some((s) => s.result === 'skipped' && (s.error ?? '').startsWith(STOPPED_PREFIX))
   if (halted) return 'stopped'
   const ok = steps.filter((s) => s.result === 'ok').length
   if (ok === 0) return 'nothing-deleted'
-  return ok === steps.length ? 'done' : 'partly-done'
+  return ok === steps.length && leftOut === 0 ? 'done' : 'partly-done'
 }
 
 /**

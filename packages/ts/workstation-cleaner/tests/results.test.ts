@@ -196,7 +196,7 @@ describe('delete answers', () => {
     expect(cards.map((c) => [c.title, c.rows.map((x) => x.id)])).toEqual([
       ['Deleted', ['a:1', 'a:4']],
       ['Already gone', ['a:2']],
-      ['Ran, freed nothing', ['a:3']],
+      ['Done, freed nothing', ['a:3']],
     ])
   })
 
@@ -345,6 +345,60 @@ describe('cards', () => {
     const html = renderReceipt(view)
     expect(html).toContain('Partly done')
     expect(html).toContain('1 deleted, 5 KB freed · 1 skipped')
+  })
+})
+
+describe('counts and names', () => {
+  const ok = (id: string, outcome: Step['outcome'], freed?: number): Step =>
+    step({ id, result: 'ok', delete: 'x', outcome, ...(freed === undefined ? {} : { freed }) })
+
+  test('rows already gone, or that freed nothing, are not counted as deleted', () => {
+    const gone = receiptOf(['a:1', 'a:2', 'a:3'].map((id) => ok(id, 'already-gone')))
+    expect(summarize(gone).headline).toBe('Done: 3 already gone')
+    const mixed = receiptOf([
+      ok('a:1', 'removed', 4096),
+      ok('a:2', 'already-gone'),
+      ok('a:3', 'already-gone'),
+      ok('a:4', 'freed-nothing', 0),
+    ])
+    expect(summarize(mixed).headline).toBe(
+      'Done: 1 deleted, 4 KB freed · 2 already gone · 1 freed nothing',
+    )
+    expect(summarize(mixed).counts).toMatchObject({ deleted: 1, alreadyGone: 2, freedNothing: 1 })
+  })
+
+  test('a run whose re-check left rows out is partly done', () => {
+    const r = receiptOf([ok('a:1', 'removed', 1024)], {
+      dropped: [{ id: 'a:2', reason: 'changed', detail: 'its evidence moved since the plan' }],
+    })
+    expect(summarize(r).headline).toBe('Partly done: 1 deleted, 1 KB freed · 1 left out')
+  })
+
+  test('two rows whose short names are alike stay apart: one card per cause, each named by enough of its path', () => {
+    const a = '/private/tmp/run-a/0b1c2d3e-0000-4000-8000-00000000000a/app/node_modules'
+    const b = '/private/tmp/run-b/0b1c2d3e-0000-4000-8000-00000000000b/app/node_modules'
+    const busy = (path: string): Step =>
+      step({
+        id: `artifact:${path}`,
+        result: 'failed',
+        error: `refused: ${path} is in use`,
+        explain: { title: 'In use', means: 'It was not removed.', why: `${path} is in use` },
+      })
+    const s = summarize(receiptOf([busy(a), busy(b)]))
+    const cards = s.sections.find((x) => x.key === 'refused')!.cards
+    expect(cards).toHaveLength(1)
+    // Each its own why: alike once shortened, but not the same place.
+    expect(cards[0]!.why).toBeUndefined()
+    expect(cards[0]!.rows.map((r) => r.name)).toEqual([
+      '…/0b1c2d3e-0000-4000-8000-00000000000a/app/node_modules',
+      '…/0b1c2d3e-0000-4000-8000-00000000000b/app/node_modules',
+    ])
+    // Two deleted rows alike once shortened are told apart too.
+    const done = summarize(
+      receiptOf([ok(`artifact:${a}`, 'removed', 1), ok(`artifact:${b}`, 'removed', 1)]),
+    )
+    const names = done.sections[0]!.cards[0]!.rows.map((r) => r.name)
+    expect(new Set(names).size).toBe(2)
   })
 })
 

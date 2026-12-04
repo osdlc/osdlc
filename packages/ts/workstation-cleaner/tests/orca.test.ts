@@ -52,8 +52,10 @@ function fakeOrca(
     failPs?: boolean
     truncated?: boolean
     failRm?: boolean
-    /** `orca worktree rm` answers that it has no such worktree, as Orca does once it has let one go. */
+    /** `orca worktree rm` answers that it has no such worktree, though Orca still lists it. */
     rmNotFound?: boolean
+    /** The same, once Orca has let the record go: it no longer lists it either. */
+    rmNotFoundGone?: boolean
     repos?: string[]
   } = {},
 ) {
@@ -101,7 +103,12 @@ function fakeOrca(
     }
     if (a === 'worktree' && b === 'rm') {
       if (over.failRm === true) return { exitCode: 1, stderr: 'archive hook failed' }
-      if (over.rmNotFound === true) {
+      if (over.rmNotFoundGone === true) {
+        const id = argv[argv.indexOf('--worktree') + 1]!
+        const i = live.findIndex((r) => `id:repo1::${r.path}` === id)
+        if (i >= 0) live.splice(i, 1)
+      }
+      if (over.rmNotFound === true || over.rmNotFoundGone === true) {
         const error = { code: 'selector_not_found', message: 'no worktree matches the selector' }
         return { exitCode: 1, stdout: JSON.stringify({ id: 'x', ok: false, error }) }
       }
@@ -469,7 +476,12 @@ describe('cleaning', () => {
     )
     expect(receipt.steps[0]).toMatchObject({ result: 'ok' })
     expect(receipt.steps[0]!.notified).toEqual([
-      { plugin: 'orca', error: null, outcome: 'not-tracked', text: 'Orca had no record of it' },
+      {
+        plugin: 'orca',
+        error: null,
+        outcome: 'not-tracked',
+        text: 'Orca no longer had a record of it',
+      },
     ])
   })
 
@@ -527,11 +539,18 @@ describe('what a delete of a record came to', () => {
     expect(await deleteOne({})).toMatchObject({ result: 'ok', outcome: 'removed' })
   })
 
-  test('one Orca says it has no record of is already gone', async () => {
-    expect(await deleteOne({ rmNotFound: true })).toMatchObject({
+  test('one Orca says it has no record of, and no longer lists, is already gone', async () => {
+    expect(await deleteOne({ rmNotFoundGone: true })).toMatchObject({
       result: 'ok',
       outcome: 'already-gone',
       delete: `Orca no longer lists ${gone}`,
+    })
+  })
+
+  test('one Orca says it has no record of but still lists fails, with what Orca said', async () => {
+    expect(await deleteOne({ rmNotFound: true })).toMatchObject({
+      result: 'failed',
+      error: expect.stringContaining('no worktree matches the selector'),
     })
   })
 })

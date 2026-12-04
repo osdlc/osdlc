@@ -508,7 +508,8 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
       try {
         forget({ id: c.ref, path: c.at }, ctx)
       } catch (err) {
-        if (notFound(err)) return gone
+        // Gone only when Orca, asked again, no longer lists it.
+        if (notFound(err) && !records(ctx).some((r) => r.id === c.ref)) return gone
         throw err
       }
       return { text: `orca worktree rm forgot ${c.ref}`, outcome: 'removed' }
@@ -522,7 +523,9 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
         forget(r, ctx)
       } catch (err) {
         // Orca had already let the record go: nothing to forget.
-        if (notFound(err)) return { outcome: 'not-tracked', text: 'Orca had no record of it' }
+        if (notFound(err)) {
+          return { outcome: 'not-tracked', text: 'Orca no longer had a record of it' }
+        }
         throw err
       }
     },

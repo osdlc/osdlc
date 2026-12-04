@@ -946,7 +946,7 @@ describe('explanations', () => {
       ctx,
     )
     expect(receipt.steps.map((x) => [x.id, x.result, x.outcome])).toEqual(
-      ids.map((i) => [i, 'ok', 'removed']),
+      ids.map((i) => [i, 'ok', 'freed-nothing']),
     )
     for (const name of ['left-a', 'left-b', 'gone-c']) expect(listed()).not.toContain(at(name))
     expect(listed()).not.toMatch(/^locked/m)
@@ -961,12 +961,56 @@ describe('explanations', () => {
     const ids = ['left-a', 'left-b'].map(id)
     const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
     const by = new Map(receipt.steps.map((x) => [x.id, x]))
-    expect(by.get(id('left-a'))).toMatchObject({ result: 'ok', outcome: 'removed' })
+    expect(by.get(id('left-a'))).toMatchObject({ result: 'ok', outcome: 'freed-nothing' })
     expect(by.get(id('left-b'))).toMatchObject({ result: 'failed', delete: null })
     expect(listed()).not.toContain(at('left-a'))
     // Still registered, and not left locked.
     expect(listed()).toContain(at('left-b'))
     expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('rows after the pruning row that fail, or are skipped when the run stops, keep their records', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b', 'left-c'])
+    // left-b's prepare stops the run, as Ctrl-C does: left-c is then skipped.
+    const stopping = acting((cid) => {
+      if (cid === id('left-b')) throw new FatalRun('stopped')
+    })
+    const plugins = [fx.plugin, stopping]
+    const ids = ['left-a', 'left-b', 'left-c'].map(id)
+    const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
+    expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
+      [id('left-a'), 'ok'],
+      [id('left-b'), 'failed'],
+      [id('left-c'), 'skipped'],
+    ])
+    expect(listed()).not.toContain(at('left-a'))
+    for (const name of ['left-b', 'left-c']) expect(listed()).toContain(at(name))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('a record git lists no folder for is never pruned, and the advice does not say to prune', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a'])
+    // No background gc: it would prune the record itself.
+    sh(fx.root, ['config', 'gc.auto', '0'])
+    const intact = at('intact')
+    sh(fx.root, ['worktree', 'add', '-q', '--detach', intact, 'main'])
+    const admin = join(realpathSync(fx.root), '.git', 'worktrees', 'intact')
+    rmSync(join(admin, 'gitdir'))
+    const s = await survey([fx.plugin], ctx)
+    const receipt = await clean(plan(s, { select: [id('left-a')] }), [fx.plugin], ctx)
+    expect(receipt.steps[0]).toMatchObject({
+      result: 'failed',
+      error: `refused: pruning would also drop ${admin}`,
+    })
+    const x = receipt.steps[0]!.explain!
+    expect(x.why).toContain('git knows no folder for intact')
+    expect(x.todo).toEqual([
+      {
+        text: 'First find the checkout of intact and run git worktree repair in it, or remove that record by hand if nothing uses it; then sweep again',
+      },
+    ])
+    expect(existsSync(admin)).toBe(true)
+    expect(listed()).toContain(at('left-a'))
   })
 
   test('a row the re-check drops is not in the run, so a prune that would drop it is refused', async () => {

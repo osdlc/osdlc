@@ -1709,7 +1709,7 @@ async function cleanBound(
     receipt.status = receipt.steps.some((x) => x.result === 'failed' || x.result === 'skipped')
       ? 'failed'
       : 'complete'
-    receipt.outcome = runOutcome(receipt.steps, fatal !== null)
+    receipt.outcome = runOutcome(receipt.steps, fatal !== null, receipt.dropped.length)
   }
   save()
   return receipt

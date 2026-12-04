@@ -2158,7 +2158,8 @@ function receiptEntries(dir: string): ReceiptEntry[] {
     .map((n): ReceiptEntry => {
       try {
         const r = ReceiptSchema.parse(JSON.parse(readFileSync(join(dir, n), 'utf8')))
-        const summary = summarize(r)
+        // With its plan, as the receipt view reads it, so both say the same sizes.
+        const summary = summarize(r, { plan: planFor(r) })
         return {
           name: n,
           startedAt: r.startedAt,
@@ -2167,7 +2168,8 @@ function receiptEntries(dir: string): ReceiptEntry[] {
           headline: summary.headline,
           source: r.plan,
           steps: r.steps.length,
-          deleted: r.steps.filter((s) => s.result === 'ok').length,
+          deleted: summary.counts.deleted,
+          notDone: r.steps.filter((s) => s.result !== 'ok').length,
           failed: r.steps.filter((s) => s.result === 'failed').length,
           error: null,
         }
@@ -2182,6 +2184,7 @@ function receiptEntries(dir: string): ReceiptEntry[] {
           source: null,
           steps: 0,
           deleted: 0,
+          notDone: 0,
           failed: 0,
           error,
         }
@@ -2242,6 +2245,7 @@ const CleanRequestSchema = z
     ids: z.array(z.string()),
     allow: z.record(z.string(), z.array(z.string())),
     dryRun: z.boolean(),
+    leftOut: z.array(z.string()).optional(),
   })
   .strict()
 
@@ -2548,8 +2552,11 @@ export function webData(
             // Whatever happens now, the survey no longer says what is on disk.
             kept.cleaned = true
           }
-          // A ticked row the dry run left out is not sent again; the receipt still names it.
-          const leftOut = dryRun ? [] : (kept.dry?.dropped ?? []).filter((d) => !ids.includes(d.id))
+          // A row still ticked that the dry run left out is not run; the receipt still names it.
+          const named = new Set(asked.data.leftOut ?? [])
+          const leftOut = dryRun
+            ? []
+            : (kept.dry?.dropped ?? []).filter((d) => named.has(d.id) && !ids.includes(d.id))
           receipt = await clean(chosen, set.plugins, cctx, {
             source,
             dryRun,

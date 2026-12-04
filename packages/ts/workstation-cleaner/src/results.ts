@@ -41,11 +41,13 @@ export const OUTCOME_LABELS: Record<ResultOutcome, string> = {
  * What `receipt` came to: its recorded `outcome`; else `dry-run` for a dry
  * run, `running` for one not finished, and otherwise read from its steps.
  */
-export function outcomeOf(receipt: Pick<Receipt, 'outcome' | 'status' | 'steps'>): ResultOutcome {
+export function outcomeOf(
+  receipt: Pick<Receipt, 'outcome' | 'status' | 'steps' | 'dropped'>,
+): ResultOutcome {
   if (receipt.outcome !== undefined) return receipt.outcome
   if (receipt.status === 'dry-run') return 'dry-run'
   if (receipt.status === 'running') return 'running'
-  return runOutcome(receipt.steps)
+  return runOutcome(receipt.steps, undefined, receipt.dropped.length)
 }
 
 // ---------------------------------------------------------------- one step
@@ -118,10 +120,11 @@ function add(t: Tally, bytes: number | null): void {
 /** The legend title git gives a prune that would drop others, which an older receipt does not use yet. */
 const PRUNE_TITLE = GIT_LEGEND['fail:prune-drops-others']!.title
 
-/** One row waiting to be put in a card, with the explanation that groups it. */
+/** One row waiting to be put in a card: the explanation it shows, and the one as written, which groups it. */
 interface Pending {
   row: ResultRow
   explain: Explanation
+  raw: Explanation
 }
 
 /** `x` with its words in plain form: paths short, byte counts in a person's units. A flag stays exact. */
@@ -149,20 +152,18 @@ function cardsOf(items: readonly Pending[]): ResultCard[] {
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(item)
   }
+  // Keyed on the words as written: two paths that shorten alike are still two causes.
   const cause = (x: Explanation): string => JSON.stringify([x.title, x.means, x.todo ?? []])
+  const keyOf = (item: Pending): string => JSON.stringify([cause(item.raw), item.raw.why ?? ''])
   const whyCount = new Map<string, number>()
+  for (const item of items) whyCount.set(keyOf(item), (whyCount.get(keyOf(item)) ?? 0) + 1)
   for (const item of items) {
-    const key = JSON.stringify([cause(item.explain), item.explain.why ?? ''])
-    whyCount.set(key, (whyCount.get(key) ?? 0) + 1)
-  }
-  for (const item of items) {
-    const key = JSON.stringify([cause(item.explain), item.explain.why ?? ''])
-    add(whyCount.get(key)! > 1 ? key : cause(item.explain), item)
+    add(whyCount.get(keyOf(item))! > 1 ? keyOf(item) : cause(item.raw), item)
   }
   return [...groups.values()].map((group) => {
     const x = group[0]!.explain
-    const whys = new Set(group.map((g) => g.explain.why ?? ''))
-    const shared = whys.size === 1 ? [...whys][0]! : null
+    const whys = new Set(group.map((g) => g.raw.why ?? ''))
+    const shared = whys.size === 1 ? (x.why ?? '') : null
     return {
       title: x.title,
       means: x.means,
@@ -314,7 +315,11 @@ export function summarize(receipt: Receipt, opts: SummaryOptions = {}): ResultSu
       )?.at
       explain = pruneDropsOthersExplain(repo ?? null, all, unticked, losing)
     }
-    const item = { row: rowOf(step, null, plain(error)), explain: plainExplain(explain, tilde) }
+    const item = {
+      row: rowOf(step, null, plain(error)),
+      explain: plainExplain(explain, tilde),
+      raw: explain,
+    }
     if (step.result === 'skipped') skipped.push(item)
     else if (refusedStep(step)) refused.push(item)
     else failed.push(item)
@@ -336,7 +341,7 @@ export function summarize(receipt: Receipt, opts: SummaryOptions = {}): ResultSu
     }
     const row = rowOf(fake, null, plain(d.detail))
     if (row.owner === '') row.details = row.details.filter((x) => x.label !== 'Plugin')
-    skipped.push({ row, explain: plainExplain(explain, tilde) })
+    skipped.push({ row, explain: plainExplain(explain, tilde), raw: explain })
   }
 
   const bySize = (a: ResultRow, b: ResultRow): number => (b.bytes ?? -1) - (a.bytes ?? -1)
@@ -363,9 +368,9 @@ export function summarize(receipt: Receipt, opts: SummaryOptions = {}): ResultSu
       ? []
       : [
           {
-            title: 'Ran, freed nothing',
+            title: 'Done, freed nothing',
             means:
-              'Its cleanup command ran and took no space back, for example because nothing in the cache was old or unused enough. Counted as done.',
+              'It was done, and no space came back: a cleanup command found nothing old or unused enough, or only a record went, such as git’s record of a worktree whose folder stays or was gone. Counted as done.',
             rows: freedNothing,
           },
         ]),
@@ -426,8 +431,11 @@ export function summarize(receipt: Receipt, opts: SummaryOptions = {}): ResultSu
   )
   section('notes', 'Notes', notes)
 
+  for (const s of sections) for (const card of s.cards) distinct(card.rows)
   const counts = {
-    deleted: receipt.steps.filter((s) => s.result === 'ok').length,
+    deleted: removed.length,
+    alreadyGone: alreadyGone.length,
+    freedNothing: freedNothing.length,
     wouldRun: wouldRun.length,
     refused: refused.length,
     failed: failed.length,
@@ -445,6 +453,28 @@ export function summarize(receipt: Receipt, opts: SummaryOptions = {}): ResultSu
   }
 }
 
+/**
+ * Rows of one card whose short names are the same, though their ids are not,
+ * named again from the end of their ids, with as many folders as tell them apart.
+ */
+function distinct(rows: ResultRow[]): void {
+  const byName = new Map<string, ResultRow[]>()
+  for (const r of rows) byName.set(r.name, [...(byName.get(r.name) ?? []), r])
+  for (const same of byName.values()) {
+    if (same.length < 2 || new Set(same.map((r) => r.full)).size < 2) continue
+    const parts = same.map((r) => r.full.slice(r.full.indexOf(':') + 1).split('/'))
+    const longest = Math.max(...parts.map((p) => p.length))
+    for (let k = 2; k <= longest; k++) {
+      const tails = parts.map((p) => p.slice(-k).join('/'))
+      if (new Set(tails).size < tails.length) continue
+      same.forEach((r, i) => {
+        r.name = parts[i]!.length > k ? `…/${tails[i]!}` : tails[i]!
+      })
+      break
+    }
+  }
+}
+
 /** `Partly done: 14 deleted, 17.4 GB freed · 10 refused · 1 skipped`. */
 function headlineOf(
   label: string,
@@ -459,10 +489,10 @@ function headlineOf(
     const s = size(would)
     parts.push(`${counts.wouldRun} would be deleted${s === null ? '' : `, ${s}`}`)
   }
-  if (counts.deleted > 0) {
-    const s = size(freed)
-    parts.push(`${counts.deleted} deleted${s === null ? '' : `, ${s} freed`}`)
-  }
+  const s = size(freed)
+  if (counts.deleted > 0) parts.push(`${counts.deleted} deleted${s === null ? '' : `, ${s} freed`}`)
+  if (counts.alreadyGone > 0) parts.push(`${counts.alreadyGone} already gone`)
+  if (counts.freedNothing > 0) parts.push(`${counts.freedNothing} freed nothing`)
   if (counts.refused > 0) parts.push(`${counts.refused} refused`)
   if (counts.failed > 0) parts.push(`${counts.failed} failed`)
   if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`)

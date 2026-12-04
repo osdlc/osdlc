@@ -678,7 +678,13 @@ describe('cleaning from the web view', () => {
     expect(unshown.status).toBe(409)
     expect(unshown.body).toContain('was not in the last dry run')
     expect(s.plugin.removed).toEqual([])
-    const r = await clean({ ...ticked, ids: [id('a'), id('held')], dryRun: false })
+    const r = await clean({
+      ...ticked,
+      ids: [id('a'), id('held')],
+      dryRun: false,
+      // Still ticked, as the page sends it: the dry run left it out.
+      leftOut: [id('held2')],
+    })
     expect(r.status).toBe(200)
     const view = JSON.parse(r.body) as CleanView
     expect(view.dryRun).toBe(false)
@@ -691,7 +697,7 @@ describe('cleaning from the web view', () => {
       expect.objectContaining({ id: id('held2'), reason: 'not-allowed' }),
     ])
     const summary = view.receipt!.view.summary
-    expect(summary.headline).toBe('Done: 2 deleted, 200 B freed · 1 left out')
+    expect(summary.headline).toBe('Partly done: 2 deleted, 200 B freed · 1 left out')
     const skipped = summary.sections.find((x) => x.key === 'skipped')!
     expect(skipped.cards.flatMap((c) => c.rows.map((r) => r.id))).toEqual([id('held2')])
     // The receipt is where the CLI writes it, and the history lists it.
@@ -730,6 +736,10 @@ describe('cleaning from the web view', () => {
     expect(shown.planFound).toBe(true)
     expect(shown.freed).toEqual({ count: 2, bytes: 200, unsized: 0 })
     expect(shown.steps.map((x) => x.candidate?.why).sort()).toEqual(['row a', 'row held'])
+    // History's line reads the plan too, so it says the sizes the receipt view does.
+    expect(history.receipts[0]?.headline).toBe(shown.summary.headline)
+    expect(shown.summary.headline).toContain('200 B freed')
+    expect(history.receipts[0]).toMatchObject({ deleted: 2, notDone: 0 })
 
     // The survey no longer says what is on disk: a second clean from it is refused.
     const twice = await clean({ run: 1, ids: [id('b')], allow: {}, dryRun: false })

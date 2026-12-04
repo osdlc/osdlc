@@ -4,8 +4,8 @@
  * as the delete.
  */
 
-import { existsSync, lstatSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { lstatSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
@@ -16,6 +16,7 @@ import {
   candidatesOf,
   mayContribute,
   noRemote,
+  prunableWorktrees,
   removeCandidate,
   sweep,
   type ArchiveOptions,
@@ -556,6 +557,7 @@ export function pruneDropsOthersExplain(
   all: readonly string[],
   unticked: readonly string[] = [],
   losing: readonly string[] = [],
+  noPath: readonly string[] = [],
 ): Explanation {
   const name = (p: string): string => basename(p)
   const n = all.length
@@ -569,7 +571,20 @@ export function pruneDropsOthersExplain(
       : [
           `The record of ${listed(losing.map(name))} holds commits no branch has; pruning loses them.`,
         ]),
+    ...(noPath.length === 0
+      ? []
+      : [
+          `git knows no folder for ${listed(noPath.map(name))}: its gitdir file is missing, so its checkout may still be in use somewhere, and a prune would cut it off.`,
+        ]),
   ].join(' ')
+  // A record with no folder is no row to tick, and pruning it may break a checkout in use.
+  if (noPath.length > 0) {
+    return tellOnly('fail:prune-drops-others', why, [
+      {
+        text: `First find the checkout of ${listed(noPath.map(name))} and run git worktree repair in it, or remove that record by hand if nothing uses it; then sweep again`,
+      },
+    ])
+  }
   const prune: TodoItem =
     repo === null
       ? { text: 'Or run git worktree prune in the repository, then sweep again' }
@@ -641,15 +656,20 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
   }
   const isRisk = (code: string): code is Risk => (RISKS as readonly string[]).includes(code)
 
-  /** The worktrees of `repo` a `git worktree prune` drops: unlocked, with no `.git`; none when git cannot list them. */
-  const prunableOf = (repo: string): string[] => {
+  /**
+   * What a `git worktree prune` in `repo` drops, as git says: each record's
+   * checkout, or its admin folder when git knows no checkout for it (`noPath`).
+   * Nothing when git cannot tell.
+   */
+  const prunableOf = (repo: string): { paths: string[]; noPath: string[] } => {
     try {
-      return new Git(repo, { runner: opts.git })
-        .worktrees()
-        .filter((w) => !w.locked && !existsSync(join(w.path, '.git')))
-        .map((w) => resolve(w.path))
+      const found = prunableWorktrees(new Git(repo, { runner: opts.git }))
+      return {
+        paths: found.map((w) => resolve(w.path ?? w.admin)),
+        noPath: found.filter((w) => w.path === null).map((w) => resolve(w.admin)),
+      }
     } catch {
-      return []
+      return { paths: [], noPath: [] }
     }
   }
 
@@ -666,13 +686,10 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
     const reason = result.reason
     const why = result.error ?? undefined
     if (reason?.code === 'prune-drops-others') {
-      // Every prunable worktree of the repository, so each refused row of it says the same.
+      // Every record the prune drops, so each refused row of the repository says the same.
+      const found = prunableOf(row.repo)
       const all = [
-        ...new Set([
-          resolve(row.path),
-          ...reason.others.map((p) => resolve(p)),
-          ...prunableOf(row.repo),
-        ]),
+        ...new Set([resolve(row.path), ...reason.others.map((p) => resolve(p)), ...found.paths]),
       ].sort()
       const running = new Set(
         (ctx.run ?? []).flatMap((c) =>
@@ -690,6 +707,7 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         all,
         all.filter((p) => !running.has(p)),
         losing,
+        found.noPath,
       )
     }
     if (reason?.code === 'lock-no-owner') {
@@ -911,7 +929,12 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         text: [...(held ? [listsLine(archived!.record!)] : []), doneText(row, result.steps)].join(
           '; ',
         ),
-        outcome: gone ? 'already-gone' : 'removed',
+        // Only git's record went when no folder was removed: no space came back.
+        outcome: gone
+          ? 'already-gone'
+          : row.kind === 'worktree' && !result.steps.some((s) => s.action === 'remove-worktree')
+            ? 'freed-nothing'
+            : 'removed',
         ...(measured.length === 0 ? {} : { freed: measured.reduce((a, b) => a + b, 0) }),
       }
       return answer
