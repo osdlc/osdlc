@@ -247,7 +247,7 @@ export interface SendReceipt {
  * "what's live at this cwd right now", so a caller can tell whether a
  * recorded hands-off session is still open — it never opens
  * or delivers anything. Each throws `Error` carrying the host's stderr on
- * failure — except `send`, `find`, `focus`, `capture` and `close`, which report a failed attempt
+ * failure — except `send`, `find`, `focus`, `capture`, `close` and `interrupt`, which report a failed attempt
  * through their own return value (`SendReceipt.accepted: false`, an empty
  * `FoundSession[]`, `false`) rather than throwing, since "the target session is
  * gone/unreachable" and "nothing is running there" are both ordinary,
@@ -269,6 +269,13 @@ export interface HostParts {
    * call failed. Never throws. Only hosts with a real close command fulfil it.
    */
   close(query: FindQuery): boolean
+  /**
+   * Stops what the session (`query.sessionId`, else `query.cwd`) is doing without ending it (an
+   * Escape keypress, Orca's interrupt-style input). True when the host reported the interrupt
+   * sent; false when there is none or the host call failed. Never throws. Hosts without the part
+   * cannot interrupt, and a caller reports them as unsupported.
+   */
+  interrupt(query: FindQuery): boolean
   /**
    * OPTIONAL: for a host whose terminals live inside a workspace (an IDE
    * project). Makes sure one containing `query.cwd` is open, opening the cwd's
@@ -327,6 +334,7 @@ const HOST_PART_ACTION: Record<HostPart, string> = {
   capture: 'read the recent screen text of a session',
   openWorkspace: 'open a workspace for a directory',
   close: 'close the pane of a session',
+  interrupt: 'interrupt a session',
 }
 
 /** Thrown when a host is asked for a part it does not fulfil. */
