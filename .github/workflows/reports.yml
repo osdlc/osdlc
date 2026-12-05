@@ -214,12 +214,12 @@ jobs:
             echo "pnpm-version=10" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: ${{ steps.env.outputs.pnpm-version }}
 
       # The pnpm cache needs a lockfile at the root.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
@@ -283,7 +283,7 @@ jobs:
           printf '%s\n' "$JOB_ENV" | sed '/^$/d; s/\r$//' >> "$GITHUB_ENV"
 
       - if: needs.settings.outputs.node-version != ''
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ needs.settings.outputs.node-version }}
 
@@ -298,7 +298,7 @@ jobs:
           key: coverage
           workspace: ${{ needs.settings.outputs.rust-dir }}
 
-      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-llvm-cov@0.9.1
 
