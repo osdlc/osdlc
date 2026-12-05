@@ -2,13 +2,14 @@
  * The corpus-schema command line, for the corpus-schema spec
  * (packages/conformance/corpus-schema/SPEC.md).
  *
- *   corpus-schema validate [--fix] [--strict] <folder>...
+ *   corpus-schema validate [--fix] [--strict] [--no-rules] <folder>...
  *   corpus-schema sync [<folder>...]
  *   corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>
  *   corpus-schema types [--out <file>] <folder>
  *
  * `validate` checks every corpus at or below each folder. `sync` writes each one's `_references/`
- * copies, the folder defaulting to `.`. `new` writes a record skeleton, or with `--json` the
+ * copies, the folder defaulting to `.`. After a corpus passes, `validate` runs the rules of the
+ * corpora it extends, unless `--no-rules`. `new` writes a record skeleton, or with `--json` the
  * record those fields fill, which must validate (`--json -` reads them from stdin). `types` writes
  * the TypeScript types of the one corpus at or below the folder to stdout or `--out`. Exits 1 on
  * any error, or with `--strict` on any warning, and 2 on bad usage.
@@ -17,13 +18,14 @@ import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 
 import { relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { loadCorpus } from './load.ts'
+import { runRules } from './rules.ts'
 import { newRecord } from './skeleton.ts'
 import { namedRoots, syncCorpus } from './sync.ts'
 import { generateTypes } from './types.ts'
 import { findCorpora, validateCorpus } from './validate.ts'
 
 const USAGE =
-  'usage: corpus-schema validate [--fix] [--strict] <folder>...\n       corpus-schema sync [<folder>...]\n       corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>\n       corpus-schema types [--out <file>] <folder>\n'
+  'usage: corpus-schema validate [--fix] [--strict] [--no-rules] <folder>...\n       corpus-schema sync [<folder>...]\n       corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>\n       corpus-schema types [--out <file>] <folder>\n'
 const usage = (): never => {
   process.stderr.write(USAGE)
   process.exit(2)
@@ -36,6 +38,7 @@ const parse = () => {
       options: {
         fix: { type: 'boolean' },
         strict: { type: 'boolean' },
+        'no-rules': { type: 'boolean' },
         folder: { type: 'boolean' },
         json: { type: 'string' },
         out: { type: 'string' },
@@ -55,10 +58,12 @@ const parseJson = (text: string): unknown => {
 const parsed = parse()
 const fix = parsed.values.fix === true
 const strict = parsed.values.strict === true
+const noRules = parsed.values['no-rules'] === true
 const [verb, ...args] = parsed.positionals
 const { folder, json, out } = parsed.values
 if (verb === 'types') {
-  if (args.length !== 1 || fix || strict || folder === true || json !== undefined) usage()
+  if (args.length !== 1 || fix || strict || noRules || folder === true || json !== undefined)
+    usage()
   const [dir] = args as [string]
   const found = existsSync(dir) && statSync(dir).isDirectory() ? findCorpora(dir) : []
   if (found.length !== 1) {
@@ -84,7 +89,7 @@ if (verb === 'types') {
 }
 if (out !== undefined) usage()
 if (verb === 'new') {
-  if (fix || strict || args.length !== 3) usage()
+  if (fix || strict || noRules || args.length !== 3) usage()
   const [corpus, type, id] = args as [string, string, string]
   try {
     const text = json === '-' ? readFileSync(0, 'utf8') : json
@@ -106,7 +111,7 @@ if (verb === 'new') {
   }
 } else {
   if (folder === true || json !== undefined) usage()
-  if (verb === 'validate' ? args.length === 0 : verb !== 'sync' || fix || strict) usage()
+  if (verb === 'validate' ? args.length === 0 : verb !== 'sync' || fix || strict || noRules) usage()
   const dirs = args.length === 0 ? ['.'] : args
 
   let failed = false
@@ -165,6 +170,11 @@ if (verb === 'new') {
     const ids = new Map<string, string>()
     for (const root of roots) {
       const report = validateCorpus(root, { fix })
+      if (!noRules && report.errors.length === 0) {
+        const rules = await runRules(loadCorpus(root))
+        report.errors.push(...rules.errors)
+        report.warnings.push(...rules.warnings)
+      }
       if (roots.size > 1) process.stderr.write(`${where(root)}:\n`)
       for (const f of report.fixed) process.stdout.write(`fixed: ${f}\n`)
       for (const w of report.warnings) process.stderr.write(`warning: ${w}\n`)
