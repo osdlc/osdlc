@@ -399,8 +399,9 @@ The experimental exports:
 adapters: the command line of a session a person sits in, with the first
 message guarded behind `--`. It covers claude, codex, cursor, pi and opencode
 (`hasInteractiveArgv` says which). The `claude*` helpers build claude's session
-flags: a preset session id, session plugins, hook settings and a system-prompt
-pin, kept on resume.
+flags: a preset session id, session plugins, hook settings, a system-prompt pin
+and `allowedTools` (the tools the session may use in every turn without asking,
+one comma-joined `--allowedTools` value), kept on resume.
 
 `classifyFailure` and `parseOutput` read the output of a CLI you spawned
 yourself, and `FailureCause` is also `CallError.cause`; see Failures. The

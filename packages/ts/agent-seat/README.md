@@ -16,7 +16,7 @@ name a pane, and its own failure modes. This package gives them one contract.
   opens and which agent runs in it are separate choices.
 
 A host fulfils the contract in parts: open a session, run a command, send text
-into an open session, find, focus, capture its screen, close it, open a
+into an open session, find, focus, capture its screen, interrupt it, close it, open a
 workspace. A host offers only the parts its app supports. A caller asks for the
 part it needs with `requirePart` and gets a `HostPartMissing` error naming the
 host and the part when it is missing, never a silent fallback to another host.
@@ -91,11 +91,11 @@ Why the package has the shape it has, and the research on each host app, are in
 | Host | Platforms | Needs | Parts beyond `session` and `terminal` |
 |---|---|---|---|
 | `terminal` | all | nothing; runs in the caller's own terminal and blocks until the session exits | none |
-| `tmux` | macOS, Linux | `tmux` on `PATH` | send, find, focus, capture, close; can wait for the session to exit |
+| `tmux` | macOS, Linux | `tmux` on `PATH` | send, find, focus, capture, interrupt, close; can wait for the session to exit |
 | `wezterm` | all | `wezterm` on `PATH` and a running WezTerm | send, find, focus, capture, close |
 | `cmux` | macOS | the cmux app and its CLI (`makeCmuxHost({ binary })` names it; a `sessionId` is bound through the workspace description) | send, find, focus, capture, close |
 | `herdr` | macOS, Linux | `herdr` on `PATH` | send, find, focus, capture, close |
-| `orca` | macOS | the Orca app (its bundled CLI is found) | send, find, focus, close |
+| `orca` | macOS | the Orca app (its bundled CLI is found) | send, find, focus, interrupt, close |
 | `otty` | macOS | the otty app and its CLI | send, find, focus, capture, close |
 | `vscode` | all | a VS Code, Cursor or Windsurf window with the `sdlc-host` extension | send, find, focus, close |
 | `jetbrains` | macOS | a JetBrains IDE with the companion plugin, and `curl` | send, find, focus, open workspace |
@@ -112,8 +112,8 @@ unavailable.
 ## Sessions, panes and state
 
 A launch can carry a session id (`SessionRequest.sessionId`). A host binds
-the pane it opens to that id, so a later `send`, `find`, `focus`, `capture` or
-`close` reaches that pane even when another session shares the working
+the pane it opens to that id, so a later `send`, `find`, `focus`, `capture`,
+`interrupt` or `close` reaches that pane even when another session shares the working
 directory. Hosts that cannot name a pane by itself remember the binding in a
 file under `<runtimeDir>/hosts/<name>/sessions/`; the VS Code and JetBrains
 companions register their windows under `<runtimeDir>/hosts/<name>/`. Pass the
@@ -132,7 +132,7 @@ prefix such as `['npx', '-y', 'claude']`, whose words lead the argv; the
 session flags follow them. `harnessAvailable(harness, binary)` asks
 whether `binary` (its first word, for a prefix) is on PATH.
 `claudeSessionArgv` and `claudeHookSettings` build the Claude Code flags a session can carry (plugins, a system prompt, hook
-settings). `findCodexSessionId` finds the id of a codex session from its
+settings, and `allowedTools`, the tools it may use in every turn without asking). `findCodexSessionId` finds the id of a codex session from its
 rollout file.
 
 ## Argv builders
@@ -141,7 +141,7 @@ The pure functions that build each host's CLI argv are exported, so a caller
 that needs one extra flag can build the argv itself and run the rest through
 its own runner: `orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv`,
 `herdrWorkspaceCreateArgv`, `weztermSpawnArgv`, `tmuxCreateArgv`, and the
-send, focus, close, list and read builders beside them (`orcaSendArgv`,
+send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv`,
 `cmuxCloseArgv`, ...). They run nothing and read no state.
 
 ### Environment variables

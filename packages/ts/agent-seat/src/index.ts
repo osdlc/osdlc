@@ -109,6 +109,7 @@ export {
   orcaCloseArgv,
   orcaCreateArgv,
   orcaFindArgv,
+  orcaInterruptArgv,
   orcaSendArgv,
   orcaSwitchArgv,
 } from './hosts/orca.ts'
@@ -138,6 +139,7 @@ export {
   tmuxCapturePaneArgv,
   tmuxCreateArgv,
   tmuxHasSessionArgv,
+  tmuxInterruptArgv,
   tmuxKillSessionArgv,
   tmuxListSessionsArgv,
   tmuxLoadBufferArgv,

@@ -237,6 +237,11 @@ export function tmuxKillSessionArgv(name: string): string[] {
   return ['kill-session', '-t', sessionTarget(name)]
 }
 
+/** Argv for `tmux send-keys -t <name> Escape`: stops what the agent in the session is doing, leaving it open. */
+export function tmuxInterruptArgv(name: string): string[] {
+  return ['send-keys', '-t', paneTarget(name), 'Escape']
+}
+
 /** How long the wait poll pauses between looks at the pane. */
 const POLL_MS = 500
 /** Status polls in a row that may fail while the session still exists before a waiting launch gives up. */
@@ -438,6 +443,12 @@ export function makeTmuxHost(opts: {
       const name = liveName(query, false)
       if (name === null) return false
       return ran(runner().run(tmuxKillSessionArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
+    },
+    interrupt(query: FindQuery): boolean {
+      // Like `close`: a request with an id never falls back to the cwd's session.
+      const name = liveName(query, false)
+      if (name === null) return false
+      return ran(runner().run(tmuxInterruptArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
     },
   }
 }

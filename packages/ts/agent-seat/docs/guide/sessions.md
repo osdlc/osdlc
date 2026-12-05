@@ -1,12 +1,12 @@
 ---
 title: Working with open sessions
-description: Send text into a running agent, find, focus, read and close it, and what a send receipt means.
+description: Send text into a running agent, find, focus, read, interrupt and close it, and what a send receipt means.
 ---
 
 Once a session is open, a program often needs to reach it again: a review bot
 posts feedback into the agent that wrote the change, a scheduler checks whether
-the agent is still running, a person's "stop" button closes it. These are the
-`send`, `find`, `focus`, `capture` and `close` parts.
+the agent is still running, a person's "stop" button interrupts or closes it. These are the
+`send`, `find`, `focus`, `capture`, `interrupt` and `close` parts.
 
 ## Address a session
 
@@ -71,7 +71,7 @@ one:
 requirePart(hosts.orca, 'send')({ cwd: '/work/my-repo', harness: 'codex', text: 'continue' })
 ```
 
-## Find, focus, read and close
+## Find, focus, read, interrupt and close
 
 ```ts
 const found = requirePart(hosts.tmux, 'find')({ cwd: '/work/my-repo' })
@@ -79,15 +79,21 @@ const found = requirePart(hosts.tmux, 'find')({ cwd: '/work/my-repo' })
 
 requirePart(hosts.tmux, 'focus')(query) // true: switched to it (inside tmux)
 requirePart(hosts.tmux, 'capture')(query) // the pane's visible text, or null
+requirePart(hosts.tmux, 'interrupt')(query) // true: Escape pressed; the agent stops its turn, the pane stays
 requirePart(hosts.tmux, 'close')(query) // true: the pane and the agent in it are gone
 ```
 
 These calls never throw. A failed call means "no session": `find` returns `[]`,
-`focus` and `close` return `false`, and `capture` returns `null`.
+`focus`, `interrupt` and `close` return `false`, and `capture` returns `null`.
 
-`close` is stricter than the others. Given a `sessionId`, it closes only the pane
-bound to that id and never falls back to "whatever runs in this directory", so
-it cannot close a session the person started by hand.
+`interrupt` stops what the agent is doing without ending the session, so a
+person or a program can send it new instructions next. tmux presses Escape in
+the pane; Orca sends its interrupt-style input to the terminal. Only `tmux` and
+`orca` offer the part; on any other host `requirePart` throws `HostPartMissing`.
+
+`interrupt` and `close` are stricter than the others. Given a `sessionId`, they
+act only on the pane bound to that id and never fall back to "whatever runs in
+this directory", so they cannot reach a session the person started by hand.
 
 ## Wait for a session to finish
 

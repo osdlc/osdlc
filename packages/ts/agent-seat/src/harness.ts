@@ -140,6 +140,13 @@ export const ClaudeSessionFlagsSchema = z.object({
    * resume, since `--settings` is not persisted with the session.
    */
   hookCommand: z.string().optional(),
+  /**
+   * Tools the session may use without asking, in every turn (`claude --allowedTools`).
+   * A headless launch of a skill sets it to the skill's own `allowed-tools`: Claude
+   * keeps a skill's grant only for the turn that started the skill, and a session
+   * nobody watches has nobody to approve its next tool call.
+   */
+  allowedTools: z.array(z.string()).optional(),
 }) satisfies z.ZodType<ClaudeSessionFlags>
 
 // Fails to compile when agent-call's ClaudeSessionFlags gains a key the stored schema does not parse.

@@ -29,6 +29,7 @@ WezTerm; only the `harness` and `binary` fields change.
 | `find` | List the sessions open in a directory |
 | `focus` | Bring a session to the front |
 | `capture` | Read what a session's screen shows |
+| `interrupt` | Stop what a session is doing, leaving it open |
 | `close` | Close a session's pane |
 | `openWorkspace` | Open a project in the app first (JetBrains) |
 

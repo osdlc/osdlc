@@ -55,7 +55,8 @@ Opens a detached tmux session named after the id, `sd-<first 12 characters>-<has
 `sd-<hash of cwd>` with no id), and returns at once. `focus` switches the current tmux client to it,
 so it works only when your process runs inside tmux. `send` pastes the text through a tmux buffer
 and then presses Enter, so multi-line messages arrive whole. tmux cannot tell when an agent has read
-its input, so `ack` is always false. It is the only host that can wait for a session to exit (see
+its input, so `ack` is always false. `interrupt` presses Escape in the pane, which stops the
+agent's turn and leaves the session open. It is the only host that can wait for a session to exit (see
 [Working with open sessions](./sessions.md#wait-for-a-session-to-finish)).
 
 ## `wezterm`
@@ -75,6 +76,8 @@ adoption cannot make a create that already opened the terminal look failed. Pass
 `focus: false` on the request to leave the new terminal in the background; `host.focus`
 brings it forward later. A create whose reply holds no handle cannot be switched to, so it
 stays in the background. `find` sees every terminal, not only Orca's first page.
+`interrupt` sends Orca's interrupt-style input (`orca terminal send --interrupt`) to the
+session's terminal; like `close`, it acts only on a terminal the host remembers for the id.
 
 ## `cmux`, `otty`
 

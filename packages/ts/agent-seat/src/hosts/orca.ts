@@ -111,6 +111,11 @@ export function orcaCloseArgv(handle: string): string[] {
   return ['terminal', 'close', '--terminal', handle, '--json']
 }
 
+/** `orca terminal send --terminal <handle> --interrupt`: interrupt-style input; the terminal stays open. */
+export function orcaInterruptArgv(handle: string): string[] {
+  return ['terminal', 'send', '--terminal', handle, '--interrupt', '--json']
+}
+
 /**
  * Parses `orca terminal send --json`, which wraps its receipt as
  * `{ok, result: {send: {accepted, prompt: {stages}}}}`. `accepted` alone only
@@ -283,6 +288,22 @@ export function makeOrcaHost(
   const binary = () => (opts.binary === undefined ? orcaBinary() : opts.binary)
   const registryDir = registryDirOf('orca', opts)
   const boundHandle = (target: FindQuery): string | null => boundPane(registryDir, target)
+  // Destructive calls (close, interrupt): a session whose terminal was never remembered (opened
+  // before handles were) is left alone rather than acting on whichever agent terminal is first there.
+  const runOnBoundTerminal = (query: FindQuery, argv: (handle: string) => string[]): boolean => {
+    const bin = binary()
+    if (bin === null) return false
+    try {
+      const bound = boundHandle(query)
+      if (query.sessionId !== undefined && bound === null) return false
+      const runner = resolveRunner(bin, opts.runner)
+      const handle = resolveOrcaHandle(runner, query.cwd, bound)
+      if (handle === null) return false
+      return runner.run(argv(handle), { cwd: query.cwd, timeoutMs: 30_000 }).exitCode === 0
+    } catch {
+      return false
+    }
+  }
   return {
     name: 'orca',
     acksSend: true,
@@ -368,22 +389,10 @@ export function makeOrcaHost(
       return ran(runner.run(orcaSwitchArgv(handle), { cwd: query.cwd, timeoutMs: 30_000 }))
     },
     close(query: FindQuery): boolean {
-      const bin = binary()
-      if (bin === null) return false
-      try {
-        // Closing is destructive: a session whose terminal was never remembered (opened before
-        // handles were) is left open rather than closing whichever agent terminal is first there.
-        const bound = boundHandle(query)
-        if (query.sessionId !== undefined && bound === null) return false
-        const runner = resolveRunner(bin, opts.runner)
-        const handle = resolveOrcaHandle(runner, query.cwd, bound)
-        if (handle === null) return false
-        return (
-          runner.run(orcaCloseArgv(handle), { cwd: query.cwd, timeoutMs: 30_000 }).exitCode === 0
-        )
-      } catch {
-        return false
-      }
+      return runOnBoundTerminal(query, orcaCloseArgv)
+    },
+    interrupt(query: FindQuery): boolean {
+      return runOnBoundTerminal(query, orcaInterruptArgv)
     },
   }
 }
