@@ -1366,8 +1366,51 @@ export interface LogOptions {
   relative?: boolean | undefined
   /** Revs to exclude, emitted after `--not` (so after the positive revs). */
   notRefs?: string[] | undefined
+  /**
+   * Sets of refs to exclude, emitted after the same `--not` as `notRefs`:
+   * `{ remotes: true }` is `--not --remotes`, the commits no remote-tracking
+   * ref contains.
+   */
+  notRefSets?: RefSets | undefined
   /** Pathspecs, passed after `--`. */
   paths?: string[] | undefined
+}
+
+/**
+ * git's ref-set selectors. `true` selects every ref of the kind; a string is
+ * a pattern, which git matches under `refs/remotes/`, `refs/heads/` or
+ * `refs/tags/` and, when it has no `?`, `*` or `[`, treats as a prefix (`/*`
+ * appended).
+ */
+export interface RefSets {
+  /** `--remotes[=<pattern>]` — remote-tracking refs. */
+  remotes?: boolean | string | undefined
+  /** `--branches[=<pattern>]` — local branches. */
+  branches?: boolean | string | undefined
+  /** `--tags[=<pattern>]`. */
+  tags?: boolean | string | undefined
+  /** `--glob=<pattern>` for each entry — refs under `refs/` matching it. */
+  glob?: string[] | undefined
+}
+
+/**
+ * The selector tokens for `sets`. Each pattern is part of its `--flag=` token,
+ * so it cannot be read as an option; an empty one is refused instead, since it
+ * names no ref set.
+ */
+function refSetArgs(verb: string, param: string, sets: RefSets): string[] {
+  const pattern = (key: string, value: string): string => {
+    if (value === '') throw new TypeError(`typed-git: ${verb}: ${param}.${key} is empty`)
+    return value
+  }
+  const argv: string[] = []
+  for (const key of ['remotes', 'branches', 'tags'] as const) {
+    const value = sets[key]
+    if (value === true) argv.push(`--${key}`)
+    else if (typeof value === 'string') argv.push(`--${key}=${pattern(key, value)}`)
+  }
+  for (const glob of sets.glob ?? []) argv.push(`--glob=${pattern('glob', glob)}`)
+  return argv
 }
 
 /**
@@ -1400,9 +1443,12 @@ export function log(opts: LogOptions = {}): GitVerb<string> {
   if (opts.rev !== undefined) argv.push(positional('log', 'rev', opts.rev))
   if (opts.range !== undefined) argv.push(positional('log', 'range', opts.range))
   // `--not` negates every rev after it, so the positive revs must precede it.
-  if (opts.notRefs !== undefined && opts.notRefs.length > 0) {
-    argv.push('--not', ...opts.notRefs.map((ref) => positional('log', 'notRefs', ref)))
-  }
+  // A second `--not` would flip the rest back, so both exclusions share one.
+  const excluded = [
+    ...(opts.notRefs ?? []).map((ref) => positional('log', 'notRefs', ref)),
+    ...refSetArgs('log', 'notRefSets', opts.notRefSets ?? {}),
+  ]
+  if (excluded.length > 0) argv.push('--not', ...excluded)
   if (opts.paths !== undefined && opts.paths.length > 0) argv.push('--', ...opts.paths)
   // Verbatim, trailing newline included: the caller's format decides where a
   // record ends, and trimming would eat the terminator it relies on.
