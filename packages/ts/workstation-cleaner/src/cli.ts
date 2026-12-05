@@ -125,6 +125,7 @@ import {
   type PluginDefinition,
   type RunCtx,
 } from './types.ts'
+import { summarize, summaryText } from './results.ts'
 import { cleanView, planView, receiptView } from './view.ts'
 import type {
   CleanProgressEvent,
@@ -1826,24 +1827,13 @@ function renderPreview(d: Decision, home: string, archived: readonly string[]): 
   return block(lines) + push + `would delete: ${d.run.length} item(s)\n`
 }
 
-/** `text` under a receipt row: every line indented, as a `CommandFailed`'s stderr runs over several. */
-const underRow = (text: string): string => `          ${text.replace(/\n/g, '\n          ')}`
-
-function renderReceipt(r: Receipt, path: string, home: string): string {
-  const lines: string[] = []
-  for (const s of r.steps) {
-    lines.push(
-      `  ${s.result === 'ok' ? 'done' : s.result.toUpperCase().padEnd(7)} ${tildeId(s.id, home)}`,
-      underRow(s.delete ?? s.error ?? ''),
-    )
-    for (const p of s.prepared ?? []) lines.push(underRow(p))
-    for (const n of s.notified)
-      if (n.error !== null) lines.push(underRow(`${n.plugin}: ${n.error}`))
-  }
-  for (const x of r.dropped) {
-    lines.push(`  skip    ${tildeId(x.id, home)}`, underRow(`${x.reason}: ${x.detail}`))
-  }
-  return block(lines) + `receipt: ${stripControls(path)} (${r.status})\n`
+/** What a clean did, as the results every view shows (see `results.ts`), then where its receipt is. */
+function renderReceipt(r: Receipt, path: string, home: string, plan?: Plan): string {
+  const summary = summarize(r, { plan, tilde: (id) => tildeId(id, home) })
+  return (
+    stripControls(summaryText(summary), { newline: true }) +
+    `receipt: ${stripControls(path)} (${r.status})\n`
+  )
 }
 
 const stamp = (d: Date): string => d.toISOString().replace(/[:.]/g, '-')
@@ -2106,7 +2096,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   ctx.io.stdout(
     json
       ? `${JSON.stringify({ receiptPath, notes, receipt }, null, 2)}\n`
-      : renderReceipt(receipt, receiptPath, home),
+      : renderReceipt(receipt, receiptPath, home, plan),
   )
   return receipt.status === 'failed' ? EXIT_STEP_FAILED : EXIT.ok
 }
@@ -2168,13 +2158,18 @@ function receiptEntries(dir: string): ReceiptEntry[] {
     .map((n): ReceiptEntry => {
       try {
         const r = ReceiptSchema.parse(JSON.parse(readFileSync(join(dir, n), 'utf8')))
+        // With its plan, as the receipt view reads it, so both say the same sizes.
+        const summary = summarize(r, { plan: planFor(r) })
         return {
           name: n,
           startedAt: r.startedAt,
           status: r.status,
+          outcome: summary.outcome,
+          headline: summary.headline,
           source: r.plan,
           steps: r.steps.length,
-          deleted: r.steps.filter((s) => s.result === 'ok').length,
+          deleted: summary.counts.deleted,
+          notDone: r.steps.filter((s) => s.result !== 'ok').length,
           failed: r.steps.filter((s) => s.result === 'failed').length,
           error: null,
         }
@@ -2184,9 +2179,12 @@ function receiptEntries(dir: string): ReceiptEntry[] {
           name: n,
           startedAt: null,
           status: null,
+          outcome: null,
+          headline: null,
           source: null,
           steps: 0,
           deleted: 0,
+          notDone: 0,
           failed: 0,
           error,
         }
@@ -2247,6 +2245,7 @@ const CleanRequestSchema = z
     ids: z.array(z.string()),
     allow: z.record(z.string(), z.array(z.string())),
     dryRun: z.boolean(),
+    leftOut: z.array(z.string()).optional(),
   })
   .strict()
 
@@ -2306,7 +2305,8 @@ export function webData(
         run: number
         plan: Plan
         cleaned: boolean
-        dry?: { ids: Set<string>; granted: Map<string, Set<string>> }
+        /** The last dry run: the rows it would run, each yes it showed, and the ticked rows it left out. */
+        dry?: { ids: Set<string>; granted: Map<string, Set<string>>; dropped: Dropped[] }
       }
     | undefined
   // One clean at a time, and never beside a survey: a dry run checks again
@@ -2552,9 +2552,15 @@ export function webData(
             // Whatever happens now, the survey no longer says what is on disk.
             kept.cleaned = true
           }
+          // A row still ticked that the dry run left out is not run; the receipt still names it.
+          const named = new Set(asked.data.leftOut ?? [])
+          const leftOut = dryRun
+            ? []
+            : (kept.dry?.dropped ?? []).filter((d) => named.has(d.id) && !ids.includes(d.id))
           receipt = await clean(chosen, set.plugins, cctx, {
             source,
             dryRun,
+            ...(leftOut.length === 0 ? {} : { dropped: leftOut }),
             ...(receiptPath === undefined ? {} : { receiptPath }),
             known: set.known,
             // A tick on a held row covers only that row, at delete time too.
@@ -2599,6 +2605,7 @@ export function webData(
           const shown = new Set(view.run.map((r) => r.id))
           kept.dry = {
             ids: shown,
+            dropped: receipt.dropped,
             granted: new Map(
               [...granted].map(([code, rows]) => [
                 code,

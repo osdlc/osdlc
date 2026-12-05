@@ -13,6 +13,7 @@ import {
   type TodoItem,
 } from './explain.ts'
 import type { Plan, Receipt } from './plan.ts'
+import { summarize } from './results.ts'
 import { decidePlan } from './run.ts'
 import type { Candidate, Objection } from './types.ts'
 import {
@@ -28,8 +29,8 @@ import {
   type Tally,
 } from './web/model.ts'
 
-/** Writes an id with the home folder as `~`, as the text output does. Default: as it is. */
-export type Tilde = (id: string) => string
+export type { Tilde } from './web/names.ts'
+import type { Tilde } from './web/names.ts'
 
 const asIs: Tilde = (id) => id
 
@@ -482,6 +483,7 @@ export function receiptView(
     failed: steps.filter((s) => s.result === 'failed').length,
     skipped: steps.filter((s) => s.result === 'skipped').length,
     legend: legend.list(),
+    summary: summarize(receipt, { plan, tilde }),
   }
 }
 
