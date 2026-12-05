@@ -519,14 +519,17 @@ export class Git {
 
   /**
    * The primary checkout that owns this working directory, or null when it is
-   * not inside a repository at all.
+   * not inside a repository, and for some bare stores (see below).
    *
    * It is correct when the cwd is a linked worktree too: `gitCommonDir()` is
-   * worktree-aware and absolute. When that store is `<checkout>/.git`, its
-   * parent is the answer. Otherwise (a submodule's `.git/modules/<name>`, a
-   * `--separate-git-dir` clone, a bare store) it is `core.worktree`, this
-   * checkout when the cwd is the main worktree, or the first non-bare
-   * `worktree list` entry. A bare store with no main checkout answers null.
+   * worktree-aware and absolute. When that store is named `.git`, its parent
+   * is the answer, without checking that the store is not bare: a bare
+   * `proj/.git` with worktrees answers `proj`, which is no working tree.
+   * Otherwise (a submodule's `.git/modules/<name>`, a `--separate-git-dir`
+   * clone, a bare store such as `proj/.bare`) it is `core.worktree`, this
+   * checkout when the cwd is the main worktree, or the first `worktree list`
+   * entry. When that entry is bare, as it is for such a store, the answer is
+   * null.
    */
   mainCheckout(opts: GitSyncCallOptions = {}): string | null {
     const common = this.gitCommonDir(opts)

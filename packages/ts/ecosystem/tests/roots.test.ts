@@ -3,11 +3,12 @@
  * directory stop.
  */
 
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { spawnRunner, type CommandRunner } from '@osdlc/command-seam'
+import { Git } from '@osdlc/typed-git'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { REPOSITORIES_ENV, defaultRoots, resolveRoots } from '../src/repositories.ts'
@@ -151,6 +152,22 @@ describe('defaultRoots', () => {
     const worktree = join(sb.root, 'worktrees', 'widgets-feature')
     checkout.git.worktreeAdd(worktree, { branch: 'feature' })
     expect(roots(worktree)).toEqual([join(sb.home, 'dev')])
+  })
+
+  test('a caller in a worktree of a bare store resolves to the store folder', () => {
+    const seed = sb.checkout('../seed/widgets')
+    seed.commit('first')
+    const store = join(sb.home, 'dev', 'acme', 'widgets')
+    dir(store)
+    new Git(store).clone(seed.dir, '.bare', { bare: true, quiet: true })
+    writeFileSync(join(store, '.git'), 'gitdir: ./.bare\n')
+    const bare = new Git(join(store, '.bare'))
+    bare.configSet('remote.origin.url', origin)
+    bare.worktreeAdd(join(store, 'main'))
+    // The store folder's holder is named after the owner, so it steps up as a checkout's would.
+    expect(roots(join(store, 'main'))).toEqual([join(sb.home, 'dev')])
+    expect(roots(dir(join(store, 'main', 'src')))).toEqual([join(sb.home, 'dev')])
+    expect(roots(store)).toEqual([join(sb.home, 'dev')])
   })
 
   test('a caller deeper inside the checkout', () => {

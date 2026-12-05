@@ -347,7 +347,7 @@ export class AsyncGit {
 
   /**
    * The primary checkout that owns this working directory, or null outside a
-   * repository. See {@link Git.mainCheckout}.
+   * repository and for some bare stores. See {@link Git.mainCheckout}.
    */
   async mainCheckout(opts: GitCallOptions = {}): Promise<string | null> {
     const common = await this.gitCommonDir(opts)
