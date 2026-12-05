@@ -41,6 +41,8 @@ import {
 import {
   CandidateSchema,
   ObjectionSchema,
+  runOutcome,
+  STOPPED_PREFIX,
   writeReceipt,
   PLAN_VERSION,
   RECEIPT_VERSION,
@@ -51,11 +53,13 @@ import {
   type Step,
 } from './plan.ts'
 import {
+  DELETE_OUTCOMES,
   FatalRun,
   isBuiltIn,
   parseVars,
   type Candidate,
   type Ctx,
+  type DeleteResult,
   type Detection,
   type Hook,
   type MaybePromise,
@@ -1670,7 +1674,7 @@ async function cleanBound(
       const halted = c.requires?.find((r) => stopped.has(r))
       const skip =
         fatal !== null
-          ? `the run stopped: ${fatal}`
+          ? `${STOPPED_PREFIX}${fatal}`
           : halted !== undefined
             ? `requires ${halted}, which did not complete`
             : null
@@ -1690,6 +1694,7 @@ async function cleanBound(
   } catch (err) {
     // A write or a plugin escaped: leave a receipt that says the run did not finish.
     receipt.status = 'failed'
+    if (opts.dryRun !== true) receipt.outcome = 'stopped'
     receipt.finishedAt = now().toISOString()
     try {
       save()
@@ -1704,9 +1709,39 @@ async function cleanBound(
     receipt.status = receipt.steps.some((x) => x.result === 'failed' || x.result === 'skipped')
       ? 'failed'
       : 'complete'
+    receipt.outcome = runOutcome(receipt.steps, fatal !== null, receipt.dropped.length)
   }
   save()
   return receipt
+}
+
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/**
+ * A `delete`'s answer as a {@link DeleteResult}: a string is its text. An
+ * `outcome` it does not know, or `freed` that is not a count of bytes, is
+ * left out; the delete happened, so its answer is kept, not failed.
+ */
+export function deleteAnswer(answer: unknown): DeleteResult {
+  if (typeof answer === 'string') return { text: answer }
+  if (!isRecord(answer) || typeof answer['text'] !== 'string') return { text: String(answer) }
+  const outcome = answer['outcome']
+  const freed = answer['freed']
+  return {
+    text: answer['text'],
+    ...((DELETE_OUTCOMES as readonly unknown[]).includes(outcome)
+      ? { outcome: outcome as DeleteResult['outcome'] }
+      : {}),
+    ...(typeof freed === 'number' && Number.isFinite(freed) && freed >= 0 ? { freed } : {}),
+  }
+}
+
+/** A `deleted` hook's answer, as its receipt entry adds it: `not-tracked` and its text, or nothing. */
+function notTracked(told: unknown): { outcome?: 'not-tracked'; text?: string } {
+  if (!isRecord(told) || told['outcome'] !== 'not-tracked') return {}
+  const text = told['text']
+  return { outcome: 'not-tracked', ...(typeof text === 'string' ? { text } : {}) }
 }
 
 /** Prepare, delete and notify one candidate, recording on `step`. Returns the message of a {@link FatalRun}, else null. */
@@ -1770,7 +1805,7 @@ async function runOne(
   // The owner's kit removes within what was just checked; a ref delete removes no folder.
   bindKit(owner, bounds)
   try {
-    step.delete = await callHook(owner, 'delete', s.ctx, async (x) => {
+    const answer: unknown = await callHook(owner, 'delete', s.ctx, async (x) => {
       // Bound by this call's signal too, which no other run binds.
       bindKit(owner, bounds, x.signal)
       try {
@@ -1779,14 +1814,18 @@ async function runOne(
         bindKit(owner, undefined, x.signal)
       }
     })
+    const said = deleteAnswer(answer)
+    step.delete = said.text
+    if (said.outcome !== undefined) step.outcome = said.outcome
+    if (said.freed !== undefined) step.freed = said.freed
   } catch (err) {
     return fail(err)
   }
   for (const q of s.plugins) {
     if (q === owner || q.deleted === undefined) continue
     try {
-      await callHook(q, 'deleted', s.ctx, (x) => q.deleted!(c, x))
-      step.notified.push({ plugin: q.name, error: null })
+      const told: unknown = await callHook(q, 'deleted', s.ctx, (x) => q.deleted!(c, x))
+      step.notified.push({ plugin: q.name, error: null, ...notTracked(told) })
     } catch (err) {
       step.notified.push({ plugin: q.name, error: errorText(err) })
     }

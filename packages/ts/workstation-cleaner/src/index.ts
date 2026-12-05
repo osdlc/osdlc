@@ -30,17 +30,21 @@ export {
   PLAN_VERSION,
   PlanSchema,
   RECEIPT_VERSION,
+  RUN_OUTCOMES,
   ReceiptSchema,
   parsePlan,
   readPlan,
+  runOutcome,
   writePlan,
   writeReceipt,
   type DescriptorRecord,
   type Dropped,
   type Plan,
   type Receipt,
+  type RunOutcome,
   type Step,
 } from './plan.ts'
+export { outcomeOf, summarize, summaryText, type SummaryOptions } from './results.ts'
 export {
   DEFAULT_SELECTION,
   DELETE_LIMIT_MS,

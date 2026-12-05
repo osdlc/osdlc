@@ -23,9 +23,6 @@ include = [
   "LICENSE-MIT",
   "LICENSE-APACHE",
 ]
-# Not on crates.io yet: the first release is the owner's step, so release-plz
-# holds it (release-plz.toml). Remove `publish = false` and the hold entry together.
-publish = false
 
 [package.metadata.docs.rs]
 all-features = true

@@ -13,7 +13,10 @@ import {
   type LegendRow,
   type PlanView,
   type ReceiptView,
-  type StepView,
+  type ResultCard,
+  type ResultRow,
+  type ResultSection,
+  type ResultSummary,
   type Tally,
 } from './model.ts'
 
@@ -387,88 +390,101 @@ export function renderPlan(view: PlanView, raw?: RawOptions, select = false): st
   )
 }
 
-const RESULT_LABELS: Record<StepView['result'], string> = {
-  ok: 'deleted',
-  failed: 'failed',
-  skipped: 'skipped',
-  'would-run': 'would run',
+/** The text after a headline's label: `14 deleted, 17.4 GB freed · 10 refused`. */
+const headlineRest = (r: ResultSummary): string =>
+  r.headline.startsWith(`${r.label}: `) ? r.headline.slice(r.label.length + 2) : r.headline
+
+/** One row of a result card: its short name, size and words, and its facts in a fold. */
+function resultRow(row: ResultRow, sized: boolean, raw: RawOptions | undefined): string {
+  const size =
+    sized && row.bytes !== null && row.bytes > 0
+      ? `<span class="rr-size">${h(formatBytes(row.bytes))}</span>`
+      : ''
+  const text = row.text === null ? '' : `<span class="rr-text">${h(row.text)}</span>`
+  const facts =
+    row.details.length === 0
+      ? ''
+      : '<dl class="rr-details">' +
+        row.details
+          .map(
+            (d) =>
+              `<dt>${h(d.label)}</dt><dd>${d.label === 'Exact message' ? `<pre>${h(d.value)}</pre>` : `<code>${h(d.value)}</code>`}</dd>`,
+          )
+          .join('') +
+        '</dl>'
+  const fold = facts + rawFold(row.id, raw)
+  const line =
+    `<span class="rr-name path" title="${h(row.full)}">${h(row.name)}</span>${size}` +
+    (row.kind === '' || row.kind === 'warning'
+      ? ''
+      : `<span class="rr-kind muted">${h(row.kind)}</span>`) +
+    text
+  return fold === ''
+    ? `<li class="result-row"><div class="rr-line">${line}</div></li>`
+    : `<li class="result-row"><details><summary class="rr-line">${line}</summary>${fold}</details></li>`
 }
 
-function stepRow(s: StepView, raw: RawOptions | undefined): string {
-  const c = s.candidate
-  const said = [
-    s.sentence === null ? '' : `<div>${h(s.sentence)}</div>`,
-    s.explain !== undefined
-      ? explainBlock(s.explain, undefined, s.result === 'failed') +
-        (s.error === null
-          ? ''
-          : `<details class="exact"><summary>Exact message</summary><pre>${h(s.error)}</pre></details>`)
-      : s.error === null
-        ? ''
-        : `<div class="error">${h(s.error)}</div>`,
-    ...s.prepared.map((p) => `<div class="muted">prepared: ${h(p)}</div>`),
-    ...s.notifyErrors.map((n) => `<div class="error">${h(n.plugin)}: ${h(n.error)}</div>`),
-  ].join('')
+/** One card: the cause once (title, what it means, why, what to do), then its rows. */
+function resultCard(
+  card: ResultCard,
+  key: ResultSection['key'],
+  raw: RawOptions | undefined,
+): string {
+  const sized = key === 'deleted' || key === 'would-run'
+  const total =
+    card.bytes === undefined || card.bytes.count === card.bytes.unsized
+      ? ''
+      : ` <span class="rc-total">${h(formatBytes(card.bytes.bytes))}</span>`
   return (
-    `<tr data-result="${h(s.result)}">` +
-    `<td><span class="badge r-${h(s.result)}">${h(RESULT_LABELS[s.result])}</span></td>` +
-    `<td class="path"><div>${h(c?.where ?? s.label)}</div>${c === null ? '' : `<div class="why">${h(c.why)}</div>`}${rawFold(s.id, raw)}</td>` +
-    `<td>${h(s.owner)}</td>` +
-    `<td>${c === null ? '<span class="muted">-</span>' : costBadge(c.cost)}</td>` +
-    `<td class="num">${c?.bytes == null ? '<span class="muted">-</span>' : h(formatBytes(c.bytes))}</td>` +
-    `<td>${said}</td></tr>`
+    `<div class="result-card rc-${h(key)}">` +
+    `<div class="rc-head"><strong>${h(card.title)}</strong> <span class="muted">${card.rows.length} ${card.rows.length === 1 ? 'row' : 'rows'}</span>${total}</div>` +
+    (card.means === undefined ? '' : `<p class="means">${h(card.means)}</p>`) +
+    (card.why === undefined ? '' : `<p class="why-row">${h(card.why)}</p>`) +
+    (card.todo === undefined || card.todo.length === 0
+      ? ''
+      : `<p class="todo-head">What you can do:</p>${todoList(card.todo)}`) +
+    `<ul class="result-rows">${card.rows.map((r) => resultRow(r, sized, raw)).join('')}</ul>` +
+    '</div>'
   )
 }
 
-/** The receipt view: its status, what was freed, each step and each candidate left out. */
+/**
+ * A run's results: the outcome and its headline, then each kind of result
+ * (deleted, refused, failed, skipped, notes) with rows of one cause in one
+ * card. The web clean, History and the report all draw this.
+ */
+export function renderResults(r: ResultSummary, raw?: RawOptions): string {
+  const sections = r.sections
+    .map(
+      (s) =>
+        `<section class="result-section rs-${h(s.key)}"><h3>${h(s.title)} <span class="muted">${s.count}</span></h3>` +
+        s.cards.map((c) => resultCard(c, s.key, raw)).join('') +
+        '</section>',
+    )
+    .join('')
+  return (
+    `<div class="result-head o-${h(r.outcome)}"><span class="badge o-${h(r.outcome)}">${h(r.label)}</span>` +
+    `<span class="big">${h(headlineRest(r))}</span></div>` +
+    (sections === '' ? '<p class="muted">No rows ran.</p>' : sections)
+  )
+}
+
+/** The receipt view: its results (see {@link renderResults}), then when it ran and from what plan. */
 export function renderReceipt(view: ReceiptView, raw?: RawOptions): string {
-  const ok = view.steps.filter((s) => s.result === 'ok').length
-  const freed =
-    view.freed.count === 0
-      ? 'nothing'
-      : view.freed.count === view.freed.unsized
-        ? 'size not recorded'
-        : formatBytes(view.freed.bytes) +
-          (view.freed.unsized > 0 ? ` (+${view.freed.unsized} not sized)` : '')
-  const summary =
-    `<section class="card hero"><h2>Receipt <span class="badge s-${h(view.status)}">${h(view.status)}</span></h2>` +
-    `<p class="big">${ok} deleted, ${view.failed} failed, ${view.skipped} skipped, ${view.dropped.length} left out</p>` +
-    `<p>Freed: <strong>${h(freed)}</strong></p>` +
-    (view.planFound
-      ? ''
-      : '<p class="muted">A receipt records ids and sentences only. Its plan was not found, so sizes and reasons are not shown. Give the plan to see them.</p>') +
-    '<dl>' +
+  const meta =
+    '<details class="card receipt-meta"><summary>When it ran, and its plan</summary><dl>' +
     `<dt>Started</dt><dd>${h(when(view.startedAt))}</dd>` +
     `<dt>Finished</dt><dd>${h(when(view.finishedAt))}</dd>` +
     `<dt>Plan</dt><dd><code>${h(view.source)}</code></dd>` +
-    '</dl></section>'
-  const steps =
-    view.steps.length === 0
-      ? '<p class="card muted">No steps ran.</p>'
-      : '<section class="group"><h3>Steps, in the order they ran</h3><div class="scroll"><table class="rows">' +
-        '<colgroup><col class="c-result"><col class="c-rpath"><col class="c-plugin"><col class="c-cost"><col class="c-size"><col></colgroup>' +
-        '<thead><tr><th>Result</th><th>Path</th><th>Plugin</th><th>Cost</th><th class="num">Size</th><th>What happened</th></tr></thead><tbody>' +
-        view.steps.map((s) => stepRow(s, raw)).join('') +
-        '</tbody></table></div></section>'
-  const dropped =
-    view.dropped.length === 0
+    `<dt>Status</dt><dd><code>${h(view.status)}</code></dd>` +
+    '</dl>' +
+    (view.planFound
       ? ''
-      : '<section class="group"><h3>Left out, and why</h3><div class="scroll"><table class="rows">' +
-        '<colgroup><col class="c-result"><col class="c-rpath"><col></colgroup>' +
-        '<thead><tr><th>Reason</th><th>Id</th><th>Detail</th></tr></thead><tbody>' +
-        view.dropped
-          .map(
-            (d) =>
-              `<tr><td><span class="badge d-${h(d.reason)}">${h(d.reason)}</span></td><td class="path">${h(d.label)}</td><td>${d.explain === undefined ? h(d.detail) : explainBlock(d.explain)}</td></tr>`,
-          )
-          .join('') +
-        '</tbody></table></div></section>'
+      : '<p class="muted">Its plan was not found, so sizes the receipt did not record are not shown.</p>') +
+    '</details>'
   return (
-    summary +
-    warningsBlock(view.warnings) +
-    steps +
-    dropped +
-    legendBlock(view.legend) +
+    `<section class="card hero results">${renderResults(view.summary, raw)}</section>` +
+    meta +
     rawDoc(raw)
   )
 }

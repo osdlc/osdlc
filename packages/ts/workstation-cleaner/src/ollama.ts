@@ -568,7 +568,7 @@ export function ollamaPlugin(
       const { id } = c.evidence as { id: string }
       await reach(ctx)
       const now = (await listed(ctx)).find((m) => m.name === c.ref)
-      if (now === undefined) return `already gone: ${c.ref}`
+      if (now === undefined) return { text: `already gone: ${c.ref}`, outcome: 'already-gone' }
       if (now.id !== id) {
         const text = `${c.ref} is now ${now.id}, not ${id}`
         throw new ExplainedError(text, tell('fail:changed', text))
@@ -585,7 +585,10 @@ export function ollamaPlugin(
         after = await listed(ctx)
       } catch (err) {
         // rm succeeded; only the check could not run, so the step is not a failure.
-        return `ollama rm removed ${c.ref}; could not list again to check: ${errorText(err)}`
+        return {
+          text: `ollama rm removed ${c.ref}; could not list again to check: ${errorText(err)}`,
+          outcome: 'removed',
+        }
       }
       if (after.some((m) => m.name === c.ref)) {
         const text = `ollama still lists ${c.ref} after ollama rm`
@@ -596,7 +599,10 @@ export function ollamaPlugin(
         sharers.length > 0
           ? `freed nothing, its files stay for ${sharers.join(', ')}`
           : `freed at most ${sizeBound(now.size)?.text ?? now.size}`
-      return `ollama rm removed ${c.ref}; ${freed}`
+      return {
+        text: `ollama rm removed ${c.ref}; ${freed}`,
+        outcome: sharers.length > 0 ? 'freed-nothing' : 'removed',
+      }
     },
   })
 }

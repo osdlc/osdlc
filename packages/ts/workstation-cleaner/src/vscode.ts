@@ -1048,7 +1048,7 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
         throw fail('fail:not-storage', `${c.path} is not in ${editor.product}'s workspaceStorage`)
       }
       if (lstatSync(c.path, { throwIfNoEntry: false }) === undefined) {
-        return `already gone: ${c.path}`
+        return { text: `already gone: ${c.path}`, outcome: 'already-gone' }
       }
       // Read again: its workspace may be back, or the folder no longer the editor's.
       const now = entryOf(c.path)
@@ -1065,7 +1065,7 @@ function build(editor: Editor, kit: Kit, opts: VscodeOptions): Plugin {
           `${c.path} now holds chat or agent history (${history.join(', ')})`,
         )
       }
-      return kit.remove(c.path, ctx)
+      return kit.removeFolder(c.path, ctx)
     },
   }
 }
