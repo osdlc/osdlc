@@ -2,7 +2,7 @@
 number: 103
 title: File contracts
 detail: required files, allowed extensions
-status: todo
+status: doing
 type: functional
 milestone: "[m-spec](../milestones/m-spec.md)"
 ---
@@ -13,7 +13,8 @@ body contracts ([57 x-body](57%20x-body.md)), which is discussed first.
 
 ## First step: the other files a type allows
 
-Agreed 2026-12-05. A type lists, by pattern, the files its folder may hold besides its records. It
+Agreed 2026-12-05, and built: the spec's Other files section, the validator and four conformance
+cases hold it. A type lists, by pattern, the files its folder may hold besides its records. It
 is one keyword at the root of the type's schema, with two lists:
 
 ```yaml
