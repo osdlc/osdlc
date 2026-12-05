@@ -1,5 +1,201 @@
 # @osdlc/repo-cleaner
 
+## 0.26.4
+
+### Patch Changes
+
+- Updated dependencies [8614b27]
+  - @osdlc/file-lock@0.5.0
+
+## 0.26.3
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.26.2
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [cb29609]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/file-lock@0.4.1
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/typed-gh@0.20.1
+
+## 0.26.1
+
+### Patch Changes
+
+- f101563: workstation-cleaner explains its held, refused, skipped and failed states. Each plugin has a `legend` of its codes (title, what it means, what to do with the exact flag), and the core keeps an explanation on objections, held rows (`heldBecause`), detect notes, dropped rows and receipt steps (`ExplainedError`). `report` and `serve` fold each one under its row and end with a "What these mean" card. What a row tells you to type is checked against the plan: an `--allow` covers every row with that code, so a step given for one row adds a `--spare` for each other row it would run, or points to `clean -i`, and a step that would not run its row is left out. Every id, path and branch name in a step is shell-quoted (`shellQuote`), so a name such as `topic$(id>PWNED)` cannot run as a command when pasted. On macOS and Linux a word with a backslash is quoted too, since a POSIX shell drops a bare one. `legendEntry` and `shellQuote` are exported from `/plugin`.
+  
+  The terminal text is unchanged, except:
+  
+  - `clean -i` allows a protest only for the row it asked about (a yes no longer allows the same code on every ticked row). A ticked row left out because of a no is listed as `not-allowed`, in the preview and the receipt.
+  - `clean --plan <file> -i` asks about the protests as they are now, not as the saved plan saw them.
+  - A yes in `clean -i` covers only its row at delete time too: a row that gains the code while the delete prompt waits is dropped as `not-allowed` (`CleanOptions.grantedFor`).
+  - A failure that runs over several lines stays indented under its row in the receipt.
+  - The hints for a plugin left out for the home, or disabled, say that `--plugin` runs only the plugins it names, and name `plugins.<name>.outsideHome: true` first.
+  - A `needs --pick <id>` hint quotes an id that needs it.
+  
+  repo-cleaner keeps each row's advice notes on its candidates, no longer suggests `git branch <name> 000…` for a gone worktree whose commit is not known, and its README describes the untracked-files fix the right way round.
+
+## 0.26.0
+
+### Minor Changes
+
+- f75dee2: A worktree whose commits ahead could not be counted, because the base does not resolve (a remote never fetched, say) or its HEAD does not (its branch deleted), is no longer read as having none. `evidence.aheadUnknown` is set, the row carries `abandon-unmerged` and is held for review, and its reason names what did not resolve, such as `commits ahead of origin/main not known: origin/main does not resolve`.
+- b120464: A worktree whose directory is gone, and whose HEAD no local branch, tag or remote-tracking branch holds (a detached worktree with its own commits, or one whose branch was deleted), is no longer pruned by default. Its prune would leave those commits unreachable, so the row is `review` with `abandon-unmerged`, and `evidence.headOnRef` says what was found; a HEAD git cannot place is held the same way. A gone worktree on a branch that still exists, or at a commit a ref holds, is pruned as before.
+
+### Patch Changes
+
+- 93e864e: The reason of a worktree that holds work leaves out counts of zero and says one and many properly: `1 commit ahead of origin/main` instead of `0 dirty file(s), 1 commit(s) ahead of origin/main`. Submodules with unpushed work read the same way: `submodule sub (1 stash) holds work no remote has`, `unpushed work in submodules a (…), b (…)`.
+- Updated dependencies [3b7fc6b]
+  - @osdlc/typed-git@0.22.1
+
+## 0.25.0
+
+### Minor Changes
+
+- 3f34046: Export `startMs`, which reads a process start time as `ps -o lstart` prints it, and `PS_LSTART_ENV`, the environment to run that `ps` under.
+- 8be1132: `archiveCandidates` pushes one archive of a repository's candidates, and `removeCandidate` takes its answer as `archived` in place of pushing an archive per candidate. A worktree that changes after an archive that had nothing to hold is no longer removed. `mayContribute` no longer counts a worktree whose directory is gone, so `run --archive` does not refuse one for a repository with no remote.
+
+### Patch Changes
+
+- 28799e2: `holders` works out a process's working folders once per process, not once per root it is checked against.
+- ac231ce: `defaultProcessProbe().holders(path)` now counts a process whose working directory was removed, which Linux's `lsof` lists as `<path> (deleted)`, as working in `path` while nothing is at `path` again.
+- Updated dependencies [0b3fbfa]
+  - @osdlc/cli-tool@0.22.0
+
+## 0.24.1
+
+### Patch Changes
+
+- Updated dependencies [93bba46]
+- Updated dependencies [ebdb5ad]
+  - @osdlc/typed-gh@0.20.0
+  - @osdlc/typed-git@0.22.0
+
+## 0.24.0
+
+### Minor Changes
+
+- 767c641: Add `--max-depth <n>`, and `maxDepth` on `sweep` and `resolveEntries`: how many levels below a directory target a checkout may sit and still be found. The default stays 3, now exported as `DEFAULT_MAX_DEPTH`. A value that is not a whole number, 1 or more, is refused, and a search that stops at the limit says `--max-depth` looks deeper.
+
+## 0.23.2
+
+### Patch Changes
+
+- Updated dependencies [3f84b08]
+  - @osdlc/typed-git@0.21.0
+  - @osdlc/typed-gh@0.19.2
+
+## 0.23.1
+
+### Patch Changes
+
+- Updated dependencies [1ba6088]
+  - @osdlc/typed-git@0.20.0
+  - @osdlc/typed-gh@0.19.1
+
+## 0.23.0
+
+### Minor Changes
+
+- 32263e3: Add `candidatesOf` and `removeCandidate`, which hand a sweep's rows to a host as plain data and delete one of them with `run`'s checks, verification and archive-first. Export `fingerprint`, `sameFingerprint`, `PlanSchema`, `writeJsonAtomic` and `busyHolders`, and `isGlob` and `globRegExp`, the glob matching `--spare` uses, so a host spares rows the same way.
+
+## 0.22.0
+
+### Minor Changes
+
+- 0ce8abc: - A worktree lock's owner is checked with `@osdlc/file-lock`'s `sameProcess`. A lock may now record file-lock's `processIdentity` (on Linux, boot id and start ticks, which no clock change or time zone moves). A recorded start later than the process's real start, such as when the owner took the lock, still names the owner; before, a live owner's lock could read as stale.
+  - A sweep that fetches several remotes fetches them in one parallel `git fetch --multiple`, and reads their default branches in one call.
+  - Breaking, for library users: `RepoInfo.remotes` lists every remote the sweep touches (the default remote, the judged ones with `judged: true`, and the `against` remote), `RepoInfo.against` is the remote's name, and `RepoInfo.fetched` is gone (use `fetchedRemotes`). `judgedRemotes`, `landedFor`, `refOf` and the `RemoteInfo` and `LandedAgainst` types are exported.
+  - The two tests that make a receipt unsavable skip when run as root, which can always write it.
+- 976bbee: The command line by phase and scope ([D-4CE9](packages/ts/repo-cleaner/docs/planning/decisions/D-4CE9-the-cli-by-use-case.md)). Breaking; nothing is kept for compatibility.
+  
+  - Nothing runs until a phase is named: `status` (the old report), `plan`, `clean`, `cache`. The bare command explains them and exits 2.
+  - Scope: `--local` (the default), `--remote` (the default remote's branches), `--remote=<name>` (repeatable, `*` for every remote), `--all`, and `--worktrees` or `--branches`. `--only` is gone; the old `--remote` is `--all`; the report's `--all` is `--all-rows`. `--remote upstream` with a space is refused with the fix.
+  - Several remotes: each is fetched, and its branches judged against its own default branch. `--against <remote>` judges every row against one remote's default branch, as a fork against its parent. The default remote is `origin`, else the remote the default branch tracks, else the only remote.
+  - A fork's pull requests are read from its parent, so its branches no longer all need `confirm-open-pr`.
+  - `--fetch` fetches the default remote for local rows.
+  - `--pick` adds a row to the run instead of narrowing it; the library's `select` names rows exactly. `--spare` takes a glob, and a bare name spares that branch everywhere.
+  - `clean -i` chooses rows from a checklist and asks for each ticked row's risks.
+  - Library: `SweepOptions.remote` is `remotes`; `RepoInfo` gains `remotes`, `against` and `fetchedRemotes`; every judged row records `evidence.landedAgainst`, part of its fingerprint, which replaces a branch's `compareAgainst`. Plans are version 3.
+- 9c0f5ae: A clean worktree whose HEAD is on a branch of the fetched remote is now `delete`, whatever its PR state short of an open PR, once its branch shows a sign of use. Nothing is lost: the remote holds the commits. The row carries no `abandon-unmerged`, and `evidence.recoverableFrom` names the remote branches (it is part of the plan fingerprint). A run that also deletes every one of those remote branches drops the worktree unless `abandon-unmerged` is allowed. A sweep that did not fetch keeps its verdict and notes that `--remote` would check.
+- c8356f7: `repo-cleaner status --sizes` (`sizes` in the library's sweep options) reads each on-disk worktree's size with `du -sk` into `evidence.sizeBytes` (`null` when `du` fails or times out), lists rows largest first within each verdict, and reports `reclaimableBytes` for the `delete` and `review` rows in the totals line and in JSON. `--sizes` is a `status` flag: `plan` and `clean` refuse it (exit 2). Sizes are not part of a plan fingerprint.
+  
+  `clean` reports the disk space it freed, with no flag: each worktree a `remove-worktree` step removes is measured with `du` just before, into the step's new optional `freedBytes` in the receipt (`null` when the measurement failed or timed out; set only once the removal succeeded). The run summary adds `freed: 4.2 GB (2 worktrees)`, or `freed: at least 4.2 GB (2 worktrees, 1 not measured)`, and `RunSummary` (the JSON `summary`) gains `freedBytes` and `unmeasured`. A dry run measures nothing. `RunOptions.sizeTimeoutMs` caps each measurement.
+  
+  New exports: `sizeOf`, `formatBytes`. `repo-cleaner cache` now reports disk usage through `sizeOf` rather than apparent size.
+- 1db132e: `clean`: a failed step no longer ends the run. It skips only the steps that depend on it and the rest go on: a failed unlock skips that row's remove, a failed worktree removal skips the delete of the branch it held and a repository-wide prune, and a failed local branch delete skips the same branch's remote delete. Nothing in another repository is skipped. A failed spared-tip check still stops the run. A skipped step has the new receipt result `skipped` and names the failed step in `error`, so the receipt version is now 3. The summary counts steps run, failed and skipped, `RunSummary` gains `ran` and `skipped`, and the exit code is still `11` when any step failed.
+
+### Patch Changes
+
+- 2fd3d61: The GitHub provider lists the swept remote's own repository (`gh pr list --repo <host>/<project>`) instead of the one `gh` prefers, so a fork's branches are no longer judged against the upstream's PRs. It reads every open PR (up to 1000) apart from the newest 300 of any state, and both providers now report a listing that stopped short, or one for a fork whose PRs to its parent were not checked, as incomplete: the sweep adds a note and a remote branch with no known PR needs `confirm-open-pr`.
+- cbb1040: The default process probe runs `ps` under `TZ=UTC` and `LC_ALL=C` and reads `lstart` as UTC, so the repeated hour of a DST fall-back and a non-English locale can no longer make a live lock owner look gone. A pid that `process.kill(pid, 0)` reports as gone is answered without spawning `ps`. A new `pidExists` option on `defaultProcessProbe` overrides that check.
+- Updated dependencies [976bbee]
+- Updated dependencies [976bbee]
+- Updated dependencies [6d37030]
+- Updated dependencies [f8b19a9]
+- Updated dependencies [976bbee]
+- Updated dependencies [2fd3d61]
+- Updated dependencies [c8470d6]
+- Updated dependencies [0ce8abc]
+- Updated dependencies [9c0f5ae]
+  - @osdlc/cli-tool@0.21.0
+  - @osdlc/command-seam@0.15.1
+  - @osdlc/typed-gh@0.19.0
+  - @osdlc/typed-git@0.19.0
+
+## 0.21.0
+
+### Minor Changes
+
+- b0ff1b3: `clean --archive` (and the `archive` option of `check` and `run`) pushes the work a run would lose to an archive branch on the repository's remote, checks with `ls-remote` that it is there, and only then deletes. A new risk, `discard-archived`, takes the place of `abandon-unmerged` and `discard-changes` on a row whose work the archive holds; a file the snapshot leaves out (secret-shaped, `--archive-exclude`, over 10 MiB) keeps `discard-changes`, and a worktree's submodule work keeps both. A worktree's uncommitted files are snapshotted in a temporary index, so its own index and files are not touched. The receipt gains an `archive` step that records the ref, the sha and what each parent holds. Without `--archive`, `clean` behaves as before. Needs `@osdlc/typed-git` with `readTree` and `writeTree`.
+
+### Patch Changes
+
+- Updated dependencies [b0ff1b3]
+- Updated dependencies [cb56f16]
+  - @osdlc/typed-git@0.18.0
+  - @osdlc/typed-gh@0.18.2
+
+## 0.20.6
+
+### Patch Changes
+
+- Updated dependencies [acf57e6]
+  - @osdlc/cli-tool@0.20.0
+
+## 0.20.5
+
+### Patch Changes
+
+- Updated dependencies [6236a97]
+  - @osdlc/typed-git@0.17.0
+  - @osdlc/typed-gh@0.18.1
+
+## 0.20.4
+
+### Patch Changes
+
+- Updated dependencies [55b4303]
+- Updated dependencies [621069f]
+- Updated dependencies [cde222c]
+  - @osdlc/cli-tool@0.19.0
+  - @osdlc/typed-gh@0.18.0
+  - @osdlc/typed-git@0.16.0
+
 ## 0.20.3
 
 ### Patch Changes

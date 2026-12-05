@@ -103,7 +103,8 @@ it took the lock. When the lock is held, it reads it and asks `isStale`:
 
 - `false`: the holder is live. The result is `{ ok: false, holder }`, where
   `holder` is a `HeldLock`: the parsed `content` (null when the file is not
-  a JSON object), the `mtimeMs`, and the `raw` text.
+  a JSON object, or its `token` is not a string), the `mtimeMs`, and the
+  `raw` text.
 - `true`: the lock is taken over and the claim is tried again. When several
   claimants take over one stale lock at once, one of them wins and the others
   see it as the live holder.
@@ -152,6 +153,14 @@ file at the path holds no token, so it gets `false` too and is left as it is.
 Any other error, such as `EACCES` or `ENOSPC`, is thrown rather than reported
 as a lost lock.
 
+`readHeldLock(path)` reads the lock as a claim reads a held one, and changes
+nothing: the `HeldLock` a claim would hand `isStale`, from one open of the
+file, with the content parsed by the same rules (null when it is not a JSON
+object, or its `token` is not a string). Pass it to your rule to learn what a
+claim would decide, for a report or a dry run. It throws `NotALockError` for
+anything but a regular file, and the open error otherwise (`ENOENT` when there
+is no lock).
+
 The types are `LockContent`, `HeldLock`, `LockClaim`, `ClaimOptions` and
 `StaleRule`. `NotALockError` is the error class, and `NotALockKind` the type of
 its `kind`.
@@ -160,14 +169,15 @@ its `kind`.
 
 `isStale` is any function of a `HeldLock`. Two are ready-made:
 
-- `holderGone(pids, { alive?, startedAt? })`: stale once no holder that `pids`
-  reads from the content is alive. A lock whose content cannot be parsed is
-  never judged gone by this rule. `alive` defaults to `pidAlive(pid)`, which
+- `holderGone(pids, { alive?, startedAt?, toleranceMs? })`: stale once no
+  holder that `pids` reads from the content is alive. A lock whose content
+  cannot be parsed is never judged gone by this rule. `alive` defaults to `pidAlive(pid)`, which
   sends signal 0 and counts `EPERM` (another user's process) as alive.
   `HolderGoneOptions` is its options type. A pid can be recycled by a later
   process, which would keep the lock held: record the holder's start time and
   have `pids` return `{ pid, startedAt }` entries (the `Holder` type). Such a
-  holder counts as alive only while `sameProcess` says so; see
+  holder counts as alive only while `sameProcess` says so, and `startedAt`
+  and `toleranceMs` are passed to it; see
   [Process start times](#process-start-times).
 - `untouchedFor(ms, now?)`: stale once the lock was not written or touched for
   more than `ms`. A live holder that outlasts `ms` without touching loses the
@@ -225,20 +235,27 @@ new Date(processStartedAt(process.pid) ?? 0).toISOString() // when this process 
   is the options type of both: replace the `ps` call (a `PsRunner`), the
   platform or the `/proc` root.
 - `sameProcess(pid, startedAt, options?)`: false only when the pid is gone, or
-  belongs to a process that started after `startedAt` (or, for a Linux
-  identity, in another boot). A pid is reused only after its holder exits, so
-  a reuser always starts later; a process that started earlier is taken for
-  the holder, so a writer that recorded an instant later than its start, such
-  as when it took the lock, keeps it. Zoneless `ps` text is the exception: it
-  must be the process's own start, so record it only as `ps -o lstart` printed
-  it. When either start time cannot be read, true: the owner cannot be ruled
-  out, and a reused pid keeps the lock held, as with `pidAlive`. Record
-  `processIdentity(process.pid)` to get the protection. `startedAt` may be ms or seconds
-  since the epoch, an ISO-8601 time with a zone, or what `ps -o lstart`
-  printed in the C locale in any time zone, which matches when it is the real
-  start time in some zone. So the writer's zone need not be known, and the
-  repeated hour of a daylight-saving change cannot make a live owner look
-  gone. `SameProcessOptions` adds the `alive` and `startedAt` probes.
+  belongs to a process that started more than 2 s after `startedAt` (or, for
+  a Linux identity, after it at all, or in another boot). A pid is reused
+  only after its holder exits, so a reuser always starts later; a process
+  that started earlier is taken for the holder, so a writer that recorded an
+  instant later than its start, such as when it took the lock, keeps it.
+  Zoneless `ps` text is the exception: it must be the process's own start, so
+  record it only as `ps -o lstart` printed it. When either start time cannot
+  be read, true: the owner cannot be ruled out, and a reused pid keeps the
+  lock held, as with `pidAlive`. Record `processIdentity(process.pid)` to get
+  the protection. `startedAt` may be ms or seconds since the epoch, an
+  ISO-8601 time with a zone, or what `ps -o lstart` printed in the C locale
+  in any time zone, which matches when it is the real start time in some
+  zone. So the writer's zone need not be known, and the repeated hour of a
+  daylight-saving change cannot make a live owner look gone.
+  `SameProcessOptions` adds the `alive` and `startedAt` probes, and
+  `toleranceMs`, which widens the 2 s after an instant for one read from a
+  wall clock that may have been stepped. It does not widen the match of
+  zoneless `ps` text, whose time-zone offsets are only 15 minutes apart, nor
+  the check of a Linux identity, which counts ticks since boot. A
+  `toleranceMs` that is not a finite number of 0 or more throws a
+  `RangeError`, from `sameProcess` and when `holderGone` builds its rule.
 
 The approach follows `@rushstack/node-core-library`'s `LockFile`, whose
 start-time helpers are internal there.
@@ -306,10 +323,10 @@ withLock(`${path}.lock`, () => {
   before returning (`withLock` writes it once and keeps it while it waits). A
   release renames the lock to `<path>.release-<uuid>` for microseconds. A
   takeover creates `<path>.stale-<24 hex digits>` for microseconds. A process
-  killed in between can leave any of them behind. A marker whose lock is still
-  there blocks the takeover of that lock until it is `MARKER_STALE_MS` (10 s)
-  old, judged by the inode's ctime; then the next claimant removes it. A
-  marker left after its lock was removed blocks nothing and is safe to delete.
+  killed in between can leave any of them behind. A marker is an empty file of
+  its own. One whose lock is still there blocks the takeover of that lock until
+  its mtime is `MARKER_STALE_MS` (10 s) old; then the next claimant removes it.
+  A marker left after its lock was removed blocks nothing and is safe to delete.
 - **The content is pretty-printed JSON** with a trailing newline, and the
   `token` field last.
 - **`updateLock` checks the token, then renames.** A takeover that lands
@@ -358,6 +375,16 @@ This comparison is from each package's documentation. Pick `proper-lockfile`
 for an async, mtime-refreshed lock with no holder check. Pick an OS lock when a
 native addon is acceptable and the kernel should release the lock on exit.
 
+## Rust
+
+The crate [`osdlc-file-lock`](https://github.com/osdlc/osdlc/tree/main/packages/rust/osdlc-file-lock)
+implements the same protocol, so a Rust process and a Node.js process can hold
+one lock file in turn: a lock written by either is claimed, taken over and
+released by the other. The two form the `file-lock` family, held to one
+[conformance suite](https://github.com/osdlc/osdlc/tree/main/packages/conformance/file-lock),
+whose `SPEC.md` states the protocol. Its README lists what each has that the
+other does not.
+
 ## Stability
 
 The package is 0.x, so any minor release may break the API. Within that, each
@@ -374,7 +401,7 @@ The experimental exports:
 
 Node.js 22 or later, ESM only. Bun works too, through the compiled `dist/`.
 The tests run on Linux and macOS. Windows is not tested: `pidAlive` relies on
-signal 0, the takeover relies on hard links and ctime, and Node has no
+signal 0, the takeover relies on hard links, and Node has no
 `O_NOFOLLOW` there, so a symlink swapped in at the lock path between the
 `lstat` check and the open is followed. `processStartedAt` returns null on
 Windows, so `sameProcess` falls back to `pidAlive` there.

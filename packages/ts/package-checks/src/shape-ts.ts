@@ -6,7 +6,8 @@
  * packages and the catalog rule.
  *
  *   - `exports` has no `bun` condition. Every entry is `types` and `default`,
- *     both under dist/, except a stylesheet (`./X.css`), which is a plain path.
+ *     both under dist/, except a stylesheet (`./X.css`) and a JSON Schema
+ *     (`./schemas/X.json`), which are plain paths.
  *   - The tarball ships no TypeScript source. A hand-written `.d.ts` is fine.
  *   - The tarball ships no source maps: they would point at the unshipped source.
  *   - No script invokes bun, and `@types/bun` is not a dependency.
@@ -20,7 +21,8 @@
  *   - `author` is `sksizer`.
  *   - `engines.node` is a subset of `>=22` and of every workspace dependency's
  *     range, so a package never claims a runtime its dependency refuses.
- *   - `typecheck` checks the source and the build config. `smoke` runs
+ *   - `typecheck` checks the source and the build config, with `vue-tsc` in
+ *     place of `tsc` when `src/` holds a `.vue` file. `smoke` runs
  *     `tests/smoke.mjs`, which exists.
  *   - Source lives in `src/` (no TypeScript at the package root but
  *     vitest.config.ts), tests in `tests/` (no `*.test.ts` under `src/`), and
@@ -237,6 +239,13 @@ export function shapeProblems({
 /** The `typecheck` script: the source and tests, then the emit config. */
 export const TYPECHECK = 'tsc --noEmit && tsc -p tsconfig.build.json --noEmit'
 
+/**
+ * The `typecheck` script of a package with a Vue single-file component under
+ * `src/`: the same two checks with `vue-tsc`, because `tsc` cannot read a
+ * `.vue` file.
+ */
+export const TYPECHECK_VUE = 'vue-tsc --noEmit && vue-tsc -p tsconfig.build.json --noEmit'
+
 const GITIGNORE_ENTRIES = ['node_modules/', 'dist/', 'coverage/']
 
 /** The `catalog:` entries of a pnpm-workspace.yaml, as `{ name: version }`. */
@@ -301,9 +310,11 @@ export function enginesProblems(
 /** What is wrong with the `typecheck` and `smoke` scripts. */
 export function scriptProblems(pkg: PackageJson, files: string[]): string[] {
   const problems: string[] = []
-  if (pkg.scripts?.typecheck !== TYPECHECK) {
+  const hasVue = files.some((f) => f.startsWith('src/') && f.endsWith('.vue'))
+  const typecheck = hasVue ? TYPECHECK_VUE : TYPECHECK
+  if (pkg.scripts?.typecheck !== typecheck) {
     problems.push(
-      `scripts.typecheck is ${JSON.stringify(pkg.scripts?.typecheck)}; set it to "${TYPECHECK}"`,
+      `scripts.typecheck is ${JSON.stringify(pkg.scripts?.typecheck)}; set it to "${typecheck}"`,
     )
   }
   if (pkg.scripts?.smoke !== 'node tests/smoke.mjs') {
@@ -624,4 +635,47 @@ export function stylesheetProblems(exportsField: unknown): string[] {
   return stylesheetKeys(exportsField)
     .filter((k) => !good.has(k))
     .map((k) => `exports["${k}"] must be a "./dist/<name>.css" path`)
+}
+
+const SCHEMA_PATH = /^\.\/schemas\/[^/*]+\.json$/
+
+/** Every string in an `exports` target: the target itself, or each one under its conditions. */
+const targetPaths = (target: unknown): string[] =>
+  typeof target === 'string'
+    ? [target]
+    : target !== null && typeof target === 'object'
+      ? Object.values(target).flatMap(targetPaths)
+      : []
+
+/** What is wrong with the package's JSON Schemas. A schema export is any key
+ * or target under `./schemas/`, and it must be the plain
+ * `"./schemas/<name>.json": "./schemas/<name>.json"`. Every file the tarball
+ * ships under `schemas/` must be a `<name>.json` with that export, and every
+ * such export must name a file the tarball ships. */
+export function schemaProblems(exportsField: unknown, packedFiles: string[]): string[] {
+  const problems: string[] = []
+  const good = new Set<string>()
+  if (exportsField !== null && typeof exportsField === 'object') {
+    for (const [key, target] of Object.entries(exportsField)) {
+      const underSchemas = [key, ...targetPaths(target)].some((p) => p.startsWith('./schemas/'))
+      if (!underSchemas) continue
+      if (SCHEMA_PATH.test(key) && target === key) good.add(key.slice(2))
+      else problems.push(`exports["${key}"] must be "./schemas/<name>.json", aimed at itself`)
+    }
+  }
+  for (const f of packedFiles.filter((f) => f.startsWith('schemas/'))) {
+    if (!SCHEMA_PATH.test(`./${f}`)) {
+      problems.push(`the tarball ships ${f}; schemas/ holds only <name>.json files`)
+    } else if (!good.has(f)) {
+      problems.push(`the tarball ships ${f} with no export; add "./${f}": "./${f}"`)
+    }
+  }
+  for (const f of good) {
+    if (!packedFiles.includes(f)) {
+      problems.push(
+        `exports["./${f}"] names a file the tarball does not ship; list schemas/ in "files"`,
+      )
+    }
+  }
+  return problems
 }

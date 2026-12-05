@@ -128,7 +128,7 @@ describe('working with open sessions', () => {
     })
   })
 
-  test('find, capture and close', () => {
+  test('find, capture, interrupt and close', () => {
     const { runner, sessions } = fakeTmux(['sd-todo-1-d7071d09'])
     const tmux = makeTmuxHost({ runner, inside: () => false })
     expect(requirePart(tmux, 'find')(query)).toEqual([
@@ -143,6 +143,9 @@ describe('working with open sessions', () => {
     expect(requirePart(tmux, 'capture')(query)).toBe('screen of sd-todo-1-d7071d09')
     // focus switches the current tmux client, so outside tmux there is nothing to switch.
     expect(requirePart(tmux, 'focus')(query)).toBe(false)
+    // interrupt presses Escape in the pane: the agent stops its turn and the session stays open.
+    expect(requirePart(tmux, 'interrupt')(query)).toBe(true)
+    expect(sessions.has('sd-todo-1-d7071d09')).toBe(true)
     expect(requirePart(tmux, 'close')(query)).toBe(true)
     expect(sessions.has('sd-todo-1-d7071d09')).toBe(false)
     expect(requirePart(tmux, 'close')(query)).toBe(false)

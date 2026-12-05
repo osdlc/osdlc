@@ -1,5 +1,23 @@
 # @osdlc/command-seam
 
+## 0.16.0
+
+### Minor Changes
+
+- 9c11a22: New `absolutePathEntries(path, { platform })`: a `PATH` value with only the
+  entries a lookup with `absolutePathOnly` searches, to pass as a child's `PATH`
+  when the child looks programs up itself in a folder someone else wrote, as git
+  does for `ssh`, a `!` credential helper or `gpg`. A relative or empty entry is
+  dropped, and on Windows a drive-relative one. With no absolute entry left it
+  gives `/usr/bin:/bin` on POSIX, never an empty `PATH`, which a shell reads as
+  the current folder.
+
+## 0.15.1
+
+### Patch Changes
+
+- 6d37030: `classifyFailure` reports `not-installed` for Bun's `Executable not found in $PATH` text, which Bun uses where Node says `ENOENT`. A program that is not installed no longer comes out as kind `spawn` under Bun.
+
 ## 0.15.0
 
 ### Minor Changes

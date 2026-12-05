@@ -13,7 +13,8 @@
 //! [`LinkGraph::default_walk`] is the walk above. [`LinkGraph::with_walk`]
 //! replaces it: other roots, pruned folders, dot files, refused symlinks,
 //! propagated errors or excluded files of the caller's own
-//! ([`Hide::Rules`]). [`LinkGraph::apply_changes`] asks the walk about each
+//! ([`Hide::Rules`], or [`Hide::Source`] for a list that changes: change it,
+//! then `refresh_now`). [`LinkGraph::apply_changes`] asks the walk about each
 //! path ([`WalkOptions::admission`]): it ignores one outside the walk, drops
 //! one the walk would no longer list, and reads the rest.
 //! [`LinkGraph::with_split`]
@@ -70,10 +71,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use markdown_link::{BodyLink, BodyLinkKind, LinkIndex, RawLink, ResolveError};
-use markdown_vault_fs::walk::{Admission, Errors, Hide, WalkError, WalkOptions};
+use markdown_vault_fs::walk::{Admission, Errors, Hide, WalkError, WalkOptions, is_note};
 use vfs_seam::{Clock, Metadata, Vfs, VfsError};
 
-use crate::note::{SplitMode, read_note_with, split_with};
+use crate::note::{SplitMode, parse_frontmatter, split_with};
 use crate::tags::{NoTags, TagLexer};
 
 /// How long a completed sweep counts as current, in milliseconds.
@@ -640,6 +641,12 @@ impl LinkGraph {
         // apply lock: a batch that read a file before another batch must not
         // install after it.
         let _apply = self.apply_lock.lock().unwrap();
+        // Another corpus: nothing below applies, so skip the listings. The
+        // never-swept check (`swept_at.is_none()`) stays after the admissions:
+        // it counts a stale mark only when the walk admits a path.
+        if self.state.lock().unwrap().for_vault.as_deref() != Some(vault_dir) {
+            return;
+        }
         let admitted: Vec<(&String, Admission)> = self
             .walk
             .admissions(vfs, vault_dir, rels)
@@ -651,6 +658,7 @@ impl LinkGraph {
         }
         {
             let mut state = self.state.lock().unwrap();
+            // Again: a sweep may have claimed another corpus during the admissions.
             if state.for_vault.as_deref() != Some(vault_dir) {
                 return;
             }
@@ -691,7 +699,7 @@ impl LinkGraph {
                         stale |= apply_met(errors, &e);
                     }
                     Seen::Gone
-                } else if rel.to_lowercase().ends_with(".md") && self.reads(rel) {
+                } else if is_note(rel) && self.reads(rel) {
                     let (size, mtime) = stamp_listed(vfs, &abs).unwrap_or_else(|e| {
                         stale |= apply_met(errors, &e);
                         (0, None)
@@ -1321,15 +1329,15 @@ fn scan_note(
     // Body only: a `[[link]]` in a frontmatter value is a frontmatter edge.
     let (yaml, body) = split_with(&source, split);
     // Parsed only when the YAML could hold a link or a path at all.
-    let frontmatter_links =
-        if yaml.is_some_and(|y| y.contains("[[") || markdown_link::may_hold_frontmatter_paths(y)) {
-            let fm = read_note_with(&source, split).frontmatter;
+    let frontmatter_links = match yaml {
+        Some(y) if y.contains("[[") || markdown_link::may_hold_frontmatter_paths(y) => {
+            let fm = parse_frontmatter(y).0;
             let mut links = markdown_link::frontmatter_links(&fm);
             links.extend(markdown_link::frontmatter_paths(&fm));
             links
-        } else {
-            Vec::new()
-        };
+        }
+        _ => Vec::new(),
+    };
     let links = markdown_link::body_links_spanned(body);
     let lines = links.iter().map(|l| line_of(body, l.byte_start)).collect();
     let facts = NoteFacts {
@@ -1485,9 +1493,9 @@ pub(crate) mod hooks {
 
     impl<'a> StatHook<'a> {
         /// Runs `then` once, just after the first read of `path` (a stat of
-        /// it or a listing of its folder) and before that call returns. So
-        /// a test can change the corpus, or land another call, exactly
-        /// between a read and what the caller does with it.
+        /// it, or a listing of its folder that names it) and before that call
+        /// returns. So a test can change the corpus, or land another call,
+        /// exactly between a read and what the caller does with it.
         pub fn after(inner: &'a dyn Vfs, path: PathBuf, then: impl FnOnce() + 'a) -> Self {
             StatHook {
                 inner,
@@ -1591,6 +1599,8 @@ pub(crate) mod hooks {
             let entries = self.inner.read_dir(path);
             if let OnStat::After(then) = &self.on_stat
                 && self.path.parent() == Some(path)
+                && let (Ok(listed), Some(name)) = (&entries, self.path.file_name())
+                && listed.iter().any(|e| name == e.name.as_str())
             {
                 run_once(then);
             }
@@ -1598,6 +1608,17 @@ pub(crate) mod hooks {
         }
         fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), VfsError> {
             self.inner.write_file(path, bytes)
+        }
+        fn write_if(
+            &self,
+            path: &Path,
+            bytes: &[u8],
+            expect: vfs_seam::Expect<'_>,
+        ) -> Result<vfs_seam::WriteOutcome, VfsError> {
+            self.inner.write_if(path, bytes, expect)
+        }
+        fn write_if_guarantee(&self) -> vfs_seam::WriteIfGuarantee {
+            self.inner.write_if_guarantee()
         }
         fn create_dir_all(&self, path: &Path) -> Result<(), VfsError> {
             self.inner.create_dir_all(path)

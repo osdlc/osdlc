@@ -197,6 +197,8 @@ may state its type's identity in `x-identity`, and then it must match.
 ```sh
 corpus-schema validate [--fix] [--strict] <folder>...
 corpus-schema sync [<folder>...]
+corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>
+corpus-schema types [--out <file>] <folder>
 ```
 
 `validate` checks every corpus at or below each folder. It prints one line per problem, as
@@ -212,16 +214,33 @@ corpus syncs after the corpora it extends or references, so a chain of corpora i
 syncs in one run. It prints `wrote:` and `removed:` for each file it changes, and `synced: <name>: <counts>`.
 Run it again and it changes nothing.
 
+`types` writes TypeScript types for one corpus's records, to stdout or to `--out`: an interface
+per type, with the fields of its whole `x-extends` chain (required ones not optional), a `Ref<T>`
+string for each `x-ref` field, and `CorpusTypes`, which maps each type name to its interface. It
+exits 1, after printing the corpus's errors, when the corpus does not validate. The same source
+comes from `generateTypes(loadCorpus(folder))`, which returns the module's source. JSON Schema keywords it does not model (`$ref`,
+`if`, `not`, patterns) give `unknown`, and the types of corpora the corpus extends or references are not emitted.
+
 `sync` owns `_references/` outright. It removes every file there that no referenced corpus holds,
 so in a corpus with no `references` it empties the folder. It does not write through a symbolic
 link there; it reports one instead. With any error in the root file, or a corpus it names that does
 not resolve or has errors of its own, a cycle included, it writes nothing in that corpus.
 
+`new` writes a record skeleton at `<type>/<id>.md` (or `.yaml`/`.json`, by the corpus's `formats`),
+or with `--folder` as a record folder, `<type>/<id>/<id>.md` or the type's `x-record-file`. The
+frontmatter holds every required field of the type and of the types it extends or uses, with each
+`const` and `default` filled in, a `<a | b>` placeholder for each `enum`, and required nested
+objects built out the same way. It refuses an id that breaks the id rules or `x-id-pattern`, or is
+taken, and writes nothing. A skeleton is a template: its placeholders do not validate. With
+`--json '<object>'` (or `--json -` for stdin) the fields it names are merged over the skeleton, and
+the record is checked against the type's schemas before it is written, so one call writes one valid
+record or nothing.
+
 | Exit code | Meaning                                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------------------------- |
 | `0`       | Every corpus is valid, or synced. Without `--strict`, warnings may have been printed.                            |
 | `1`       | A corpus has an error, or a warning under `--strict`. Or a folder holds no corpus, or cannot be read or written. |
-| `2`       | Bad usage: an unknown verb or option, or `validate` with no folder.                                              |
+| `2`       | Bad usage: an unknown verb or option, `validate` with no folder, or `new` without its three arguments.                                           |
 
 ## Library
 
@@ -246,6 +265,11 @@ holds `root`, `name` (the `<name>` of the root file), `identity` and `version` (
 `level` (the level the root file states), `records` (valid records by type, then id, each record's
 `Data`), `files` (the corpus-relative path of each of those records), `errors`, `warnings` and
 `fixed`.
+
+`recordSkeleton(root, type)` returns the frontmatter `new` starts from, as `Data`, and
+`newRecord(root, type, id, { folder, values })` writes the record and returns its path relative to
+the corpus. It throws, one problem a line, and writes nothing, when the id or `values` are refused.
+Use them to build an `add` command of your own.
 
 `syncCorpus(root)` writes one corpus's `_references/` copies and returns a `SyncReport`: `root`,
 `name`, `written` and `removed` (corpus-relative paths) and `errors`. It writes nothing when the
@@ -326,9 +350,10 @@ CorpusModel
 A `TypeRef` is `corpus`, `type` and `name`, the name being the type as the corpus writes it, such
 as `org/principles`. A `RefForm` is `link`, `id` or `wikilink`. `fields` holds the top-level
 properties of the whole chain, the parents' first. `references` holds every value of every `x-ref`
-field, with a JSON Pointer such as `/owner` or `/sources/2`. `x-ref` works on a top-level property
-and on its `items`, so those are the two places a reference sits. `links` holds only the body
-links that point at a record's file. A reference or a link into a referenced corpus has that
+field, with a JSON Pointer such as `/owner`, `/sources/2` or `/lines/0/items/1`. `x-ref` works on
+a property at any depth, inside objects and lists of objects, and on a list's `items`. A reference
+in a nested field has the dotted field `lines.items`, and the top-level field's `ref` is null.
+`links` holds only the body links that point at a record's file. A reference or a link into a referenced corpus has that
 corpus's key in its target, and the record is in `corpora`.
 
 A corpus with errors still loads. `errors` holds the lines, and the rest is what could be read: a
@@ -411,6 +436,8 @@ release.
 
 The experimental exports, which may change in any release:
 
+- `recordSkeleton`, `newRecord` and `NewRecordOptions`, while the verb that writes them is new
+- `generateTypes`, while the generated types' shape settles
 - `npmPackageUrl`, `packageUrl` and `PackageUrl`, while the spec's Identity section is new
 - `loadCorpus`, `getCorpus`, `getType`, `recordsOf`, `getRecord`, `resolveTarget`, and the model's
   types `LoadedCorpus`, `LoadOptions`, `CorpusModel`, `CorpusType`, `CorpusField`, `FieldRef`,

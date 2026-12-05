@@ -5,8 +5,10 @@ language: ts
 layer: "[spec](../layers/spec.md)"
 states: [present, target]
 status: published
-version: "0.4.0"
+version: "0.6.0"
 registry: "https://www.npmjs.com/package/@osdlc/corpus-schema"
+published:
+  npm: "0.6.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/corpus-schema
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
@@ -74,7 +76,7 @@ records against their schemas, ids, links and typed references.
 
 ## Notes
 
-- 0.2.0 is its first version on npm, and 0.4.0 the latest. 0.1.0 was cut but never published (task 3),
+- 0.2.0 is its first version on npm, and 0.6.0 the latest. 0.1.0 was cut but never published (task 3),
   and 0.3.0 was never published.
 - Today it walks the folder and checks links itself (problem F8). Task 14 makes it read the corpus
   model instead.

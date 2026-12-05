@@ -1,16 +1,25 @@
 {
   "catchingUp": {
+    "ref-lease": "the Rust crate holds the protocol half only (0.1.0); it gains the git push and fetch and levels with the TypeScript minor (osdlc#688)",
     "tiered-dirs": "the Rust crate reaches 0.5.0 with the realign-small-twins work",
-    "config-layers": "the Rust crate gains the project-file migrations and compare-and-swap writes of osdlc#637"
+    "config-layers": "the Rust crate gains the project-file migrations and compare-and-swap writes of osdlc#637",
+    "markdown-contract": "the Rust crate is at 0.4.3 and the TypeScript package at 0.7.8; the suite's cases pass on both, and the next Rust minor release levels them",
+    "file-lock": "the TypeScript package is at 0.5 for sameProcess's toleranceMs (osdlc#1180); the Rust crate (0.4.2) has no sameProcess, and its next minor release levels them"
   },
   "unmigrated": [
-    "packages/ts/gfm-table",
-    "packages/ts/yaml-splice",
-    "packages/rust/agent-router",
-    "packages/rust/markdown-contract"
+    "packages/ts/yaml-splice"
   ],
   "skipScan": {
     "packages/ts/conformance-suites": "the checker's own tests hold suite paths and fixture paths as test data",
     "packages/ts/package-checks": "its tests hold suite paths and fixture paths as test data"
+  },
+  "notFamilies": {
+    "tradecraft-wasm": "the TypeScript package wraps the crate built to wasm, a binding rather than a second implementation"
+  },
+  "noSuiteYet": {
+    "typed-git": "no shared cases yet",
+    "system-model": "a Rust crate and a TypeScript package with no shared cases yet (nature unconfirmed)",
+    "command-seam": "twins with no shared cases yet (packages/rust/command-seam task T-07)",
+    "trust-repo": "twins with no shared cases yet (packages/rust/trust-repo task T-07)"
   }
 }

@@ -1,5 +1,104 @@
 # @osdlc/rule-review
 
+## 0.4.14
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.4.13
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/agent-call@0.15.1
+
+## 0.4.12
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/cli-tool@0.22.0
+
+## 0.4.11
+
+### Patch Changes
+
+- Updated dependencies [ebdb5ad]
+  - @osdlc/typed-git@0.22.0
+
+## 0.4.10
+
+### Patch Changes
+
+- Updated dependencies [3f84b08]
+  - @osdlc/typed-git@0.21.0
+
+## 0.4.9
+
+### Patch Changes
+
+- Updated dependencies [1ba6088]
+  - @osdlc/typed-git@0.20.0
+
+## 0.4.8
+
+### Patch Changes
+
+- Updated dependencies [fa8118b]
+- Updated dependencies [63b5800]
+- Updated dependencies [976bbee]
+- Updated dependencies [976bbee]
+- Updated dependencies [6d37030]
+- Updated dependencies [c8470d6]
+- Updated dependencies [0ce8abc]
+- Updated dependencies [9c0f5ae]
+  - @osdlc/agent-call@0.15.0
+  - @osdlc/cli-tool@0.21.0
+  - @osdlc/command-seam@0.15.1
+  - @osdlc/typed-git@0.19.0
+
+## 0.4.7
+
+### Patch Changes
+
+- Updated dependencies [b0ff1b3]
+- Updated dependencies [cb56f16]
+  - @osdlc/typed-git@0.18.0
+
+## 0.4.6
+
+### Patch Changes
+
+- Updated dependencies [acf57e6]
+  - @osdlc/cli-tool@0.20.0
+
+## 0.4.5
+
+### Patch Changes
+
+- Updated dependencies [6236a97]
+  - @osdlc/typed-git@0.17.0
+
+## 0.4.4
+
+### Patch Changes
+
+- Updated dependencies [55b4303]
+- Updated dependencies [cde222c]
+  - @osdlc/cli-tool@0.19.0
+  - @osdlc/typed-git@0.16.0
+
 ## 0.4.3
 
 ### Patch Changes

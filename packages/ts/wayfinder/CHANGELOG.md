@@ -1,5 +1,153 @@
 # @osdlc/wayfinder
 
+## 0.13.9
+
+### Patch Changes
+
+- 6e9201e: The exit 1 line in `--help --full` ends with "or any other failure" for wayfinder's `clean` and `query` and markdown-contract's two commands that word it, since any thrown error also exits 1. With `@osdlc/cli-tool`'s shared-code wording, that line replaces the shared one instead of sitting beside it.
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.13.8
+
+### Patch Changes
+
+- f65f8b3: The JSON Schema of `way trust` output allows the optional `kind` field the
+  shared `trust` command now declares. wayfinder itself does not set it.
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [f65f8b3]
+- Updated dependencies [61ce0e1]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+  - @osdlc/trust-repo@0.6.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/detect-harness@0.7.5
+  - @osdlc/system-model@0.11.1
+
+## 0.13.7
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+- Updated dependencies [0b3fbfa]
+- Updated dependencies [6a7d874]
+  - @osdlc/cli-tool@0.22.0
+  - @osdlc/config-layers@0.12.0
+  - @osdlc/system-model@0.11.0
+
+## 0.13.6
+
+### Patch Changes
+
+- Updated dependencies [02afb49]
+  - @osdlc/system-model@0.10.0
+
+## 0.13.5
+
+### Patch Changes
+
+- Updated dependencies [ebdb5ad]
+  - @osdlc/typed-git@0.22.0
+  - @osdlc/trust-repo@0.5.14
+
+## 0.13.4
+
+### Patch Changes
+
+- Updated dependencies [8e61f33]
+  - @osdlc/system-model@0.9.0
+
+## 0.13.3
+
+### Patch Changes
+
+- Updated dependencies [3f84b08]
+  - @osdlc/typed-git@0.21.0
+  - @osdlc/trust-repo@0.5.13
+
+## 0.13.2
+
+### Patch Changes
+
+- Updated dependencies [1ba6088]
+  - @osdlc/typed-git@0.20.0
+  - @osdlc/trust-repo@0.5.12
+
+## 0.13.1
+
+### Patch Changes
+
+- Updated dependencies [49b2314]
+  - @osdlc/system-model@0.8.0
+  - @osdlc/config-layers@0.11.1
+
+## 0.13.0
+
+### Minor Changes
+
+- dfea0da: New: hand an agent skill to an agent's CLI, as an explicit action beside copy. `way run /<name> --agent -- <args>` starts the first of `claude`, `codex` and `cursor-agent` on `PATH` whose agent reads the skill, in this terminal and the repository root, with `/<name> <args>` as its first prompt (`$<name>` for Codex), and exits with its code. `--harness <claude|codex|cursor>` picks the agent; `--dry-run --json` prints the run document, with the skill's id as `task`. In the terminal UI, `^g` on a skill does the same, asking first for what the skill's `argument-hint` names; the line under a skill says which agent `^g` starts. Enter, `^y` and the web view still copy `/<name>`, and plain `way run /<name>` still refuses, now suggesting `--agent` when an agent CLI is on `PATH`.
+
+### Patch Changes
+
+- Updated dependencies [976bbee]
+- Updated dependencies [976bbee]
+- Updated dependencies [6d37030]
+- Updated dependencies [0297b95]
+- Updated dependencies [2ee6d62]
+- Updated dependencies [c8470d6]
+- Updated dependencies [0ce8abc]
+- Updated dependencies [9c0f5ae]
+  - @osdlc/cli-tool@0.21.0
+  - @osdlc/command-seam@0.15.1
+  - @osdlc/config-layers@0.11.0
+  - @osdlc/typed-git@0.19.0
+  - @osdlc/detect-harness@0.7.4
+  - @osdlc/trust-repo@0.5.11
+
+## 0.12.13
+
+### Patch Changes
+
+- Updated dependencies [b0ff1b3]
+- Updated dependencies [cb56f16]
+  - @osdlc/typed-git@0.18.0
+  - @osdlc/trust-repo@0.5.10
+
+## 0.12.12
+
+### Patch Changes
+
+- Updated dependencies [acf57e6]
+  - @osdlc/cli-tool@0.20.0
+
+## 0.12.11
+
+### Patch Changes
+
+- Updated dependencies [6236a97]
+  - @osdlc/typed-git@0.17.0
+  - @osdlc/trust-repo@0.5.9
+
+## 0.12.10
+
+### Patch Changes
+
+- Updated dependencies [55b4303]
+- Updated dependencies [cde222c]
+  - @osdlc/cli-tool@0.19.0
+  - @osdlc/typed-git@0.16.0
+  - @osdlc/trust-repo@0.5.8
+
 ## 0.12.9
 
 ### Patch Changes

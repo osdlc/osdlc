@@ -7,7 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.4.0] - Unreleased
+## [0.4.3](https://github.com/osdlc/osdlc/compare/typed-git/v0.4.2...typed-git/v0.4.3) - 2026-11-24
+
+### Other
+
+- pin diff.interHunkContext and GIT_DIFF_OPTS on the diff verbs
+
+### Added
+
+- `cmd`: `GitCommand::env_remove` removes a variable from the git
+  subprocess's environment.
+
+### Fixed
+
+- `diff`: `diff_text` passes `--inter-hunk-context=0` and removes
+  `GIT_DIFF_OPTS` from git's environment, so `diff.interHunkContext` and a
+  `-u<n>` in `GIT_DIFF_OPTS` no longer change the lines of context, and
+  `context(0)` gives the changed lines alone. The docs list every setting that
+  still changes the text, and say that `find_renames()` also overrides
+  `diff.renames=copies`.
+
+## [0.4.2](https://github.com/osdlc/osdlc/compare/typed-git/v0.4.1...typed-git/v0.4.2) - 2026-11-21
+
+### Other
+
+- a context option and opt-in rename detection on the diff verbs ([#917](https://github.com/osdlc/osdlc/pull/917))
+
+### Added
+
+- `diff`: `DiffTextOptions::context` (`--unified=<n>`, default 3) and
+  `DiffTextOptions::find_renames` (`-M`, off by default, so `diff.renames`
+  still applies).
+- `object`: `cat_file_batch` and `cat_file_batch_chunks` read many objects
+  byte for byte through `git cat-file --batch`, with a size cap
+  (`CatFileBatchOptions::max_bytes`) and groups of about `chunk_bytes`.
+
+## [0.4.1](https://github.com/osdlc/osdlc/compare/typed-git/v0.4.0...typed-git/v0.4.1) - 2026-11-17
+
+### Added
+
+- *(typed-git)* diff_name_status, diff_text and merge_base ([#855](https://github.com/osdlc/osdlc/pull/855))
+
+### Added
+
+- `diff`: `diff_name_status` (changed paths with their status, and the old
+  path of a rename or copy, for a range, the index or the working tree),
+  `diff_text` (the unified diff, optionally staged, with `--binary`, limited
+  to paths) and `merge_base` (`None` for unrelated histories), with the
+  `Change`, `ChangeKind`, `DiffNameStatusOptions` and `DiffTextOptions`
+  types. `diff_text` always passes `--no-color`, `--no-ext-diff`,
+  `--no-textconv`, `--src-prefix=a/`, `--dst-prefix=b/`, `--no-relative`,
+  `--submodule=short` and `--unified=3`, so the text is a plain unified diff
+  with three lines of context under the user's colour, external diff,
+  textconv, prefix, `diff.relative`, `diff.submodule` and `diff.context`
+  settings. `diff.renames`, `diff.ignoreSubmodules`, `diff.algorithm` and the
+  `GIT_DIFF_OPTS` environment variable still apply. `diff_name_status` passes
+  `--no-relative`, and `--no-color` as a guard. Both pass `--` after the
+  revision, so git never reads it as a path, and both read their paths as git
+  pathspecs, so `*.md` is a glob. `merge_base` runs git with `LC_ALL=C`,
+  because it reads git's `error:` and `fatal:` words.
+
+## [0.4.0] - 2026-10-27
 
 The first public release. `typed-git` is a typed Rust layer over the `git`
 command line. It reads repository facts, makes commits and reverts limited to

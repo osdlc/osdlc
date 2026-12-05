@@ -1,5 +1,158 @@
 # @osdlc/typed-git
 
+## 0.23.0
+
+### Minor Changes
+
+- e4fd2d8: New `gitConfigEnv(entries, parent?)`: the variables that set git config for
+  every git a call reaches, to pass as a call's `env`. It sets each entry after
+  whatever the environment already holds, as the next `GIT_CONFIG_KEY_<n>` pair
+  and at the end of `GIT_CONFIG_PARAMETERS`. Setting it through
+  `GIT_CONFIG_COUNT` alone is not enough: git reads `GIT_CONFIG_PARAMETERS`
+  after it, so a `-c` a parent git passed on would still win.
+  
+  New `hooksOffEnv(parent?)`: `gitConfigEnv` with `core.hooksPath=/dev/null`,
+  so a program started from a git alias or hook run as
+  `git -c core.hooksPath=.husky` runs no hooks.
+  
+  `checkout` takes `noTrack`, which adds `--no-track` after `-b`/`-B <branch>`:
+  the new branch gets no `branch.<name>.remote` or `.merge`.
+- 7d512a5: `readRemote` reads a git remote into `{ host, owner, repo }` and resolves an SSH config alias first: `git@github-work:acme/widgets.git` reads as the host `ssh -G` gives for `github-work`. `sshAliasResolver(runner?)` builds the resolver it uses; it runs `ssh -G -- <alias>` from the home directory with a 5 s limit, caches each answer, and takes a runner so tests need no ssh. It passes ssh only a plain host name, labels of letters, digits, `_` and `-` joined by `.`; any other alias, one holding `$(…)`, `;`, `%` or a space say, keeps its own name with no ssh call, since an OpenSSH before 9.6 puts the host into a `Match exec` command unchecked. `isSshRemote` says whether a URL is an SSH remote. `sameRepo` says whether two `RepoCoordinate`s name one repository: owner and repo in any letter case, and the host when both carry one. All four are on the package entry, not on `@osdlc/typed-git/client`.
+  
+  `withoutRepositoryVars(runner?)` wraps a runner so the processes it starts do not inherit `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` or the other variables that pick a repository (`REPOSITORY_VARS`), as a program started from a git hook would. git then finds the repository from the directory it runs in. Both are on the package entry and on `./client`.
+- 5561c33: A conflict from `merge`, `rebase` or `rebaseContinue` carries
+  `rerereReplayed`, the paths git's rerere says it resolved from a recorded
+  resolution, when there are any. Under `rerere.autoUpdate=false` this is the
+  only positive word that a path was replayed: it stays unmerged in the index,
+  and a binary or `-merge` conflict rerere never tracks is also absent from
+  `git rerere remaining`.
+  
+  The list is git's words as printed, and git prints paths unquoted, so a file
+  whose name holds a newline can put a line for another path on stderr. The doc
+  says to check the conflicted paths from a `-z` listing first, and after
+  `rebaseContinue` the paths that conflicted at the rebase's earlier stops too,
+  and to ignore the list when any holds a newline or a carriage return.
+  
+  `lsFilesUnmerged` no longer drops a row whose path holds a newline or a
+  carriage return.
+  
+  `checkAttr(attrs, paths)` reads `.gitattributes` as git does, through
+  `git check-attr --stdin -z`: a `{ path, attr, value }` row per path and
+  attribute, with paths on stdin so a name holding a newline is read as written.
+  An attribute name that starts with `-` is refused before git runs.
+- bfb3e24: `fetch` takes `refmap`, which passes `--refmap=<refspec>`. `fetchMany` does
+  not: git ignores `--refmap` with `--multiple`.
+  `refmap: ''` gives an empty map, so the fetch writes only the refspecs it is
+  given. Without it, git also applies the remote's configured fetch lines to the
+  refs it fetches, and a forced line into `refs/heads/` overwrites a local
+  branch.
+  
+  **Breaking:** `prune: false` now passes `--no-prune`, which beats `fetch.prune`
+  and `remote.<name>.prune` in the repository's config, where it used to pass no
+  flag. A caller that passes `prune: opts.prune ?? false` stops pruning where the
+  config said to prune. Leave `prune` out to let git config decide: that still
+  passes neither flag.
+  
+  `parseRemoteRepo`, `parseRemoteUrl` and `readRemote` read an scp-style remote
+  with no user, such as `github-work:acme/widgets.git` or
+  `github.com:acme/widgets.git`, as git does; before they returned null, so
+  `readRemote` never resolved such an alias. With no user, a single letter
+  before the colon is a Windows drive (`C:/x`, `C:\x`), as git reads it on
+  Windows, and these read it so on every platform: such a path is not a remote,
+  and `isSshRemote` is now false for it.
+- d232f10: **Breaking:** on Windows, `topLevel()`, `gitCommonDir()`, `gitDir()`,
+  `mainCheckout()` and `worktrees()` paths now come back as `C:\x`, not git's
+  `C:/x`. Compare them with `node:path` paths, or `path.normalize` both sides,
+  instead of matching git's own output.
+  
+  On Windows, `topLevel()`, `gitCommonDir()`, `gitDir()`, `mainCheckout()` and
+  each `worktrees()` path now come back in Node's form, `C:\x`, rather than the
+  `C:/x` git prints, so they compare equal to the paths `node:path` makes.
+  Elsewhere nothing changes. A Windows caller that compared these answers with
+  git's own output, or stored them, now has `C:\x` where it had `C:/x`;
+  `path.normalize` gives the same form for either.
+  
+  `mktree` refuses the names git's fsck reads as `.gitmodules` behind a
+  backslash, such as `x\.gitmodules` and `x\gitmod~1`, when they are not a
+  file. On Windows it also refuses `.gitmodules\x` that is not a file, and
+  `.git` with an ignorable code point inside followed by `\x`, which Git for
+  Windows reads as `.gitmodules` and `.git`.
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
+## 0.22.1
+
+### Patch Changes
+
+- 3b7fc6b: `statusPorcelain()`, and so `isDirty()`, pass `--untracked-files=normal`, so a `status.showUntrackedFiles=no` in the user's config no longer hides untracked files. A check that found a worktree clean under that setting let `git worktree remove` delete files it never saw.
+
+## 0.22.0
+
+### Minor Changes
+
+- ebdb5ad: `diffText` and `diffAddedFile` pass `--inter-hunk-context=0` and remove `GIT_DIFF_OPTS` from git's environment, so `diff.interHunkContext` and a `-u<n>` in `GIT_DIFF_OPTS` no longer change the lines of context: `diffText(rev, { context: 0 })` gives the changed lines alone. `GitVerb.env` values may be `undefined`, which removes the variable from the child's environment, as command-seam's `env` does. The docs now list every git setting that still changes the patch text (`diff.algorithm`, `diff.indentHeuristic`, `diff.renames` without `findRenames`, `diff.renameLimit`, `diff.ignoreSubmodules`, `core.quotePath`, `diff.orderFile`, `diff.suppressBlankEmpty`, `core.abbrev`, a funcname driver and binary attributes), say that `findRenames` also overrides `diff.renames=copies`, and say that `context` does not change `diffAddedFile`'s text. A bad `context`, `depth` or `jobs` of `NaN` or `Infinity` now names that value in the `TypeError`, not `null`.
+
+## 0.21.0
+
+### Minor Changes
+
+- 3f84b08: `update` rebases with `--fork-point` when it does not know the parent's old head. A child of a PR rebased in an earlier run, without `--restack`, now leaves the parent's old commits behind when the clone's reflog still holds them, instead of replaying them onto their new versions. A fresh clone has no such reflog and rebases as before. `git.rebase(onto, { forkPoint: true })` in typed-git passes `--fork-point`.
+
+## 0.20.0
+
+### Minor Changes
+
+- 1ba6088: `diffText` takes `context` (`--unified=<n>`, default 3) and `findRenames` (`-M`, off by default, so `diff.renames` still applies); `diffAddedFile` takes `context`. A negative or non-integer `context` throws a `TypeError`.
+
+## 0.19.0
+
+### Minor Changes
+
+- c8470d6: `catFileBatch(names, { maxBytes, chunkBytes })` and `catFileBatchChunks` (on `Git` and `AsyncGit`) read many objects byte for byte through `git cat-file --batch`: one `--batch-check` for the sizes, then `--batch` for the blobs within `maxBytes`, in groups of about `chunkBytes`. Each name maps to `text`, `binary`, `too-large`, `not-blob` or `missing`.
+- 0ce8abc: `fetchMany(remotes, { prune, quiet, noWriteFetchHead, noTags, jobs })`: `git fetch --multiple`, every remote in one call, up to `jobs` at once. Git fetches each remote it can and exits non-zero naming any that failed.
+- 9c0f5ae: `forEachRef` takes `contains`, which passes `--contains=<commit>` so only refs whose history holds that commit are listed.
+
+### Patch Changes
+
+- Updated dependencies [6d37030]
+  - @osdlc/command-seam@0.15.1
+
+## 0.18.0
+
+### Minor Changes
+
+- b0ff1b3: `readTree(rev)` and `writeTree()` on `Git` and `AsyncGit` (and the verbs) run `git read-tree <rev>` and `git write-tree`. With `env: { GIT_INDEX_FILE }` on the call, they seed and read a temporary index, so a commit can be built from a working tree without touching the repository's own index.
+- cb56f16: `submoduleUpdate()` on `Git` and `AsyncGit` (and the `submoduleUpdate` verb) runs `git submodule update --init --recursive --checkout` with the `file` and `ext` transports refused (a pull request's `.gitmodules` is not trusted): it checks out every submodule, nested ones included, at the commit the checked-out tree pins, and clones those not yet initialised.
+
+## 0.17.0
+
+### Minor Changes
+
+- 6236a97: `diffText`, `diffAddedFile` and `diffNameStatus` pass fixed flags that pin their output against the git settings named below, and `diffText` and `diffNameStatus` never read a rev as a path.
+  
+  - `diffText` and `diffAddedFile` always pass `--no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --unified=3`. Their text is a plain unified diff with `a/` and `b/` prefixes and three lines of context under `color.ui`, `color.diff`, `diff.external`, a `diff.<driver>.command` or textconv driver, `diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`, `diff.dstPrefix`, `diff.relative`, `diff.submodule` and `diff.context`, so none of those settings stops `git apply` taking it. Other settings still apply: rename detection (`diff.renames`), `diff.ignoreSubmodules` and `diff.algorithm`, and the `GIT_DIFF_OPTS` environment variable, where `-u0` overrides the three lines of context. These are the two verbs whose output changes under a colour setting.
+  - `diffNameStatus` always passes `--no-color --no-relative`. `--no-color` is a guard: git never coloured that output.
+  - **Breaking:** under `diff.relative=true` with a cwd below the repository root, `diffNameStatus` and `diffText` now give paths relative to the root and list changes outside the cwd, where they gave paths relative to the cwd and left those changes out.
+  - **Breaking:** `diffText` and `diffNameStatus` pass `--` after the rev or range, with or without paths. A rev that names a file but no revision now throws, where it returned that file's diff. A branch that shares its name with a file or folder now works, where git refused it as ambiguous.
+  - `diffStat`, `diffCheck`, `log` and `logLines` with no `format`, and `grep` without `noColor` still follow the user's colour setting. `diffNameOnly`, `diffStat` and `diffCheck` still follow `diff.relative`. The README's new "Diff output and the user's git configuration" section lists them.
+  - **Breaking for fake runners:** the argv of three verbs changed, so a `CommandRunner` keyed on the old argv no longer matches and gives its default reply. To migrate, key the fake on the new argv. `--` is passed once, when there is a rev, a range or a path.
+    - `diffText`: `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --unified=3 [--cached] [--binary] [rev] [--] [paths]`. It was `diff [--cached] [--binary] [rev] [-- paths]`. The eight flags follow `diff`, and `--` follows a rev even with no paths.
+    - `diffAddedFile`: `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --unified=3 --no-index -- /dev/null <path>`. It was `diff --no-index -- /dev/null <path>`.
+    - `diffNameStatus`: `diff --no-color --no-relative --name-status -z [--cached] [--no-renames] [range] [--] [paths]`. It was `diff --name-status -z [--cached] [--no-renames] [range] [-- paths]`. The two flags follow `diff`, and `--` follows a range even with no paths.
+
+## 0.16.0
+
+### Minor Changes
+
+- cde222c: Byte-exact output. `rawBytes(argv, opts)` and `rawBytesChecked(argv, opts)` on `Git` and `AsyncGit` return stdout as a `Buffer`, the bytes git wrote, for output that is hashed or replayed: a blob, `status -z` with names that are not UTF-8, `diff --binary` of a file in another encoding. `rawBytesChecked` fails as `rawChecked` does. They run on a new `bytesRunner` option on `Git` and `cliBackend`, which defaults to command-seam's bytes runner when no `runner` is given. A client given a `runner` and no `bytesRunner` throws `UnsupportedRequest` from both, so an injected runner is never bypassed. All three are experimental, as command-seam's bytes runners are. `input` is still a string.
+  
+  `statusEntries({ ignored: true })` adds `--ignored` and reports each ignored file as a `{ x: '!', y: '!' }` entry. `diffText(rev, { binary: true })` adds `--binary`, so a binary file's change is a patch `git apply` replays. `StatusEntriesOptions` is exported, and so are `spawnRunnerBytes`, `spawnRunnerBytesAsync`, `BytesCommandRunner` and `AsyncBytesCommandRunner` from command-seam.
+  
+  The experimental backend seam gets a `rawBytes` request kind, and the `statusEntries` and `diffText` requests take the optional `ignored` and `binary` fields. A backend that ignores them answers without ignored files and without binary patches.
+
 ## 0.15.0
 
 ### Minor Changes

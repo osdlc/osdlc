@@ -1,5 +1,101 @@
 # @osdlc/agent-seat
 
+## 0.10.4
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/agent-call@0.15.1
+  - @osdlc/detect-harness@0.7.5
+
+## 0.10.3
+
+### Patch Changes
+
+- Updated dependencies [ebdb5ad]
+  - @osdlc/typed-git@0.22.0
+
+## 0.10.2
+
+### Patch Changes
+
+- 8d79790: Export `tmuxRunSessionName`, the name of the tmux session a waiting run opens, so a caller can tell a person which session to attach to.
+- Updated dependencies [3f84b08]
+  - @osdlc/typed-git@0.21.0
+
+## 0.10.1
+
+### Patch Changes
+
+- Updated dependencies [1ba6088]
+  - @osdlc/typed-git@0.20.0
+
+## 0.10.0
+
+### Minor Changes
+
+- 7165bf2: `harnessArgv`, `harnessAvailable` and `SessionRequest.binary` accept a launcher prefix such as `['npx', '-y', 'claude']` as well as one binary word; the prefix leads the argv and the session flags follow it. The pure per-host argv builders (`orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv`, `herdrWorkspaceCreateArgv`, `weztermSpawnArgv`, `tmuxCreateArgv` and their send, focus, close, list and read companions) are now exported from the package entry.
+
+## 0.9.0
+
+### Minor Changes
+
+- d1f8887: cmux host: `makeCmuxHost({ binary })` names the `cmux` binary (or `null` for none) instead of finding it only on PATH, and a launch with a `sessionId` records `agent-seat:<slug>` in the workspace's `--description`. `find`, `send`, `focus`, `capture` and `close` with that `sessionId` pick the workspace carrying the marker, so two sessions in one worktree can be told apart; without a marker match they fall back to the working directory as before.
+- 07a9f42: `CommandRequest` gains `env`, applied by every host with `withEnv`, so a workspace shell can carry variables without hiding exports inside `argv`. New `envPrefixLine(argv, env)` builds the plain POSIX `K=V cmd` prefix as a string, so a shell function or alias still runs where `env K=V cmd` would not. New `commandArgv(req)` returns a request's argv under its env.
+  
+  `withEnv` now refuses, on POSIX too, a variable name that is not a plain identifier (it used to pass any name to `env`), and `commandArgv` refuses an empty argv.
+- 9579dac: Add the `window` host: it opens a new GUI terminal window running the harness (Terminal.app through `osascript` by default, or a caller-supplied `WindowOpener`) and returns as soon as the window is open. `makeWindowHost`, `windowHost`, `terminalAppArgv`, `windowShellCommand` and `WindowOpener` are exported, and `'window'` joins `HOST_NAMES`. It cannot wait for the window's process to exit.
+
+### Patch Changes
+
+- fa8118b: `harnessArgv`, `hasInteractiveArgv`, `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings` and `CLAUDE_HOOK_EVENTS` now delegate to `@osdlc/agent-call`, which owns each CLI's command line. Same exports and the same argv.
+- Updated dependencies [fa8118b]
+- Updated dependencies [63b5800]
+- Updated dependencies [6d37030]
+- Updated dependencies [c8470d6]
+- Updated dependencies [0ce8abc]
+- Updated dependencies [9c0f5ae]
+  - @osdlc/agent-call@0.15.0
+  - @osdlc/command-seam@0.15.1
+  - @osdlc/typed-git@0.19.0
+  - @osdlc/detect-harness@0.7.4
+
+## 0.8.1
+
+### Patch Changes
+
+- 0f4ff65: README: say why `engines.node` is `^22.22.2 || ^24.15.0 || >=26.0.0`. It is the range of the dependency `@osdlc/typed-git` (from its dependency `hosted-git-info`), and a package never declares a wider range than a dependency's. The range is unchanged.
+- Updated dependencies [b0ff1b3]
+- Updated dependencies [cb56f16]
+  - @osdlc/typed-git@0.18.0
+
+## 0.8.0
+
+### Minor Changes
+
+- 9862f4b: Orca host: `SessionRequest` and `CommandRequest` take `focus` (default true); `focus: false` opens the terminal in the background. The create no longer passes `--focus`, which can time out while Orca adopts a worktree with the terminal already open; the host switches to the new terminal afterwards, once the create returned its handle. `parseOrcaCreatedHandle` also reads `result.handle` and `result.terminalId`, and `find`, `send`, `focus` and `close` list again with `--limit` of `totalCount` when Orca truncated the first page of 100. `orcaFindArgv` takes an optional `limit`.
+
+## 0.7.9
+
+### Patch Changes
+
+- Updated dependencies [6236a97]
+  - @osdlc/typed-git@0.17.0
+
+## 0.7.8
+
+### Patch Changes
+
+- Updated dependencies [cde222c]
+  - @osdlc/typed-git@0.16.0
+
 ## 0.7.7
 
 ### Patch Changes

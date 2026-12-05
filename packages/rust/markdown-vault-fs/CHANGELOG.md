@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-29
+
+### Changed
+
+- **Breaking:** built on `vfs-seam` 0.3, whose `Vfs` trait gains the required
+  `write_if` and `write_if_guarantee` methods. A caller passes a `vfs-seam`
+  0.3 `Vfs`; a caller's own `Vfs` implementation adds the two methods (a
+  wrapper delegates them to the backend it wraps). Nothing else changed.
+
+## [0.8.0](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.7.1...markdown-vault-fs/v0.8.0) - 2026-11-21
+
+### Other
+
+- Hide::Source, change an index's hide rules without rebuilding it ([#872](https://github.com/osdlc/osdlc/pull/872))
+
+### Changed
+
+- Breaking: `Hide` is `#[non_exhaustive]`, so a later variant is not a break.
+  It gained `Source` (below), so a `match` on it needs a wildcard arm.
+
+### Added
+
+- `Hide::Source(HideSource)`: a walk asks the caller for its excluded-files
+  rules at the start of each walk and each admission query, so a tool that
+  keeps the list in a file of its own can change it without a new
+  `WalkOptions`.
+
+## [0.7.1](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.7.0...markdown-vault-fs/v0.7.1) - 2026-11-20
+
+### Other
+
+- cheaper note scans and one is_note (part of #641) ([#878](https://github.com/osdlc/osdlc/pull/878))
+
+### Added
+
+- `is_note`: whether a name or path ends in `.md`, in any case; the rule the
+  walk uses to tell a note.
+
 ## [0.7.0] - 2026-11-14
 
 A path the disk spells otherwise than a watcher reported it is told apart

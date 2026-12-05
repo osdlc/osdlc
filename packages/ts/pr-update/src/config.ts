@@ -17,7 +17,7 @@ import { z } from 'zod'
 
 import { defineConfigSection, type ConfigKeyMeta } from '@osdlc/config-layers'
 
-import { REPAIR_AGENTS } from './repair/names.ts'
+import { REPAIR_AGENTS, REPAIR_MODES } from './repair/names.ts'
 
 /** The block's shape, bare of the section wrapper. */
 export const prUpdateConfigSchema = z
@@ -42,6 +42,12 @@ export const prUpdateConfigSchema = z
       .default('rebase')
       .describe(
         "How an out-of-date branch is brought up to date. `rebase` (default) keeps each PR's history linear and its diff exactly its own commits, which matters most in a stack — a merge leaves every descendant carrying a merge commit per ancestor update. `merge` never rewrites history and so never needs a force-push. See `guards` for the cases that fall back to merge automatically.",
+      ),
+    restack: z
+      .boolean()
+      .default(false)
+      .describe(
+        'Update a whole stack in one run, as `update --restack` does: a PR blocked only because its parent is behind is updated right after that parent, onto the head the parent just got. `--restack` and `--no-restack` override it for one run.',
       ),
     overrides: z
       .array(
@@ -92,11 +98,23 @@ export const prUpdateConfigSchema = z
       .describe(
         'Automatic falls-back to `merge` (or `skip`) for the cases where rewriting history costs more than the tidier tree is worth. `unpushed_local` is checked first and cannot be overridden; the other two are preferences an `overrides` rule may beat. Guards only ever step down from `rebase` — none of them turns a `merge` into a rebase.',
       ),
+    submodules: z
+      .enum(['auto', 'off'])
+      .default('auto')
+      .describe(
+        "Whether the update worktree gets the repository's git submodules. `auto` (default) runs `git submodule update --init --recursive` in it when it has a `.gitmodules`, after each PR's checkout and again when the update moved a submodule pointer or changed `.gitmodules`, so `verify` verbs, resolvers and `lockfile_install` find them. A failure is reported as `submodule setup failed: <detail>` and is not recorded as a failed attempt. It clones the URLs the PR's `.gitmodules` names (never over `file` or `ext`). `off` leaves submodules alone.",
+      ),
+    rerere: z
+      .boolean()
+      .default(true)
+      .describe(
+        "Whether `update --apply` uses git's rerere in a managed clone, the only place it is used. On (default), a resolution a resolver or a repair made there is recorded, and a later conflict that is the same in the same run, at a later stop of the rebase or in a sibling PR, is replayed instead of resolved again: sibling PRs that meet one conflict need one resolution. One run at a time holds a clone's cache, through the clone's rerere lock (`pr-update-rerere.lock`), taken without waiting; a run that cannot get it works without rerere. The holder empties `rr-cache/` when it takes the lock, whenever a PR ends without being pushed, and when it lets go, so a replayed resolution was made in this run by a PR that was pushed or by the PR in flight; a killed holder's lock is taken over by a run that empties the cache first, and a cache that cannot be emptied turns rerere off for the run. A replayed path a resolver claims is still rebuilt; any other is reported in the result's `replayed`, and `verify` is its only check. In the project root and a located checkout, pr-update's merges and rebases always run with `rerere.enabled=false`, so your own `rr-cache/` and rerere config are never used and no `rr-cache/` is made there. `false` turns rerere off in clones too. A rehearsal never uses it.",
+      ),
     on_rebase_conflict: z
-      .enum(['merge', 'fail'])
+      .enum(['merge', 'fail', 'repair'])
       .default('merge')
       .describe(
-        'What a rebase does when it stops on a conflict the automatic rungs (rerere, lockfile, resolvers, generators) cannot clear. The rungs run at every stop. `merge` (default) aborts the rebase and retries the PR as a merge, which resolves the conflict once and is where `repair` is offered it; the result then reports strategy `merge` with the reason. `fail` reports the PR as a conflict and calls no repair.',
+        'What a rebase does when it stops on a conflict the automatic rungs (rerere, see `rerere`; lockfile, resolvers, generators) cannot clear. The rungs run at every stop. `merge` (default) aborts the rebase and retries the PR as a merge, which resolves the conflict once and is where `repair` is offered it; the result then reports strategy `merge` with the reason. `fail` reports the PR as a conflict and calls no repair. `repair` calls `repair` (kind `conflict`) at the stop, then continues the rebase, for at most `repair.max_rebase_stops` stops; past that cap, or when a repair fails, it aborts the rebase and reports the PR as a conflict. It never falls back to a merge, so it suits a repository that refuses merge commits. It needs a configured repair with `conflict` in `repair.on`, and a rehearsal never calls it.',
       ),
     lockfile_install: z
       .string()
@@ -132,10 +150,10 @@ export const prUpdateConfigSchema = z
         "Project-specific conflict resolvers for generated artifacts, first match wins. A conflict in a file a generator owns is not a judgement call — it is `re-run the generator`, and the run's output is the resolution. Lockfiles are handled without configuration; this is for a project's own codegen (`docs/index.md` rebuilt by `make docs`, say). Every conflicted path in a PR must be claimed by some rung or the update is left for a human.",
       ),
     verify: z
-      .enum(['none', 'check', 'test'])
+      .enum(['none', 'check', 'test', 'detect'])
       .default('none')
       .describe(
-        "What must pass before an updated branch is pushed. `none` (default) because the deterministic tier only ever produces a merge git itself resolved or an artifact a generator rebuilt, and running the project's whole gate once per PR is not affordable across a 50-PR run — CI on the PR is the real gate. `check` runs the host's check commands anyway, for a project where a bad push is expensive. `test` runs the project's explicitly configured test commands (a standalone run reads `test_command`): it never falls back to detection, and when it resolves to no command the update fails before touching any PR. Both are trust-gated like every other project-sourced command: they need the repository trusted or a one-run trust flag.",
+        "What must pass before an updated branch is pushed. `none` (default) because the deterministic tier only ever produces a merge git itself resolved or an artifact a generator rebuilt, and running the project's whole gate once per PR is not affordable across a run over many PRs — CI on the PR is the real gate. `check` runs the host's check commands anyway, for a project where a bad push is expensive. `test` runs the project's explicitly configured test commands (a standalone run reads `test_command`): it never falls back to detection, and when it resolves to no command the update fails before touching any PR. `detect` is the opt-in detected tier, kept apart from `test` so nobody gets detection by accident: it walks a fixed ladder of well-known test commands (see the README's `verify: detect`) in each PR's update worktree, prints which it chose, and fails that PR's verify, not the run, when none matches. `check`, `test` and `detect` are trust-gated like every other project-sourced command: they need the repository trusted or a one-run trust flag.",
       ),
     repair: z
       .object({
@@ -154,6 +172,12 @@ export const prUpdateConfigSchema = z
           .default(null)
           .describe(
             'A built-in headless agent that does the repair: `claude`, `codex`, `cursor` or `pi`. It runs in the update worktree with file edits allowed and no prompts, under the same contract as `command`. The agent CLI must be installed and signed in. Trust-gated like `command`: an agent reads the repository and can run tools, so an untrusted repository must not start one. Null (the default) means no agent. Exclusive with `command`, checked on the merged config: a local overlay that sets `agent` over a project `command` must also set `command: null`.',
+          ),
+        mode: z
+          .enum(REPAIR_MODES)
+          .default('headless')
+          .describe(
+            "How `agent` runs. `headless` (default) is one unattended call. `interactive` runs the agent's own CLI in this terminal with stdio inherited, so the person can answer it or stop it; it needs a terminal and a rehearsal-free `--apply`, and a PR is repaired one at a time. `terminal` opens the session in a detached tmux session (`tmux attach -t <name>`, named in the run's notes), waits for it to end, and needs tmux on PATH. The prompt is the same, given as the session's first message. After the session ends, the same checks as a headless repair decide the result, so quitting without a fix gives `conflict` or `failed`. A mode other than `headless` is trust-gated like `agent`. Only meaningful with `agent`.",
           ),
         model: z
           .string()
@@ -179,14 +203,32 @@ export const prUpdateConfigSchema = z
           .describe(
             'Which problems the repair is asked to fix: an unclaimed `conflict`, a failed `verify` step, or both.',
           ),
+        max_rebase_stops: z
+          .number()
+          .int()
+          .min(1)
+          .default(3)
+          .describe(
+            'With `on_rebase_conflict: repair`, repair at most this many stops in one rebase, then give up and report the PR as a conflict. `guards.max_rebase_commits` bounds the rebase length, so the two together bound the number of agent calls.',
+          ),
       })
       .strict()
       .refine((r) => r.command === null || r.agent === null, {
         message: '`repair.command` and `repair.agent` are mutually exclusive; set one',
       })
+      .refine((r) => r.mode === 'headless' || r.command === null, {
+        message:
+          '`repair.mode` other than `headless` runs an agent; it cannot be used with `repair.command`',
+      })
       .prefault({})
       .describe(
-        'The last rung of the ladder, called once per kind only when nothing deterministic resolved the problem. A conflict repair is offered only on a merge (a rebase that needs one is retried as a merge first); a verify-failed repair runs for either strategy. Never called in a rehearsal (no `--apply`).',
+        'The last rung of the ladder, called once per kind only when nothing deterministic resolved the problem. A conflict repair is offered on a merge (a rebase that needs one is retried as a merge first), or at rebase stops with `on_rebase_conflict: repair`; a verify-failed repair runs for either strategy. Never called in a rehearsal (no `--apply`).',
+      ),
+    keep_failed: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Keep the worktree of a PR whose update ended `conflict` or `failed`, as `update --keep-failed` does: it stays where it ran, in `worktrees/<host>/<owner>/<name>/` in pr-update's cache directory, the project root's as any other, on a branch named for the PR, with a failed verify's log in `.pr-update-verify.log` and its record in `kept/` in the state directory, and the run goes on in a fresh worktree. A cache cleaner that empties the cache removes it too. The tree is evidence, pr-update's own: a later run skips that PR until its head or base moves, or `--retry-failed` or `--discard-kept` is given, and then removes the tree, whatever is in it. `--no-keep-failed` overrides it for one run. Only `--apply` runs keep anything.",
       ),
     max_failed_attempts: z
       .number()
@@ -194,7 +236,7 @@ export const prUpdateConfigSchema = z
       .min(0)
       .default(1)
       .describe(
-        "Skip a PR once its update has failed this many times at the same head and base sha, until either moves. Failures from `--apply` runs are recorded in `.pr-update/attempts/` (one file per repo, head and base branch); a successful update clears the PR's entries. 0 disables the check. The retry-failed flag of `update` ignores it for one run.",
+        "Skip a PR once its update has failed this many times at the same head and base sha, until either moves. Failures from `--apply` runs are recorded in `attempts/<host>/<owner>/<name>/` in pr-update's state directory (one file per repo, head and base branch); a successful update clears the PR's entries. 0 disables the check. The retry-failed flag of `update` ignores it for one run.",
       ),
   })
   .strict()
@@ -203,7 +245,9 @@ export const prUpdateConfigSchema = z
  * What a standalone run's `pr_update:` block accepts: the shared block plus
  * `test_command`, `attempts` and `lease`, the keys only a standalone run reads
  * (`standalonePorts`). A host that embeds the package supplies `Ports.attempts` and
- * `Ports.lease` itself.
+ * `Ports.lease` itself. One that uses `standaloneTargetHome` passes it `attempts` and `lease`,
+ * which choose every repository's record and lease there, except the project root's `git-ref`
+ * ones, which stay the host's.
  */
 export const prUpdateStandaloneSchema = prUpdateConfigSchema.extend({
   attempts: z
@@ -212,7 +256,7 @@ export const prUpdateStandaloneSchema = prUpdateConfigSchema.extend({
         .enum(['file', 'git-ref'])
         .default('file')
         .describe(
-          'Where failed updates are recorded. `file` (default) keeps them in `.pr-update/attempts/` in the project root, so they are per machine. `git-ref` keeps them as refs on the `--remote` (one per repo, head and base branch, under `ref_prefix`), so every machine and CI job that updates the repository shares them, and also turns on the per-branch update lease (see `lease`). The remote must accept refs outside `refs/heads` and `refs/tags`; a host that refuses them fails the run with an error naming this setting.',
+          'Where failed updates are recorded. `file` (default) keeps them in `attempts/<host>/<owner>/<name>/` in the state directory of pr-update, so they are per machine. `git-ref` keeps them as refs on the `--remote` (one per repo, head and base branch, under `ref_prefix`), so every machine and CI job that updates the repository shares them, and also turns on the per-branch update lease (see `lease`). The remote must accept refs outside `refs/heads` and `refs/tags`; a host that refuses them fails the run with an error naming this setting.',
         ),
       ref_prefix: z
         .string()
@@ -258,7 +302,7 @@ export const prUpdateStandaloneSchema = prUpdateConfigSchema.extend({
 })
 
 const PR_UPDATE_DESCRIPTION =
-  'Configures the `survey` and `update` verbs: which PRs are in scope (`author`, `include_drafts`), how an out-of-date branch is brought up to date (`strategy`, `overrides`), the cases that automatically avoid a history rewrite (`guards`), and how conflicts are resolved without a human (`lockfile_install`, `resolvers`, `verify`, `repair`), and when a failed update is retried (`max_failed_attempts`; a standalone run also reads `attempts` and `lease`). Every key has a default and the whole block is optional, so both verbs work with no config file at all.'
+  'Configures the `survey` and `update` verbs: which PRs are in scope (`author`, `include_drafts`), how an out-of-date branch is brought up to date (`strategy`, `overrides`, `restack`), the cases that automatically avoid a history rewrite (`guards`), and how conflicts are resolved without a human (`lockfile_install`, `resolvers`, `verify`, `repair`), and when a failed update is retried (`max_failed_attempts`; a standalone run also reads `attempts` and `lease`). Every key has a default and the whole block is optional, so both verbs work with no config file at all.'
 
 const PR_UPDATE_META: ConfigKeyMeta = {
   category: 'automation',

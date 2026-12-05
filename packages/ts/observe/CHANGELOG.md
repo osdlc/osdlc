@@ -1,5 +1,18 @@
 # @osdlc/observe
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
+## 0.5.0
+
+### Minor Changes
+
+- 12c4a29: session model: two new event kinds, `interrupted` (something stopped what the session was doing without ending it) and `closed` (the session's host pane was closed), each with a `cause` string and a `host`. Both describe the session and move no run state: the reducer applies them after `ended` too and never reports them as ignored. A reader from before this release skips the lines, since it does not know the kinds.
+
 ## 0.4.3
 
 ### Patch Changes

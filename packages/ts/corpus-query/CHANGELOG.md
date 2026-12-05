@@ -1,5 +1,70 @@
 # @osdlc/corpus-query
 
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.1.8
+
+### Patch Changes
+
+- Updated dependencies [0a7762c]
+  - @osdlc/corpus-schema@0.7.0
+
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+  - @osdlc/cli-tool@0.23.0
+
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/cli-tool@0.22.0
+
+## 0.1.5
+
+### Patch Changes
+
+- Updated dependencies [fb0034a]
+- Updated dependencies [3e9f995]
+- Updated dependencies [f9fc6f0]
+  - @osdlc/corpus-schema@0.6.0
+
+## 0.1.4
+
+### Patch Changes
+
+- c6b292d: The `watch` option says that a change made just after the server starts can go unseen: `fs.watch` has no ready signal.
+
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [976bbee]
+- Updated dependencies [976bbee]
+  - @osdlc/cli-tool@0.21.0
+
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [acf57e6]
+  - @osdlc/cli-tool@0.20.0
+
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [55b4303]
+  - @osdlc/cli-tool@0.19.0
+
 ## 0.1.0
 
 ### Minor Changes

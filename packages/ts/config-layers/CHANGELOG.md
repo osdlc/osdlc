@@ -1,5 +1,52 @@
 # @osdlc/config-layers
 
+## 0.13.0
+
+### Minor Changes
+
+- 34cba08: `machineConfigFile` takes an optional `app`. With it, the machine file lives in
+  an app's directory under the tool's: `tool: 'osdlc', app: 'pr-update'` gives
+  `<config>/osdlc/pr-update/config.yaml`. `app` must be a single path segment,
+  and `path()` throws `TieredDirsError` (`INVALID_KEY`) when it is not, as it does
+  for a bad `tool`. `app` changes only the directory: the default relocation
+  variable is still built from `tool`, so a tool under a family root should pass
+  its own `env`, such as `PR_UPDATE_MACHINE_CONFIG`. Without `app`, nothing
+  changes.
+
+### Patch Changes
+
+- 7c6766a: `resolveConfigPath` joins `~/x` onto the home by the platform's path rules.
+  On Windows it gave `C:\Users\me/x` before; it now gives `C:\Users\me\x`. On
+  macOS and Linux the joined path is now folded as `path.join` folds it. With a
+  home of `/home/me`, `~/./x` and `~//x` give `/home/me/x` and `~/../x` gives
+  `/home/x`; with a home of `/home/me/`, `~/x` gives `/home/me/x`. Before, the
+  parts were kept as written.
+
+## 0.12.0
+
+### Minor Changes
+
+- 0b3fbfa: Re-export `TieredDirsError` and `homeDir` from `@osdlc/tiered-dirs` on the package root and the `@osdlc/config-layers/dirs` subpath, so a caller of `systemDirs` can match its errors with `instanceof` and expand `~` against the home its directories are built on.
+
+## 0.11.1
+
+### Patch Changes
+
+- Updated dependencies [0e47e68]
+  - @osdlc/yaml-splice@0.4.0
+
+## 0.11.0
+
+### Minor Changes
+
+- 0297b95: Per-leaf field metadata and a field walker. `configFields(shape)` lists every leaf of a config schema as a `ConfigField` (path, label, description, help, control, hidden, secret, optional, default, choices), so a tool can render its example file, `config list` or a settings screen from one schema. Any field, nested ones included, may now carry `label`, `help`, `control` and `hidden` in `.meta()` (`FieldMeta`); a top-level key's meta accepts them too. New exports: `configFields`, `defaultControl`, `ConfigField`, `FieldMeta`.
+- 2ee6d62: The machine file reads through any Standard Schema validator (zod 4, valibot, arktype or a hand-written one), not only zod. `machineConfigFile`'s `schema` is now a `StandardSchemaV1`, and its issues come out as `path: message`. New exports: `validateStandard`, `StandardSchemaV1`, `StandardIssue`, `StandardValidation`. With a non-zod schema an unknown key is reported as `invalid` rather than `unknown_key`. Everything that reads a schema's shape (sections, the project loader, `configNeeds`, scaffold, reference) stays zod-only.
+
+### Patch Changes
+
+- Updated dependencies [03e5690]
+  - @osdlc/gfm-table@0.5.1
+
 ## 0.10.0
 
 ### Minor Changes

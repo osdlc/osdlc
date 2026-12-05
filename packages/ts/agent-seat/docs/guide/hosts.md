@@ -19,13 +19,35 @@ from its documentation, is in [`../planning/research/`](../planning/research/).
 | `otty` | macOS | `otty` on `PATH` | no | yes, by a tab-title tag |
 | `vscode` | all | a VS Code, Cursor or Windsurf window with the `sdlc-host` extension | no | yes, by the extension |
 | `jetbrains` | macOS | a JetBrains IDE with the companion plugin, and `curl` | no | no |
+| `window` | macOS | Terminal.app, or your own opener | no `send` | no |
 
 ## `terminal`
 
 Runs the agent in the caller's own terminal and returns when it exits. It is the
-only host that always blocks, and the only one with nothing to find or send to
+only host that always blocks. Like `window`, it has nothing to find or send to
 afterwards. Use it for a person running your tool by hand. Do not use it from a
 server process that has no terminal of its own.
+
+## `window`
+
+Opens a new GUI terminal window running the command and returns as soon as the window is open, so
+the person works in a window of their own and your process keeps its TTY. The built-in opener drives
+Terminal.app through `osascript` (`do script`). To use another app, pass an opener:
+
+```ts
+import { makeWindowHost } from '@osdlc/agent-seat'
+
+const host = makeWindowHost({
+  opener: {
+    available: () => true,
+    // `shellCommand` is `cd <cwd> && <command>`, ready for a shell.
+    argv: (shellCommand) => ['open', '-na', 'Ghostty', '--args', '-e', 'sh', '-c', shellCommand],
+  },
+})
+```
+
+The host keeps no state: it cannot find, focus, send to or close the window afterwards, and it
+cannot wait for the window's process to exit, so `wait` is ignored and the call returns 0 once the window is open. `focus: false` leaves out `activate`, but Terminal may still come to the front and, when it was not running, start with an empty window of its own. A supplied opener runs on any platform unless you pass `platforms`. With the built-in Terminal.app opener the window's shell stays open after the command ends; a supplied opener decides this itself.
 
 ## `tmux`
 
@@ -33,7 +55,8 @@ Opens a detached tmux session named after the id, `sd-<first 12 characters>-<has
 `sd-<hash of cwd>` with no id), and returns at once. `focus` switches the current tmux client to it,
 so it works only when your process runs inside tmux. `send` pastes the text through a tmux buffer
 and then presses Enter, so multi-line messages arrive whole. tmux cannot tell when an agent has read
-its input, so `ack` is always false. It is the only host that can wait for a session to exit (see
+its input, so `ack` is always false. `interrupt` presses Escape in the pane, which stops the
+agent's turn and leaves the session open. It is the only host that can wait for a session to exit (see
 [Working with open sessions](./sessions.md#wait-for-a-session-to-finish)).
 
 ## `wezterm`
@@ -47,6 +70,14 @@ a pane the person opened.
 Both apps know which agent runs in which pane and confirm that the agent took a
 message, so `send` can return `ack: true`. Orca can also tell harnesses apart, so
 `send` with a `harness` targets the one matching terminal.
+
+Orca opens a terminal without `--focus` and then switches to it, so a slow worktree
+adoption cannot make a create that already opened the terminal look failed. Pass
+`focus: false` on the request to leave the new terminal in the background; `host.focus`
+brings it forward later. A create whose reply holds no handle cannot be switched to, so it
+stays in the background. `find` sees every terminal, not only Orca's first page.
+`interrupt` sends Orca's interrupt-style input (`orca terminal send --interrupt`) to the
+session's terminal; like `close`, it acts only on a terminal the host remembers for the id.
 
 ## `cmux`, `otty`
 

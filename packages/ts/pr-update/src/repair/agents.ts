@@ -28,12 +28,19 @@ import {
   type PlannedCall,
 } from '@osdlc/agent-call'
 import { forwardedSignal } from '@osdlc/command-seam'
+import { REPOSITORY_VARS } from '@osdlc/typed-git'
 
 import type { Repair, RepairRequest } from '../ports.ts'
 import type { RepairAgent } from './names.ts'
 import { repairPrompt } from './prompt.ts'
 
-export { REPAIR_AGENTS, REPAIR_AGENT_SUMMARIES, type RepairAgent } from './names.ts'
+export {
+  REPAIR_AGENTS,
+  REPAIR_AGENT_SUMMARIES,
+  REPAIR_MODES,
+  type RepairAgent,
+  type RepairMode,
+} from './names.ts'
 
 /** What a preset takes beyond the request. */
 export interface AgentRepairOptions {
@@ -56,7 +63,7 @@ const ADAPTERS: Record<RepairAgent, () => AgentAdapter> = {
 }
 
 /** Host tokens a repair agent must not inherit. Empty overrides the parent's value. */
-const SCRUBBED_ENV: Record<string, string> = {
+export const SCRUBBED_ENV: Record<string, string> = {
   GH_TOKEN: '',
   GITHUB_TOKEN: '',
   GH_ENTERPRISE_TOKEN: '',
@@ -88,8 +95,10 @@ export function repairCallSpec(
     session: { persist: false },
     // The worktree is the PR branch's own content, which its author controls. Keep credentials
     // out of the agent's environment (an empty value overrides the inherited one), and for
-    // claude keep that branch's project settings, hooks and MCP servers from loading.
+    // claude keep that branch's project settings, hooks and MCP servers from loading. An
+    // inherited `GIT_DIR` would make the agent's git act on another repository: unset it.
     env: SCRUBBED_ENV,
+    unsetEnv: REPOSITORY_VARS,
     ...(agent === 'claude' ? CLAUDE_ISOLATION : {}),
     ...(opts.model ? { model: opts.model } : {}),
     ...(opts.timeoutSeconds ? { timeoutMs: opts.timeoutSeconds * 1000 } : {}),
@@ -103,6 +112,11 @@ export function planRepair(
   opts: AgentRepairOptions = {},
 ): PlannedCall {
   return planCall(ADAPTERS[agent](), repairCallSpec(req, opts, agent))
+}
+
+/** The executable `agent` runs as. */
+export function repairBinary(agent: RepairAgent): string {
+  return ADAPTERS[agent]().binary
 }
 
 /** The last non-empty line of `text`, cut to a note's size. */

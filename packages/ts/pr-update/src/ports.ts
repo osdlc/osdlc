@@ -1,17 +1,18 @@
 /**
  * What a host must supply that this package cannot know for itself.
  *
- * The three required ports each answer a question the host owns and this
+ * The required ports each answer a question the host owns and this
  * package does not: where a named repository's checkout is on this machine,
- * how to run a shell verb, and whether a verb list from the project may run in
- * this repository at all (a trust decision). Two optional ports add conflict
+ * where the run keeps what it makes for each repository, how to run a shell
+ * verb, and whether a verb list from the project may run in this repository at
+ * all (a trust decision). Two optional ports add conflict
  * resolvers. `generators` rebuild artifacts in process. `repair` is the last
  * step, called only when no fixed rule resolved the problem. The conflict
  * repair is offered only on a merge (a rebase falls back to a merge first). A
  * verify repair runs for either strategy. The optional `attempts` port records
  * failed updates across runs. The optional `lease` port locks each head branch
- * while it is updated. `confirmPush` asks before each rebase force-push. A standalone run (see `defaults.ts`) supplies simple versions of
- * the same ports that work with any host.
+ * while it is updated. `confirmPush` asks before each rebase force-push. A standalone run (see
+ * `defaults.ts`) supplies simple versions of the same ports that work with any host.
  */
 
 import type { CommandResult } from '@osdlc/command-seam'
@@ -32,7 +33,7 @@ export interface Generator {
 }
 
 /** Which verb list a `verify` setting other than `none` names. */
-export type VerifyWhich = 'check' | 'test'
+export type VerifyWhich = 'check' | 'test' | 'detect'
 
 /** What `resolveVerifyVerbs` is asked: which list, for which repository. */
 export interface VerifyVerbsRequest {
@@ -43,9 +44,12 @@ export interface VerifyVerbsRequest {
   repo: string
   /**
    * That repository's local checkout, the one the survey measured it in. The
-   * verbs run in a temporary worktree of it, not in this directory.
+   * verbs run in a temporary worktree of it, not in this directory. For
+   * `detect` it is instead the PR's own update worktree, asked once per PR.
    */
   checkout: string
+  /** The PR being verified; set only for `detect`. */
+  pr?: number | undefined
 }
 
 export type RepairKind = 'conflict' | 'verify-failed'
@@ -60,6 +64,12 @@ export interface RepairRequest {
   /** Unclaimed conflicted paths for `conflict`; the update's changed paths for `verify-failed`. */
   paths: readonly string[]
   reason: string
+  /**
+   * Set for a `conflict` met at a rebase stop: the commit being replayed and
+   * the base it is moving onto. The repair keeps that commit's intent, not the
+   * branch's final state.
+   */
+  replaying?: { sha: string; subject: string; onto: string } | undefined
 }
 
 export interface RepairResult {
@@ -131,13 +141,128 @@ export interface PushPreview {
 /** True to push. A throw counts as no. */
 export type ConfirmPush = (preview: PushPreview) => boolean
 
+/**
+ * A repository the run was pointed at with `--repo`, as the run resolved it:
+ * lower-cased, with the host filled in when `--repo` named none.
+ */
+export interface LocateTarget {
+  /** Without a port, as a remote's host is read: `--repo forgejo.local:3000/x/y` is asked for as `forgejo.local`. */
+  host: string
+  owner: string
+  name: string
+  /**
+   * The port `--repo` named (`3000` for `forgejo.local:3000/x/y`), or unset for none. A checkout
+   * or clone serves the target only when it is of that same port (the standalone `locate`).
+   */
+  port?: number | undefined
+  /**
+   * Whether the target's code host is GitHub (github.com, or the project root's host when that
+   * is GitHub), so a managed clone could serve it. Unset when the caller does not say.
+   */
+  github?: boolean | undefined
+}
+
+/** Where a checkout came from: the project root, a checkout found on this machine, or a managed clone. */
+export type CheckoutSource = 'root' | 'located' | 'clone'
+
+/**
+ * A checkout `locate` found, described in full. A bare path means the run's
+ * `--remote` is read; this form names the remote the checkout itself uses.
+ */
+export interface FoundCheckout {
+  /** The checkout, absolute. */
+  path: string
+  source: Exclude<CheckoutSource, 'root'>
+  /** The remote to fetch from, measure against and push to, such as the `origin` that matched. */
+  remote: string
+  /**
+   * Every other checkout of the same repository on this machine, absolute. The run is not served
+   * from them, but the `unpushed_local` guard reads each one's worktrees through its `origin`, so
+   * a branch with unpushed commits there is not rewritten. Absent means none.
+   */
+  others?: readonly string[] | undefined
+}
+
+/**
+ * A repository the trust gate (`UpdateEnv.targetTrust`) is asked about, before the run clones or
+ * fetches it: the repository, lower-cased, and the checkout that would serve the run. A target
+ * with no checkout yet, which a managed clone may serve, has null `path` and `source`, so a gate
+ * must handle both being null.
+ */
+export interface TrustTarget extends LocateTarget {
+  /** The checkout that would serve the run, absolute; null for a target not cloned yet. */
+  path: string | null
+  /** Where {@link path} came from; null with it. The gate is not asked about the project root. */
+  source: CheckoutSource | null
+  /**
+   * The remote the run would fetch from and push to. For a target not cloned yet it is the run's
+   * `--remote`, not the `origin` its clone is served through.
+   */
+  remote: string
+}
+
+/**
+ * A repository the run updates, as {@link Ports.targetHome} is asked about it: the repository,
+ * lower-cased, and the checkout serving the run.
+ */
+export interface TargetCheckout extends TrustTarget {
+  /** The checkout the run is served from, absolute. */
+  path: string
+  /** Where {@link path} came from. */
+  source: CheckoutSource
+  /** The checkout's remote the run fetches from and pushes to. */
+  remote: string
+}
+
+/**
+ * Where a run keeps what it makes for one repository, outside its checkout. Each directory is
+ * that repository's own. What the run still writes in the checkout's git directory: README, "A
+ * checkout found on this machine".
+ */
+export interface TargetHome {
+  /**
+   * The repository's run worktrees go here, one `<run>` directory each. A failed PR's kept
+   * worktree is a run worktree left here (`--keep-failed`).
+   */
+  worktrees: string
+  /** The repository's kept-tree records go here, as `<number>.json`. */
+  kept: string
+  /**
+   * The folder of the host's own that holds {@link worktrees}, such as `worktrees/` in pr-update's
+   * cache directory. A kept tree is removed only when the folders from here down to it pass the
+   * folder rule: the person owns them, and no one else can write to them. Default
+   * {@link worktrees} itself.
+   */
+  worktreesRoot?: string | undefined
+  /** The target's failed-attempt record. Absent means none is kept for it. */
+  attempts?: AttemptStore | undefined
+  /** The target's branch lease. Absent means no locking for it. */
+  lease?: BranchLease | undefined
+}
+
 export interface Ports {
   /**
-   * Resolve `owner/name` to a local checkout path, or null when this machine
-   * has none. Only asked about a repository the run was pointed at with
-   * `--repo`, never used to widen the scope.
+   * Resolve `owner/name` to a local checkout, or null when this machine has
+   * none. Only asked about a repository the run was pointed at with `--repo`,
+   * never used to widen the scope, and once per run for each.
+   *
+   * `repo` is lower-cased. `target` carries the host as well, for a locate
+   * that tells hosts apart. A path means the checkout is read through the
+   * run's `--remote`; a {@link FoundCheckout} names its own remote. The
+   * standalone run's locate returns that form (see `defaults.ts`).
+   *
+   * `update` runs in the checkout it returns. Its run worktree and kept
+   * worktrees go where {@link targetHome} says.
    */
-  locate: (repo: string) => string | null
+  locate: (repo: string, target?: LocateTarget) => string | FoundCheckout | null
+  /**
+   * Where `update` keeps the run worktrees, kept worktrees, failed-attempt
+   * record and lease of each repository it updates, the project root
+   * included. Asked once per run for each one with a checkout. For the project
+   * root, {@link attempts} and {@link lease} win where set. The standalone run
+   * puts them in pr-update's osdlc directories (see `defaults.ts`).
+   */
+  targetHome: (target: TargetCheckout) => TargetHome
   /** Runs the shell verbs of resolvers and verify. See {@link RunVerb}. */
   runVerb: RunVerb
   /**
@@ -149,17 +274,25 @@ export interface Ports {
    * repositories that build differently can each get their own list. Every
    * call comes before the first update, and comes whether or not that
    * repository has a PR to update, so a refused list stops the run before
-   * anything is pushed.
+   * anything is pushed. It is not asked for a repository the trust gate
+   * refused, or for one whose PR listing failed or whose drift could not be
+   * measured and that has no PR to update.
    */
   resolveVerifyVerbs: (opts: VerifyVerbsRequest) => Promise<readonly string[]>
   generators?: readonly Generator[] | undefined
   /** Called at most once per kind in `PrUpdateConfig.repair.on`. Absent means no repair. */
   repair?: Repair | undefined
-  /** Absent means failures are not recorded and no PR is skipped for past failures. */
+  /**
+   * The project root's failed-attempt record, and the record of any repository whose
+   * {@link TargetHome} has none. An error from it ends the run. Absent means the project root's
+   * {@link TargetHome.attempts} serves; with neither, failures are not recorded and no PR is
+   * skipped for past failures.
+   */
   attempts?: AttemptStore | undefined
   /**
-   * Taken around each PR's update in an `--apply` run. A PR whose lease another run holds is
-   * skipped. Absent means no locking; a rehearsal never takes it.
+   * The project root's lease, taken around each PR's update in an `--apply` run. A PR whose
+   * lease another run holds is skipped; an error from it ends the run. Absent means the project
+   * root's {@link TargetHome.lease}, or no locking; a rehearsal never takes it.
    */
   lease?: BranchLease | undefined
   /**

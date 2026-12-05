@@ -19,7 +19,8 @@ import { Git } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { sh } from './helpers.ts'
-import { check, run as runPreview, type Approval, type RunOptions } from '../src/clean.ts'
+import type { Approval } from '../src/approval.ts'
+import { check, run as runPreview, type RunOptions } from '../src/clean.ts'
 import { plan as makePlan, type Plan } from '../src/plan.ts'
 import type { Receipt } from '../src/receipt.ts'
 import { inspectSubmodules, submoduleHazards, worktreeGitDirs } from '../src/submodules.ts'
@@ -103,10 +104,10 @@ function run(
   plan: Plan,
   opts: Partial<RunOptions> & { checkWith?: Sweep } = {},
   allow: Approval['allow'] = [],
-  pick: string[] = [wtId(fx)],
+  select: string[] = [wtId(fx)],
 ): Receipt {
   const { checkWith, ...runOpts } = opts
-  const preview = check(plan, { pick, allow }, { cwd: fx.root, sweep: checkWith })
+  const preview = check(plan, { select, allow }, { cwd: fx.root, sweep: checkWith })
   return runPreview(preview, { cwd: fx.root, source: 'plan.json', ...runOpts })
 }
 
@@ -149,7 +150,7 @@ describe('inspectSubmodules', () => {
     const report = inspectSubmodules(new Git(fx.root), fx.worktree)
     expect(report.unpushed).toMatchObject([{ path: 'sub', stashes: 1, unpushedCommits: 0 }])
     expect(submoduleHazards(report, { discard: true })).toEqual([
-      'submodule(s) sub (1 stash) hold work no remote has',
+      'submodule sub (1 stash) holds work no remote has',
     ])
   })
 
@@ -199,7 +200,7 @@ describe('sweeping a worktree with submodules', () => {
     expect(row.blockers).toEqual([])
     // The new commit also moves the gitlink, which the superproject shows as a change.
     expect(row.risks).toEqual(['abandon-unmerged', 'discard-changes'])
-    expect(row.why).toMatch(/unpushed work in submodule\(s\) sub \(1 unpushed commit\)/)
+    expect(row.why).toMatch(/unpushed work in submodule sub \(1 unpushed commit\)/)
   })
 
   test('a submodule stash needs abandon-unmerged alone', () => {
@@ -219,7 +220,7 @@ describe('sweeping a worktree with submodules', () => {
     expect(row.verdict).toBe('review')
     expect(row.risks).toEqual(['discard-changes'])
     expect(row.evidence.submoduleDirtyFiles).toBe(1)
-    expect(row.why).toMatch(/1 in submodule\(s\) sub/)
+    expect(row.why).toBe('1 dirty file, 1 in submodule sub')
   })
 
   test('hidden index flags inside a submodule block, as in the worktree itself', () => {

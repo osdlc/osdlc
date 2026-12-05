@@ -5,13 +5,13 @@ import type { Aspect } from './aspect.ts'
  *
  * Field names are snake_case because that is the wire format. ontogen passes
  * these read-model DTOs through unchanged from
- * `solutions/ontological/desktop/src-tauri/src/schema/system_graph.rs` in the
- * development repository, which is the authority on the shape. This file states that shape once for
+ * `system_model::schema` (`packages/rust/system-model/src/schema.rs`), which is
+ * the authority on the shape. This file states that shape once for
  * TypeScript, so a producer, a consumer and a host all use the same types.
  *
  * The whole payload is sent in one response. Containment is a tree the viewer
  * folds and unfolds often, and a round trip per fold would be too slow. So the
- * full node set and the full edge set are sent together, and the client does
+ * full node set and the full edge set are sent together, and the viewer does
  * its own aggregation.
  */
 

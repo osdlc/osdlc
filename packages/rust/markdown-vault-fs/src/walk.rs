@@ -27,6 +27,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -85,8 +86,39 @@ impl Visibility {
     }
 }
 
+/// A caller's own excluded-files list, as a function. Cheap to clone.
+///
+/// The function runs at the start of every walk and every admission query, so
+/// keep it quick: return rules compiled when the list last changed. Do not call
+/// back into a cache from it, or take a lock a cache's caller may hold.
+///
+/// A cache does not notice the list changed. Call `refresh_now` after a change
+/// (`refresh` may reuse a walk younger than its TTL); until then, a change
+/// batch applies the new list only to the paths it names.
+pub struct HideSource(AssertUnwindSafe<Arc<dyn Fn() -> Arc<HideRules> + Send + Sync>>);
+
+impl HideSource {
+    /// A source that asks `rules` for the current list.
+    pub fn new(rules: impl Fn() -> Arc<HideRules> + Send + Sync + 'static) -> Self {
+        HideSource(AssertUnwindSafe(Arc::new(rules)))
+    }
+}
+
+impl Clone for HideSource {
+    fn clone(&self) -> Self {
+        HideSource(AssertUnwindSafe(Arc::clone(&self.0.0)))
+    }
+}
+
+impl std::fmt::Debug for HideSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HideSource(..)")
+    }
+}
+
 /// Which excluded-files list a walk applies.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub enum Hide {
     /// The vault's own list, read from `.obsidian/app.json` at the start of
     /// the walk. A missing or unreadable file hides nothing.
@@ -94,6 +126,9 @@ pub enum Hide {
     Vault,
     /// These rules, as the caller compiled them.
     Rules(Arc<HideRules>),
+    /// Rules the caller keeps itself and may change between walks. See
+    /// [`HideSource`].
+    Source(HideSource),
     /// Hide nothing beyond the visibility policy.
     Off,
 }
@@ -414,8 +449,9 @@ fn shows(
     visibility.admits_path(c.rel)
 }
 
-fn is_note(name: &str) -> bool {
-    name.to_lowercase().ends_with(".md")
+/// Whether `path` (or a bare file name) ends in `.md`, in any case.
+pub fn is_note(path: &str) -> bool {
+    path.to_lowercase().ends_with(".md")
 }
 
 /// What a walk makes of one path. See [`WalkOptions::admission`].
@@ -451,6 +487,7 @@ impl WalkOptions {
         match &self.hide {
             Hide::Vault => Some(hide::load(vfs, vault_dir).rules),
             Hide::Rules(rules) => Some(Arc::clone(rules)),
+            Hide::Source(source) => Some((*source.0)()),
             Hide::Off => None,
         }
         .filter(|h| !h.is_empty())
@@ -462,13 +499,14 @@ impl WalkOptions {
     /// ignore it, drop it or read it.
     ///
     /// The roots, the skip and prune lists, the visibility policy, the
-    /// excluded files (read from the vault for [`Hide::Vault`]), the exclude
-    /// list and notes versus attachments decide [`Admission::Outside`]. Then
-    /// the file system decides [`Admission::Unlisted`], as the walk reaches
-    /// a file: by listing each folder from the walk's start down. A folder
-    /// on the way that cannot be listed or is a symlink (never entered), or
-    /// a file its folder does not list, is unlisted. So is a folder, a file
-    /// under [`WalkOptions::min_bytes`] or a symlink under
+    /// excluded files (read from the vault for [`Hide::Vault`], asked of the
+    /// caller for [`Hide::Source`]), the exclude list and notes versus
+    /// attachments decide [`Admission::Outside`]. Then the file system decides
+    /// [`Admission::Unlisted`], as the walk reaches a file: by listing each
+    /// folder from the walk's start down. A folder on the way that cannot be
+    /// listed or is a symlink (never entered), or a file its folder does not
+    /// list, is unlisted. So is a folder, a file under
+    /// [`WalkOptions::min_bytes`] or a symlink under
     /// [`WalkOptions::refuse_symlinks`]. A name a folder does not list but
     /// the file system still answers for is [`Admission::Respelled`].
     ///
@@ -1060,6 +1098,37 @@ mod tests {
     }
 
     #[test]
+    fn walk_options_stay_send_sync_and_unwind_safe() {
+        fn ok<T: Send + Sync + std::panic::UnwindSafe + std::panic::RefUnwindSafe>() {}
+        ok::<Hide>();
+        ok::<HideSource>();
+        ok::<WalkOptions>();
+    }
+
+    #[test]
+    fn a_hide_source_is_asked_again_at_each_walk_and_admission() {
+        use std::sync::Mutex;
+        let d = fixture();
+        let list = Arc::new(Mutex::new(Arc::new(HideRules::default())));
+        let source = {
+            let list = Arc::clone(&list);
+            HideSource::new(move || Arc::clone(&list.lock().unwrap()))
+        };
+        let opts = WalkOptions {
+            hide: Hide::Source(source),
+            ..WalkOptions::content_notes()
+        };
+        let v = Path::new("/v");
+        assert!(rels(w(&d, &opts)).contains(&"Notes/alpha.md".to_string()));
+        assert!(opts.admits(&d, v, "Notes/alpha.md"));
+
+        *list.lock().unwrap() = Arc::new(HideRules::parse(&["Notes/"]).0);
+        assert_eq!(rels(w(&d, &opts)), vec!["Zed/deep/note.md"]);
+        assert!(!opts.admits(&d, v, "Notes/alpha.md"));
+        assert!(!format!("{opts:?}").is_empty());
+    }
+
+    #[test]
     fn hide_rules_do_not_apply_to_everything_walks() {
         let d = fixture();
         let opts = hiding(
@@ -1334,6 +1403,17 @@ mod tests {
         fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), vfs_seam::VfsError> {
             self.inner.write_file(path, bytes)
         }
+        fn write_if(
+            &self,
+            path: &Path,
+            bytes: &[u8],
+            expect: vfs_seam::Expect<'_>,
+        ) -> Result<vfs_seam::WriteOutcome, vfs_seam::VfsError> {
+            self.inner.write_if(path, bytes, expect)
+        }
+        fn write_if_guarantee(&self) -> vfs_seam::WriteIfGuarantee {
+            self.inner.write_if_guarantee()
+        }
         fn create_dir_all(&self, path: &Path) -> Result<(), vfs_seam::VfsError> {
             self.inner.create_dir_all(path)
         }
@@ -1569,6 +1649,8 @@ mod tests {
         /// A file name and the listing (counted from 1) it first appears in.
         appears: Vec<(&'static str, usize)>,
         listings: std::cell::Cell<usize>,
+        /// Every folder listed through this file system.
+        listed: std::cell::RefCell<Vec<PathBuf>>,
     }
 
     impl Vfs for Late<'_> {
@@ -1579,6 +1661,7 @@ mod tests {
             self.inner.read_file(path)
         }
         fn read_dir(&self, path: &Path) -> Result<Vec<vfs_seam::DirEntry>, vfs_seam::VfsError> {
+            self.listed.borrow_mut().push(path.to_path_buf());
             let mut entries = self.inner.read_dir(path)?;
             if path == self.folder {
                 let n = self.listings.get() + 1;
@@ -1593,6 +1676,17 @@ mod tests {
         }
         fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), vfs_seam::VfsError> {
             self.inner.write_file(path, bytes)
+        }
+        fn write_if(
+            &self,
+            path: &Path,
+            bytes: &[u8],
+            expect: vfs_seam::Expect<'_>,
+        ) -> Result<vfs_seam::WriteOutcome, vfs_seam::VfsError> {
+            self.inner.write_if(path, bytes, expect)
+        }
+        fn write_if_guarantee(&self) -> vfs_seam::WriteIfGuarantee {
+            self.inner.write_if_guarantee()
         }
         fn create_dir_all(&self, path: &Path) -> Result<(), vfs_seam::VfsError> {
             self.inner.create_dir_all(path)
@@ -1625,6 +1719,7 @@ mod tests {
             folder: Path::new(V).join("Notes"),
             appears,
             listings: std::cell::Cell::new(0),
+            listed: Default::default(),
         };
         // The second listing has it, so it is a late file, not a respelling.
         let vfs = late(vec![("late1.md", 2)]);
@@ -1642,6 +1737,46 @@ mod tests {
             .map(|(_, a)| a)
             .collect();
         assert_eq!(got, [Admission::Listed, Admission::Respelled]);
+    }
+
+    #[test]
+    fn a_batch_lists_each_folder_once() {
+        let d = fixture();
+        let notes = WalkOptions::content_notes();
+        let vfs = Late {
+            inner: &d,
+            folder: Path::new(V).join("Notes"),
+            appears: Vec::new(),
+            listings: std::cell::Cell::new(0),
+            listed: Default::default(),
+        };
+        let rels = [
+            "Notes/alpha.md".to_string(),
+            "Notes/beta.md".to_string(),
+            "Zed/deep/note.md".to_string(),
+            "Zed/deep/missing.md".to_string(),
+        ];
+        let got: Vec<_> = notes
+            .admissions(&vfs, Path::new(V), &rels)
+            .into_iter()
+            .map(|(_, a)| a)
+            .collect();
+        assert_eq!(
+            got,
+            [
+                Admission::Listed,
+                Admission::Listed,
+                Admission::Listed,
+                Admission::Unlisted
+            ]
+        );
+        let mut listed = vfs.listed.borrow().clone();
+        listed.sort();
+        let once: Vec<PathBuf> = ["", "Notes", "Zed", "Zed/deep"]
+            .iter()
+            .map(|f| Path::new(V).join(f))
+            .collect();
+        assert_eq!(listed, once, "the root and each folder below it, once");
     }
 
     #[test]

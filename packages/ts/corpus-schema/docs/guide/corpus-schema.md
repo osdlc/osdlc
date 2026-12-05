@@ -433,6 +433,8 @@ CSV results of a method the record describes.
 - Ids are compared across both shapes: `methods/Survey/Survey.md` and `methods/survey.md` collide.
 - A folder in a type folder with no record file is not a record folder. Unless its name starts with
   `_`, it is a plain folder: each `.md`, `.yaml` and `.json` file in it is a record of the type.
+  A validator may add a hint to such a file's errors, since supporting data left there is a common
+  mistake. The reference validator does. Hints change messages only, not which files are records.
 
 osdlc calls this shape a bundle: a note's folder holding `<name>/<name>.md` and the files beside it.
 Moving the folder moves the record and its files together, and their relative links keep working.
@@ -537,9 +539,10 @@ after:
   }
 ```
 
-- It sits on a top-level property, or on the `items` of a top-level array property, where each
-  item is a reference. v0 defines `x-ref` only in those two places. Anywhere else, such as inside
-  a nested object, it is an error.
+- It sits on a property, or on the `items` of a list property, where each item is a reference. The
+  property may be nested at any depth, inside an object or inside the items of a list of objects,
+  such as `hasEvidenceLines[].hasEvidenceItems[]`. Anywhere else, such as under `allOf`, it is an
+  error. An error line names the field with its path, such as `hasEvidenceLines.0.hasEvidenceItems`.
 - Every named type must exist, in the corpus or in a corpus its prefixes name. A list must name one
   or more.
 - A reference matches a record of any named type, or of a type whose chain holds it, through
@@ -603,7 +606,8 @@ warnings.
 
 ### The validate command
 
-v0 defines two verbs, `validate` and `sync`.
+v0 defines two verbs, `validate` and `sync`. The package adds a third, `new`, which the spec does not
+require (see [The new command](#the-new-command)).
 
 ```sh
 corpus-schema validate [--fix] [--strict] <folder>...
@@ -644,6 +648,24 @@ corpus-schema sync [<folder>...]
 - `sync` owns `_references/`. In a corpus with no `references` it empties it. It does not follow a
   symbolic link there, and reports one as an error.
 - `validate` never writes the copy. It checks it, and says to run `sync` when it is stale.
+
+### The new command
+
+```sh
+corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>
+```
+
+- It writes the record at `<type>/<id>.md`, or `.yaml` or `.json` when `formats` leaves `md` out. With
+  `--folder` it writes a record folder, `<type>/<id>/<id>.md` or the type's `x-record-file`.
+- The frontmatter holds every required field of the type and of each type up its `x-extends` chain
+  or `uses`. A field is its `const` or `default`, a `<a | b>` placeholder for an `enum`, or an empty
+  value of its type. A required object is built out the same way.
+- It checks the id against the id rules and every `x-id-pattern`, and refuses one that is taken.
+- With `--json`, the fields it names are merged over the skeleton and the result is checked against
+  the schemas before anything is written. Without it the skeleton is a template and does not
+  validate until its placeholders are replaced.
+
+The library exports the skeleton as `recordSkeleton(root, type)` and the write as `newRecord`.
 
 ### Writing records
 
@@ -1207,7 +1229,6 @@ item. The task numbers are the plan's [task records](../planning/README.md).
 | Wikilinks into a copy's own `_references/`                            | Deferred. Not in the plan.                                                                   |
 | Dialects                                                              | Proposed: the baseline plus named dialects, `obsidian` first.                                |
 | A schema rule that warns instead of failing (`x-warn`)                | A task in the plan, after the first release.                                                 |
-| `x-ref` inside nested objects                                         | Needed for evidence lines inside a statement. Not yet a task in the plan.                    |
 | Build targets: JSON, SQLite, Astro, Nuxt, Obsidian Bases views        | The JSON and SQLite build is a task after the query layer. The others have no task.          |
 | A query layer                                                         | A task in the plan, on top of the shared corpus model.                                       |
 | Checking a level-0 folder                                             | Not in the plan. The validator finds corpora by their root file.                             |

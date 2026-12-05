@@ -18,6 +18,7 @@ import {
   pidAlive,
   processIdentity,
   processStartedAt,
+  readHeldLock,
   releaseLock,
   sameProcess,
   touchLock,
@@ -106,6 +107,18 @@ test('a lock held for as long as a process lives, with extra holder pids', () =>
   expect(releaseLock(lock, mine.token)).toBe(true)
 })
 
+test('what a claim would find, read without claiming: a lock whose holder is gone', () => {
+  type Owner = { pid: number }
+  const lock = join(dir, 'report.lock')
+  const isStale: StaleRule<Owner> = holderGone<Owner>((c) => [c.pid])
+  writeFileSync(lock, JSON.stringify({ pid: 2147483646, token: 'x' }))
+  expect(isStale(readHeldLock<Owner>(lock))).toBe(true)
+  // A token that is not a string: a claim reads no content, so this rule never calls it gone.
+  writeFileSync(lock, JSON.stringify({ pid: 2147483646, token: 7 }))
+  expect(readHeldLock<Owner>(lock).content).toBeNull()
+  expect(isStale(readHeldLock<Owner>(lock))).toBe(false)
+})
+
 test('a claim that finds a takeover in progress retries after MARKER_STALE_MS at most', () => {
   const lock = join(dir, 'job.lock')
   const claim = claimLock(lock, { pid: process.pid }, { isStale: () => false })
@@ -123,7 +136,8 @@ test('a lock kept alive by its holder touching it', () => {
   expect(releaseLock(lock, claim.token)).toBe(true)
 })
 
-test('a lock only its owner can read', () => {
+// Windows has no POSIX modes: every file reads back as 0o666.
+test.skipIf(process.platform === 'win32')('a lock only its owner can read', () => {
   const lock = join(dir, 'publisher.lock')
   const claim = claimLock(lock, { pid: process.pid }, { isStale: () => false, mode: 0o600 })
   if (!claim.ok) throw new Error('expected a free lock')

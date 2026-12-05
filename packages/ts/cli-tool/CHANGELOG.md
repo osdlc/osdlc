@@ -1,5 +1,77 @@
 # @osdlc/cli-tool
 
+## 0.24.0
+
+### Minor Changes
+
+- 258b109: A command can say what a shared exit code means for it. An `exits` entry for 0, 1, 2 or a shared failure code 22-25 now replaces that code's shared line in `help --full` and in the help JSON, so each code is listed once: the shared codes in order, then the command's own. Before, an entry for 1 added a second line for 1, and 0, 2 and 22-25 were refused. The entry changes only the help, never the code a run exits with, and its wording must still cover the shared meaning: an entry for 1 ends with "or any other failure", since any thrown error exits 1. Codes that are not shared must still be in 10-63. Commands that already declare 1 (`config explain`, and some in other tools) now show one line for it instead of two; `config explain`'s line now ends with "or any other failure".
+
+## 0.23.0
+
+### Minor Changes
+
+- f65f8b3: **Breaking:** a word after `--` in the `trust` command is now a usage error,
+  where it was ignored. Drop the words after `--`, or give the repository
+  before it to a service with `parseRepo`.
+  
+  The shared `trust` command can take a repository by name, such as
+  `tooly trust github.com/acme/api`, for a clone whose folder the tool may
+  prune and make again. A tool turns this on by giving its `TrustService` a
+  `parseRepo` (with `@osdlc/trust-repo`, its `parseTrustRepo`). The service then
+  receives the repository as `req.repo` in `trust`, `--untrust`,
+  `--untrust-all` and `--show`, and `--scope` works with it. A repository the
+  service refuses, or one given with `--list`, is a usage error, and so is
+  any word after `--`, which before was ignored. With no
+  repository the command acts on the working directory, as before, and a
+  service without `parseRepo` takes no argument at all. `untrustAll` now also
+  receives the request, and an entry can say `kind: 'repo'`.
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+
+## 0.22.0
+
+### Minor Changes
+
+- 0b3fbfa: Re-export `TieredDirsError` and `homeDir` next to `systemDirs`, so a tool can match the errors of its directory resolution with `instanceof` and expand `~` against the home its directories are built on.
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/config-layers@0.12.0
+
+## 0.21.0
+
+### Minor Changes
+
+- 976bbee: New experimental `askChecklist(question, items)`: a numbered checklist on one terminal line at a time. Typed numbers and ranges toggle items, an empty line accepts, and items that cannot be ticked show why. Returns the ticked indexes.
+- 976bbee: A `list` flag can take its value only after `=` (`valueAfterEquals: true`). A bare `--remote` adds an empty entry, `--remote=upstream` adds `upstream`, and in `--remote upstream` the word stays a positional, so a flag whose usual form has no value cannot swallow the next argument. Help shows `--remote[=<name>]`.
+
+### Patch Changes
+
+- Updated dependencies [6d37030]
+- Updated dependencies [0297b95]
+- Updated dependencies [2ee6d62]
+  - @osdlc/command-seam@0.15.1
+  - @osdlc/config-layers@0.11.0
+
+## 0.20.0
+
+### Minor Changes
+
+- acf57e6: devlink: a `ToolSpec` can set `runtime: 'node'` so a checkout chosen by `<NAME>_HOME`, the cwd or `dev link` runs `node <entry>` instead of `bun run`, in `execSelection` and in the bash launcher from `renderLauncher` (which also runs its own source under node then, except that with a `builtEntry` a checkout under a `node_modules` folder, such as an `npm i -g` install, runs the built entry). A `.ts` entry runs from source through Node's type stripping, which needs Node 22.18 or later. `dev link` and `dev use` now check the entry before writing the link: it must be a file (under bun too), and for a node spec with a TypeScript entry it must not sit under `node_modules` and the `node` that will run it must be 22.18 or later. `validateSpec` refuses another runtime, and a `.tsx` or `.jsx` entry under node. A missing dependency in a node checkout says to run its package manager's install. A spec without `runtime` behaves as before and renders the same bash launcher, byte for byte.
+
+## 0.19.0
+
+### Minor Changes
+
+- 55b4303: Prompts for text and for one of a list, a way to require a person, and a way to ask on the terminal when stdin is a pipe (all experimental). `askText(question, { default })` reads a line. `askChoice(question, choices, { default })` prints a numbered list, takes a number or the text, and asks again on a bad answer at a terminal (from a pipe, a bad answer throws). `required: true` on any prompt (including `askYesNo`) throws `NotInteractiveError` instead of letting piped input or end of input answer, and `flag` names the flag that answers instead. `runMain` and a command tree's `run` print that error and exit 2 when there was no terminal (1 when input ended); under `--json` its code is `not-interactive`. `openTty()` returns stdin and stderr when both are terminals, else opens `/dev/tty`, else `null`; `requireInteractive()` throws instead of returning `null`.
+
 ## 0.18.2
 
 ### Patch Changes

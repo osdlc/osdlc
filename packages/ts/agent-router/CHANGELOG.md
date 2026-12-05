@@ -1,5 +1,36 @@
 # @osdlc/agent-router
 
+## 0.4.7
+
+### Patch Changes
+
+- 87673cc: The optional `@osdlc/config-layers` peer range now admits the 0.13 line (`^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0`). 0.13 adds only an optional `app` to `machineConfigFile`; `./config` builds its sections unchanged on it.
+- @osdlc/agent-call@0.15.1
+
+## 0.4.6
+
+### Patch Changes
+
+- 081918d: The optional `@osdlc/config-layers` peer range now admits the 0.12 line (`^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0`). `./config` builds its sections unchanged on 0.12.
+
+## 0.4.5
+
+### Patch Changes
+
+- 39819c9: The optional `@osdlc/config-layers` peer range now admits the 0.11 line (`^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0`). `./config` builds its sections unchanged on 0.11.
+- Updated dependencies [fa8118b]
+- Updated dependencies [63b5800]
+  - @osdlc/agent-call@0.15.0
+
+## 0.4.4
+
+### Patch Changes
+
+- ad4cc7d: `modelsDevRows` names the field when it refuses a malformed models.dev row. The reason was
+  `row is malformed`; it is now `row is malformed: <field>: <issue>`, for example
+  `row is malformed: cost.output: Invalid input: expected number, received null`, so a refresh says
+  which field to look at. A row that cannot be mapped at all is still `row is malformed`.
+
 ## 0.4.3
 
 ### Patch Changes

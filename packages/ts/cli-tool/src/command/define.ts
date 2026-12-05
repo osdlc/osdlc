@@ -9,9 +9,9 @@ import type { z } from 'zod'
 
 import type { FlagSpec, FlagValues, PositionalDecl } from '../define-cli.ts'
 import { DOMAIN_EXIT_MAX, DOMAIN_EXIT_MIN, EXIT, isDomainExit, type ExitCode } from '../exit.ts'
-import { EXIT_FAILURE } from '../failure.ts'
 import type { CliContext } from '../io.ts'
 import type { App } from './app.ts'
+import { UNIVERSAL_EXITS } from './shared-exits.ts'
 
 /**
  * The output contract of a data command: a Zod object schema.
@@ -182,9 +182,17 @@ export interface CommandCommon<F extends FlagSpec> {
    */
   rest?: { name: string }
   /**
-   * The command's own exit codes beyond 0, 1 and 2, with what each means:
-   * `{ 10: 'nothing to do' }`. A code must be 1, or in 10-63 except the shared
-   * failure codes 22-25.
+   * What the command's exit codes mean:
+   * `{ 1: 'the terms matched nothing, or any other failure', 10: 'nothing to do' }`.
+   *
+   * An entry for a shared code (0, 1, 2, or a failure code 22-25) says what it
+   * means for this command, and `help --full` shows it in place of the shared
+   * line. The code keeps its shared meaning, so the wording must still cover
+   * it: an entry for 1 ends with "or any other failure", because any thrown
+   * error exits 1, and an entry for 2 or 22-25 keeps what the shared line
+   * says, naming this command's cases only as examples. Any other code is the
+   * command's own outcome and must be in 10-63. Declaring a code changes only
+   * the help, never the code a run exits with.
    */
   exits?: Readonly<Record<number, string>>
   /** Command lines shown under `help --full`, without the leading app name. */
@@ -385,9 +393,11 @@ export interface CommandKit<G extends FlagSpec> {
 
 const RESERVED_KEYS = ['schemaVersion', 'kind'] as const
 
-/** The shared failure codes (`EXIT_FAILURE`), which a command may not give a meaning of its own. */
-const RESERVED_EXITS: readonly number[] = Object.values(EXIT_FAILURE)
-const RESERVED_EXIT_RANGE = `${Math.min(...RESERVED_EXITS)}-${Math.max(...RESERVED_EXITS)}`
+/**
+ * The codes every command shares. A command's entry for one rewords its help
+ * line; it cannot make the code mean something else.
+ */
+const SHARED_EXITS: readonly number[] = UNIVERSAL_EXITS.map((e) => e.code)
 
 /**
  * Refuse a flag the app provides: a builtin name, `version`, or the `-h` short.
@@ -468,14 +478,9 @@ function checkCommand(
   if (spec.summary.trim() === '') throw new Error('defineCommand: summary is empty')
   checkFlags(spec.flags ?? {}, 'defineCommand: flag')
   for (const code of Object.keys(spec.exits ?? {}).map(Number)) {
-    if (!(code === EXIT.error || isDomainExit(code))) {
+    if (!(SHARED_EXITS.includes(code) || isDomainExit(code))) {
       throw new Error(
-        `defineCommand: exit code ${code} must be ${EXIT.error} or in ${DOMAIN_EXIT_MIN}-${DOMAIN_EXIT_MAX}`,
-      )
-    }
-    if (RESERVED_EXITS.includes(code)) {
-      throw new Error(
-        `defineCommand: exit code ${code} is one of the shared failure codes (${RESERVED_EXIT_RANGE}); pick another`,
+        `defineCommand: exit code ${code} must be a shared code (${SHARED_EXITS.join(', ')}) or in ${DOMAIN_EXIT_MIN}-${DOMAIN_EXIT_MAX}`,
       )
     }
   }

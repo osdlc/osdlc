@@ -7,6 +7,8 @@ states: [present, target]
 status: published
 version: "0.1.0"
 registry: "https://www.npmjs.com/package/@osdlc/corpus-sdlc-starter"
+published:
+  npm: "0.1.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/corpora/sdlc-starter
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

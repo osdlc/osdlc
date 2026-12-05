@@ -1,5 +1,62 @@
 # @osdlc/markdown-contract
 
+## 0.8.3
+
+### Patch Changes
+
+- 6e9201e: The exit 1 line in `--help --full` ends with "or any other failure" for wayfinder's `clean` and `query` and markdown-contract's two commands that word it, since any thrown error also exits 1. With `@osdlc/cli-tool`'s shared-code wording, that line replaces the shared one instead of sitting beside it.
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.8.2
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+  - @osdlc/cli-tool@0.23.0
+
+## 0.8.1
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/cli-tool@0.22.0
+
+## 0.8.0
+
+### Minor Changes
+
+- 7e73cec: The `markdown-contract` CLI is built on `@osdlc/cli-tool`'s command model instead of dispatching `argv[0]` by hand. Command output and `runCli` are unchanged, and so are exit codes, except for two command lines that used to work and now exit 2:
+  
+  - `--version` after a command name: `markdown-contract validate --version` printed the version and exited 0; it now fails with `unknown option '--version'`. Use `markdown-contract --version`.
+  - A flag and its value before the command name: `markdown-contract --format json validate docs` ran `validate`; it now fails with `unknown command 'json'`, because the first word that is not a flag is read as the command. Put flags after the command name (`markdown-contract validate --format json docs`).
+  
+  Usage errors no longer print the full usage text. A flag from another command now fails with the parser's `unknown option '--x'` and an unknown command with `unknown command 'x'`, and `--help` is generated per command (`markdown-contract validate --help`). New: `help` and `schema` commands.
+
+## 0.7.10
+
+### Patch Changes
+
+- Updated dependencies [976bbee]
+- Updated dependencies [976bbee]
+- Updated dependencies [03e5690]
+  - @osdlc/cli-tool@0.21.0
+  - @osdlc/gfm-table@0.5.1
+
+## 0.7.9
+
+### Patch Changes
+
+- Updated dependencies [acf57e6]
+  - @osdlc/cli-tool@0.20.0
+
+## 0.7.8
+
+### Patch Changes
+
+- Updated dependencies [55b4303]
+  - @osdlc/cli-tool@0.19.0
+
 ## 0.7.7
 
 ### Patch Changes

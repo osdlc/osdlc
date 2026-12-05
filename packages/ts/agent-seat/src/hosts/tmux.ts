@@ -25,7 +25,7 @@ import type {
   SendRequest,
 } from '../contract.ts'
 import { onPath, quietRun, supportsPlatform, WAIT_TIMEOUT_EXIT } from '../contract.ts'
-import { sessionViaTerminal } from '../harness.ts'
+import { commandArgv, sessionViaTerminal } from '../harness.ts'
 
 /**
  * The cwd-derived tmux session name: stable across repeated calls with the same
@@ -124,7 +124,7 @@ export function tmuxCreateArgv(req: CommandRequest): string[] {
     '-c',
     req.cwd,
     '--',
-    ...sessionCommand(req.argv),
+    ...sessionCommand(commandArgv(req)),
   ]
   if (req.wait === undefined) return create
   // A waiting launch keeps the dead pane so its exit status can be read. The option is set in the
@@ -235,6 +235,11 @@ export function tmuxCapturePaneArgv(name: string): string[] {
 /** Argv for `tmux kill-session -t <name>`: ends the session and signals what runs in it. */
 export function tmuxKillSessionArgv(name: string): string[] {
   return ['kill-session', '-t', sessionTarget(name)]
+}
+
+/** Argv for `tmux send-keys -t <name> Escape`: stops what the agent in the session is doing, leaving it open. */
+export function tmuxInterruptArgv(name: string): string[] {
+  return ['send-keys', '-t', paneTarget(name), 'Escape']
 }
 
 /** How long the wait poll pauses between looks at the pane. */
@@ -438,6 +443,12 @@ export function makeTmuxHost(opts: {
       const name = liveName(query, false)
       if (name === null) return false
       return ran(runner().run(tmuxKillSessionArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
+    },
+    interrupt(query: FindQuery): boolean {
+      // Like `close`: a request with an id never falls back to the cwd's session.
+      const name = liveName(query, false)
+      if (name === null) return false
+      return ran(runner().run(tmuxInterruptArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
     },
   }
 }
