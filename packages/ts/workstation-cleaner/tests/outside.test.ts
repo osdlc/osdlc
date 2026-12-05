@@ -346,6 +346,7 @@ test('./plugin exports what a plugin is written with, and nothing of the run', (
     'COST_DESCRIPTIONS',
     'CommandFailed',
     'DEFAULT_IDLE_HOURS',
+    'DELETE_OUTCOMES',
     'ExplainedError',
     'FatalRun',
     'HOOKS',

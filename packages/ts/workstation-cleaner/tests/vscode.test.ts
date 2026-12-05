@@ -211,7 +211,7 @@ function windows(user: string, paths: string[]): void {
 const ctxOf = (cwd: string): RunCtx => ({ cwd, targets: [], allow: [] })
 
 /** `plugin.delete` on `c`, as a promise whether it answers now or later. */
-const deleting = async (plugin: Plugin, c: Candidate, cwd: string): Promise<string> =>
+const deleting = async (plugin: Plugin, c: Candidate, cwd: string): Promise<unknown> =>
   plugin.delete!(c, fakeContext({ cwd }))
 
 const worktree = (path: string): Candidate => ({

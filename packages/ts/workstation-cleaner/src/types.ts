@@ -254,6 +254,40 @@ export type Root = string | { path: string; self: true }
 /** A hook's answer, now or later. */
 export type MaybePromise<T> = T | Promise<T>
 
+/**
+ * What a `delete` came to, for the receipt and the results a person reads:
+ * `removed`, it deleted something; `already-gone`, there was nothing left to
+ * delete; `freed-nothing`, it ran, as a prune or a cache command does, and
+ * took no space back.
+ */
+export const DELETE_OUTCOMES = ['removed', 'already-gone', 'freed-nothing'] as const
+
+export type DeleteOutcome = (typeof DELETE_OUTCOMES)[number]
+
+/**
+ * A `delete`'s answer with more than its sentence: what it came to, and the
+ * bytes it freed. A plain string is still a whole answer; it says neither.
+ */
+export interface DeleteResult {
+  /** The receipt sentence, as a plain string answer is. */
+  text: string
+  /** What the delete came to; unset, the core does not guess. */
+  outcome?: DeleteOutcome | undefined
+  /** Bytes it freed, measured: a folder's size just before it went, or a cache's size before less after. */
+  freed?: number | undefined
+}
+
+/**
+ * A `deleted` hook's answer when it had nothing to do: the plugin keeps no
+ * record of the candidate, as Orca has none of a worktree it never opened.
+ * The receipt notes it beside the plugin, and it is not an error.
+ */
+export interface NotifyResult {
+  outcome: 'not-tracked'
+  /** What it found, for a person: "Orca had no record of it". */
+  text?: string | undefined
+}
+
 /** The hooks the core calls, each under its own time limit. */
 export const HOOKS = [
   'detect',
@@ -331,13 +365,19 @@ export interface Plugin {
    */
   prepare?(c: Candidate, ctx: Ctx): MaybePromise<string | void>
   /**
-   * Only called on `c.owner`. Returns the receipt sentence; a throw is a failure.
-   * It must act on `c.path` alone, the path the core checked against `roots`, the targets
+   * Only called on `c.owner`. Returns the receipt sentence, or a
+   * {@link DeleteResult} that adds what it came to (`removed`, `already-gone`,
+   * `freed-nothing`) and the bytes it freed; a throw is a failure. It must act
+   * on `c.path` alone, the path the core checked against `roots`, the targets
    * and `ignore`; or, for a ref, on `c.ref` alone, and remove no folder.
    */
-  delete?(c: Candidate, ctx: Ctx): MaybePromise<string>
-  /** After `c` was deleted, on every other plugin. Best effort: a throw is recorded and changes nothing. */
-  deleted?(c: Candidate, ctx: Ctx): MaybePromise<void>
+  delete?(c: Candidate, ctx: Ctx): MaybePromise<string | DeleteResult>
+  /**
+   * After `c` was deleted, on every other plugin. Best effort: a throw is
+   * recorded and changes nothing. Returns a {@link NotifyResult} when it had
+   * nothing to do because it keeps no record of `c`, which is not an error.
+   */
+  deleted?(c: Candidate, ctx: Ctx): MaybePromise<void | NotifyResult>
 }
 
 /** The plugin API version this workstation-cleaner supports; a definition's `api` must equal it. */

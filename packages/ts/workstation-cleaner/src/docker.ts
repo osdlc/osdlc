@@ -36,6 +36,7 @@ import {
   builtIn,
   definePlugin,
   type Candidate,
+  type DeleteResult,
   type Ctx,
   type Plugin,
 } from './types.ts'
@@ -466,14 +467,18 @@ export function dockerPlugin(
         ),
       )
     },
-    async delete(c, ctx) {
+    async delete(c, ctx): Promise<DeleteResult> {
+      const gone = (what: string): DeleteResult => ({
+        text: `already gone: ${what}`,
+        outcome: 'already-gone',
+      })
       if (c.ref !== undefined && c.kind === DOCKER_VOLUME) {
         const was = await docker(
           ['volume', 'inspect', '--format', '{{json .}}', '--', c.ref],
           ctx,
           { tolerate: onlyGone },
         )
-        if (!was.ok) return `already gone: volume ${c.ref}`
+        if (!was.ok) return gone(`volume ${c.ref}`)
         if (str(jsonLines(was.stdout)[0]?.CreatedAt) !== c.evidence.created) {
           throw failure('fail:changed', `changed: volume ${c.ref} is not the one the plan showed`)
         }
@@ -481,7 +486,9 @@ export function dockerPlugin(
           timeoutMs: DELETE_LIMIT_MS,
           tolerate: onlyGone,
         })
-        return r.ok ? `docker volume rm removed volume ${c.ref}` : `already gone: volume ${c.ref}`
+        return r.ok
+          ? { text: `docker volume rm removed volume ${c.ref}`, outcome: 'removed' }
+          : gone(`volume ${c.ref}`)
       }
       if (c.ref !== undefined && c.kind === DOCKER_IMAGE) {
         // `image rm` untags and removes an image with one tag, so one tagged since the re-check is left.
@@ -490,7 +497,7 @@ export function dockerPlugin(
           ctx,
           { tolerate: onlyGone },
         )
-        if (!was.ok) return `already gone: image ${c.ref}`
+        if (!was.ok) return gone(`image ${c.ref}`)
         const listed: unknown = JSON.parse(was.stdout.trim() || 'null')
         // Older daemons list a dangling image's missing tag as `<none>:<none>`.
         const tags = Array.isArray(listed) ? listed.filter((t) => t !== '<none>:<none>') : []
@@ -504,7 +511,9 @@ export function dockerPlugin(
           timeoutMs: DELETE_LIMIT_MS,
           tolerate: onlyGone,
         })
-        return r.ok ? `docker image rm removed image ${c.ref}` : `already gone: image ${c.ref}`
+        return r.ok
+          ? { text: `docker image rm removed image ${c.ref}`, outcome: 'removed' }
+          : gone(`image ${c.ref}`)
       }
       if (c.kind === DOCKER_BUILD_CACHE && c.ref === BUILD_CACHE_REF) {
         // The prune takes every unused record, so it runs only while they come to no more than
@@ -527,9 +536,13 @@ export function dockerPlugin(
           timeoutMs: DELETE_LIMIT_MS,
         })
         const total = /^\s*Total(?: reclaimed space)?:\s*(\S+)\s*$/m.exec(pruned.stdout)?.[1]
-        return total === undefined
-          ? 'docker builder prune removed the build cache'
-          : `docker builder prune freed ${total}`
+        if (total === undefined) {
+          return { text: 'docker builder prune removed the build cache', outcome: 'removed' }
+        }
+        const freed = dockerBytes(total)
+        const text = `docker builder prune freed ${total}`
+        if (freed === undefined) return { text, outcome: 'removed' }
+        return { text, outcome: freed === 0 ? 'freed-nothing' : 'removed', freed }
       }
       throw failure(
         'fail:not-docker',

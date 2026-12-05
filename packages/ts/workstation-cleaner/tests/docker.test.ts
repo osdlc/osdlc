@@ -535,6 +535,11 @@ describe('clean', () => {
       [`${DOCKER_IMAGE}:${OLD}`, 'ok', `docker image rm removed image ${OLD}`],
       [`${DOCKER_BUILD_CACHE}:reclaimable`, 'ok', 'docker builder prune freed 1.5GB'],
     ])
+    // What each came to: the prune's total is the bytes it freed.
+    expect(receipt.steps.map((s) => [s.outcome, s.freed])).toEqual([
+      ['removed', undefined],
+      ['removed', dockerBytes('1.5GB')],
+    ])
     expect(ran()).toContain(`image rm -- ${OLD}`)
     expect(ran()).toContain('builder prune --all --force')
     expect(ran().some((c) => c.startsWith('volume rm'))).toBe(false)
@@ -636,7 +641,10 @@ describe('the re-check and the delete', () => {
   test('a volume gone before its last look is already gone, and Docker is not asked to remove it', async () => {
     const { plugin, ran } = fakeDocker({ volumes: [] })
     const c = (await survey([fakeDocker().plugin], run)).candidates.find((v) => v.id === volume)!
-    expect(await plugin.delete!(c, fakeContext())).toBe('already gone: volume pgdata')
+    expect(await plugin.delete!(c, fakeContext())).toEqual({
+      text: 'already gone: volume pgdata',
+      outcome: 'already-gone',
+    })
     expect(ran().some((r) => r.startsWith('volume rm'))).toBe(false)
   })
 
@@ -669,9 +677,10 @@ describe('the re-check and the delete', () => {
     expect(tagged.ran().some((r) => r.startsWith('image rm'))).toBe(false)
     for (const tags of [[], ['<none>:<none>']]) {
       const plain = fakeDocker({ tagged: { [OLD]: tags } })
-      expect(await plain.plugin.delete!(c, fakeContext())).toBe(
-        `docker image rm removed image ${OLD}`,
-      )
+      expect(await plain.plugin.delete!(c, fakeContext())).toEqual({
+        text: `docker image rm removed image ${OLD}`,
+        outcome: 'removed',
+      })
     }
   })
 

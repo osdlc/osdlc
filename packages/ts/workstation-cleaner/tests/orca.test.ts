@@ -52,6 +52,10 @@ function fakeOrca(
     failPs?: boolean
     truncated?: boolean
     failRm?: boolean
+    /** `orca worktree rm` answers that it has no such worktree, though Orca still lists it. */
+    rmNotFound?: boolean
+    /** The same, once Orca has let the record go: it no longer lists it either. */
+    rmNotFoundGone?: boolean
     repos?: string[]
   } = {},
 ) {
@@ -99,6 +103,15 @@ function fakeOrca(
     }
     if (a === 'worktree' && b === 'rm') {
       if (over.failRm === true) return { exitCode: 1, stderr: 'archive hook failed' }
+      if (over.rmNotFoundGone === true) {
+        const id = argv[argv.indexOf('--worktree') + 1]!
+        const i = live.findIndex((r) => `id:repo1::${r.path}` === id)
+        if (i >= 0) live.splice(i, 1)
+      }
+      if (over.rmNotFound === true || over.rmNotFoundGone === true) {
+        const error = { code: 'selector_not_found', message: 'no worktree matches the selector' }
+        return { exitCode: 1, stdout: JSON.stringify({ id: 'x', ok: false, error }) }
+      }
       const id = argv[argv.indexOf('--worktree') + 1]!
       removed.push(id)
       const i = live.findIndex((r) => `id:repo1::${r.path}` === id)
@@ -453,6 +466,25 @@ describe('cleaning', () => {
     expect(existsSync(fx.worktree)).toBe(false)
   })
 
+  test('a record Orca had already let go is recorded as not tracked, not as an error', async () => {
+    const { fx, plugins } = withOrca((wt) => [{ path: wt }], { rmNotFound: true })
+    const id = `worktree:${fx.worktree}`
+    const receipt = await clean(
+      plan(await survey(plugins, fx.ctx), { select: [id] }),
+      plugins,
+      fx.ctx,
+    )
+    expect(receipt.steps[0]).toMatchObject({ result: 'ok' })
+    expect(receipt.steps[0]!.notified).toEqual([
+      {
+        plugin: 'orca',
+        error: null,
+        outcome: 'not-tracked',
+        text: 'Orca no longer had a record of it',
+      },
+    ])
+  })
+
   test('never asks Orca to remove a record whose directory still exists', async () => {
     const fx = fixture()
     const orca = fakeOrca([{ path: fx.worktree }])
@@ -490,6 +522,36 @@ describe('records whose directory is gone', () => {
     const receipt = await clean(plan(s, { pick: [`orca-record:${gone}`] }), [plugin], ctx)
     expect(receipt.steps[0]).toMatchObject({ result: 'ok' })
     expect(o.removed).toEqual([`id:repo1::${gone}`])
+  })
+})
+
+describe('what a delete of a record came to', () => {
+  const gone = join(tmpdir(), 'orca-gone-worktree')
+  const ctx: Ctx = fakeContext({ cwd: tmpdir(), targets: [], outsideHome: ['orca'] })
+  const deleteOne = async (over: Parameters<typeof fakeOrca>[1]) => {
+    const o = fakeOrca([{ path: gone }, { path: tmpdir(), main: true }], over)
+    const plugin = orcaPlugin({ orca: o.orca })
+    const s = await survey([plugin], ctx)
+    return (await clean(plan(s, { pick: [`orca-record:${gone}`] }), [plugin], ctx)).steps[0]!
+  }
+
+  test('a forgotten record is removed', async () => {
+    expect(await deleteOne({})).toMatchObject({ result: 'ok', outcome: 'removed' })
+  })
+
+  test('one Orca says it has no record of, and no longer lists, is already gone', async () => {
+    expect(await deleteOne({ rmNotFoundGone: true })).toMatchObject({
+      result: 'ok',
+      outcome: 'already-gone',
+      delete: `Orca no longer lists ${gone}`,
+    })
+  })
+
+  test('one Orca says it has no record of but still lists fails, with what Orca said', async () => {
+    expect(await deleteOne({ rmNotFound: true })).toMatchObject({
+      result: 'failed',
+      error: expect.stringContaining('no worktree matches the selector'),
+    })
   })
 })
 
