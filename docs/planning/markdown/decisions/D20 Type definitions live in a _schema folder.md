@@ -69,6 +69,10 @@ another format, so sharing the name would gain nothing.
   Corpora outside this repository move too. A `corpus-schema migrate` command does the move.
 - A person who opens a folder of records no longer finds its rules there. A type folder's README
   can link to its type.
+- A type and its records are joined only by a name in two places. Renaming or moving a records
+  folder means doing the same under `_schema/`. See the open point below on a rename that goes
+  unnoticed.
+- A records folder copied on its own no longer carries its schema.
 - The spec's Types, Records and Uses sections are rewritten. Several rules go: that a schema file
   is not a record, that a schema below the root is an error, and that a used type's folder holds
   no schema.
@@ -96,6 +100,17 @@ schema file is an error, so the layout stays free for it.
 Left open: whether a type's folder may sit inside another type's folder, such as `events/meals/`
 for a type `meals` that extends `events`. Today every record below `events/` is an `events`
 record.
+
+## Open: a rename that goes unnoticed
+
+Before this decision, renaming `tasks/` to `task/` was an error, because the schema file inside
+was named after the folder. After it, `task/` matches no type, so it is narrative and its records
+are not checked. The type `tasks` now has no folder, which the rules above allow. Nothing fails.
+
+Proposed, not decided: a type with no records says so, with a keyword such as `x-abstract: true`
+at the root of its schema. Any other type with no folder of its name is an error. This costs one
+line in each base type and shared schema. The weaker choice is for strict mode alone to report a
+type that has no folder and that nothing extends or uses.
 
 ## `_schema/` and `_references/` stay apart
 
