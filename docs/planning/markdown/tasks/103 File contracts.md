@@ -5,6 +5,8 @@ detail: required files, allowed extensions
 status: doing
 type: functional
 milestone: "[m-spec](../milestones/m-spec.md)"
+prs:
+  - "[osdlc/osdlc#1196](https://github.com/osdlc/osdlc/pull/1196)"
 ---
 
 File structure contracts in corpus-schema: a corpus or a type says which files must exist, which
