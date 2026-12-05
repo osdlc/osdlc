@@ -247,15 +247,16 @@ describe('the receipt view', () => {
     expect(view.freed).toEqual({ count: 1, bytes: 3 * 1024 * 1024, unsized: 0 })
     expect([view.failed, view.skipped, view.dropped.length]).toEqual([1, 1, 1])
     const html = renderReceipt(view)
+    expect(view.summary.headline).toBe(
+      'Partly done: 1 deleted, 3 MB freed · 1 failed · 1 skipped · 1 left out',
+    )
     for (const text of [
-      'failed',
-      '1 deleted, 1 failed, 1 skipped, 1 left out',
-      'Freed: <strong>3 MB</strong>',
+      'Partly done',
+      '1 deleted, 3 MB freed · 1 failed · 1 skipped · 1 left out',
       'EACCES: permission denied &lt;x&gt;',
       'not-allowed: needs --allow abandon-unmerged',
-      'gone',
+      'Gone before the clean reached it',
       'no plugin proposes it now',
-      'rebuild',
     ]) {
       expect(html).toContain(text)
     }
@@ -268,7 +269,8 @@ describe('the receipt view', () => {
     expect(view.planFound).toBe(false)
     const html = renderReceipt(view)
     expect(html).toContain('Its plan was not found')
-    expect(html).toContain('Freed: <strong>size not recorded</strong>')
+    // Nothing says how much it freed, so the headline does not guess.
+    expect(view.summary.headline).toBe('Partly done: 1 deleted · 1 failed · 1 skipped · 1 left out')
   })
 })
 
@@ -425,9 +427,11 @@ describe('report', () => {
     writeFileSync(join(dir, 'receipt.json'), JSON.stringify(receipt))
     const r = await run(['report', 'receipt.json'], dir)
     expect(r.code).toBe(0)
-    expect(r.out).toContain('Freed: <strong>6 MB</strong>')
+    expect(r.out).toContain('1 deleted, 6 MB freed')
     expect(parseSaved(JSON.stringify(receipt), 'x').kind).toBe('receipt')
-    expect(reportHtml(parseSaved(JSON.stringify(receipt), 'x'))).toContain('size not recorded')
+    const without = reportHtml(parseSaved(JSON.stringify(receipt), 'x'))
+    expect(without).toContain('Done')
+    expect(without).not.toContain('freed')
   })
 
   test('a file that is not a plan or receipt is refused with exit 2', async () => {

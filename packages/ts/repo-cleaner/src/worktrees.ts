@@ -22,7 +22,13 @@ import {
   unmatchedSentence,
   type Landing,
 } from './landing.ts'
-import { busyHolders, isIdleHolder, parseLockOwner, type ProcessProbe } from './processes.ts'
+import {
+  busyHolders,
+  isIdleHolder,
+  isOwnPruneHold,
+  parseLockOwner,
+  type ProcessProbe,
+} from './processes.ts'
 import {
   inspectSubmodules,
   readIndexHazards,
@@ -208,7 +214,12 @@ function readBlockers(opts: {
     // A lock whose owner is dead holds nothing. A lock that names no owner, or
     // one that cannot be ruled out, stays a blocker.
     const owner = parseLockOwner(lockReason)
-    if (owner !== null && !probe.alive(owner.pid, owner.startedAt)) {
+    // A lock this process took to keep the worktree through a prune, and
+    // could not take off, holds nothing either.
+    if (
+      owner !== null &&
+      (isOwnPruneHold(lockReason) || !probe.alive(owner.pid, owner.startedAt))
+    ) {
       evidence.staleLock = true
       evidence.lockOwner = { pid: owner.pid, startedAt: owner.startedAt ?? null }
     } else {

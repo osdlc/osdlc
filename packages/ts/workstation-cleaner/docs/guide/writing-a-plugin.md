@@ -16,7 +16,7 @@ A plugin's code uses two entries of `@osdlc/workstation-cleaner`, and no other:
 
 | Entry | Holds |
 | --- | --- |
-| `@osdlc/workstation-cleaner/plugin` | `definePlugin`, `PLUGIN_API`, the contract's types, the kit (`pluginKit`, `idleHoursSetting`, `idleHoursOr`, `commandHasName`, `coveredBy`, `present` and their types), the defaults and limits (`DEFAULT_IDLE_HOURS`, `MEASURE_BUDGET_MS`, `RUN_LIMIT_MS`), the contract's lists (`COST_DESCRIPTIONS`, `HOOKS`, `LEVELS`), `CommandFailed` (what `kit.run` throws with `check: true`), `containedIn`, `FatalRun`, the explanation helpers (`CORE_LEGEND`, the core's own legend; `fromLegend` and `withTodo`, which build an `Explanation` from a `Legend`; `legendEntry`, which also fills each `<name>` in a todo's flag, shell-quoted; `shellQuote`, for any id or path put into a flag; `ExplainedError`, an error that carries one; and the types `Explanation`, `Legend` and `TodoItem`), and `z`. |
+| `@osdlc/workstation-cleaner/plugin` | `definePlugin`, `PLUGIN_API`, the contract's types, the kit (`pluginKit`, `idleHoursSetting`, `idleHoursOr`, `commandHasName`, `coveredBy`, `present` and their types), the defaults and limits (`DEFAULT_IDLE_HOURS`, `MEASURE_BUDGET_MS`, `RUN_LIMIT_MS`), the contract's lists (`COST_DESCRIPTIONS`, `DELETE_OUTCOMES`, `HOOKS`, `LEVELS`), `CommandFailed` (what `kit.run` throws with `check: true`), `containedIn`, `FatalRun`, the explanation helpers (`CORE_LEGEND`, the core's own legend; `fromLegend` and `withTodo`, which build an `Explanation` from a `Legend`; `legendEntry`, which also fills each `<name>` in a todo's flag, shell-quoted; `shellQuote`, for any id or path put into a flag; `ExplainedError`, an error that carries one; and the types `Explanation`, `Legend` and `TodoItem`), and `z`. |
 | `@osdlc/workstation-cleaner/testing` | `fakeContext`, `fakeRunner`, `tempHome` and `contractSuite`, for the plugin's own tests. |
 
 Its tests may also import `survey`, `plan` and `clean`, with their types
@@ -204,7 +204,10 @@ The rules every plugin keeps:
 - **Delete with `kit.remove`.** Never remove a folder yourself. `kit.remove`
   checks the path is still inside the bounds by its real path, makes
   read-only files writable, removes the folder and returns the receipt
-  sentence. `delete` acts on `c.path` alone, or on `c.ref` alone for a ref.
+  sentence. `kit.removeFolder` does the same and returns
+  `{ text, outcome, freed }`, which `delete` may return in place of the
+  sentence so the results can say what was freed (see the README's "What a
+  delete came to"). `delete` acts on `c.path` alone, or on `c.ref` alone for a ref.
 - **Plain JSON.** Candidates and objections go into a plan file, so they hold
   only what JSON keeps.
 - **Evidence.** Put in `evidence` what your objections and your judgement

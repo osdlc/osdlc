@@ -5,6 +5,7 @@
  */
 
 import { lstatSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
 
 import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
@@ -15,16 +16,20 @@ import {
   candidatesOf,
   mayContribute,
   noRemote,
+  prunableWorktrees,
   removeCandidate,
   sweep,
   type ArchiveOptions,
   type BranchEvidence,
   type CandidateArchive,
   type Blocker,
+  type CandidateRemoval,
   type CleanCandidate,
   type LandingEvidence,
+  type RemovalReason,
   type Risk,
   type Runners,
+  type Step as GitStep,
   type SweepOptions,
   type WorktreeEvidence,
 } from '@osdlc/repo-cleaner'
@@ -51,6 +56,7 @@ import {
   type Candidate,
   type CostDescription,
   type Ctx,
+  type DeleteResult,
   type Objection,
   type Plugin,
   type PluginDefinition,
@@ -223,6 +229,111 @@ export const GIT_LEGEND: Legend = {
     title: 'The removal was refused',
     means:
       'Right before removing it, repo-cleaner checked it again and refused, or git failed. The message says why. Nothing was removed for it.',
+    todo: [{ text: 'Read the message and fix its cause' }, SWEEP_AGAIN],
+  },
+  'fail:not-runnable': {
+    title: 'No longer one to remove',
+    means:
+      'Right before removing it, repo-cleaner judged it is not one to remove now: something blocks it, or there is nothing to do. Nothing was removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:caller-inside': {
+    title: 'The clean runs inside it',
+    means:
+      'The clean was started from inside this worktree, and a worktree is never removed from under the program in it. Nothing was removed.',
+    todo: [{ text: 'Run the clean from another folder' }],
+  },
+  'fail:risks-unreadable': {
+    title: 'What it risks could not be read',
+    means:
+      'Right before removing it, git could not read what removing it would lose, so it was not removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:needs-allow': {
+    title: 'Now needs your permission',
+    means:
+      'Right before removing it, it carried a risk this clean did not allow, such as commits no remote has or files not committed. Nothing was removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:not-archived': {
+    title: 'Not in the archive',
+    means:
+      'With --archive, its work must be in the archive this run pushed before it is deleted, and it is not. It was not deleted.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:changed-since-archived': {
+    title: 'Changed after it was archived',
+    means:
+      'It changed after its work was pushed to the archive, so the archive does not hold it as it is now. It was not deleted.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:lock-no-owner': {
+    title: 'Its lock names no owner',
+    means:
+      'The worktree is locked, and the lock does not say which program holds it, so the lock was kept and the worktree stays.',
+    todo: [{ text: 'Unlock it once nothing needs it', flag: 'git worktree unlock <path>' }],
+  },
+  'fail:lock-owner-alive': {
+    title: 'The program that locked it runs',
+    means:
+      'The program named in its lock is running again, so the lock was kept and the worktree stays.',
+    todo: [{ text: 'Wait for that program to finish, then sweep again' }],
+  },
+  'fail:process-unknown': {
+    title: 'Running programs not known',
+    means:
+      'Right before removing it, whether a program works in it could not be checked, for example because lsof failed. It was not removed.',
+    todo: [{ text: 'Check that lsof runs on this machine' }, SWEEP_AGAIN],
+  },
+  'fail:live-process': {
+    title: 'A program now runs in it',
+    means: 'Right before removing it, a program was working in the folder. It was not removed.',
+    todo: [{ text: 'Stop the programs listed, or wait for them to finish' }, SWEEP_AGAIN],
+  },
+  'fail:unsafe-force': {
+    title: 'Would now lose files',
+    means:
+      'Removing it takes a forced remove, and it now holds files or submodule work that the plan did not show or that were not allowed. It was not removed.',
+    todo: [SWEEP_AGAIN],
+  },
+  'fail:prune-drops-others': {
+    title: 'Other broken worktrees would go too',
+    means:
+      'Its folder is missing or has no .git, so git drops its record only with git worktree prune, and that drops every such worktree of the repository at once. It stopped rather than drop the others with it. Nothing was removed.',
+    todo: [
+      { text: 'Tick them all together and clean again' },
+      {
+        text: 'Or prune them all yourself, then sweep again',
+        flag: 'git -C <repo> worktree prune',
+      },
+    ],
+  },
+  'fail:prune-unreadable': {
+    title: "Git's answer was not understood",
+    means:
+      'Its folder has no .git, so git drops its record only with git worktree prune, which drops every broken worktree of the repository. Asked first what the prune would drop, git did not list this worktree, or printed a line that could not be read, so it stopped. Nothing was removed.',
+    todo: [
+      {
+        text: 'See what a prune would drop, then prune yourself if that is all right',
+        flag: 'git -C <repo> worktree prune --dry-run --verbose',
+      },
+      SWEEP_AGAIN,
+    ],
+  },
+  'fail:checked-out-elsewhere': {
+    title: 'Branch checked out in a worktree',
+    means: 'The branch is checked out in a worktree now, so it was not deleted.',
+    todo: [{ text: 'Remove or switch that worktree first' }, SWEEP_AGAIN],
+  },
+  'fail:push-rejected': {
+    title: 'The remote refused',
+    means: 'The remote refused deleting the branch there. The message says why.',
+    todo: [{ text: 'Check the branch on the remote' }, SWEEP_AGAIN],
+  },
+  'fail:git-failed': {
+    title: 'Git failed',
+    means:
+      'A git command failed, or what it did could not be confirmed afterwards. The message says which. What git did before it failed stays done.',
     todo: [{ text: 'Read the message and fix its cause' }, SWEEP_AGAIN],
   },
   'fail:not-discovered': {
@@ -417,6 +528,112 @@ function copyOf(opts: GitPluginOptions): GitPluginOptions {
   }
 }
 
+/** Each {@link RemovalReason} code's legend key. */
+const REFUSAL_KEYS: Record<RemovalReason['code'], string> = {
+  'not-runnable': 'fail:not-runnable',
+  'caller-inside': 'fail:caller-inside',
+  'risks-unreadable': 'fail:risks-unreadable',
+  'needs-allow': 'fail:needs-allow',
+  'no-remote': 'no-remote',
+  'not-archived': 'fail:not-archived',
+  'changed-since-archived': 'fail:changed-since-archived',
+  'archive-failed': 'fail:archive',
+  'lock-no-owner': 'fail:lock-no-owner',
+  'lock-owner-alive': 'fail:lock-owner-alive',
+  'process-unknown': 'fail:process-unknown',
+  'live-process': 'fail:live-process',
+  'unsafe-force': 'fail:unsafe-force',
+  'prune-drops-others': 'fail:prune-drops-others',
+  'prune-unreadable': 'fail:prune-unreadable',
+  'checked-out-elsewhere': 'fail:checked-out-elsewhere',
+  'push-rejected': 'fail:push-rejected',
+  failed: 'fail:git-failed',
+}
+
+/** The legend key of a removal that did not complete for `reason`. */
+export const refusalKey = (reason: RemovalReason | null): string =>
+  reason === null ? 'fail:git-failed' : REFUSAL_KEYS[reason.code]
+
+/** `names` as one list: `a`, `a and b`, `a, b and c`. */
+const listed = (names: readonly string[]): string =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
+
+/**
+ * Why a worktree of `repo` was not pruned: every prunable worktree of the
+ * repository (`all`), those of them this clean does not delete (`unticked`)
+ * and those whose record holds commits no branch has (`losing`), the same
+ * words for each row of the repository, so the rows read as one cause.
+ * `repo` is null when it is not known, as in an older receipt.
+ */
+export function pruneDropsOthersExplain(
+  repo: string | null,
+  all: readonly string[],
+  unticked: readonly string[] = [],
+  losing: readonly string[] = [],
+  noPath: readonly string[] = [],
+): Explanation {
+  const name = (p: string): string => basename(p)
+  const n = all.length
+  const where = repo === null ? 'This repository' : `This repo (${basename(repo)})`
+  const why = [
+    `${where} has ${n} registered worktrees whose folders are missing or broken (git calls them prunable): ${listed(all.map(name))}.`,
+    'Removing one prunes them all, so it stopped.',
+    ...(unticked.length === 0 ? [] : [`Not in this clean: ${listed(unticked.map(name))}.`]),
+    ...(losing.length === 0
+      ? []
+      : [
+          `The record of ${listed(losing.map(name))} holds commits no branch has; pruning loses them.`,
+        ]),
+    ...(noPath.length === 0
+      ? []
+      : [
+          `git knows no folder for ${listed(noPath.map(name))}: its gitdir file is missing, so its checkout may still be in use somewhere, and a prune would cut it off.`,
+        ]),
+  ].join(' ')
+  // A record with no folder is no row to tick, and pruning it may break a checkout in use.
+  if (noPath.length > 0) {
+    return tellOnly('fail:prune-drops-others', why, [
+      {
+        text: `First find the checkout of ${listed(noPath.map(name))} and run git worktree repair in it, or remove that record by hand if nothing uses it; then sweep again`,
+      },
+    ])
+  }
+  const prune: TodoItem =
+    repo === null
+      ? { text: 'Or run git worktree prune in the repository, then sweep again' }
+      : {
+          text: 'Or prune them all yourself, then sweep again',
+          flag: shellJoin(['git', '-C', repo, 'worktree', 'prune']),
+        }
+  const together: TodoItem = { text: `To finish: tick all ${n} together and clean again` }
+  return tellOnly('fail:prune-drops-others', why, [together, prune])
+}
+
+/** What `steps`, a removal of `row` that completed, did, for a person. */
+function doneText(row: CleanCandidate, steps: readonly GitStep[]): string {
+  return steps
+    .map((step) => {
+      switch (step.action) {
+        case 'unlock-worktree':
+          return 'cleared a stale lock'
+        case 'remove-worktree':
+          return "removed the worktree folder and git's record of it"
+        case 'prune-worktrees':
+          if (step.gone === true) return "git's record of it was already gone"
+          return (row.evidence as WorktreeEvidence).directoryLeft === true
+            ? "pruned git's record of it; the folder, which has no .git, stays"
+            : "dropped git's record of it; its folder was already gone"
+        case 'delete-branch':
+          return `deleted branch ${row.path}`
+        case 'delete-remote':
+          return step.gone === true ? (step.verification ?? 'already gone') : `deleted ${row.path}`
+        default:
+          return step.verification ?? step.command
+      }
+    })
+    .join('; ')
+}
+
 /**
  * The `git` plugin.
  *
@@ -451,6 +668,94 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
     return tell(r, `${sentence(facts)}${archived}`, pick)
   }
   const isRisk = (code: string): code is Risk => (RISKS as readonly string[]).includes(code)
+
+  /**
+   * What a `git worktree prune` in `repo` drops, as git says: each record's
+   * checkout, or its admin folder when git knows no checkout for it (`noPath`).
+   * Nothing when git cannot tell.
+   */
+  const prunableOf = (repo: string): { paths: string[]; noPath: string[] } => {
+    try {
+      const found = prunableWorktrees(new Git(repo, { runner: opts.git }))
+      return {
+        paths: found.map((w) => resolve(w.path ?? w.admin)),
+        noPath: found.filter((w) => w.path === null).map((w) => resolve(w.admin)),
+      }
+    } catch {
+      return { paths: [], noPath: [] }
+    }
+  }
+
+  /** Whether the local branch `row` names still resolves. */
+  const branchResolves = (row: CleanCandidate): boolean =>
+    new Git(row.repo, { runner: opts.git }).resolveRef(`refs/heads/${row.path}`) !== null
+
+  /**
+   * The explanation of a removal of `row` that did not complete: its reason
+   * code's legend entry, with the row's facts and the exact fix where there
+   * is one.
+   */
+  const refusalExplain = (row: CleanCandidate, result: CandidateRemoval, ctx: Ctx): Explanation => {
+    const reason = result.reason
+    const why = result.error ?? undefined
+    if (reason?.code === 'prune-drops-others') {
+      // Every record the prune drops, so each refused row of the repository says the same.
+      const found = prunableOf(row.repo)
+      const all = [
+        ...new Set([resolve(row.path), ...reason.others.map((p) => resolve(p)), ...found.paths]),
+      ].sort()
+      const running = new Set(
+        (ctx.run ?? []).flatMap((c) =>
+          c.owner === 'git' && c.kind === 'worktree' && c.path !== undefined
+            ? [resolve(c.path)]
+            : [],
+        ),
+      )
+      const byPath = new Map(
+        [...rows.values()].filter((r) => r.kind === 'worktree').map((r) => [resolve(r.path), r]),
+      )
+      const losing = all.filter((p) => byPath.get(p)?.risks.includes('abandon-unmerged') === true)
+      return pruneDropsOthersExplain(
+        row.repo,
+        all,
+        all.filter((p) => !running.has(p)),
+        losing,
+        found.noPath,
+      )
+    }
+    if (reason?.code === 'lock-no-owner') {
+      return tellOnly('fail:lock-no-owner', why, [
+        {
+          text: 'Unlock it once nothing needs it',
+          flag: shellJoin(['git', '-C', row.repo, 'worktree', 'unlock', reason.path]),
+        },
+        SWEEP_AGAIN,
+      ])
+    }
+    if (reason?.code === 'prune-unreadable') {
+      return tellOnly('fail:prune-unreadable', why, [
+        {
+          text: 'See what a prune would drop, then prune yourself if that is all right',
+          flag: shellJoin(['git', '-C', row.repo, 'worktree', 'prune', '--dry-run', '--verbose']),
+        },
+        SWEEP_AGAIN,
+      ])
+    }
+    return tell(refusalKey(reason), why)
+  }
+
+  /**
+   * The other worktrees of `row`'s repository in this run, done, to come or
+   * failed: a prune for `row` keeps their records, so each goes only by its
+   * own delete, after its own `prepare`. One the run left out is not here, so
+   * a prune that would drop it is refused.
+   */
+  const inRun = (row: CleanCandidate, ctx: Ctx): string[] =>
+    (ctx.run ?? []).flatMap((c) => {
+      const other = rows.get(c.id)
+      if (other?.kind !== 'worktree' || other.repo !== row.repo || other.id === row.id) return []
+      return [other.path]
+    })
 
   const rowOf = (c: Candidate): CleanCandidate => {
     const row = rows.get(c.id)
@@ -623,18 +928,38 @@ export function gitPlugin(given: GitPluginOptions = {}): Plugin {
         const text = `git: ${c.id} was not prepared, so its work is not archived`
         throw new ExplainedError(text, tell('fail:not-prepared'))
       }
+      // A branch already gone has nothing to delete; git would fail on it.
+      if (row.kind === 'branch' && !branchResolves(row)) {
+        return { text: `branch ${row.path} was already gone`, outcome: 'already-gone' }
+      }
       const result = removeCandidate(row, {
         ...runners,
         cwd: ctx.cwd,
         archived,
         allow: ctx.allow.filter(isRisk),
+        ...(row.kind === 'worktree' ? { inRun: inRun(row, ctx) } : {}),
       })
-      if (!result.ok) throw new ExplainedError(result.error ?? 'failed', tell('fail:refused'))
+      if (!result.ok) {
+        throw new ExplainedError(result.error ?? 'failed', refusalExplain(row, result, ctx))
+      }
       const held = archived?.record?.parents.some((p) => p.rows.includes(row.id)) === true
-      return [
-        ...(held ? [listsLine(archived!.record!)] : []),
-        ...result.steps.map((s) => s.verification ?? s.command),
-      ].join('; ')
+      const measured = result.steps.flatMap((s) =>
+        typeof s.freedBytes === 'number' ? [s.freedBytes] : [],
+      )
+      const gone = result.steps.some((s) => s.gone === true)
+      const answer: DeleteResult = {
+        text: [...(held ? [listsLine(archived!.record!)] : []), doneText(row, result.steps)].join(
+          '; ',
+        ),
+        // Only git's record went when no folder was removed: no space came back.
+        outcome: gone
+          ? 'already-gone'
+          : row.kind === 'worktree' && !result.steps.some((s) => s.action === 'remove-worktree')
+            ? 'freed-nothing'
+            : 'removed',
+        ...(measured.length === 0 ? {} : { freed: measured.reduce((a, b) => a + b, 0) }),
+      }
+      return answer
     },
   })
 }

@@ -1902,9 +1902,9 @@ project:
 
   test('of the combined rest, one that changes while the others go is kept, and those after it', async () => {
     const b = buildRest((kit) => {
-      const remove = kit.remove
-      kit.remove = (path, ctx) => {
-        const said = remove(path, ctx)
+      const removeFolder = kit.removeFolder
+      kit.removeFolder = (path, ctx) => {
+        const said = removeFolder(path, ctx)
         if (path.endsWith('/b')) writeFileSync(join(dirname(path), 'c', 'fresh'), 'x')
         return said
       }
@@ -1932,10 +1932,10 @@ project:
 describe('the combined rest', () => {
   test('one that cannot be removed does not stop the others, and the error names what went', async () => {
     const b = buildRest((kit) => {
-      const remove = kit.remove
-      kit.remove = (path, ctx) => {
+      const removeFolder = kit.removeFolder
+      kit.removeFolder = (path, ctx) => {
         if (path.endsWith('/c')) throw new Error('EACCES')
-        return remove(path, ctx)
+        return removeFolder(path, ctx)
       }
     })
     const { receipt } = await surveyAndClean(b.plugin)
@@ -2018,9 +2018,10 @@ describe('the combined rest', () => {
     const s = await survey([b.plugin], ctxOf())
     const rest = s.candidates.find((c) => c.evidence.rest !== undefined)!
     gone = ['b', 'c'].map((n) => join(http, n))
-    await expect(b.plugin.delete!(rest, fakeContext())).resolves.toBe(
-      `already gone: every match of ${rest.id}`,
-    )
+    await expect(b.plugin.delete!(rest, fakeContext())).resolves.toEqual({
+      text: `already gone: every match of ${rest.id}`,
+      outcome: 'already-gone',
+    })
   })
 
   test('its evidence does not hold its matches', async () => {

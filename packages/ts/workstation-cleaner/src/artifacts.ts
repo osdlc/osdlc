@@ -42,7 +42,14 @@ import {
   type KitOptions,
   type Running,
 } from './kit.ts'
-import type { Candidate, CostDescription, Ctx, MaybePromise, Plugin } from './types.ts'
+import type {
+  Candidate,
+  CostDescription,
+  Ctx,
+  DeleteResult,
+  MaybePromise,
+  Plugin,
+} from './types.ts'
 
 export { hoursText, objectionsTo, type Row } from './helpers.ts'
 
@@ -317,9 +324,9 @@ export async function removeArtifact(
   rowsOf: (env: Env, checkout: Checkout) => Promise<Row[]>,
   c: Candidate,
   env: Env,
-): Promise<string> {
+): Promise<DeleteResult> {
   const { path, checkout } = c.evidence as { path: string; checkout: string }
-  if (!present(path)) return `already gone: ${path}`
+  if (!present(path)) return { text: `already gone: ${path}`, outcome: 'already-gone' }
   const where = checkoutsOf(env).find((x) => x.path === checkout)
   const rows = where === undefined ? [] : await rowsOf({ ...env, unsized: true }, where)
   checkAgain(
@@ -327,7 +334,7 @@ export async function removeArtifact(
     rows.find((r) => r.candidate.id === c.id),
   )
   await yieldToLimit(env.ctx)
-  return env.kit.remove(path, env.ctx)
+  return env.kit.removeFolder(path, env.ctx)
 }
 
 /**

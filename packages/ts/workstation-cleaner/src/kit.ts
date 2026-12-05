@@ -30,7 +30,7 @@ import { errorText } from './helpers.ts'
 const notRemoved = (text: string, key: string): ExplainedError =>
   new ExplainedError(text, core(key, text))
 import { boundBy, type Bounds } from './roots.ts'
-import type { Candidate, Ctx, PathCandidate, Plugin, RefCandidate } from './types.ts'
+import type { Candidate, Ctx, DeleteResult, PathCandidate, Plugin, RefCandidate } from './types.ts'
 
 /** The run's ignore check, for a plugin that walks checkouts itself. */
 export { coveredBy } from './ignore.ts'
@@ -178,6 +178,12 @@ export interface Kit {
    * the kit again; without one, to the last run's to bind it.
    */
   remove(path: string, ctx?: Pick<Ctx, 'signal'>): string
+  /**
+   * {@link Kit.remove}, answered as a `delete` may answer: the sentence, with
+   * `outcome` `removed` and the bytes it `freed` (measured just before, when
+   * that could be read), or `already-gone`.
+   */
+  removeFolder(path: string, ctx?: Pick<Ctx, 'signal'>): DeleteResult
 }
 
 /** What a kit is built with; every field has a default. */
@@ -466,9 +472,12 @@ export function pluginKit(owner: string, opts: KitOptions = {}): Kit {
       return { ...r, ok: r.exitCode === 0 && r.neverExited !== true }
     },
     remove(path, ctx) {
+      return kit.removeFolder(path, ctx).text
+    },
+    removeFolder(path, ctx) {
       if (ctx?.signal.aborted === true)
         throw notRemoved(`${path} was not removed: the hook was stopped`, 'step:not-removed')
-      if (!present(path)) return `already gone: ${path}`
+      if (!present(path)) return { text: `already gone: ${path}`, outcome: 'already-gone' }
       const bound = ctx !== undefined && byCall.has(ctx.signal) ? byCall.get(ctx.signal) : bounds
       if (bound === undefined) {
         throw notRemoved(
@@ -492,7 +501,9 @@ export function pluginKit(owner: string, opts: KitOptions = {}): Kit {
       }
       if (present(path))
         throw notRemoved(`${path} is still there after removal`, 'step:not-removed')
-      return bytes === null ? `removed ${path}` : `removed ${path}; freed ${bytes} bytes`
+      return bytes === null
+        ? { text: `removed ${path}`, outcome: 'removed' }
+        : { text: `removed ${path}; freed ${bytes} bytes`, outcome: 'removed', freed: bytes }
     },
   }
   binders.set(kit, (b, signal) => {
