@@ -165,6 +165,8 @@ interface Run {
   /** The `gh` the run lists PRs through; the fake above by default. */
   gh?: CommandRunner
   clones?: UpdateEnv['clones']
+  /** The run's project root; the acme/root checkout by default. */
+  projectRoot?: string
 }
 
 async function update(run: Run = {}) {
@@ -197,7 +199,7 @@ async function update(run: Run = {}) {
   return runUpdate(
     { ...ARGS, ...run.args },
     {
-      projectRoot: root.worker.dir,
+      projectRoot: run.projectRoot ?? root.worker.dir,
       dryRun: false,
       git: runner,
       gh: run.gh ?? gh,
@@ -473,86 +475,371 @@ describe('a clone a prune removed while the survey read it', () => {
 })
 
 describe('a kept tree whose owner claims to be a managed clone', () => {
-  /** Host clones whose `removing` records the clone it is asked for and says it is busy. */
-  function busyClones(asked: string[], then: () => void = () => {}): ManagedClones {
+  /** The host's clone directory in these runs. */
+  const clonesDir = (): string => join(scratch, 'clones')
+
+  /**
+   * Host clones of {@link clonesDir} whose `removing` records the clone it is asked for, then
+   * removes the tree and says it did, or, when `busy`, says another run holds the lock.
+   */
+  function hostClones(asked: string[], busy = false): ManagedClones {
     return {
       provide: (targets) => [...targets],
       use: (_clone, read) => read(true),
       release: () => {},
-      removing: (clone) => {
-        then()
+      removing: (clone, _tree, remove) => {
         asked.push(clone)
-        return false
+        if (busy) return false
+        remove()
+        return true
       },
       keeping: () => true,
       close: () => {},
+      cloneDir: clonesDir,
     }
   }
 
+  /** git that records each directory it runs in, by real path. */
+  function spyGit(ranIn: string[]): CommandRunner {
+    return {
+      run: (argv, opts) => {
+        if (opts?.cwd !== undefined) {
+          try {
+            ranIn.push(realpathSync.native(opts.cwd))
+          } catch {
+            ranIn.push(opts.cwd)
+          }
+        }
+        return git.run(argv, opts)
+      },
+    }
+  }
+
+  /** acme/api as a clone of the clone directory: bare, with its marker, by real path. */
+  function realClone(): string {
+    const clone = join(clonesDir(), 'github.com', 'acme', 'api.git')
+    mkdirSync(dirname(clone), { recursive: true })
+    sh(scratch, 'clone', '-q', '--bare', api.bare.dir, clone)
+    writeFileSync(join(clone, CLONE_MARKER), '{}\n')
+    return realpathSync.native(clone)
+  }
+
+  /**
+   * acme/api#1's kept tree in `clone`, as a run served from the clone keeps one, its run dead. Its
+   * record names no head or base, so the PR counts as moved since.
+   */
+  function keptIn(clone: string): string {
+    const runs = join(paths.worktrees, 'github.com', 'acme', 'api')
+    mkdirSync(runs, { recursive: true })
+    const tree = join(runs, '2147483646.1')
+    const branch = 'pr-update/failed-acme-api-1'
+    sh(clone, 'worktree', 'add', '-q', '-b', branch, tree, 'main')
+    mkdirSync(keptDir(), { recursive: true })
+    const record = { repo: 'acme/api', number: 1, head: 'topic', base: 'main' }
+    writeFileSync(
+      recordFile(),
+      JSON.stringify({
+        ...record,
+        headOid: null,
+        baseOid: null,
+        path: tree,
+        branch,
+        gitDir: clone,
+      }),
+    )
+    return tree
+  }
+
+  /** acme/api's main moves, and a second checkout of it, cloned after, serves the next run. */
+  function movedToOther(): string {
+    api.worker.commit('main again', { 'n.txt': 'n\n' })
+    api.worker.git.push('origin', 'main')
+    const other = join(scratch, 'other')
+    sh(scratch, 'clone', '-q', api.bare.dir, other)
+    return other
+  }
+
+  const notAClone = (owner: string, why: string) =>
+    `its owner ${owner} is not a clone pr-update may change: ${why}`
+  /** Why a git directory outside the clone directory is not used. */
+  const outside = (gitDir: string) =>
+    notAClone(gitDir, `${gitDir} is not in the clone directory ${clonesDir()}, so it is not used`)
+
+  test('a marker copied into the checkout, outside the clone directory: --discard-kept leaves it and its owner alone, and says why', async () => {
+    verifyOk = false
+    await update({ args: { keepFailed: true } })
+    const kept = keptTree()
+    // A plain file the person owns, in a checkout no one else can write to: only where the
+    // checkout is says it is not a clone.
+    writeFileSync(join(ownGitDir(), CLONE_MARKER), '{}\n')
+    const asked: string[] = []
+    const out = await update({ args: { discardKept: true }, clones: hostClones(asked) })
+    const why = outside(ownGitDir())
+    expect(asked).toEqual([])
+    expect(out.discarded ?? []).toEqual([])
+    expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
+    expect(out.skipped.map((s) => s.reason)).toEqual([`kept worktree ${kept} stays: ${why}`])
+    expect(existsSync(kept)).toBe(true)
+    expect(worktreesOf(api.worker.dir)).toContain(realpathSync.native(kept))
+    expect(renderUpdateText(out)).toContain(`! kept record ${recordFile()} left alone: ${why}`)
+  })
+
+  test('a record that spells its owner through `..` into the clone directory is refused, and no lock is asked for', async () => {
+    verifyOk = false
+    await update({ args: { keepFailed: true } })
+    const kept = keptTree()
+    writeFileSync(join(ownGitDir(), CLONE_MARKER), '{}\n')
+    // A clone directory beside the checkout: `<beside>/../<checkout>/.git` is three levels under
+    // it, as a clone's `<host>/<owner>/<name>.git` is, though it is the checkout's own.
+    const checkout = dirname(ownGitDir())
+    const beside = join(dirname(checkout), 'clones')
+    mkdirSync(beside)
+    const spelled = `${beside}/../${basename(checkout)}/.git`
+    const record = JSON.parse(readFileSync(recordFile(), 'utf8'))
+    writeFileSync(recordFile(), JSON.stringify({ ...record, gitDir: spelled }))
+    const asked: string[] = []
+    const out = await update({
+      args: { discardKept: true },
+      clones: { ...hostClones(asked), cloneDir: () => beside },
+    })
+    const why = `its owner ${spelled} is not used: it is not written as a plain path (${ownGitDir()})`
+    expect(asked).toEqual([])
+    expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
+    expect(existsSync(kept)).toBe(true)
+    expect(worktreesOf(api.worker.dir)).toContain(realpathSync.native(kept))
+  })
+
+  test('a marker copied into another checkout, outside the clone directory: no git runs there, a moved PR and --discard-kept leave it', async () => {
+    verifyOk = false
+    await update({ args: { keepFailed: true } })
+    const kept = keptTree()
+    writeFileSync(join(ownGitDir(), CLONE_MARKER), '{}\n')
+    const other = movedToOther()
+    const why = outside(ownGitDir())
+
+    for (const args of [{ keepFailed: true }, { discardKept: true }]) {
+      const ranIn: string[] = []
+      const asked: string[] = []
+      const out = await update({
+        checkout: other,
+        args,
+        runner: spyGit(ranIn),
+        clones: hostClones(asked),
+      })
+      expect(ranIn).not.toContain(ownGitDir())
+      expect(asked).toEqual([])
+      expect(out.discarded ?? []).toEqual([])
+      expect(out.results).toEqual([])
+      expect(out.skipped.map((s) => s.reason)).toEqual([`kept worktree ${kept} stays: ${why}`])
+      if (args.discardKept === true) {
+        expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
+      }
+    }
+    expect(existsSync(kept)).toBe(true)
+    expect(worktreesOf(api.worker.dir)).toContain(realpathSync.native(kept))
+  })
+
   // A symbolic link needs a privilege on Windows.
   test.skipIf(process.platform === 'win32')(
-    'with a dangling marker, --discard-kept removes it only under the clone’s lock',
+    'a clone of the clone directory whose marker dangles: no git runs there, a moved PR and --discard-kept leave it',
     async () => {
-      verifyOk = false
-      await update({ args: { keepFailed: true } })
-      const kept = keptTree()
-      symlinkSync(join(scratch, 'nowhere'), join(ownGitDir(), CLONE_MARKER))
-      const asked: string[] = []
-      await update({ args: { discardKept: true }, clones: busyClones(asked) })
-      expect(asked).toEqual([ownGitDir()])
-      expect(existsSync(kept)).toBe(true)
-    },
-  )
+      const clone = realClone()
+      const kept = keptIn(clone)
+      const marker = join(clone, CLONE_MARKER)
+      rmSync(marker)
+      symlinkSync(join(scratch, 'nowhere'), marker)
+      const why = notAClone(clone, `${marker} is not a plain file, so ${clone} is not used`)
 
-  test.skipIf(process.platform === 'win32')(
-    'with a dangling marker and no clones to take its lock, --discard-kept refuses it',
-    async () => {
-      verifyOk = false
-      await update({ args: { keepFailed: true } })
-      const kept = keptTree()
-      symlinkSync(join(scratch, 'nowhere'), join(ownGitDir(), CLONE_MARKER))
-      const out = await update({ args: { discardKept: true } })
+      for (const args of [{}, { discardKept: true }]) {
+        const ranIn: string[] = []
+        const asked: string[] = []
+        const out = await update({ args, runner: spyGit(ranIn), clones: hostClones(asked) })
+        expect(ranIn).not.toContain(clone)
+        expect(asked).toEqual([])
+        expect(out.discarded ?? []).toEqual([])
+        expect(out.skipped.map((s) => s.reason)).toEqual([`kept worktree ${kept} stays: ${why}`])
+        if (args.discardKept === true) {
+          expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
+        }
+      }
       expect(existsSync(kept)).toBe(true)
-      expect(JSON.stringify(out)).toContain(
-        'claims to be, a managed clone (it holds pr-update-clone.json)',
-      )
+      expect(worktreesOf(clone)).toContain(kept)
     },
   )
 
   test.runIf(canDenyAccess)(
-    'with a marker that cannot be read, --discard-kept removes it only under the clone’s lock',
+    'a clone of the clone directory whose marker cannot be read: --discard-kept leaves it and its owner alone',
+    async () => {
+      const clone = realClone()
+      const kept = keptIn(clone)
+      const asked: string[] = []
+      chmodSync(clone, 0o600)
+      let out: Awaited<ReturnType<typeof update>>
+      try {
+        out = await update({ args: { discardKept: true }, clones: hostClones(asked) })
+      } finally {
+        chmodSync(clone, 0o755)
+      }
+      expect(asked).toEqual([])
+      expect(out.keptRefused).toEqual([
+        {
+          record: recordFile(),
+          reason: notAClone(clone, `${clone} cannot be read, so it is not used`),
+        },
+      ])
+      expect(existsSync(kept)).toBe(true)
+      expect(worktreesOf(clone)).toContain(kept)
+    },
+  )
+
+  test('a clone of the clone directory: --discard-kept removes it under the clone’s lock, and not when it is busy', async () => {
+    const clone = realClone()
+    const kept = keptIn(clone)
+    const busy: string[] = []
+    await update({ args: { discardKept: true }, clones: hostClones(busy, true) })
+    // Asked by --discard-kept, and again for the PR, which moved.
+    expect(busy).toEqual([clone, clone])
+    expect(existsSync(kept)).toBe(true)
+
+    const asked: string[] = []
+    const out = await update({ args: { discardKept: true }, clones: hostClones(asked) })
+    expect(asked).toEqual([clone])
+    expect(out.discarded).toEqual([kept])
+    expect(existsSync(kept)).toBe(false)
+    expect(worktreesOf(clone)).toEqual([clone])
+    expect(sh(clone, 'branch', '--list', 'pr-update/*')).toBe('')
+  })
+
+  test('a clone of the clone directory: a PR that moved discards it through the clone, under its lock', async () => {
+    const clone = realClone()
+    const kept = keptIn(clone)
+    const asked: string[] = []
+    const out = await update({ clones: hostClones(asked) })
+    expect(asked).toEqual([clone])
+    expect(out.discarded).toEqual([kept])
+    expect(out.results.map((r) => r.status)).toEqual(['updated'])
+    expect(existsSync(kept)).toBe(false)
+  })
+
+  test('a host whose cloneDir is a method using `this` has its clone’s kept tree discarded', async () => {
+    const clone = realClone()
+    const kept = keptIn(clone)
+    /** A host written as a class, as a library host may write one. */
+    class Host implements ManagedClones {
+      root = clonesDir()
+      asked: string[] = []
+      provide(targets: Parameters<ManagedClones['provide']>[0]) {
+        return [...targets]
+      }
+      use<T>(_clone: string, read: (mayFetch: boolean) => T): T {
+        return read(true)
+      }
+      release(): void {}
+      removing(clone: string, _tree: unknown, remove: () => void): boolean {
+        this.asked.push(clone)
+        remove()
+        return true
+      }
+      keeping(): boolean {
+        return true
+      }
+      close(): void {}
+      cloneDir(): string {
+        return this.root
+      }
+    }
+    const host = new Host()
+    const out = await update({ args: { discardKept: true }, clones: host })
+    expect(out.keptRefused ?? []).toEqual([])
+    expect(host.asked).toEqual([clone])
+    expect(out.discarded).toEqual([kept])
+    expect(existsSync(kept)).toBe(false)
+  })
+
+  test('a clone, with no clone directory to check it against, is refused and its PR skipped', async () => {
+    const clone = realClone()
+    const kept = keptIn(clone)
+    const why = `its owner ${clone} claims to be a managed clone (it holds ${CLONE_MARKER}), and there is no clone directory to check it against`
+    const out = await update({ args: { discardKept: true } })
+    expect(out.keptRefused).toEqual([{ record: recordFile(), reason: why }])
+    expect(out.skipped.map((s) => s.reason)).toEqual([`kept worktree ${kept} stays: ${why}`])
+    expect(existsSync(kept)).toBe(true)
+  })
+})
+
+describe('a kept tree whose owner is another checkout', () => {
+  test.runIf(canDenyAccess)(
+    'whose config others can write: no git runs there, a moved PR and --discard-kept leave it, as kept push does',
     async () => {
       verifyOk = false
       await update({ args: { keepFailed: true } })
       const kept = keptTree()
-      const gitDir = ownGitDir()
-      // Its git directory stops being searchable once the run has listed its worktrees there,
-      // just before the discard asks whether it is a clone.
-      let armed = true
-      const runner: CommandRunner = {
-        run: (argv, opts) => {
-          const r = git.run(argv, opts)
-          const at = opts?.cwd === undefined ? null : realpathSync.native(opts.cwd)
-          if (armed && at === gitDir && argv.includes('worktree') && argv.includes('list')) {
-            armed = false
-            chmodSync(gitDir, 0o600)
-          }
-          return r
-        },
-      }
-      const asked: string[] = []
+      api.worker.commit('main again', { 'n.txt': 'n\n' })
+      api.worker.git.push('origin', 'main')
+      const other = join(scratch, 'other')
+      sh(scratch, 'clone', '-q', api.bare.dir, other)
+      const config = join(ownGitDir(), 'config')
+      chmodSync(config, 0o666)
       try {
-        await update({
-          args: { discardKept: true },
-          runner,
-          clones: busyClones(asked, () => chmodSync(gitDir, 0o755)),
-        })
+        for (const args of [{ keepFailed: true }, { discardKept: true }]) {
+          const ranIn: string[] = []
+          const out = await update({
+            checkout: other,
+            args,
+            runner: {
+              run: (argv, opts) => {
+                if (opts?.cwd !== undefined) ranIn.push(realpathSync.native(opts.cwd))
+                return git.run(argv, opts)
+              },
+            },
+          })
+          expect(ranIn).not.toContain(ownGitDir())
+          expect(out.discarded ?? []).toEqual([])
+          const [reason] = out.skipped.map((s) => s.reason)
+          expect(reason).toContain(
+            `kept worktree ${kept} stays: its owner ${ownGitDir()} is not used: ${config}`,
+          )
+          if (args.discardKept === true) {
+            expect(out.keptRefused?.[0]?.reason).toContain(
+              `its owner ${ownGitDir()} is not used: ${config}`,
+            )
+          }
+        }
       } finally {
-        chmodSync(gitDir, 0o755)
+        chmodSync(config, 0o644)
       }
-      expect(armed).toBe(false)
-      expect(asked).toEqual([gitDir])
       expect(existsSync(kept)).toBe(true)
+      expect(worktreesOf(api.worker.dir)).toContain(realpathSync.native(kept))
+    },
+  )
+
+  test.runIf(canDenyAccess)(
+    'that is the project root, whose config others can write: a moved PR served from another checkout still discards it',
+    async () => {
+      // acme/api's checkout is the project root, and serves the first run.
+      const asRoot = { projectRoot: api.worker.dir }
+      verifyOk = false
+      await update({ ...asRoot, args: { keepFailed: true } })
+      const kept = keptTree()
+      api.worker.commit('main again', { 'n.txt': 'n\n' })
+      api.worker.git.push('origin', 'main')
+      const other = join(scratch, 'other')
+      sh(scratch, 'clone', '-q', api.bare.dir, other)
+      // Past what the folder rule allows of a located checkout's git directory; the run runs git
+      // in the project root anyway.
+      const config = join(ownGitDir(), 'config')
+      chmodSync(config, 0o666)
+      verifyOk = true
+      let out: Awaited<ReturnType<typeof update>>
+      try {
+        out = await update({ ...asRoot, checkout: other })
+      } finally {
+        chmodSync(config, 0o644)
+      }
+      expect(out.discarded).toEqual([kept])
+      expect(out.results.map((r) => r.status)).toEqual(['updated'])
+      expect(existsSync(kept)).toBe(false)
+      expect(worktreesOf(api.worker.dir)).toEqual([realpathSync.native(api.worker.dir)])
     },
   )
 })
@@ -905,7 +1192,7 @@ describe('a located target kept worktree, when something is off', () => {
         expect((await update({ args: { discardKept: true } })).keptRefused).toEqual([
           {
             record: recordFile(),
-            reason: "its owner's worktrees could not be listed",
+            reason: `its owner ${gitDir} claims to be a managed clone (it holds ${CLONE_MARKER}), and there is no clone directory to check it against`,
           },
         ])
         expect((await update()).skipped.map((s) => s.reason)).toEqual([
