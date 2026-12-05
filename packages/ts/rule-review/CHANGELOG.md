@@ -1,5 +1,14 @@
 # @osdlc/rule-review
 
+## 0.4.15
+
+### Patch Changes
+
+- Updated dependencies [cd3c10f]
+- Updated dependencies [fba8690]
+  - @osdlc/agent-call@0.16.0
+  - @osdlc/typed-git@0.24.0
+
 ## 0.4.14
 
 ### Patch Changes
