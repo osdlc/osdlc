@@ -97,6 +97,16 @@ Left open: whether a type's folder may sit inside another type's folder, such as
 for a type `meals` that extends `events`. Today every record below `events/` is an `events`
 record.
 
+## `_schema/` and `_references/` stay apart
+
+`_schema/` and `_references/` are two folders at the corpus root. They are not nested under one
+reserved folder.
+
+- Records link into `_references/` by path, and people write those links by hand. A deeper folder
+  makes every such link longer, and moving it breaks every link that exists.
+- The two have different owners. People write `_schema/`. The `sync` command writes
+  `_references/` and deletes what it did not write there.
+
 ## Not decided here
 
 - One type for several folders, and any match rule. Not needed yet.
