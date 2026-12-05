@@ -5,7 +5,7 @@ import { writeJsonAtomic } from '@osdlc/repo-cleaner'
 import { z } from 'zod'
 
 import { ExplanationSchema } from './explain.ts'
-import { COST_DESCRIPTIONS, DROP_REASONS, LEVELS } from './types.ts'
+import { COST_DESCRIPTIONS, DELETE_OUTCOMES, DROP_REASONS, LEVELS } from './types.ts'
 
 /**
  * 3: a plan records the file behind each descriptor plugin it ran. A plan of
@@ -120,20 +120,50 @@ export const StepSchema = z.object({
   result: z.enum(['ok', 'failed', 'skipped', 'would-run']),
   /** The owner's result sentence; null when the delete did not run. */
   delete: z.string().nullable(),
+  /** What the delete came to, when its owner said; absent in a receipt from before it was recorded. */
+  outcome: z.enum(DELETE_OUTCOMES).optional(),
+  /** Bytes the delete freed, when its owner measured them. */
+  freed: z.number().optional(),
   /** Why it did not complete: a failed prepare or delete, or the reason it was skipped. */
   error: z.string().nullable(),
-  /** Each plugin told after the delete, with its error if it failed. */
-  notified: z.array(z.object({ plugin: z.string(), error: z.string().nullable() })),
+  /**
+   * Each plugin told after the delete, with its error if it failed, and
+   * `outcome: 'not-tracked'` with its `text` when it kept no record of it.
+   */
+  notified: z.array(
+    z.object({
+      plugin: z.string(),
+      error: z.string().nullable(),
+      outcome: z.literal('not-tracked').optional(),
+      text: z.string().optional(),
+    }),
+  ),
   /** Why it failed or was skipped, told for a person. */
   explain: ExplanationSchema.optional(),
 })
 
 export type Step = z.infer<typeof StepSchema>
 
+/**
+ * What a run came to, for a person: `done`, every row deleted; `partly-done`,
+ * some deleted and some not; `nothing-deleted`; `stopped`, the run stopped
+ * before its end (Ctrl-C, or a failure that stops every row after it).
+ */
+export const RUN_OUTCOMES = ['done', 'partly-done', 'nothing-deleted', 'stopped'] as const
+
+export type RunOutcome = (typeof RUN_OUTCOMES)[number]
+
 export const ReceiptSchema = z.object({
   version: z.literal(RECEIPT_VERSION),
   plan: z.string(),
+  /**
+   * `failed` when any row's step failed or was skipped; see `outcome` for how much was
+   * done. Rows the re-check left out (`dropped`) do not count here, so `complete` can
+   * come with `outcome: 'partly-done'`.
+   */
   status: z.enum(['dry-run', 'running', 'complete', 'failed']),
+  /** What the run came to, once it finished; absent in a dry run, a running one, and an older receipt. */
+  outcome: z.enum(RUN_OUTCOMES).optional(),
   startedAt: z.string(),
   finishedAt: z.string().nullable(),
   warnings: z.array(z.string()),
@@ -142,6 +172,25 @@ export const ReceiptSchema = z.object({
 })
 
 export type Receipt = z.infer<typeof ReceiptSchema>
+
+/** How {@link clean} words a row skipped because the run stopped; an older receipt is read by it. */
+export const STOPPED_PREFIX = 'the run stopped: '
+
+/**
+ * What a finished run of `steps` came to (see {@link RUN_OUTCOMES}).
+ * `stopped`: the run stopped before its end; unset, read from the steps, as
+ * an older receipt that records no outcome says it only there. `leftOut`:
+ * how many rows the re-check left out, which keep a run from being done.
+ */
+export function runOutcome(steps: readonly Step[], stopped?: boolean, leftOut = 0): RunOutcome {
+  const halted =
+    stopped ??
+    steps.some((s) => s.result === 'skipped' && (s.error ?? '').startsWith(STOPPED_PREFIX))
+  if (halted) return 'stopped'
+  const ok = steps.filter((s) => s.result === 'ok').length
+  if (ok === 0) return 'nothing-deleted'
+  return ok === steps.length && leftOut === 0 ? 'done' : 'partly-done'
+}
 
 /**
  * Parse a plan's JSON text; `source` names where it came from, for the error.

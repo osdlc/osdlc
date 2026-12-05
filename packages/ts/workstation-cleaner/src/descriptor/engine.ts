@@ -49,6 +49,7 @@ import {
   definePlugin,
   type Candidate,
   type Ctx,
+  type DeleteResult,
   type MaybePromise,
   type Objection,
   type Plugin,
@@ -1322,7 +1323,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
    * the others; one that changed meanwhile does. Throws, with what was removed,
    * when not all of them were.
    */
-  const removeRest = async (c: Candidate, ctx: Ctx): Promise<string> => {
+  const removeRest = async (c: Candidate, ctx: Ctx): Promise<DeleteResult> => {
     const ev = c.evidence as Evidence
     const matches = rows.get(c.id)?.rest
     if (matches === undefined || digestOf(matches) !== ev.rest?.digest) {
@@ -1332,7 +1333,11 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       )
     }
     const left = matches.filter(present)
-    if (left.length === 0) return `already gone: every match of ${c.id}`
+    const allGone: DeleteResult = {
+      text: `already gone: every match of ${c.id}`,
+      outcome: 'already-gone',
+    }
+    if (left.length === 0) return allGone
     const link = left.find(isLink)
     if (link !== undefined) {
       throw failure('fail:symlink', `${link} is now a symlink; it is not followed`)
@@ -1352,8 +1357,8 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       else throw failure('fail:refused-now', `${c.id} was not deleted: ${p}: ${changed}`)
     }
     // Every one went while it was checked.
-    if (idle.length === 0 && kept.length === 0) return `already gone: every match of ${c.id}`
-    const done: string[] = []
+    if (idle.length === 0 && kept.length === 0) return allGone
+    const done: DeleteResult[] = []
     const fails: string[] = []
     let untried = idle.length
     for (const p of idle) {
@@ -1369,19 +1374,28 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       if (changed !== null && changed !== UNREADABLE) break
       if (changed !== null) continue
       try {
-        done.push(kit.remove(p, ctx))
+        done.push(kit.removeFolder(p, ctx))
       } catch (err) {
         fails.push(`${p}: ${errorText(err)}`)
       }
     }
     if (fails.length === 0 && done.length > 0) {
-      return [...done, ...kept.map((k) => `left ${k}`)].join('; ')
+      const removed = done.filter((r) => r.outcome === 'removed')
+      // Freed is said only when every folder removed was measured.
+      const freed = removed.every((r) => r.freed !== undefined)
+        ? removed.reduce((sum, r) => sum + r.freed!, 0)
+        : undefined
+      return {
+        text: [...done.map((r) => r.text), ...kept.map((k) => `left ${k}`)].join('; '),
+        outcome: removed.length === 0 ? 'already-gone' : 'removed',
+        ...(freed === undefined ? {} : { freed }),
+      }
     }
     throw failure(
       'fail:rest-partial',
       [
         `removed ${done.length} of ${left.length} matches`,
-        ...done,
+        ...done.map((r) => r.text),
         ...[...fails, ...kept].map((f) => `not removed: ${f}`),
         ...(untried === 0 ? [] : [`${untried} not tried`]),
       ].join('; '),
@@ -1473,7 +1487,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
       if (path === undefined) throw failure('fail:not-folder', `${c.id} is not a folder`)
       if (isLink(path))
         throw failure('fail:symlink', `${path} is now a symlink; it is not followed`)
-      if (!present(path)) return `already gone: ${path}`
+      if (!present(path)) return { text: `already gone: ${path}`, outcome: 'already-gone' }
       const why = refusal(c, [path], ctx)
       if (why !== null) throw failure('fail:refused-now', `${path} was not deleted: ${why}`)
       if (ev.action === 'command') {
@@ -1487,7 +1501,7 @@ function engine(name: string, d: Descriptor, kit: Kit, at: EngineAt): Plugin {
           legend,
         )
       }
-      return kit.remove(path, ctx)
+      return kit.removeFolder(path, ctx)
     },
   }
 }
@@ -1509,12 +1523,12 @@ async function runCommand(
   home: string,
   ctx: Ctx,
   legend: Legend,
-): Promise<string> {
+): Promise<DeleteResult> {
   let real: string
   try {
     real = realpathSync(path)
   } catch (err) {
-    if (!present(path)) return `already gone: ${path}`
+    if (!present(path)) return { text: `already gone: ${path}`, outcome: 'already-gone' }
     throw err
   }
   const fill = (text: string): string => text.replaceAll('{path}', real)
@@ -1531,5 +1545,10 @@ async function runCommand(
     const text = `${argv.join(' ')} failed (${how}${partial})${said === '' ? '' : `: ${said}`}`
     throw new ExplainedError(text, tellOf(legend, 'fail:command', text))
   }
-  return `ran ${argv.join(' ')}; ${bytesText(before)} before, ${bytesText(kit.size(real))} after`
+  const after = kit.size(real)
+  const text = `ran ${argv.join(' ')}; ${bytesText(before)} before, ${bytesText(after)} after`
+  // Only two measures say what it freed; the one before is the survey's.
+  if (before === null || after === null) return { text }
+  const freed = Math.max(0, before - after)
+  return { text, outcome: freed === 0 ? 'freed-nothing' : 'removed', freed }
 }

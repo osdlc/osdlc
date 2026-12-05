@@ -1193,7 +1193,7 @@ export function toolchainsPlugin(
         )
       }
       const stat = lstatSync(path, { throwIfNoEntry: false })
-      if (stat === undefined) return `already gone: ${path}`
+      if (stat === undefined) return { text: `already gone: ${path}`, outcome: 'already-gone' }
       // `rustup toolchain uninstall` would remove what a link leads to.
       if (!stat.isDirectory()) throw failure('fail:not-folder', `${path} is no longer a folder`)
       // A checkout may have pinned it, or it may have become the default, since the survey.
@@ -1203,7 +1203,7 @@ export function toolchainsPlugin(
       if (!sameFingerprint(now.candidate.evidence, c.evidence)) {
         throw failure('fail:changed', `${path} changed: ${now.candidate.why}`)
       }
-      if (tool !== 'rustup') return kit.remove(path, ctx)
+      if (tool !== 'rustup') return kit.removeFolder(path, ctx)
       const name = basename(path)
       await kit.run(['rustup', 'toolchain', 'uninstall', name], {
         env: rustupEnv,
@@ -1217,7 +1217,7 @@ export function toolchainsPlugin(
           `${path} is still there after rustup toolchain uninstall ${name}`,
         )
       }
-      return `rustup toolchain uninstall ${name} removed ${path}`
+      return { text: `rustup toolchain uninstall ${name} removed ${path}`, outcome: 'removed' }
     },
   })
 }

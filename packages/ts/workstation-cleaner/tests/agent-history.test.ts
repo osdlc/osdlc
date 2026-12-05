@@ -111,7 +111,7 @@ function fixture(): Fixture {
 }
 
 /** `plugin.delete` on `c`, a throw as a rejection. */
-const deleting = async (plugin: Plugin, c: Candidate, ctx: Ctx): Promise<string> =>
+const deleting = async (plugin: Plugin, c: Candidate, ctx: Ctx): Promise<unknown> =>
   plugin.delete!(c, ctx)
 
 const refusals = (s: Awaited<ReturnType<typeof survey>>, id: string): string[] =>

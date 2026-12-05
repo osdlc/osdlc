@@ -7,6 +7,7 @@
 export { z } from 'zod'
 export {
   COST_DESCRIPTIONS,
+  DELETE_OUTCOMES,
   FatalRun,
   HOOKS,
   LEVELS,
@@ -14,6 +15,9 @@ export {
   definePlugin,
   type Candidate,
   type CostDescription,
+  type DeleteOutcome,
+  type DeleteResult,
+  type NotifyResult,
   type Ctx,
   type Detection,
   type Hook,
