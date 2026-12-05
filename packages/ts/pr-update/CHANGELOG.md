@@ -1,5 +1,20 @@
 # @osdlc/pr-update
 
+## 0.20.1
+
+### Patch Changes
+
+- Updated dependencies [cd3c10f]
+- Updated dependencies [cd3c10f]
+- Updated dependencies [fba8690]
+  - @osdlc/agent-call@0.16.0
+  - @osdlc/agent-seat@0.11.0
+  - @osdlc/typed-git@0.24.0
+  - @osdlc/code-host@0.8.9
+  - @osdlc/ecosystem@0.1.2
+  - @osdlc/ref-lease@0.4.1
+  - @osdlc/trust-repo@0.6.1
+
 ## 0.20.0
 
 ### Minor Changes
