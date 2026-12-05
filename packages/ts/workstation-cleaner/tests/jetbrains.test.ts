@@ -545,7 +545,10 @@ describe('version folders', () => {
     const plugin = make(h)
     const c = (await survey([plugin], ctx())).candidates[0]!
     renameSync(c.path!, join(h.home, 'moved'))
-    expect(await plugin.delete!(c, ctx())).toBe(`already gone: ${c.path}`)
+    expect(await plugin.delete!(c, ctx())).toEqual({
+      text: `already gone: ${c.path}`,
+      outcome: 'already-gone',
+    })
   })
 
   test('built directly with jetbrainsPlugin, its kit is still bound by the core', async () => {

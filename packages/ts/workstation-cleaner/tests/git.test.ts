@@ -21,7 +21,7 @@ import { shellJoin, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { RISKS, type Kind } from '@osdlc/repo-cleaner'
+import { REMOVAL_CODES, RISKS, type Kind } from '@osdlc/repo-cleaner'
 
 import {
   BUILT_IN_PLUGINS,
@@ -38,13 +38,15 @@ import {
   inspect,
   plan,
   pluginKit,
+  summarize,
   survey,
   type Ctx,
+  type DeleteResult,
   type GitPluginOptions,
   type Plugin,
 } from '../src/index.ts'
 import { explanationOf, shellQuote, shellWords } from '../src/explain.ts'
-import { GIT_LEGEND, costOf } from '../src/git.ts'
+import { GIT_LEGEND, costOf, refusalKey } from '../src/git.ts'
 import { planView } from '../src/view.ts'
 import { contractSuite, fakeContext, fakeRunner } from '../src/testing.ts'
 
@@ -277,7 +279,15 @@ describe('the git plugin', () => {
     const pick = [`worktree:${fx.worktree}`, `branch:${realpathSync(fx.root)}:wt-branch`]
     const receipt = await clean(plan(s, { select: pick }), [fx.plugin], fx.ctx, { receiptPath })
     expect(receipt.steps.map((x) => [x.id, x.result])).toEqual(pick.map((id) => [id, 'ok']))
-    expect(receipt.steps[0]!.delete).toBe('directory gone and unregistered')
+    expect(receipt.steps[0]).toMatchObject({
+      delete: "removed the worktree folder and git's record of it",
+      outcome: 'removed',
+      freed: expect.any(Number),
+    })
+    expect(receipt.steps[1]).toMatchObject({
+      delete: 'deleted branch wt-branch',
+      outcome: 'removed',
+    })
     expect(existsSync(fx.worktree)).toBe(false)
     expect(branches(fx.root)).not.toContain('wt-branch')
     expect(branches(fx.root)).toContain('unmerged')
@@ -523,7 +533,7 @@ describe('the git plugin', () => {
     for (const name of ['unmerged', 'other']) {
       const c = found.find((x) => x.id === `branch:${realpathSync(fx.root)}:${name}`)!
       expect(plugin.prepare!(c, ctx)).toContain('refs/heads/archive/')
-      expect(plugin.delete!(c, ctx)).toContain('refs/heads/archive/')
+      expect((plugin.delete!(c, ctx) as DeleteResult).text).toContain('refs/heads/archive/')
     }
     expect(branches(fx.root)).not.toContain('other')
     expect(archives(fx.bare)).toHaveLength(2)
@@ -863,6 +873,308 @@ describe('explanations', () => {
     const row = s.candidates.find((c) => c.id === id)!
     expect(row.heldBecause?.title).toBe(GIT_LEGEND['held:blocked']!.title)
     expect((row.heldBecause!.todo ?? []).some((t) => t.flag?.startsWith('--pick'))).toBe(false)
+  })
+
+  test("each of repo-cleaner's refusal codes has its own legend entry, saying what it means and what to do", () => {
+    const keys = REMOVAL_CODES.map((code) =>
+      refusalKey({ code } as Parameters<typeof refusalKey>[0]),
+    )
+    expect(new Set(keys).size).toBe(REMOVAL_CODES.length)
+    for (const key of keys) {
+      expect(GIT_LEGEND[key]?.title, key).toBeTruthy()
+      expect(GIT_LEGEND[key]?.means, key).toBeTruthy()
+      expect(GIT_LEGEND[key]?.todo?.length, key).toBeGreaterThan(0)
+    }
+    expect(refusalKey(null)).toBe('fail:git-failed')
+  })
+
+  test('a prune that would drop other broken worktrees names them all and the exact command', async () => {
+    const fx = fixture()
+    const away = realpathSync(mkdtempSync(join(tmpdir(), 'hc-prune-')))
+    cleanups.push(() => rmSync(away, { recursive: true, force: true }))
+    const [a, b] = [join(away, 'gone-a'), join(away, 'gone-b')]
+    // Each folder stays, without its .git: only git worktree prune drops its record.
+    for (const at of [a, b]) {
+      sh(fx.root, ['worktree', 'add', '-q', '-b', basename(at), at, 'main'])
+      rmSync(join(at, '.git'))
+    }
+    const ctx = fakeContext({ cwd: fx.root, targets: [fx.root, away] })
+    const s = await survey([fx.plugin], ctx)
+    const receipt = await clean(plan(s, { select: [`worktree:${a}`] }), [fx.plugin], ctx)
+    const step = receipt.steps[0]!
+    expect(step).toMatchObject({ result: 'failed', error: `refused: pruning would also drop ${b}` })
+    expect(step.explain).toEqual({
+      title: GIT_LEGEND['fail:prune-drops-others']!.title,
+      means: GIT_LEGEND['fail:prune-drops-others']!.means,
+      why:
+        `This repo (${basename(fx.root)}) has 2 registered worktrees whose folders are missing or broken (git calls them prunable): gone-a and gone-b. ` +
+        'Removing one prunes them all, so it stopped. Not in this clean: gone-b.',
+      todo: [
+        { text: 'To finish: tick all 2 together and clean again' },
+        {
+          text: 'Or prune them all yourself, then sweep again',
+          flag: shellJoin(['git', '-C', realpathSync(fx.root), 'worktree', 'prune']),
+        },
+      ],
+    })
+    // Nothing was pruned.
+    expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(b)
+  })
+
+  /** The fixture's repository with broken worktrees: `left` ones without their .git, `gone` ones with no folder. */
+  const broken = (left: string[], gone: string[] = []) => {
+    const fx = fixture()
+    const away = realpathSync(mkdtempSync(join(tmpdir(), 'hc-prune-')))
+    cleanups.push(() => rmSync(away, { recursive: true, force: true }))
+    const at = (name: string): string => join(away, name)
+    for (const name of [...left, ...gone]) {
+      sh(fx.root, ['worktree', 'add', '-q', '-b', name, at(name), 'main'])
+    }
+    for (const name of left) rmSync(join(at(name), '.git'))
+    for (const name of gone) rmSync(at(name), { recursive: true })
+    const ctx = fakeContext({ cwd: fx.root, targets: [fx.root, away] })
+    const listed = (): string => sh(fx.root, ['worktree', 'list', '--porcelain'])
+    return { fx, at, ctx, listed, id: (name: string) => `worktree:${at(name)}` }
+  }
+
+  test('broken worktrees ticked together: each prune drops only its own record', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'], ['gone-c'])
+    const ids = ['left-a', 'left-b', 'gone-c'].map(id)
+    const receipt = await clean(
+      plan(await survey([fx.plugin], ctx), { select: ids }),
+      [fx.plugin],
+      ctx,
+    )
+    expect(receipt.steps.map((x) => [x.id, x.result, x.outcome])).toEqual(
+      ids.map((i) => [i, 'ok', 'freed-nothing']),
+    )
+    for (const name of ['left-a', 'left-b', 'gone-c']) expect(listed()).not.toContain(at(name))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('a row whose prepare failed keeps its record through the prune of another', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'])
+    const failing = acting((cid) => {
+      if (cid === id('left-b')) throw new Error('prepare failed')
+    })
+    const plugins = [fx.plugin, failing]
+    const ids = ['left-a', 'left-b'].map(id)
+    const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
+    const by = new Map(receipt.steps.map((x) => [x.id, x]))
+    expect(by.get(id('left-a'))).toMatchObject({ result: 'ok', outcome: 'freed-nothing' })
+    expect(by.get(id('left-b'))).toMatchObject({ result: 'failed', delete: null })
+    expect(listed()).not.toContain(at('left-a'))
+    // Still registered, and not left locked.
+    expect(listed()).toContain(at('left-b'))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('rows after the pruning row that fail, or are skipped when the run stops, keep their records', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b', 'left-c'])
+    // left-b's prepare stops the run, as Ctrl-C does: left-c is then skipped.
+    const stopping = acting((cid) => {
+      if (cid === id('left-b')) throw new FatalRun('stopped')
+    })
+    const plugins = [fx.plugin, stopping]
+    const ids = ['left-a', 'left-b', 'left-c'].map(id)
+    const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
+    expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
+      [id('left-a'), 'ok'],
+      [id('left-b'), 'failed'],
+      [id('left-c'), 'skipped'],
+    ])
+    expect(listed()).not.toContain(at('left-a'))
+    for (const name of ['left-b', 'left-c']) expect(listed()).toContain(at(name))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test("an earlier row whose prepare failed keeps its record through a later row's prune", async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'])
+    const failing = acting((cid) => {
+      if (cid === id('left-a')) throw new Error('prepare failed')
+    })
+    const plugins = [fx.plugin, failing]
+    const ids = ['left-a', 'left-b'].map(id)
+    const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
+    expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
+      [id('left-a'), 'failed'],
+      [id('left-b'), 'ok'],
+    ])
+    expect(listed()).toContain(at('left-a'))
+    expect(listed()).not.toContain(at('left-b'))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('stopped (Ctrl-C) after the pruning row, the skipped row keeps its record', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'])
+    const stop = new AbortController()
+    const stopping = acting((cid) => {
+      if (cid === id('left-a')) stop.abort()
+    })
+    const plugins = [fx.plugin, stopping]
+    const ids = ['left-a', 'left-b'].map(id)
+    const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx, {
+      signal: stop.signal,
+    })
+    expect(receipt.steps.map((x) => [x.id, x.result])).toEqual([
+      [id('left-a'), 'ok'],
+      [id('left-b'), 'skipped'],
+    ])
+    expect(listed()).not.toContain(at('left-a'))
+    expect(listed()).toContain(at('left-b'))
+    expect(listed()).not.toMatch(/^locked/m)
+  })
+
+  test('in a German locale, a later row that fails keeps its record, and one outside the run is not pruned', async (t) => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b', 'left-c'])
+    const bin = ['git', '/opt/homebrew/bin/git', '/usr/local/bin/git'].find((b) =>
+      /^Entferne /m.test(
+        (({ stdout, stderr }) => stdout + stderr)(
+          spawnRunner(b).run(['worktree', 'prune', '--dry-run', '--verbose'], {
+            cwd: fx.root,
+            env: { LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', LANGUAGE: 'de' },
+          }),
+        ),
+      ),
+    )
+    if (bin === undefined) return t.skip()
+    const keys = ['LC_ALL', 'LANG', 'LANGUAGE'] as const
+    const was = keys.map((k) => process.env[k])
+    Object.assign(process.env, { LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', LANGUAGE: 'de' })
+    try {
+      const git = gitPlugin({
+        probe: idle,
+        git: spawnRunner(bin),
+        sweep: { remotes: [''], offline: true, provider: 'none' },
+      })
+      const failing = acting((cid) => {
+        if (cid === id('left-b')) throw new Error('prepare failed')
+      })
+      const plugins = [git, failing]
+      // left-c is not ticked: no prune may drop it.
+      const ids = ['left-a', 'left-b'].map(id)
+      const receipt = await clean(plan(await survey(plugins, ctx), { select: ids }), plugins, ctx)
+      expect(receipt.steps.map((x) => x.result)).not.toContain('ok')
+      for (const name of ['left-a', 'left-b', 'left-c']) expect(listed()).toContain(at(name))
+      // Ticked with left-c, left-a goes and left-b, whose prepare fails, stays.
+      const all = ['left-a', 'left-b', 'left-c'].map(id)
+      const again = await clean(plan(await survey(plugins, ctx), { select: all }), plugins, ctx)
+      expect(again.steps.map((x) => [x.id, x.result])).toEqual([
+        [id('left-a'), 'ok'],
+        [id('left-b'), 'failed'],
+        [id('left-c'), 'ok'],
+      ])
+      expect(listed()).toContain(at('left-b'))
+      expect(listed()).not.toMatch(/^locked/m)
+    } finally {
+      keys.forEach((k, i) => {
+        if (was[i] === undefined) delete process.env[k]
+        else process.env[k] = was[i]
+      })
+    }
+  })
+
+  test('a record git lists no folder for is never pruned, and the advice does not say to prune', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a'])
+    // No background gc: it would prune the record itself.
+    sh(fx.root, ['config', 'gc.auto', '0'])
+    const intact = at('intact')
+    sh(fx.root, ['worktree', 'add', '-q', '--detach', intact, 'main'])
+    const admin = join(realpathSync(fx.root), '.git', 'worktrees', 'intact')
+    rmSync(join(admin, 'gitdir'))
+    const s = await survey([fx.plugin], ctx)
+    const receipt = await clean(plan(s, { select: [id('left-a')] }), [fx.plugin], ctx)
+    expect(receipt.steps[0]).toMatchObject({
+      result: 'failed',
+      error: `refused: pruning would also drop ${admin}`,
+    })
+    const x = receipt.steps[0]!.explain!
+    expect(x.why).toContain('git knows no folder for intact')
+    expect(x.todo).toEqual([
+      {
+        text: 'First find the checkout of intact and run git worktree repair in it, or remove that record by hand if nothing uses it; then sweep again',
+      },
+    ])
+    expect(existsSync(admin)).toBe(true)
+    expect(listed()).toContain(at('left-a'))
+  })
+
+  test('a row the re-check drops is not in the run, so a prune that would drop it is refused', async () => {
+    const { fx, ctx, listed, id, at } = broken(['left-a', 'left-b'])
+    // Another plugin refuses left-b once the plan is made, so the re-check drops it.
+    let refusing = false
+    const blocker: Plugin = {
+      name: 'blocker',
+      detect: () => true,
+      object: () =>
+        refusing
+          ? [
+              {
+                by: 'blocker',
+                candidate: id('left-b'),
+                level: 'refuse',
+                code: 'busy',
+                reason: 'busy',
+              },
+            ]
+          : [],
+    }
+    const plugins = [fx.plugin, blocker]
+    const p = plan(await survey(plugins, ctx), { select: ['left-a', 'left-b'].map(id) })
+    refusing = true
+    const receipt = await clean(p, plugins, ctx)
+    expect(receipt.dropped.map((d) => [d.id, d.reason])).toEqual([[id('left-b'), 'blocked']])
+    expect(receipt.steps.map((x) => x.id)).toEqual([id('left-a')])
+    expect(receipt.steps[0]).toMatchObject({
+      result: 'failed',
+      error: `refused: pruning would also drop ${at('left-b')}`,
+    })
+    for (const name of ['left-a', 'left-b']) expect(listed()).toContain(at(name))
+  })
+
+  test('broken worktrees of one repository refused together share one explanation, so one card', async () => {
+    const fx = fixture()
+    const away = realpathSync(mkdtempSync(join(tmpdir(), 'hc-prune-')))
+    cleanups.push(() => rmSync(away, { recursive: true, force: true }))
+    const [a, b, c] = [join(away, 'left-a'), join(away, 'left-b'), join(away, 'gone-c')]
+    for (const at of [a, b, c]) {
+      sh(fx.root, ['worktree', 'add', '-q', '-b', basename(at), at, 'main'])
+    }
+    rmSync(join(a, '.git'))
+    rmSync(join(b, '.git'))
+    rmSync(c, { recursive: true })
+    const ctx = fakeContext({ cwd: fx.root, targets: [fx.root, away] })
+    const s = await survey([fx.plugin], ctx)
+    const ids = [a, b].map((at) => `worktree:${at}`)
+    const receipt = await clean(plan(s, { select: ids }), [fx.plugin], ctx)
+    expect(receipt.steps.map((x) => x.result)).toEqual(['failed', 'failed'])
+    const [first, second] = receipt.steps.map((x) => x.explain!)
+    expect(first).toEqual(second)
+    expect(first!.why).toContain('3 registered worktrees')
+    expect(first!.why).toContain('Not in this clean: gone-c.')
+    const refused = summarize(receipt).sections.find((x) => x.key === 'refused')!
+    expect(refused.cards.map((card) => card.rows.length)).toEqual([2])
+  })
+
+  test('a branch deleted since the survey is recorded as already gone', async () => {
+    const fx = fixture()
+    const s = await survey([fx.plugin], fx.ctx)
+    const id = `branch:${realpathSync(fx.root)}:wt-branch`
+    const p = plan(s, { select: [`worktree:${fx.worktree}`, id] })
+    const steps = (await clean(p, [fx.plugin], fx.ctx)).steps
+    expect(steps.map((x) => [x.id, x.result, x.outcome])).toEqual([
+      [`worktree:${fx.worktree}`, 'ok', 'removed'],
+      [id, 'ok', 'removed'],
+    ])
+    const again = fixture()
+    const s2 = await survey([again.plugin], again.ctx)
+    const id2 = `branch:${realpathSync(again.root)}:unmerged`
+    sh(again.root, ['branch', '-q', '-D', 'unmerged'])
+    const c = s2.candidates.find((x) => x.id === id2)!
+    expect(again.plugin.delete!(c, again.ctx)).toEqual({
+      text: 'branch unmerged was already gone',
+      outcome: 'already-gone',
+    })
   })
 
   test('a delete it cannot do says why, with the message unchanged', () => {

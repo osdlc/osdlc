@@ -341,7 +341,7 @@ describe('cargo plugin', () => {
     rmSync(wt, { recursive: true })
     const gone = cargoPlugin(options())
     const direct = await gone.delete!(s.candidates[0]!, ctxOf(root))
-    expect(direct).toBe(`already gone: ${dir}`)
+    expect(direct).toEqual({ text: `already gone: ${dir}`, outcome: 'already-gone' })
   })
 
   test('a worktree removed since the plan is dropped as gone', async () => {
@@ -618,7 +618,12 @@ describe('what one hook call costs', () => {
     const plugin = nodePlugin(options(), kit)
     const s = await survey([plugin], ctxOf(root))
     expect(sized).toEqual([join(wt, 'node_modules')])
-    expect(await plugin.delete!(s.candidates[0]!, ctxOf(root))).toMatch(/; freed \d+ bytes$/)
+    // Removed, with the bytes freed measured just before.
+    expect(await plugin.delete!(s.candidates[0]!, ctxOf(root))).toEqual({
+      text: expect.stringMatching(/; freed \d+ bytes$/),
+      outcome: 'removed',
+      freed: expect.any(Number),
+    })
     expect(sized).toHaveLength(1)
   })
 })

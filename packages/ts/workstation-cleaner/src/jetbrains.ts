@@ -699,7 +699,7 @@ export function jetbrainsPlugin(opts: JetbrainsOptions, kit: Kit): Plugin {
         const text = `${c.id} is not a folder`
         throw new ExplainedError(text, tell('fail:not-folder', text))
       }
-      if (!present(c.path)) return `already gone: ${c.path}`
+      if (!present(c.path)) return { text: `already gone: ${c.path}`, outcome: 'already-gone' }
       // Found and measured again, so an install, a project or a process that came back since the plan is seen.
       const env = envOf(ctx)
       const f = scan(env.layout, env.installs, c.path).find(
@@ -707,7 +707,7 @@ export function jetbrainsPlugin(opts: JetbrainsOptions, kit: Kit): Plugin {
       )
       checkAgain(c, f === undefined ? undefined : (rowOf(env, f, false) ?? undefined))
       await yieldToLimit(ctx)
-      return kit.remove(c.path, ctx)
+      return kit.removeFolder(c.path, ctx)
     },
   })
   // Built without `definePlugin` when called directly, so tie the kit here too.
