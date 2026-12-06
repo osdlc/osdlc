@@ -111,6 +111,8 @@ pub struct FindingSpec {
     pub pos: Option<SourcePos>,
     /// the nearest `description:` in scope
     pub hint: Option<String>,
+    /// the section the finding is about, by name
+    pub section: Option<String>,
 }
 
 impl FindingSpec {
@@ -122,6 +124,7 @@ impl FindingSpec {
             level: None,
             pos: None,
             hint: None,
+            section: None,
         }
     }
 
@@ -141,6 +144,12 @@ impl FindingSpec {
     /// the slot absent.
     pub fn hint_opt(mut self, hint: Option<&str>) -> Self {
         self.hint = hint.map(str::to_string);
+        self
+    }
+
+    /// Name the section the finding is about.
+    pub fn section(mut self, name: impl Into<String>) -> Self {
+        self.section = Some(name.into());
         self
     }
 }
@@ -169,6 +178,7 @@ impl<'a> Ctx<'a> {
             level,
             path: self.path.to_string(),
             pos: spec.pos,
+            section: spec.section,
             message: spec.message,
             hint: spec.hint,
             fix: None,

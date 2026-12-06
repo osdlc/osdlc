@@ -9,7 +9,7 @@
  * `path` and fills `level` from the registry when the caller gives none. The engine's own
  * structure findings go through the same `Ctx`, so every default comes from one place.
  */
-import type { Ctx, Finding, FindingLevel, SourcePos } from './types.js'
+import type { Ctx, Finding, FindingInput, FindingLevel } from './types.js'
 
 /** The default level of each structure-plane finding id. */
 export const STRUCTURE_LEVELS: Record<string, FindingLevel> = {
@@ -89,17 +89,19 @@ export function defaultRegistry(): LevelRegistry {
 }
 
 /**
- * Builds the `Ctx` that rules use to make findings. `finding({id, message, level?, pos?})`
+ * Builds the `Ctx` that rules use to make findings. `finding({id, message, level?, pos?, section?})`
  * sets the document `path` and fills `level` from the registry (`"error"` for an id not in
- * it). It sets `pos` only when given. A finding about something missing has no `pos`.
+ * it). It sets `pos` and `section` only when given. A finding about something missing has no
+ * `pos`.
  */
 export function makeCtx(path: string, registry: LevelRegistry): Ctx {
   return {
     path,
-    finding(f: { id: string; message: string; level?: FindingLevel; pos?: SourcePos }): Finding {
+    finding(f: FindingInput): Finding {
       const level: FindingLevel = f.level ?? registry[f.id] ?? 'error'
       const out: Finding = { id: f.id, level, path, message: f.message }
       if (f.pos !== undefined) out.pos = f.pos
+      if (f.section !== undefined) out.section = f.section
       return out
     },
   }
@@ -116,7 +118,7 @@ export function withHint(ctx: Ctx, hint: string | undefined): Ctx {
   if (hint === undefined) return ctx
   return {
     path: ctx.path,
-    finding(f: { id: string; message: string; level?: FindingLevel; pos?: SourcePos }): Finding {
+    finding(f: FindingInput): Finding {
       const out = ctx.finding(f)
       out.hint = hint
       return out

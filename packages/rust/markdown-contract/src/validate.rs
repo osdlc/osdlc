@@ -111,6 +111,7 @@ mod tests {
             level: FindingLevel::Error,
             path: "doc.md".into(),
             pos: line.map(|l| SourcePos { line: l, col }),
+            section: None,
             message: String::new(),
             hint: None,
             fix: None,

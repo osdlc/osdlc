@@ -78,6 +78,7 @@ function checkDuplicateHeadings(
         out.push(
           ctx.finding({
             id: 'structure/duplicate-section',
+            section: node.name,
             message: `duplicate section ‘${node.name}’; a heading must not repeat at one level`,
             pos: node.pos,
           }),
@@ -95,6 +96,7 @@ function checkDuplicateHeadings(
       out.push(
         ctx.finding({
           id: 'structure/key-collision',
+          section: node.name,
           message: `‘${node.name}’ and ‘${firstHeading}’ collapse to the same key ‘${key}’; headings must yield distinct keys at one level`,
           pos: node.pos,
         }),
@@ -134,7 +136,7 @@ function emitRepeatBound(slot: Slot, nodes: SectionNode[], ctx: Ctx, out: Findin
       ctx.finding({
         id: 'structure/repeat-count',
         message: `repeatable section ‘${label}’ occurs ${count} times; expected at most ${slot.max}`,
-        ...(offender ? { pos: offender.pos } : {}),
+        ...(offender ? { section: offender.name, pos: offender.pos } : {}),
       }),
     )
   } else if (slot.min !== undefined && count > 0 && count < slot.min) {
@@ -143,7 +145,7 @@ function emitRepeatBound(slot: Slot, nodes: SectionNode[], ctx: Ctx, out: Findin
       ctx.finding({
         id: 'structure/repeat-count',
         message: `repeatable section ‘${label}’ occurs ${count} times; expected at least ${slot.min}`,
-        ...(first ? { pos: first.pos } : {}),
+        ...(first ? { section: first.name, pos: first.pos } : {}),
       }),
     )
   }
@@ -175,7 +177,7 @@ function matchLevel(
   const assigned: Assigned[] = bindSlots(nodes, slots)
 
   checkAliasAmbiguity(assigned, slots, lctx, out)
-  checkMissingSlots(assigned, slots, nodes, ctx, out, levelHint)
+  checkMissingSlots(assigned, slots, ctx, out, levelHint)
   checkRepeatBounds(nodes, slots, ctx, out, levelHint)
   checkOrderAndUnknowns(order, allowUnknown, nodes, specs, slots, assigned, lctx, out)
   runPresentSlotChecks(assigned, slots, ctx, out, levelHint)
@@ -199,6 +201,7 @@ function checkAliasAmbiguity(assigned: Assigned[], slots: Slot[], ctx: Ctx, out:
       out.push(
         ctx.finding({
           id: 'structure/duplicate-section',
+          section: a.node.name,
           message: `‘${a.node.name}’ is a second spelling of an alias set already filled by ‘${boundHeading}’; supply exactly one`,
           pos: a.node.pos,
         }),
@@ -207,11 +210,14 @@ function checkAliasAmbiguity(assigned: Assigned[], slots: Slot[], ctx: Ctx, out:
   }
 }
 
-/** Reports each required slot that no section filled (`structure/section-missing`). */
+/**
+ * Reports each required slot that no section filled (`structure/section-missing`). A missing
+ * section has no line of its own, so the finding has no `pos`. Its `section` is the slot's first
+ * declared name.
+ */
 function checkMissingSlots(
   assigned: Assigned[],
   slots: Slot[],
-  nodes: SectionNode[],
   ctx: Ctx,
   out: Finding[],
   levelHint: string | undefined,
@@ -221,14 +227,11 @@ function checkMissingSlots(
   slots.forEach((slot, slotIdx) => {
     if (slot.optional) return
     if (filledSlots.has(slotIdx)) return
-    // A missing section has no line of its own. Use the first body heading, or no `pos` when
-    // the body has no headings.
-    const firstHeading = nodes[0]
     out.push(
       withHint(ctx, slot.opts?.description ?? levelHint).finding({
         id: 'structure/section-missing',
+        ...(slot.names[0] === undefined ? {} : { section: slot.names[0] }),
         message: `required section ‘${slot.names.join('’ / ‘')}’ is missing`,
-        ...(firstHeading ? { pos: firstHeading.pos } : {}),
       }),
     )
   })
@@ -274,6 +277,7 @@ function emitStrayUnknowns(assigned: Assigned[], ctx: Ctx, out: Finding[]): void
       out.push(
         ctx.finding({
           id: 'structure/section-unknown',
+          section: a.node.name,
           message: `unexpected unknown section ‘${a.node.name}’; unknown sections are not permitted here`,
           pos: a.node.pos,
         }),
@@ -311,6 +315,7 @@ function checkRecognizedRelative(assigned: Assigned[], ctx: Ctx, out: Finding[])
       out.push(
         ctx.finding({
           id: 'structure/section-order',
+          section: a.node.name,
           message: `‘${a.node.name}’ appears after a later-declared section; recognized sections must keep declared order`,
           pos: a.node.pos,
         }),
@@ -427,6 +432,7 @@ function checkStrict(
         out.push(
           ctx.finding({
             id: 'structure/section-order',
+            section: early.name,
             message: `‘${early.name}’ appears before required section ‘${passed.names.join('’ / ‘')}’; strict order is violated`,
             pos: early.pos,
           }),
@@ -437,6 +443,7 @@ function checkStrict(
         out.push(
           ctx.finding({
             id: 'structure/section-order',
+            section: node.name,
             message: `‘${node.name}’ appears after a later declared section; strict order is violated`,
             pos: node.pos,
           }),
@@ -517,6 +524,7 @@ function checkStrict(
         out.push(
           ctx.finding({
             id: 'structure/section-unknown',
+            section: node.name,
             message: `unexpected section ‘${node.name}’ in the strict prefix; extras are only permitted after a gap`,
             pos: node.pos,
           }),
@@ -554,6 +562,7 @@ function admitPastSequence(
     out.push(
       ctx.finding({
         id: 'structure/section-unknown',
+        section: node.name,
         message: `unexpected section ‘${node.name}’ after the declared sequence`,
         pos: node.pos,
       }),
@@ -650,6 +659,7 @@ function runSectionChecks(
       out.push(
         sctx.finding({
           id: 'structure/anchor-missing',
+          section: node.name,
           message: `section ‘${node.name}’ is missing required block-id ^${opts.anchor}`,
           pos: node.pos,
         }),
@@ -719,6 +729,7 @@ function kindGate(
     out.push(
       ctx.finding({
         id: 'structure/block-missing',
+        section: node.name,
         message: anchor
           ? `section ‘${node.name}’ is missing a ${expected} block at ^${anchor}`
           : `section ‘${node.name}’ is missing a ${expected} block`,
@@ -731,6 +742,7 @@ function kindGate(
     out.push(
       ctx.finding({
         id: 'structure/block-kind',
+        section: node.name,
         message: `block in section ‘${node.name}’ is a ${candidate.kind}; expected a ${expected}`,
         pos: candidate.pos,
       }),
@@ -774,6 +786,7 @@ export function scanHeadingDepthJumps(root: SectionNode, ctx: Ctx): Finding[] {
         out.push(
           ctx.finding({
             id: 'structure/heading-depth-jump',
+            section: child.name,
             message: `heading ‘${child.name}’ (H${child.depth}) skips a level under ‘${parent.name}’ (H${parent.depth})`,
             pos: child.pos,
           }),

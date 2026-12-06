@@ -64,6 +64,7 @@ fn check_duplicate_headings(
                             ),
                         )
                         .pos(node.pos)
+                        .section(&node.name)
                         .hint_opt(level_hint),
                     ),
                 );
@@ -89,6 +90,7 @@ fn check_duplicate_headings(
                         ),
                     )
                     .pos(node.pos)
+                    .section(&node.name)
                     .hint_opt(level_hint),
                 ));
             }
@@ -125,7 +127,7 @@ fn check_repeat_bounds(
             )
             .hint_opt(slot.hint(level_hint));
             if let Some(offender) = matches.get(max) {
-                spec = spec.pos(offender.pos); // the first occurrence past the bound
+                spec = spec.pos(offender.pos).section(&offender.name); // the first occurrence past the bound
             }
             out.push(ctx.finding(spec));
             continue;
@@ -143,7 +145,7 @@ fn check_repeat_bounds(
             )
             .hint_opt(slot.hint(level_hint));
             if let Some(first) = matches.first() {
-                spec = spec.pos(first.pos);
+                spec = spec.pos(first.pos).section(&first.name);
             }
             out.push(ctx.finding(spec));
         }
@@ -170,7 +172,7 @@ fn match_level(
     let assigned: Vec<Assigned<'_>> = bind_slots(nodes, &slots);
 
     check_alias_ambiguity(&assigned, &slots, level_hint, ctx, out);
-    check_missing_slots(&assigned, &slots, nodes, level_hint, ctx, out);
+    check_missing_slots(&assigned, &slots, level_hint, ctx, out);
     check_repeat_bounds(nodes, &slots, level_hint, ctx, out);
     check_order_and_unknowns(seq, nodes, &slots, &assigned, level_hint, ctx, out);
     run_present_slot_checks(&assigned, &slots, level_hint, ctx, out);
@@ -206,6 +208,7 @@ fn check_alias_ambiguity(
                         ),
                     )
                     .pos(a.node.pos)
+                    .section(&a.node.name)
                     .hint_opt(level_hint),
                 ));
             }
@@ -215,11 +218,11 @@ fn check_alias_ambiguity(
 }
 
 /// Required (non-optional) declared slots that no doc section filled →
-/// `structure/section-missing`, pinned to the first body heading when one exists.
+/// `structure/section-missing`. A missing section has no line of its own, so the finding
+/// has no `pos`. Its `section` is the slot's first declared name.
 fn check_missing_slots(
     assigned: &[Assigned<'_>],
     slots: &[Slot<'_>],
-    nodes: &[SectionNode],
     level_hint: Option<&str>,
     ctx: &Ctx,
     out: &mut Vec<Finding>,
@@ -234,10 +237,8 @@ fn check_missing_slots(
             format!("required section ‘{}’ is missing", slot.label()),
         )
         .hint_opt(slot.hint(level_hint));
-        // Absence localizes to the document: pin pos to the first body heading when one
-        // exists, else omit (an empty body has no line to point at).
-        if let Some(first) = nodes.first() {
-            spec = spec.pos(first.pos);
+        if let Some(first) = slot.names.first() {
+            spec = spec.section(first);
         }
         out.push(ctx.finding(spec));
     }
@@ -305,6 +306,7 @@ fn emit_stray_unknowns(
                     ),
                 )
                 .pos(a.node.pos)
+                .section(&a.node.name)
                 .hint_opt(level_hint),
             ));
         }
@@ -350,6 +352,7 @@ fn check_recognized_relative(
                     ),
                 )
                 .pos(a.node.pos)
+                .section(&a.node.name)
                 .hint_opt(level_hint),
             ));
         } else {
@@ -470,6 +473,7 @@ fn check_strict(
                         ),
                     )
                     .pos(early.pos)
+                    .section(&early.name)
                     .hint_opt(level_hint),
                 ));
                 // One finding per early section, however many of the slots it passed arrive.
@@ -484,6 +488,7 @@ fn check_strict(
                         ),
                     )
                     .pos(node.pos)
+                    .section(&node.name)
                     .hint_opt(level_hint),
                 ));
             }
@@ -583,6 +588,7 @@ fn check_strict(
                         ),
                     )
                     .pos(node.pos)
+                    .section(&node.name)
                     .hint_opt(level_hint),
                 ));
             }
@@ -626,6 +632,7 @@ fn admit_past_sequence(
                     ),
                 )
                 .pos(node.pos)
+                .section(&node.name)
                 .hint_opt(level_hint),
             ),
         );
@@ -733,6 +740,7 @@ fn run_section_checks(
                     ),
                 )
                 .pos(node.pos)
+                .section(&node.name)
                 .hint_opt(section_hint),
             ),
         );
@@ -795,6 +803,7 @@ fn kind_gate(
             ctx.finding(
                 FindingSpec::new("structure/block-missing", message)
                     .pos(node.pos)
+                    .section(&node.name)
                     .hint_opt(leaf_hint),
             ),
         );
@@ -812,6 +821,7 @@ fn kind_gate(
                     ),
                 )
                 .pos(candidate.pos())
+                .section(&node.name)
                 .hint_opt(leaf_hint),
             ),
         );
@@ -845,7 +855,8 @@ pub fn scan_heading_depth_jumps(root: &SectionNode, ctx: &Ctx) -> Vec<Finding> {
                                 child.name, child.depth, parent.name, parent.depth
                             ),
                         )
-                        .pos(child.pos),
+                        .pos(child.pos)
+                        .section(&child.name),
                     ),
                 );
             }
@@ -901,11 +912,11 @@ mod tests {
         let fail = "## Summary\n\nThis document records the rollout plan for the cache layer. It covers scope,\nsequencing, and the rollback path in plain prose.\n";
         assert_eq!(
             brief(&validate(fail, &c, "notes/rollout.md")),
-            vec![("structure/section-missing", FindingLevel::Error, Some(1))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
-    // v01a — required section absent behind an H1 title; pos pins to the first heading.
+    // v01a — required section absent behind an H1 title; the finding has no pos.
     #[test]
     fn v01a_required_section_absent() {
         let c = body(ORDERED_OPEN, vec![section("Overview")]);
@@ -914,7 +925,7 @@ mod tests {
         let fail = "# Widget notes\n\n## Background\n\nWidgets are small. This document collects loose notes about them.";
         assert_eq!(
             brief(&validate(fail, &c, "notes/widget.md")),
-            vec![("structure/section-missing", FindingLevel::Error, Some(3))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -930,7 +941,7 @@ mod tests {
         let fail = "## Title\n\nAdopt the markdown-contract engine.\n\n## Status\n\nProposed.";
         assert_eq!(
             brief(&validate(fail, &c, "note.md")),
-            vec![("structure/section-missing", FindingLevel::Error, Some(1))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -1102,7 +1113,7 @@ mod tests {
         let fail = "## Aim\n\nShip the alias-set matcher so old and new headings both validate.";
         assert_eq!(
             brief(&validate(fail, &c, "docs/notes/goal.md")),
-            vec![("structure/section-missing", FindingLevel::Error, Some(1))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -1123,7 +1134,7 @@ mod tests {
         let out = validate(fail, &c, "tasks/tidy-cache.md");
         assert_eq!(
             brief(&out),
-            vec![("structure/section-missing", FindingLevel::Error, Some(3))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -1387,7 +1398,7 @@ mod tests {
                 &repeatable(Some(1), None),
                 "r.md"
             )),
-            vec![("structure/section-missing", FindingLevel::Error, Some(1))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 

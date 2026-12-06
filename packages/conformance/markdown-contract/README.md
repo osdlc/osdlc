@@ -13,9 +13,10 @@ contracts written as YAML (`mcVersion: 2`).
 `suite.json` holds the cases. It has one section, `validate`. Each case gives
 a `contract` (the YAML text) and a `source` (the document, bytes as they are:
 line numbers in the findings depend on them), and its `expect.findings` lists
-every finding in engine order as `{ id, level, line?, hint? }`. `line` is the
-1-based line of the finding's position and `hint` is the text from a
-`description:`; each is left out when the finding has none. A case validates
+every finding in engine order as `{ id, level, line?, section?, hint? }`.
+`line` is the 1-based line of the finding's position, `section` names the
+section the finding is about and `hint` is the text from a `description:`;
+each is left out when the finding has none. A case validates
 with the path `fixture.md`. Both runners compare every field of every finding.
 
 Message text, columns and `fix` edits are not compared.

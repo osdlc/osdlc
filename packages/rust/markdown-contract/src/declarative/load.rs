@@ -118,8 +118,9 @@ mod tests {
         assert_eq!(
             brief(&validate(fail, &contract, "d.md")),
             vec![
+                // no `pos`, so it sorts as line 0, before every positioned finding
+                ("structure/section-missing", FindingLevel::Error, None),
                 ("frontmatter/enum", FindingLevel::Error, Some(3)),
-                ("structure/section-missing", FindingLevel::Error, Some(6)),
             ]
         );
     }
