@@ -399,17 +399,21 @@ export function makeWeztermHost(
   ): FoundSession[] => {
     if (panes.length === 0) return []
     const spawned = liveSpawned(registryDir, list.rows, list.at)
-    const titles = new Map(list.rows.map((r) => [r.paneId, r.title ?? null]))
-    return panes.map((p) => ({
-      cwd: p.cwd,
-      // The harness is not discoverable and `cli list` has no output-recency field.
-      harness: null,
-      alive: true,
-      lastOutputAt: null,
-      handle: String(p.paneId),
-      sessionId: spawned.find((e) => e.paneId === p.paneId)?.sessionId ?? null,
-      title: titles.get(p.paneId) ?? null,
-    }))
+    const rows = new Map(list.rows.map((r) => [r.paneId, r]))
+    return panes.map((p) => {
+      const row = rows.get(p.paneId)
+      return {
+        cwd: p.cwd,
+        // The harness is not discoverable and `cli list` has no output-recency field.
+        harness: null,
+        alive: true,
+        lastOutputAt: null,
+        handle: String(p.paneId),
+        sessionId: spawned.find((e) => e.paneId === p.paneId)?.sessionId ?? null,
+        title: row?.title ?? null,
+        tty: row?.ttyName ?? null,
+      }
+    })
   }
 
   /** Whether the listing shows pane `id` on the tty this host recorded when it spawned it. */

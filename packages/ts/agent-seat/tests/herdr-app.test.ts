@@ -234,6 +234,7 @@ describe('herdr-app host: argv and parsers', () => {
         address: 't19',
         cwd: CWD,
         foregroundCwd: CWD,
+        pid: 75177,
         program: 'claude',
         app: 'claude-code',
         status: 'idle',
@@ -243,6 +244,7 @@ describe('herdr-app host: argv and parsers', () => {
         address: 't1b',
         cwd: CWD,
         foregroundCwd: '/elsewhere',
+        pid: 1,
         program: '-zsh',
         app: null,
         status: null,
@@ -252,6 +254,7 @@ describe('herdr-app host: argv and parsers', () => {
         address: 't1d',
         cwd: CWD,
         foregroundCwd: CWD,
+        pid: null,
         program: null,
         app: 'codex',
         status: 'working',
@@ -578,6 +581,7 @@ describe('herdr-app host: find and list', () => {
         handle: 't19',
         sessionId: null,
         title: null,
+        pid: 75177,
       },
       // Newest first among those that report nothing: a codex that has not reported yet is
       // still recognised by its program, a shell is not alive.
@@ -589,6 +593,7 @@ describe('herdr-app host: find and list', () => {
         handle: 't2',
         sessionId: null,
         title: null,
+        pid: null,
       },
       {
         cwd: CWD,
@@ -598,6 +603,7 @@ describe('herdr-app host: find and list', () => {
         handle: 't1b',
         sessionId: null,
         title: null,
+        pid: 78432,
       },
     ])
   })
@@ -646,6 +652,7 @@ describe('herdr-app host: find and list', () => {
           handle: 't1b',
           sessionId: null,
           title: null,
+          pid: 78432,
         },
         {
           cwd: CWD,
@@ -655,6 +662,7 @@ describe('herdr-app host: find and list', () => {
           handle: 't19',
           sessionId: 's-1',
           title: null,
+          pid: 75177,
         },
       ],
     })

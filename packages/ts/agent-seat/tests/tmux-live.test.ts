@@ -9,7 +9,7 @@
  * server on that socket only — never by process name.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { spawnRunner } from '@osdlc/command-seam'
 
 import { makeTmuxHost } from '../src/hosts/tmux.ts'
+import { listHarnessProcesses } from '../src/processes.ts'
 
 import { sleep } from './fixtures/child.ts'
 
@@ -140,6 +141,49 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
     expect(host.find!({ cwd: join(root, 'nobody-here') })).toEqual([])
     expect(host.close!({ cwd, sessionId })).toBe(true)
     expect(host.list!().sessions.some((s) => s.sessionId === sessionId)).toBe(false)
+  }, 30_000)
+
+  test('a harness process in a session is listed with its folder, its session id and its pane', async () => {
+    const cwd = join(root, 'proc é')
+    mkdirSync(cwd, { recursive: true })
+    // A stand-in for a harness: node under the name `claude`, which is how the process table
+    // shows it. (A system binary would not do on macOS: its environment is hidden from `ps`.)
+    const bin = join(root, 'bin')
+    mkdirSync(bin, { recursive: true })
+    symlinkSync(process.execPath, join(bin, 'claude'))
+    const sessionId = 'proc 1 é'
+    host.terminal!({
+      cwd,
+      argv: [join(bin, 'claude'), '-e', 'setTimeout(() => {}, 60000)'],
+      title: 'tmux-proc',
+      sessionId,
+    })
+    // `home` keeps the read away from the person's own harness files.
+    const read = () => listHarnessProcesses({ hosts: [host], home: root, env: {} })
+    let listing = read()
+    const deadline = Date.now() + 10_000
+    while (!listing.processes.some((p) => p.sessionId === sessionId) && Date.now() < deadline) {
+      await sleep(100)
+      listing = read()
+    }
+    expect(listing.complete).toBe(true)
+    const mine = listing.processes.find((p) => p.sessionId === sessionId)
+    const session = listing.hosts['tmux']?.sessions.find((s) => s.sessionId === sessionId)
+    expect(mine).toMatchObject({
+      harness: 'claude',
+      cwd: realpathSync(cwd),
+      conversationId: null,
+      host: 'tmux',
+      handle: session?.handle,
+    })
+    // The pane names its process and terminal, and the process is on that terminal.
+    expect(session?.pid).toBeGreaterThan(0)
+    expect(session?.tty).toBe(mine?.tty)
+    expect(session?.processes?.map((p) => p.pid)).toEqual([mine?.pid])
+    // A session with no harness in it is matched too, and holds none.
+    const other = listing.hosts['tmux']?.sessions.find((s) => s.sessionId !== sessionId)
+    expect(other?.processes).toEqual([])
+    expect(host.close!({ cwd, sessionId })).toBe(true)
   }, 30_000)
 
   test('a send to a cwd with no session is not accepted, so the Router falls through', () => {

@@ -179,11 +179,12 @@ describe('tmux list', () => {
   })
 
   // Captured from tmux 3.8 on a throwaway server (`tmux -L`): one session with an id, a
-  // person's own session, and one whose pane is dead (remain-on-exit).
+  // person's own session, and one whose pane is dead (remain-on-exit): tmux prints no process
+  // for a dead pane and keeps its terminal.
   const LISTING = [
-    `plain\t0\t\tzsh\t/usr`,
-    `sd-a\t0\t${b64('work item/42 é')}\tfix the build\t/tmp/b`,
-    `sd-dead\t1\t\ttrue\t/tmp/b`,
+    `plain\t0\t\t69357\t/dev/ttys045\tzsh\t/usr`,
+    `sd-a\t0\t${b64('work item/42 é')}\t69412\t/dev/ttys046\tfix the build\t/tmp/b`,
+    `sd-dead\t1\t\t\t/dev/ttys048\ttrue\t/tmp/b`,
     '',
   ].join('\n')
 
@@ -201,6 +202,9 @@ describe('tmux list', () => {
           sessionId: null,
           // tmux names a window after the program in it.
           title: 'zsh',
+          // The process tmux started in the pane, and the pane's terminal.
+          pid: 69357,
+          tty: '/dev/ttys045',
         },
         {
           cwd: '/tmp/b',
@@ -211,6 +215,8 @@ describe('tmux list', () => {
           sessionId: 'work item/42 é',
           // Renamed by a person.
           title: 'fix the build',
+          pid: 69412,
+          tty: '/dev/ttys046',
         },
         {
           cwd: '/tmp/b',
@@ -220,6 +226,8 @@ describe('tmux list', () => {
           handle: 'sd-dead',
           sessionId: null,
           title: 'true',
+          pid: null,
+          tty: '/dev/ttys048',
         },
       ],
     })
@@ -227,13 +235,15 @@ describe('tmux list', () => {
   })
 
   test('a path holding a tab stays whole', () => {
-    expect(parseTmuxSessions(`s\t0\t\tw\t/a\tb\n`)[0]?.cwd).toBe('/a\tb')
+    expect(parseTmuxSessions(`s\t0\t\t7\t/dev/ttys001\tw\t/a\tb\n`)[0]?.cwd).toBe('/a\tb')
   })
 
   test('tmux is asked for UTF-8, and a line out of the format makes the listing incomplete', () => {
-    // Without -u, under LANG=C tmux prints `_` for each tab: `probe_0__zsh_/private/tmp`.
+    // Without -u, under LANG=C tmux prints `_` for each tab.
     expect(tmuxListAllArgv()[0]).toBe('-u')
-    const { runner } = recorder([ok(`plain\t0\t\tzsh\t/usr\nprobe_0__zsh_/private/tmp\n`)])
+    const { runner } = recorder([
+      ok(`plain\t0\t\t7\t/dev/ttys001\tzsh\t/usr\nprobe_0__7_/dev/ttys002_zsh_/private/tmp\n`),
+    ])
     const listing = makeTmuxHost({ runner }).list!()
     expect(listing.complete).toBe(false)
     expect(listing.sessions.map((s) => s.handle)).toEqual(['plain'])
@@ -474,6 +484,7 @@ describe('wezterm list', () => {
           handle: '3',
           sessionId: 's-1',
           title: 'PR 7',
+          tty: '/dev/ttys3',
         },
         {
           cwd: '/w/b',
@@ -483,6 +494,7 @@ describe('wezterm list', () => {
           handle: '4',
           sessionId: null,
           title: 'zsh',
+          tty: '/dev/ttys4',
         },
         {
           cwd: '',
@@ -492,6 +504,7 @@ describe('wezterm list', () => {
           handle: '5',
           sessionId: null,
           title: null,
+          tty: '/dev/ttys5',
         },
       ],
     })

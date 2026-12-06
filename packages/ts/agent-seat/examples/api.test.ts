@@ -455,6 +455,8 @@ describe('herdr-app host', () => {
         handle: 't7',
         sessionId: 'pr-7',
         title: 'PR 7',
+        // The core reported no foreground process for this terminal.
+        pid: null,
       },
     ])
     expect(calls).toEqual([['connect']])
@@ -557,9 +559,10 @@ describe('bringing a session forward', () => {
 describe('listing sessions', () => {
   test('list returns every session a host shows, and says whether that is all of them', () => {
     const sessions = [
-      // name, pane dead, the session id (base64url), the window's name, the folder it was opened in
-      `sd-pr-7-4f1c2a9e\t0\t${Buffer.from('pr-7').toString('base64url')}\tfix the build\t/work/repo`,
-      `scratch\t0\t\tzsh\t/home/me`,
+      // name, pane dead, the session id (base64url), the pane's process and terminal, the
+      // window's name, the folder it was opened in
+      `sd-pr-7-4f1c2a9e\t0\t${Buffer.from('pr-7').toString('base64url')}\t501\t/dev/ttys001\tfix the build\t/work/repo`,
+      `scratch\t0\t\t777\t/dev/ttys002\tzsh\t/home/me`,
     ].join('\n')
     const tmux = makeTmuxHost({ runner: recorder(() => ok(sessions)).runner })
     const listing: SessionListing = requirePart(tmux, 'list')()

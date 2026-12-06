@@ -44,9 +44,9 @@ test('the quick start opens a claude session in tmux', () => {
 })
 
 test('list returns every session the host shows, with the id each was opened for', () => {
-  // `tmux list-sessions`: name, pane dead, session id (base64url), window name, the folder it
-  // was opened in.
-  const listed = `sd-todo-review-1a2b3c4d\t0\t${Buffer.from('todo-review').toString('base64url')}\tclaude\t/work/repo\n`
+  // `tmux list-sessions`: name, pane dead, session id (base64url), the pane's process and
+  // terminal, window name, the folder it was opened in.
+  const listed = `sd-todo-review-1a2b3c4d\t0\t${Buffer.from('todo-review').toString('base64url')}\t4242\t/dev/ttys004\tclaude\t/work/repo\n`
   const runner: CommandRunner = { run: () => ({ exitCode: 0, stdout: listed, stderr: '' }) }
   const hosts = { tmux: makeTmuxHost({ runner }) }
 

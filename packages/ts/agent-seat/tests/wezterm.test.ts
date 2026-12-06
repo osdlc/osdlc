@@ -110,6 +110,8 @@ describe('wezterm host', () => {
         handle: '3',
         sessionId: null,
         title: null,
+        // This row carries no tty_name.
+        tty: null,
       },
     ])
     expect(

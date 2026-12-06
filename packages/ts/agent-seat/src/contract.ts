@@ -228,6 +228,63 @@ export interface FoundSession {
    * none; absent from a host that cannot report it.
    */
   title?: string | null
+  /**
+   * A process in the pane: the one the host started in it (tmux's `pane_pid`, usually a
+   * shell), or the one in its foreground (`herdr-app`). Null when the host reports none for
+   * this pane; absent from a host that cannot report it. `listHarnessProcesses` places a
+   * process in the pane when it is this one or was started under it.
+   */
+  pid?: number | null
+  /**
+   * The pane's terminal device, such as `/dev/ttys012`. Null when the host reports none for
+   * this pane; absent from a host that cannot report it.
+   */
+  tty?: string | null
+  /**
+   * Every harness process found in the pane, in process-table order: a harness a person
+   * started after another, one that runs another harness's CLI as a child, one a wrapper
+   * script started. Set only by `listHarnessProcesses`, and only on a session whose pane it
+   * could match: the host reports a `pid` or a `tty` for it, or marks its panes in the
+   * environment ({@link Host.paneEnv}). An empty array means none was found in the pane the
+   * host reported, which for tmux is the session's current pane. A host that marks its panes
+   * has it left off while a harness process is running whose environment could not be read
+   * (another user's): that process may be in any of them.
+   */
+  processes?: HarnessProcess[]
+}
+
+/**
+ * One running harness process, as `listHarnessProcesses` reports it.
+ *
+ * @experimental placing a process in a host's pane has been run on macOS only, and the file
+ * Claude Code keeps per process is not documented.
+ */
+export interface HarnessProcess {
+  harness: Harness
+  pid: number
+  /** The process that started it. */
+  ppid: number
+  /** Its working folder, or null when that could not be read. */
+  cwd: string | null
+  /** Its terminal device, such as `/dev/ttys012`, or null for a process with none (a headless run). */
+  tty: string | null
+  /**
+   * The harness's own id for the conversation the process has open, where it can be read: from
+   * the file the harness keeps for the process (Claude Code), else from an id on its command
+   * line. Null otherwise. A harness can start another conversation inside one process
+   * (`/clear`); only an id read from the harness's own file follows that. It is the value a
+   * `session` part returns as `harnessSessionId`.
+   */
+  conversationId: string | null
+  /**
+   * The caller's session id the process was started for: {@link SESSION_ID_ENV} in its
+   * environment, which every host sets on a session opened with an id. Null otherwise.
+   */
+  sessionId: string | null
+  /** The host whose pane the process runs in, when one of the hosts asked shows that pane. */
+  host?: string
+  /** That pane's {@link FoundSession.handle}. */
+  handle?: string
 }
 
 /** Why a session was not, or cannot be, brought forward: the `kind` of a {@link FocusFailure}. */
@@ -402,6 +459,12 @@ export interface Host extends Partial<HostParts> {
    * `uncertain` (the host itself cannot tell).
    */
   readonly acksSend?: boolean
+  /**
+   * The environment variable this host sets, in every process it starts in a pane, to that
+   * pane's {@link FoundSession.handle}. `listHarnessProcesses` reads it to tell which pane a
+   * process runs in, for a host that reports no process or terminal for its panes.
+   */
+  readonly paneEnv?: string
   /** False when the host does not support this OS, or the binary or app it drives is not on this machine. */
   available(): boolean
 }

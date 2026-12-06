@@ -200,6 +200,9 @@ handles when they restart.
 `tmux`, `wezterm`, `herdr`, `herdr-app`, `orca` and `vscode` have the part. The other
 hosts cannot enumerate their sessions, and `requirePart` throws `HostPartMissing`.
 
+`list` shows panes, not programs. For the harness processes in each pane, and the ones in
+no pane of any host, see [Harness processes](./processes.md).
+
 ## The title a session shows
 
 `find` and `list` report, in `title`, what the host shows for the session now. It is not the
