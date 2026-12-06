@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.4.1...yaml-splice/v0.5.0) - 2026-12-06
+
+### Other
+
+- fixes from the reviews of both implementations
+- the edit cases join the conformance family
+- yaml-splice 0.5: read YAML as the spec says
+- import the YAML test suite as a conformance family
+
 The reader now follows YAML 1.2.2 and its core schema, as the `yaml-splice`
 conformance family's SPEC.md states, checked against the YAML test suite.
 

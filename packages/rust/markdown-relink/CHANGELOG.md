@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.5.0...markdown-relink/v0.6.0) - 2026-12-06
+
+### Other
+
+- markdown-link 0.12, markdown-corpus 0.7, markdown-relink 0.6: on yaml-splice 0.5
+
 ### Changed (breaking)
 
 - On markdown-corpus 0.7, markdown-link 0.12 and yaml-splice 0.5:
