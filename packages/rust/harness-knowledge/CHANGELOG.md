@@ -15,3 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `slug_for`, `id_for`, `credential_env` and `config_dir_env`; and the
   `versions` module. Checked against the shared conformance suite
   `packages/conformance/harness-knowledge/suite.json`.
+- The data of `@osdlc/harness-knowledge` 0.4: two new subjects,
+  `cli/process` (how a running harness shows in the process table: Claude
+  Code, Codex CLI, Cursor, OpenCode, Pi) and `cli/process-record` (the file a
+  harness keeps per running process that names its session: Claude Code).

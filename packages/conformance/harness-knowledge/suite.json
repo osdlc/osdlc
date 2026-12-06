@@ -2194,6 +2194,16 @@
           }
         },
         {
+          "name": "antigravity cli/process",
+          "input": {
+            "harness": "antigravity",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "found": null
+          }
+        },
+        {
           "name": "antigravity cli/resume",
           "input": {
             "harness": "antigravity",
@@ -3469,6 +3479,77 @@
           }
         },
         {
+          "name": "claude-code cli/process",
+          "input": {
+            "harness": "claude-code",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "found": {
+              "value": {
+                "names": [
+                  "claude"
+                ],
+                "helper_args": [
+                  "agents",
+                  "attach",
+                  "auth",
+                  "auto-mode",
+                  "doctor",
+                  "gateway",
+                  "import",
+                  "install",
+                  "logs",
+                  "mcp",
+                  "plugin",
+                  "plugins",
+                  "purge",
+                  "respawn",
+                  "rm",
+                  "setup-token",
+                  "stop",
+                  "kill",
+                  "ultrareview",
+                  "update",
+                  "upgrade"
+                ]
+              },
+              "strength": "strong",
+              "basis": "statements/Claude%20Code/Claude%20Code%20Running%20process.md",
+              "disputed": false
+            }
+          }
+        },
+        {
+          "name": "claude-code cli/process-record",
+          "input": {
+            "harness": "claude-code",
+            "subject": "cli/process-record"
+          },
+          "expect": {
+            "found": {
+              "value": {
+                "supported": true,
+                "path": "~/.claude/sessions/{pid}.json",
+                "id_field": "sessionId",
+                "fields": [
+                  "pid",
+                  "cwd",
+                  "kind",
+                  "status",
+                  "version",
+                  "startedAt"
+                ],
+                "removed_on_exit": true,
+                "note": "Not there while the folder-trust question is on screen. A process with no tty has one too. After /clear the same process's file names the new session, so the id can differ from one given on the command line."
+              },
+              "strength": "strong",
+              "basis": "statements/Claude%20Code/Claude%20Code%20Process%20session%20record.md",
+              "disputed": false
+            }
+          }
+        },
+        {
           "name": "claude-code cli/resume",
           "input": {
             "harness": "claude-code",
@@ -4481,6 +4562,52 @@
               },
               "strength": "strong",
               "basis": "statements/Codex%20CLI/Codex%20CLI%20Output%20format%20flag.md",
+              "disputed": false
+            }
+          }
+        },
+        {
+          "name": "codex cli/process",
+          "input": {
+            "harness": "codex",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "found": {
+              "value": {
+                "names": [
+                  "codex"
+                ],
+                "helper_args": [
+                  "app-server",
+                  "login",
+                  "logout",
+                  "mcp",
+                  "plugin",
+                  "remote-control",
+                  "app",
+                  "completion",
+                  "update",
+                  "doctor",
+                  "sandbox",
+                  "debug",
+                  "apply",
+                  "a",
+                  "queue",
+                  "archive",
+                  "delete",
+                  "migrate-rollouts",
+                  "migrate-nfs-db",
+                  "unarchive",
+                  "cloud",
+                  "exec-server",
+                  "features",
+                  "help"
+                ],
+                "note": "The app-server runs with no tty, from a binary under ~/.codex/packages/app-server-daemon."
+              },
+              "strength": "strong",
+              "basis": "statements/Codex%20CLI/Codex%20CLI%20Running%20process.md",
               "disputed": false
             }
           }
@@ -6189,6 +6316,28 @@
               },
               "strength": "strong",
               "basis": "statements/Cursor/Cursor%20Output%20format%20flag.md",
+              "disputed": false
+            }
+          }
+        },
+        {
+          "name": "cursor cli/process",
+          "input": {
+            "harness": "cursor",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "found": {
+              "value": {
+                "names": [
+                  "agent",
+                  "cursor-agent"
+                ],
+                "marker": "/cursor-agent/versions/",
+                "note": "A node process. Its first argument is the launcher path it was started by; the last is the index.js of the installed version."
+              },
+              "strength": "strong",
+              "basis": "statements/Cursor/Cursor%20Running%20process.md",
               "disputed": false
             }
           }
@@ -11614,6 +11763,47 @@
           }
         },
         {
+          "name": "opencode cli/process",
+          "input": {
+            "harness": "opencode",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "found": {
+              "value": {
+                "names": [
+                  "opencode"
+                ],
+                "helper_args": [
+                  "completion",
+                  "acp",
+                  "mcp",
+                  "debug",
+                  "providers",
+                  "auth",
+                  "agent",
+                  "upgrade",
+                  "uninstall",
+                  "serve",
+                  "web",
+                  "models",
+                  "stats",
+                  "export",
+                  "import",
+                  "github",
+                  "session",
+                  "plugin",
+                  "plug",
+                  "db"
+                ]
+              },
+              "strength": "strong",
+              "basis": "statements/OpenCode/OpenCode%20Running%20process.md",
+              "disputed": false
+            }
+          }
+        },
+        {
           "name": "opencode cli/resume",
           "input": {
             "harness": "opencode",
@@ -12427,6 +12617,45 @@
               "basis": "statements/Pi/Pi%20Output%20format%20flag.md",
               "disputed": false
             }
+          }
+        },
+        {
+          "name": "pi cli/process",
+          "input": {
+            "harness": "pi",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "found": {
+              "value": {
+                "names": [
+                  "pi"
+                ],
+                "helper_args": [
+                  "install",
+                  "remove",
+                  "uninstall",
+                  "update",
+                  "list",
+                  "config",
+                  "auth",
+                  "mcp"
+                ]
+              },
+              "strength": "strong",
+              "basis": "statements/Pi/Pi%20Running%20process.md",
+              "disputed": false
+            }
+          }
+        },
+        {
+          "name": "pi cli/process-record",
+          "input": {
+            "harness": "pi",
+            "subject": "cli/process-record"
+          },
+          "expect": {
+            "found": null
           }
         },
         {
@@ -23572,6 +23801,16 @@
           }
         },
         {
+          "name": "antigravity cli/process",
+          "input": {
+            "harness": "antigravity",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "value": null
+          }
+        },
+        {
           "name": "claude-code cli/binary",
           "input": {
             "harness": "claude-code",
@@ -23696,6 +23935,67 @@
             "value": {
               "supported": true,
               "role": "fallback: read only when there is no CLAUDE.md in the working directory or above it"
+            }
+          }
+        },
+        {
+          "name": "claude-code cli/process",
+          "input": {
+            "harness": "claude-code",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "value": {
+              "names": [
+                "claude"
+              ],
+              "helper_args": [
+                "agents",
+                "attach",
+                "auth",
+                "auto-mode",
+                "doctor",
+                "gateway",
+                "import",
+                "install",
+                "logs",
+                "mcp",
+                "plugin",
+                "plugins",
+                "purge",
+                "respawn",
+                "rm",
+                "setup-token",
+                "stop",
+                "kill",
+                "ultrareview",
+                "update",
+                "upgrade"
+              ]
+            }
+          }
+        },
+        {
+          "name": "claude-code cli/process-record",
+          "input": {
+            "harness": "claude-code",
+            "subject": "cli/process-record"
+          },
+          "expect": {
+            "value": {
+              "supported": true,
+              "path": "~/.claude/sessions/{pid}.json",
+              "id_field": "sessionId",
+              "fields": [
+                "pid",
+                "cwd",
+                "kind",
+                "status",
+                "version",
+                "startedAt"
+              ],
+              "removed_on_exit": true,
+              "note": "Not there while the folder-trust question is on screen. A process with no tty has one too. After /clear the same process's file names the new session, so the id can differ from one given on the command line."
             }
           }
         },
@@ -23832,6 +24132,47 @@
             "value": {
               "supported": true,
               "role": "primary"
+            }
+          }
+        },
+        {
+          "name": "codex cli/process",
+          "input": {
+            "harness": "codex",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "value": {
+              "names": [
+                "codex"
+              ],
+              "helper_args": [
+                "app-server",
+                "login",
+                "logout",
+                "mcp",
+                "plugin",
+                "remote-control",
+                "app",
+                "completion",
+                "update",
+                "doctor",
+                "sandbox",
+                "debug",
+                "apply",
+                "a",
+                "queue",
+                "archive",
+                "delete",
+                "migrate-rollouts",
+                "migrate-nfs-db",
+                "unarchive",
+                "cloud",
+                "exec-server",
+                "features",
+                "help"
+              ],
+              "note": "The app-server runs with no tty, from a binary under ~/.codex/packages/app-server-daemon."
             }
           }
         },
@@ -24076,6 +24417,23 @@
           "expect": {
             "value": {
               "supported": true
+            }
+          }
+        },
+        {
+          "name": "cursor cli/process",
+          "input": {
+            "harness": "cursor",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "value": {
+              "names": [
+                "agent",
+                "cursor-agent"
+              ],
+              "marker": "/cursor-agent/versions/",
+              "note": "A node process. Its first argument is the launcher path it was started by; the last is the index.js of the installed version."
             }
           }
         },
@@ -24897,6 +25255,42 @@
           }
         },
         {
+          "name": "opencode cli/process",
+          "input": {
+            "harness": "opencode",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "value": {
+              "names": [
+                "opencode"
+              ],
+              "helper_args": [
+                "completion",
+                "acp",
+                "mcp",
+                "debug",
+                "providers",
+                "auth",
+                "agent",
+                "upgrade",
+                "uninstall",
+                "serve",
+                "web",
+                "models",
+                "stats",
+                "export",
+                "import",
+                "github",
+                "session",
+                "plugin",
+                "plug",
+                "db"
+              ]
+            }
+          }
+        },
+        {
           "name": "pi cli/binary",
           "input": {
             "harness": "pi",
@@ -25014,6 +25408,40 @@
             "value": {
               "supported": true
             }
+          }
+        },
+        {
+          "name": "pi cli/process",
+          "input": {
+            "harness": "pi",
+            "subject": "cli/process"
+          },
+          "expect": {
+            "value": {
+              "names": [
+                "pi"
+              ],
+              "helper_args": [
+                "install",
+                "remove",
+                "uninstall",
+                "update",
+                "list",
+                "config",
+                "auth",
+                "mcp"
+              ]
+            }
+          }
+        },
+        {
+          "name": "pi cli/process-record",
+          "input": {
+            "harness": "pi",
+            "subject": "cli/process-record"
+          },
+          "expect": {
+            "value": null
           }
         },
         {
