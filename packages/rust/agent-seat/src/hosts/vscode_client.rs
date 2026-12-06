@@ -139,6 +139,17 @@ impl VscodeTransport for SocketTransport {
         });
         match rx.recv_timeout(timeout) {
             Ok(Ok(reply)) => parse_reply(&reply),
+            // The socket's own read timeout can win the race with
+            // `recv_timeout`; it reads as `WouldBlock` on macOS and
+            // `TimedOut` elsewhere. Either is the same timeout.
+            Ok(Err(e))
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                VscodeReply::Err("timed out".into())
+            }
             Ok(Err(e)) => VscodeReply::Err(e.to_string()),
             Err(_) => VscodeReply::Err("timed out".into()),
         }

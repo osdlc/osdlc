@@ -174,9 +174,22 @@ pub(crate) fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// The system temporary directory.
+/// The system temporary directory, as Node's `os.tmpdir()` gives it: without
+/// a trailing separator (macOS's `TMPDIR` ends in `/`, Windows' temporary
+/// path in `\`), except for a root such as `/` or `C:\`.
 pub(crate) fn tmpdir() -> PathBuf {
-    std::env::temp_dir()
+    strip_trailing_separator(std::env::temp_dir())
+}
+
+fn strip_trailing_separator(dir: PathBuf) -> PathBuf {
+    let text = dir.to_string_lossy();
+    let trimmed = text.trim_end_matches(std::path::is_separator);
+    let root = trimmed.is_empty() || (cfg!(windows) && trimmed.ends_with(':'));
+    if root || trimmed.len() == text.len() {
+        dir
+    } else {
+        PathBuf::from(trimmed)
+    }
 }
 
 /// The home directory: `HOME` (or `USERPROFILE` on Windows), else `/`.
@@ -341,4 +354,22 @@ pub(crate) fn js_num_str(n: f64) -> String {
         return format!("{n:.0}");
     }
     n.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trailing_separator_is_dropped_but_a_root_is_kept() {
+        assert_eq!(
+            strip_trailing_separator("/var/T/".into()),
+            PathBuf::from("/var/T")
+        );
+        assert_eq!(
+            strip_trailing_separator("/tmp".into()),
+            PathBuf::from("/tmp")
+        );
+        assert_eq!(strip_trailing_separator("/".into()), PathBuf::from("/"));
+    }
 }
