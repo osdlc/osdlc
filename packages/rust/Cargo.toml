@@ -68,8 +68,10 @@ jiff = "0.2.15"
 reqwest = { version = "0.12", default-features = false }
 # finding-formats reads JUnit XML with quick-xml.
 quick-xml = "0.41"
-# 1.8 is the first regex that reads the `\/` escape in a contract pattern.
-regex = "1.8"
+# 1.8 is the first regex that reads the `\/` escape in a contract pattern, and
+# 1.9 the first that compiles agent-observe's redaction patterns within the
+# default size limit.
+regex = "1.9"
 # command-seam polls a child's pipes and signals its process group through
 # rustix's safe API; command-seam adds the `event` feature.
 rustix = { version = "1.1", features = ["process"] }
@@ -81,8 +83,10 @@ schemars = "0.8.22"
 serde = { version = "1.0.220", features = ["derive"] }
 # 1.0.100 is what criterion (the benchmarks) needs; the minimal-versions job resolves to it.
 serde_json = "1.0.100"
-# 0.9.4 is the first serde_yaml that rejects a duplicate mapping key.
-serde_yaml = "0.9.4"
+# 0.9.4 is the first serde_yaml that rejects a duplicate mapping key, and 0.9.13
+# the first that reads `True`, `FALSE` and `NULL` as a boolean and null, which
+# detect-harness's frontmatter cases expect.
+serde_yaml = "0.9.13"
 # command-seam installs signal actions without `unsafe`, to forward SIGINT,
 # SIGTERM and SIGHUP to a child. 0.4.0 pins libc to =0.2.156, which rustix 1.1 does not accept.
 signal-hook = { version = "0.4.1", default-features = false }
