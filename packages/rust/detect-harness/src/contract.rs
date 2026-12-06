@@ -411,7 +411,7 @@ pub(crate) fn list_dir(p: &str) -> std::io::Result<Vec<DirEntry>> {
             is_directory,
         });
     }
-    out.sort_by(|a, b| crate::json::locale_cmp(&a.name, &b.name));
+    out.sort_by(|a, b| crate::collate::locale_cmp(&a.name, &b.name));
     Ok(out)
 }
 

@@ -666,7 +666,14 @@ const SECTIONS: [&str; 31] = [
     "model_parse",
 ];
 
+/// Whether this crate runs `case` here: it names this host's platform or
+/// none, and it has no `skip` for `rust`. A skip must give its reason.
 fn runs_here(case: &Json) -> bool {
+    if let Some(reason) = case.get("skip").and_then(|s| s.get("rust")) {
+        let reason = reason.as_str().unwrap_or_default();
+        assert!(!reason.trim().is_empty(), "a skip needs a reason");
+        return false;
+    }
     match case.get("platforms").and_then(Value::as_array) {
         None => true,
         Some(list) => list
@@ -695,7 +702,8 @@ fn conformance_suite() {
             let case = case.as_object().expect("a case");
             for key in case.keys() {
                 assert!(
-                    ["name", "input", "platforms", "expect", "error"].contains(&key.as_str()),
+                    ["name", "input", "platforms", "skip", "expect", "error"]
+                        .contains(&key.as_str()),
                     "unknown case key {key}"
                 );
             }

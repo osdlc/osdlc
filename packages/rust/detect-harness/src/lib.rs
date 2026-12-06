@@ -33,6 +33,7 @@
 
 #![forbid(unsafe_code)]
 
+mod collate;
 pub mod contract;
 pub mod current;
 mod detect;

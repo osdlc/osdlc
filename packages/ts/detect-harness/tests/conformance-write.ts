@@ -26,6 +26,7 @@ for (const [name, section] of Object.entries(suite.sections)) {
       name: c.name,
       input: c.input,
       ...(c.platforms !== undefined ? { platforms: c.platforms } : {}),
+      ...(c.skip !== undefined ? { skip: c.skip } : {}),
       ...(await outcome(name, c.input)),
     })
   }

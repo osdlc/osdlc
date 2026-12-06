@@ -519,6 +519,7 @@ dependencies = [
  "thiserror",
  "tiered-dirs",
  "toml",
+ "unicode-normalization",
 ]
 
 [[package]]

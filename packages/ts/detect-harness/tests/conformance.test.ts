@@ -34,10 +34,11 @@ describe('conformance suite', () => {
   for (const [name, section] of Object.entries(sections)) {
     describe(name, () => {
       for (const c of section.cases) {
-        const unix =
-          c.platforms === undefined ||
-          c.platforms.includes(process.platform === 'win32' ? 'windows' : 'unix')
-        test.runIf(unix)(c.name, async () => {
+        const runs =
+          c.skip?.['ts'] === undefined &&
+          (c.platforms === undefined ||
+            c.platforms.includes(process.platform === 'win32' ? 'windows' : 'unix'))
+        test.runIf(runs)(c.name, async () => {
           const { expect: want, error } = c
           expect(await outcome(name, c.input)).toEqual(
             error === undefined ? { expect: want } : { error },

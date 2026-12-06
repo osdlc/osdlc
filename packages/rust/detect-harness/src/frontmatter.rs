@@ -106,6 +106,31 @@ fn raw_fields(raw: &str) -> Json {
     out
 }
 
+/// A mapping key as the `yaml` package names it: a null key is `""`, a
+/// float that JSON cannot hold is `Infinity`, `-Infinity` or `NaN`, any
+/// other scalar is its JavaScript `String`.
+fn yaml_key(key: serde_yaml::Value) -> String {
+    use serde_yaml::Value as Y;
+    match key {
+        Y::Null => String::new(),
+        Y::Number(n) if n.as_f64().is_some_and(|f| !f.is_finite()) => {
+            let f = n.as_f64().unwrap_or(f64::NAN);
+            if f.is_nan() {
+                "NaN".into()
+            } else if f > 0.0 {
+                "Infinity".into()
+            } else {
+                "-Infinity".into()
+            }
+        }
+        Y::Tagged(tagged) => yaml_key(tagged.value),
+        other => match yaml_to_json(other) {
+            Value::String(s) => s,
+            other => js_string(&other),
+        },
+    }
+}
+
 /// A YAML value as the JSON JavaScript's `yaml` package would give: mapping
 /// keys as strings, integral numbers as integers.
 fn yaml_to_json(value: serde_yaml::Value) -> Value {
@@ -129,11 +154,7 @@ fn yaml_to_json(value: serde_yaml::Value) -> Value {
         Y::Mapping(map) => {
             let mut out = Json::new();
             for (k, v) in map {
-                let key = match yaml_to_json(k) {
-                    Value::String(s) => s,
-                    other => js_string(&other),
-                };
-                out.insert(key, yaml_to_json(v));
+                out.insert(yaml_key(k), yaml_to_json(v));
             }
             Value::Object(out)
         }

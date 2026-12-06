@@ -84,6 +84,8 @@ export interface Case {
   name: string
   input: Record<string, unknown>
   platforms?: string[]
+  /** Languages that do not run the case, each with its reason. */
+  skip?: Record<string, string>
   expect?: unknown
   error?: { kind: string; message?: string }
 }
@@ -100,7 +102,7 @@ export function readSuite(): Suite {
 }
 
 /** The keys a case may set. */
-export const CASE_KEYS = ['name', 'input', 'platforms', 'expect', 'error']
+export const CASE_KEYS = ['name', 'input', 'platforms', 'skip', 'expect', 'error']
 
 const TREE = ['files', 'dirs', 'links', 'executables']
 

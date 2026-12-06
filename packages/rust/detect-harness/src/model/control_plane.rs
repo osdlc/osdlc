@@ -20,8 +20,9 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use super::schema::{HarnessHook, HarnessMcpServer, HarnessPermissions};
+use crate::collate::locale_cmp;
 use crate::contract::{JsonRead, realpath};
-use crate::json::{Json, js_ordered, locale_cmp, strings};
+use crate::json::{Json, js_ordered, strings};
 use crate::locations::Scope;
 use crate::path;
 use crate::read::hooks::{events_of, parse_nested_hooks};
