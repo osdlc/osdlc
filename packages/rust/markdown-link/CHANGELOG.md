@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.0](https://github.com/osdlc/osdlc/compare/markdown-link/v0.11.2...markdown-link/v0.12.0) - 2026-12-06
+
+### Other
+
+- markdown-link 0.12, markdown-corpus 0.7, markdown-relink 0.6: on yaml-splice 0.5
+
 ### Changed (breaking)
 
 - On yaml-splice 0.5: `frontmatter_links` and `frontmatter_paths` take its
