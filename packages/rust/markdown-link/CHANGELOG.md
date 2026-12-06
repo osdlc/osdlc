@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- On yaml-splice 0.5: `frontmatter_links` and `frontmatter_paths` take its
+  `Mapping`. A 0.4 `Mapping` no longer type-checks.
+
 ## [0.11.2](https://github.com/osdlc/osdlc/compare/markdown-link/v0.11.1...markdown-link/v0.11.2) - 2026-11-22
 
 ### Other

@@ -7,6 +7,11 @@ created: 2026-10-17
 
 # D-04: Platforms, runtimes and package contents
 
+Its WebAssembly parts are superseded by [D-08](D-08-native-typescript.md):
+from 0.5 there is no glue, no `.wasm` and no `dist/wasm/`, and Bun is no
+longer claimed, since it is not tested. Node.js 22 or later, ESM only and
+`dist/` only still hold.
+
 ## Decision
 
 - Node.js 22 or later, and Bun. `engines.node` is `>=22`.

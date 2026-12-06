@@ -5,8 +5,8 @@
 #
 # - `release-pr` opens or updates the release pull request, which bumps the
 #   version and changelog of each crate with unreleased changes. It then
-#   rebuilds the committed wasm and reruns the Rust-referenced conformance
-#   generators on the release branch, since the new versions change both.
+#   reruns the Rust-referenced conformance generators on the release branch,
+#   since the new versions change each suite's `referenceVersion`.
 # - `plan` checks the crates.io index. When every crate's version is already
 #   published it stops there, so most pushes ask for no approval.
 # - `release` runs only when `plan` found something to publish. It waits for
@@ -66,7 +66,6 @@ jobs:
     runs-on: ubuntu-latest
     # Main only, no reviewer. Holds the App secrets.
     environment: release-plz
-    # The wasm rebuild compiles the wasm crate in release mode.
     timeout-minutes: 30
     # One release pull request update at a time. A newer push waits.
     concurrency:
@@ -78,10 +77,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The wasm32 target is for the wasm rebuild below.
       - uses: ./.github/actions/rust-toolchain
-        with:
-          targets: wasm32-unknown-unknown
 
       - name: Get a GitHub App token
         id: app-token
@@ -102,14 +98,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
-      # The rest of this job rebuilds the wasm that packages/ts/yaml-splice/wasm/
-      # commits, and reruns the conformance generators whose reference is a
-      # crate, on the release branch. A version bump alone changes both: the
-      # wasm bytes (see the `wasm` job in rust-ci.yml) and each suite's
-      # `referenceVersion`. release-plz cannot run either, and without this
-      # the `wasm` and `lint` checks fail on the release pull request. The
-      # commit is made through the GitHub API, so its author is the App's bot
-      # account.
+      # The rest of this job reruns the conformance generators whose reference
+      # is a crate, on the release branch. A version bump changes each suite's
+      # `referenceVersion`. release-plz cannot run them, and without this the
+      # `lint` check fails on the release pull request. The commit is made
+      # through the GitHub API, so its author is the App's bot account.
       # release-plz does not count a bot as a contributor, so the next push to
       # main still updates the pull request in place, and this job rebuilds
       # again.
@@ -141,15 +134,6 @@ jobs:
         uses: ./.github/actions/rust-build-cache
 
       - if: steps.branch.outcome == 'success'
-        uses: ./.github/actions/rust-wasm-tools
-
-      - name: Rebuild the wasm
-        if: steps.branch.outcome == 'success'
-        run: |
-          set -euo pipefail
-          bash packages/rust/yaml-splice-wasm/build.sh
-
-      - if: steps.branch.outcome == 'success'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '24'
@@ -174,9 +158,9 @@ jobs:
           HEAD_SHA: ${{ steps.branch.outputs.head }}
         run: |
           set -euo pipefail
-          git add -A -- packages/ts/yaml-splice/wasm packages/conformance
+          git add -A -- packages/conformance
           if git diff --cached --quiet; then
-            echo "The committed wasm and suites match the rebuild."
+            echo "The committed suites match the rebuild."
             exit 0
           fi
           git diff --cached --stat
@@ -197,7 +181,7 @@ jobs:
           tree="$(jq -n --arg b "$(git rev-parse "$HEAD_SHA^{tree}")" --argjson t "$entries" '{base_tree: $b, tree: $t}' \
             | gh api "$repo/git/trees" --input - --jq .sha)"
           commit="$(gh api "$repo/git/commits" \
-            -f "message=chore: rebuild the committed wasm and conformance suites for the new crate versions" \
+            -f "message=chore: rerun the conformance generators for the new crate versions" \
             -f "tree=$tree" -f "parents[]=$HEAD_SHA" --jq .sha)"
           # Not forced: if the branch moved since the checkout, this fails
           # rather than drop the newer commit.

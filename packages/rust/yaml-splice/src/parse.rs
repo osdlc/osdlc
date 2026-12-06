@@ -20,10 +20,13 @@
 //!
 //! # Agreement with the npm `yaml` package
 //!
-//! The reader agrees with the npm `yaml` package, version 2 (`yaml@2`, the
-//! common JavaScript YAML library), about what a document means. The
-//! expected values in the tests were captured from `yaml@2.9.0`. Three
-//! constructs need care:
+//! The reader follows YAML 1.2.2 and its core schema, checked by the YAML
+//! test suite in the `yaml-splice` conformance family
+//! (`packages/conformance/yaml-splice/`, whose `SPEC.md` is the rule). It
+//! agrees with the npm `yaml` package, version 2 (`yaml@2`, the common
+//! JavaScript YAML library), read with `intAsBigInt` and `uniqueKeys`, about
+//! what a document means. The expected values in the tests were captured from
+//! `yaml@2.9.0`. These constructs need care:
 //!
 //! ## Aliases are resolved
 //!
@@ -53,26 +56,30 @@
 //! `!!timestamp` and every tag on a collection are ignored, so the value
 //! resolves by its spelling; `yaml@2` ignores tags on collections too.
 //!
-//! ## Duplicate keys are reported, not raised
+//! ## Integers are exact
 //!
-//! `yaml@2` throws `Map keys must be unique`. The default entry points
-//! here ([`parse`], [`parse_mapping`], [`parse_with_spans`]) do not: the last
-//! value wins, and the duplicates are listed in [`Parsed::duplicate_keys`].
-//! [`parse_strict`], [`parse_mapping_strict`] and [`parse_with_spans_strict`]
-//! fail with [`ParseError::DuplicateKey`] instead.
+//! An integer too wide for an `i64` is [`Value::BigInt`], not the nearest
+//! float, in decimal and in `0x` / `0o` form alike.
 //!
-//! The lenient default is on purpose. A caller that treats any parse error as
-//! "no spans, regenerate the whole block" would, on a duplicate key, take the
-//! one path that drops every comment in the file. A caller that counts
-//! duplicates itself needs a successful parse to compare against.
+//! ## Keys must be unique, and must be distinct text
 //!
-//! The report compares the resolved key, before [`Mapping`] turns it into
-//! a string, which is `yaml@2`'s rule. `a:`/`'a':` collide and `~:`/`null:`
-//! collide; `1:`/`'1':` and `true:`/`'true':` do not.
+//! YAML requires the keys of a mapping to be unique, and a mapping that
+//! repeats one is [`ParseError::DuplicateKey`], as `yaml@2` throws
+//! `Map keys must be unique`. Two keys are the same when they are equal
+//! scalars of the same type, an alias of a key included: `a:`/`'a':` and
+//! `~:`/`null:` are the same key; `1:`/`'1':` and `1:`/`1.0:` are not.
+//!
+//! A [`Mapping`] has string keys, so a key reads as its text
+//! ([`Value::key_text`]). Two more mappings are refused, because a mapping
+//! with string keys cannot hold them without losing an entry:
+//!
+//! - one with a sequence or mapping as a key, [`ParseError::CollectionKey`];
+//! - one with two different keys that read as the same text, such as `1:`
+//!   and `'1':`, [`ParseError::KeyCollision`].
 
 use saphyr_parser::{Event, Parser, ScalarStyle, Span};
 
-use crate::value::{Mapping, Value};
+use crate::value::{Mapping, Value, integer_from_digits};
 
 /// How many `Value` nodes an entire document is allowed to materialise by
 /// expanding aliases.
@@ -96,14 +103,20 @@ pub enum ParseError {
     /// past the budget.
     #[error("yaml parse error: {0}")]
     Syntax(String),
-    /// [`parse_mapping`] or [`parse_mapping_strict`] found a root that is not
-    /// a mapping: `"a scalar"` or `"a sequence"`.
+    /// [`parse_mapping`] found a root that is not a mapping: `"a scalar"` or `"a sequence"`.
     #[error("expected a yaml mapping at the top level, found {0}")]
     NotAMapping(&'static str),
-    /// A key appears twice in one mapping. Only the `_strict` functions return
-    /// it. The message matches `yaml@2`'s own error text.
+    /// A key appears twice in one mapping. The message matches `yaml@2`'s
+    /// own error text.
     #[error("Map keys must be unique (duplicate key {0:?})")]
     DuplicateKey(String),
+    /// A key is a sequence or a mapping. Keys here are strings.
+    #[error("a mapping key is a {0}; keys must be scalars")]
+    CollectionKey(&'static str),
+    /// Two different keys in one mapping read as the same text, such as `1`
+    /// and `'1'`. A mapping with string keys cannot hold both.
+    #[error("two keys of one mapping read as {0:?}")]
+    KeyCollision(String),
 }
 
 /// A top-level key and the byte ranges around its value in the source.
@@ -137,50 +150,25 @@ pub struct Parsed {
     /// One entry per top-level key, in source order. Empty when the root is
     /// not a mapping.
     pub top_level: Vec<KeySpan>,
-    /// Keys that appeared more than once in the same mapping, at any depth,
-    /// in source order: the documents `yaml@2` refuses to load.
-    ///
-    /// Reported rather than raised; see the module docs under "Duplicate keys
-    /// are reported, not raised". [`parse_strict`] and [`parse_mapping_strict`]
-    /// fail instead.
-    ///
-    /// The comparison is on the resolved key, before it is turned into a
-    /// [`Mapping`] string key: `a:`/`'a':` collide and `~:`/`null:` collide,
-    /// but `1:`/`'1':` and `true:`/`'true':` do not.
-    pub duplicate_keys: Vec<String>,
 }
 
 /// Parses a YAML document and keeps the top-level spans.
 ///
 /// # Errors
 ///
-/// [`ParseError::Syntax`] when the text is not well-formed YAML.
+/// [`ParseError::Syntax`] when the text is not well-formed YAML, and
+/// [`ParseError::DuplicateKey`], [`ParseError::CollectionKey`] or
+/// [`ParseError::KeyCollision`] when a mapping's keys are not unique, distinct
+/// scalars (see the module docs).
 pub fn parse_with_spans(src: &str) -> Result<Parsed, ParseError> {
-    parse_with_spans_inner(src, false)
-}
-
-/// [`parse_with_spans`], but a duplicate key is [`ParseError::DuplicateKey`].
-///
-/// # Errors
-///
-/// [`ParseError::Syntax`] or [`ParseError::DuplicateKey`].
-pub fn parse_with_spans_strict(src: &str) -> Result<Parsed, ParseError> {
-    parse_with_spans_inner(src, true)
-}
-
-fn parse_with_spans_inner(src: &str, strict: bool) -> Result<Parsed, ParseError> {
     let events = collect_events(src)?;
-    let mut builder = Builder::new(&events, strict);
+    let mut builder = Builder::new(&events);
     let root = builder.build_document()?;
     let top_level = match &root {
         Value::Map(_) => top_level_spans(&events, src),
         _ => Vec::new(),
     };
-    Ok(Parsed {
-        root,
-        top_level,
-        duplicate_keys: builder.duplicate_keys,
-    })
+    Ok(Parsed { root, top_level })
 }
 
 /// Parses a YAML document into a [`Value`], without spans.
@@ -196,20 +184,9 @@ fn parse_with_spans_inner(src: &str, strict: bool) -> Result<Parsed, ParseError>
 ///
 /// # Errors
 ///
-/// [`ParseError::Syntax`] when the text is not well-formed YAML.
+/// As [`parse_with_spans`].
 pub fn parse(src: &str) -> Result<Value, ParseError> {
     Ok(parse_with_spans(src)?.root)
-}
-
-/// [`parse`], but a duplicate key is [`ParseError::DuplicateKey`], as in
-/// `yaml@2`, for callers that would rather refuse a document than read one
-/// where a key was silently overwritten.
-///
-/// # Errors
-///
-/// [`ParseError::Syntax`] or [`ParseError::DuplicateKey`].
-pub fn parse_strict(src: &str) -> Result<Value, ParseError> {
-    Ok(parse_with_spans_strict(src)?.root)
 }
 
 /// Parses a document whose root must be a mapping, the shape frontmatter
@@ -217,20 +194,10 @@ pub fn parse_strict(src: &str) -> Result<Value, ParseError> {
 ///
 /// # Errors
 ///
-/// [`ParseError::Syntax`], or [`ParseError::NotAMapping`] when the root is a
-/// scalar or a sequence.
+/// As [`parse_with_spans`], and [`ParseError::NotAMapping`] when the root is
+/// a scalar or a sequence.
 pub fn parse_mapping(src: &str) -> Result<Mapping, ParseError> {
     require_mapping(parse(src)?)
-}
-
-/// [`parse_mapping`], but a duplicate key is [`ParseError::DuplicateKey`].
-///
-/// # Errors
-///
-/// [`ParseError::Syntax`], [`ParseError::NotAMapping`] or
-/// [`ParseError::DuplicateKey`].
-pub fn parse_mapping_strict(src: &str) -> Result<Mapping, ParseError> {
-    require_mapping(parse_strict(src)?)
 }
 
 fn require_mapping(v: Value) -> Result<Mapping, ParseError> {
@@ -348,7 +315,7 @@ fn resolve_scalar(text: &str, style: ScalarStyle, tag: Option<TagKind>) -> Value
     let as_str = || Value::Str(text.to_string());
     match tag {
         Some(TagKind::Str) => return as_str(),
-        Some(TagKind::Int) => return parse_int(text).map_or_else(as_str, Value::Int),
+        Some(TagKind::Int) => return parse_int(text).unwrap_or_else(as_str),
         Some(TagKind::Float) => return parse_float(text).map_or_else(as_str, Value::Float),
         Some(TagKind::Bool) => {
             return match text {
@@ -384,9 +351,9 @@ fn resolve_plain(text: &str, style: ScalarStyle) -> Value {
         _ => {}
     }
     if let Some(i) = parse_int(text) {
-        return Value::Int(i);
+        return i;
     }
-    if let Some(f) = parse_float(text).or_else(|| parse_wide_radix_int(text)) {
+    if let Some(f) = parse_float(text) {
         return Value::Float(f);
     }
     Value::Str(text.to_string())
@@ -396,6 +363,16 @@ fn resolve_plain(text: &str, style: ScalarStyle) -> Value {
 /// under the core schema. [`render`](crate::render) quotes a string exactly
 /// when this holds, so the emitter and this parser share one resolver.
 pub(crate) fn plain_is_non_string(text: &str) -> bool {
+    // A hex or octal integer is not a string, whatever its value: decide
+    // that from its syntax, without converting a long one to decimal.
+    for (prefix, radix) in [("0x", 16), ("0o", 8)] {
+        if let Some(digits) = text.strip_prefix(prefix)
+            && !digits.is_empty()
+            && digits.chars().all(|c| c.is_digit(radix))
+        {
+            return true;
+        }
+    }
     !matches!(resolve_plain(text, ScalarStyle::Plain), Value::Str(_))
 }
 
@@ -422,60 +399,18 @@ pub(crate) fn range_is_string_key(src: &str, range: &std::ops::Range<usize>) -> 
 }
 
 /// The integer spellings the core schema accepts: signed decimal, and unsigned
-/// `0x` / `0o` (yaml@2 takes no sign on those, so `-0x1F` is a string).
-/// Those too wide for `i64` are [`parse_wide_radix_int`]'s.
-fn parse_int(text: &str) -> Option<i64> {
+/// `0x` / `0o` (yaml@2 takes no sign on those, so `-0x1F` is a string), as
+/// [`Value::Int`] or, too wide for `i64`, [`Value::BigInt`].
+fn parse_int(text: &str) -> Option<Value> {
+    let negative = text.starts_with('-');
     let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
-    if !unsigned.is_empty()
-        && unsigned.bytes().all(|c| c.is_ascii_digit())
-        && let Ok(i) = text.parse::<i64>()
-    {
-        return Some(i);
+    if !unsigned.is_empty() && unsigned.bytes().all(|c| c.is_ascii_digit()) {
+        return integer_from_digits(negative, unsigned, 10);
     }
     for (prefix, radix) in [("0x", 16), ("0o", 8)] {
-        let Some(digits) = text.strip_prefix(prefix) else {
-            continue;
-        };
-        // Checked here so `from_str_radix`'s own sign handling (`0x-1`) never runs.
-        if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
-            continue;
+        if let Some(digits) = text.strip_prefix(prefix) {
+            return integer_from_digits(false, digits, radix);
         }
-        if let Ok(i) = i64::from_str_radix(digits, radix) {
-            return Some(i);
-        }
-    }
-    None
-}
-
-/// A `0x` / `0o` integer too wide for `i64`, as the nearest `f64`.
-///
-/// yaml@2 reads such a spelling with `parseInt`, so it is a number there, not
-/// a string. Digits past the 128 bits a `u128` holds are dropped and counted
-/// as a power of the radix; the radix is a power of two, so scaling is exact.
-fn parse_wide_radix_int(text: &str) -> Option<f64> {
-    for (prefix, radix) in [("0x", 16u32), ("0o", 8)] {
-        let Some(digits) = text.strip_prefix(prefix) else {
-            continue;
-        };
-        if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
-            continue;
-        }
-        let mut acc: u128 = 0;
-        let mut dropped: i32 = 0;
-        for c in digits.chars() {
-            let d = u128::from(c.to_digit(radix).unwrap_or(0));
-            match acc
-                .checked_mul(u128::from(radix))
-                .and_then(|a| a.checked_add(d))
-            {
-                Some(next) if dropped == 0 => acc = next,
-                _ => dropped = dropped.saturating_add(1),
-            }
-        }
-        // Rounds to nearest, as `parseInt` does.
-        #[allow(clippy::cast_precision_loss)]
-        let base = acc as f64;
-        return Some(base * f64::from(radix).powi(dropped));
     }
     None
 }
@@ -538,18 +473,14 @@ struct Builder<'a> {
     /// Remaining node budget for alias expansion; see
     /// [`MAX_ALIAS_EXPANSION_NODES`].
     budget: usize,
-    strict: bool,
-    duplicate_keys: Vec<String>,
 }
 
 impl<'a> Builder<'a> {
-    fn new(events: &'a [Ev], strict: bool) -> Self {
+    fn new(events: &'a [Ev]) -> Self {
         Builder {
             events,
             anchors: Vec::new(),
             budget: MAX_ALIAS_EXPANSION_NODES,
-            strict,
-            duplicate_keys: Vec::new(),
         }
     }
 
@@ -589,30 +520,28 @@ impl<'a> Builder<'a> {
             EvKind::MapStart(anchor) => {
                 let anchor = *anchor;
                 let mut map = Mapping::new();
-                // Resolved keys, kept unstringified so duplicate detection can
-                // use `yaml@2`'s rule rather than this module's storage rule.
+                // Resolved keys, kept typed: `1` and `'1'` are different keys
+                // with the same text, which is a collision, not a duplicate.
                 let mut seen: Vec<Value> = Vec::new();
                 let mut j = i + 1;
                 while j < self.events.len() && !matches!(self.events[j].kind, EvKind::MapEnd) {
                     let (k, after_key) = self.build_node(j)?;
                     let (v, after_val) = self.build_node(after_key)?;
-                    // Non-string keys are stringified: frontmatter has no use
-                    // for complex keys, and dropping them would lose data
-                    // silently. This is a separate collapse from the one
-                    // above: `1:` and `'1':` are distinct keys to `yaml@2` and to
-                    // `seen`, and only become one entry here.
-                    let key = match &k {
-                        Value::Str(s) => s.clone(),
-                        other => other.to_string(),
+                    let Some(key) = k.key_text() else {
+                        let found = if matches!(k, Value::Seq(_)) {
+                            "sequence"
+                        } else {
+                            "mapping"
+                        };
+                        return Err(ParseError::CollectionKey(found));
                     };
-                    if seen.contains(&k) {
-                        if self.strict {
-                            return Err(ParseError::DuplicateKey(key));
-                        }
-                        self.duplicate_keys.push(key.clone());
-                    } else {
-                        seen.push(k);
+                    if seen.iter().any(|s| same_key(s, &k)) {
+                        return Err(ParseError::DuplicateKey(key));
                     }
+                    if map.contains_key(&key) {
+                        return Err(ParseError::KeyCollision(key));
+                    }
+                    seen.push(k);
                     map.insert(key, v);
                     j = after_val;
                 }
@@ -648,6 +577,19 @@ impl<'a> Builder<'a> {
         };
         self.budget = remaining;
         Ok(value.clone())
+    }
+}
+
+/// Whether two scalar keys are the same key: the same type and the same
+/// canonical form (YAML 1.2.2, 3.2.1.3). That is `==`, except that a float
+/// compares as JavaScript's `Object.is` does: `.nan` is `.nan`, and `0.0` is
+/// not `-0.0`.
+fn same_key(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Float(x), Value::Float(y)) => {
+            x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan())
+        }
+        _ => a == b,
     }
 }
 
@@ -1227,27 +1169,33 @@ mod tests {
     }
 
     #[test]
-    fn hex_and_octal_too_wide_for_i64_read_as_numbers() {
-        // yaml@2 reads these with `parseInt`: a number, not a string.
-        let v = parse("a: 0xFFFFFFFFFFFFFFFF\nb: 0o7777777777777777777777777\nc: 0x1G\n").unwrap();
+    fn integers_too_wide_for_i64_read_exactly() {
+        let v = parse(
+            "a: 0xFFFFFFFFFFFFFFFF\nb: 0o7777777777777777777777777\nc: 0x1G\nd: -123456789012345678901234567890\ne: !!int 99999999999999999999\n",
+        )
+        .unwrap();
         let m = v.as_mapping().unwrap();
-        assert_eq!(
-            m.get("a"),
-            Some(&Value::Float(18_446_744_073_709_551_615.0))
-        );
-        assert_eq!(
-            m.get("b"),
-            Some(&Value::Float(f64::from(8u8).powi(25) - 1.0))
-        );
+        let text = |k: &str| m.get(k).map(ToString::to_string);
+        assert!(matches!(m.get("a"), Some(Value::BigInt(_))));
+        assert_eq!(text("a").as_deref(), Some("18446744073709551615"));
+        assert_eq!(text("b"), Some((8u128.pow(25) - 1).to_string()));
         assert_eq!(m.get("c"), Some(&Value::Str("0x1G".into())));
-        // Wider than 128 bits: the dropped digits scale the value.
+        assert_eq!(
+            text("d").as_deref(),
+            Some("-123456789012345678901234567890")
+        );
+        assert_eq!(text("e").as_deref(), Some("99999999999999999999"));
         let wide = format!("0x1{}", "0".repeat(40));
         let v = parse(&format!("a: {wide}\n")).unwrap();
-        assert_eq!(
-            v.as_mapping().unwrap().get("a"),
-            Some(&Value::Float(16f64.powi(40)))
-        );
+        let Some(Value::BigInt(n)) = v.as_mapping().unwrap().get("a") else {
+            panic!("a wide hex integer is a BigInt");
+        };
+        assert_eq!(n.to_f64(), 16f64.powi(40));
         assert!(plain_is_non_string(&wide));
+        // The edge of i64 stays an Int.
+        let m = parse_mapping("a: 9223372036854775807\nb: 0x7FFFFFFFFFFFFFFF\n").unwrap();
+        assert_eq!(m.get("a"), Some(&Value::Int(i64::MAX)));
+        assert_eq!(m.get("b"), Some(&Value::Int(i64::MAX)));
     }
 
     #[test]
@@ -1340,10 +1288,13 @@ mod tests {
 
     #[test]
     fn an_alias_can_be_a_mapping_key() {
-        // `yaml@2`: {"a":"kk","kk":2}. The alias resolves, then the two `kk`
-        // entries collapse and the last one wins.
-        let m = parse_mapping("a: &k kk\n*k : 1\nkk: 2\n").unwrap();
-        assert_eq!(m.get("kk"), Some(&Value::Int(2)));
+        let m = parse_mapping("a: &k kk\n*k : 1\n").unwrap();
+        assert_eq!(m.get("kk"), Some(&Value::Int(1)));
+        // A second `kk` is the same key as the alias, so it is a duplicate.
+        assert!(matches!(
+            parse_mapping("a: &k kk\n*k : 1\nkk: 2\n"),
+            Err(ParseError::DuplicateKey(_))
+        ));
     }
 
     #[test]
@@ -1464,37 +1415,25 @@ mod tests {
         );
     }
 
-    // --- duplicate keys ---------------------------------------------------
+    // --- keys: unique, scalar, distinct text ------------------------------
 
     #[test]
-    fn the_lenient_parse_reports_a_duplicate_key_instead_of_failing() {
-        // The last value still wins. The report only adds information.
-        // See the module docs for why this cannot be an error by default.
-        let p = parse_with_spans("title: First\ntitle: Second\n").unwrap();
-        assert_eq!(p.duplicate_keys, vec!["title".to_string()]);
-        assert_eq!(
-            p.root.as_mapping().unwrap().get("title"),
-            Some(&Value::Str("Second".into()))
-        );
-    }
-
-    #[test]
-    fn duplicate_keys_are_reported_at_every_depth() {
-        let p = parse_with_spans("steps:\n  - id: s\n    id: t\n    title: S\n").unwrap();
-        assert_eq!(p.duplicate_keys, vec!["id".to_string()]);
-        let p = parse_with_spans("x: {a: 1, a: 2}\n").unwrap();
-        assert_eq!(p.duplicate_keys, vec!["a".to_string()]);
-    }
-
-    #[test]
-    fn the_strict_parse_refuses_a_duplicate_key_the_way_yaml2_does() {
+    fn a_duplicate_key_is_refused_the_way_yaml2_refuses_it() {
         for src in [
             "title: First\ntitle: Second\n",
             "steps:\n  - id: s\n    id: t\n",
             "x: {a: 1, a: 2}\n",
+            // Equal scalars of the same type are the same key, however spelled.
+            "a: 1\n'a': 2\n",
+            "~: 1\nnull: 2\n",
+            "1: a\n0x1: b\n",
+            "1.0: a\n1.00: b\n",
+            ".nan: a\n.NaN: b\n",
+            // An alias of a key is that key.
+            "&k a: 1\n*k : 2\n",
         ] {
-            let err = parse_mapping_strict(src).expect_err("yaml@2 throws on {src}");
-            assert!(matches!(err, ParseError::DuplicateKey(_)), "{err}");
+            let err = parse_mapping(src).expect_err(src);
+            assert!(matches!(err, ParseError::DuplicateKey(_)), "{src:?}: {err}");
             // `yaml@2`'s own wording, so a caller that wraps it in its own
             // message reads the same as a JavaScript caller would.
             assert!(err.to_string().contains("Map keys must be unique"), "{err}");
@@ -1502,57 +1441,55 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_detection_uses_yaml2s_key_equality_not_the_stringified_one() {
-        // Observed in `yaml@2.9.0`: `a`/`'a'` and `~`/`null` collide, but
-        // `1`/`'1'` and `true`/`'true'` do not: an Int key and a Str key are
-        // different keys. Comparing the resolved key rather than the
-        // stringified one is what reproduces that.
+    fn different_keys_with_the_same_text_are_a_collision() {
+        // Different keys to YAML (an int and a string, an int and a float),
+        // but one string key here, so keeping both is impossible.
+        for (src, text) in [
+            ("1: a\n'1': b\n", "1"),
+            ("1: a\n1.0: b\n", "1"),
+            ("true: 1\n'true': 2\n", "true"),
+            ("~: 1\n'': 2\n", ""),
+            ("0.0: a\n-0.0: b\n", "0"),
+        ] {
+            let err = parse_mapping(src).expect_err(src);
+            assert!(
+                matches!(&err, ParseError::KeyCollision(k) if k == text),
+                "{src:?}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_collection_key_is_refused() {
+        for (src, found) in [
+            ("? [a, b]\n: 1\n", "sequence"),
+            ("{ [a]: 1 }\n", "sequence"),
+            ("? {a: 1}\n: 2\n", "mapping"),
+            ("&s [a]: 1\nx: {*s : 2}\n", "sequence"),
+        ] {
+            let err = parse_mapping(src).expect_err(src);
+            assert!(
+                matches!(err, ParseError::CollectionKey(f) if f == found),
+                "{src:?}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_scalar_key_reads_as_its_text() {
+        let m = parse_mapping("~: a\ntrue: b\n1: c\n1.5: d\n.nan: e\n-.inf: f\n").unwrap();
         assert_eq!(
-            parse_with_spans("a: 1\n'a': 2\n").unwrap().duplicate_keys,
-            vec!["a".to_string()]
-        );
-        assert_eq!(
-            parse_with_spans("~: 1\nnull: 2\n").unwrap().duplicate_keys,
-            vec!["null".to_string()]
-        );
-        assert!(
-            parse_with_spans("1: a\n'1': b\n")
-                .unwrap()
-                .duplicate_keys
-                .is_empty()
-        );
-        assert!(
-            parse_with_spans("true: 1\n'true': 2\n")
-                .unwrap()
-                .duplicate_keys
-                .is_empty()
+            m.keys().collect::<Vec<_>>(),
+            ["", "true", "1", "1.5", "NaN", "-Infinity"]
         );
     }
 
     #[test]
-    fn a_clean_document_reports_no_duplicates() {
-        let p = parse_with_spans(
+    fn a_clean_document_reads() {
+        parse_with_spans(
             "kind: workflow\nid: a\nsteps:\n  - id: s\n    title: S\nlayout:\n  s: {x: 1, y: 2}\n",
         )
         .unwrap();
-        assert!(p.duplicate_keys.is_empty(), "{:?}", p.duplicate_keys);
-    }
-
-    #[test]
-    fn the_strict_parse_still_accepts_everything_the_lenient_one_does() {
-        // The two entry points differ on duplicates and nothing else.
-        for src in [
-            "a: 1\nb: [1, 2]\n",
-            "anchors: &pos {x: 1}\nlayout:\n  s: *pos\n",
-            "title: !!str 2024\n",
-            "",
-        ] {
-            assert_eq!(
-                parse(src).unwrap(),
-                parse_strict(src).unwrap(),
-                "diverged on {src:?}"
-            );
-        }
     }
 
     // --- end to end: an alias is not lost on rewrite ----------------------
@@ -1587,5 +1524,26 @@ mod tests {
         let src = "a:\nb: 2\n";
         let p = parse_with_spans(src).unwrap();
         assert!(p.top_level[0].value_range.is_empty());
+    }
+
+    /// Of several problems, the first met reading the document is reported:
+    /// a mapping entry is checked once its key and value are read, and the
+    /// key rules apply in the order collection key, duplicate, collision.
+    /// The TypeScript package's tests hold the same cases.
+    #[test]
+    fn of_several_problems_the_first_in_document_order_is_reported() {
+        let kind = |src: &str| match parse(src) {
+            Err(ParseError::CollectionKey(_)) => "collection_key",
+            Err(ParseError::DuplicateKey(_)) => "duplicate_key",
+            Err(ParseError::KeyCollision(_)) => "key_collision",
+            Err(_) => "invalid_yaml",
+            Ok(_) => "loaded",
+        };
+        assert_eq!(kind("{1: a, \"1\": b, [x]: c}"), "key_collision");
+        assert_eq!(kind("{1: a, \"1\": b, 1: c}"), "key_collision");
+        assert_eq!(kind("a: {1: x, \"1\": y}\n[b]: c\n"), "key_collision");
+        assert_eq!(kind("[b]: c\na: {1: x, \"1\": y}\n"), "collection_key");
+        // An alias inside the node it names, though an earlier anchor has the name.
+        assert_eq!(kind("a: &x 1\nb: &x [*x]\n"), "invalid_yaml");
     }
 }

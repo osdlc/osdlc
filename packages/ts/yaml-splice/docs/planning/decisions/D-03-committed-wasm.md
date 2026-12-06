@@ -1,11 +1,16 @@
 ---
 id: D-03
 type: decision
-state: accepted
+state: superseded
+superseded_by: D-08-native-typescript.md
 created: 2026-10-17
 ---
 
 # D-03: The committed WebAssembly and its check
+
+Superseded by [D-08](D-08-native-typescript.md). From 0.5 the package is
+native TypeScript: `wasm/`, the `yaml-splice-wasm` crate and the `wasm` CI
+check are gone.
 
 ## Decision
 

@@ -18,29 +18,55 @@ merged there.
 
 ## Where a change goes
 
-The editing itself is the `yaml-splice` Rust crate, in `packages/rust/yaml-splice`.
-`packages/rust/yaml-splice-wasm` exposes it to JavaScript, and this package's
-`src/index.ts` is the typed wrapper over that. A change to how YAML is edited goes
-into the crate, with a fixture in its conformance corpus
-(`packages/rust/yaml-splice/tests/fixtures/conformance.json`), which both the
-crate's tests and this package's tests run.
+This package is one of two implementations of the `yaml-splice` conformance
+family. The other, the reference, is the Rust crate in
+`packages/rust/yaml-splice`. The family's spec and cases are in
+`packages/conformance/yaml-splice/`: `SPEC.md` says how a document is read,
+and `edit.json` and `edit_path.json` hold the edit cases. Both
+implementations run every case.
+
+A change to how YAML is read or edited goes into both implementations, with a
+case in the family:
+
+1. Add the case's `name` and `input` to `edit.json` or `edit_path.json`.
+2. Make the change in the crate, and write the expected values with its
+   generator:
+
+   ```sh
+   cd packages/rust
+   cargo run -p yaml-splice --example conformance-write
+   ```
+
+3. Make the same change here, so `tests/conformance.test.ts` passes.
+
+Never write an `expect` or an `error` by hand. If this package cannot match a
+case yet, give the case a `skip` with a `ts` reason; the test fails once the
+case passes, so the skip goes with the fix.
+
+The source follows the crate's layout, one file per crate module: `edit.ts`
+(`edit.rs`), `path.ts` and `flow.ts` (`path.rs`, `path/flow.rs`),
+`splice.ts` (`splice.rs`), `spans.ts` (the span half of `parse.rs`),
+`render.ts` (`render.rs`) and `value.ts` (`value.rs`). `read.ts` is the
+reader: the npm `yaml` package's parser and composer, the checks the spec
+adds, and the event stream with source offsets that `spans.ts` walks. Keep a
+port faithful to the crate, and port its comments with it.
 
 ## Running the tests
 
 The repository is a pnpm workspace. Install from the repository root, then
 work in the package directory. The tests run on Vitest under Node 22 or
-later. No Rust toolchain is needed:
-the built WebAssembly is committed in `wasm/`.
+later. No Rust toolchain is needed.
 
 ```sh
 pnpm install
 cd packages/ts/yaml-splice
+pnpm run build
 pnpm test
 ```
 
 `pnpm test` runs the Vitest suite. Most tests run the source;
-`tests/corpus-dist.test.ts` runs the conformance corpus on the built package,
-so build first.
+`tests/corpus-dist.test.ts` runs the family's cases on the built package, so
+build first.
 
 `pnpm run smoke` runs `tests/smoke.mjs`, a short check of the built package
 under Node. It is not published.
@@ -54,29 +80,8 @@ pnpm run lint
 pnpm run format:check
 ```
 
-## Rebuilding the WebAssembly
-
-`wasm/` is built from the crates by `packages/rust/yaml-splice-wasm/build.sh`
-(`pnpm run build:wasm`). Rebuild it whenever either crate changes, and commit
-the result. The script needs:
-
-- the Rust toolchain pinned in `packages/rust/rust-toolchain.toml`, with the
-  `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`);
-- `wasm-bindgen` 0.2.126 (`cargo install wasm-bindgen-cli --version 0.2.126`);
-- `wasm-opt` from binaryen `version_131`.
-
-The `wasm` job in `.github/workflows/rust-ci.yml` rebuilds `wasm/` on every
-pull request that touches the crates or `wasm/`, and fails when the result
-differs from what is committed. When it fails, it uploads the rebuilt files
-as the `yaml-splice-wasm` artifact.
-A version bump alone changes the bytes, so the release pull request for the
-Rust crates would fail this check. The `release-pr` job in
-`.github/workflows/release-plz.yml` rebuilds `wasm/` on the release branch
-and commits it. That commit changes no behaviour, so it needs no changeset.
-
-A change that changes the WebAssembly changes what this package does, so it
-needs a changeset for `@osdlc/yaml-splice` (see below), even when no file in
-this directory other than `wasm/` changed.
+From the repository root, `pnpm run check:conformance` checks the family's
+files and that both implementations run them.
 
 ## Code style
 
@@ -92,3 +97,5 @@ this directory other than `wasm/` changed.
   repository root. Start a breaking change's summary with `**Breaking:**`.
   Do not edit `CHANGELOG.md` or `version` by hand; the release writes them.
   See [packages/README.md](https://github.com/osdlc/osdlc/blob/main/packages/README.md).
+- The package shares its major and minor version with the crate; see
+  "Library families" in packages/README.md.

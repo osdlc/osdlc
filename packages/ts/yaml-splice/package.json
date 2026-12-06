@@ -1,7 +1,7 @@
 {
   "name": "@osdlc/yaml-splice",
   "version": "0.4.0",
-  "description": "Edit fields of a YAML mapping in place, on bytes, at the top level or nested by path: set, remove or rename a field, and every byte outside the edited span stays as it was, including comments, key order, quoting, a BOM and line endings. The yaml-splice Rust crate, built to WebAssembly. Node.js and Bun.",
+  "description": "Edit fields of a YAML mapping in place, on bytes, at the top level or nested by path: set, remove or rename a field, and every byte outside the edited span stays as it was, including comments, key order, quoting, a BOM and line endings. Also reads one YAML document to a value, as the yaml-splice conformance family specifies. Native TypeScript on the yaml package.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
   "repository": {
@@ -17,9 +17,7 @@
     "edit",
     "lossless",
     "comments",
-    "byte-identical",
-    "wasm",
-    "webassembly"
+    "byte-identical"
   ],
   "publishConfig": {
     "access": "public"
@@ -28,12 +26,6 @@
   "sideEffects": false,
   "engines": {
     "node": ">=22"
-  },
-  "imports": {
-    "#wasm": {
-      "types": "./wasm/yaml_splice_wasm.d.ts",
-      "default": "./dist/wasm/yaml_splice_wasm.js"
-    }
   },
   "exports": {
     ".": {
@@ -51,8 +43,7 @@
     "CONTRIBUTING.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.rmSync('dist/wasm',{recursive:true,force:true});fs.cpSync('wasm','dist/wasm',{recursive:true})\"",
-    "build:wasm": "bash ../../rust/yaml-splice-wasm/build.sh",
+    "build": "tsc -p tsconfig.build.json",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
@@ -62,6 +53,9 @@
     "format:check": "prettier --check .",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
+  },
+  "dependencies": {
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@osdlc/prettier-config": "workspace:^",

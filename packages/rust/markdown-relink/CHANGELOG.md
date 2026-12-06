@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- On markdown-corpus 0.7, markdown-link 0.12 and yaml-splice 0.5:
+  `VaultFacts` holds their types and is built from their `Corpus` and
+  `LinkGraph`.
+
 ## [0.5.0] - 2026-11-29
 
 ### Changed
