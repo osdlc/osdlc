@@ -22,6 +22,13 @@
       { "language": "ts", "dir": "packages/ts/corpus-schema", "name": "@osdlc/corpus-schema" }
     ]
   },
+  "detect-harness": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/detect-harness conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/detect-harness", "name": "@osdlc/detect-harness" }
+    ]
+  },
   "etag-write": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/etag-write conformance:write",

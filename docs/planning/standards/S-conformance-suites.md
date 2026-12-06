@@ -226,7 +226,7 @@ and points here.
 | command-seam         | TS, Rust                    | `rust/command-seam/tests/fixtures/parity.json`                                      | TS        |
 | config-layers        | TS, Rust                    | moved: `conformance/config-layers/suite.json`                                       | TS        |
 | corpus-schema        | TS                          | moved: `conformance/corpus-schema/suite.json`                                       | TS        |
-| detect-harness       | TS, Rust                    | `rust/detect-harness/tests/fixtures/parity.json`                                    | TS        |
+| detect-harness       | TS, Rust                    | moved: `conformance/detect-harness/suite.json`                                      | TS        |
 | etag-write           | TS, Rust                    | moved: `conformance/etag-write/suite.json`                                          | TS        |
 | fenced-lock          | TS, Rust                    | `rust/fenced-lock/tests/fixtures/parity.json`                                       | TS        |
 | file-lock            | TS, Rust `osdlc-file-lock`  | moved: `conformance/file-lock/suite.json`                                           | TS        |
