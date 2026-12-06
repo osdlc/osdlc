@@ -57,10 +57,12 @@ function mac(
           procs.map((p) => `${String(p.pid).padStart(5)} ${p.ppid} ${p.command}`).join('\n'),
         )
       }
-      if (argv.includes('pid=,comm=')) {
+      if (argv.includes('pid=,tty=,comm=')) {
         return ok(
           of(argv)
-            .map((p) => `${p.pid} ${p.first ?? p.command.split(' ')[0]}`)
+            .map(
+              (p) => `${p.pid} ${(p.tty ?? '??').padEnd(8)} ${p.first ?? p.command.split(' ')[0]}`,
+            )
             .join('\n'),
         )
       }
@@ -161,16 +163,19 @@ describe('listHarnessProcesses', () => {
       expect(p).toMatchObject({ conversationId: null, sessionId: null })
       expect(p.host).toBeUndefined()
     }
-    // One `ps` for the table, then the details and the folders of the six alone.
+    // One `ps` for the table, one for the exact first argument of the rows the joined command
+    // line leaves open (a program path, a subcommand), then the details and the folders of
+    // the six alone.
     const pids = [501, 600, 700, 800, 900, 901]
     expect(opts.calls).toEqual([
       ['ps', ...psProcessTableArgv('darwin')],
+      ['ps', ...psFirstArgArgv([600, 701, 800, 952])],
       ['ps', ...psDetailsArgv(pids)],
       ['lsof', ...lsofCwdArgv(pids)],
     ])
     // Each under a UTF-8 locale (in the C locale macOS writes a non-ASCII byte as `M-x`) and in
     // UTC, which the start time is read in.
-    expect(opts.envs).toEqual(Array(3).fill({ LC_ALL: 'en_US.UTF-8', TZ: 'UTC' }))
+    expect(opts.envs).toEqual(Array(4).fill({ LC_ALL: 'en_US.UTF-8', TZ: 'UTC' }))
   })
 
   test('no harness running: complete, and only the process table is read', () => {
@@ -213,14 +218,51 @@ describe('listHarnessProcesses', () => {
       // An editor with a file of that name open: its first argument is the editor.
       { pid: 502, ppid: 1, tty: 'ttys002', command: '/usr/bin/vim /work/my notes/claude' },
       { pid: 503, ppid: 1, tty: 'ttys003', command: 'claude', env: HOME },
+      // A program under a folder whose name starts like a harness's is not that harness.
+      {
+        pid: 504,
+        ppid: 1,
+        tty: 'ttys004',
+        command: '/Users/me/pi projects/venv/bin/python3 server.py',
+        first: '/Users/me/pi projects/venv/bin/python3',
+      },
+      // And a harness under such a folder is the harness it is.
+      {
+        pid: 505,
+        ppid: 1,
+        tty: 'ttys005',
+        command: `/Users/me/pi stuff/bin/claude --resume ${OTHER}`,
+        first: '/Users/me/pi stuff/bin/claude',
+        env: HOME,
+      },
     ])
     const { processes } = listHarnessProcesses(opts)
     expect(processes.map((p) => [p.pid, p.harness, p.conversationId])).toEqual([
       [501, 'claude', ID],
       [503, 'claude', null],
+      [505, 'claude', OTHER],
     ])
-    // Only the two rows that could be a split path were asked about.
-    expect(opts.calls[1]).toEqual(['ps', ...psFirstArgArgv([501, 502])])
+    // Only the rows a path with a space could change were asked about.
+    expect(opts.calls[1]).toEqual(['ps', ...psFirstArgArgv([501, 502, 504, 505])])
+  })
+
+  test('a prompt that starts with a subcommand’s name is a session, on a terminal', () => {
+    const daemon = '/Users/me/.codex/packages/app-server-daemon/bin/codex'
+    const opts = mac([
+      // `claude "update the changelog"`: `ps` shows the prompt as words.
+      { pid: 501, ppid: 1, tty: 'ttys001', command: 'claude update the changelog', env: HOME },
+      { pid: 502, ppid: 1, tty: 'ttys002', command: 'codex a quick question', env: HOME },
+      // The subcommand itself: nothing, one word or a flag follows it.
+      { pid: 503, ppid: 1, tty: 'ttys003', command: 'claude update' },
+      { pid: 504, ppid: 1, tty: 'ttys004', command: 'claude mcp serve' },
+      { pid: 505, ppid: 1, tty: 'ttys005', command: 'opencode serve --port 4096 --hostname x' },
+      // A background process has no terminal, whatever follows.
+      { pid: 506, ppid: 1, command: `${daemon} app-server daemon pid-update-loop` },
+    ])
+    expect(listHarnessProcesses(opts).processes.map((p) => [p.pid, p.harness])).toEqual([
+      [501, 'claude'],
+      [502, 'codex'],
+    ])
   })
 
   test('the session id a process was opened for is read from its environment', () => {
@@ -309,6 +351,66 @@ describe('listHarnessProcesses', () => {
         conversationId: null,
         sessionId: null,
       },
+    ])
+  })
+})
+
+describe('on Linux, where /proc keeps the arguments apart', () => {
+  const linux = (table: string[], files: Record<string, string>): ListHarnessProcessesOptions => ({
+    platform: 'linux',
+    ps: { run: () => ok(table.join('\n')) },
+    home: '/home/me',
+    env: {},
+    readLink: () => null,
+    readText: (path) => files[path] ?? null,
+  })
+  const cmdline = (...argv: string[]) => [...argv, ''].join('\0')
+
+  test('a subcommand and a prompt that starts with its name are told apart exactly', () => {
+    const { processes } = listHarnessProcesses(
+      linux(
+        [
+          '  501   500 pts/1    codex a quick question',
+          '  502   500 pts/2    claude mcp serve the docs',
+          '  503   500 pts/3    claude update',
+          // Its arguments could not be read: it is left out.
+          '  504   500 pts/4    claude install the tools',
+        ],
+        {
+          '/proc/501/cmdline': cmdline('codex', 'a quick question'),
+          '/proc/502/cmdline': cmdline('claude', 'mcp', 'serve', 'the', 'docs'),
+          '/proc/503/cmdline': cmdline('claude', 'update'),
+        },
+      ),
+    )
+    expect(processes.map((p) => [p.pid, p.harness])).toEqual([[501, 'codex']])
+  })
+
+  test('a record from before the process started is not used', () => {
+    // Booted at 1,800,000,000 s; 501 started 5,000 ticks (50 s) later, 502 an hour later.
+    const stat = (pid: number, ticks: number) =>
+      `${pid} (cla ude) x) S 500 ${pid} ${pid} 34817 ${pid} 4194304 ${'0 '.repeat(10)}1 0 ${ticks} 1024 1`
+    const record = (pid: number, startedAt: number) =>
+      JSON.stringify({ pid, sessionId: OTHER, startedAt })
+    const { processes } = listHarnessProcesses(
+      linux(
+        [
+          `  501   500 pts/1    claude --resume ${ID}`,
+          `  502   500 pts/2    claude --resume ${ID}`,
+        ],
+        {
+          '/proc/stat': 'cpu  1 2 3\nbtime 1800000000\nprocesses 9\n',
+          '/proc/501/stat': stat(501, 5_000),
+          '/proc/502/stat': stat(502, 360_000),
+          '/home/me/.claude/sessions/501.json': record(501, 1_800_000_051_000),
+          // Began 50 s after boot: an hour before 502 started.
+          '/home/me/.claude/sessions/502.json': record(502, 1_800_000_051_000),
+        },
+      ),
+    )
+    expect(processes.map((p) => [p.pid, p.conversationId])).toEqual([
+      [501, OTHER],
+      [502, ID],
     ])
   })
 })
@@ -591,6 +693,38 @@ describe('which pane a process runs in', () => {
     ])
   })
 
+  test('a dead pane holds no process, whatever is on the terminal it had', () => {
+    const procs: Proc[] = [{ pid: 501, ppid: 1, tty: 'ttys001', command: 'claude', env: HOME }]
+    const hosts = [
+      host('tmux', () =>
+        listing(
+          // tmux keeps a dead pane's terminal name; the system has since given it to another.
+          session('sd-dead', { alive: false, pid: null, tty: '/dev/ttys001' }),
+          session('sd-live', { pid: 400, tty: '/dev/ttys001' }),
+        ),
+      ),
+    ]
+    const { processes, inPane } = placed({ ...mac(procs), hosts })
+    expect(processes).toEqual([[501, 'tmux', 'sd-live']])
+    expect(inPane('tmux')).toEqual([
+      ['sd-dead', []],
+      ['sd-live', ['claude:501']],
+    ])
+  })
+
+  test('no harness running: every pane that can be matched holds none', () => {
+    const procs: Proc[] = [{ pid: 500, ppid: 1, tty: 'ttys001', command: '-zsh', env: HOME }]
+    const hosts = [
+      orca(session('term_7')),
+      host('tmux', () => listing(session('sd-a', { pid: 500, tty: '/dev/ttys001' }))),
+      host('cmux', () => listing(session('workspace:1'))),
+    ]
+    const { inPane } = placed({ ...mac(procs), hosts })
+    expect(inPane('orca')).toEqual([['term_7', []]])
+    expect(inPane('tmux')).toEqual([['sd-a', []]])
+    expect(inPane('cmux')).toEqual([['workspace:1', undefined]])
+  })
+
   test('with an environment unread, a marked pane is not said to hold no harness', () => {
     const procs: Proc[] = [
       // Another user's process: its environment, and so any mark, cannot be read.
@@ -625,11 +759,14 @@ describe('which pane a process runs in', () => {
         counted('herdr', true, () => {
           throw new Error('list never throws, but a host of your own might')
         }),
+        // Or return something that is not a listing.
+        counted('cmux', true, () => null as unknown as SessionListing),
       ],
     })
-    expect(asked).toEqual(['tmux', 'herdr'])
-    expect(Object.keys(hosts).sort()).toEqual(['herdr', 'tmux'])
+    expect(asked).toEqual(['tmux', 'herdr', 'cmux'])
+    expect(Object.keys(hosts).sort()).toEqual(['cmux', 'herdr', 'tmux'])
     expect(hosts['herdr']).toEqual({ sessions: [], complete: false })
+    expect(hosts['cmux']).toEqual({ sessions: [], complete: false })
     expect(processes[0]).toMatchObject({ host: 'tmux', handle: 'sd-a' })
   })
 })

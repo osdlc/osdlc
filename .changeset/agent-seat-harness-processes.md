@@ -12,4 +12,4 @@ The conversation id comes from the file Claude Code keeps per process (it follow
 
 `tmuxListAllArgv` prints two more fields (the pane's process and terminal) and `parseTmuxSessions` reads that format. `tmuxPaneArgv` and `tmuxLivePaneArgv` replace `tmuxWindowNameArgv` and `tmuxSessionTitleArgv`: they print the pane's process and terminal as well as the window name.
 
-The process listing is experimental: it has been run on macOS only, and Claude Code's per-process file is not documented.
+The process listing is experimental: placing a process in a host's pane has been run on macOS only, and Claude Code's per-process file is not documented.

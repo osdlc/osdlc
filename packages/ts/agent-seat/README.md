@@ -292,8 +292,8 @@ says why.
 - tmux attach helpers, to be replaced by an `attach` part: `tmuxSessionName`,
   `tmuxIdSessionName`, `tmuxAttachArgv`, `tmuxSwitchClientArgv`, `insideTmux`.
 - `hostCanWait`, to become a declaration on the host.
-- The process listing, which has been run on macOS only and reads a file Claude
-  Code does not document: `listHarnessProcesses`, `HarnessProcess`,
+- The process listing, which has placed a process in a host's pane on macOS
+  only and reads a file Claude Code does not document: `listHarnessProcesses`, `HarnessProcess`,
   `HarnessProcessListing`, `ListHarnessProcessesOptions`.
 - The interactive argv helpers re-exported from `@osdlc/agent-call`, which owns
   each CLI's command line and marks them experimental: `hasInteractiveArgv`,
@@ -302,8 +302,11 @@ says why.
 
 ## Known limits
 
-- `listHarnessProcesses`: seen on macOS only; the Linux path follows `/proc` and
-  has not been run. Windows is not supported (`complete: false`). A
+- `listHarnessProcesses`: run on macOS, and on Linux in a container with no
+  host to join. Windows is not supported (`complete: false`). On macOS a
+  process started with a prompt whose first word is a subcommand's name
+  (`claude "update the changelog"`) is told from the subcommand by a rule of
+  thumb. A
   conversation id is certain only for Claude Code, from its per-process file;
   for the others it is the id on the command line, when there is one. Only the
   current pane of a tmux session is matched. On `cmux`, `otty`, `herdr` and the

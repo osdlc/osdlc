@@ -14,8 +14,8 @@ supervises agents:
 `listHarnessProcesses` closes both. It reads the machine's process table and returns every
 harness process it recognises: Claude Code, Codex, Cursor's agent, OpenCode and Pi.
 
-It is experimental: it has been run on macOS only, and for Claude Code it reads a file the
-harness does not document.
+It is experimental: placing a process in a host's pane has been run on macOS only, and for
+Claude Code it reads a file the harness does not document.
 
 ## List them
 
@@ -120,9 +120,24 @@ also names Cursor's install folder. A subcommand that runs no session is left ou
 background `app-server`, `claude mcp serve`, `opencode serve`, `pi install` and the like.
 The rules live in `@osdlc/detect-harness` (`harnessOfCommand`).
 
-`ps` joins a command line's arguments with spaces. A program whose path holds a space
-(`…/Application Support/…/claude`) is still recognised: such a row is settled by its exact
-first argument.
+`ps` joins a command line's arguments with spaces, which hides two things. Both are settled
+by what the system knows exactly: every argument on Linux (`/proc/<pid>/cmdline`), the first
+argument alone on macOS.
+
+- Where a program path that holds a space ends. `…/Application Support/…/claude` is
+  recognised, and a program under a folder called `pi projects` is not taken for Pi.
+- Whether the word after the program is a subcommand or the start of a prompt:
+  `claude update` and `claude "update the changelog"` look the same. On Linux they are told
+  apart exactly. On macOS a rule of thumb decides: it is a session started with a prompt when
+  the process is on a terminal, at least two more words follow, and none of them is a flag.
+  So `claude update the changelog` is listed, and `claude mcp serve`,
+  `opencode serve --port 4096` and Codex's background `app-server` are not. The rule can be
+  wrong both ways: a two-word prompt such as `claude "update deps"` is missed, and
+  `claude plugin install <name>` is listed for the moment it runs.
+
+Only the first word after the program is looked at, so `codex -c key=value app-server` is
+listed as a session. Cursor's subcommands (`agent login`, `agent mcp`) are not known and are
+listed too.
 
 Not recognised: a harness started through an interpreter under the interpreter's name
 (`node /path/to/cli.js`), and Antigravity. Nothing on a command line tells Pi from another
@@ -130,12 +145,17 @@ program called `pi`.
 
 ## Limits
 
-- macOS and Linux. The Linux path reads `/proc` and has not been run.
+- macOS and Linux. On Linux it was run in a container, with no host to join.
 - The environment of a process is readable only for your own processes, so another user's
   harness has no `sessionId` and cannot be matched to an Orca terminal. When one is running,
   `processes` is left off Orca's sessions: "none here" cannot be known.
 - Only the current pane of a tmux session is matched. A harness in another window or pane
   of that session has no `host`, and the session's `processes` does not hold it.
+- A dead pane (tmux with `remain-on-exit`) holds no process: nothing is placed in it, and its
+  `processes` is empty.
+- A harness whose parent process belongs to another user (started through `sudo`) inside a
+  multiplexer that was itself started in an Orca terminal is placed in that Orca terminal:
+  the mark cannot be followed past a process whose environment is unreadable.
 - `herdr-app` reports the pane's foreground process. A harness that is not that process or
   started under it (one moved to the background) is not matched to the pane, and the pane's
   `processes` is then empty.

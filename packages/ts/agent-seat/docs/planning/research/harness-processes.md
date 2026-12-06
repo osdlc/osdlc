@@ -11,8 +11,9 @@ Source: live checks on macOS 26 with tmux 3.8, examined 2026-12-06. Each harness
 a throwaway tmux server (`TMUX_TMPDIR`) in an empty temporary folder and stopped afterward. The
 person's own running processes were only counted, through `ps`, `lsof` and each process's own
 record file; nothing was sent to them. The same runs are recorded in the harness reference
-corpus (method "Running process", subjects `cli/process` and `cli/process-record`). Nothing was
-run on Linux or Windows.
+corpus (method "Running process", subjects `cli/process` and `cli/process-record`). On Linux
+the lister was run in a container (Debian 12, Node 24, procps `ps`) against stand-in processes
+named `claude` and `codex`; no harness and no host was run there. Nothing was run on Windows.
 
 ## The process table
 
@@ -34,9 +35,18 @@ run on Linux or Windows.
   caller's own.
 - **Verified.** `lsof -a -d cwd -p <pids> -Fpn` prints `p<pid>`, `fcwd`, `n<path>` for each
   process. About 0.3 s.
-- **Docs-only.** On Linux `/proc/<pid>/cwd` is a link to the working folder and
-  `/proc/<pid>/environ` holds the environment as NUL-separated entries, both readable for the
-  caller's own processes.
+- **Verified.** On Linux `/proc/<pid>/cwd` is a link to the working folder,
+  `/proc/<pid>/environ` holds the environment and `/proc/<pid>/cmdline` the arguments, both as
+  NUL-separated entries, readable for the caller's own processes. A program path with a space,
+  a non-ASCII value in the environment and the terminal (`pts/0` in the table, none as `?`)
+  were read back.
+- **Verified.** On Linux the 22nd field of `/proc/<pid>/stat` is the process's start in clock
+  ticks since boot, `btime` in `/proc/stat` is the boot time in seconds, and `getconf CLK_TCK`
+  is 100. A record written a second after the process started was used; the same record dated
+  an hour earlier was not.
+- **Verified.** Two background `codex app-server` processes on this machine have no terminal.
+  One is followed by two plain words and no flag, so a count of words alone does not tell a
+  subcommand from a prompt.
 
 ## What each harness looks like
 

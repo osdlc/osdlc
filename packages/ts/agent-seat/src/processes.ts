@@ -35,7 +35,8 @@ import { isRecord, nonEmptyString, parseJsonOrNull } from './util.ts'
 /**
  * What {@link listHarnessProcesses} returns.
  *
- * @experimental the process listing has been run on macOS only.
+ * @experimental placing a process in a host's pane has been run on macOS only, and the file
+ * Claude Code keeps per process is not documented.
  */
 export interface HarnessProcessListing {
   /** Every harness process found, in process-table order. */
@@ -56,7 +57,8 @@ export interface HarnessProcessListing {
 /**
  * Options for {@link listHarnessProcesses}. Everything but `hosts` is for tests.
  *
- * @experimental the process listing has been run on macOS only.
+ * @experimental placing a process in a host's pane has been run on macOS only, and the file
+ * Claude Code keeps per process is not documented.
  */
 export interface ListHarnessProcessesOptions {
   /**
@@ -101,6 +103,15 @@ interface Details {
   env: Record<string, string> | null
 }
 
+/** What is known exactly about a command line that the table shows joined into one string. */
+interface Exact {
+  /** The first argument, whole. */
+  first: string
+  /** Every argument, where the platform keeps them apart (Linux), else null. */
+  argv: string[] | null
+  tty: string | null
+}
+
 /** A harness process picked out of the table. */
 interface Found {
   row: ProcessRow
@@ -133,9 +144,12 @@ export function psDetailsArgv(pids: readonly number[]): string[] {
   return ['-x', '-E', '-ww', '-o', 'pid=,tty=,lstart=,args=', '-p', pids.join(',')]
 }
 
-/** Argv for `ps` on macOS: the first argument of each process, whole even when it holds a space. */
+/**
+ * Argv for `ps` on macOS: the terminal of each process and its first argument, whole even when
+ * it holds a space.
+ */
 export function psFirstArgArgv(pids: readonly number[]): string[] {
-  return ['-x', '-ww', '-o', 'pid=,comm=', '-p', pids.join(',')]
+  return ['-x', '-ww', '-o', 'pid=,tty=,comm=', '-p', pids.join(',')]
 }
 
 /** Argv for `lsof` on macOS: the working folder of each process, one field per line. */
@@ -230,7 +244,8 @@ function words(command: string): string[] {
  * macOS and Linux. On Windows, and when `ps` fails, `complete` is false and no process is
  * listed. Never throws.
  *
- * @experimental the process listing has been run on macOS only.
+ * @experimental placing a process in a host's pane has been run on macOS only, and the file
+ * Claude Code keeps per process is not documented.
  */
 export function listHarnessProcesses(
   opts: ListHarnessProcessesOptions = {},
@@ -250,8 +265,9 @@ export function listHarnessProcesses(
   const table = reader.table()
   if (table === null) return unread
   const found = harnessRows(table, reader)
+  const marking = new Set(marks.map((m) => m.host))
   if (found.length === 0) {
-    return { processes: [], complete: true, hosts: withProcesses(hosts, new Set(), []) }
+    return { processes: [], complete: true, hosts: withProcesses(hosts, marking, []) }
   }
 
   // The environment of an ancestor is read only to follow a host's mark up to its pane.
@@ -281,7 +297,7 @@ export function listHarnessProcesses(
   })
   // A mark is in the environment. With one process's unread, "no harness in this pane" is not known.
   const everyEnvRead = pids.every((pid) => details.get(pid)?.env != null)
-  const marked = new Set(everyEnvRead ? marks.map((m) => m.host) : [])
+  const marked = everyEnvRead ? marking : new Set<string>()
   return { processes, complete: true, hosts: withProcesses(hosts, marked, processes) }
 }
 
@@ -290,10 +306,17 @@ function listHosts(hosts: readonly Host[]): Record<string, SessionListing> {
   const listings: Record<string, SessionListing> = {}
   for (const host of hosts) {
     if (host.list === undefined) continue
+    const unlisted = { sessions: [], complete: false }
     try {
-      if (host.available()) listings[host.name] = host.list()
+      if (!host.available()) continue
+      const listing: unknown = host.list()
+      // A host of your own may not keep to the contract.
+      listings[host.name] =
+        isRecord(listing) && Array.isArray(listing['sessions'])
+          ? (listing as unknown as SessionListing)
+          : unlisted
     } catch {
-      listings[host.name] = { sessions: [], complete: false }
+      listings[host.name] = unlisted
     }
   }
   return listings
@@ -333,18 +356,24 @@ function processReader(platform: NodeJS.Platform, opts: ListHarnessProcessesOpti
       const stdout = quietRun(ps, psProcessTableArgv(platform), run)
       return stdout === null ? null : parseProcessTable(stdout, platform)
     },
-    /** The first argument of each process, exactly: what a space in a program's path hides. */
-    firstArgs(pids: readonly number[]): Map<number, string> {
+    /** What is known exactly about the command line of each process. One that has gone is left out. */
+    exact(pids: readonly number[], table: Map<number, ProcessRow>): Map<number, Exact> {
+      const exact = new Map<number, Exact>()
       if (platform === 'linux') {
-        // NUL-separated arguments.
-        return new Map(
-          pids.flatMap((pid) => {
-            const first = readText(`/proc/${pid}/cmdline`)?.split('\0')[0]
-            return first === undefined || first === '' ? [] : [[pid, first] as [number, string]]
-          }),
-        )
+        for (const pid of pids) {
+          // NUL-separated arguments, with a NUL after the last.
+          const argv = readText(`/proc/${pid}/cmdline`)?.replace(/\0$/, '').split('\0')
+          const first = argv?.[0]
+          if (argv === undefined || first === undefined || first === '') continue
+          exact.set(pid, { first, argv, tty: table.get(pid)?.tty ?? null })
+        }
+        return exact
       }
-      return new Map(pidLines(lenient(ps, psFirstArgArgv(pids))))
+      for (const [pid, rest] of pidLines(lenient(ps, psFirstArgArgv(pids)))) {
+        const m = /^\s*(\S+)\s+(.*)$/.exec(rest)
+        if (m !== null) exact.set(pid, { first: m[2]!, argv: null, tty: ttyPath(m[1]!) })
+      }
+      return exact
     },
     /** The working folder of each process: `/proc/<pid>/cwd` on Linux, `lsof` on macOS. */
     cwds(pids: readonly number[]): Map<number, string> {
@@ -362,7 +391,17 @@ function processReader(platform: NodeJS.Platform, opts: ListHarnessProcessesOpti
     details(pids: readonly number[], table: Map<number, ProcessRow>): Map<number, Details> {
       const details = new Map<number, Details>()
       if (platform === 'linux') {
+        // Seconds since the epoch at boot. A process's start is counted from it.
+        const boot = /^btime\s+(\d+)$/m.exec(readText('/proc/stat') ?? '')?.[1]
         for (const pid of pids) {
+          // The 22nd field is the start, in clock ticks (a hundredth of a second) since boot.
+          // The second is the program's name in brackets, and can hold a space or a bracket.
+          const stat = readText(`/proc/${pid}/stat`)
+          const ticks = stat?.slice(stat.lastIndexOf(')') + 1).split(' ')[20]
+          const startedMs =
+            boot === undefined || ticks === undefined || !/^\d+$/.test(ticks)
+              ? null
+              : Number(boot) * 1000 + Number(ticks) * 10
           // NUL-separated `NAME=value` entries, so a value is exact whatever it holds.
           const entries = readText(`/proc/${pid}/environ`)?.split('\0')
           const env =
@@ -374,7 +413,7 @@ function processReader(platform: NodeJS.Platform, opts: ListHarnessProcessesOpti
                     return eq > 0 ? [[e.slice(0, eq), e.slice(eq + 1)]] : []
                   }),
                 )
-          details.set(pid, { tty: table.get(pid)?.tty ?? null, startedMs: null, env })
+          details.set(pid, { tty: table.get(pid)?.tty ?? null, startedMs, env })
         }
         return details
       }
@@ -401,43 +440,84 @@ function processReader(platform: NodeJS.Platform, opts: ListHarnessProcessesOpti
 /** The most words of a command line tried as a program path that holds spaces. */
 const MAX_PATH_WORDS = 8
 
+/** Whether a command line whose first argument is `first` could be a harness's, session or not. */
+function namesHarness(first: string, rest: readonly string[]): boolean {
+  return harnessOfCommand([first, ...rest]) !== null || harnessOfCommand([first]) !== null
+}
+
 /**
- * The harness processes in the table. `ps` joins the arguments with spaces, so a program
- * whose path holds one (`…/Application Support/…/claude`) is split; a row that could be one
- * is settled by its exact first argument.
+ * The harness processes in the table. `ps` joins the arguments with spaces, which hides two
+ * things: where a program path that holds a space ends (`…/Application Support/…/claude`), and
+ * whether the word after the program is a subcommand or the start of a prompt
+ * (`claude update` and `claude "update the changelog"`). A row either could change is settled
+ * by what is known exactly about it ({@link settled}).
  */
 function harnessRows(
   table: Map<number, ProcessRow>,
   reader: ReturnType<typeof processReader>,
 ): Found[] {
   const found = new Map<number, Found>()
-  const split: ProcessRow[] = []
+  const unsure: ProcessRow[] = []
   for (const row of table.values()) {
     const argv = words(row.command)
+    const [first, ...rest] = argv
+    if (first === undefined) continue
+    const spaced = row.command.startsWith('/') && rest.length > 0
     const harness = harnessOfCommand(argv)
-    if (harness !== null) {
+    if (harness !== null && !spaced) {
       found.set(row.pid, { row, harness, argv })
       continue
     }
-    if (!row.command.startsWith('/')) continue
-    for (let n = 2; n <= Math.min(argv.length, MAX_PATH_WORDS); n++) {
-      if (harnessOfCommand([argv.slice(0, n).join(' '), ...argv.slice(n)]) === null) continue
-      split.push(row)
-      break
-    }
+    const couldBe =
+      namesHarness(first, rest) ||
+      (spaced &&
+        argv
+          .slice(0, MAX_PATH_WORDS)
+          .some((_, n) => n > 0 && namesHarness(argv.slice(0, n + 1).join(' '), argv.slice(n + 1))))
+    if (couldBe) unsure.push(row)
   }
-  if (split.length > 0) {
-    const firsts = reader.firstArgs(split.map((row) => row.pid))
-    for (const row of split) {
-      const first = firsts.get(row.pid)
-      if (first === undefined || !row.command.startsWith(first)) continue
-      const argv = [first, ...words(row.command.slice(first.length))]
-      const harness = harnessOfCommand(argv)
-      if (harness !== null) found.set(row.pid, { row, harness, argv })
+  if (unsure.length > 0) {
+    const exact = reader.exact(
+      unsure.map((row) => row.pid),
+      table,
+    )
+    for (const row of unsure) {
+      const known = exact.get(row.pid)
+      const hit = known === undefined ? null : settled(row, known)
+      if (hit !== null) found.set(row.pid, hit)
     }
   }
   // Table order.
   return [...table.keys()].flatMap((pid) => found.get(pid) ?? [])
+}
+
+/**
+ * Which harness session a row is, or null, from what is known exactly about its command line.
+ * With every argument known (Linux) that is `harnessOfCommand`'s answer. With the first
+ * argument alone (macOS) the rest is still words, and a row that names a subcommand which runs
+ * no session is taken for a session started with a prompt when it {@link readsAsPrompt}.
+ */
+function settled(row: ProcessRow, known: Exact): Found | null {
+  if (known.argv !== null) {
+    const harness = harnessOfCommand(known.argv)
+    return harness === null ? null : { row, harness, argv: known.argv }
+  }
+  if (!row.command.startsWith(known.first)) return null
+  const argv = [known.first, ...words(row.command.slice(known.first.length))]
+  const harness =
+    harnessOfCommand(argv) ??
+    (readsAsPrompt(argv, known.tty) ? harnessOfCommand([known.first]) : null)
+  return harness === null ? null : { row, harness, argv }
+}
+
+/**
+ * Whether a command line whose second word is a subcommand's name reads as a prompt that
+ * starts with that word: the process is on a terminal, at least two more words follow, and
+ * none of them is a flag. `claude update the changelog` does; `claude mcp serve`,
+ * `opencode serve --port 4096` and a background `codex app-server daemon run` do not.
+ */
+function readsAsPrompt(argv: readonly string[], tty: string | null): boolean {
+  return tty !== null && argv.length >= 4 && !argv.slice(2).some((word) => word.startsWith('-'))
 }
 
 /** `pids` and every process above them, the first process of the machine left out. */
@@ -454,7 +534,8 @@ function withAncestors(pids: readonly number[], table: Map<number, ProcessRow>):
 
 /**
  * The listed panes by terminal, by process id, and by host and handle. A pane without a handle
- * cannot be named, so it is left out.
+ * cannot be named, so it is left out. So is a dead pane: nothing runs in it, and the terminal
+ * it had may by now be another's.
  */
 function paneIndex(hosts: Record<string, SessionListing>): {
   byTty: Map<string, Pane>
@@ -466,7 +547,7 @@ function paneIndex(hosts: Record<string, SessionListing>): {
   const byHandle = new Map<string, Pane>()
   for (const [host, listing] of Object.entries(hosts)) {
     for (const s of listing.sessions) {
-      if (typeof s.handle !== 'string') continue
+      if (typeof s.handle !== 'string' || !s.alive) continue
       const pane = { host, handle: s.handle, tty: s.tty ?? null }
       byHandle.set(handleKey(host, s.handle), pane)
       if (pane.tty !== null && !byTty.has(pane.tty)) byTty.set(pane.tty, pane)

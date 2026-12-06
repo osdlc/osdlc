@@ -96,6 +96,14 @@ until that is settled, and the two can be aligned in one change.
   and breaks nothing.
 - Not done: matching every pane of a tmux session, a terminal for `herdr-app`, and a mark for
   `cmux`, `otty` and `herdr`. Each is a host declaring one more field.
+- `ps` joins arguments with spaces. A row that this could change (a program path with a space,
+  a subcommand's name after the program) is settled by the exact arguments on Linux and by
+  the exact first argument on macOS, where the rest is still words. There, a subcommand's
+  name followed by two or more words and no flag, on a terminal, is read as a prompt. The
+  miss it leaves (a two-word prompt) is smaller than the one it closes: a person's
+  `claude "update the changelog"` not being seen as work in hand.
+- A dead pane is not matched: tmux keeps its terminal's name after the system has given the
+  terminal to another process.
 - Not done: one shared reader of the process table. `@osdlc/observe` and
   `@osdlc/repo-cleaner` each have their own, with different rules for locale and for a value
   that holds a space. A shared one belongs in a package all three can depend on.

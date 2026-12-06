@@ -246,7 +246,9 @@ export interface FoundSession {
    * script started. Set only by `listHarnessProcesses`, and only on a session whose pane it
    * could match: the host reports a `pid` or a `tty` for it, or marks its panes in the
    * environment ({@link Host.paneEnv}). An empty array means none was found in the pane the
-   * host reported, which for tmux is the session's current pane.
+   * host reported, which for tmux is the session's current pane. A host that marks its panes
+   * has it left off while a harness process is running whose environment could not be read
+   * (another user's): that process may be in any of them.
    */
   processes?: HarnessProcess[]
 }
@@ -254,7 +256,8 @@ export interface FoundSession {
 /**
  * One running harness process, as `listHarnessProcesses` reports it.
  *
- * @experimental the process listing has been run on macOS only.
+ * @experimental placing a process in a host's pane has been run on macOS only, and the file
+ * Claude Code keeps per process is not documented.
  */
 export interface HarnessProcess {
   harness: Harness
