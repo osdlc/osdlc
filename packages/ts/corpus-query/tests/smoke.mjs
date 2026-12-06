@@ -32,7 +32,7 @@ const put = (rel, text) => {
 }
 try {
   put('notes.corpus-schema.md', '---\ncorpus-schema: 0\n---\n')
-  put('notes/notes.schema.yaml', 'type: object\nrequired: [status]\n')
+  put('_schema/notes/notes.schema.yaml', 'type: object\nrequired: [status]\n')
   put('notes/A.md', '---\nstatus: done\n---\nSee [B](B.md).\n')
   put('notes/B.md', '---\nstatus: open\n---\nA note about lighthouses.\n')
 

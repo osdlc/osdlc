@@ -9,7 +9,10 @@ const { at, put, root, report, errors, warnings } = scratch('records')
 /** A corpus `c` with a principles type whose ids are `P-` and four digits. */
 const principles = (extra = ''): void => {
   root('c')
-  put('c/principles/principles.schema.yaml', `type: object\nx-id-pattern: "^P-[0-9]{4}$"\n${extra}`)
+  put(
+    'c/_schema/principles/principles.schema.yaml',
+    `type: object\nx-id-pattern: "^P-[0-9]{4}$"\n${extra}`,
+  )
 }
 
 describe('ids from x-id-pattern', () => {
@@ -36,7 +39,7 @@ describe('ids from x-id-pattern', () => {
 
   test('a pattern the whole stem matches keeps the whole stem as the id', () => {
     root('c')
-    put('c/notes/notes.schema.yaml', 'type: object\nx-id-pattern: "^[A-Z]"\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\nx-id-pattern: "^[A-Z]"\n')
     put('c/notes/Be-Kind-Today.md', '---\n---\n')
     assert.deepEqual([...(report().records.get('notes')?.keys() ?? [])], ['Be-Kind-Today'])
   })
@@ -45,7 +48,7 @@ describe('ids from x-id-pattern', () => {
     principles()
     put('c/principles/P-0002-be-kind.md', '---\n---\n')
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  see: { type: array, items: { type: string, x-ref: principles, x-ref-form: wikilink } }\n',
     )
     put('c/notes/N.md', '---\nsee: ["[[P-0002]]", "[[P-0002-be-kind]]", "[[p-0002]]"]\n---\n')
@@ -70,7 +73,7 @@ describe('wikilinks by id', () => {
   test('a wikilink that matches no file names a record by id', () => {
     principles()
     put('c/principles/P-0002-be-kind.md', '---\n---\n')
-    put('c/notes/notes.schema.yaml', 'type: object\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
     put('c/notes/N.md', 'See [[P-0002]] and [[P-0002#Why|why]].\n')
     const r = report()
     assert.deepEqual(r.errors, [])
@@ -80,9 +83,9 @@ describe('wikilinks by id', () => {
   test('an id two records share is ambiguous', () => {
     principles()
     put('c/principles/P-0002-be-kind.md', '---\n---\n')
-    put('c/rules/rules.schema.yaml', 'type: object\nx-id-pattern: "^P-[0-9]{4}$"\n')
+    put('c/_schema/rules/rules.schema.yaml', 'type: object\nx-id-pattern: "^P-[0-9]{4}$"\n')
     put('c/rules/P-0002-review.md', '---\n---\n')
-    put('c/notes/notes.schema.yaml', 'type: object\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
     put('c/notes/N.md', 'See [[P-0002]].\n')
     assert.deepEqual(errors(), [
       'notes/N.md: body: [[P-0002]]: ambiguous, the id of principles/P-0002-be-kind.md, rules/P-0002-review.md',
@@ -91,10 +94,10 @@ describe('wikilinks by id', () => {
 
   test("a referenced corpus's record by id is a link into its copy", () => {
     root('org', { level: 1 })
-    put('org/principles/principles.schema.yaml', 'x-id-pattern: "^P-[0-9]{4}$"\n')
+    put('org/_schema/principles/principles.schema.yaml', 'x-id-pattern: "^P-[0-9]{4}$"\n')
     put('org/principles/P-0002-be-kind.md', '---\n---\n')
     root('c', { references: { org: '../org' } })
-    put('c/notes/notes.schema.yaml', 'type: object\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
     put('c/notes/N.md', 'See [[P-0002]].\n')
     assert.deepEqual(errors(), [
       '_references/org: (copy): missing, and a file links into it; run corpus-schema sync',
@@ -140,20 +143,23 @@ describe('x-record-file', () => {
 
   test('the value must be a file name with a record extension, at the schema root', () => {
     root('c')
-    put('c/a/a.schema.yaml', 'type: object\nx-record-file: docs/README.md\n')
-    put('c/b/b.schema.yaml', 'type: object\nx-record-file: README.txt\n')
-    put('c/d/d.schema.yaml', 'type: object\nproperties:\n  x: { x-record-file: README.md }\n')
+    put('c/_schema/a/a.schema.yaml', 'type: object\nx-record-file: docs/README.md\n')
+    put('c/_schema/b/b.schema.yaml', 'type: object\nx-record-file: README.txt\n')
+    put(
+      'c/_schema/d/d.schema.yaml',
+      'type: object\nproperties:\n  x: { x-record-file: README.md }\n',
+    )
     assert.deepEqual(errors().sort(), [
-      'a/a.schema.yaml: x-record-file: must be a file name with a .md, .yaml or .json extension, such as README.md',
-      'b/b.schema.yaml: x-record-file: must be a file name with a .md, .yaml or .json extension, such as README.md',
-      'd/d.schema.yaml: properties.x: x-record-file sits only at the schema root',
+      '_schema/a/a.schema.yaml: x-record-file: must be a file name with a .md, .yaml or .json extension, such as README.md',
+      '_schema/b/b.schema.yaml: x-record-file: must be a file name with a .md, .yaml or .json extension, such as README.md',
+      '_schema/d/d.schema.yaml: properties.x: x-record-file sits only at the schema root',
     ])
   })
 
   test('a type that extends or uses a parent type takes its x-record-file', () => {
     root('sdlc')
     put(
-      'sdlc/decisions/decisions.schema.yaml',
+      'sdlc/_schema/decisions/decisions.schema.yaml',
       'type: object\nx-id-pattern: "^D-[0-9]{4}$"\nx-record-file: README.md\n',
     )
     root('c', { extends: { sdlc: '../sdlc' }, uses: 'sdlc/decisions' })
@@ -178,9 +184,9 @@ describe('narrative in a type folder', () => {
 describe('schema and reference values', () => {
   test('a null x-ref value refers to nothing, and the schema says whether it is allowed', () => {
     root('c')
-    put('c/tasks/tasks.schema.yaml', 'type: object\n')
+    put('c/_schema/tasks/tasks.schema.yaml', 'type: object\n')
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  parent: { type: [string, "null"], x-ref: tasks, x-ref-form: wikilink }\n  after: { type: array, items: { type: [string, "null"], x-ref: tasks, x-ref-form: id } }\n  strict: { type: string, x-ref: tasks }\n',
     )
     put('c/notes/N.md', '---\nparent: null\nafter: [null]\nstrict: null\n---\n')
@@ -190,12 +196,12 @@ describe('schema and reference values', () => {
   test("a schema's links sit only in title, description and $comment", () => {
     root('c')
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\ndescription: "See [gone](gone.md)."\nproperties:\n  a: { type: string, pattern: "^\\\\[\\\\[.*\\\\]\\\\]$", enum: ["[[x]]"], $comment: "[[nowhere]]" }\n',
     )
     assert.deepEqual(errors().sort(), [
-      'notes/notes.schema.yaml: description: gone.md: no such file',
-      'notes/notes.schema.yaml: properties.a.$comment: [[nowhere]]: no file matches',
+      '_schema/notes/notes.schema.yaml: description: gone.md: no such file',
+      '_schema/notes/notes.schema.yaml: properties.a.$comment: [[nowhere]]: no file matches',
     ])
     assert.deepEqual(warnings(), [])
   })
@@ -204,7 +210,7 @@ describe('schema and reference values', () => {
 describe('hints for supporting files outside a record folder', () => {
   const study = (): void => {
     root('c')
-    put('c/study/study.schema.yaml', 'type: object\nrequired: [title]\n')
+    put('c/_schema/study/study.schema.yaml', 'type: object\nrequired: [title]\n')
     put('c/study/a.md', '---\ntitle: A\n---\n')
     put('c/study/b.md', '---\ntitle: B\n---\n')
   }
@@ -230,7 +236,7 @@ describe('hints for supporting files outside a record folder', () => {
 
   test('no hint for a yaml file when records are not mostly .md', () => {
     root('c')
-    put('c/study/study.schema.yaml', 'type: object\nrequired: [title]\n')
+    put('c/_schema/study/study.schema.yaml', 'type: object\nrequired: [title]\n')
     put('c/study/a.md', '---\ntitle: A\n---\n')
     put('c/study/b.yaml', 'title: B\n')
     put('c/study/c.yaml', 'x: 1\n')
@@ -254,7 +260,10 @@ describe('hints for supporting files outside a record folder', () => {
 
   test('the hint names the declared x-record-file, and a deeper folder by its own name', () => {
     root('c')
-    put('c/study/study.schema.yaml', 'type: object\nrequired: [title]\nx-record-file: README.md\n')
+    put(
+      'c/_schema/study/study.schema.yaml',
+      'type: object\nrequired: [title]\nx-record-file: README.md\n',
+    )
     put('c/study/a/b/data.md', '---\n---\n')
     const [e] = errors().filter((m) => m.startsWith('study/a/b/data.md:'))
     assert.match(e ?? '', /b\/ has no README\.md/)
@@ -264,7 +273,7 @@ describe('hints for supporting files outside a record folder', () => {
 
   test('the hint suggests a record file in a format the corpus allows', () => {
     root('c', { extra: 'formats: [json]\n' })
-    put('c/study/study.schema.json', '{"type":"object"}\n')
+    put('c/_schema/study/study.schema.json', '{"type":"object"}\n')
     put('c/study/perf-run/notes.md', '---\n---\n')
     const [e] = errors().filter((m) => m.startsWith('study/perf-run/notes.md:'))
     assert.match(e ?? '', /perf-run\/ has no perf-run\.json/)

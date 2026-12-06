@@ -15,13 +15,13 @@ is private for now and not on npm, so a corpus extends it by a path to this fold
 | `milestones` | A goal that a group of tasks reaches.        | Any id.                             |
 | `decisions`  | A choice the plan made, or one still open.   | `D`, the number, a space, the name. |
 
-Each type folder's schema lists its fields and says what each one means:
+Each type's schema lists its fields and says what each one means:
 
-- [tasks](tasks/tasks.schema.md): `number`, `title` and `status` are required. `milestone` links to
+- [tasks](_schema/tasks/tasks.schema.md): `number`, `title` and `status` are required. `milestone` links to
   a milestone, and `after` lists the tasks that come first.
-- [milestones](milestones/milestones.schema.md): `title`, `order` and `tasks`, the tasks in the
+- [milestones](_schema/milestones/milestones.schema.md): `title`, `order` and `tasks`, the tasks in the
   order the work goes. A milestone's status follows from its tasks.
-- [decisions](decisions/decisions.schema.md): `title`, `status` (`decided` or `open`) and an
+- [decisions](_schema/decisions/decisions.schema.md): `title`, `status` (`decided` or `open`) and an
   optional `decided` date.
 
 The types are open. A record may hold fields the schema does not list, so a corpus can add its own.
@@ -41,7 +41,8 @@ extends:
 
 Then give each type you want a local folder. The records go in the local folder.
 
-To use a type as it is, list it in `uses` in the root file. The folder has no schema file:
+To use a type as it is, list it in `uses` in the root file. The corpus then defines no type of
+that name in `_schema/`:
 
 ```yaml
 uses: [plan/decisions] # or plan/* for every type

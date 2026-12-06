@@ -55,7 +55,7 @@ uses: claims/* # or a list, such as [claims/statements, claims/study-results]
 
 The records then go straight into `statements/`, `study-results/` and the rest. To add fields to a
 type, leave it out of `uses` and write a schema that names it in `x-extends` instead.
-`statements/statements.schema.md`:
+`_schema/statements/statements.schema.md`:
 
 ```markdown
 ---

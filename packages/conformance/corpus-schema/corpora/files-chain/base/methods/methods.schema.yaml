@@ -1,3 +1,0 @@
-type: object
-x-files:
-  record: ["*.sql", "*.py"]

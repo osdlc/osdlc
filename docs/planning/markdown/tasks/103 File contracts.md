@@ -55,7 +55,7 @@ An earlier sketch of the whole feature, not agreed. Each rule sits where its sco
   it. Shaped like JSON Schema's `required` and `additionalProperties`:
 
   ```yaml
-  # methods/methods.schema.yaml
+  # _schema/methods/methods.schema.yaml
   x-files:
     required: [query.sql]
     optional: ["results/*.csv", "*.py"]

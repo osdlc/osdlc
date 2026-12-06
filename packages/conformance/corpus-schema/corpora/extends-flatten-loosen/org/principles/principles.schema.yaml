@@ -1,4 +1,0 @@
-type: object
-additionalProperties: false
-properties:
-  statement: { type: string }

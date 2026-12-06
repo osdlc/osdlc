@@ -9,7 +9,7 @@ const { put, root, errors } = scratch('files')
 /** A corpus `c` with a methods type, a plain record and a record folder, `Survey`. */
 const methods = (schema: string): void => {
   root('c')
-  put('c/methods/methods.schema.yaml', `type: object\n${schema}`)
+  put('c/_schema/methods/methods.schema.yaml', `type: object\n${schema}`)
   put('c/methods/Quick check.md', '---\n---\n')
   put('c/methods/Survey/Survey.md', '---\n---\n')
 }
@@ -107,10 +107,13 @@ describe('x-files', () => {
 
   test('a file must pass the list of every type up the chain: a child narrows', () => {
     root('p')
-    put('p/methods/methods.schema.yaml', 'type: object\nx-files:\n  record: ["*.sql", "*.py"]\n')
+    put(
+      'p/_schema/methods/methods.schema.yaml',
+      'type: object\nx-files:\n  record: ["*.sql", "*.py"]\n',
+    )
     root('c', { extends: { p: '../p' } })
     put(
-      'c/surveys/surveys.schema.yaml',
+      'c/_schema/surveys/surveys.schema.yaml',
       'x-extends: p/methods\nx-files:\n  record: ["*.sql", "*.csv"]\n',
     )
     put('c/surveys/One/One.md', '---\n---\n')
@@ -125,7 +128,7 @@ describe('x-files', () => {
 
   test('a folder that uses a parent type takes its x-files', () => {
     root('p')
-    put('p/methods/methods.schema.yaml', 'type: object\nx-files:\n  record: ["*.sql"]\n')
+    put('p/_schema/methods/methods.schema.yaml', 'type: object\nx-files:\n  record: ["*.sql"]\n')
     root('c', { extends: { p: '../p' }, uses: 'p/methods' })
     put('c/methods/One/One.md', '---\n---\n')
     put('c/methods/One/run.py', 'x')
@@ -139,21 +142,21 @@ describe('x-files', () => {
     put('c/methods/Survey/query.sql', 'x')
     put('c/methods/data.csv', 'x')
     assert.deepEqual(errors().sort(), [
-      'methods/methods.schema.yaml: x-files.other: x-files holds only the keys type and record',
-      'methods/methods.schema.yaml: x-files.record.0: a file pattern must not start with /; it is a path from the folder',
-      'methods/methods.schema.yaml: x-files.record.1: a file pattern must be a string',
-      'methods/methods.schema.yaml: x-files.type: must be a list of file patterns',
+      '_schema/methods/methods.schema.yaml: x-files.other: x-files holds only the keys type and record',
+      '_schema/methods/methods.schema.yaml: x-files.record.0: a file pattern must not start with /; it is a path from the folder',
+      '_schema/methods/methods.schema.yaml: x-files.record.1: a file pattern must be a string',
+      '_schema/methods/methods.schema.yaml: x-files.type: must be a list of file patterns',
     ])
     methods('x-files: ["*.sql"]\n')
     assert.deepEqual(errors(), [
-      'methods/methods.schema.yaml: x-files: must be a mapping with the keys type and record, each a list of file patterns',
+      '_schema/methods/methods.schema.yaml: x-files: must be a mapping with the keys type and record, each a list of file patterns',
     ])
   })
 
   test('x-files below the schema root is an error', () => {
     methods('properties:\n  a:\n    type: object\n    x-files: { record: [] }\n')
     assert.deepEqual(errors(), [
-      'methods/methods.schema.yaml: properties.a: x-files sits only at the schema root',
+      '_schema/methods/methods.schema.yaml: properties.a: x-files sits only at the schema root',
     ])
   })
 })

@@ -15,7 +15,7 @@ team-rules/
 │   ├── tasks/
 │   │   └── tasks.schema.md         the type "tasks"
 │   └── event/
-│       └── event.schema.yaml       a type with no records of its own
+│       └── event.schema.yaml       a type with no records of its own: x-abstract: true
 └── tasks/                          records of "tasks": the folder has the type's name
     └── T-0001.md
 ```
@@ -33,8 +33,10 @@ team-rules/
 - **A folder gets its type by name.** The folder `tasks/` at the corpus root holds the records of
   the type `tasks`. There are no match rules and no patterns. A record's type still follows from
   its path alone.
-- A type with no folder of its name is fine. It has no records: it is a base type that others
-  extend, or a shared schema.
+- A type with no folder of its name has no records: it is a base type that others extend, or a
+  shared schema. It says so with `x-abstract: true` at the root of its schema. Any other type
+  with no folder of its name is an error, and so is a folder whose type says `x-abstract: true`.
+  See "A rename that goes unnoticed" below.
 - A folder at the corpus root with no type of its name is narrative, as now.
 - Type names, `x-ref`, `x-extends`, `uses`, prefixes and identity (`...#tasks`) do not change.
   `uses` still gives a local folder a parent's type, with nothing in `_schema/`.
@@ -101,16 +103,28 @@ Left open: whether a type's folder may sit inside another type's folder, such as
 for a type `meals` that extends `events`. Today every record below `events/` is an `events`
 record.
 
-## Open: a rename that goes unnoticed
+## A rename that goes unnoticed
 
 Before this decision, renaming `tasks/` to `task/` was an error, because the schema file inside
 was named after the folder. After it, `task/` matches no type, so it is narrative and its records
-are not checked. The type `tasks` now has no folder, which the rules above allow. Nothing fails.
+are not checked. Without a further rule nothing would fail.
 
-Proposed, not decided: a type with no records says so, with a keyword such as `x-abstract: true`
-at the root of its schema. Any other type with no folder of its name is an error. This costs one
-line in each base type and shared schema. The weaker choice is for strict mode alone to report a
-type that has no folder and that nothing extends or uses.
+Decided: a type with no records says so, with `x-abstract: true` at the root of its schema. Any
+other type with no folder of its name is an error. This costs one line in each base type and
+shared schema, and every type of a profile takes it.
+
+- `x-abstract` is about one corpus. A corpus that extends or uses an abstract type holds records
+  of its own type as usual.
+- Git keeps no empty folder. A type that has no records yet takes `x-abstract: true` until its
+  first record, or its folder holds a file that is not a record, such as `.gitkeep`.
+
+The weaker choice was for strict mode alone to report a type that has no folder and that nothing
+extends or uses. It was not taken, because the failure it guards against is silent.
+
+## Words
+
+The spec keeps "type folder" for the folder that holds a type's records, `tasks/`. The folder
+that defines the type is its folder in `_schema/`, `_schema/tasks/`.
 
 ## `_schema/` and `_references/` stay apart
 
@@ -126,4 +140,6 @@ reserved folder.
 
 - One type for several folders, and any match rule. Not needed yet.
 - How a type names its body contract. See D21 and [task 57](../tasks/57%20x-body.md).
-- The spec version this lands in, and whether a validator reads both layouts for a time.
+- The spec version this lands in. [Task 104](../tasks/104%20Schema%20folder.md) lands it in
+  version 0, with no second layout: a schema file left in the folder of its records is an error,
+  and `corpus-schema migrate` moves it.

@@ -38,8 +38,8 @@ status, its milestone, the tasks that must come first, and its plan. The
 graphs. Its data is built from the records.
 
 Each task is functional or supporting work, and belongs to one milestone. The
-[task schema](tasks/tasks.schema.md) says what each kind means, and the
-[milestone schema](profile/milestones/milestones.schema.md) of the planning profile
+[task schema](_schema/tasks/tasks.schema.md) says what each kind means, and the
+[milestone schema](profile/_schema/milestones/milestones.schema.md) of the planning profile
 says how a milestone's status follows from its tasks. The order of the npm work is in
 [the milestone](#milestone-upstream-corpora-over-npm).
 

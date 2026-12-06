@@ -120,11 +120,12 @@ describe('a small corpus', () => {
 
   beforeEach(() => {
     corpus = mkdtempSync(join(tmpdir(), 'hc-draft-'))
-    for (const type of ['stores', 'statements']) mkdirSync(join(corpus, type))
+    for (const type of ['stores', 'statements'])
+      for (const dir of [type, `_schema/${type}`]) mkdirSync(join(corpus, dir), { recursive: true })
     writeFileSync(join(corpus, 'small.corpus-schema.yaml'), 'corpus-schema: 0\nlevel: 2\n')
-    writeFileSync(join(corpus, 'stores', 'stores.schema.yaml'), 'type: object\n')
+    writeFileSync(join(corpus, '_schema/stores/stores.schema.yaml'), 'type: object\n')
     writeFileSync(
-      join(corpus, 'statements', 'statements.schema.yaml'),
+      join(corpus, '_schema/statements/statements.schema.yaml'),
       'type: object\nproperties:\n  store: { type: string, x-ref: stores }\n',
     )
   })
@@ -538,7 +539,7 @@ describe('a small corpus', () => {
     expect(() => draftStore(corpusDir(), 'tool', indexStores(corpus))).toThrow(
       `the index is of ${corpus}, not of ${corpusDir()}`,
     )
-    rmSync(join(corpus, 'stores'), { recursive: true })
+    for (const dir of ['stores', '_schema/stores']) rmSync(join(corpus, dir), { recursive: true })
     expect(() => indexStores(corpus)).toThrow(`${corpus} is not a corpus of stores`)
   })
 
@@ -575,7 +576,7 @@ describe('a small corpus', () => {
 
   test("a store with no slug is named by its slug's error, not another field's", () => {
     writeFileSync(
-      join(corpus, 'stores', 'stores.schema.yaml'),
+      join(corpus, '_schema/stores/stores.schema.yaml'),
       'type: object\nproperties:\n  homepage: { type: string }\n  slug: { type: string }\n',
     )
     writeFileSync(join(corpus, 'stores', 'Other.md'), markdown({ homepage: 5 }))

@@ -39,7 +39,7 @@ const put = (rel, text) => {
 }
 try {
   put('good/good.corpus-schema.md', '---\ncorpus-schema: 0\n---\n')
-  put('good/notes/notes.schema.yaml', 'type: object\nrequired: [status]\n')
+  put('good/_schema/notes/notes.schema.yaml', 'type: object\nrequired: [status]\n')
   put('good/notes/A.md', '---\nstatus: done\n---\nSee [B](B.md).\n')
   put('good/notes/B.md', '---\nstatus: open\n---\n')
   put('bad/bad.corpus-schema.md', '---\ncorpus-schema: 0\n---\nSee [gone](gone.md).\n')
@@ -59,7 +59,7 @@ try {
     'child/child.corpus-schema.md',
     '---\ncorpus-schema: 0\nlevel: 2\nextends:\n  base: ../good\nreferences:\n  good: ../good\n---\n',
   )
-  put('child/tasks/tasks.schema.yaml', 'x-extends: base/notes\n')
+  put('child/_schema/tasks/tasks.schema.yaml', 'x-extends: base/notes\n')
   put('child/tasks/T.md', '---\nstatus: done\n---\nSee [A](../_references/good/notes/A.md).\n')
   assert.deepEqual(syncCorpus(join(dir, 'child')).errors, [])
   assert.deepEqual(validateCorpus(join(dir, 'child')).errors, [])

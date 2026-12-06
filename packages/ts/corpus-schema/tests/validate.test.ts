@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path'
 
 import { extractLinks, markdownLink, matchWikilink, wikilinkIndex } from '../src/links.ts'
 import { findCorpora, validateCorpus } from '../src/validate.ts'
+import { withRecordsFolder } from './corpora.ts'
 
 const NOTES_SCHEMA = JSON.stringify({
   $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -46,6 +47,7 @@ let dir = ''
 const put = (rel: string, text: string): void => {
   mkdirSync(dirname(join(dir, rel)), { recursive: true })
   writeFileSync(join(dir, rel), text)
+  withRecordsFolder(join(dir, rel))
 }
 const read = (rel: string): string => readFileSync(join(dir, rel), 'utf8')
 const note = (fields = '', body = 'Body.\n'): string => `---\nname: A\n${fields}---\n\n${body}`
@@ -57,13 +59,13 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'corpus-schema-'))
   put(
     'db.corpus-schema.md',
-    '---\ncorpus-schema: 0\nformats: [md, yaml, json]\n---\n\nStart with [the notes](notes/notes.schema.json).\n',
+    '---\ncorpus-schema: 0\nformats: [md, yaml, json]\n---\n\nStart with [the notes](_schema/notes/notes.schema.json).\n',
   )
-  put('notes/notes.schema.json', NOTES_SCHEMA)
+  put('_schema/notes/notes.schema.json', NOTES_SCHEMA)
   put('notes/Note A.md', note())
-  put('tags/tags.schema.yaml', TAGS_SCHEMA)
+  put('_schema/tags/tags.schema.yaml', TAGS_SCHEMA)
   put('tags/T.yaml', 'label: T\n')
-  put('cards/cards.schema.md', '---\n---\n\nCards have no schema.\n')
+  put('_schema/cards/cards.schema.md', '---\n---\n\nCards have no schema.\n')
   put('cards/C.json', '{"anything": 1}\n')
 })
 afterEach(() => {
@@ -161,7 +163,7 @@ describe('corpus and root file', () => {
     const report = run()
     assert.equal(report.level, 2)
     assert.deepEqual(report.errors, [
-      'cards/cards.schema.md: (schema): empty, but a level 2 corpus gives each type a schema',
+      '_schema/cards/cards.schema.md: (schema): empty, but a level 2 corpus gives each type a schema',
     ])
     // The untyped type's records are still read.
     assert.equal(report.records.get('cards')?.size, 1)
@@ -208,7 +210,7 @@ describe('corpus and root file', () => {
 
   test('a nested corpus is not part of the outer one', () => {
     put('more/inner/inner.corpus-schema.yaml', 'corpus-schema: 0\n')
-    put('more/inner/notes/notes.schema.json', '{}')
+    put('more/inner/_schema/notes/notes.schema.json', '{}')
     put('more/inner/notes/Bad.md', '---\nnot: valid here\n---\n')
     assert.deepEqual(errors(), [])
   })
@@ -267,10 +269,12 @@ describe('types and records', () => {
 
   test('a record file in a format the corpus does not allow still makes a record folder', () => {
     put('db.corpus-schema.md', '---\ncorpus-schema: 0\n---\n')
-    rmSync(join(dir, 'notes/notes.schema.json'))
-    rmSync(join(dir, 'tags'), { recursive: true })
-    rmSync(join(dir, 'cards'), { recursive: true })
-    put('notes/notes.schema.md', '---\nrequired: [name]\n---\n')
+    rmSync(join(dir, '_schema/notes/notes.schema.json'))
+    for (const type of ['tags', 'cards']) {
+      rmSync(join(dir, type), { recursive: true })
+      rmSync(join(dir, '_schema', type), { recursive: true })
+    }
+    put('_schema/notes/notes.schema.md', '---\nrequired: [name]\n---\n')
     put('notes/Survey/Survey.json', '{"name": "Survey"}\n')
     put('notes/Survey/method.md', '---\nstep: 1\n---\n')
     assert.deepEqual(errors(), [
@@ -305,11 +309,11 @@ describe('types and records', () => {
     assert.equal(report.records.get('notes')?.size, 2)
   })
 
-  test('a type folder inside a record folder fails', () => {
+  test('a schema file inside a record folder fails', () => {
     put('notes/Survey/Survey.md', note())
     put('notes/Survey/steps/steps.schema.md', '---\n---\n')
     assert.ok(
-      has(errors(), 'notes/Survey/steps: (folder): a type folder sits at the corpus root only'),
+      has(errors(), 'notes/Survey/steps/steps.schema.md: (file): a schema file sits in _schema/'),
     )
   })
 
@@ -389,42 +393,112 @@ describe('types and records', () => {
   })
 
   test('two schema files in one type fail', () => {
-    put('tags/tags.schema.json', '{}')
+    put('_schema/tags/tags.schema.json', '{}')
     assert.ok(
       has(
         errors(),
-        'tags/tags.schema.json: (file): a type holds one schema file, and tags/tags.schema.yaml is one',
+        '_schema/tags/tags.schema.json: (file): a type holds one schema file, and _schema/tags/tags.schema.yaml is one',
       ),
     )
   })
 
-  test('a type inside a type fails', () => {
+  test('a schema file inside a type folder fails, and is not a record', () => {
     put('notes/sub/sub.schema.json', '{}')
-    assert.ok(has(errors(), 'notes/sub: (folder): a type folder sits at the corpus root only'))
+    assert.deepEqual(errors(), [
+      'notes/sub/sub.schema.json: (file): a schema file sits in _schema/ at the corpus root, and so defines no type here',
+    ])
   })
 
-  test('a type folder below the root fails, and its files are narrative', () => {
+  test('a schema file below the root fails, and its folder is narrative', () => {
     put('research/claims/claims.schema.yaml', TAGS_SCHEMA)
     put('research/claims/C1.md', '---\nnot: checked\n---\n')
     const report = run()
     assert.deepEqual(report.errors, [
-      'research/claims: (folder): a type folder sits at the corpus root only',
+      'research/claims/claims.schema.yaml: (file): a schema file sits in _schema/ at the corpus root, and so defines no type here',
     ])
     assert.equal(report.records.get('claims'), undefined)
   })
 
-  test("a rejected type's schema still has its links checked", () => {
+  test('a _schema folder below the root defines no type', () => {
+    put('research/_schema/claims/claims.schema.yaml', TAGS_SCHEMA)
+    const report = run()
+    assert.deepEqual(report.errors, [
+      'research/_schema/claims/claims.schema.yaml: (file): a schema file sits in _schema/ at the corpus root, and so defines no type here',
+    ])
+    assert.equal(report.records.get('claims'), undefined)
+  })
+
+  test('a schema file left in the folder of its records fails, and names migrate', () => {
+    put('logs/logs.schema.yaml', TAGS_SCHEMA)
+    put('logs/L1.md', '---\nnot: checked\n---\n')
+    const report = run()
+    assert.deepEqual(report.errors, [
+      'logs/logs.schema.yaml: (file): a schema file sits in _schema/logs/; corpus-schema migrate moves it there',
+    ])
+    assert.equal(report.records.get('logs'), undefined)
+  })
+
+  test('a folder in _schema with no schema file named after it fails', () => {
+    put('_schema/logs/other.schema.yaml', TAGS_SCHEMA)
+    put('_schema/README.md', 'A file in _schema itself is free.\n')
+    assert.deepEqual(errors(), [
+      '_schema/logs: (folder): holds no schema file named logs.schema.md, .yaml or .json',
+    ])
+  })
+
+  test('a type folder holds files beside its schema, and they are not records', () => {
+    put('_schema/tags/notes.md', '---\nnot: checked\n---\n')
+    put('_schema/tags/more/data.yaml', 'a: 1\n')
+    assert.deepEqual(errors(), [])
+  })
+
+  test('a type with no folder of records says x-abstract', () => {
+    rmSync(join(dir, 'cards'), { recursive: true })
+    assert.deepEqual(errors(), [
+      '_schema/cards/cards.schema.md: (schema): type cards has no folder cards/ for its records; add the folder, or write x-abstract: true for a type with no records',
+    ])
+    put('_schema/cards/cards.schema.md', '---\nx-abstract: true\nrequired: [name]\n---\n')
+    rmSync(join(dir, 'cards'), { recursive: true })
+    const report = run()
+    assert.deepEqual(report.errors, [])
+    assert.deepEqual([...(report.records.get('cards') as Map<string, unknown>)], [])
+  })
+
+  test('an abstract type has no folder of records, and x-abstract is a boolean at the root', () => {
+    put('_schema/cards/cards.schema.md', '---\nx-abstract: true\n---\n')
+    assert.deepEqual(errors(), [
+      'cards: (folder): type cards is x-abstract, so it has no folder of records; take x-abstract out of _schema/cards/cards.schema.md',
+    ])
+    put(
+      '_schema/cards/cards.schema.md',
+      '---\nx-abstract: "yes"\nproperties:\n  a: { x-abstract: true }\n---\n',
+    )
+    const e = errors()
+    assert.ok(has(e, '_schema/cards/cards.schema.md: properties.a: x-abstract sits only at the'))
+    assert.ok(has(e, '_schema/cards/cards.schema.md: (schema): '))
+  })
+
+  test('an abstract type with nothing else in its schema is still empty at level 2', () => {
+    put('db.corpus-schema.md', '---\ncorpus-schema: 0\nlevel: 2\nformats: [md, yaml, json]\n---\n')
+    put('_schema/cards/cards.schema.md', '---\nx-abstract: true\n---\n')
+    rmSync(join(dir, 'cards'), { recursive: true })
+    assert.deepEqual(errors(), [
+      '_schema/cards/cards.schema.md: (schema): empty, but a level 2 corpus gives each type a schema',
+    ])
+  })
+
+  test('a misplaced schema file still has its links checked', () => {
     put('notes/sub/sub.schema.md', '---\n---\n\nSee [gone](Gone.md).\n')
     put('more/tags/tags.schema.json', '{"description": "[gone](Gone.md)"}')
     const e = errors()
-    assert.ok(has(e, 'notes/sub: (folder): a type folder sits at the corpus root only'))
+    assert.ok(has(e, 'notes/sub/sub.schema.md: (file): a schema file sits in _schema/'))
     assert.ok(has(e, 'notes/sub/sub.schema.md: body: Gone.md: no such file'))
-    assert.ok(has(e, 'more/tags: (folder): a type folder sits at the corpus root only'))
+    assert.ok(has(e, 'more/tags/tags.schema.json: (file): a schema file sits in _schema/'))
     assert.ok(has(e, 'more/tags/tags.schema.json: description: Gone.md: no such file'))
   })
 
   test('two types whose names match fail', () => {
-    put('Tags/Tags.schema.json', '{}')
+    put('_schema/Tags/Tags.schema.json', '{}')
     // On a file system that ignores case, Tags/ is tags/, and there is one type.
     if (readdirSync(dir).filter((d) => d.toLowerCase() === 'tags').length < 2) return
     assert.ok(has(errors(), 'type name is also used by'))
@@ -432,27 +506,32 @@ describe('types and records', () => {
 
   test("two types may share a schema's $id, and one cannot $ref another", () => {
     const schema = JSON.stringify({ $id: 'https://example.org/thing', type: 'object' })
-    put('tags/tags.schema.yaml', '')
-    rmSync(join(dir, 'tags/tags.schema.yaml'))
-    put('tags/tags.schema.json', schema)
-    put('things/things.schema.json', schema)
+    put('_schema/tags/tags.schema.yaml', '')
+    rmSync(join(dir, '_schema/tags/tags.schema.yaml'))
+    put('_schema/tags/tags.schema.json', schema)
+    put('_schema/things/things.schema.json', schema)
     put('things/X.json', '{}')
     assert.deepEqual(errors(), [])
-    put('things/things.schema.json', JSON.stringify({ $ref: 'https://example.org/thing' }))
-    assert.ok(has(errors(), "things/things.schema.json: (schema): can't resolve reference"))
+    put('_schema/things/things.schema.json', JSON.stringify({ $ref: 'https://example.org/thing' }))
+    assert.ok(has(errors(), "_schema/things/things.schema.json: (schema): can't resolve reference"))
   })
 
   test('a bad schema fails', () => {
-    put('tags/tags.schema.yaml', 'type: object\nrequried: [label]\n')
-    assert.ok(has(errors(), 'tags/tags.schema.yaml: (schema): strict mode: unknown keyword'))
+    put('_schema/tags/tags.schema.yaml', 'type: object\nrequried: [label]\n')
+    assert.ok(
+      has(errors(), '_schema/tags/tags.schema.yaml: (schema): strict mode: unknown keyword'),
+    )
   })
 
   test('valid JSON Schema 2020-12 passes: only unknown keywords are strict', () => {
     // Each of these failed under ajv's full strict mode (strictTypes, strictRequired).
-    put('tags/tags.schema.yaml', 'properties:\n  label: { type: string }\n')
-    rmSync(join(dir, 'cards/cards.schema.md'))
-    put('cards/cards.schema.json', '{"type": "object", "required": ["anything", "other"]}')
-    put('notes/notes.schema.json', '{"type": "object", "properties": {"name": {"minLength": 1}}}')
+    put('_schema/tags/tags.schema.yaml', 'properties:\n  label: { type: string }\n')
+    rmSync(join(dir, '_schema/cards/cards.schema.md'))
+    put('_schema/cards/cards.schema.json', '{"type": "object", "required": ["anything", "other"]}')
+    put(
+      '_schema/notes/notes.schema.json',
+      '{"type": "object", "properties": {"name": {"minLength": 1}}}',
+    )
     put('cards/C.json', '{"anything": 1, "other": 2}\n')
     const report = run()
     assert.deepEqual(report.errors, [])
@@ -490,9 +569,9 @@ describe('ids', () => {
   })
 
   test('x-id-pattern narrows ids', () => {
-    put('tags/tags.schema.yaml', `x-id-pattern: '^[a-z]+$'\n${TAGS_SCHEMA}`)
+    put('_schema/tags/tags.schema.yaml', `x-id-pattern: '^[a-z]+$'\n${TAGS_SCHEMA}`)
     assert.ok(has(errors(), 'tags/T.yaml: id: "T" does not match x-id-pattern'))
-    put('tags/tags.schema.yaml', `x-id-pattern: '^[A-Z]+$'\n${TAGS_SCHEMA}`)
+    put('_schema/tags/tags.schema.yaml', `x-id-pattern: '^[A-Z]+$'\n${TAGS_SCHEMA}`)
     assert.deepEqual(errors(), [])
   })
 })
@@ -574,13 +653,16 @@ describe('x-ref', () => {
   })
 
   test('an x-ref to an unknown type fails', () => {
-    put('notes/notes.schema.json', NOTES_SCHEMA.replace('"x-ref":"tags"', '"x-ref":"ghost"'))
+    put(
+      '_schema/notes/notes.schema.json',
+      NOTES_SCHEMA.replace('"x-ref":"tags"', '"x-ref":"ghost"'),
+    )
     assert.ok(has(errors(), 'tag: x-ref names unknown type "ghost"'))
   })
 
   test('an x-ref where no value is reached fails', () => {
     put(
-      'tags/tags.schema.yaml',
+      '_schema/tags/tags.schema.yaml',
       `${TAGS_SCHEMA}  meta:\n    allOf:\n      - properties:\n          by: { x-ref: notes }\n`,
     )
     assert.ok(has(errors(), 'properties.meta.allOf.0.properties.by: x-ref sits only'))
@@ -683,10 +765,10 @@ describe('links', () => {
       'db.corpus-schema.md',
       '---\ncorpus-schema: 0\nformats: [md, yaml, json]\n---\n[x](nope.md)\n',
     )
-    put('cards/cards.schema.md', '---\n---\n[y](gone.md)\n')
+    put('_schema/cards/cards.schema.md', '---\n---\n[y](gone.md)\n')
     const e = errors()
     assert.ok(has(e, 'db.corpus-schema.md: body: nope.md: no such file'))
-    assert.ok(has(e, 'cards/cards.schema.md: body: gone.md: no such file'))
+    assert.ok(has(e, '_schema/cards/cards.schema.md: body: gone.md: no such file'))
   })
 
   test('links in any frontmatter string are checked', () => {
