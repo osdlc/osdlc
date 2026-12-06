@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/osdlc/osdlc/compare/markdown-corpus/v0.6.0...markdown-corpus/v0.7.0) - 2026-12-06
+
+### Other
+
+- markdown-link 0.12, markdown-corpus 0.7, markdown-relink 0.6: on yaml-splice 0.5
+
 ### Changed (breaking)
 
 - On yaml-splice 0.5 and markdown-link 0.12. A note's `frontmatter` is a
