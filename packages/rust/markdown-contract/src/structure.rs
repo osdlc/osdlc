@@ -385,6 +385,10 @@ struct Detour {
 /// strict: declared sections in declared order; unknown sections go to a `gap()` when one
 /// is reachable, and are otherwise reported unless `allow_unknown`. A two-cursor walk over
 /// (declared specs × doc sections), ported line-for-line from the TS `checkStrict`:
+///   - A section that matches a later slot fills that slot. Each required slot it passes on
+///     the way is recorded against it. When a section for one of those slots arrives later,
+///     the early section is out of order and gets `structure/section-order`. A passed slot
+///     that never arrives is only `structure/section-missing`.
 ///   - An unknown section skips optional and filled repeatable slots, and is counted toward
 ///     a gap it reaches. Where a required slot or the end stops it, it is reported under
 ///     `allow_unknown: false`.
@@ -418,6 +422,11 @@ fn check_strict(
     // The next declared section that fills a slot clears it.
     let mut detour: Option<Detour> = None;
 
+    // Required slots that a section for a later slot jumped over: slot spec index → that
+    // early section's index in `nodes`. A section that then arrives for one of these slots
+    // shows the early one was out of order.
+    let mut jumped_by: BTreeMap<usize, usize> = BTreeMap::new();
+
     let mut spec_idx = 0usize;
     let mut doc_idx = 0usize;
     while doc_idx < nodes.len() {
@@ -425,10 +434,11 @@ fn check_strict(
 
         // A declared section whose slot is already behind the walk. It is out of order
         // when its slot was an optional one skipped for a later section, or a filled
-        // repeatable slot that a later section closed. A required slot skipped that way
-        // was reported on the early section, and a second section for a filled
-        // non-repeatable slot is `structure/duplicate-section`. Either way it neither
-        // moves the walk nor counts toward a gap.
+        // repeatable slot that a later section closed. When its slot is a required one that
+        // a later section jumped over, the early section is the one out of order, and it is
+        // reported here, once. A second section for a filled non-repeatable slot is
+        // `structure/duplicate-section`. Either way it neither moves the walk nor counts
+        // toward a gap.
         let passed = slots
             .iter()
             .find(|s| s.spec_idx < spec_idx && s.admits(&node.name));
@@ -447,7 +457,23 @@ fn check_strict(
         }
         if let Some(passed) = passed {
             let fill = slot_fill.get(&passed.spec_idx).copied().unwrap_or(0);
-            if (passed.optional && fill == 0) || (passed.repeatable && fill > 0) {
+            if let Some(early_idx) = jumped_by.get(&passed.spec_idx).copied() {
+                let early = &nodes[early_idx];
+                out.push(ctx.finding(
+                    FindingSpec::new(
+                        "structure/section-order",
+                        format!(
+                            "‘{}’ appears before required section ‘{}’; strict order is violated",
+                            early.name,
+                            passed.label()
+                        ),
+                    )
+                    .pos(early.pos)
+                    .hint_opt(level_hint),
+                ));
+                // One finding per early section, however many of the slots it passed arrive.
+                jumped_by.retain(|_, n| *n != early_idx);
+            } else if (passed.optional && fill == 0) || (passed.repeatable && fill > 0) {
                 out.push(ctx.finding(
                     FindingSpec::new(
                         "structure/section-order",
@@ -513,21 +539,14 @@ fn check_strict(
             continue;
         }
 
-        // Doesn't match the cursor slot. If it matches a later slot, it jumped ahead.
+        // Doesn't match the cursor slot. If it matches a later slot, it jumps there, and
+        // each required slot it passes is recorded, so a section for it that comes later
+        // shows this one was early.
         if let Some(later) = matches_slot_from(slots, &node.name, spec_idx + 1) {
-            if !is_skippable(slot, &slot_fill) {
-                out.push(ctx.finding(
-                    FindingSpec::new(
-                        "structure/section-order",
-                        format!(
-                            "‘{}’ appears before required section ‘{}’; strict order is violated",
-                            node.name,
-                            slot.label()
-                        ),
-                    )
-                    .pos(node.pos)
-                    .hint_opt(level_hint),
-                ));
+            for s in slots {
+                if s.spec_idx >= spec_idx && s.spec_idx < later && !is_skippable(s, &slot_fill) {
+                    jumped_by.entry(s.spec_idx).or_insert(doc_idx);
+                }
             }
             // This section fills the later slot. As for the cursor slot, a repeatable one
             // stays on the cursor for the next matching section, and any other is done.

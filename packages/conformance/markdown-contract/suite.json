@@ -1871,6 +1871,64 @@
               }
             ]
           }
+        },
+        {
+          "name": "40-strict-order-past-absent-optional.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v40 — Strict order past an absent optional section  (TS fixture: 40-strict-order-past-absent-optional.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Background\n      minContains: 0\n      maxContains: 1\n    - section: Decision\n    - section: Consequences\n",
+            "source": "## Summary\n\nUse a content-addressed cache.\n\n## Decision\n\nAdopt it.\n\n## Consequences\n\nFaster builds.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "40-strict-order-past-absent-optional.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v40 — Strict order past an absent optional section  (TS fixture: 40-strict-order-past-absent-optional.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Background\n      minContains: 0\n      maxContains: 1\n    - section: Decision\n    - section: Consequences\n",
+            "source": "## Summary\n\nUse a content-addressed cache.\n\n## Consequences\n\nFaster builds.\n\n## Decision\n\nAdopt it.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-order",
+                "level": "error",
+                "line": 5
+              }
+            ]
+          }
+        },
+        {
+          "name": "40a-strict-order-missing-not-order.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v40a — A missing section under strict order is not an order error  (TS fixture: 40a-strict-order-missing-not-order.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Decision\n    - section: Consequences\n",
+            "source": "## Summary\n\nUse a content-addressed cache.\n\n## Consequences\n\nFaster builds.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-missing",
+                "level": "error",
+                "line": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "40b-strict-order-leading-optional.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v40b — Strict order with a leading optional section  (TS fixture: 40b-strict-order-leading-optional.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Context\n      minContains: 0\n      maxContains: 1\n    - section: Summary\n    - section: Decision\n",
+            "source": "## Decision\n\nAdopt it.\n\n## Summary\n\nUse a content-addressed cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-order",
+                "level": "error",
+                "line": 1
+              }
+            ]
+          }
         }
       ]
     }

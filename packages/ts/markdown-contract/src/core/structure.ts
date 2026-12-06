@@ -325,8 +325,10 @@ function checkRecognizedRelative(assigned: Assigned[], ctx: Ctx, out: Finding[])
  * reachable, and are otherwise reported unless `allowUnknown`. It walks the document sections
  * and the specs together:
  *   - A section that matches the current slot fills it.
- *   - A section that matches a later slot while a required slot is still unfilled is out of
- *     order. It gets `structure/section-order` and fills the later slot.
+ *   - A section that matches a later slot fills that slot. Each required slot it passes on the
+ *     way is recorded against it. When a section for one of those slots arrives later, the
+ *     early section is out of order and gets `structure/section-order`. A passed slot that
+ *     never arrives is only `structure/section-missing`.
  *   - An undeclared section skips optional and filled repeatable slots, and is counted toward a
  *     gap it reaches. Where a required slot or the end stops it, it gets
  *     `structure/section-order` under `allowUnknown: false`.
@@ -385,6 +387,11 @@ function checkStrict(
   // section that fills a slot clears it.
   let detour: { from: number; gap: number | null; taken: number } | null = null
 
+  // Required slots that a section for a later slot jumped over: slot specIdx → that early
+  // section. A section that then arrives for one of these slots shows the early one was out of
+  // order.
+  const jumpedBy = new Map<number, SectionNode>()
+
   let specIdx = 0
   let docIdx = 0
   while (docIdx < nodes.length) {
@@ -392,9 +399,10 @@ function checkStrict(
 
     // A declared section whose slot is already behind the walk. It is out of order when its slot
     // was an optional one skipped for a later section, or a filled repeatable slot that a later
-    // section closed. A required slot skipped that way was reported on the early section, and a
-    // second section for a filled non-repeatable slot is `structure/duplicate-section`. Either
-    // way it neither moves the walk nor counts toward a gap.
+    // section closed. When its slot is a required one that a later section jumped over, the
+    // early section is the one out of order, and it is reported here, once. A second section for
+    // a filled non-repeatable slot is `structure/duplicate-section`. Either way it neither moves
+    // the walk nor counts toward a gap.
     const passed = passedSlot(node.name, specIdx)
     if (
       passed !== undefined &&
@@ -413,7 +421,18 @@ function checkStrict(
     }
     if (passed !== undefined) {
       const fill = slotFill.get(passed.specIdx) ?? 0
-      if ((passed.optional && fill === 0) || (passed.repeatable && fill > 0)) {
+      const early = jumpedBy.get(passed.specIdx)
+      if (early !== undefined) {
+        out.push(
+          ctx.finding({
+            id: 'structure/section-order',
+            message: `‘${early.name}’ appears before required section ‘${passed.names.join('’ / ‘')}’; strict order is violated`,
+            pos: early.pos,
+          }),
+        )
+        // One finding per early section, however many of the slots it passed arrive.
+        for (const [idx, n] of jumpedBy) if (n === early) jumpedBy.delete(idx)
+      } else if ((passed.optional && fill === 0) || (passed.repeatable && fill > 0)) {
         out.push(
           ctx.finding({
             id: 'structure/section-order',
@@ -463,17 +482,15 @@ function checkStrict(
       continue
     }
 
-    // The section does not match the current slot. If it matches a later one, it came early.
+    // The section does not match the current slot. If it matches a later one, it jumps there,
+    // and each required slot it passes is recorded, so a section for it that comes later shows
+    // this one was early.
     const later = matchesSlotFrom(node.name, specIdx + 1)
     if (later !== null) {
-      if (!isSkippable(slot)) {
-        out.push(
-          ctx.finding({
-            id: 'structure/section-order',
-            message: `‘${node.name}’ appears before required section ‘${slot.names.join('’ / ‘')}’; strict order is violated`,
-            pos: node.pos,
-          }),
-        )
+      for (const s of slots) {
+        if (s.specIdx >= specIdx && s.specIdx < later && !isSkippable(s)) {
+          if (!jumpedBy.has(s.specIdx)) jumpedBy.set(s.specIdx, node)
+        }
       }
       // This section fills the later slot. As for the current slot, a repeatable one stays
       // current for the next matching section, and any other is done.
