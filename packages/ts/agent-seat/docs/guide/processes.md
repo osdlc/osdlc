@@ -92,7 +92,7 @@ when it is on that process's terminal or has no terminal.
 ## The conversation id
 
 `conversationId` is the harness's own id for the conversation, the one its resume flag
-takes. It is the same value a `session` part returns as `harnessSessionId`. It names the
+takes. It is the same value a `session` part returns under the same name. It names the
 conversation and not the process: resume it elsewhere and the id comes back under a new
 `pid`.
 

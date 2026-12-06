@@ -7,7 +7,7 @@ describe('harnessArgv with a launcher prefix', () => {
   const prefix = ['npx', '-y', 'claude']
 
   test('claude: the prefix leads, session flags follow it', () => {
-    const argv = harnessArgv('claude', prefix, 'hi', { harnessSessionId: 'abc' }, {}, ['--x'])
+    const argv = harnessArgv('claude', prefix, 'hi', { conversationId: 'abc' }, {}, ['--x'])
     expect(argv).toEqual(['npx', '-y', 'claude', '--session-id', 'abc', '--x', '--', 'hi'])
   })
 

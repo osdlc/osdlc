@@ -40,8 +40,8 @@ created: 2026-12-06
   sessions of a host that marks its panes.
 - Claude Code's file is looked for under the process's own home and `CLAUDE_CONFIG_DIR`. A
   file that began before the process started is an earlier process's and is not used.
-- The harness's own id is named `conversationId` here. It is the same value `session` returns
-  as `harnessSessionId` (D-03).
+- The harness's own id is named `conversationId` here. It is the same value `session`
+  returns, under the same name since [D-13](D-13-conversation-id.md).
 - Everything new is experimental.
 
 ## Why
@@ -63,10 +63,10 @@ results for the five harnesses.
 The join key is on `FoundSession` so that a caller with its own process data can join too, and
 so the rule is the host's to declare: the lister has no branch on a host's name (D-01).
 
-`conversationId` and not `harnessSessionId`: on a process the two meanings of "session" sit
-side by side. The value names a conversation, which outlives the process and can be replaced
-inside it. #1166 asks `@osdlc/observe` for the same rename. `session`'s result keeps its name
-until that is settled, and the two can be aligned in one change.
+`conversationId` and not `harnessSessionId`, the name `session`'s result had then: on a
+process the two meanings of "session" sit side by side. The value names a conversation, which
+outlives the process and can be replaced inside it. #1166 asks `@osdlc/observe` for the same
+rename. D-13 then renamed `session`'s result to match.
 
 ## Options considered
 

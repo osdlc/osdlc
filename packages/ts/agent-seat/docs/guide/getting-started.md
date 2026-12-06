@@ -72,7 +72,7 @@ const tmux = hosts.tmux
 if (!supportsPlatform(tmux)) throw new Error('tmux does not run here')
 if (!tmux.available()) throw new Error('tmux is not installed')
 
-const { exitCode, harnessSessionId } = requirePart(tmux, 'session')({
+const { exitCode, conversationId } = requirePart(tmux, 'session')({
   cwd: '/work/my-repo',
   harness: 'claude',
   binary: 'claude',
@@ -90,7 +90,7 @@ What happens:
 2. It opens a detached tmux session in `/work/my-repo` running that command, and
    returns at once with `exitCode` 0. Only the `terminal` host blocks until the
    agent exits, because it runs in your own terminal.
-3. `harnessSessionId` is the agent's own session id when the harness exposes one
+3. `conversationId` is the agent's own session id when the harness exposes one
    (codex writes it to a file the host can find). It is `null` otherwise.
 
 `supportsPlatform(host)` says whether the host runs on this operating system at

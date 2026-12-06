@@ -199,7 +199,7 @@ describe('the done event', () => {
 describe('the resumed event', () => {
   const ended: NewEvent[] = [
     launched,
-    { kind: 'host_attached', host: 'tmux', harnessSessionId: 'h1', pid: 10 },
+    { kind: 'host_attached', host: 'tmux', conversationId: 'h1', pid: 10 },
     to('running'),
     { kind: 'outcome', outcome: 'ok', exitCode: 0 },
     { kind: 'ended' },
@@ -217,7 +217,7 @@ describe('the resumed event', () => {
       exitCode: null,
       host: 'terminal',
       pid: 20,
-      harnessSessionId: 'h1',
+      conversationId: 'h1',
     })
   })
 
@@ -252,7 +252,7 @@ describe('the pid_recorded event', () => {
       stamp(launched, pid, {
         kind: 'host_attached',
         host: 'tmux',
-        harnessSessionId: null,
+        conversationId: null,
         pid: null,
       }),
     )

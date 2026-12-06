@@ -69,7 +69,7 @@ describe('getting started', () => {
     const { runner, calls } = fakeTmux()
     const tmux = makeTmuxHost({ runner, available: () => true })
     expect(tmux.available()).toBe(true)
-    const { exitCode, harnessSessionId } = requirePart(
+    const { exitCode, conversationId } = requirePart(
       tmux,
       'session',
     )({
@@ -81,7 +81,7 @@ describe('getting started', () => {
       sessionId: 'todo-1',
     })
     expect(exitCode).toBe(0)
-    expect(harnessSessionId).toBeNull()
+    expect(conversationId).toBeNull()
     expect(calls[0]).toEqual([
       'new-session',
       '-d',
