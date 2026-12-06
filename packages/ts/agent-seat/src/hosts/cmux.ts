@@ -24,13 +24,7 @@
  * null" without throwing; `find` still answers from the hook store.
  */
 
-import {
-  commandString,
-  failureText,
-  ran,
-  resolveRunner,
-  type CommandRunner,
-} from '@osdlc/command-seam'
+import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { isRecord, nonEmptyString, parseJsonOrNull, realResolve, sessionIdSlug } from '../util.ts'
 
 import {
@@ -44,7 +38,7 @@ import {
   type SendReceipt,
   type SendRequest,
 } from '../contract.ts'
-import { commandArgv, harnessOrNull, sessionViaTerminal } from '../harness.ts'
+import { commandLine, harnessOrNull, sessionViaTerminal } from '../harness.ts'
 
 /** The text a workspace's description carries to name the caller session id it was opened for. */
 export function cmuxSessionMarker(sessionId: string): string {
@@ -62,7 +56,7 @@ export function cmuxCreateArgv(req: CommandRequest): string[] {
     '--cwd',
     req.cwd,
     '--command',
-    commandString(commandArgv(req)),
+    commandLine(req),
     // Per `cmux new-workspace --help` the default is already false; explicit so the person's view is never taken.
     '--focus',
     'false',

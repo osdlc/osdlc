@@ -22,13 +22,7 @@
  * back to another route.
  */
 
-import {
-  commandString,
-  failureText,
-  ran,
-  resolveRunner,
-  type CommandRunner,
-} from '@osdlc/command-seam'
+import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { BUILTIN_HARNESSES, HARNESS_ALIASES } from '@osdlc/detect-harness'
 import { isRecord, parseJsonOrNull, sessionIdSlug, shortHash } from '../util.ts'
 
@@ -43,7 +37,7 @@ import {
   type SendReceipt,
   type SendRequest,
 } from '../contract.ts'
-import { commandArgv, sessionViaTerminal } from '../harness.ts'
+import { commandLine, sessionViaTerminal } from '../harness.ts'
 
 /**
  * A tag appended to the tab title so a later `find` can match it: stable for the
@@ -64,7 +58,7 @@ export function ottyCreateArgv(req: CommandRequest): string[] {
     '--cwd',
     req.cwd,
     '--command',
-    commandString(commandArgv(req)),
+    commandLine(req),
     '--title',
     `${req.title} ${ottyTag(req.cwd, req.sessionId)}`,
     '--no-focus',
@@ -115,8 +109,12 @@ function showsAgent(entry: Record<string, unknown>): boolean {
   return PROCESS_KEYS.some((k) => {
     const v = entry[k]
     if (typeof v !== 'string') return false
-    const bin = v.trim().split(/\s+/)[0]?.split(/[\\/]/).pop() ?? ''
-    return AGENT_BINS.has(bin)
+    // The command a launch typed may start with `env` and `K=V` words (`commandLine`).
+    const program = v
+      .trim()
+      .split(/\s+/)
+      .find((w) => w !== 'env' && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w))
+    return AGENT_BINS.has(program?.split(/[\\/]/).pop() ?? '')
   })
 }
 

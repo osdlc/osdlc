@@ -9,7 +9,7 @@
  * server on that socket only — never by process name.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -98,6 +98,30 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
     // Both lines arrive inside one paste, then Enter (CR) submits it. tmux sends the newline
     // as CR, as a terminal does for a paste.
     expect(received).toBe('\x1b[200~first line\rsecond line\x1b[201~\r')
+  }, 30_000)
+
+  test('list reports every session with its path and the id it was opened for', async () => {
+    const cwd = join(root, 'listed')
+    mkdirSync(cwd, { recursive: true })
+    // An id with characters a session name cannot hold, read by the process from its env.
+    const sessionId = 'work item/42 é'
+    host.terminal!({
+      cwd,
+      argv: ['bash', '-c', 'printf %s "$AGENT_SEAT_SESSION_ID" > id.txt; exec sleep 60'],
+      title: 'tmux-list',
+      sessionId,
+    })
+    const listing = host.list!()
+    expect(listing.complete).toBe(true)
+    const mine = listing.sessions.find((s) => s.sessionId === sessionId)
+    // tmux reports the resolved path (/private/tmp for /tmp on macOS).
+    expect(mine).toMatchObject({ cwd: realpathSync(cwd), alive: true, harness: null })
+    expect(mine?.handle).toBe(host.find!({ cwd, sessionId })[0]?.handle)
+    // The session started by the test above carried no id.
+    expect(listing.sessions.some((s) => s.sessionId === null)).toBe(true)
+    expect(await waitFor(join(cwd, 'id.txt'), 10_000, (t) => t === sessionId)).toBe(sessionId)
+    expect(host.close!({ cwd, sessionId })).toBe(true)
+    expect(host.list!().sessions.some((s) => s.sessionId === sessionId)).toBe(false)
   }, 30_000)
 
   test('a send to a cwd with no session is not accepted, so the Router falls through', () => {

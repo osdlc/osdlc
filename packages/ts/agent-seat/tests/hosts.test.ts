@@ -957,7 +957,7 @@ describe('tmux host', () => {
     const name = tmuxSessionName('/w')
     const { runner, calls } = fakeTmux([name])
     expect(makeTmuxHost({ runner }).find!(findQuery)).toEqual([
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: name },
+      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: name, sessionId: null },
     ])
     expect(calls.map((c) => c.argv)).toEqual([tmuxHasSessionArgv(name)])
   })
