@@ -111,7 +111,7 @@ describe('the event log and the record', () => {
     model.recordSessionEventIn(dir, launch('s1'), '2026-10-17T09:00:00.000Z')
     model.recordSessionEventIn(
       dir,
-      { kind: 'host_attached', host: 'tmux', harnessSessionId: 'h-1', pid: 4242 },
+      { kind: 'host_attached', host: 'tmux', conversationId: 'h-1', pid: 4242 },
       '2026-10-17T09:00:01.000Z',
     )
     model.recordSessionEventIn(
