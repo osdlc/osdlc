@@ -2076,7 +2076,8 @@
       ],
       "tasks": [
         56,
-        57
+        57,
+        105
       ],
       "links": [],
       "source": "docs/planning/markdown/components/markdown-contract.md"
@@ -2112,7 +2113,8 @@
         "Release PR osdlc/osdlc#730 took it to 0.4.3."
       ],
       "tasks": [
-        56
+        56,
+        105
       ],
       "links": [],
       "source": "docs/planning/markdown/components/markdown-contract-rs.md"
@@ -3736,7 +3738,7 @@
       "states": [
         "target"
       ],
-      "note": "Task 57: x-body checks a record's body against a contract."
+      "note": "Task 57: a type's body contract checks a record's body."
     },
     {
       "from": "corpus-schema-ts",

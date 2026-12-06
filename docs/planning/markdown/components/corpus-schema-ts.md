@@ -34,7 +34,7 @@ tasks:
   - "[44 Flatten extends](../tasks/44%20Flatten%20extends.md)"
   - "[45 Refs by id](../tasks/45%20Refs%20by%20id.md)"
   - "[46 Multi-type x-ref](../tasks/46%20Multi-type%20x-ref.md)"
-  - "[57 x-body](../tasks/57%20x-body.md)"
+  - "[57 Body contract](../tasks/57%20Body%20contract.md)"
   - "[69 Add command](../tasks/69%20Add%20command.md)"
   - "[70 References](../tasks/70%20References.md)"
   - "[71 Uses](../tasks/71%20Uses.md)"
@@ -65,7 +65,7 @@ edge_notes:
     note: "Task 14: the validator reads the corpus model instead of walking the folder."
   - edge: depends_new
     to: "[markdown-contract](markdown-contract.md)"
-    note: "Task 57: x-body checks a record's body against a contract."
+    note: "Task 57: a type's body contract checks a record's body."
   - edge: validates
     to: "[harness-beta-corpus](harness-beta-corpus.md)"
     note: "harness-reference's validate:beta script."

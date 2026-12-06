@@ -16,7 +16,8 @@ path_target: packages/ts/markdown-contract
 twin: "[markdown-contract-rs](markdown-contract-rs.md)"
 tasks:
   - "[56 Contract spec](../tasks/56%20Contract%20spec.md)"
-  - "[57 x-body](../tasks/57%20x-body.md)"
+  - "[57 Body contract](../tasks/57%20Body%20contract.md)"
+  - "[105 Contract frontmatter](../tasks/105%20Contract%20frontmatter.md)"
 depends:
   - "[gfm-table](gfm-table.md)"
 ---

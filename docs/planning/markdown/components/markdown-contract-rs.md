@@ -16,6 +16,7 @@ path_target: packages/rust/markdown-contract
 twin: "[markdown-contract](markdown-contract.md)"
 tasks:
   - "[56 Contract spec](../tasks/56%20Contract%20spec.md)"
+  - "[105 Contract frontmatter](../tasks/105%20Contract%20frontmatter.md)"
 depends:
   - "[markdown-link-rs](markdown-link-rs.md)"
 edge_notes:

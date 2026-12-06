@@ -11,7 +11,7 @@ prs:
 
 File structure contracts in corpus-schema: a corpus or a type says which files must exist, which
 may exist, and which file extensions are allowed. Not designed yet. It comes after the design of
-body contracts ([57 x-body](57%20x-body.md)), which is discussed first.
+body contracts ([57 Body contract](57%20Body%20contract.md)), which is discussed first.
 
 ## First step: the other files a type allows
 

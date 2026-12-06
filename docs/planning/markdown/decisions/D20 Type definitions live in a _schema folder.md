@@ -139,7 +139,7 @@ reserved folder.
 ## Not decided here
 
 - One type for several folders, and any match rule. Not needed yet.
-- How a type names its body contract. See D21 and [task 57](../tasks/57%20x-body.md).
+- A type's body contract. See D21 and [task 57](../tasks/57%20Body%20contract.md).
 - The spec version this lands in. [Task 104](../tasks/104%20Schema%20folder.md) lands it in
   version 0, with no second layout: a schema file left in the folder of its records is an error,
   and `corpus-schema migrate` moves it.
