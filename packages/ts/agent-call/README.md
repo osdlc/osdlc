@@ -409,7 +409,8 @@ command line opens or resumes, or `null`. It reads `--session-id <id>` and
 `--resume=<id>` for claude, `resume <id>` for codex, `--resume` for cursor,
 `--session` for opencode and `--session-id` or `--session` for pi. A command
 line that forks a session (`--fork-session`, `--fork`) gives `null`, since the
-id on it is the parent's. Use it on the command line of a process you found
+id on it is the parent's. `pi --session` also takes the start of an id, which
+is returned as written. Use it on the command line of a process you found
 running, to learn which session it has open.
 
 `classifyFailure` and `parseOutput` read the output of a CLI you spawned

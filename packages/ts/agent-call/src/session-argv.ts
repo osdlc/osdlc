@@ -25,8 +25,12 @@ const SESSION_ARGV: Readonly<Record<string, SessionArgv>> = {
   codex: { flags: [], subcommand: 'resume', id: UUID },
   cursor: { flags: ['--resume', '--new-session-id'] },
   opencode: { flags: ['--session', '-s'], fork: ['--fork'] },
-  // `--session` also takes a file path. `--fork <id>` starts a new session, and is not read.
-  pi: { flags: ['--session-id', '--session'], id: /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/ },
+  // `--session` also takes a session file (`.jsonl`) and the start of an id, which reads the
+  // same as a whole one. `--fork <id>` starts a new session, and is not read.
+  pi: {
+    flags: ['--session-id', '--session'],
+    id: /^(?!.*\.jsonl$)[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/,
+  },
 }
 
 /**
@@ -38,7 +42,8 @@ const SESSION_ARGV: Readonly<Record<string, SessionArgv>> = {
  * `null` for a tool with no session flags, for a command line that names none,
  * for one that forks (`claude --resume <id> --fork-session`: the id is the
  * parent's), and where what follows the flag is not an id (a picker, a session
- * name, a file path).
+ * name, a file path). `pi --session` also takes the start of an id; what is on
+ * the line is returned as written.
  *
  * It reads words, so on a command line rebuilt from a process table, where a
  * prompt is split into words, a prompt that holds a session flag can be taken

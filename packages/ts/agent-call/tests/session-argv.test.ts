@@ -73,6 +73,7 @@ describe('sessionIdFromArgv', () => {
     expect(sessionIdFromArgv('codex', ['codex', 'resume', '--last'])).toBeNull()
     expect(sessionIdFromArgv('codex', ['codex', 'exec', ID])).toBeNull()
     expect(sessionIdFromArgv('pi', ['pi', '--session', './sessions/a.jsonl'])).toBeNull()
+    expect(sessionIdFromArgv('pi', ['pi', '--session', 'chat.jsonl'])).toBeNull()
     // The program's own name is not a subcommand.
     expect(sessionIdFromArgv('codex', ['resume', ID])).toBeNull()
     expect(sessionIdFromArgv('antigravity', ['agy', '--resume', ID])).toBeNull()
