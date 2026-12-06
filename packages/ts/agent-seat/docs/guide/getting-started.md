@@ -29,6 +29,8 @@ WezTerm; only the `harness` and `binary` fields change.
 | `find` | List the sessions open in a directory |
 | `list` | List every session the host shows, in any directory |
 | `focus` | Bring a session to the front |
+| `focusResult` | The same, saying why when it could not (use `tryFocus`) |
+| `canFocus` | Whether a session can be brought to the front, moving nothing (use `checkFocus`) |
 | `capture` | Read what a session's screen shows |
 | `interrupt` | Stop what a session is doing, leaving it open |
 | `close` | Close a session's pane |

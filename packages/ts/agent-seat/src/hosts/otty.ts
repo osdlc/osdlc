@@ -27,6 +27,9 @@ import { BUILTIN_HARNESSES, HARNESS_ALIASES } from '@osdlc/detect-harness'
 import { isRecord, parseJsonOrNull, sessionIdSlug, shortHash } from '../util.ts'
 
 import {
+  focusParts,
+  focusRun,
+  notFocused,
   onPath,
   quietRun,
   supportsPlatform,
@@ -230,11 +233,14 @@ export function makeOttyHost(
         },
       ]
     },
-    focus(query: FindQuery): boolean {
-      const pane = resolvePane(query)
-      if (pane === null) return false
-      return quietRun(runner(), ottyFocusArgv(pane), { cwd: query.cwd, timeoutMs: 10_000 }) !== null
-    },
+    ...focusParts((query, act) => {
+      const out = listOutput(query.cwd)
+      if (out === null) return notFocused('host-unavailable', 'otty did not answer')
+      const pane = parseOttyPanes(out, query.cwd, { sessionId: query.sessionId })[0]
+      if (pane === undefined) return notFocused('not-found')
+      if (!act) return { ok: true }
+      return focusRun(runner(), ottyFocusArgv(pane), { cwd: query.cwd, timeoutMs: 10_000 })
+    }),
     capture(query: FindQuery): string | null {
       const pane = resolvePane(query)
       if (pane === null) return null

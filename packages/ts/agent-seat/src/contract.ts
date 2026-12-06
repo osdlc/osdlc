@@ -12,6 +12,7 @@
  */
 
 import {
+  failureText,
   ran,
   type CommandRunner,
   type CommandRunOptions,
@@ -218,7 +219,27 @@ export interface FoundSession {
    * report it.
    */
   sessionId?: string | null
+  /**
+   * The title the host shows for the pane now: the name a person gave its tab, or the one the
+   * program in it set. Not the title the session was opened with. Null when the host reports
+   * none; absent from a host that cannot report it.
+   */
+  title?: string | null
 }
+
+/** Why a session was not, or cannot be, brought forward ({@link FocusResult}). */
+export type FocusFailure =
+  /** The host shows no such session. A caller can offer to open one. */
+  | 'not-found'
+  /** The host's app is not running, is not installed or did not answer. Start it, or retry. */
+  | 'host-unavailable'
+  /** This host, or this caller's place in it, cannot bring a session forward. Nothing to retry. */
+  | 'unsupported'
+  /** The host's own call failed; `detail` is its message. */
+  | 'failed'
+
+/** What {@link HostParts.focusResult} and {@link HostParts.canFocus} return. `detail` is text for a person. */
+export type FocusResult = { ok: true } | { ok: false; reason: FocusFailure; detail?: string }
 
 /** What `list` returns: every session a host shows, and whether that is all of them. */
 export interface SessionListing {
@@ -304,6 +325,14 @@ export interface HostParts {
   list(): SessionListing
   /** Brings the live session (`query.sessionId`, else `query.cwd`) forward; false when there is none or the host call failed. */
   focus(query: FindQuery): boolean
+  /** {@link HostParts.focus}, saying why when the session was not brought forward. Never throws. */
+  focusResult(query: FindQuery): FocusResult
+  /**
+   * Whether {@link HostParts.focus} has what it needs: the host answers and shows the session.
+   * It moves nothing on screen. `ok` is not a promise: the focus call itself can still fail.
+   * It asks the host, so it costs about what `find` costs. Never throws.
+   */
+  canFocus(query: FindQuery): FocusResult
   /** Recent screen text of the session (`query.sessionId`, else `query.cwd`); null when there is none or the host call failed. Never throws. */
   capture(query: FindQuery): string | null
   /**
@@ -375,6 +404,8 @@ const HOST_PART_ACTION: Record<HostPart, string> = {
   find: 'find live sessions at a cwd',
   list: 'list every session it shows',
   focus: 'bring a session forward',
+  focusResult: 'bring a session forward',
+  canFocus: 'tell whether a session can be brought forward',
   capture: 'read the recent screen text of a session',
   openWorkspace: 'open a workspace for a directory',
   close: 'close the pane of a session',
@@ -409,6 +440,71 @@ export function requirePart<P extends HostPart>(host: Host, part: P): HostParts[
   const fn = host[part]
   if (fn === undefined) throw new HostPartMissing(host.name, part)
   return fn.bind(host) as HostParts[P]
+}
+
+/** A {@link FocusResult} for a session that was not brought forward. */
+export function notFocused(reason: FocusFailure, detail?: string): FocusResult {
+  return detail === undefined || detail === ''
+    ? { ok: false, reason }
+    : { ok: false, reason, detail }
+}
+
+/** The {@link FocusResult} of a host command: `failed`, with the command's own message, when it exits nonzero. */
+export function focusRun(
+  runner: CommandRunner,
+  argv: string[],
+  opts: CommandRunOptions,
+): FocusResult {
+  const res = runner.run(argv, opts)
+  return ran(res) ? { ok: true } : notFocused('failed', failureText(res))
+}
+
+/**
+ * The three focus parts of a host from one function. `attempt` finds the session and, when
+ * `act` is true, brings it forward; with `act` false it stops before the host call that moves
+ * something. What it throws becomes `failed`.
+ */
+export function focusParts(
+  attempt: (query: FindQuery, act: boolean) => FocusResult,
+): Pick<HostParts, 'focus' | 'focusResult' | 'canFocus'> {
+  const safely = (query: FindQuery, act: boolean): FocusResult => {
+    try {
+      return attempt(query, act)
+    } catch (err) {
+      return notFocused('failed', err instanceof Error ? err.message : String(err))
+    }
+  }
+  return {
+    focus: (query) => safely(query, true).ok,
+    focusResult: (query) => safely(query, true),
+    canFocus: (query) => safely(query, false),
+  }
+}
+
+/**
+ * Brings a session forward on any host and says why when it did not. A host without the
+ * `focus` part answers `unsupported`; one with only the boolean `focus` answers `failed`
+ * with no reason, since it gives none.
+ */
+export function tryFocus(host: Host, query: FindQuery): FocusResult {
+  if (host.focusResult !== undefined) return host.focusResult(query)
+  if (host.focus === undefined) return focusUnsupported(host)
+  return host.focus(query) ? { ok: true } : notFocused('failed')
+}
+
+/**
+ * Whether a session can be brought forward on any host, without moving anything on screen
+ * ({@link HostParts.canFocus}). A host with only the boolean `focus` is asked through `find`.
+ */
+export function checkFocus(host: Host, query: FindQuery): FocusResult {
+  if (host.canFocus !== undefined) return host.canFocus(query)
+  if (host.focus === undefined) return focusUnsupported(host)
+  if (host.find === undefined) return { ok: true }
+  return host.find(query).length > 0 ? { ok: true } : notFocused('not-found')
+}
+
+function focusUnsupported(host: Host): FocusResult {
+  return notFocused('unsupported', `host '${host.name}' cannot ${HOST_PART_ACTION.focus}`)
 }
 
 /**

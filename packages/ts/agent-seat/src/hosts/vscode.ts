@@ -19,6 +19,7 @@
 
 import { isRecord, isWithin } from '../util.ts'
 
+import { focusParts, notFocused } from '../contract.ts'
 import type {
   CommandRequest,
   FindQuery,
@@ -101,6 +102,23 @@ export function makeVscodeHost(
   const transport = (): VscodeTransport =>
     opts.transport ?? (defaultTransport ??= subprocessTransport())
 
+  /** The listed terminals a query addresses, as `find` returns them. */
+  const matching = (query: FindQuery, terminals: ListedTerminal[]): FoundSession[] => {
+    const found: FoundSession[] = []
+    const ofSession: FoundSession[] = []
+    for (const t of terminals) {
+      if (!isWithin(t.cwd, query.cwd)) continue
+      // Bound to another session: not the one asked about.
+      if (t.sessionId !== null && query.sessionId !== undefined && t.sessionId !== query.sessionId)
+        continue
+      const session = toFound(t, query.cwd)
+      found.push(session)
+      if (t.sessionId !== null) ofSession.push(session)
+    }
+    // The session's own terminal when there is one; else (opened before ids were passed) those at the cwd.
+    return query.sessionId !== undefined && ofSession.length > 0 ? ofSession : found
+  }
+
   return {
     name: 'vscode',
     platforms: 'all',
@@ -143,23 +161,7 @@ export function makeVscodeHost(
     find(query: FindQuery): FoundSession[] {
       const w = windowForCwd(windows(), query.cwd)
       if (w === null) return []
-      const found: FoundSession[] = []
-      const ofSession: FoundSession[] = []
-      for (const t of listedTerminals(transport()(w, { op: 'list' })) ?? []) {
-        if (!isWithin(t.cwd, query.cwd)) continue
-        // Bound to another session: not the one asked about.
-        if (
-          t.sessionId !== null &&
-          query.sessionId !== undefined &&
-          t.sessionId !== query.sessionId
-        )
-          continue
-        const session = toFound(t, query.cwd)
-        found.push(session)
-        if (t.sessionId !== null) ofSession.push(session)
-      }
-      // The session's own terminal when there is one; else (opened before ids were passed) those at the cwd.
-      return query.sessionId !== undefined && ofSession.length > 0 ? ofSession : found
+      return matching(query, listedTerminals(transport()(w, { op: 'list' })) ?? [])
     },
     list(): SessionListing {
       // Every terminal of every registered window, with the cwd and session id the extension
@@ -178,12 +180,22 @@ export function makeVscodeHost(
       }
       return { sessions, complete }
     },
-    focus(query: FindQuery): boolean {
+    ...focusParts((query, act) => {
       const w = windowForCwd(windows(), query.cwd)
-      if (w === null) return false
+      if (w === null) {
+        return notFocused('host-unavailable', `no VS Code window has ${query.cwd} open`)
+      }
+      if (!act) {
+        const terminals = listedTerminals(transport()(w, { op: 'list' }))
+        if (terminals === null) {
+          return notFocused('host-unavailable', 'the VS Code window did not answer')
+        }
+        return matching(query, terminals).length > 0 ? { ok: true } : notFocused('not-found')
+      }
       const reply = transport()(w, { op: 'focus', cwd: query.cwd, ...sessionField(query) })
-      return reply.ok && reply.result['focused'] === true
-    },
+      if (!reply.ok) return notFocused('failed', reply.error)
+      return reply.result['focused'] === true ? { ok: true } : notFocused('not-found')
+    }),
     close(query: FindQuery): boolean {
       const w = windowForCwd(windows(), query.cwd)
       if (w === null) return false

@@ -102,7 +102,15 @@ describe('wezterm host', () => {
     })
     expect(host.find!({ cwd: '/w' })).toEqual([
       // Not a pane this host spawned for a session, so no session id.
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: '3', sessionId: null },
+      {
+        cwd: '/w',
+        harness: null,
+        alive: true,
+        lastOutputAt: null,
+        handle: '3',
+        sessionId: null,
+        title: null,
+      },
     ])
     expect(
       makeWeztermHost({ runtimeDir: RUNTIME, runner: recorder([fail]).runner }).find!({

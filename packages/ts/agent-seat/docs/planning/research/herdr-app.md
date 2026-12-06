@@ -154,6 +154,8 @@ without running `hc`, which would start one.
 - A session is bound to its terminal by the `agent-seat.session` label, which the core keeps. The
   host has no state file.
 - `send` and `interrupt` act only on a terminal that reports a status.
+- `find` and `list` read `herdr-app ls` once for the name of each terminal's tab, which is the
+  `title` they report. `focus` reports "no Herdr window" from exit 2 of `herdr-app do`.
 
 ## Not run
 

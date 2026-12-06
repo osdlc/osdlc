@@ -78,6 +78,14 @@ Checked on tmux 3.8 against a throwaway server (`TMUX_TMPDIR` set to a fresh dir
 - **Verified.** `session_path` is the folder the session was opened in (`-c`), as given, and
   stays when the program changes folder or the pane is dead. `pane_current_path` is the
   resolved current folder (`/private/tmp/x` for `/tmp/x` on macOS) and empty for a dead pane.
+- **Verified.** `#{window_name}` in that format is the name of the session's current window.
+  tmux names a window after the program in it (`sleep`, `zsh`) until `rename-window` gives it
+  another, which then stays. `rename-window` refuses a name holding a tab (`invalid window
+  name`), so the name is safe as a tab-separated field.
+- **Verified.** `tmux -u display-message -p -t '=<name>:' '#{window_name}'` prints that name for
+  one session. With `-t '=<name>'` (no colon) it printed an empty line and exited 0, also for a
+  session that exists. For a session that does not exist the colon form prints an empty line
+  and exits 0.
 - **Verified (CI, Linux).** Right after `new-session -c <dir>`, `pane_current_path` can still
   be the server's own folder: the new process has not changed folder yet. `list` therefore
   reads `session_path`.

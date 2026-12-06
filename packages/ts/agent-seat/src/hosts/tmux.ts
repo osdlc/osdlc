@@ -27,7 +27,15 @@ import type {
   SendRequest,
   SessionListing,
 } from '../contract.ts'
-import { onPath, quietRun, supportsPlatform, WAIT_TIMEOUT_EXIT } from '../contract.ts'
+import {
+  focusParts,
+  focusRun,
+  notFocused,
+  onPath,
+  quietRun,
+  supportsPlatform,
+  WAIT_TIMEOUT_EXIT,
+} from '../contract.ts'
 import { commandArgv, sessionViaTerminal } from '../harness.ts'
 
 /**
@@ -258,9 +266,18 @@ export function tmuxListSessionsArgv(): string[] {
 }
 
 /**
+ * Argv that prints the name of a session's current window: the title tmux shows for it. tmux
+ * names a window after the program in it until a person renames it.
+ */
+export function tmuxWindowNameArgv(name: string): string[] {
+  return ['-u', 'display-message', '-p', '-t', paneTarget(name), '#{window_name}']
+}
+
+/**
  * Argv for the `list` part: one line per session, tab-separated: its name, whether its active
- * pane is dead, its {@link TMUX_SESSION_ID_OPTION} and the folder the session was opened in
- * (last, since only a path may hold a tab). That folder is `session_path`, as given at launch:
+ * pane is dead, its {@link TMUX_SESSION_ID_OPTION}, the name of its current window and the
+ * folder the session was opened in (last, since only a path may hold a tab: tmux refuses a
+ * window name with one). That folder is `session_path`, as given at launch:
  * the pane's current path is the server's own folder for a moment after a launch, and is empty
  * for a dead pane. `-u` makes tmux print UTF-8 whatever the locale: without it,
  * under `LANG=C` or an empty environment (cron, launchd), tmux prints `_` for each tab and for
@@ -271,7 +288,7 @@ export function tmuxListAllArgv(): string[] {
     '-u',
     'list-sessions',
     '-F',
-    `#{session_name}\t#{pane_dead}\t#{${TMUX_SESSION_ID_OPTION}}\t#{session_path}`,
+    `#{session_name}\t#{pane_dead}\t#{${TMUX_SESSION_ID_OPTION}}\t#{window_name}\t#{session_path}`,
   ]
 }
 
@@ -289,8 +306,14 @@ function readTmuxSessions(stdout: string): SessionListing {
   let complete = true
   for (const line of stdout.split('\n')) {
     if (line === '') continue
-    const [name, dead, id, ...path] = line.split('\t')
-    if (name === undefined || name === '' || dead === undefined || id === undefined) {
+    const [name, dead, id, title, ...path] = line.split('\t')
+    if (
+      name === undefined ||
+      name === '' ||
+      dead === undefined ||
+      id === undefined ||
+      title === undefined
+    ) {
       complete = false
       continue
     }
@@ -301,6 +324,7 @@ function readTmuxSessions(stdout: string): SessionListing {
       lastOutputAt: null,
       handle: name,
       sessionId: decodeSessionId(id),
+      title: title === '' ? null : title,
     })
   }
   return { sessions: found, complete }
@@ -364,6 +388,12 @@ export function makeTmuxHost(opts: {
 
   const hasSession = (name: string, cwd: string): boolean =>
     ran(runner().run(tmuxHasSessionArgv(name), { cwd, timeoutMs: 10_000 }))
+
+  /** The name of the session's current window, or null when tmux did not give one. */
+  const windowName = (name: string, cwd: string): string | null => {
+    const out = quietRun(runner(), tmuxWindowNameArgv(name), { cwd, timeoutMs: 10_000 })
+    return out === null || out.trim() === '' ? null : out.replace(/\n$/, '')
+  }
 
   /**
    * The live session a waited run opened for `sessionId` ({@link tmuxRunSessionName}): the one
@@ -533,6 +563,7 @@ export function makeTmuxHost(opts: {
           lastOutputAt: null,
           handle: live.name,
           sessionId: live.sessionId,
+          title: windowName(live.name, query.cwd),
         },
       ]
     },
@@ -552,13 +583,16 @@ export function makeTmuxHost(opts: {
       if (name === null) return null
       return quietRun(runner(), tmuxCapturePaneArgv(name), { cwd: query.cwd, timeoutMs: 10_000 })
     },
-    focus(query: FindQuery): boolean {
+    ...focusParts((query, act) => {
       // switch-client needs an attached client, which exists only when $TMUX is set.
-      if (!(opts.inside ?? insideTmux)()) return false
+      if (!(opts.inside ?? insideTmux)()) {
+        return notFocused('unsupported', 'not inside tmux: only a tmux client can switch session')
+      }
       const name = liveName(query)
-      if (name === null) return false
-      return ran(runner().run(tmuxSwitchClientArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
-    },
+      if (name === null) return notFocused('not-found')
+      if (!act) return { ok: true }
+      return focusRun(runner(), tmuxSwitchClientArgv(name), { cwd: query.cwd, timeoutMs: 10_000 })
+    }),
     close(query: FindQuery): boolean {
       const name = liveName(query, false)
       if (name === null) return false

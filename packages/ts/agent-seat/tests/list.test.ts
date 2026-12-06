@@ -181,9 +181,9 @@ describe('tmux list', () => {
   // Captured from tmux 3.8 on a throwaway server (`tmux -L`): one session with an id, a
   // person's own session, and one whose pane is dead (remain-on-exit).
   const LISTING = [
-    `plain\t0\t\t/usr`,
-    `sd-a\t0\t${b64('work item/42 é')}\t/tmp/b`,
-    `sd-dead\t1\t\t/tmp/b`,
+    `plain\t0\t\tzsh\t/usr`,
+    `sd-a\t0\t${b64('work item/42 é')}\tfix the build\t/tmp/b`,
+    `sd-dead\t1\t\ttrue\t/tmp/b`,
     '',
   ].join('\n')
 
@@ -199,6 +199,8 @@ describe('tmux list', () => {
           lastOutputAt: null,
           handle: 'plain',
           sessionId: null,
+          // tmux names a window after the program in it.
+          title: 'zsh',
         },
         {
           cwd: '/tmp/b',
@@ -207,6 +209,8 @@ describe('tmux list', () => {
           lastOutputAt: null,
           handle: 'sd-a',
           sessionId: 'work item/42 é',
+          // Renamed by a person.
+          title: 'fix the build',
         },
         {
           cwd: '/tmp/b',
@@ -215,6 +219,7 @@ describe('tmux list', () => {
           lastOutputAt: null,
           handle: 'sd-dead',
           sessionId: null,
+          title: 'true',
         },
       ],
     })
@@ -222,13 +227,13 @@ describe('tmux list', () => {
   })
 
   test('a path holding a tab stays whole', () => {
-    expect(parseTmuxSessions(`s\t0\t\t/a\tb\n`)[0]?.cwd).toBe('/a\tb')
+    expect(parseTmuxSessions(`s\t0\t\tw\t/a\tb\n`)[0]?.cwd).toBe('/a\tb')
   })
 
   test('tmux is asked for UTF-8, and a line out of the format makes the listing incomplete', () => {
-    // Without -u, under LANG=C tmux prints `_` for each tab: `probe_0__/private/tmp`.
+    // Without -u, under LANG=C tmux prints `_` for each tab: `probe_0__zsh_/private/tmp`.
     expect(tmuxListAllArgv()[0]).toBe('-u')
-    const { runner } = recorder([ok(`plain\t0\t\t/usr\nprobe_0__/private/tmp\n`)])
+    const { runner } = recorder([ok(`plain\t0\t\tzsh\t/usr\nprobe_0__zsh_/private/tmp\n`)])
     const listing = makeTmuxHost({ runner }).list!()
     expect(listing.complete).toBe(false)
     expect(listing.sessions.map((s) => s.handle)).toEqual(['plain'])
@@ -304,6 +309,7 @@ describe('orca list', () => {
           lastOutputAt: new Date(1796497133155).toISOString(),
           handle: 'term_1',
           sessionId: 's-1',
+          title: 'T',
         },
         {
           cwd: '/w/b',
@@ -312,6 +318,7 @@ describe('orca list', () => {
           lastOutputAt: new Date(1796497133155).toISOString(),
           handle: 'term_2',
           sessionId: null,
+          title: 'T',
         },
       ],
     })
@@ -442,8 +449,15 @@ describe('wezterm list', () => {
 
     const { runner, calls } = recorder([
       rows(
-        { pane_id: 3, cwd: 'file:///w/a', tty_name: '/dev/ttys3' },
-        { pane_id: 4, cwd: 'file:///w/b/', tty_name: '/dev/ttys4' },
+        // A tab with a title of its own shows that; one without shows its pane's title.
+        {
+          pane_id: 3,
+          cwd: 'file:///w/a',
+          tty_name: '/dev/ttys3',
+          tab_title: 'PR 7',
+          title: 'claude',
+        },
+        { pane_id: 4, cwd: 'file:///w/b/', tty_name: '/dev/ttys4', tab_title: '', title: 'zsh' },
         // A pane whose cwd is on another machine (ssh) is still a pane: listed with no cwd.
         { pane_id: 5, cwd: 'file://other-machine/srv/app', tty_name: '/dev/ttys5' },
       ),
@@ -459,6 +473,7 @@ describe('wezterm list', () => {
           lastOutputAt: null,
           handle: '3',
           sessionId: 's-1',
+          title: 'PR 7',
         },
         {
           cwd: '/w/b',
@@ -467,6 +482,7 @@ describe('wezterm list', () => {
           lastOutputAt: null,
           handle: '4',
           sessionId: null,
+          title: 'zsh',
         },
         {
           cwd: '',
@@ -475,6 +491,7 @@ describe('wezterm list', () => {
           lastOutputAt: null,
           handle: '5',
           sessionId: null,
+          title: null,
         },
       ],
     })

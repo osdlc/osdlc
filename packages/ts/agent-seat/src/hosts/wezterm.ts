@@ -30,7 +30,14 @@ import type {
   SendRequest,
   SessionListing,
 } from '../contract.ts'
-import { onPath, quietRun, supportsPlatform } from '../contract.ts'
+import {
+  focusParts,
+  focusRun,
+  notFocused,
+  onPath,
+  quietRun,
+  supportsPlatform,
+} from '../contract.ts'
 import { commandArgv, sessionViaTerminal } from '../harness.ts'
 import { registryDirOf, type HostStateOptions } from './registry.ts'
 import { boundPane, recallSessionPane, rememberSessionPane } from './session-panes.ts'
@@ -263,6 +270,8 @@ interface WeztermRow {
   /** The local path of the pane's cwd URL; null for a remote pane or an unparseable one. */
   path: string | null
   ttyName?: string
+  /** What the pane's tab shows: the tab's own title when one was set, else the pane's. */
+  title?: string
 }
 
 /** Every pane in `cli list --format json`; unparseable output yields []. */
@@ -289,12 +298,17 @@ function weztermRowsOrNull(
       pane_id: paneId,
       cwd: url,
       tty_name: tty,
-    } = row as { pane_id?: unknown; cwd?: unknown; tty_name?: unknown }
+      tab_title: tabTitle,
+      title: paneTitle,
+    } = row as Record<string, unknown>
     if (typeof paneId !== 'number' || typeof url !== 'string') continue
+    // A tab has no title of its own until one is set; it then shows its active pane's.
+    const title = [tabTitle, paneTitle].find((t) => typeof t === 'string' && t !== '')
     out.push({
       paneId,
       path: weztermCwdPath(url, platform, localHost),
       ...(typeof tty === 'string' && tty !== '' ? { ttyName: tty } : {}),
+      ...(typeof title === 'string' ? { title } : {}),
     })
   }
   return out
@@ -381,6 +395,7 @@ export function makeWeztermHost(
       lastOutputAt: null,
       handle: String(p.paneId),
       sessionId: spawned.find((e) => e.paneId === p.paneId)?.sessionId ?? null,
+      title: list.rows.find((r) => r.paneId === p.paneId)?.title ?? null,
     }))
   }
 
@@ -400,25 +415,22 @@ export function makeWeztermHost(
     any: boolean,
     remembered = boundPane(registryDir, target),
   ): WeztermPane | undefined => {
-    if (remembered !== null) {
-      const list = listing(target.cwd)
-      const id = Number(remembered)
-      return list !== null && spawnedAndLive(list, id) ? { paneId: id, cwd: target.cwd } : undefined
-    }
-    return paneAt(target.cwd, any)
+    const list = listing(target.cwd)
+    return list === null ? undefined : paneIn(list, target, any, remembered)
   }
 
-  /**
-   * The pane this host spawned at `cwd`, or undefined; `any` falls back to the
-   * first pane there. One `cli list`. A registry entry counts only while the
-   * live list still shows that pane id on the tty recorded at spawn, since ids
-   * are reused after a mux restart and the reused id may be a plain shell;
-   * {@link liveSpawned} prunes the stale entries.
-   */
-  const paneAt = (cwd: string, any: boolean): WeztermPane | undefined => {
-    const list = listing(cwd)
-    if (list === null) return undefined
-    const panes = panesIn(list.rows, cwd, platform)
+  /** {@link paneFor} within a listing already read. */
+  const paneIn = (
+    list: { rows: WeztermRow[]; at: number },
+    target: FindQuery,
+    any: boolean,
+    remembered = boundPane(registryDir, target),
+  ): WeztermPane | undefined => {
+    if (remembered !== null) {
+      const id = Number(remembered)
+      return spawnedAndLive(list, id) ? { paneId: id, cwd: target.cwd } : undefined
+    }
+    const panes = panesIn(list.rows, target.cwd, platform)
     const spawned = spawnedIn(list)
     return panes.find((p) => spawned.has(p.paneId)) ?? (any ? panes[0] : undefined)
   }
@@ -519,18 +531,21 @@ export function makeWeztermHost(
       }))
       return { sessions: sessionsOf(list, panes), complete: true }
     },
-    focus(query: FindQuery): boolean {
+    ...focusParts((query, act) => {
+      const list = listing(query.cwd)
+      if (list === null) {
+        return notFocused('host-unavailable', 'no WezTerm window or mux server answered')
+      }
+      const pane = paneIn(list, query, true)
+      if (pane === undefined) return notFocused('not-found')
+      if (!act) return { ok: true }
       // activate-pane selects the pane within its tab/window; the docs do not
       // say it raises the OS window, so a backgrounded WezTerm may stay behind.
-      const pane = paneFor(query, true)
-      if (pane === undefined) return false
-      return (
-        quietRun(runner(), weztermActivateArgv(pane.paneId), {
-          cwd: query.cwd,
-          timeoutMs: 10_000,
-        }) !== null
-      )
-    },
+      return focusRun(runner(), weztermActivateArgv(pane.paneId), {
+        cwd: query.cwd,
+        timeoutMs: 10_000,
+      })
+    }),
     capture(query: FindQuery): string | null {
       const pane = paneFor(query, true)
       if (pane === undefined) return null

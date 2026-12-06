@@ -54,7 +54,7 @@ cannot wait for the window's process to exit, so `wait` is ignored and the call 
 
 Opens a detached tmux session named after the id, `sd-<first 12 characters>-<hash>` (or
 `sd-<hash of cwd>` with no id), and returns at once. `focus` switches the current tmux client to it,
-so it works only when your process runs inside tmux. `send` pastes the text through a tmux buffer
+so it works only when your process runs inside tmux; outside, `tryFocus` answers `unsupported`. `send` pastes the text through a tmux buffer
 and then presses Enter, so multi-line messages arrive whole. tmux cannot tell when an agent has read
 its input, so `ack` is always false. `interrupt` presses Escape in the pane, which stops the
 agent's turn and leaves the session open. It is the only host that can wait for a session to exit (see

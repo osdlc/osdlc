@@ -53,6 +53,7 @@ import {
   tmuxCapturePaneArgv,
   tmuxCreateArgv,
   tmuxHasSessionArgv,
+  tmuxWindowNameArgv,
   tmuxIdSessionName,
   tmuxInterruptArgv,
   tmuxKillSessionArgv,
@@ -740,6 +741,7 @@ describe('orca host', () => {
         alive: true,
         lastOutputAt: '2026-09-27T00:00:00Z',
         handle: 'h1',
+        title: null,
       },
     ])
   })
@@ -755,15 +757,15 @@ describe('orca host', () => {
       { handle: 'h2' },
     ])
     expect(parseOrcaFindResponse(stdout, '/w')).toEqual([
-      { cwd: '/w', harness: null, alive: false, lastOutputAt: null, handle: 'h1' },
-      { cwd: '/w', harness: null, alive: false, lastOutputAt: null, handle: 'h2' },
+      { cwd: '/w', harness: null, alive: false, lastOutputAt: null, handle: 'h1', title: null },
+      { cwd: '/w', harness: null, alive: false, lastOutputAt: null, handle: 'h2', title: null },
     ])
   })
 
   test('parseOrcaFindResponse: an unrecognized agentIdentity string is alive but harness: null', () => {
     const stdout = JSON.stringify([{ agentIdentity: 'some-other-agent' }])
     expect(parseOrcaFindResponse(stdout, '/w')).toEqual([
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: null },
+      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: null, title: null },
     ])
   })
 
@@ -776,7 +778,7 @@ describe('orca host', () => {
   test('parseOrcaFindResponse: reads handles from the bare-array and result.terminals envelopes (AC-2)', () => {
     const entry = { handle: 'h1', agentIdentity: 'claude', lastOutputAt: null }
     const expected: FoundSession[] = [
-      { cwd: '/w', harness: 'claude', alive: true, lastOutputAt: null, handle: 'h1' },
+      { cwd: '/w', harness: 'claude', alive: true, lastOutputAt: null, handle: 'h1', title: null },
     ]
     expect(parseOrcaFindResponse(JSON.stringify([entry]), '/w')).toEqual(expected)
     expect(
@@ -957,9 +959,17 @@ describe('tmux host', () => {
     const name = tmuxSessionName('/w')
     const { runner, calls } = fakeTmux([name])
     expect(makeTmuxHost({ runner }).find!(findQuery)).toEqual([
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: name, sessionId: null },
+      {
+        cwd: '/w',
+        harness: null,
+        alive: true,
+        lastOutputAt: null,
+        handle: name,
+        sessionId: null,
+        title: null,
+      },
     ])
-    expect(calls.map((c) => c.argv)).toEqual([tmuxHasSessionArgv(name)])
+    expect(calls.map((c) => c.argv)).toEqual([tmuxHasSessionArgv(name), tmuxWindowNameArgv(name)])
   })
 
   test('find: no session reports no matches', () => {

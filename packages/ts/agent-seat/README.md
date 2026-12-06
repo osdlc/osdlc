@@ -146,6 +146,29 @@ if (!complete) console.log('the host did not answer in full; some sessions may b
 means the host could not be read, so "none" must not be concluded. `tmux`,
 `wezterm`, `herdr`, `herdr-app`, `orca` and `vscode` have the part.
 
+On `orca`, `herdr-app`, `tmux` and `wezterm`, each session from `find` and
+`list` also has a `title`: what the host shows for it now, after any rename,
+not the title it was opened with.
+
+### Why focus did nothing
+
+`focus` returns a boolean. `tryFocus` brings the session forward and says why
+when it could not, and `checkFocus` asks the same without moving anything on
+screen:
+
+```ts
+import { checkFocus, tryFocus } from '@osdlc/agent-seat'
+
+const query = { cwd: '/work/repo', sessionId: 'todo-review' }
+const can = checkFocus(hosts.tmux, query) // nothing moves
+const result = tryFocus(hosts.tmux, query)
+if (!result.ok) console.log(result.reason, result.detail)
+// reason: 'not-found' | 'host-unavailable' | 'unsupported' | 'failed'
+```
+
+Both work on every host: one with no `focus` part answers `unsupported`. See
+[Working with open sessions](./docs/guide/sessions.md).
+
 ### The Herdr desktop app
 
 `herdr-app` is the Herdr desktop app; `herdr` is the older terminal

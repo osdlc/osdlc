@@ -77,7 +77,7 @@ requirePart(hosts.orca, 'send')({ cwd: '/work/my-repo', harness: 'codex', text: 
 ```ts
 const found = requirePart(hosts.tmux, 'find')({ cwd: '/work/my-repo' })
 // [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null,
-//    handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1' }]
+//    handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude' }]
 
 requirePart(hosts.tmux, 'focus')(query) // true: switched to it (inside tmux)
 requirePart(hosts.tmux, 'capture')(query) // the pane's visible text, or null
@@ -98,6 +98,36 @@ on any other host `requirePart` throws `HostPartMissing`.
 act only on the pane bound to that id and never fall back to "whatever runs in
 this directory", so they cannot reach a session the person started by hand.
 
+## Why a session was not brought forward
+
+`focus` returns `false` for every failure. `tryFocus` does the same thing and says why, so
+you can tell the person what to do next:
+
+```ts
+import { tryFocus } from '@osdlc/agent-seat'
+
+const result = tryFocus(hosts.tmux, query)
+if (!result.ok) console.log(result.reason, result.detail)
+```
+
+| `reason` | Meaning | What a caller can do |
+|---|---|---|
+| `not-found` | The host shows no such session | Offer to open one |
+| `host-unavailable` | The app is not running, is not installed or did not answer | Start it, or try again |
+| `unsupported` | This host cannot bring a session forward, or cannot from where the caller runs (tmux, outside a tmux client) | Nothing to retry |
+| `failed` | The host's own command failed | Show `detail`, the host's message |
+
+`detail` is text for a person and is not always there.
+
+`checkFocus(host, query)` answers the same question without moving anything on screen, so a
+"go to session" control can be disabled, or explain itself, before anyone clicks it. It asks
+the host each time, so it costs about what `find` costs. `ok` means the host answers and shows
+the session; the focus call itself can still fail.
+
+Both work on any host. A host with no `focus` part answers `unsupported`. The built-in hosts
+give the reason through two parts, `focusResult` and `canFocus`; a host of your own that has
+only the boolean `focus` answers `failed` with no detail.
+
 ## List every session
 
 `find` asks about one folder. A program that has just restarted may not know which
@@ -106,7 +136,7 @@ folders to ask about. `list` returns every session the host shows:
 ```ts
 const { sessions, complete } = requirePart(hosts.tmux, 'list')()
 // sessions: [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null,
-//              handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1' }, ...]
+//              handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude' }, ...]
 ```
 
 Each session has the folder the host reports for it and, in `sessionId`, the id it was
@@ -124,6 +154,21 @@ handles when they restart.
 
 `tmux`, `wezterm`, `herdr`, `herdr-app`, `orca` and `vscode` have the part. The other
 hosts cannot enumerate their sessions, and `requirePart` throws `HostPartMissing`.
+
+## The title a session shows
+
+`find` and `list` report, in `title`, what the host shows for the session now. It is not the
+title you opened the session with: a person can rename a tab, and the program in it can set
+its own.
+
+| Host | `title` is |
+|---|---|
+| `orca` | The terminal's title. The program in it sets it (Claude Code writes a summary of the conversation), and Orca puts the folder back when that program exits |
+| `herdr-app` | The name of the tab the terminal is in. Null when no Herdr window is open |
+| `tmux` | The name of the session's current window. tmux names a window after the program in it until someone renames it |
+| `wezterm` | The tab's title when one was set, else the pane's own title |
+
+`title` is null when the host reports none, and absent on the other hosts.
 
 ## The session knows its id
 

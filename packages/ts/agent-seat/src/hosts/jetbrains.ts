@@ -49,6 +49,8 @@ import { isRecord, isWithin, parseJsonOrNull, pidAlive, realResolve, which } fro
 import { Git } from '@osdlc/typed-git'
 
 import {
+  focusParts,
+  notFocused,
   supportsPlatform,
   type CommandRequest,
   type FindQuery,
@@ -452,11 +454,26 @@ export function makeJetbrainsHost(
       }
       return found
     },
-    focus(query: FindQuery): boolean {
-      const { ide } = resolveIde(query.cwd)
-      if (ide === null) return false
+    ...focusParts((query, act) => {
+      const { ide, problems } = resolveIde(query.cwd)
+      if (ide === null) {
+        const skipped = problems.length > 0 ? `; skipped: ${problems.join('; ')}` : ''
+        return notFocused(
+          'host-unavailable',
+          `no running JetBrains IDE has a project containing ${query.cwd}${skipped}`,
+        )
+      }
+      if (!act) {
+        const res = callChecked(ide, '/api/sdlc/terminal/list', { cwd: query.cwd })
+        if ('problem' in res) return notFocused('host-unavailable', res.problem)
+        const terminals = res.body['terminals']
+        return Array.isArray(terminals) && terminals.length > 0
+          ? { ok: true }
+          : notFocused('not-found')
+      }
       const res = callChecked(ide, '/api/sdlc/terminal/focus', { cwd: query.cwd })
-      return 'body' in res && res.body['ok'] === true
-    },
+      if ('problem' in res) return notFocused('failed', res.problem)
+      return res.body['ok'] === true ? { ok: true } : notFocused('not-found')
+    }),
   }
 }

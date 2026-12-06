@@ -28,6 +28,9 @@ import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/comm
 import { isRecord, nonEmptyString, parseJsonOrNull, realResolve, sessionIdSlug } from '../util.ts'
 
 import {
+  focusParts,
+  focusRun,
+  notFocused,
   onPath,
   quietRun,
   supportsPlatform,
@@ -211,7 +214,7 @@ export function makeCmuxHost(opts: {
   available?: (() => boolean) | undefined
 }): Host {
   const bin = opts.binary === undefined ? 'cmux' : opts.binary
-  return {
+  const host: Host = {
     name: 'cmux',
     platforms: ['darwin'],
     available() {
@@ -299,16 +302,20 @@ export function makeCmuxHost(opts: {
         return { accepted: false, ack: false }
       }
     },
-    focus(query: FindQuery): boolean {
-      try {
-        const handle = this.find!(query)[0]?.handle
-        if (handle === undefined || handle === null) return false
-        const runner = resolveRunner(bin!, opts.runner)
-        return ran(runner.run(cmuxFocusArgv(handle), { cwd: query.cwd, timeoutMs: 10_000 }))
-      } catch {
-        return false
+    ...focusParts((query, act) => {
+      if (bin === null) return notFocused('host-unavailable', 'the cmux command was not found')
+      const runner = resolveRunner(bin, opts.runner)
+      const run = { cwd: query.cwd, timeoutMs: 10_000 }
+      const handle = host.find!(query)[0]?.handle
+      if (handle === undefined || handle === null) {
+        // Nothing found: either cmux shows no such workspace, or it did not answer at all.
+        return quietRun(runner, cmuxWorkspaceListArgv(), run) === null
+          ? notFocused('host-unavailable', 'cmux did not answer')
+          : notFocused('not-found')
       }
-    },
+      if (!act) return { ok: true }
+      return focusRun(runner, cmuxFocusArgv(handle), run)
+    }),
     capture(query: FindQuery): string | null {
       try {
         const handle = this.find!(query)[0]?.handle
@@ -342,4 +349,5 @@ export function makeCmuxHost(opts: {
       }
     },
   }
+  return host
 }

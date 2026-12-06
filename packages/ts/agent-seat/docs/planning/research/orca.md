@@ -142,6 +142,13 @@ reading Orca's GitHub repo.
   `connected: true, writable: true`. A terminal outliving its agent looks exactly as live as one
   still running it. Check `agentIdentity` (absent or `null` for a plain shell), not title or
   connectedness, to tell whether an agent is actually present.
+- **Verified** (Orca 1.4.263, 2026-12-05, 46 terminals). Each listing entry has a `title`, and
+  it is what the tab shows now. A terminal running Claude Code showed the conversation summary
+  Claude Code set (`Parley marketing site and slide deck`); one with no agent showed its folder
+  (`~/d/r/s/s/.w/s/DECISION-MAKERS`). The entry's keys were `agentIdentity`, `branch`,
+  `connected`, `executionHostId`, `handle`, `incarnationId`, `lastOutputAt`, `leafId`,
+  `orphaned`, `preview`, `ptyId`, `recordedPaneKey`, `tabId`, `title`, `worktreeId`,
+  `worktreePath`, `writable`.
 
 #### send
 

@@ -306,8 +306,8 @@ describe('herdr-app host: argv and parsers', () => {
         folder: CWD,
         remote: false,
         tabs: [
-          { id: 'adopt:tb:t19', terminals: ['t19'] },
-          { id: 'adopt:tb:t1b', terminals: ['t1b'] },
+          { id: 'adopt:tb:t19', name: '1', terminals: ['t19'] },
+          { id: 'adopt:tb:t1b', name: '1', terminals: ['t1b'] },
         ],
       },
       { id: 'sp2', folder: '/srv/app', remote: true, tabs: [] },
@@ -577,6 +577,7 @@ describe('herdr-app host: find and list', () => {
         lastOutputAt: null,
         handle: 't19',
         sessionId: null,
+        title: null,
       },
       // Newest first among those that report nothing: a codex that has not reported yet is
       // still recognised by its program, a shell is not alive.
@@ -587,6 +588,7 @@ describe('herdr-app host: find and list', () => {
         lastOutputAt: null,
         handle: 't2',
         sessionId: null,
+        title: null,
       },
       {
         cwd: CWD,
@@ -595,6 +597,7 @@ describe('herdr-app host: find and list', () => {
         lastOutputAt: null,
         handle: 't1b',
         sessionId: null,
+        title: null,
       },
     ])
   })
@@ -642,6 +645,7 @@ describe('herdr-app host: find and list', () => {
           lastOutputAt: null,
           handle: 't1b',
           sessionId: null,
+          title: null,
         },
         {
           cwd: CWD,
@@ -650,6 +654,7 @@ describe('herdr-app host: find and list', () => {
           lastOutputAt: null,
           handle: 't19',
           sessionId: 's-1',
+          title: null,
         },
       ],
     })
