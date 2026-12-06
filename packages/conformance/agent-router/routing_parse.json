@@ -1,7 +1,7 @@
 {
   "family": "agent-router",
   "reference": "ts",
-  "referenceVersion": "0.4.7",
+  "referenceVersion": "0.4.8",
   "sections": {
     "routing_parse": {
       "description": "parseRouting: rules with trimmed values, an optional vocabulary, and typed errors by rule index; the zod text of a shape error is not mirrored",

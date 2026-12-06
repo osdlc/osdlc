@@ -1,0 +1,5 @@
+type: object
+properties:
+  part:
+    type: object
+    x-files: { record: [] }

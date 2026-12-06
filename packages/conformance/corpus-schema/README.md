@@ -50,6 +50,9 @@ those `node_modules/` folders. The `_references/` copies were written with `corp
 root, and `corpora/wikilink-*` wikilinks that hold a path, bare names and how far a wikilink
 reaches.
 
+`corpora/files-*` cover `x-files`: the two lists and their patterns, a list that is absent or
+empty, a chain of types that each have a list, and values that are not two lists of patterns.
+
 Each root file is named after its corpus: the case's folder name, the nested folder's name, or the
 package name without its scope for a corpus that is a package.
 

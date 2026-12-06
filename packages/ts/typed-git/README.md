@@ -702,6 +702,24 @@ if (git.hasHistory()) git.log({ format: "%H" });
 const r = git.try.log({ format: "%H" });
 ```
 
+### Excluding refs
+
+`notRefs` lists revs to leave out. `notRefSets` leaves out whole sets of refs
+with git's selectors, so you do not list them yourself:
+
+```ts
+// Commits on HEAD that no remote-tracking ref has: git log HEAD --not --remotes
+git.logLines({ rev: "HEAD", notRefSets: { remotes: true }, format: "%h %s" });
+// Only origin's: --not --remotes=origin
+git.log({ rev: "HEAD", notRefSets: { remotes: "origin" } });
+```
+
+`remotes`, `branches` and `tags` take `true` for every ref of the kind, or a
+pattern; `glob` takes a list of patterns under `refs/`. A pattern with no `?`,
+`*` or `[` matches as a prefix, as git reads it. An empty pattern throws a
+`TypeError`. Both options follow one `--not`: a second `--not` would turn the
+exclusion back off.
+
 ## Refs, remotes and history
 
 ```ts
@@ -750,7 +768,8 @@ trailing argument that is not a string.
 A ref, remote, URL, path, ref pattern or config key argument that starts with
 `-` could be read by git as an option, for example `--upload-pack=...` or
 `--output=<file>`. Every verb that takes such an argument refuses it: they throw a `TypeError`
-before git runs. In `log` this covers `rev`, `range` and each `notRefs` entry.
+before git runs. In `log` this covers `rev`, `range` and each `notRefs` entry;
+a `notRefSets` pattern is part of its `--remotes=` token, so it needs no check.
 In `diffNameOnly` and `diffStat` it covers each `rangeArgs` token, and in `checkAttr`
 each attribute name, which `--stdin` leaves no `--` to fence off. The message is
 `typed-git: <verb>: <param> must not start with "-" (got "...")`. `try` and
