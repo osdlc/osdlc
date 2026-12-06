@@ -125,6 +125,8 @@ A branch on `name === 'tmux'` breaks when the next host is added.
 
 - [Working with open sessions](./sessions.md): send, find, list, focus, capture
   and close, and what a send receipt means.
+- [Harness processes](./processes.md): every harness running on the machine,
+  whatever started it.
 - [Hosts](./hosts.md): what each host needs and how it behaves.
 - [Testing](./testing.md): drive a host with a fake command runner, or use a fake
   host.

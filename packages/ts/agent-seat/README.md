@@ -81,6 +81,8 @@ against a recording command runner.
   opening a session; choosing a host.
 - [Working with open sessions](./docs/guide/sessions.md): send, find, list,
   focus, capture and close, and what a send receipt means.
+- [Harness processes](./docs/guide/processes.md): every harness running on the
+  machine, whatever started it, and which pane each one is in.
 - [Hosts](./docs/guide/hosts.md): what each host needs and how it behaves.
 - [Testing](./docs/guide/testing.md): fake command runners and fake hosts.
 
@@ -150,6 +152,28 @@ On `orca`, `herdr-app`, `tmux` and `wezterm`, each session from `find` and
 `list` also has a `title`: what the host shows for it now, after any rename,
 not the title it was opened with.
 
+### Harness processes nobody opened here
+
+`list` shows a host's panes. A harness a person started in a plain terminal is
+in no host's listing, and a pane can hold a harness the host did not start.
+`listHarnessProcesses` reads the machine's process table and returns every
+harness process: Claude Code, Codex, Cursor's agent, OpenCode and Pi.
+
+```ts
+const { processes, complete, hosts: listed } = listHarnessProcesses({
+  hosts: [hosts.tmux, hosts.orca],
+})
+for (const p of processes) console.log(p.harness, p.pid, p.cwd, p.conversationId, p.host ?? '-')
+```
+
+Each process has its `harness`, `pid`, working folder, terminal, the harness's
+own `conversationId` where it can be read, and the `sessionId` it was opened
+for when this package opened it. With `hosts`, a process that runs in a pane
+one of them lists also has that `host` and the pane's `handle`, and each listed
+session has the `processes` in its pane. A process with no `host` is one no
+host shows. It only reads: nothing here sends to or closes a process. macOS and
+Linux; experimental. See [Harness processes](./docs/guide/processes.md).
+
 ### Why focus did nothing
 
 `focus` returns a boolean. `tryFocus` brings the session forward and says why
@@ -215,6 +239,8 @@ its own runner: `orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv`,
 `herdrWorkspaceCreateArgv`, `hcRunArgv`, `weztermSpawnArgv`, `tmuxCreateArgv`, and the
 send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv`,
 `cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state.
+`listHarnessProcesses` runs `ps` and, on macOS, `lsof`; their argv are
+`psProcessTableArgv`, `psEnvironmentArgv` and `lsofCwdArgv`.
 
 ### Environment variables
 
@@ -267,6 +293,11 @@ says why.
 - tmux attach helpers, to be replaced by an `attach` part: `tmuxSessionName`,
   `tmuxIdSessionName`, `tmuxAttachArgv`, `tmuxSwitchClientArgv`, `insideTmux`.
 - `hostCanWait`, to become a declaration on the host.
+- The process listing, which has been run on macOS only and reads a file Claude
+  Code does not document: `listHarnessProcesses`, `HarnessProcess`,
+  `HarnessProcessListing`, `ListHarnessProcessesOptions`,
+  `conversationIdFromArgv`, `psProcessTableArgv`, `psEnvironmentArgv`,
+  `lsofCwdArgv`.
 - The interactive argv helpers re-exported from `@osdlc/agent-call`, which owns
   each CLI's command line and marks them experimental: `hasInteractiveArgv`,
   `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`,
@@ -274,6 +305,12 @@ says why.
 
 ## Known limits
 
+- `listHarnessProcesses`: seen on macOS only; the Linux path follows `/proc` and
+  has not been run. Windows is not supported (`complete: false`). A
+  conversation id is certain only for Claude Code, from its per-process file;
+  for the others it is the id on the command line, when there is one. Only the
+  current pane of a tmux session is matched. On `cmux`, `otty`, `herdr` and the
+  editor hosts a process cannot be placed in a pane.
 - `herdr-app`: run on macOS only; Linux follows the app's documentation, so
   there an empty `list` is reported as not complete unless the core's socket
   was found. A harness that reports no status to the app (only Claude Code was

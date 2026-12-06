@@ -39,6 +39,8 @@ note is `current` until the app changes under it.
   host, `herdr-app`; only a launch may start a herdr-core.
 - [D-11](decisions/D-11-focus-says-why.md): Focus says why it failed through
   new parts, and `title` in results is what the host shows now.
+- [D-12](decisions/D-12-harness-processes.md): Harness processes are read from
+  the process table, and joined to panes on request.
 
 ## Research
 
@@ -57,3 +59,5 @@ which come from its documentation only (**Docs-only**).
   extension
 - [R-09](research/wezterm.md): WezTerm
 - [R-10](research/herdr-app.md): the Herdr desktop app (`hc` and `herdr-app`)
+- [R-11](research/harness-processes.md): what each harness shows in the
+  process table, and how a process is placed in a pane

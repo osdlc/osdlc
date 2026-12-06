@@ -16,6 +16,7 @@ import {
   checkFocus,
   hostCanWait,
   hostRegistry,
+  listHarnessProcesses,
   makeTmuxHost,
   requirePart,
   supportsPlatform,
@@ -39,7 +40,8 @@ function fakeTmux(live: string[] = []) {
       if (argv[0] === 'has-session') return sessions.has(target!) ? ok() : { ...ok(), exitCode: 1 }
       if (argv[0] === 'kill-session') sessions.delete(target!)
       if (argv[0] === 'capture-pane') return ok(`screen of ${target}`)
-      if (argv.includes('display-message')) return ok('claude\n')
+      // The pane's process, its terminal and the window's name.
+      if (argv.includes('display-message')) return ok('4242\t/dev/ttys004\tclaude\n')
       return ok()
     },
   }
@@ -153,6 +155,9 @@ describe('working with open sessions', () => {
         sessionId: 'todo-1',
         // What the host shows for the session now: on tmux, the window's name.
         title: 'claude',
+        // The process tmux started in the pane, and the pane's terminal.
+        pid: 4242,
+        tty: '/dev/ttys004',
       },
     ])
     expect(requirePart(tmux, 'capture')(query)).toBe('screen of sd-todo-1-d7071d09')
@@ -221,5 +226,57 @@ describe('testing', () => {
     })
     expect(sent).toEqual(['go'])
     expect(() => requirePart(hosts.tmux, 'capture')).toThrow(HostPartMissing)
+  })
+})
+
+describe('harness processes', () => {
+  // One claude, started by a person in a tmux session this package opened for `todo-1`.
+  const machine = {
+    platform: 'darwin',
+    ps: {
+      run: (argv: string[]) =>
+        ok(
+          argv[0] === '-A'
+            ? '  500     1 ttys004  -zsh\n  501   500 ttys004  claude\n'
+            : '501 claude AGENT_SEAT_SESSION_ID=todo-1 HOME=/h\n',
+        ),
+    },
+    lsof: { run: () => ok('p501\nfcwd\nn/work/my-repo\n') },
+    readText: () => null,
+    home: '/h',
+    env: {},
+  } as const
+
+  test('list them', () => {
+    const { processes, complete } = listHarnessProcesses(machine)
+    expect(complete).toBe(true)
+    expect(processes).toEqual([
+      {
+        harness: 'claude',
+        pid: 501,
+        ppid: 500,
+        cwd: '/work/my-repo',
+        tty: '/dev/ttys004',
+        conversationId: null,
+        sessionId: 'todo-1',
+      },
+    ])
+  })
+
+  test('which pane each one is in', () => {
+    const listed = `sd-todo-1-d7071d09\t0\t${Buffer.from('todo-1').toString('base64url')}\t500\t/dev/ttys004\tclaude\t/work/my-repo\n`
+    const tmux = makeTmuxHost({ runner: { run: () => ok(listed) }, available: () => true })
+    const { processes, hosts: byHost } = listHarnessProcesses({ ...machine, hosts: [tmux] })
+    expect(processes[0]).toMatchObject({ host: 'tmux', handle: 'sd-todo-1-d7071d09' })
+    for (const s of byHost['tmux']?.sessions ?? []) expect(s.processes).toHaveLength(1)
+    // A process with no host is one no host shows.
+    expect(processes.filter((p) => p.host === undefined)).toEqual([])
+    // A listing already in hand is not read again.
+    const again = listHarnessProcesses({
+      ...machine,
+      hosts: [tmux],
+      listings: { tmux: requirePart(tmux, 'list')() },
+    })
+    expect(again.processes[0]?.handle).toBe('sd-todo-1-d7071d09')
   })
 })

@@ -53,6 +53,7 @@ import {
   tmuxCapturePaneArgv,
   tmuxCreateArgv,
   tmuxHasSessionArgv,
+  TMUX_PANE_FORMAT,
   tmuxSessionTitleArgv,
   tmuxIdSessionName,
   tmuxInterruptArgv,
@@ -967,10 +968,12 @@ describe('tmux host', () => {
         handle: name,
         sessionId: null,
         title: null,
+        pid: null,
+        tty: null,
       },
     ])
-    // One call says the session exists and gives its window's name.
-    expect(calls.map((c) => c.argv)).toEqual([tmuxSessionTitleArgv(name)])
+    // One call says the session exists and gives its pane's process, terminal and window name.
+    expect(calls.map((c) => c.argv)).toEqual([tmuxSessionTitleArgv(name, TMUX_PANE_FORMAT)])
   })
 
   test('find: no session reports no matches', () => {

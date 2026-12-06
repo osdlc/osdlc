@@ -98,6 +98,8 @@ export interface HcTerminal {
   cwd: string
   /** The current folder of its foreground process, or the launch folder when unknown. */
   foregroundCwd: string
+  /** The process in its foreground, or null when the core reports none. */
+  pid: number | null
   /** The first word of its foreground process's argv, or null. */
   program: string | null
   /** The app name its program reports with its status (`claude-code`), or null for a program that reports none. */
@@ -226,6 +228,8 @@ export function parseHcTerminals(stdout: string): HcTerminal[] | null {
       address,
       cwd,
       foregroundCwd: strOrNull(field(foreground, 'cwd')) ?? cwd,
+      pid:
+        typeof field(foreground, 'pid') === 'number' ? (field(foreground, 'pid') as number) : null,
       program: Array.isArray(argv) ? strOrNull(argv[0]) : null,
       app: strOrNull(field(t['status'], 'app')),
       status: strOrNull(field(t['status'], 'state')),
@@ -498,6 +502,7 @@ export function makeHerdrAppHost(
     handle: t.address,
     sessionId: sessionOf(t),
     title: names.get(t.address) ?? null,
+    pid: t.pid,
   })
 
   return {

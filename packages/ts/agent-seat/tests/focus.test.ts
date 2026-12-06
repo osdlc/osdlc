@@ -31,6 +31,7 @@ import { terminalHost } from '../src/hosts/terminal.ts'
 import {
   makeTmuxHost,
   tmuxSessionName,
+  TMUX_PANE_FORMAT,
   tmuxSessionTitleArgv,
   tmuxSwitchClientArgv,
   tmuxWindowNameArgv,
@@ -269,10 +270,19 @@ describe('tmux', () => {
   })
 
   test('find reports the name of the session’s window as its title, in the call that finds it', () => {
-    const { runner, calls } = cli({ 'display-message': ok('fix the build\n') })
+    const { runner, calls } = cli({
+      'display-message': ok('69357\t/dev/ttys045\tfix the build\n'),
+    })
     const host = makeTmuxHost({ runner })
-    expect(host.find!(query)[0]?.title).toBe('fix the build')
-    expect(calls.filter((c) => c.includes('display-message'))).toEqual([tmuxSessionTitleArgv(name)])
+    // With the title come the pane's process and terminal, which place a harness process in it.
+    expect(host.find!(query)[0]).toMatchObject({
+      title: 'fix the build',
+      pid: 69357,
+      tty: '/dev/ttys045',
+    })
+    expect(calls.filter((c) => c.includes('display-message'))).toEqual([
+      tmuxSessionTitleArgv(name, TMUX_PANE_FORMAT),
+    ])
     expect(calls.some((c) => c.join(' ') === tmuxWindowNameArgv(name).join(' '))).toBe(false)
     expect(tmuxSessionTitleArgv('sd-x')).toEqual([
       '-u',

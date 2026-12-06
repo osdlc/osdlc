@@ -394,6 +394,8 @@ export function makeOrcaHost(
   return {
     name: 'orca',
     acksSend: true,
+    // Orca sets it in each terminal's shell to the handle `terminal list` reports.
+    paneEnv: 'ORCA_TERMINAL_HANDLE',
     // Observed on macOS only; a platform that was not run is left out.
     platforms: ['darwin'],
     available() {

@@ -399,7 +399,7 @@ export function makeWeztermHost(
   ): FoundSession[] => {
     if (panes.length === 0) return []
     const spawned = liveSpawned(registryDir, list.rows, list.at)
-    const titles = new Map(list.rows.map((r) => [r.paneId, r.title ?? null]))
+    const rows = new Map(list.rows.map((r) => [r.paneId, r]))
     return panes.map((p) => ({
       cwd: p.cwd,
       // The harness is not discoverable and `cli list` has no output-recency field.
@@ -408,7 +408,8 @@ export function makeWeztermHost(
       lastOutputAt: null,
       handle: String(p.paneId),
       sessionId: spawned.find((e) => e.paneId === p.paneId)?.sessionId ?? null,
-      title: titles.get(p.paneId) ?? null,
+      title: rows.get(p.paneId)?.title ?? null,
+      tty: rows.get(p.paneId)?.ttyName ?? null,
     }))
   }
 
