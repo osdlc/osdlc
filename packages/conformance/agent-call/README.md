@@ -41,6 +41,7 @@ reason.
 | `conversation_helpers` | `assistantText` and `toolCalls` |
 | `model_args` | `modelArgs` and `modelArgsRefusal` |
 | `interactive_argv`, `claude_helpers` | `interactiveArgv`, `hasInteractiveArgv` and the claude session, resume, hook and plugin helpers |
+| `session_id_from_argv` | `sessionIdFromArgv` over the command lines the adapters plan, the interactive helpers write and the corpus states, and the forms a person types |
 | `constants` | `BUILTIN_AGENTS`, `BASELINE_ENV`, `TMP_TOKEN`, `EFFORT_LEVELS`, `CONVERSATION_SCHEMA`, `CLAUDE_HOOK_EVENTS` |
 | `child_env`, `missing_path`, `env_policy_lines` | the agent's environment, the refusal when a trimmed environment leaves no `PATH`, and the plan's policy lines |
 | `cursor_tool_map`, `project_file_content` | the cursor permission rules and the `.cursor/cli.json` text a call holds |

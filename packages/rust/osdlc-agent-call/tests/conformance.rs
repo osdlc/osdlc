@@ -38,7 +38,7 @@ use osdlc_agent_call::{
     claude_plugin_argv, claude_resume_argv, claude_resume_flag, claude_session_argv,
     cursor_adapter, custom_adapter, env_policy_lines, has_interactive_argv, interactive_argv,
     map_cursor_tool, missing_path_reason, model_args, model_args_refusal, opencode_adapter,
-    parse_output, template_adapter, template_refusal, tool_calls,
+    parse_output, session_id_from_argv, template_adapter, template_refusal, tool_calls,
 };
 use regex::Regex;
 use serde::Deserialize;
@@ -394,6 +394,11 @@ fn run(section: &str, input: &Value) -> Outcome {
             }
         }
 
+        "session_id_from_argv" => {
+            let argv: Vec<String> = from(field(input, "argv"));
+            Ok(to_json(&session_id_from_argv(&text(input, "tool"), &argv)))
+        }
+
         "claude_helpers" => Ok(match text(input, "op").as_str() {
             "sessionArgv" => to_json(&claude_session_argv(&from::<ClaudeLaunchFlags>(field(
                 input, "flags",
@@ -627,6 +632,7 @@ const SECTIONS: &[&str] = &[
     "plan",
     "project_file_content",
     "resolve_call",
+    "session_id_from_argv",
     "strict_violations",
     "substitute",
     "template",

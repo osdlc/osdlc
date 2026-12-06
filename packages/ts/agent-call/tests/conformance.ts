@@ -52,6 +52,7 @@ import { assistantText, CONVERSATION_SCHEMA, toolCalls } from '../dist/conversat
 import type { Conversation } from '../dist/conversation.js'
 import { BASELINE_ENV, buildChildEnv, envPolicyLines, missingPathReason } from '../dist/env.js'
 import { classifyFailure } from '../dist/failure.js'
+import { sessionIdFromArgv } from '../dist/session-argv.js'
 import {
   CLAUDE_HOOK_EVENTS,
   claudeHookSettings,
@@ -362,6 +363,9 @@ const SECTIONS: Record<string, (input: Record<string, unknown>) => Promise<Outco
           throw new Error(`unknown op ${String(input['op'])}`)
       }
     }),
+
+  session_id_from_argv: (input) =>
+    outcome(() => sessionIdFromArgv(input['tool'] as string, input['argv'] as string[])),
 
   constants: (input) => outcome(() => CONSTANTS[input['name'] as string]!()),
 

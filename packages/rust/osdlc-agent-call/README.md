@@ -14,7 +14,7 @@ also converted into one conversation model, `agent-conversation/1`.
 
 This is the Rust twin of the npm package
 [`@osdlc/agent-call`](https://github.com/osdlc/osdlc/tree/main/packages/ts/agent-call),
-numbered with it (0.16.0). Its README is the full guide to the call spec, the
+numbered with it (0.17.0). Its README is the full guide to the call spec, the
 capability map per CLI and the security rules; they hold here too. Every type
 serializes with the TypeScript field names, so a spec, a planned call, a
 result or a conversation passes between the two as JSON. A shared
@@ -40,7 +40,7 @@ The crate is not on crates.io yet; until it is, depend on it by path or git.
   and `serde_yaml`. A library user can leave both out:
 
   ```toml
-  osdlc-agent-call = { version = "0.16", default-features = false }
+  osdlc-agent-call = { version = "0.17", default-features = false }
   ```
 
 ## Quick start
@@ -110,6 +110,29 @@ stopped by a signal) are the TypeScript `agent-call run`'s; see its README.
 `osdlc_agent_call::cli::main` runs the same command line in process, with the
 output streams, the working directory and a cancel token passed in.
 
+### Reading a session id back
+
+`session_id_from_argv(tool, argv)` is the inverse of the session flags the
+adapters and `interactive_argv` write: the id a command line opens or
+resumes, or `None`. It reads `--session-id <id>` and `--resume=<id>` for
+claude, `resume <id>` for codex, `--resume` and `--new-session-id` for cursor,
+`--session` for opencode and `--session-id` or `--session` for pi. A command
+line that forks (`--fork-session`, `--fork`) gives `None`, since the id on it
+is the parent's, as does a value that is not an id there (a picker, a session
+name, a pi session file). Use it on the command line of a process found
+running. The id is borrowed from `argv`.
+
+```rust
+use osdlc_agent_call::session_id_from_argv;
+
+let argv = ["claude", "--model", "sonnet", "-r", "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"];
+assert_eq!(
+    session_id_from_argv("claude", &argv),
+    Some("0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"),
+);
+assert_eq!(session_id_from_argv("pi", &["pi", "--session", "chat.jsonl"]), None);
+```
+
 ## Module map
 
 The TypeScript modules map to these items. Names are snake_case; types keep
@@ -129,6 +152,7 @@ their names.
 | `model-args.ts` | `model_args`, `model_args_refusal`, `ModelChoice` |
 | `models.ts` | `osdlc_agent_call::models`: `EFFORT_LEVELS`, `EffortLevel` |
 | `interactive.ts` | `interactive_argv`, `has_interactive_argv`, `claude_session_argv`, `claude_resume_argv`, `claude_hook_settings`, `CLAUDE_HOOK_EVENTS`, `claude_plugin_argv`, `claude_resume_flag` |
+| `session-argv.ts` | `session_id_from_argv` |
 | `cli/*.ts` | `osdlc_agent_call::cli` (feature `cli`) and the `agent-call` binary |
 
 The failure reasons are `CallErrorReason`, a `#[non_exhaustive]` enum with
@@ -206,8 +230,8 @@ unix.
 The crate stays on 0.x and is numbered with its TypeScript twin. A breaking
 change ships only in a new 0.x minor release, with a CHANGELOG entry. The
 items the TypeScript README calls experimental (`model_args`,
-`template_adapter`, `classify_failure`, `parse_output`, `interactive_argv`
-and the claude helpers) are experimental here too and may change in any
+`template_adapter`, `classify_failure`, `parse_output`, `interactive_argv`,
+the claude helpers and `session_id_from_argv`) are experimental here too and may change in any
 minor release. `osdlc_agent_call::__conformance` is hidden, not part of the API,
 and may change in any release.
 

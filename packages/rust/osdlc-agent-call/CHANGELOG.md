@@ -27,3 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   default `cli` feature.
 - The shared conformance suite, `packages/conformance/agent-call/`, run by
   `tests/conformance.rs`.
+- `session_id_from_argv(tool, argv)`, as `@osdlc/agent-call` 0.17's
+  `sessionIdFromArgv`: the session id a CLI's command line opens or resumes,
+  read back from the flags the adapters write; `None` for a fork and for a
+  value that is not an id for that CLI (a pi session file name is not one).
+  Experimental. The crate moves to 0.17.0 with it.

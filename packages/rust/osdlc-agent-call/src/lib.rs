@@ -36,6 +36,8 @@
 //! - conversation: [`Conversation`], [`assistant_text`], [`tool_calls`]
 //! - model-args and interactive: [`model_args`], [`interactive_argv`] and the
 //!   claude launch helpers
+//! - session-argv: [`session_id_from_argv`], the session id read back from a
+//!   command line
 //! - models: [`models`], the effort levels
 //! - cli: [`cli`], the `agent-call run` command line (feature `cli`)
 
@@ -57,6 +59,7 @@ mod project_files;
 mod registry;
 mod reset;
 mod run;
+mod session_argv;
 mod spawn;
 mod spec;
 
@@ -109,6 +112,7 @@ pub use run::{
     AgentResult, CallAgentError, CallError, CallErrorReason, CallOptions, OutputCallback,
     SpawnCallback, call_agent,
 };
+pub use session_argv::session_id_from_argv;
 pub use spawn::CancelToken;
 pub use spec::{
     AgentCallSpec, AgentName, ContextSpec, InheritEnv, Limits, McpSpec, OutputFormat, OutputSpec,
