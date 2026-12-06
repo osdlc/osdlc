@@ -239,8 +239,7 @@ its own runner: `orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv`,
 `herdrWorkspaceCreateArgv`, `hcRunArgv`, `weztermSpawnArgv`, `tmuxCreateArgv`, and the
 send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv`,
 `cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state.
-`listHarnessProcesses` runs `ps` and, on macOS, `lsof`; their argv are
-`psProcessTableArgv`, `psEnvironmentArgv` and `lsofCwdArgv`.
+`listHarnessProcesses` runs `ps` and, on macOS, `lsof`.
 
 ### Environment variables
 
@@ -295,9 +294,7 @@ says why.
 - `hostCanWait`, to become a declaration on the host.
 - The process listing, which has been run on macOS only and reads a file Claude
   Code does not document: `listHarnessProcesses`, `HarnessProcess`,
-  `HarnessProcessListing`, `ListHarnessProcessesOptions`,
-  `conversationIdFromArgv`, `psProcessTableArgv`, `psEnvironmentArgv`,
-  `lsofCwdArgv`.
+  `HarnessProcessListing`, `ListHarnessProcessesOptions`.
 - The interactive argv helpers re-exported from `@osdlc/agent-call`, which owns
   each CLI's command line and marks them experimental: `hasInteractiveArgv`,
   `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`,

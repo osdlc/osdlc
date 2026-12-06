@@ -15,8 +15,11 @@ created: 2026-12-06
 - It is read-only. It runs `ps`, and `lsof` on macOS, reads `/proc` on Linux, and reads the
   file Claude Code keeps per process. Nothing in the package acts on a process that is not in
   a pane.
-- What makes a command line a harness is `@osdlc/detect-harness`'s `harnessOfCommand`, over
-  `LOCATIONS[harness].process`. This package keeps no table of harnesses (D-04).
+- What is known about each harness stays where it already lives, and this package keeps no
+  table of harnesses (D-04). What makes a command line a harness is `@osdlc/detect-harness`'s
+  `harnessOfCommand`, over `LOCATIONS[harness].process`. Where a harness keeps its
+  per-process file is its `processRecordPath`. Which flag carries a session id is
+  `@osdlc/agent-call`'s `sessionIdFromArgv`, the inverse of the flags that package writes.
 - With `hosts`, the call also lists each host and joins the two: a process in a listed pane
   gets `host` and `handle`, and each listed session gets `processes`. The join is by the
   pane's terminal (`FoundSession.tty`), by the pane's process (`FoundSession.pid`, matched
@@ -26,8 +29,17 @@ created: 2026-12-06
 - `host.list()` on its own does not fill `processes`. A session has the field only from
   `listHarnessProcesses`, and only where its pane can be matched: an empty list means "matched,
   no harness", absent means "this host gives nothing to match by".
-- A mark places a process only in a pane the host lists, and never a process that has `TMUX`
-  in its environment.
+- The order is terminal, then mark, then process. A pane on another terminal than the process
+  is never matched through an ancestor: an app started from a pane is above everything in the
+  app's own terminals.
+- A mark places a process only in a pane the host lists, and only when the process is on the
+  terminal of the topmost process that carries the mark (or has no terminal). Everything
+  started from a pane inherits the mark, a multiplexer's server and its panes included, and
+  those are not the host's pane. No multiplexer is named in the rule.
+- When the environment of a harness process could not be read, `processes` is left off the
+  sessions of a host that marks its panes.
+- Claude Code's file is looked for under the process's own home and `CLAUDE_CONFIG_DIR`. A
+  file that began before the process started is an earlier process's and is not used.
 - The harness's own id is named `conversationId` here. It is the same value `session` returns
   as `harnessSessionId` (D-03).
 - Everything new is experimental.
@@ -63,6 +75,11 @@ until that is settled, and the two can be aligned in one change.
 - **One call that lists processes and joins on request (chosen).**
 - **A separate package.** The join needs the hosts, and the consumer already depends on this
   package for them.
+- **A `listings` option, to pass a listing already read.** Dropped: the call returns each
+  host's listing, so a caller needs no second read, and it added a mode where a mark could
+  not be used.
+- **A check for `TMUX` in the environment** to refuse an inherited mark. It named one
+  multiplexer, and refused every Orca terminal when Orca itself was started from tmux.
 - **Read each harness's transcript folder for the conversation id.** It gives an id for more
   harnesses, but it guesses which transcript belongs to which process when two run in one
   folder. Only Claude Code keeps a record keyed by pid; the others report an id only when it is
@@ -71,12 +88,19 @@ until that is settled, and the two can be aligned in one change.
 ## Consequences
 
 - `tmuxListAllArgv`'s format has two more fields, and `find` on tmux reads them in the call it
-  already makes. `parseTmuxSessions` reads the new format only.
+  already makes. `parseTmuxSessions` reads the new format only. The two builders that read a
+  session's window name are now `tmuxPaneArgv` and `tmuxLivePaneArgv`, named for what they
+  read.
 - Reading Claude Code's per-process file depends on an undocumented layout. When it is absent
   or does not parse, the id falls back to the command line, so a change there loses accuracy
   and breaks nothing.
 - Not done: matching every pane of a tmux session, a terminal for `herdr-app`, and a mark for
   `cmux`, `otty` and `herdr`. Each is a host declaring one more field.
+- Not done: one shared reader of the process table. `@osdlc/observe` and
+  `@osdlc/repo-cleaner` each have their own, with different rules for locale and for a value
+  that holds a space. A shared one belongs in a package all three can depend on.
+- Not done: an id for Codex and Pi from the variable each sets for its child processes
+  (`CODEX_THREAD_ID`, `PI_SESSION_ID`). It would be known only while a child runs.
 
 ## Evidence
 

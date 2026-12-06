@@ -78,18 +78,16 @@ A pane is matched in one of three ways, depending on what the host reports:
 
 | Host | Matched by |
 |---|---|
-| `tmux` | The pane's terminal, and the process tmux started in it (`tty`, `pid` on the session) |
+| `tmux` | The pane's terminal (`tty` on the session), else the process tmux started in it (`pid`) for a process with no terminal |
 | `wezterm` | The pane's terminal (`tty`) |
-| `herdr-app` | The pane's foreground process (`pid`) |
+| `herdr-app` | The pane's foreground process (`pid`): that process and the ones started under it |
 | `orca` | The terminal handle Orca puts in the environment of every process it starts (`Host.paneEnv`) |
 | `cmux`, `otty`, `herdr`, `vscode`, `jetbrains` | Not matched |
 
-If you already hold a listing, pass it in `listings` and the host is not asked again:
-
-```ts
-const tmuxListing = requirePart(hosts.tmux, 'list')()
-listHarnessProcesses({ hosts: [hosts.tmux], listings: { tmux: tmuxListing } })
-```
+How a mark is read: everything started from a pane inherits its variable, a tmux server
+started there and that server's panes included. So the mark is followed up to the topmost
+process that carries it, which is the pane's own, and a process is placed in the pane only
+when it is on that process's terminal or has no terminal.
 
 ## The conversation id
 
@@ -102,8 +100,13 @@ Where it comes from:
 
 | Harness | Source |
 |---|---|
-| Claude Code | The file it keeps per running process, `~/.claude/sessions/<pid>.json` (under `CLAUDE_CONFIG_DIR` when set). It follows `/clear` inside the process. Before the folder is trusted the file is not there yet, and the id on the command line is used |
+| Claude Code | The file it keeps per running process, `~/.claude/sessions/<pid>.json` (under the process's own `CLAUDE_CONFIG_DIR` when it has one). It follows `/clear` inside the process. Before the folder is trusted the file is not there yet, and the id on the command line is used |
 | Claude Code, Codex, Cursor, OpenCode, Pi | An id on the command line: `--session-id`, `--resume <id>`, `codex resume <id>`, `--session <id>` |
+
+A file that began before its process started was left by an earlier process with the same
+pid, and is not used. A command line that forks a session (`--fork-session`, `--fork`) gives
+no id: the one on it is the parent's. `@osdlc/agent-call`'s `sessionIdFromArgv` does the
+reading of a command line.
 
 For every harness but Claude Code the id is known only when the process was started with
 one, and it does not follow a new conversation started inside the process. Otherwise it is
@@ -113,37 +116,47 @@ null.
 
 A process is a harness when its command line starts with the harness's command name:
 `claude`, `codex`, `opencode`, `pi`, and `agent` or `cursor-agent` when the command line
-also names Cursor's install folder. Codex's background `app-server` processes are left out.
+also names Cursor's install folder. A subcommand that runs no session is left out: Codex's
+background `app-server`, `claude mcp serve`, `opencode serve`, `pi install` and the like.
 The rules live in `@osdlc/detect-harness` (`harnessOfCommand`).
 
+`ps` joins a command line's arguments with spaces. A program whose path holds a space
+(`…/Application Support/…/claude`) is still recognised: such a row is settled by its exact
+first argument.
+
 Not recognised: a harness started through an interpreter under the interpreter's name
-(`node /path/to/cli.js`), and Antigravity.
+(`node /path/to/cli.js`), and Antigravity. Nothing on a command line tells Pi from another
+program called `pi`.
 
 ## Limits
 
 - macOS and Linux. The Linux path reads `/proc` and has not been run.
 - The environment of a process is readable only for your own processes, so another user's
-  harness has no `sessionId` and cannot be matched to an Orca terminal.
+  harness has no `sessionId` and cannot be matched to an Orca terminal. When one is running,
+  `processes` is left off Orca's sessions: "none here" cannot be known.
 - Only the current pane of a tmux session is matched. A harness in another window or pane
-  of that session has no `host`.
-- A harness started from an Orca terminal keeps Orca's mark when it is moved to the
-  background, so it stays attributed to that terminal while the terminal is open. A process
-  inside tmux is never attributed by a mark.
-- `herdr-app` reports the pane's foreground process. While a harness runs a child in the
-  foreground, the harness is not matched to the pane.
-- Reading takes about a second on a machine with a few hundred processes: one `ps`, then
-  one `ps` and one `lsof` over the harness processes alone.
+  of that session has no `host`, and the session's `processes` does not hold it.
+- `herdr-app` reports the pane's foreground process. A harness that is not that process or
+  started under it (one moved to the background) is not matched to the pane, and the pane's
+  `processes` is then empty.
+- An id read from a command line is read from words. A prompt on the command line that
+  holds a session flag can be taken for one. Claude Code's file is not affected.
+- Reading takes a few tenths of a second on a machine with several hundred processes: one
+  `ps`, then one `ps` and one `lsof` over the harness processes alone. Listing the hosts
+  takes longer than that.
 
 ## In a test
 
-Every command and file read can be replaced, so a test needs no harness running:
+`ListHarnessProcessesOptions` lets a test replace `ps`, `lsof` and the file reads, and this
+package's own tests do. For code that calls `listHarnessProcesses`, it is simpler to take the
+function as a parameter and pass a fake that returns a listing:
 
 ```ts
-const listing = listHarnessProcesses({
-  platform: 'darwin',
-  ps: { run: (argv) => ok(argv[0] === '-A' ? '  501   500 ttys001  claude\n' : '501 claude HOME=/h\n') },
-  lsof: { run: () => ok('p501\nfcwd\nn/work/repo\n') },
-  readText: () => null,
-})
-// listing.processes[0]: { harness: 'claude', pid: 501, cwd: '/work/repo', ... }
+type ListProcesses = typeof listHarnessProcesses
+
+function inHand(cwd: string, list: ListProcesses = listHarnessProcesses): boolean {
+  return list().processes.some((p) => p.cwd === cwd)
+}
+
+inHand('/work/repo', () => ({ processes: [], complete: true, hosts: {} })) // false
 ```

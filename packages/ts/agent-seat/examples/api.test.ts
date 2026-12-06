@@ -38,11 +38,6 @@ import {
   herdrAppLsArgv,
   hcSpaceId,
   hostRegistry,
-  conversationIdFromArgv,
-  listHarnessProcesses,
-  lsofCwdArgv,
-  psEnvironmentArgv,
-  psProcessTableArgv,
   hostRegistryDir,
   tmuxRunSessionName,
   makeCmuxHost,
@@ -75,9 +70,6 @@ import {
   type FocusFailureKind,
   type FocusResult,
   type FoundSession,
-  type HarnessProcess,
-  type HarnessProcessListing,
-  type ListHarnessProcessesOptions,
   type HcCoreState,
   type Harness,
   type Host,
@@ -971,79 +963,5 @@ describe('tmuxRunSessionName', () => {
   test('a run id names the session a person attaches to', () => {
     expect(tmuxRunSessionName('run 7')).toBe('sd-run_7')
     expect(tmuxRunSessionName('run-7', 'abc')).toMatch(/^sd-run-7-/)
-  })
-})
-
-describe('harness processes', () => {
-  const ID = '0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f'
-  // A macOS machine with two harness processes: one in a tmux pane, one in a plain terminal.
-  const table = [
-    '  500     1 ttys001  -zsh',
-    `  501   500 ttys001  claude --session-id ${ID}`,
-    '  900     1 ttys007  codex',
-  ].join('\n')
-  const machine: ListHarnessProcessesOptions = {
-    platform: 'darwin',
-    ps: {
-      run: (argv) =>
-        argv[0] === '-A'
-          ? ok(table)
-          : ok(
-              `501 claude --session-id ${ID} AGENT_SEAT_SESSION_ID=pr-7 HOME=/h\n900 codex HOME=/h`,
-            ),
-    },
-    lsof: { run: () => ok('p501\nfcwd\nn/work/repo\np900\nfcwd\nn/work/other\n') },
-    readText: () => null,
-    home: '/h',
-    env: {},
-  }
-
-  test('listHarnessProcesses lists every harness process, whatever started it', () => {
-    const listing: HarnessProcessListing = listHarnessProcesses(machine)
-    expect(listing.complete).toBe(true)
-    const [mine, theirs]: HarnessProcess[] = listing.processes
-    expect(mine).toEqual({
-      harness: 'claude',
-      pid: 501,
-      ppid: 500,
-      cwd: '/work/repo',
-      tty: '/dev/ttys001',
-      // The harness's own id for the conversation, and the id this package opened it for.
-      conversationId: ID,
-      sessionId: 'pr-7',
-    })
-    // A codex a person started by hand: no host opened it, and it is still listed.
-    expect(theirs).toMatchObject({ harness: 'codex', cwd: '/work/other', sessionId: null })
-  })
-
-  test('with a host, a session has the processes in its pane and a process has its pane', () => {
-    const sessions = `sd-pr-7-4f1c2a9e\t0\t${Buffer.from('pr-7').toString('base64url')}\t500\t/dev/ttys001\tclaude\t/work/repo`
-    const tmux = makeTmuxHost({
-      runner: recorder(() => ok(sessions)).runner,
-      available: () => true,
-    })
-    const { processes, hosts } = listHarnessProcesses({ ...machine, hosts: [tmux] })
-    expect(processes.map((p) => [p.harness, p.host, p.handle])).toEqual([
-      ['claude', 'tmux', 'sd-pr-7-4f1c2a9e'],
-      ['codex', undefined, undefined],
-    ])
-    expect(hosts['tmux']?.sessions[0]?.processes?.map((p) => p.pid)).toEqual([501])
-    // The sessions nobody's host shows: the ones a supervisor would otherwise open twice.
-    expect(processes.filter((p) => p.host === undefined).map((p) => p.cwd)).toEqual(['/work/other'])
-  })
-
-  test('the commands it runs, and the id it reads from a command line', () => {
-    expect(psProcessTableArgv()).toEqual(['-A', '-ww', '-o', 'pid=,ppid=,tty=,args='])
-    expect(psEnvironmentArgv([501, 900])).toEqual([
-      '-E',
-      '-ww',
-      '-o',
-      'pid=,args=',
-      '-p',
-      '501,900',
-    ])
-    expect(lsofCwdArgv([501, 900])).toEqual(['-a', '-d', 'cwd', '-p', '501,900', '-Fpn'])
-    expect(conversationIdFromArgv('claude', ['claude', '--resume', ID])).toBe(ID)
-    expect(conversationIdFromArgv('claude', ['claude'])).toBeNull()
   })
 })

@@ -270,44 +270,46 @@ export function tmuxListSessionsArgv(): string[] {
 }
 
 /**
- * Argv that prints the name of a session's current window: the title tmux shows for it. tmux
- * names a window after the program in it until a person renames it. For a session that does
- * not exist it prints an empty line and exits 0. `format` prints something else about the
- * session's current pane.
+ * What is read about a session's current pane: the process tmux started in it, its terminal
+ * device, and the window's name (last, as the only field a person writes). tmux names a
+ * window after the program in it until a person renames it.
  */
-export function tmuxWindowNameArgv(name: string, format = '#{window_name}'): string[] {
-  return ['-u', 'display-message', '-p', '-t', paneTarget(name), format]
+const TMUX_PANE_FORMAT = '#{pane_pid}\t#{pane_tty}\t#{window_name}'
+
+/**
+ * Argv that prints, tab-separated, the process tmux started in a session's current pane, the
+ * pane's terminal device and the name of its window (the title tmux shows). For a session
+ * that does not exist it prints an empty line and exits 0.
+ */
+export function tmuxPaneArgv(name: string): string[] {
+  return ['-u', 'display-message', '-p', '-t', paneTarget(name), TMUX_PANE_FORMAT]
 }
 
 /**
- * {@link tmuxHasSessionArgv} and {@link tmuxWindowNameArgv} in one tmux call: it fails when the
- * session does not exist, and prints the window's name (or `format`) when it does.
+ * {@link tmuxHasSessionArgv} and {@link tmuxPaneArgv} in one tmux call: it fails when the
+ * session does not exist, and prints the pane's line when it does.
  */
-export function tmuxSessionTitleArgv(name: string, format?: string): string[] {
-  return [
-    '-u',
-    'has-session',
-    '-t',
-    sessionTarget(name),
-    ';',
-    ...tmuxWindowNameArgv(name, format).slice(1),
-  ]
+export function tmuxLivePaneArgv(name: string): string[] {
+  return ['-u', 'has-session', '-t', sessionTarget(name), ';', ...tmuxPaneArgv(name).slice(1)]
 }
 
-/**
- * What `find` reads about a session's current pane: the process tmux started in it, its
- * terminal device, and the window's name (last, as the only field a person writes).
- */
-export const TMUX_PANE_FORMAT = '#{pane_pid}\t#{pane_tty}\t#{window_name}'
-
-/** The `pid`, `tty` and `title` in one line of {@link TMUX_PANE_FORMAT}; all null for no line. */
-function paneFields(out: string | null): Pick<FoundSession, 'pid' | 'tty' | 'title'> {
-  const [pid, tty, ...name] = (out ?? '').replace(/\n$/, '').split('\t')
+/** The `pid`, `tty` and `title` of a pane, from the three fields tmux printed for it. */
+function paneFields(
+  pid: string | undefined,
+  tty: string | undefined,
+  title: string | undefined,
+): Pick<FoundSession, 'pid' | 'tty' | 'title'> {
   return {
     pid: /^\d+$/.test(pid ?? '') ? Number(pid) : null,
     tty: nonEmptyString(tty),
-    title: nonEmptyString(name.join('\t')),
+    title: nonEmptyString(title),
   }
+}
+
+/** {@link paneFields} of one line of {@link tmuxPaneArgv}'s output; all null for no line. */
+function paneOfLine(out: string | null): Pick<FoundSession, 'pid' | 'tty' | 'title'> {
+  const [pid, tty, ...name] = (out ?? '').replace(/\n$/, '').split('\t')
+  return paneFields(pid, tty, name.join('\t'))
 }
 
 /**
@@ -367,7 +369,7 @@ function readTmuxSessions(stdout: string): SessionListing {
       lastOutputAt: null,
       handle: name,
       sessionId: decodeSessionId(id),
-      ...paneFields([pid, tty, tail.slice(0, cut)].join('\t')),
+      ...paneFields(pid, tty, tail.slice(0, cut)),
     })
   }
   return { sessions: found, complete }
@@ -591,20 +593,17 @@ export function makeTmuxHost(opts: {
       // The call that says a session exists also prints its pane's process, terminal and
       // window name, so they cost no call of their own. A waited run's session is found by
       // listing instead, and they are then read separately.
-      const panes = new Map<string, ReturnType<typeof paneFields>>()
+      const panes = new Map<string, ReturnType<typeof paneOfLine>>()
       const live = liveSession(query, true, (name, cwd) => {
-        const out = quietRun(runner(), tmuxSessionTitleArgv(name, TMUX_PANE_FORMAT), {
-          cwd,
-          timeoutMs: 10_000,
-        })
-        if (out !== null) panes.set(name, paneFields(out))
+        const out = quietRun(runner(), tmuxLivePaneArgv(name), { cwd, timeoutMs: 10_000 })
+        if (out !== null) panes.set(name, paneOfLine(out))
         return out !== null
       })
       if (live === null) return []
       const pane =
         panes.get(live.name) ??
-        paneFields(
-          quietRun(runner(), tmuxWindowNameArgv(live.name, TMUX_PANE_FORMAT), {
+        paneOfLine(
+          quietRun(runner(), tmuxPaneArgv(live.name), {
             cwd: query.cwd,
             timeoutMs: 10_000,
           }),

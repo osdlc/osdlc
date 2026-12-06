@@ -229,10 +229,10 @@ export interface FoundSession {
    */
   title?: string | null
   /**
-   * The process the host started in the pane (tmux's `pane_pid`, usually a shell), or the one
-   * in its foreground (`herdr-app`). Null when the host reports none for this pane; absent from
-   * a host that cannot report it. With {@link FoundSession.tty} it is how
-   * `listHarnessProcesses` tells which processes run in the pane.
+   * A process in the pane: the one the host started in it (tmux's `pane_pid`, usually a
+   * shell), or the one in its foreground (`herdr-app`). Null when the host reports none for
+   * this pane; absent from a host that cannot report it. `listHarnessProcesses` places a
+   * process in the pane when it is this one or was started under it.
    */
   pid?: number | null
   /**
@@ -245,7 +245,8 @@ export interface FoundSession {
    * started after another, one that runs another harness's CLI as a child, one a wrapper
    * script started. Set only by `listHarnessProcesses`, and only on a session whose pane it
    * could match: the host reports a `pid` or a `tty` for it, or marks its panes in the
-   * environment ({@link Host.paneEnv}). An empty array means none was found.
+   * environment ({@link Host.paneEnv}). An empty array means none was found in the pane the
+   * host reported, which for tmux is the session's current pane.
    */
   processes?: HarnessProcess[]
 }
@@ -253,8 +254,7 @@ export interface FoundSession {
 /**
  * One running harness process, as `listHarnessProcesses` reports it.
  *
- * @experimental the process table has been read on macOS only, and the file Claude Code keeps
- * per process is not documented.
+ * @experimental the process listing has been run on macOS only.
  */
 export interface HarnessProcess {
   harness: Harness
@@ -267,9 +267,10 @@ export interface HarnessProcess {
   tty: string | null
   /**
    * The harness's own id for the conversation the process has open, where it can be read: from
-   * the file the harness keeps for the process, else from an id on its command line. Null
-   * otherwise. A harness can start another conversation inside one process (`/clear`); only
-   * an id read from the harness's own file follows that.
+   * the file the harness keeps for the process (Claude Code), else from an id on its command
+   * line. Null otherwise. A harness can start another conversation inside one process
+   * (`/clear`); only an id read from the harness's own file follows that. It is the value a
+   * `session` part returns as `harnessSessionId`.
    */
   conversationId: string | null
   /**

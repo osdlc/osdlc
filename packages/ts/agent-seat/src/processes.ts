@@ -5,24 +5,26 @@
  *
  * It only reads: the process table (`ps`), each harness process's working folder (`lsof` on
  * macOS, `/proc` on Linux) and environment, and the file a harness keeps per process. Nothing
- * here can send to, focus or close a process. See
- * `docs/planning/research/harness-processes.md` for what each harness shows.
+ * here can send to, focus or close a process. What is a harness process, where its file is
+ * and which flag carries a session id are `@osdlc/detect-harness`'s and `@osdlc/agent-call`'s
+ * to know. See `docs/planning/research/harness-processes.md` for what each harness shows.
  */
 
 import { readFileSync, readlinkSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 
-import { ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
+import { sessionIdFromArgv } from '@osdlc/agent-call'
+import { resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import {
-  HARNESS_PROCESS_NAMES,
   LOCATIONS,
   harnessOfCommand,
-  resolveTemplate,
+  processRecordPath,
   type BuiltinHarnessId,
 } from '@osdlc/detect-harness'
 
 import {
   SESSION_ID_ENV,
+  quietRun,
   type FoundSession,
   type HarnessProcess,
   type Host,
@@ -33,8 +35,7 @@ import { isRecord, nonEmptyString, parseJsonOrNull } from './util.ts'
 /**
  * What {@link listHarnessProcesses} returns.
  *
- * @experimental the process table has been read on macOS only, and the file Claude Code keeps
- * per process is not documented.
+ * @experimental the process listing has been run on macOS only.
  */
 export interface HarnessProcessListing {
   /** Every harness process found, in process-table order. */
@@ -53,10 +54,9 @@ export interface HarnessProcessListing {
 }
 
 /**
- * Options for {@link listHarnessProcesses}. Everything but `hosts` and `listings` is for tests.
+ * Options for {@link listHarnessProcesses}. Everything but `hosts` is for tests.
  *
- * @experimental the process table has been read on macOS only, and the file Claude Code keeps
- * per process is not documented.
+ * @experimental the process listing has been run on macOS only.
  */
 export interface ListHarnessProcessesOptions {
   /**
@@ -65,11 +65,6 @@ export interface ListHarnessProcessesOptions {
    * the pane's handle.
    */
   hosts?: readonly Host[]
-  /**
-   * Listings already read, by host name, used in place of asking that host. One for a host
-   * that is not in `hosts` is matched by `pid` and `tty` only.
-   */
-  listings?: Readonly<Record<string, SessionListing>>
   /** Default `process.platform`. */
   platform?: NodeJS.Platform
   /** Runs `ps`. */
@@ -80,9 +75,9 @@ export interface ListHarnessProcessesOptions {
   readText?: (path: string) => string | null
   /** Reads a symbolic link, or null. Default `readlinkSync` (Linux: `/proc/<pid>/cwd`). */
   readLink?: (path: string) => string | null
-  /** Default `os.homedir()`. */
+  /** The home of a process whose environment could not be read. Default `os.homedir()`. */
   home?: string
-  /** The environment that places a harness's own folder (`CLAUDE_CONFIG_DIR`). Default `process.env`. */
+  /** The environment of a process whose own could not be read. Default `process.env`. */
   env?: Readonly<Record<string, string | undefined>>
 }
 
@@ -90,66 +85,84 @@ export interface ListHarnessProcessesOptions {
 interface ProcessRow {
   pid: number
   ppid: number
-  /** The terminal as `ps` names it (`ttys012`, `pts/3`), or null. */
-  tty: string | null
-  /** The command line as `ps` prints it. */
+  /** The command line as `ps` prints it: the arguments joined by spaces. */
   command: string
+  /** The terminal device, where the table call reads it (Linux). */
+  tty: string | null
+}
+
+/** What is read about one process beyond its table row. */
+interface Details {
+  /** Its terminal device, such as `/dev/ttys012`, or null for none. */
+  tty: string | null
+  /** When it started, in milliseconds since the epoch, or null when not read. */
+  startedMs: number | null
+  /** Its environment, or null when that could not be read (another user's process). */
+  env: Record<string, string> | null
+}
+
+/** A harness process picked out of the table. */
+interface Found {
+  row: ProcessRow
+  harness: BuiltinHarnessId
+  argv: string[]
+}
+
+/** A listed pane a process can be placed in. */
+interface Pane {
+  host: string
+  handle: string
+  tty: string | null
 }
 
 /**
- * Argv for `ps`: every process, with its parent, terminal and full command line.
- *
- * @experimental the process table has been read on macOS only, and the file Claude Code keeps
- * per process is not documented.
+ * Argv for `ps`: every process with its parent and full command line, and on Linux its
+ * terminal. macOS resolves a terminal's name slowly for a whole table, so there it is read
+ * for the harness processes alone ({@link psDetailsArgv}).
  */
-export function psProcessTableArgv(): string[] {
-  return ['-A', '-ww', '-o', 'pid=,ppid=,tty=,args=']
+export function psProcessTableArgv(platform: NodeJS.Platform): string[] {
+  return ['-A', '-ww', '-o', platform === 'darwin' ? 'pid=,ppid=,args=' : 'pid=,ppid=,tty=,args=']
 }
 
 /**
- * Argv for `ps` on macOS: the command line of each process, followed by its environment
- * (`-E`). Only the caller's own processes show one.
- *
- * @experimental the process table has been read on macOS only, and the file Claude Code keeps
- * per process is not documented.
+ * Argv for `ps` on macOS: the terminal, the start time and the command line of each process,
+ * followed by its environment (`-E`; only the caller's own processes show one). `-x` saves
+ * `ps` a pass over the whole table.
  */
-export function psEnvironmentArgv(pids: readonly number[]): string[] {
-  return ['-E', '-ww', '-o', 'pid=,args=', '-p', pids.join(',')]
+export function psDetailsArgv(pids: readonly number[]): string[] {
+  return ['-x', '-E', '-ww', '-o', 'pid=,tty=,lstart=,args=', '-p', pids.join(',')]
 }
 
-/**
- * Argv for `lsof` on macOS: the working folder of each process, one field per line.
- *
- * @experimental the process table has been read on macOS only, and the file Claude Code keeps
- * per process is not documented.
- */
+/** Argv for `ps` on macOS: the first argument of each process, whole even when it holds a space. */
+export function psFirstArgArgv(pids: readonly number[]): string[] {
+  return ['-x', '-ww', '-o', 'pid=,comm=', '-p', pids.join(',')]
+}
+
+/** Argv for `lsof` on macOS: the working folder of each process, one field per line. */
 export function lsofCwdArgv(pids: readonly number[]): string[] {
   return ['-a', '-d', 'cwd', '-p', pids.join(','), '-Fpn']
 }
 
-/**
- * The locale `ps` and `lsof` run under. In the C locale (cron, launchd, `LANG=C`) macOS `ps`
- * writes each non-ASCII byte as `M-x` and `lsof` as `\xNN`, so a session id or a folder with
- * one would not be read back.
- */
-function utf8Locale(platform: NodeJS.Platform): Record<string, string> {
-  return { LC_ALL: platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' }
+/** A terminal as `ps` names it (`ttys012`, `pts/3`) as a device path; none is `??` or `?`. */
+function ttyPath(name: string): string | null {
+  return /^[?-]+$/.test(name) ? null : `/dev/${name}`
 }
 
 /** Parses {@link psProcessTableArgv}'s output. A line that is not in the format is left out. */
-function parseProcessTable(stdout: string): ProcessRow[] {
-  const rows: ProcessRow[] = []
+function parseProcessTable(stdout: string, platform: NodeJS.Platform): Map<number, ProcessRow> {
+  const rows = new Map<number, ProcessRow>()
   for (const line of stdout.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line)
+    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
     if (m === null) continue
-    const tty = m[3]!
-    rows.push({
-      pid: Number(m[1]),
-      ppid: Number(m[2]),
-      // No terminal is `??` on macOS and `?` on Linux.
-      tty: /^[?-]+$/.test(tty) ? null : tty,
-      command: m[4]!,
-    })
+    const row = { pid: Number(m[1]), ppid: Number(m[2]), command: m[3]!, tty: null }
+    if (platform === 'darwin') {
+      rows.set(row.pid, row)
+      continue
+    }
+    const withTty = /^(\S+)\s+(.*)$/.exec(row.command)
+    if (withTty !== null) {
+      rows.set(row.pid, { ...row, tty: ttyPath(withTty[1]!), command: withTty[2]! })
+    }
   }
   return rows
 }
@@ -166,58 +179,23 @@ function parseLsofCwd(stdout: string): Map<number, string> {
 }
 
 /**
- * The value of `name` in an environment `ps -E` printed as one line of `NAME=value` joined by
- * spaces. The value runs to the next ` NAME=`, so one that holds a space is read whole unless
- * it also holds something shaped like an assignment.
+ * An environment `ps -E` printed as `NAME=value` joined by spaces. A value runs to the next
+ * ` NAME=`, so one that holds a space is read whole unless it also holds something shaped
+ * like an assignment. The first of two values for a name is kept.
  */
-function psEnvValue(environment: string, name: string): string | null {
-  const m = new RegExp(`(?:^|\\s)${name}=(.*?)(?=\\s[A-Za-z_][A-Za-z0-9_]*=|$)`).exec(environment)
-  return m === null ? null : nonEmptyString(m[1])
-}
-
-/** The variables read from a harness process's environment, by name. */
-type ProcessEnv = Record<string, string>
-
-/** The id flags of each harness: the next argument is the conversation the process opened. */
-const CONVERSATION_FLAGS: Record<BuiltinHarnessId, readonly string[]> = {
-  claude: ['--session-id', '--resume', '-r'],
-  codex: [],
-  cursor: ['--resume'],
-  opencode: ['--session', '-s'],
-  pi: ['--session-id'],
-  antigravity: [],
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/**
- * The conversation id on a harness's command line, or null: the value of an id flag, or the
- * id after `codex resume`. Claude Code and Codex ids are UUIDs, so anything else after their
- * flag (a session name, a prompt) is not taken. `--fork-session` starts a new conversation
- * from the one named, so the id there is not this process's.
- *
- * @experimental the process table has been read on macOS only, and the file Claude Code keeps
- * per process is not documented.
- */
-export function conversationIdFromArgv(
-  harness: BuiltinHarnessId,
-  argv: readonly string[],
-): string | null {
-  if (argv.includes('--fork-session')) return null
-  const uuidOnly = harness === 'claude' || harness === 'codex'
-  const accept = (value: string | undefined): string | null =>
-    value !== undefined && value !== '' && !value.startsWith('-') && (!uuidOnly || UUID.test(value))
-      ? value
-      : null
-  if (harness === 'codex') return argv[1] === 'resume' ? accept(argv[2]) : null
-  const flags = CONVERSATION_FLAGS[harness]
-  for (const [i, arg] of argv.entries()) {
-    if (i === 0) continue
-    if (flags.includes(arg)) return accept(argv[i + 1])
-    const eq = arg.indexOf('=')
-    if (eq > 0 && flags.includes(arg.slice(0, eq))) return accept(arg.slice(eq + 1))
+function parsePsEnvironment(text: string): Record<string, string> {
+  const env: Record<string, string> = {}
+  const name = /(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=/g
+  let open: { name: string; from: number } | null = null
+  const close = (to: number): void => {
+    if (open !== null && !(open.name in env)) env[open.name] = text.slice(open.from, to)
   }
-  return null
+  for (let m = name.exec(text); m !== null; m = name.exec(text)) {
+    close(m.index)
+    open = { name: m[1]!, from: name.lastIndex }
+  }
+  close(text.trimEnd().length)
+  return env
 }
 
 function readTextOrNull(path: string): string | null {
@@ -236,6 +214,11 @@ function readLinkOrNull(path: string): string | null {
   }
 }
 
+/** The words of a command line. An argument that held a space is split: `ps` does not mark it. */
+function words(command: string): string[] {
+  return command.split(/\s+/).filter((word) => word !== '')
+}
+
 /**
  * The harness processes running on this machine, read-only. Each has its harness, pid, working
  * folder, terminal, the harness's own conversation id where it can be read, and the session id
@@ -247,75 +230,43 @@ function readLinkOrNull(path: string): string | null {
  * macOS and Linux. On Windows, and when `ps` fails, `complete` is false and no process is
  * listed. Never throws.
  *
- * @experimental the process table has been read on macOS only, and the file Claude Code keeps
- * per process is not documented.
+ * @experimental the process listing has been run on macOS only.
  */
 export function listHarnessProcesses(
   opts: ListHarnessProcessesOptions = {},
 ): HarnessProcessListing {
-  const hosts = readHosts(opts)
+  const platform = opts.platform ?? process.platform
+  const hosts = listHosts(opts.hosts ?? [])
+  // A host that marks its panes in the environment, and was listed.
   const marks = (opts.hosts ?? []).flatMap((h) =>
     h.paneEnv !== undefined && hosts[h.name] !== undefined
       ? [{ host: h.name, env: h.paneEnv }]
       : [],
   )
-  const platform = opts.platform ?? process.platform
   const unread: HarnessProcessListing = { processes: [], complete: false, hosts }
   if (platform !== 'darwin' && platform !== 'linux') return unread
 
-  let rows: ProcessRow[]
-  try {
-    const res = resolveRunner('ps', opts.ps).run(psProcessTableArgv(), {
-      cwd: tmpdir(),
-      timeoutMs: 15_000,
-      env: utf8Locale(platform),
-    })
-    if (!ran(res)) return unread
-    rows = parseProcessTable(res.stdout)
-  } catch {
-    return unread
-  }
-
-  const found: Array<{ row: ProcessRow; harness: BuiltinHarnessId; argv: string[] }> = []
-  for (const row of rows) {
-    // `ps` joins the arguments with spaces, so one that holds a space is split; the name and
-    // the flags read here hold none.
-    const argv = row.command.split(/\s+/).filter((a) => a !== '')
-    const first = argv[0] ?? ''
-    if (!HARNESS_PROCESS_NAMES.some((name) => first === name || first.endsWith(`/${name}`)))
-      continue
-    const harness = harnessOfCommand(argv)
-    if (harness !== null) found.push({ row, harness, argv })
-  }
+  const reader = processReader(platform, opts)
+  const table = reader.table()
+  if (table === null) return unread
+  const found = harnessRows(table, reader)
   if (found.length === 0) {
-    return { processes: [], complete: true, hosts: withProcesses(hosts, marks, []) }
+    return { processes: [], complete: true, hosts: withProcesses(hosts, new Set(), []) }
   }
 
+  // The environment of an ancestor is read only to follow a host's mark up to its pane.
   const pids = found.map((f) => f.row.pid)
-  const cwds = readCwds(pids, platform, opts)
-  const envs = readEnvironments(
-    found.map((f) => f.row),
-    [SESSION_ID_ENV, 'TMUX', ...marks.map((m) => m.env)],
-    platform,
-    opts,
-  )
-  const parents = new Map(rows.map((r) => [r.pid, r.ppid]))
+  const details = reader.details(marks.length === 0 ? pids : withAncestors(pids, table), table)
+  const cwds = reader.cwds(pids)
   const panes = paneIndex(hosts)
 
   const processes = found.map(({ row, harness, argv }): HarnessProcess => {
-    const env = envs.get(row.pid) ?? {}
-    const tty = row.tty === null ? null : `/dev/${row.tty}`
+    const own = details.get(row.pid)
+    const tty = own?.tty ?? null
     const pane =
       (tty === null ? undefined : panes.byTty.get(tty)) ??
-      paneOfAncestor(row.pid, parents, panes.byPid) ??
-      // A host's mark is inherited by everything started from its pane. A tmux server started
-      // there passes it on to panes the host does not show, so a process inside tmux (`TMUX`
-      // is set) is not placed by a mark.
-      (env['TMUX'] === undefined
-        ? marks
-            .map((m) => panes.byHandle.get(`${m.host}\0${env[m.env] ?? ''}`))
-            .find((pane) => pane !== undefined)
-        : undefined)
+      paneOfMark(row.pid, tty, marks, details, table, panes.byHandle) ??
+      paneOfAncestor(row.pid, tty, table, panes.byPid)
     return {
       harness,
       pid: row.pid,
@@ -323,19 +274,22 @@ export function listHarnessProcesses(
       cwd: cwds.get(row.pid) ?? null,
       tty,
       conversationId:
-        recordedConversationId(harness, row.pid, opts) ?? conversationIdFromArgv(harness, argv),
-      sessionId: env[SESSION_ID_ENV] ?? null,
-      ...(pane === undefined ? {} : pane),
+        recordedConversationId(harness, row.pid, own, opts) ?? sessionIdFromArgv(harness, argv),
+      sessionId: nonEmptyString(own?.env?.[SESSION_ID_ENV]),
+      ...(pane === undefined ? {} : { host: pane.host, handle: pane.handle }),
     }
   })
-  return { processes, complete: true, hosts: withProcesses(hosts, marks, processes) }
+  // A mark is in the environment. With one process's unread, "no harness in this pane" is not known.
+  const everyEnvRead = pids.every((pid) => details.get(pid)?.env != null)
+  const marked = new Set(everyEnvRead ? marks.map((m) => m.host) : [])
+  return { processes, complete: true, hosts: withProcesses(hosts, marked, processes) }
 }
 
-/** The listing of each host asked: the one given, else what its `list` part returns. */
-function readHosts(opts: ListHarnessProcessesOptions): Record<string, SessionListing> {
-  const listings: Record<string, SessionListing> = { ...opts.listings }
-  for (const host of opts.hosts ?? []) {
-    if (listings[host.name] !== undefined || host.list === undefined) continue
+/** The listing of each host that is available and has the `list` part, by host name. */
+function listHosts(hosts: readonly Host[]): Record<string, SessionListing> {
+  const listings: Record<string, SessionListing> = {}
+  for (const host of hosts) {
+    if (host.list === undefined) continue
     try {
       if (host.available()) listings[host.name] = host.list()
     } catch {
@@ -345,10 +299,157 @@ function readHosts(opts: ListHarnessProcessesOptions): Record<string, SessionLis
   return listings
 }
 
-/** A pane a process can be matched to. */
-interface Pane {
-  host: string
-  handle: string
+/** The reads of the process table and of single processes, for one platform. */
+function processReader(platform: NodeJS.Platform, opts: ListHarnessProcessesOptions) {
+  const ps = resolveRunner('ps', opts.ps)
+  const readText = opts.readText ?? readTextOrNull
+  const readLink = opts.readLink ?? readLinkOrNull
+  // In the C locale (cron, launchd, `LANG=C`) macOS `ps` writes each non-ASCII byte as `M-x`
+  // and `lsof` as `\xNN`, so a session id or a folder with one would not be read back. `TZ`
+  // makes `lstart` a UTC time.
+  const run = {
+    cwd: tmpdir(),
+    timeoutMs: 15_000,
+    env: { LC_ALL: platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8', TZ: 'UTC' },
+  }
+  /** Stdout of a command that may exit nonzero and still print (one pid of several has gone). */
+  const lenient = (runner: CommandRunner, argv: string[]): string => {
+    try {
+      const res = runner.run(argv, run)
+      return res.neverExited === true ? '' : res.stdout
+    } catch {
+      return ''
+    }
+  }
+  const pidLines = (stdout: string): Array<[number, string]> =>
+    stdout.split('\n').flatMap((line) => {
+      const m = /^\s*(\d+) (.*)$/.exec(line)
+      return m === null ? [] : [[Number(m[1]), m[2]!] as [number, string]]
+    })
+
+  return {
+    /** Every process, or null when the table could not be read. */
+    table(): Map<number, ProcessRow> | null {
+      const stdout = quietRun(ps, psProcessTableArgv(platform), run)
+      return stdout === null ? null : parseProcessTable(stdout, platform)
+    },
+    /** The first argument of each process, exactly: what a space in a program's path hides. */
+    firstArgs(pids: readonly number[]): Map<number, string> {
+      if (platform === 'linux') {
+        // NUL-separated arguments.
+        return new Map(
+          pids.flatMap((pid) => {
+            const first = readText(`/proc/${pid}/cmdline`)?.split('\0')[0]
+            return first === undefined || first === '' ? [] : [[pid, first] as [number, string]]
+          }),
+        )
+      }
+      return new Map(pidLines(lenient(ps, psFirstArgArgv(pids))))
+    },
+    /** The working folder of each process: `/proc/<pid>/cwd` on Linux, `lsof` on macOS. */
+    cwds(pids: readonly number[]): Map<number, string> {
+      if (platform !== 'linux') {
+        return parseLsofCwd(lenient(resolveRunner('lsof', opts.lsof), lsofCwdArgv(pids)))
+      }
+      const cwds = new Map<number, string>()
+      for (const pid of pids) {
+        const cwd = readLink(`/proc/${pid}/cwd`)
+        if (cwd !== null) cwds.set(pid, cwd)
+      }
+      return cwds
+    },
+    /** The terminal, start time and environment of each process. */
+    details(pids: readonly number[], table: Map<number, ProcessRow>): Map<number, Details> {
+      const details = new Map<number, Details>()
+      if (platform === 'linux') {
+        for (const pid of pids) {
+          // NUL-separated `NAME=value` entries, so a value is exact whatever it holds.
+          const entries = readText(`/proc/${pid}/environ`)?.split('\0')
+          const env =
+            entries === undefined
+              ? null
+              : Object.fromEntries(
+                  entries.flatMap((e) => {
+                    const eq = e.indexOf('=')
+                    return eq > 0 ? [[e.slice(0, eq), e.slice(eq + 1)]] : []
+                  }),
+                )
+          details.set(pid, { tty: table.get(pid)?.tty ?? null, startedMs: null, env })
+        }
+        return details
+      }
+      for (const [pid, rest] of pidLines(lenient(ps, psDetailsArgv(pids)))) {
+        const m = /^\s*(\S+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.*)$/.exec(rest)
+        const command = table.get(pid)?.command
+        // The environment follows the command line. A line that no longer starts with it is a
+        // process that replaced itself between the two reads: nothing on it is trusted.
+        if (m === null || command === undefined || !m[3]!.startsWith(command)) continue
+        const started = Date.parse(`${m[2]} UTC`)
+        const env = parsePsEnvironment(m[3]!.slice(command.length))
+        details.set(pid, {
+          tty: ttyPath(m[1]!),
+          startedMs: Number.isNaN(started) ? null : started,
+          // `ps` prints no environment for another user's process.
+          env: Object.keys(env).length === 0 ? null : env,
+        })
+      }
+      return details
+    },
+  }
+}
+
+/** The most words of a command line tried as a program path that holds spaces. */
+const MAX_PATH_WORDS = 8
+
+/**
+ * The harness processes in the table. `ps` joins the arguments with spaces, so a program
+ * whose path holds one (`…/Application Support/…/claude`) is split; a row that could be one
+ * is settled by its exact first argument.
+ */
+function harnessRows(
+  table: Map<number, ProcessRow>,
+  reader: ReturnType<typeof processReader>,
+): Found[] {
+  const found = new Map<number, Found>()
+  const split: ProcessRow[] = []
+  for (const row of table.values()) {
+    const argv = words(row.command)
+    const harness = harnessOfCommand(argv)
+    if (harness !== null) {
+      found.set(row.pid, { row, harness, argv })
+      continue
+    }
+    if (!row.command.startsWith('/')) continue
+    for (let n = 2; n <= Math.min(argv.length, MAX_PATH_WORDS); n++) {
+      if (harnessOfCommand([argv.slice(0, n).join(' '), ...argv.slice(n)]) === null) continue
+      split.push(row)
+      break
+    }
+  }
+  if (split.length > 0) {
+    const firsts = reader.firstArgs(split.map((row) => row.pid))
+    for (const row of split) {
+      const first = firsts.get(row.pid)
+      if (first === undefined || !row.command.startsWith(first)) continue
+      const argv = [first, ...words(row.command.slice(first.length))]
+      const harness = harnessOfCommand(argv)
+      if (harness !== null) found.set(row.pid, { row, harness, argv })
+    }
+  }
+  // Table order.
+  return [...table.keys()].flatMap((pid) => found.get(pid) ?? [])
+}
+
+/** `pids` and every process above them, the first process of the machine left out. */
+function withAncestors(pids: readonly number[], table: Map<number, ProcessRow>): number[] {
+  const all = new Set<number>()
+  for (const pid of pids) {
+    for (let at: number | undefined = pid; at !== undefined && at > 1 && !all.has(at);) {
+      all.add(at)
+      at = table.get(at)?.ppid
+    }
+  }
+  return [...all]
 }
 
 /**
@@ -366,50 +467,91 @@ function paneIndex(hosts: Record<string, SessionListing>): {
   for (const [host, listing] of Object.entries(hosts)) {
     for (const s of listing.sessions) {
       if (typeof s.handle !== 'string') continue
-      const pane = { host, handle: s.handle }
-      byHandle.set(`${host}\0${s.handle}`, pane)
-      if (typeof s.tty === 'string' && !byTty.has(s.tty)) byTty.set(s.tty, pane)
+      const pane = { host, handle: s.handle, tty: s.tty ?? null }
+      byHandle.set(handleKey(host, s.handle), pane)
+      if (pane.tty !== null && !byTty.has(pane.tty)) byTty.set(pane.tty, pane)
       if (typeof s.pid === 'number' && !byPid.has(s.pid)) byPid.set(s.pid, pane)
     }
   }
   return { byTty, byPid, byHandle }
 }
 
-/** The pane whose process is `pid` or the nearest one above it. */
+function handleKey(host: string, handle: string): string {
+  return `${host}\0${handle}`
+}
+
+/**
+ * The pane a host's mark places the process in. Everything started from a pane inherits its
+ * mark, a multiplexer's server and the panes of that server included, and those are not the
+ * host's pane. So the mark is followed up to the topmost process that carries it, the pane's
+ * own, and the process is in the pane when it is on that process's terminal or has none.
+ */
+function paneOfMark(
+  pid: number,
+  tty: string | null,
+  marks: ReadonlyArray<{ host: string; env: string }>,
+  details: Map<number, Details>,
+  table: Map<number, ProcessRow>,
+  byHandle: Map<string, Pane>,
+): Pane | undefined {
+  for (const mark of marks) {
+    const value = details.get(pid)?.env?.[mark.env]
+    const pane = value === undefined ? undefined : byHandle.get(handleKey(mark.host, value))
+    if (pane === undefined) continue
+    let top = pid
+    const seen = new Set([pid])
+    for (
+      let up = table.get(top)?.ppid;
+      up !== undefined && !seen.has(up) && details.get(up)?.env?.[mark.env] === value;
+      up = table.get(top)?.ppid
+    ) {
+      seen.add(up)
+      top = up
+    }
+    const paneTty = details.get(top)?.tty ?? null
+    if (paneTty !== null && (tty === null || tty === paneTty)) return pane
+  }
+  return undefined
+}
+
+/**
+ * The pane whose process is `pid` or the nearest one above it. A pane on another terminal
+ * than the process is passed over: an app started from a pane is above every process in the
+ * app's own terminals.
+ */
 function paneOfAncestor(
   pid: number,
-  parents: Map<number, number>,
+  tty: string | null,
+  table: Map<number, ProcessRow>,
   byPid: Map<number, Pane>,
 ): Pane | undefined {
   const seen = new Set<number>()
   for (let at: number | undefined = pid; at !== undefined && at > 0 && !seen.has(at);) {
     const pane = byPid.get(at)
-    if (pane !== undefined) return pane
+    if (pane !== undefined && (pane.tty === null || tty === null || pane.tty === tty)) return pane
     seen.add(at)
-    at = parents.get(at)
+    at = table.get(at)?.ppid
   }
   return undefined
 }
 
 /**
  * Each host's listing with `processes` on the sessions whose pane can be matched: one with a
- * `pid` or a `tty`, and every pane of a host that marks them. The rest are returned as they
- * came.
+ * `pid` or a `tty`, and every pane of a host in `marked`. The rest are returned as they came.
  */
 function withProcesses(
   hosts: Record<string, SessionListing>,
-  marks: ReadonlyArray<{ host: string }>,
+  marked: ReadonlySet<string>,
   processes: readonly HarnessProcess[],
 ): Record<string, SessionListing> {
   const out: Record<string, SessionListing> = {}
   for (const [host, listing] of Object.entries(hosts)) {
-    const marked = marks.some((m) => m.host === host)
     out[host] = {
       ...listing,
       sessions: listing.sessions.map((s): FoundSession => {
         const matchable =
           typeof s.handle === 'string' &&
-          (typeof s.pid === 'number' || typeof s.tty === 'string' || marked)
+          (typeof s.pid === 'number' || typeof s.tty === 'string' || marked.has(host))
         if (!matchable) return s
         return {
           ...s,
@@ -421,115 +563,43 @@ function withProcesses(
   return out
 }
 
-/** The working folder of each process: `/proc/<pid>/cwd` on Linux, `lsof` on macOS. */
-function readCwds(
-  pids: readonly number[],
-  platform: NodeJS.Platform,
-  opts: ListHarnessProcessesOptions,
-): Map<number, string> {
-  if (platform === 'linux') {
-    const readLink = opts.readLink ?? readLinkOrNull
-    const cwds = new Map<number, string>()
-    for (const pid of pids) {
-      const cwd = readLink(`/proc/${pid}/cwd`)
-      if (cwd !== null) cwds.set(pid, cwd)
-    }
-    return cwds
-  }
-  try {
-    // lsof exits nonzero when one of the processes has gone, and still prints the others.
-    const res = resolveRunner('lsof', opts.lsof).run(lsofCwdArgv(pids), {
-      cwd: tmpdir(),
-      timeoutMs: 15_000,
-      env: utf8Locale(platform),
-    })
-    return res.neverExited === true ? new Map() : parseLsofCwd(res.stdout)
-  } catch {
-    return new Map()
-  }
-}
-
-/** The variables `names` in each process's environment. */
-function readEnvironments(
-  rows: readonly ProcessRow[],
-  names: readonly string[],
-  platform: NodeJS.Platform,
-  opts: ListHarnessProcessesOptions,
-): Map<number, ProcessEnv> {
-  const envs = new Map<number, ProcessEnv>()
-  const keep = (pid: number, value: (name: string) => string | null): void => {
-    const env: ProcessEnv = {}
-    for (const name of names) {
-      const v = value(name)
-      if (v !== null) env[name] = v
-    }
-    envs.set(pid, env)
-  }
-  if (platform === 'linux') {
-    const readText = opts.readText ?? readTextOrNull
-    for (const { pid } of rows) {
-      // NUL-separated `NAME=value` entries, so a value is exact whatever it holds.
-      const entries = readText(`/proc/${pid}/environ`)?.split('\0')
-      if (entries === undefined) continue
-      keep(pid, (name) => {
-        const entry = entries.find((e) => e.startsWith(`${name}=`))
-        return entry === undefined ? null : nonEmptyString(entry.slice(name.length + 1))
-      })
-    }
-    return envs
-  }
-  try {
-    const res = resolveRunner('ps', opts.ps).run(psEnvironmentArgv(rows.map((r) => r.pid)), {
-      cwd: tmpdir(),
-      timeoutMs: 15_000,
-      env: utf8Locale(platform),
-    })
-    if (res.neverExited === true) return envs
-    const commands = new Map(rows.map((r) => [r.pid, r.command]))
-    for (const line of res.stdout.split('\n')) {
-      const m = /^\s*(\d+) (.*)$/.exec(line)
-      if (m === null) continue
-      const pid = Number(m[1])
-      const command = commands.get(pid)
-      // The environment follows the command line. A line that no longer starts with it is a
-      // process that replaced itself between the two reads: its variables are not trusted.
-      if (command === undefined || !m[2]!.startsWith(command)) continue
-      const environment = m[2]!.slice(command.length)
-      keep(pid, (name) => psEnvValue(environment, name))
-    }
-  } catch {
-    // No environment: the processes are still listed.
-  }
-  return envs
-}
+/** How long before its process started a record may say it began and still be that process's. */
+const RECORD_START_SLACK_MS = 5_000
 
 /**
- * The conversation id in the file the harness keeps for the process, or null: no harness but
- * Claude Code is known to keep one, the file is not there yet (Claude Code writes it once the
- * folder is trusted), or it names another process.
+ * The conversation id in the file the harness keeps for the process, or null: the harness
+ * keeps none, the file is not there yet (Claude Code writes it once the folder is trusted),
+ * or it was left by an earlier process with the same pid. The file is looked for under the
+ * process's own home and environment, which can move it (`CLAUDE_CONFIG_DIR`).
  */
 function recordedConversationId(
   harness: BuiltinHarnessId,
   pid: number,
+  own: Details | undefined,
   opts: ListHarnessProcessesOptions,
 ): string | null {
-  const record = LOCATIONS[harness].process?.record
-  if (record === undefined) return null
+  const keys = LOCATIONS[harness].processRecord
+  if (keys === undefined) return null
+  const env = own?.env ?? null
   let path: string | null
   try {
-    path = resolveTemplate(harness, record.path.replace('{pid}', String(pid)), {
-      home: opts.home ?? homedir(),
-      env: opts.env ?? process.env,
-      ...(opts.platform === undefined ? {} : { platform: opts.platform }),
+    path = processRecordPath(harness, pid, {
+      home: env?.['HOME'] ?? opts.home ?? homedir(),
+      env: env ?? opts.env ?? process.env,
     })
   } catch {
     return null
   }
-  if (path === null) return null
-  const text = (opts.readText ?? readTextOrNull)(path)
-  const parsed = text === null ? null : parseJsonOrNull(text)
-  if (!isRecord(parsed)) return null
-  // A file left by an earlier process with the same pid names that process's session.
-  if (typeof parsed['pid'] === 'number' && parsed['pid'] !== pid) return null
-  return nonEmptyString(parsed[record.idField])
+  const text = path === null ? null : (opts.readText ?? readTextOrNull)(path)
+  const record = text === null ? null : parseJsonOrNull(text)
+  if (!isRecord(record)) return null
+  const wrote = record[keys.pidField]
+  if (typeof wrote === 'number' && wrote !== pid) return null
+  // A record began once its process had started. One from before is an earlier process's.
+  const began = record[keys.startedField]
+  const started = own?.startedMs ?? null
+  if (typeof began === 'number' && started !== null && began < started - RECORD_START_SLACK_MS) {
+    return null
+  }
+  return nonEmptyString(record[keys.idField])
 }

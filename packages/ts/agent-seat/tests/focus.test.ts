@@ -31,10 +31,9 @@ import { terminalHost } from '../src/hosts/terminal.ts'
 import {
   makeTmuxHost,
   tmuxSessionName,
-  TMUX_PANE_FORMAT,
-  tmuxSessionTitleArgv,
+  tmuxLivePaneArgv,
   tmuxSwitchClientArgv,
-  tmuxWindowNameArgv,
+  tmuxPaneArgv,
 } from '../src/hosts/tmux.ts'
 import { makeVscodeHost } from '../src/hosts/vscode.ts'
 import type { VscodeTransport, VscodeWindow } from '../src/hosts/vscode-client.ts'
@@ -280,11 +279,9 @@ describe('tmux', () => {
       pid: 69357,
       tty: '/dev/ttys045',
     })
-    expect(calls.filter((c) => c.includes('display-message'))).toEqual([
-      tmuxSessionTitleArgv(name, TMUX_PANE_FORMAT),
-    ])
-    expect(calls.some((c) => c.join(' ') === tmuxWindowNameArgv(name).join(' '))).toBe(false)
-    expect(tmuxSessionTitleArgv('sd-x')).toEqual([
+    expect(calls.filter((c) => c.includes('display-message'))).toEqual([tmuxLivePaneArgv(name)])
+    expect(calls.some((c) => c.join(' ') === tmuxPaneArgv(name).join(' '))).toBe(false)
+    expect(tmuxLivePaneArgv('sd-x')).toEqual([
       '-u',
       'has-session',
       '-t',
@@ -294,15 +291,15 @@ describe('tmux', () => {
       '-p',
       '-t',
       '=sd-x:',
-      '#{window_name}',
+      '#{pane_pid}\t#{pane_tty}\t#{window_name}',
     ])
-    expect(tmuxWindowNameArgv('sd-x')).toEqual([
+    expect(tmuxPaneArgv('sd-x')).toEqual([
       '-u',
       'display-message',
       '-p',
       '-t',
       '=sd-x:',
-      '#{window_name}',
+      '#{pane_pid}\t#{pane_tty}\t#{window_name}',
     ])
     // tmux printed nothing: no title.
     expect(makeTmuxHost({ runner: cli({}).runner }).find!(query)[0]?.title).toBeNull()

@@ -17,10 +17,21 @@ run on Linux or Windows.
 ## The process table
 
 - **Verified.** `ps -A -ww -o pid=,ppid=,tty=,args=` prints every process with its parent,
-  terminal and full command line. A process with no terminal shows `??`. About 0.5 to 0.7 s for
-  770 processes.
+  terminal and full command line. A process with no terminal shows `??`. About 0.18 s for 780
+  processes, of which the terminal names are about 0.12 s; without `tty=` it is about 0.05 s.
 - **Verified.** `ps -E -ww -o pid=,args= -p <pids>` prints the command line followed by the
-  environment, as `NAME=value` joined by spaces, for the caller's own processes. About 0.3 s.
+  environment, as `NAME=value` joined by spaces, for the caller's own processes. For another
+  user's process it prints the command line alone. With two or more pids the call takes about
+  0.12 s; with `-x` added it takes about 0.01 s and prints the same.
+- **Verified.** `lstart=` prints when the process started, as `Sun Dec  6 07:05:09 2026`, in
+  the time zone of `TZ`.
+- **Verified.** `args=` joins the arguments with spaces, so a program path that holds a space
+  cannot be told from two arguments. `comm=` prints the first argument whole:
+  `/…/App Support/bin/claude`. For a process that rewrote its title, both show the title.
+- **Verified.** In the C locale `ps` writes each non-ASCII byte as `M-x` and `lsof` writes it
+  as `\xNN`. Under `LC_ALL=en_US.UTF-8` both print the bytes.
+- **Verified.** `ps -E` shows no environment for a system binary (`/bin/sleep`), even the
+  caller's own.
 - **Verified.** `lsof -a -d cwd -p <pids> -Fpn` prints `p<pid>`, `fcwd`, `n<path>` for each
   process. About 0.3 s.
 - **Docs-only.** On Linux `/proc/<pid>/cwd` is a link to the working folder and
@@ -49,6 +60,9 @@ run on Linux or Windows.
   `sessionId` matched the id on the command line for the 11 started with `--session-id` or
   `--resume`. No file was left for a process that had ended.
 - **Verified.** The file is not there while the folder-trust question is on screen.
+- **Verified.** For all 27, the file's `procStart` was the process's `lstart` in UTC, and its
+  `startedAt` (milliseconds) was at or after that time, by 7 s at most. Four of the 27 were
+  resumed sessions.
 - **Verified.** A process started with `--session-id <id>` had that id in the file. After `/clear`
   in the same process the file named another id. Whether `/resume` does the same was not checked.
 - The layout is not documented by the harness.
@@ -73,7 +87,16 @@ run on Linux or Windows.
 
 ## Run on this machine
 
-- **Verified.** `listHarnessProcesses()` took about 1.0 s and found 27 processes, each with a
-  working folder and a conversation id. With tmux, Orca, WezTerm, herdr-app and cmux as hosts
-  it took about 2.4 s; 25 processes were placed in Orca terminals, 1 in a tmux session and 1
-  (no terminal) in none.
+- **Verified.** `listHarnessProcesses()` took about 0.2 s and found 27 processes, each with a
+  working folder and a conversation id. With tmux, Orca, WezTerm, herdr-app and cmux as hosts,
+  listing the hosts took about 1.3 s more; 25 processes were placed in Orca terminals, 1 in a
+  tmux session and 1 (no terminal) in none.
+
+## Subcommands that run no session
+
+- **Docs-only.** From each CLI's `--help`: `claude` lists `agents`, `attach`, `auth`,
+  `auto-mode`, `doctor`, `gateway`, `import`, `install`, `logs`, `mcp`, `plugin`, `purge`,
+  `respawn`, `rm`, `setup-token`, `stop`, `ultrareview`, `update`; none opens a session of its
+  own. `codex` runs a session with `exec`, `review`, `resume` and `fork`. `opencode` opens one
+  by default and with `attach`, `run` and `pr`. `pi` has only management subcommands. None of
+  these processes was started to see how it shows.

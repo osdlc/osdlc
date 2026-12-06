@@ -8,8 +8,8 @@
 
 With `hosts`, each host is listed once and joined: a process in a listed pane has `host` and `handle`, and each listed session has `processes`, every harness process in its pane (an empty list when the pane holds none, absent when the host gives nothing to match by). `FoundSession` gains `pid` and `tty`, the join keys: `tmux` reports both, `wezterm` the `tty`, `herdr-app` the foreground `pid`. `Host.paneEnv` names a variable a host sets in each pane to its handle; `orca` declares `ORCA_TERMINAL_HANDLE`.
 
-The conversation id comes from the file Claude Code keeps per process (it follows `/clear`), else from an id on the command line (`conversationIdFromArgv`). `psProcessTableArgv`, `psEnvironmentArgv` and `lsofCwdArgv` are the commands it runs.
+The conversation id comes from the file Claude Code keeps per process (it follows `/clear`), else from an id on the command line.
 
-`tmuxListAllArgv` prints two more fields (the pane's process and terminal) and `parseTmuxSessions` reads that format. `tmuxWindowNameArgv` and `tmuxSessionTitleArgv` take an optional format.
+`tmuxListAllArgv` prints two more fields (the pane's process and terminal) and `parseTmuxSessions` reads that format. `tmuxPaneArgv` and `tmuxLivePaneArgv` replace `tmuxWindowNameArgv` and `tmuxSessionTitleArgv`: they print the pane's process and terminal as well as the window name.
 
 The process listing is experimental: it has been run on macOS only, and Claude Code's per-process file is not documented.

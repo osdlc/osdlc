@@ -21,8 +21,11 @@ import {
   requirePart,
   supportsPlatform,
   tryFocus,
+  type HarnessProcess,
+  type HarnessProcessListing,
   type Host,
   type HostRegistry,
+  type ListHarnessProcessesOptions,
 } from '@osdlc/agent-seat'
 
 const runtimeDir = () => mkdtempSync(join(tmpdir(), 'agent-seat-guide-'))
@@ -230,27 +233,27 @@ describe('testing', () => {
 })
 
 describe('harness processes', () => {
-  // One claude, started by a person in a tmux session this package opened for `todo-1`.
-  const machine = {
+  // A macOS machine with one claude, in a tmux session this package opened for `todo-1`.
+  // `ps` answers twice: the whole table, then the terminal, start time and environment of
+  // the harness processes.
+  const machine: ListHarnessProcessesOptions = {
     platform: 'darwin',
     ps: {
-      run: (argv: string[]) =>
+      run: (argv) =>
         ok(
           argv[0] === '-A'
-            ? '  500     1 ttys004  -zsh\n  501   500 ttys004  claude\n'
-            : '501 claude AGENT_SEAT_SESSION_ID=todo-1 HOME=/h\n',
+            ? '  500     1 -zsh\n  501   500 claude\n'
+            : '501 ttys004  Sun Dec  6 07:05:09 2026     claude AGENT_SEAT_SESSION_ID=todo-1 HOME=/h\n',
         ),
     },
     lsof: { run: () => ok('p501\nfcwd\nn/work/my-repo\n') },
     readText: () => null,
-    home: '/h',
-    env: {},
-  } as const
+  }
 
   test('list them', () => {
-    const { processes, complete } = listHarnessProcesses(machine)
+    const { processes, complete }: HarnessProcessListing = listHarnessProcesses(machine)
     expect(complete).toBe(true)
-    expect(processes).toEqual([
+    const expected: HarnessProcess[] = [
       {
         harness: 'claude',
         pid: 501,
@@ -260,23 +263,19 @@ describe('harness processes', () => {
         conversationId: null,
         sessionId: 'todo-1',
       },
-    ])
+    ]
+    expect(processes).toEqual(expected)
   })
 
   test('which pane each one is in', () => {
     const listed = `sd-todo-1-d7071d09\t0\t${Buffer.from('todo-1').toString('base64url')}\t500\t/dev/ttys004\tclaude\t/work/my-repo\n`
     const tmux = makeTmuxHost({ runner: { run: () => ok(listed) }, available: () => true })
     const { processes, hosts: byHost } = listHarnessProcesses({ ...machine, hosts: [tmux] })
+    // A process in a pane a host lists names the host and the pane's handle.
     expect(processes[0]).toMatchObject({ host: 'tmux', handle: 'sd-todo-1-d7071d09' })
+    // Each listed session has the harness processes in its pane.
     for (const s of byHost['tmux']?.sessions ?? []) expect(s.processes).toHaveLength(1)
     // A process with no host is one no host shows.
     expect(processes.filter((p) => p.host === undefined)).toEqual([])
-    // A listing already in hand is not read again.
-    const again = listHarnessProcesses({
-      ...machine,
-      hosts: [tmux],
-      listings: { tmux: requirePart(tmux, 'list')() },
-    })
-    expect(again.processes[0]?.handle).toBe('sd-todo-1-d7071d09')
   })
 })

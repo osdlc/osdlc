@@ -220,6 +220,7 @@ export function parseHcTerminals(stdout: string): HcTerminal[] | null {
     if (address === null || address.includes('/') || cwd === null) continue
     const foreground = t['foreground']
     const argv = field(foreground, 'argv')
+    const pid = field(foreground, 'pid')
     const labels: Record<string, string> = {}
     for (const [k, v] of Object.entries(isRecord(t['labels']) ? t['labels'] : {})) {
       if (typeof v === 'string') labels[k] = v
@@ -228,8 +229,7 @@ export function parseHcTerminals(stdout: string): HcTerminal[] | null {
       address,
       cwd,
       foregroundCwd: strOrNull(field(foreground, 'cwd')) ?? cwd,
-      pid:
-        typeof field(foreground, 'pid') === 'number' ? (field(foreground, 'pid') as number) : null,
+      pid: typeof pid === 'number' ? pid : null,
       program: Array.isArray(argv) ? strOrNull(argv[0]) : null,
       app: strOrNull(field(t['status'], 'app')),
       status: strOrNull(field(t['status'], 'state')),

@@ -66,11 +66,7 @@ export {
   type WaitRequest,
 } from './contract.ts'
 export {
-  conversationIdFromArgv,
   listHarnessProcesses,
-  lsofCwdArgv,
-  psEnvironmentArgv,
-  psProcessTableArgv,
   type HarnessProcessListing,
   type ListHarnessProcessesOptions,
 } from './processes.ts'
@@ -181,8 +177,8 @@ export {
   tmuxInterruptArgv,
   tmuxKillSessionArgv,
   tmuxListAllArgv,
-  tmuxSessionTitleArgv,
-  tmuxWindowNameArgv,
+  tmuxLivePaneArgv,
+  tmuxPaneArgv,
   tmuxListSessionsArgv,
   tmuxLoadBufferArgv,
   tmuxPaneStatusArgv,
