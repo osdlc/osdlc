@@ -12009,7 +12009,6 @@
           "input": {
             "files": {
               "project/.claude/commands/b.md": "# c\n",
-              "project/.claude/commands/B.md": "# c\n",
               "project/.claude/commands/a.md": "# c\n",
               "project/.claude/commands/_x.md": "# c\n",
               "project/.claude/commands/1.md": "# c\n",
@@ -12133,16 +12132,6 @@
                       "description": null,
                       "argumentHint": null,
                       "path": "<root>/project/.claude/commands/b.md",
-                      "scope": "project",
-                      "origin": "project",
-                      "managerOwned": false,
-                      "body": null
-                    },
-                    {
-                      "name": "B",
-                      "description": null,
-                      "argumentHint": null,
-                      "path": "<root>/project/.claude/commands/B.md",
                       "scope": "project",
                       "origin": "project",
                       "managerOwned": false,
@@ -16217,10 +16206,8 @@
             "files": {
               "project/.claude/commands/café.md": "# c\n",
               "project/.claude/commands/Cafe.md": "# c\n",
-              "project/.claude/commands/cafe.md": "# c\n",
               "project/.claude/skills/über/SKILL.md": "# s\n",
               "project/.claude/skills/Uber/SKILL.md": "# s\n",
-              "project/.claude/skills/uber/SKILL.md": "# s\n",
               "project/.claude/agents/Ágent.md": "# a\n",
               "project/.claude/agents/agent.md": "# a\n",
               "project/.claude/agents/agentz.md": "# a\n",
@@ -16288,16 +16275,6 @@
                   "marketplaces": [],
                   "skills": [
                     {
-                      "name": "uber",
-                      "description": null,
-                      "argumentHint": null,
-                      "path": "<root>/project/.claude/skills/uber/SKILL.md",
-                      "scope": "project",
-                      "origin": "project",
-                      "managerOwned": false,
-                      "body": null
-                    },
-                    {
                       "name": "Uber",
                       "description": null,
                       "argumentHint": null,
@@ -16319,16 +16296,6 @@
                     }
                   ],
                   "commands": [
-                    {
-                      "name": "cafe",
-                      "description": null,
-                      "argumentHint": null,
-                      "path": "<root>/project/.claude/commands/cafe.md",
-                      "scope": "project",
-                      "origin": "project",
-                      "managerOwned": false,
-                      "body": null
-                    },
                     {
                       "name": "Cafe",
                       "description": null,
@@ -31517,7 +31484,6 @@
             "files": {
               "plugin/skills/beta/SKILL.md": "# x\n",
               "plugin/skills/Alpha/SKILL.md": "# x\n",
-              "plugin/skills/alpha/SKILL.md": "# x\n",
               "plugin/skills/_under/SKILL.md": "# x\n",
               "plugin/skills/9nine/SKILL.md": "# x\n"
             }
@@ -31544,15 +31510,6 @@
               },
               {
                 "name": "9nine",
-                "kind": "skill",
-                "description": "",
-                "instructions": "# x\n",
-                "allowedTools": [],
-                "resources": [],
-                "annotations": {}
-              },
-              {
-                "name": "alpha",
                 "kind": "skill",
                 "description": "",
                 "instructions": "# x\n",
@@ -31656,7 +31613,6 @@
               "plugin/skills/s/SKILL.md": "# s\n",
               "plugin/skills/s/café": ".\n",
               "plugin/skills/s/cafe": ".\n",
-              "plugin/skills/s/Café": ".\n",
               "plugin/skills/s/cafés": ".\n",
               "plugin/skills/s/cafF": ".\n",
               "plugin/skills/s/über": ".\n",
@@ -31666,7 +31622,6 @@
               "plugin/skills/s/zebra": ".\n",
               "plugin/skills/s/résumé": ".\n",
               "plugin/skills/s/resume": ".\n",
-              "plugin/skills/s/Resume": ".\n",
               "plugin/skills/s/ångström": ".\n",
               "plugin/skills/s/angstrom": ".\n",
               "plugin/skills/s/ñu": ".\n",
@@ -31677,9 +31632,7 @@
               "plugin/skills/s/ê": ".\n",
               "plugin/skills/s/ë": ".\n",
               "plugin/skills/s/ẽ": ".\n",
-              "plugin/skills/s/e": ".\n",
-              "plugin/skills/s/É": ".\n",
-              "plugin/skills/s/E": ".\n"
+              "plugin/skills/s/e": ".\n"
             }
           },
           "platforms": [
@@ -31726,11 +31679,6 @@
                     "executable": false
                   },
                   {
-                    "path": "Café",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
                     "path": "cafés",
                     "contents": ".\n",
                     "executable": false
@@ -31746,17 +31694,7 @@
                     "executable": false
                   },
                   {
-                    "path": "E",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
                     "path": "é",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
-                    "path": "É",
                     "contents": ".\n",
                     "executable": false
                   },
@@ -31792,11 +31730,6 @@
                   },
                   {
                     "path": "resume",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
-                    "path": "Resume",
                     "contents": ".\n",
                     "executable": false
                   },
@@ -31850,7 +31783,6 @@
             "files": {
               "plugin/skills/s/SKILL.md": "# s\n",
               "plugin/skills/s/ß": ".\n",
-              "plugin/skills/s/ss": ".\n",
               "plugin/skills/s/st": ".\n",
               "plugin/skills/s/sr": ".\n",
               "plugin/skills/s/æsir": ".\n",
@@ -31884,7 +31816,6 @@
               "plugin/skills/s/thorn": ".\n",
               "plugin/skills/s/zz": ".\n",
               "plugin/skills/s/ﬁle": ".\n",
-              "plugin/skills/s/file": ".\n",
               "plugin/skills/s/Fi": ".\n",
               "plugin/skills/s/fj": ".\n",
               "plugin/skills/s/ħ": ".\n",
@@ -31954,11 +31885,6 @@
                   },
                   {
                     "path": "Fi",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
-                    "path": "file",
                     "contents": ".\n",
                     "executable": false
                   },
@@ -32083,11 +32009,6 @@
                     "executable": false
                   },
                   {
-                    "path": "ss",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
                     "path": "ß",
                     "contents": ".\n",
                     "executable": false
@@ -32148,10 +32069,8 @@
               "plugin/skills/s/SKILL.md": "# s\n",
               "plugin/skills/s/αλφα": ".\n",
               "plugin/skills/s/Ωμέγα": ".\n",
-              "plugin/skills/s/ωμέγα": ".\n",
               "plugin/skills/s/жук": ".\n",
               "plugin/skills/s/Яблоко": ".\n",
-              "plugin/skills/s/яблоко": ".\n",
               "plugin/skills/s/日本": ".\n",
               "plugin/skills/s/中文": ".\n",
               "plugin/skills/s/ひらがな": ".\n",
@@ -32170,7 +32089,6 @@
               "plugin/skills/s/party": ".\n",
               "plugin/skills/s/Ａwide": ".\n",
               "plugin/skills/s/awide": ".\n",
-              "plugin/skills/s/Awide": ".\n",
               "plugin/skills/s/x²": ".\n",
               "plugin/skills/s/X": ".\n",
               "plugin/skills/s/x2": ".\n",
@@ -32236,11 +32154,6 @@
                     "executable": false
                   },
                   {
-                    "path": "Awide",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
                     "path": "Ａwide",
                     "contents": ".\n",
                     "executable": false
@@ -32276,22 +32189,12 @@
                     "executable": false
                   },
                   {
-                    "path": "ωμέγα",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
                     "path": "Ωμέγα",
                     "contents": ".\n",
                     "executable": false
                   },
                   {
                     "path": "жук",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
-                    "path": "яблоко",
                     "contents": ".\n",
                     "executable": false
                   },
@@ -32850,7 +32753,6 @@
               "plugin/skills/s/SKILL.md": "# s\n",
               "plugin/skills/s/ა": ".\n",
               "plugin/skills/s/Ա": ".\n",
-              "plugin/skills/s/ա": ".\n",
               "plugin/skills/s/ბ": ".\n"
             }
           },
@@ -32886,11 +32788,6 @@
                     "executable": false
                   },
                   {
-                    "path": "ա",
-                    "contents": ".\n",
-                    "executable": false
-                  },
-                  {
                     "path": "Ա",
                     "contents": ".\n",
                     "executable": false
@@ -32915,7 +32812,6 @@
             "files": {
               "plugin/skills/été/SKILL.md": "# x\n",
               "plugin/skills/Ete/SKILL.md": "# x\n",
-              "plugin/skills/ete/SKILL.md": "# x\n",
               "plugin/skills/über/SKILL.md": "# x\n",
               "plugin/skills/Uber/SKILL.md": "# x\n",
               "plugin/skills/zèbre/SKILL.md": "# x\n",
@@ -32950,15 +32846,6 @@
                 "kind": "command",
                 "description": "",
                 "instructions": "# d\n",
-                "allowedTools": [],
-                "resources": [],
-                "annotations": {}
-              },
-              {
-                "name": "ete",
-                "kind": "skill",
-                "description": "",
-                "instructions": "# x\n",
                 "allowedTools": [],
                 "resources": [],
                 "annotations": {}
@@ -33040,7 +32927,7 @@
       ]
     },
     "control_plane": {
-      "description": "readClaudeControlPlane(<root>/plugin), or readPluginControlPlane with `manifest`, over a virtual tree.",
+      "description": "readClaudeControlPlane(<root>/plugin), or readPluginControlPlane with `manifest`, over a virtual tree. The `server names: …` cases hold name sets with names that differ only in case or in Unicode normalization; a case-insensitive disk (macOS) cannot hold them as files, so the `detect` and `read_plugin` cases they come from keep one name of each such group, and the order of the full set is checked here, as MCP server names, which sort the same way.",
       "cases": [
         {
           "name": "nothing there",
@@ -33491,6 +33378,1321 @@
                 "name": "αλφα",
                 "transport": "stdio",
                 "command": "c",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "server names: the names of detect's `claude: sorting of folder entries`",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"b\": {\"command\": \"x\"}, \"B\": {\"command\": \"x\"}, \"a\": {\"command\": \"x\"}, \"_x\": {\"command\": \"x\"}, \"1\": {\"command\": \"x\"}, \"a-b\": {\"command\": \"x\"}, \"ab\": {\"command\": \"x\"}, \"Zed\": {\"command\": \"x\"}, \"z\": {\"command\": \"x\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "_x",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "1",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "a",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "a-b",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ab",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "b",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "B",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "z",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Zed",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "server names: the names of detect's `claude: accented and mixed-case names in every listed folder`",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"café\": {\"command\": \"x\"}, \"Cafe\": {\"command\": \"x\"}, \"cafe\": {\"command\": \"x\"}, \"über\": {\"command\": \"x\"}, \"Uber\": {\"command\": \"x\"}, \"uber\": {\"command\": \"x\"}, \"Ágent\": {\"command\": \"x\"}, \"agent\": {\"command\": \"x\"}, \"agentz\": {\"command\": \"x\"}, \"règle\": {\"command\": \"x\"}, \"Regle\": {\"command\": \"x\"}, \"règles\": {\"command\": \"x\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "agent",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Ágent",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "agentz",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "cafe",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Cafe",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "café",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Regle",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "règle",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "règles",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "uber",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Uber",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "über",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "server names: the names of read_plugin's `capabilities sort by name`",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"beta\": {\"command\": \"x\"}, \"Alpha\": {\"command\": \"x\"}, \"alpha\": {\"command\": \"x\"}, \"_under\": {\"command\": \"x\"}, \"9nine\": {\"command\": \"x\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "_under",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "9nine",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "alpha",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Alpha",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "beta",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "server names: the names of read_plugin's `resource files: accents and case`",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"café\": {\"command\": \"x\"}, \"cafe\": {\"command\": \"x\"}, \"Café\": {\"command\": \"x\"}, \"cafés\": {\"command\": \"x\"}, \"cafF\": {\"command\": \"x\"}, \"über\": {\"command\": \"x\"}, \"Uber\": {\"command\": \"x\"}, \"ubes\": {\"command\": \"x\"}, \"Zürich\": {\"command\": \"x\"}, \"zebra\": {\"command\": \"x\"}, \"résumé\": {\"command\": \"x\"}, \"resume\": {\"command\": \"x\"}, \"Resume\": {\"command\": \"x\"}, \"ångström\": {\"command\": \"x\"}, \"angstrom\": {\"command\": \"x\"}, \"ñu\": {\"command\": \"x\"}, \"Ñandú\": {\"command\": \"x\"}, \"ça\": {\"command\": \"x\"}, \"è\": {\"command\": \"x\"}, \"é\": {\"command\": \"x\"}, \"ê\": {\"command\": \"x\"}, \"ë\": {\"command\": \"x\"}, \"ẽ\": {\"command\": \"x\"}, \"e\": {\"command\": \"x\"}, \"É\": {\"command\": \"x\"}, \"E\": {\"command\": \"x\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "angstrom",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ångström",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ça",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "cafe",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "café",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Café",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "cafés",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "cafF",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "e",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "E",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "é",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "É",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "è",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ê",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ë",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ẽ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Ñandú",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ñu",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "resume",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Resume",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "résumé",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Uber",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "über",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ubes",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "zebra",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Zürich",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "server names: the names of read_plugin's `resource files: letters that sort as two, or after their base`",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"ß\": {\"command\": \"x\"}, \"ss\": {\"command\": \"x\"}, \"st\": {\"command\": \"x\"}, \"sr\": {\"command\": \"x\"}, \"æsir\": {\"command\": \"x\"}, \"aesir\": {\"command\": \"x\"}, \"af\": {\"command\": \"x\"}, \"Æ\": {\"command\": \"x\"}, \"œuvre\": {\"command\": \"x\"}, \"oeuvre\": {\"command\": \"x\"}, \"ø\": {\"command\": \"x\"}, \"ö\": {\"command\": \"x\"}, \"oz\": {\"command\": \"x\"}, \"p\": {\"command\": \"x\"}, \"đ\": {\"command\": \"x\"}, \"ð\": {\"command\": \"x\"}, \"d\": {\"command\": \"x\"}, \"e\": {\"command\": \"x\"}, \"ł\": {\"command\": \"x\"}, \"ŀ\": {\"command\": \"x\"}, \"l\": {\"command\": \"x\"}, \"lz\": {\"command\": \"x\"}, \"ı\": {\"command\": \"x\"}, \"i\": {\"command\": \"x\"}, \"İ\": {\"command\": \"x\"}, \"j\": {\"command\": \"x\"}, \"ĸ\": {\"command\": \"x\"}, \"q\": {\"command\": \"x\"}, \"r\": {\"command\": \"x\"}, \"ŋ\": {\"command\": \"x\"}, \"nz\": {\"command\": \"x\"}, \"þorn\": {\"command\": \"x\"}, \"thorn\": {\"command\": \"x\"}, \"zz\": {\"command\": \"x\"}, \"ﬁle\": {\"command\": \"x\"}, \"file\": {\"command\": \"x\"}, \"Fi\": {\"command\": \"x\"}, \"fj\": {\"command\": \"x\"}, \"ħ\": {\"command\": \"x\"}, \"h\": {\"command\": \"x\"}, \"ŧ\": {\"command\": \"x\"}, \"tz\": {\"command\": \"x\"}, \"u\": {\"command\": \"x\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "Æ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "aesir",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "æsir",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "af",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "d",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "đ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ð",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "e",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Fi",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "file",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ﬁle",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "fj",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "h",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ħ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "i",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "İ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ı",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "j",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "l",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ł",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ŀ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "lz",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "nz",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ŋ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ö",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ø",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "oeuvre",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "œuvre",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "oz",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "p",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "q",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ĸ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "r",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "sr",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ss",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ß",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "st",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "thorn",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "tz",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ŧ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "u",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "zz",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "þorn",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "server names: the names of read_plugin's `resource files: other scripts, kana, emoji and compatibility forms`",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"αλφα\": {\"command\": \"x\"}, \"Ωμέγα\": {\"command\": \"x\"}, \"ωμέγα\": {\"command\": \"x\"}, \"жук\": {\"command\": \"x\"}, \"Яблоко\": {\"command\": \"x\"}, \"яблоко\": {\"command\": \"x\"}, \"日本\": {\"command\": \"x\"}, \"中文\": {\"command\": \"x\"}, \"ひらがな\": {\"command\": \"x\"}, \"カタカナ\": {\"command\": \"x\"}, \"かたかな\": {\"command\": \"x\"}, \"ぁ\": {\"command\": \"x\"}, \"あ\": {\"command\": \"x\"}, \"ァ\": {\"command\": \"x\"}, \"ア\": {\"command\": \"x\"}, \"ｱ\": {\"command\": \"x\"}, \"が\": {\"command\": \"x\"}, \"ガ\": {\"command\": \"x\"}, \"か\": {\"command\": \"x\"}, \"한국어\": {\"command\": \"x\"}, \"🎉party\": {\"command\": \"x\"}, \"party\": {\"command\": \"x\"}, \"Ａwide\": {\"command\": \"x\"}, \"awide\": {\"command\": \"x\"}, \"Awide\": {\"command\": \"x\"}, \"x²\": {\"command\": \"x\"}, \"X\": {\"command\": \"x\"}, \"x2\": {\"command\": \"x\"}, \"x3\": {\"command\": \"x\"}, \"ªb\": {\"command\": \"x\"}, \"Ab\": {\"command\": \"x\"}, \"½\": {\"command\": \"x\"}, \"1\": {\"command\": \"x\"}, \"2\": {\"command\": \"x\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "🎉party",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "1",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "½",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "2",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Ab",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ªb",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "awide",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Awide",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Ａwide",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "party",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "X",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "x2",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "x²",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "x3",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "αλφα",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ωμέγα",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Ωμέγα",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "жук",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "яблоко",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Яблоко",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "한국어",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ぁ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "あ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ァ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ア",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ｱ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "か",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "が",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ガ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "かたかな",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "カタカナ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ひらがな",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "中文",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "日本",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "server names: the names of read_plugin's `resource files: Georgian and Armenian`",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"ა\": {\"command\": \"x\"}, \"Ա\": {\"command\": \"x\"}, \"ա\": {\"command\": \"x\"}, \"ბ\": {\"command\": \"x\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "skip": {
+            "rust": "ICU puts Georgian before Armenian; the crate orders scripts it has no table for by code point (README, Known differences)"
+          },
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "ა",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ბ",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ա",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Ա",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              }
+            ],
+            "permissions": {
+              "allow": [],
+              "deny": [],
+              "ask": []
+            }
+          }
+        },
+        {
+          "name": "server names: the names of read_plugin's `capabilities with accented and mixed-case names`",
+          "input": {
+            "files": {
+              "plugin/.mcp.json": "{\"mcpServers\": {\"été\": {\"command\": \"x\"}, \"Ete\": {\"command\": \"x\"}, \"ete\": {\"command\": \"x\"}, \"über\": {\"command\": \"x\"}, \"Uber\": {\"command\": \"x\"}, \"zèbre\": {\"command\": \"x\"}, \"αλφα\": {\"command\": \"x\"}, \"日本\": {\"command\": \"x\"}, \"Déployer\": {\"command\": \"x\"}, \"deployer\": {\"command\": \"x\"}}}"
+            }
+          },
+          "platforms": [
+            "unix"
+          ],
+          "expect": {
+            "hooks": [],
+            "mcpServers": [
+              {
+                "name": "deployer",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Déployer",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "ete",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Ete",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "été",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "Uber",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "über",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "zèbre",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "αλφα",
+                "transport": "stdio",
+                "command": "x",
+                "args": [],
+                "env": {},
+                "headers": {}
+              },
+              {
+                "name": "日本",
+                "transport": "stdio",
+                "command": "x",
                 "args": [],
                 "env": {},
                 "headers": {}
