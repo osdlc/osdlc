@@ -487,6 +487,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "detect-harness"
+version = "0.7.0"
+dependencies = [
+ "command-seam",
+ "frontmatter-lossless",
+ "harness-knowledge",
+ "indexmap",
+ "path-guard",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tiered-dirs",
+ "toml",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2219,6 +2239,7 @@ version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc1beb996b9d83529a9e75c17a1686767d148d70663143c7854d8b4a09ced362"
 dependencies = [
+ "indexmap",
  "serde",
  "serde_spanned",
  "toml_datetime",

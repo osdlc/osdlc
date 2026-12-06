@@ -106,10 +106,10 @@ the standard.
   with expected values written by the reference implementation's generator.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
-  `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
-  `frontmatter-lossless`, `gfm-table`, `harness-knowledge`, `intersect`,
-  `markdown-contract`, `markdown-link`, `markdown-tags`, `path-guard` and
-  `ref-lease` are there.
+  `agent-router`, `config-layers`, `corpus-schema`, `detect-harness`,
+  `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
+  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-link`,
+  `markdown-tags`, `path-guard` and `ref-lease` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
   snake_case, `Result`, traits and the standard library's words. TypeScript
@@ -158,6 +158,9 @@ Developed here, in this repository:
 - `packages/rust/command-seam` (`command-seam` on crates.io, the Rust twin of
   `@osdlc/command-seam`: a seam for running child processes)
 - `packages/rust/config-layers` (`config-layers` on crates.io)
+- `packages/rust/detect-harness` (`detect-harness`, the Rust twin of
+  `@osdlc/detect-harness`: finds the coding-agent harnesses on a machine and in
+  a project and reads what each has configured; not on crates.io yet)
 - `packages/rust/etag-write` (`etag-write` on crates.io)
 - `packages/rust/finding-formats` (`finding-formats` on crates.io: reads line-oriented text,
   SARIF, JUnit XML and lcov into one small findings and facts model)

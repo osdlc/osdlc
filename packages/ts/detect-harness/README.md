@@ -426,6 +426,14 @@ The location table was written from each harness's public documentation. The
 variables `current()` checks were read from the shipped code of Codex 0.159,
 Cursor Agent 2026.08, opencode 1.18 and pi 0.99. A wrong entry is a bug in the table.
 
+## Rust twin
+
+The [`detect-harness`](../../rust/detect-harness/README.md) crate is the Rust
+twin: the same location table, readers and report, which serializes to the same
+JSON. Both run the conformance suite in
+[`packages/conformance/detect-harness/`](../../conformance/detect-harness/README.md);
+`pnpm run conformance:write` writes its expected values from this package.
+
 ## Stability
 
 The root entry is stable. The exports in [Experimental](#experimental) may change

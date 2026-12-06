@@ -26,7 +26,8 @@
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/detect-harness conformance:write",
     "implementations": [
-      { "language": "ts", "dir": "packages/ts/detect-harness", "name": "@osdlc/detect-harness" }
+      { "language": "ts", "dir": "packages/ts/detect-harness", "name": "@osdlc/detect-harness" },
+      { "language": "rust", "dir": "packages/rust/detect-harness", "name": "detect-harness" }
     ]
   },
   "etag-write": {

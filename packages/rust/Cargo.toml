@@ -9,7 +9,7 @@
 [workspace]
 # resolver 3 picks dependency versions that support `rust-version` (the MSRV).
 resolver = "3"
-members = ["agent-adapt", "agent-router", "command-seam", "config-layers", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice", "yaml-splice-wasm"]
+members = ["agent-adapt", "agent-router", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice", "yaml-splice-wasm"]
 
 [workspace.package]
 edition = "2024"
@@ -61,6 +61,8 @@ js-sys = "0.3.103"
 reqwest = { version = "0.12", default-features = false }
 # finding-formats reads JUnit XML with quick-xml.
 quick-xml = "0.41"
+# detect-harness: the MCP env and header maps keep the order a config file writes them in.
+indexmap = { version = "2.14", features = ["serde"] }
 # 1.8 is the first regex that reads the `\/` escape in a contract pattern.
 regex = "1.8"
 # command-seam polls a child's pipes and signals its process group through
@@ -111,6 +113,7 @@ wasm-bindgen = "=0.2.126"
 # Member crates, also named by version so a published manifest points at
 # crates.io. release-plz publishes a crate before the crates that depend on it.
 agent-adapt = { path = "agent-adapt", version = "0.19.5" }
+command-seam = { path = "command-seam", version = "0.16.0" }
 config-layers = { path = "config-layers", version = "0.8.3" }
 etag-write = { path = "etag-write", version = "0.3.0" }
 frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.3" }
