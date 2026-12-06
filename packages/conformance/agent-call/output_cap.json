@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "output_cap": {
       "description": "One output stream decoded as it arrives, with an optional per-stream byte cap (bytes, cut back to a character boundary). Chunks are hex; all are valid UTF-8 when joined. `passed` is what each push returned; `emitted` the text handed on.",

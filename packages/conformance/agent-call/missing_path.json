@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "missing_path": {
       "description": "The refusal when the spec trims the environment and a bare binary name has no PATH to be looked up on; `null` when the call can go on.",

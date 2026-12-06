@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "plan": {
       "description": "Plan a call: every built-in adapter, with its factory options, for the specs the TypeScript tests plan and one spec per capability-map row. The expect is the PlannedCall as JSON (projectFiles without their merge function).",

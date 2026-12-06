@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "template": {
       "description": "templateAdapter: build from options, then plan a spec. Errors are needs_prompt_slot and prompt_slot_on_stdin (building) and template_refused (planning).",

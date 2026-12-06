@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "project_file_content": {
       "description": "The `.cursor/cli.json` text a cursor call holds for its run, from the file's text before (`null` when it does not exist). The edit is planned from `spec`; `null` when the plan edits no file.",

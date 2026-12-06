@@ -1,7 +1,7 @@
 {
   "family": "harness-knowledge",
   "reference": "ts",
-  "referenceVersion": "0.3.0",
+  "referenceVersion": "0.4.0",
   "sections": {
     "lookup": {
       "description": "lookup over the file the package ships. `input.query` is a LookupQuery (version, platform, model, accept). `expect.found` is null for no value, else value, strength, basis and disputed; `basis` is written without the `https://github.com/<repo>/blob/<commit>/<corpus path>/` it starts with, so the suite does not change with the commit the data was compiled at. Error kinds: `invalid_version`.",

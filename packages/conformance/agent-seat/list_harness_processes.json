@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.13.0",
+  "referenceVersion": "0.14.0",
   "sections": {
     "list_harness_processes": {
       "description": "`listHarnessProcesses` over a scripted `ps` (`bin: ps`) and `lsof` (`bin: lsof`). `texts` maps a path to the text a file read returns (`/proc/...` on Linux, the harness's own record), `links` a path to what a link read returns; anything else reads as missing. `hosts` are built as a host case builds them, `{name, options}`, and answer from the same script. `platform` defaults to `darwin`, `home` to `/home/me`, `env` to `{}`. The expect is `{listing, calls}`.",

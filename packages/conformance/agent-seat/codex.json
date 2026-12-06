@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.13.0",
+  "referenceVersion": "0.14.0",
   "sections": {
     "codex": {
       "description": "Finding a codex session's id from its rollout files: `codexSessionsDir`, `parseRolloutMeta`, `rolloutNameTimeMs` (the name read in UTC here), `rolloutCreatedMs(path, birthtimeMs, mtimeMs)`, `newestRolloutSessionIdSince(candidates, sinceMs, cwd)`, `rolloutDayDirs` (UTC), `walkRolloutFiles` (sorted) and `findCodexSessionId(sinceMs, cwd, {codexHome, files, waitMs, pollMs})` with a fake clock. Files are created now, so their creation time is after any `sinceMs` used.",

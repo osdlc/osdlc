@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "parse_inputs": {
       "description": "Parse `--input` arguments in a scratch directory holding `files`. Paths read `<dir>` for the scratch directory; an operating-system error text reads `<os error>`.",

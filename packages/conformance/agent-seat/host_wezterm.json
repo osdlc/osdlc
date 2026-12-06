@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.13.0",
+  "referenceVersion": "0.14.0",
   "sections": {
     "host_wezterm": {
       "description": "The WezTerm host over a scripted `wezterm cli`: spawning (and remembering the spawned pane's tty, and the session's pane), sending only to a pane this host spawned and that still shows on its tty, finding and listing panes with the session id of the spawned ones, focus and capture (any pane in the cwd), close (only a spawned pane, by id only in the folder it was opened in), and pruning stale spawn records. `localHost` is `devbox` and `platform` linux unless the case says otherwise. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",

@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "custom_plan": {
       "description": "customAdapter with a fixed args builder (`positional`: [prompt], `flag`: [-p, prompt], `model`: [--model, model, prompt] when there is a model, `none`: []).",

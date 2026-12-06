@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "detect_rule": {
       "description": "What detectAgents reports from the `--version` stdout of the adapter's command (`own`, `null` when the probe failed) and of `cursor-agent` (`fallback`, asked only for the default cursor adapter). A cursor version counts only when it is date-stamped.",

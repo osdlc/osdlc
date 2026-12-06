@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "cli_main": {
       "description": "The agent-call command line, run in a scratch directory holding `files`, for runs that spawn no agent (--dry-run, --help, usage errors, strict refusals). The expect is the exit code, stdout and stderr; `<dir>` is the scratch directory and `<os error>` an operating-system error text. A case with `argvError` set is a command line the parser rejects: compare the exit code and stdout, and that stderr starts with `agent-call: ` and ends with the usage text, since parser messages differ.",

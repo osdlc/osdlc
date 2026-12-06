@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.17.0",
   "sections": {
     "interactive_argv": {
       "description": "hasInteractiveArgv and interactiveArgv for each tool. Errors are no_interactive_launch and model_args_refused.",
