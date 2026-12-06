@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "hc_socket": {
       "description": "Where the Herdr app's core socket is looked for (`hcSocketCandidates(session, env)`: `HC_SOCKET`, the `socket` set in herdr-core's `config.toml`, else the session's socket under `XDG_RUNTIME_DIR`, `/run/user/<uid>` and the state home) and `hcCoreState(session, env, platform)` from which of them exists. POSIX only.",

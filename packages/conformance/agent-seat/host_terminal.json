@@ -1,10 +1,10 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "host_terminal": {
-      "description": "The terminal host over a scripted stream runner: running the command in the caller's terminal (its env through `env`, the session id in `AGENT_SEAT_SESSION_ID`) and returning its exit code, a binary not on PATH, an empty argv, and a session (the host waits, so the session id is looked up once). The commands run are `sh` and `env`, found on every POSIX PATH.",
+      "description": "The terminal host over a scripted stream runner: running the command in the caller's terminal (its env through `env`, the session id in `AGENT_SEAT_SESSION_ID`) and returning its exit code, a binary not on PATH, an empty argv, and a session (the host waits, so the session id is looked up once). The commands run are `sh` and `env`, found on every POSIX PATH. `tryFocus` and `checkFocus` on a host with no focus part answer `unsupported`.",
       "cases": [
         {
           "name": "runs the command and returns its exit code",
@@ -342,6 +342,49 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "tryFocus and checkFocus on a host without focus are unsupported",
+          "input": {
+            "steps": [
+              {
+                "part": "tryFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "checkFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "unsupported",
+                    "message": "host 'terminal' cannot bring a session forward"
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "unsupported",
+                    "message": "host 'terminal' cannot bring a session forward"
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
         }
       ]
     }

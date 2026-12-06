@@ -1,10 +1,10 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "host_herdr_app": {
-      "description": "The Herdr app host over a scripted `hc` (the core) and `herdr-app` (the window): running a command in the cwd's space (the window's space for the folder when the window runs, else the derived space id), adopting the new terminal's tab (renamed, focused unless `focus: false`, looked for up to 8 times), sending with `hc send` receipts, finding terminals by session label or cwd, listing by core state, focus through the window, capture, close (kill then rm) and interrupt; and a named core (`HC_SESSION`). `coreState` is `running` unless the case says otherwise.",
+      "description": "The Herdr app host over a scripted `hc` (the core) and `herdr-app` (the window): running a command in the cwd's space (the window's space for the folder when the window runs, else the derived space id), adopting the new terminal's tab (renamed, focused unless `focus: false`, looked for up to 8 times), sending with `hc send` receipts, finding terminals by session label or cwd, listing by core state, focus through the window, capture, close (kill then rm) and interrupt; and a named core (`HC_SESSION`). `coreState` is `running` unless the case says otherwise. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
       "cases": [
         {
           "name": "terminal with no window runs in the derived space",
@@ -1475,7 +1475,9 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "t3",
-                    "sessionId": "other"
+                    "sessionId": "other",
+                    "title": null,
+                    "pid": null
                   },
                   {
                     "cwd": "/work/app",
@@ -1483,7 +1485,9 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "t2",
-                    "sessionId": null
+                    "sessionId": null,
+                    "title": null,
+                    "pid": null
                   },
                   {
                     "cwd": "/work/app",
@@ -1491,7 +1495,9 @@
                     "alive": false,
                     "lastOutputAt": null,
                     "handle": "t1",
-                    "sessionId": null
+                    "sessionId": null,
+                    "title": null,
+                    "pid": null
                   }
                 ]
               },
@@ -1503,7 +1509,9 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "t2",
-                    "sessionId": null
+                    "sessionId": null,
+                    "title": null,
+                    "pid": null
                   },
                   {
                     "cwd": "/work/app",
@@ -1511,7 +1519,9 @@
                     "alive": false,
                     "lastOutputAt": null,
                     "handle": "t1",
-                    "sessionId": null
+                    "sessionId": null,
+                    "title": null,
+                    "pid": null
                   }
                 ]
               }
@@ -1574,7 +1584,9 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "t3",
-                    "sessionId": "pr 7"
+                    "sessionId": "pr 7",
+                    "title": null,
+                    "pid": null
                   }
                 ]
               }
@@ -1697,7 +1709,9 @@
                       "alive": false,
                       "lastOutputAt": null,
                       "handle": "t2",
-                      "sessionId": null
+                      "sessionId": null,
+                      "title": null,
+                      "pid": null
                     },
                     {
                       "cwd": "/work/app",
@@ -1705,7 +1719,9 @@
                       "alive": true,
                       "lastOutputAt": null,
                       "handle": "t1",
-                      "sessionId": "s"
+                      "sessionId": "s",
+                      "title": null,
+                      "pid": null
                     }
                   ],
                   "complete": true
@@ -2306,6 +2322,696 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "canFocus finds the terminal, focusResult brings it forward",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\": [{\"id\": \"sp-1\", \"folder\": \"/work/app\", \"tabs\": [{\"id\": \"tab-3\", \"name\": \"claude\", \"terminals\": [{\"terminal\": \"t2\"}]}]}]}"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no app is host-unavailable",
+          "input": {
+            "options": {},
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "The herdr-app command was not found."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with the core stopped is not-found",
+          "input": {
+            "options": {
+              "appAvailable": true,
+              "coreState": "stopped"
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no core socket is host-unavailable",
+          "input": {
+            "options": {
+              "appAvailable": true,
+              "coreState": "unknown"
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "No herdr-core socket was found."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no terminal at the folder is not-found",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when hc does not answer in time is host-unavailable",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stop": "timeout"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`hc` timed out and was stopped.",
+                    "detail": "scripted timeout"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when the app has no window is host-unavailable",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "exitCode": 2,
+                "stderr": "no window"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "no window",
+                    "detail": "no window"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when the app refuses is failed",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "exitCode": 1,
+                "stderr": "agent.focus failed"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "agent.focus failed",
+                    "detail": "agent.focus failed"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "canFocus for a terminal the window does not show is failed",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\": [{\"id\": \"sp-1\", \"folder\": \"/work/app\", \"tabs\": []}]}"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "The Herdr window does not show terminal t2."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "canFocus with no window is host-unavailable",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "",
+                "exitCode": 2,
+                "stderr": "no window"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "no window",
+                    "detail": "no window"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
         }
       ]
     }

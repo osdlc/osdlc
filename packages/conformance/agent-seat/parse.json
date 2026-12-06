@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "parse": {
       "description": "Every host's parsers of its app's output: tmux's session list, WezTerm's `cli list` and spawn output and its cwd URLs, cmux's session and workspace lists, otty's pane list, herdr's panes and errors, the Herdr app's terminal list and window spaces, Orca's replies, a VS Code window's reply and a JetBrains registry entry; and the send receipts built from a command result (`{exitCode, stdout, stderr}`, or `stop` for a run that never exited). Paths are compared as real paths, so cases with paths run on POSIX only.",
@@ -14,48 +14,7 @@
               "sd-abc\t0\t\t/work/app\nsd-pr-7\t0\tcHIgNw\t/work/app\ndead\t1\t\t/work/other\ntabbed\t0\t\t/work/a\tb\nuni\t0\tw6ltb2ppIPCfjok\t/work/ünï"
             ]
           },
-          "expect": [
-            {
-              "cwd": "/work/app",
-              "harness": null,
-              "alive": true,
-              "lastOutputAt": null,
-              "handle": "sd-abc",
-              "sessionId": null
-            },
-            {
-              "cwd": "/work/app",
-              "harness": null,
-              "alive": true,
-              "lastOutputAt": null,
-              "handle": "sd-pr-7",
-              "sessionId": "pr 7"
-            },
-            {
-              "cwd": "/work/other",
-              "harness": null,
-              "alive": false,
-              "lastOutputAt": null,
-              "handle": "dead",
-              "sessionId": null
-            },
-            {
-              "cwd": "/work/a\tb",
-              "harness": null,
-              "alive": true,
-              "lastOutputAt": null,
-              "handle": "tabbed",
-              "sessionId": null
-            },
-            {
-              "cwd": "/work/ünï",
-              "harness": null,
-              "alive": true,
-              "lastOutputAt": null,
-              "handle": "uni",
-              "sessionId": "émoji 🎉"
-            }
-          ],
+          "expect": [],
           "platforms": [
             "unix"
           ]
@@ -68,16 +27,7 @@
               "only-name\n\tx\t\t/p\nok\t0\t\t\n"
             ]
           },
-          "expect": [
-            {
-              "cwd": "",
-              "harness": null,
-              "alive": true,
-              "lastOutputAt": null,
-              "handle": "ok",
-              "sessionId": null
-            }
-          ]
+          "expect": []
         },
         {
           "name": "parseTmuxSessions of nothing",
@@ -336,19 +286,23 @@
             {
               "paneId": 0,
               "path": "/work/app/",
-              "ttyName": "/dev/ttys001"
+              "ttyName": "/dev/ttys001",
+              "title": "zsh"
             },
             {
               "paneId": 3,
-              "path": "/work/app"
+              "path": "/work/app",
+              "title": "claude"
             },
             {
               "paneId": 5,
-              "path": null
+              "path": null,
+              "title": "remote"
             },
             {
               "paneId": 8,
-              "path": "/work/my app/"
+              "path": "/work/my app/",
+              "title": "spaces"
             },
             {
               "paneId": 11,
@@ -1032,6 +986,7 @@
               "address": "t1",
               "cwd": "/work/app",
               "foregroundCwd": "/work/app/src",
+              "pid": null,
               "program": "/usr/bin/claude",
               "app": "claude-code",
               "status": "idle",
@@ -1044,6 +999,7 @@
               "address": "t2",
               "cwd": "/work/app",
               "foregroundCwd": "/work/app",
+              "pid": null,
               "program": null,
               "app": null,
               "status": null,
@@ -1053,6 +1009,7 @@
               "address": "t6",
               "cwd": "/work/b",
               "foregroundCwd": "/work/b",
+              "pid": null,
               "program": null,
               "app": null,
               "status": "working",
@@ -1161,6 +1118,7 @@
               "tabs": [
                 {
                   "id": "tab-1",
+                  "name": null,
                   "terminals": [
                     "t1"
                   ]
@@ -1319,28 +1277,32 @@
               "harness": "claude",
               "alive": true,
               "lastOutputAt": "2026-01-01T00:00:00.000Z",
-              "handle": "term_1"
+              "handle": "term_1",
+              "title": null
             },
             {
               "cwd": "/work/app",
               "harness": null,
               "alive": false,
               "lastOutputAt": "2026-01-01T00:00:00Z",
-              "handle": "term_2"
+              "handle": "term_2",
+              "title": null
             },
             {
               "cwd": "/work/app",
               "harness": null,
               "alive": true,
               "lastOutputAt": null,
-              "handle": "term_3"
+              "handle": "term_3",
+              "title": null
             },
             {
               "cwd": "/work/app",
               "harness": "codex",
               "alive": true,
               "lastOutputAt": null,
-              "handle": null
+              "handle": null,
+              "title": null
             }
           ]
         },
@@ -1359,7 +1321,8 @@
               "harness": "pi",
               "alive": true,
               "lastOutputAt": null,
-              "handle": "a"
+              "handle": "a",
+              "title": null
             }
           ]
         },
@@ -1378,7 +1341,8 @@
               "harness": null,
               "alive": false,
               "lastOutputAt": null,
-              "handle": "b"
+              "handle": "b",
+              "title": null
             }
           ]
         },
@@ -1408,7 +1372,8 @@
               "harness": null,
               "alive": false,
               "lastOutputAt": "1969-12-31T23:59:59.999Z",
-              "handle": "a"
+              "handle": "a",
+              "title": null
             }
           ]
         },

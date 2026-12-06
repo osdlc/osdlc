@@ -377,7 +377,7 @@ impl SendRequest {
 }
 
 /// One live-or-dead session a host found.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FoundSession {
     /// The queried cwd from `find`; from `list`, the folder the host reports
@@ -405,7 +405,204 @@ pub struct FoundSession {
         deserialize_with = "double_option"
     )]
     pub session_id: Option<Option<String>>,
+    /// The title the host shows for the pane now: the name a person gave its
+    /// tab, or the one the program in it set. Not the title the session was
+    /// opened with. `None` from a host that cannot report it, `Some(None)`
+    /// when it reports none.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "double_option"
+    )]
+    pub title: Option<Option<String>>,
+    /// A process in the pane: the one the host started in it (tmux's
+    /// `pane_pid`, usually a shell), or the one in its foreground
+    /// (`herdr-app`). `None` from a host that cannot report it, `Some(None)`
+    /// when it reports none for this pane. [`list_harness_processes`] places
+    /// a process in the pane when it is this one or was started under it.
+    ///
+    /// [`list_harness_processes`]: crate::list_harness_processes
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "double_option"
+    )]
+    pub pid: Option<Option<u32>>,
+    /// The pane's terminal device, such as `/dev/ttys012`. `None` from a host
+    /// that cannot report it, `Some(None)` when it reports none for this pane.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "double_option"
+    )]
+    pub tty: Option<Option<String>>,
+    /// Every harness process found in the pane, in process-table order. Set
+    /// only by [`list_harness_processes`], and only on a session whose pane it
+    /// could match: the host reports a `pid` or a `tty` for it, or marks its
+    /// panes in the environment ([`Host::pane_env`]). An empty list means none
+    /// was found in the pane the host reported, which for tmux is the
+    /// session's current pane.
+    ///
+    /// [`list_harness_processes`]: crate::list_harness_processes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processes: Option<Vec<HarnessProcess>>,
 }
+
+impl FoundSession {
+    /// A session with the fields every host reports and none of the optional
+    /// ones (`handle`, `session_id`, `title`, `pid`, `tty`, `processes`).
+    pub fn new(
+        cwd: impl Into<String>,
+        harness: Option<Harness>,
+        alive: bool,
+        last_output_at: Option<String>,
+    ) -> Self {
+        Self {
+            cwd: cwd.into(),
+            harness,
+            alive,
+            last_output_at,
+            handle: None,
+            session_id: None,
+            title: None,
+            pid: None,
+            tty: None,
+            processes: None,
+        }
+    }
+}
+
+/// One running harness process, as [`list_harness_processes`] reports it.
+///
+/// Experimental: placing a process in a host's pane has been run on macOS
+/// only, and the file Claude Code keeps per process is not documented.
+///
+/// [`list_harness_processes`]: crate::list_harness_processes
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessProcess {
+    /// Which harness it is.
+    pub harness: Harness,
+    /// Its process id.
+    pub pid: u32,
+    /// The process that started it.
+    pub ppid: u32,
+    /// Its working folder, or `None` when that could not be read.
+    pub cwd: Option<String>,
+    /// Its terminal device, such as `/dev/ttys012`, or `None` for a process
+    /// with none (a headless run).
+    pub tty: Option<String>,
+    /// The harness's own id for the conversation the process has open, where
+    /// it can be read: from the file the harness keeps for the process
+    /// (Claude Code), else from an id on its command line. Only an id read
+    /// from the harness's own file follows a new conversation started inside
+    /// the process (`/clear`).
+    pub conversation_id: Option<String>,
+    /// The caller's session id the process was started for:
+    /// [`SESSION_ID_ENV`] in its environment. `None` otherwise.
+    pub session_id: Option<String>,
+    /// The host whose pane the process runs in, when one of the hosts asked
+    /// shows that pane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<HostName>,
+    /// That pane's [`FoundSession::handle`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle: Option<String>,
+}
+
+/// Why a session was not, or cannot be, brought forward: the `kind` of a
+/// [`FocusFailure`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FocusFailureKind {
+    /// The host shows no such session. A caller can offer to open one.
+    NotFound,
+    /// The host's app is not running, is not installed or did not answer.
+    /// Start it, or retry.
+    HostUnavailable,
+    /// This host, or this caller's place in it, cannot bring a session
+    /// forward. Nothing to retry.
+    Unsupported,
+    /// The host answered and bringing the session forward did not work;
+    /// `detail` is what the host printed.
+    Failed,
+}
+
+impl FocusFailureKind {
+    /// The wire spelling, such as `host-unavailable`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FocusFailureKind::NotFound => "not-found",
+            FocusFailureKind::HostUnavailable => "host-unavailable",
+            FocusFailureKind::Unsupported => "unsupported",
+            FocusFailureKind::Failed => "failed",
+        }
+    }
+}
+
+/// Why a session was not brought forward, in the shape `@osdlc/result`'s
+/// `Failure` has: a `kind` to branch on, a `message` for a person, and, where
+/// the host has them, a `hint` (what to do next) and a `detail` (the host
+/// command's own output).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[error("{message}")]
+pub struct FocusFailure {
+    /// What kind of failure.
+    pub kind: FocusFailureKind,
+    /// One sentence for a person: the host's own first line when its command
+    /// printed an error.
+    pub message: String,
+    /// What to do next, when the host knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    /// Everything the host command printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl FocusFailure {
+    /// A failure of `kind` with `message` and nothing more: the TypeScript
+    /// `notFocused(kind, message)`.
+    pub fn new(kind: FocusFailureKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+            hint: None,
+            detail: None,
+        }
+    }
+
+    /// The same failure with `detail`; an empty one is left out.
+    #[must_use]
+    pub fn with_detail(mut self, detail: Option<String>) -> Self {
+        self.detail = detail.filter(|d| !d.is_empty());
+        self
+    }
+
+    /// The same failure with `hint`.
+    #[must_use]
+    pub fn with_hint(mut self, hint: Option<String>) -> Self {
+        self.hint = hint;
+        self
+    }
+
+    /// `not-found`: the host answered and shows no session for the query.
+    /// `why` replaces the default message.
+    pub fn no_session(query: &FindQuery, why: Option<String>) -> Self {
+        let message = why.unwrap_or_else(|| {
+            let which = query
+                .session_id
+                .as_ref()
+                .map_or(String::new(), |id| format!(" for session '{id}'"));
+            format!("No session is open at {}{which}.", query.cwd)
+        });
+        Self::new(FocusFailureKind::NotFound, message)
+    }
+}
+
+/// What [`FocusResultPart::focus_result`] and [`CanFocusPart::can_focus`]
+/// return: `Ok(())`, or a [`FocusFailure`] that says why.
+pub type FocusResult = Result<(), FocusFailure>;
 
 fn double_option<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -525,6 +722,10 @@ pub enum HostPart {
     List,
     /// Bring a session forward.
     Focus,
+    /// Bring a session forward, saying why when it was not.
+    FocusResult,
+    /// Tell whether a session can be brought forward.
+    CanFocus,
     /// Read a session's screen.
     Capture,
     /// Close a session's pane.
@@ -536,13 +737,15 @@ pub enum HostPart {
 }
 
 /// Every [`HostPart`].
-pub const HOST_PARTS: [HostPart; 10] = [
+pub const HOST_PARTS: [HostPart; 12] = [
     HostPart::Session,
     HostPart::Terminal,
     HostPart::Send,
     HostPart::Find,
     HostPart::List,
     HostPart::Focus,
+    HostPart::FocusResult,
+    HostPart::CanFocus,
     HostPart::Capture,
     HostPart::Close,
     HostPart::Interrupt,
@@ -559,6 +762,8 @@ impl HostPart {
             HostPart::Find => "find",
             HostPart::List => "list",
             HostPart::Focus => "focus",
+            HostPart::FocusResult => "focusResult",
+            HostPart::CanFocus => "canFocus",
             HostPart::Capture => "capture",
             HostPart::Close => "close",
             HostPart::Interrupt => "interrupt",
@@ -575,6 +780,8 @@ impl HostPart {
             HostPart::Find => "find live sessions at a cwd",
             HostPart::List => "list every session it shows",
             HostPart::Focus => "bring a session forward",
+            HostPart::FocusResult => "say why a session was not brought forward",
+            HostPart::CanFocus => "tell whether a session can be brought forward",
             HostPart::Capture => "read the recent screen text of a session",
             HostPart::OpenWorkspace => "open a workspace for a directory",
             HostPart::Close => "close the pane of a session",
@@ -756,6 +963,60 @@ pub trait FocusPart {
     fn focus(&self, query: &FindQuery) -> bool;
 }
 
+/// The `focusResult` part: [`FocusPart::focus`], saying why when the session
+/// was not brought forward.
+pub trait FocusResultPart {
+    /// Brings the session forward, or says why it did not.
+    ///
+    /// # Errors
+    /// A [`FocusFailure`] when the session was not brought forward.
+    fn focus_result(&self, query: &FindQuery) -> FocusResult;
+}
+
+/// The `canFocus` part: whether [`FocusPart::focus`] has what it needs, the
+/// host answers and shows the session. It moves nothing on screen. `Ok` is
+/// not a promise: the focus call itself can still fail. It asks the host, so
+/// it costs about what `find` costs.
+pub trait CanFocusPart {
+    /// Whether the session can be brought forward.
+    ///
+    /// # Errors
+    /// A [`FocusFailure`] that says why it cannot.
+    fn can_focus(&self, query: &FindQuery) -> FocusResult;
+}
+
+/// The three focus parts of a host from one function, so the boolean and
+/// the reason cannot disagree: the TypeScript `focusParts`. A type that
+/// implements it has [`FocusPart`], [`FocusResultPart`] and [`CanFocusPart`];
+/// its [`Host`] accessors still have to hand them out.
+pub trait FocusAttempt {
+    /// Finds the session and, when `act` is true, brings it forward; with
+    /// `act` false it stops before the host call that moves something.
+    ///
+    /// # Errors
+    /// A [`FocusFailure`] that says why the session was not, or cannot be,
+    /// brought forward.
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult;
+}
+
+impl<T: FocusAttempt + ?Sized> FocusPart for T {
+    fn focus(&self, query: &FindQuery) -> bool {
+        self.attempt_focus(query, true).is_ok()
+    }
+}
+
+impl<T: FocusAttempt + ?Sized> FocusResultPart for T {
+    fn focus_result(&self, query: &FindQuery) -> FocusResult {
+        self.attempt_focus(query, true)
+    }
+}
+
+impl<T: FocusAttempt + ?Sized> CanFocusPart for T {
+    fn can_focus(&self, query: &FindQuery) -> FocusResult {
+        self.attempt_focus(query, false)
+    }
+}
+
 /// The `capture` part: a session's recent screen text.
 pub trait CapturePart {
     /// `None` when there is no such session or the host call failed.
@@ -807,6 +1068,14 @@ pub trait Host: Send + Sync {
     fn acks_send(&self) -> bool {
         false
     }
+    /// The environment variable this host sets, in every process it starts
+    /// in a pane, to that pane's [`FoundSession::handle`].
+    /// [`list_harness_processes`](crate::list_harness_processes) reads it to
+    /// tell which pane a process runs in, for a host that reports no process
+    /// or terminal for its panes.
+    fn pane_env(&self) -> Option<&str> {
+        None
+    }
     /// False when the host does not support this OS, or the binary or app it
     /// drives is not on this machine.
     fn available(&self) -> bool;
@@ -833,6 +1102,14 @@ pub trait Host: Send + Sync {
     }
     /// The `focus` part.
     fn focus_part(&self) -> Option<&dyn FocusPart> {
+        None
+    }
+    /// The `focusResult` part.
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        None
+    }
+    /// The `canFocus` part.
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
         None
     }
     /// The `capture` part.
@@ -862,6 +1139,8 @@ pub fn has_part(host: &dyn Host, part: HostPart) -> bool {
         HostPart::Find => host.find_part().is_some(),
         HostPart::List => host.list_part().is_some(),
         HostPart::Focus => host.focus_part().is_some(),
+        HostPart::FocusResult => host.focus_result_part().is_some(),
+        HostPart::CanFocus => host.can_focus_part().is_some(),
         HostPart::Capture => host.capture_part().is_some(),
         HostPart::Close => host.close_part().is_some(),
         HostPart::Interrupt => host.interrupt_part().is_some(),
@@ -907,6 +1186,8 @@ pub mod part {
         Find => Find, FindPart, find_part;
         List => List, ListPart, list_part;
         Focus => Focus, FocusPart, focus_part;
+        FocusResult => FocusResult, FocusResultPart, focus_result_part;
+        CanFocus => CanFocus, CanFocusPart, can_focus_part;
         Capture => Capture, CapturePart, capture_part;
         Close => Close, ClosePart, close_part;
         Interrupt => Interrupt, InterruptPart, interrupt_part;
@@ -940,4 +1221,63 @@ pub fn require_part<'h, P: PartKind<'h>>(
 /// Whether `host` supports `platform`.
 pub fn supports_platform(host: &dyn Host, platform: &Platform) -> bool {
     host.platforms().contains(platform)
+}
+
+/// Brings a session forward on any host and says why when it did not. A
+/// host without the `focus` part answers `unsupported`. One with only the
+/// boolean `focus` gives no reason, so its `find` is asked: nothing there is
+/// `not-found`, anything else `failed`.
+///
+/// # Errors
+/// A [`FocusFailure`] when the session was not brought forward.
+pub fn try_focus(host: &dyn Host, query: &FindQuery) -> FocusResult {
+    if let Some(part) = host.focus_result_part() {
+        return part.focus_result(query);
+    }
+    let Some(focus) = host.focus_part() else {
+        return Err(focus_unsupported(host));
+    };
+    if focus.focus(query) {
+        return Ok(());
+    }
+    Err(not_shown_by_find(host, query).unwrap_or_else(|| {
+        FocusFailure::new(
+            FocusFailureKind::Failed,
+            format!(
+                "Host '{}' did not bring the session forward and gave no reason.",
+                host.name()
+            ),
+        )
+    }))
+}
+
+/// Whether a session can be brought forward on any host, without moving
+/// anything on screen ([`CanFocusPart`]). A host with only the boolean
+/// `focus` is asked through `find`.
+///
+/// # Errors
+/// A [`FocusFailure`] that says why it cannot.
+pub fn check_focus(host: &dyn Host, query: &FindQuery) -> FocusResult {
+    if let Some(part) = host.can_focus_part() {
+        return part.can_focus(query);
+    }
+    if host.focus_part().is_none() {
+        return Err(focus_unsupported(host));
+    }
+    not_shown_by_find(host, query).map_or(Ok(()), Err)
+}
+
+/// `not-found` when the host has a `find` and it shows nothing for the query.
+fn not_shown_by_find(host: &dyn Host, query: &FindQuery) -> Option<FocusFailure> {
+    host.find_part()
+        .is_some_and(|f| f.find(query).is_empty())
+        .then(|| FocusFailure::no_session(query, None))
+}
+
+fn focus_unsupported(host: &dyn Host) -> FocusFailure {
+    let missing = HostPartMissing {
+        host: host.name(),
+        part: HostPart::Focus,
+    };
+    FocusFailure::new(FocusFailureKind::Unsupported, missing.to_string())
 }

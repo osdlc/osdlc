@@ -14,7 +14,10 @@ use command_seam::{failure_text, ran, shell_join};
 use crate::codex::{Clock, Sleep};
 use crate::contract::*;
 use crate::harness::{command_argv, session_via_terminal};
-use crate::hosts::{Probe, Runner, opts, quiet_run, resolve_runner, run, stderr, stdout, strs};
+use crate::hosts::{
+    Probe, Runner, focus_failure, focus_move, never_exited, opts, quiet_run, resolve_runner, run,
+    stderr, stdout, strs,
+};
 use crate::util::{now_ms, on_path, safe_name, session_id_slug, short_hash, sleep_ms, tmpdir};
 
 /// The cwd-derived session name, `sd-<12 hex of sha256(cwd)>`: stable for a
@@ -217,16 +220,92 @@ pub fn tmux_list_sessions_argv() -> Vec<String> {
     strs(["list-sessions", "-F", "#{session_name}"])
 }
 
-/// Argv for the `list` part: per session its name, whether its pane is dead,
-/// its [`TMUX_SESSION_ID_OPTION`] and its folder, tab-separated, in UTF-8
-/// whatever the locale (`-u`).
+/// What is read about a session's current pane: the process tmux started in
+/// it, its terminal device, and the window's name (last, as the only field a
+/// person writes). tmux names a window after the program in it until a
+/// person renames it.
+const TMUX_PANE_FORMAT: &str = "#{pane_pid}\t#{pane_tty}\t#{window_name}";
+
+/// Argv that prints, tab-separated, the process tmux started in a session's
+/// current pane, the pane's terminal device and the name of its window (the
+/// title tmux shows). For a session that does not exist it prints an empty
+/// line and exits 0.
+pub fn tmux_pane_argv(name: &str) -> Vec<String> {
+    vec![
+        "-u".into(),
+        "display-message".into(),
+        "-p".into(),
+        "-t".into(),
+        pane_target(name),
+        TMUX_PANE_FORMAT.into(),
+    ]
+}
+
+/// [`tmux_has_session_argv`] and [`tmux_pane_argv`] in one tmux call: it
+/// fails when the session does not exist, and prints the pane's line when it
+/// does.
+pub fn tmux_live_pane_argv(name: &str) -> Vec<String> {
+    let mut argv = vec![
+        "-u".into(),
+        "has-session".into(),
+        "-t".into(),
+        session_target(name),
+        ";".into(),
+    ];
+    argv.extend(tmux_pane_argv(name).into_iter().skip(1));
+    argv
+}
+
+/// The `pid`, `tty` and `title` of a pane, from the three fields tmux
+/// printed for it.
+struct PaneFields {
+    pid: Option<u32>,
+    tty: Option<String>,
+    title: Option<String>,
+}
+
+impl PaneFields {
+    fn of(pid: &str, tty: &str, title: &str) -> Self {
+        let non_empty = |s: &str| (!s.is_empty()).then(|| s.to_string());
+        Self {
+            pid: (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| pid.parse().ok())
+                .flatten(),
+            tty: non_empty(tty),
+            title: non_empty(title),
+        }
+    }
+
+    /// The fields of one line of [`tmux_pane_argv`]'s output; all `None`
+    /// for no line.
+    fn of_line(out: Option<&str>) -> Self {
+        let line = out.unwrap_or_default();
+        let line = line.strip_suffix('\n').unwrap_or(line);
+        let mut parts = line.splitn(3, '\t');
+        let pid = parts.next().unwrap_or_default();
+        let tty = parts.next().unwrap_or_default();
+        Self::of(pid, tty, parts.next().unwrap_or_default())
+    }
+
+    fn apply(self, found: &mut FoundSession) {
+        found.pid = Some(self.pid);
+        found.tty = Some(self.tty);
+        found.title = Some(self.title);
+    }
+}
+
+/// Argv for the `list` part: per session, tab-separated, its name, whether
+/// its active pane is dead, its [`TMUX_SESSION_ID_OPTION`], the process tmux
+/// started in that pane and the pane's terminal device, the name of its
+/// current window and the folder the session was opened in (last, since only
+/// a path may hold a tab), in UTF-8 whatever the locale (`-u`).
 pub fn tmux_list_all_argv() -> Vec<String> {
     vec![
         "-u".into(),
         "list-sessions".into(),
         "-F".into(),
         format!(
-            "#{{session_name}}\t#{{pane_dead}}\t#{{{TMUX_SESSION_ID_OPTION}}}\t#{{session_path}}"
+            "#{{session_name}}\t#{{pane_dead}}\t#{{{TMUX_SESSION_ID_OPTION}}}\t{TMUX_PANE_FORMAT}\t#{{session_path}}"
         ),
     ]
 }
@@ -244,18 +323,29 @@ fn read_tmux_sessions(stdout: &str) -> SessionListing {
             continue;
         }
         let parts: Vec<&str> = line.split('\t').collect();
-        if parts.len() < 3 || parts[0].is_empty() {
+        if parts.len() < 7 || parts[0].is_empty() {
             complete = false;
             continue;
         }
-        sessions.push(FoundSession {
-            cwd: parts[3..].join("\t"),
+        // The window name, then the path. The path is absolute, so it starts
+        // at the first tab followed by `/`: a name that held a tab (an older
+        // tmux) would not shift it.
+        let tail = parts[5..].join("\t");
+        let cut = tail
+            .find("\t/")
+            .or_else(|| tail.find('\t'))
+            .unwrap_or_default();
+        let mut found = FoundSession {
+            cwd: tail[cut + 1..].to_string(),
             harness: None,
             alive: parts[1] != "1",
             last_output_at: None,
             handle: Some(Some(parts[0].to_string())),
             session_id: Some(decode_session_id(parts[2])),
-        });
+            ..Default::default()
+        };
+        PaneFields::of(parts[3], parts[4], &tail[..cut]).apply(&mut found);
+        sessions.push(found);
     }
     SessionListing { sessions, complete }
 }
@@ -356,6 +446,10 @@ impl TmuxHost {
         ))
     }
 
+    fn inside(&self) -> bool {
+        self.opts.inside.as_ref().map_or_else(inside_tmux, |f| f())
+    }
+
     /// The one listed session a waited run opened for `session_id`.
     fn run_session_name(&self, session_id: &str, cwd: &str) -> Option<String> {
         let id_name = tmux_id_session_name(session_id);
@@ -382,9 +476,22 @@ impl TmuxHost {
         target: &FindQuery,
         cwd_fallback: bool,
     ) -> Option<(String, Option<String>)> {
+        self.live_session_by(target, cwd_fallback, &mut |name, cwd| {
+            self.has_session(name, cwd)
+        })
+    }
+
+    /// [`TmuxHost::live_session`], asking `exists` whether a session with
+    /// exactly a candidate name exists.
+    fn live_session_by(
+        &self,
+        target: &FindQuery,
+        cwd_fallback: bool,
+        exists: &mut dyn FnMut(&str, &str) -> bool,
+    ) -> Option<(String, Option<String>)> {
         if let Some(id) = &target.session_id {
             let id_name = tmux_id_session_name(id);
-            if self.has_session(&id_name, &target.cwd) {
+            if exists(&id_name, &target.cwd) {
                 return Some((id_name, Some(id.clone())));
             }
             if let Some(name) = self.run_session_name(id, &target.cwd) {
@@ -395,8 +502,7 @@ impl TmuxHost {
             }
         }
         let cwd_name = tmux_session_name(&target.cwd);
-        self.has_session(&cwd_name, &target.cwd)
-            .then_some((cwd_name, None))
+        exists(&cwd_name, &target.cwd).then_some((cwd_name, None))
     }
 
     fn live_name(&self, target: &FindQuery, cwd_fallback: bool) -> Option<String> {
@@ -508,6 +614,12 @@ impl Host for TmuxHost {
     fn focus_part(&self) -> Option<&dyn FocusPart> {
         Some(self)
     }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
+        Some(self)
+    }
     fn capture_part(&self) -> Option<&dyn CapturePart> {
         Some(self)
     }
@@ -583,17 +695,39 @@ impl SendPart for TmuxHost {
 
 impl FindPart for TmuxHost {
     fn find(&self, query: &FindQuery) -> Vec<FoundSession> {
-        let Some((name, session_id)) = self.live_session(query, true) else {
+        // The call that says a session exists also prints its pane's process,
+        // terminal and window name, so they cost no call of their own. A
+        // waited run's session is found by listing instead, and they are then
+        // read separately.
+        let runner = self.runner();
+        let mut panes: Vec<(String, String)> = Vec::new();
+        let live = self.live_session_by(query, true, &mut |name, cwd| {
+            let out = quiet_run(&*runner, &tmux_live_pane_argv(name), &opts(cwd, 10_000));
+            if let Some(out) = &out {
+                panes.push((name.to_string(), out.clone()));
+            }
+            out.is_some()
+        });
+        let Some((name, session_id)) = live else {
             return Vec::new();
         };
-        vec![FoundSession {
+        let line = match panes.into_iter().find(|(n, _)| *n == name) {
+            Some((_, out)) => Some(out),
+            None => quiet_run(&*runner, &tmux_pane_argv(&name), &opts(&query.cwd, 10_000)),
+        };
+        // tmux cannot tell which harness runs in the pane, and has no
+        // output-recency signal.
+        let mut found = FoundSession {
             cwd: query.cwd.clone(),
             harness: None,
             alive: true,
             last_output_at: None,
             handle: Some(Some(name)),
             session_id: Some(session_id),
-        }]
+            ..Default::default()
+        };
+        PaneFields::of_line(line.as_deref()).apply(&mut found);
+        vec![found]
     }
 }
 
@@ -622,21 +756,36 @@ impl CapturePart for TmuxHost {
     }
 }
 
-impl FocusPart for TmuxHost {
-    fn focus(&self, query: &FindQuery) -> bool {
+impl FocusAttempt for TmuxHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
         // switch-client needs an attached client, which exists only inside tmux.
-        let inside = self.opts.inside.as_ref().map_or_else(inside_tmux, |f| f());
-        if !inside {
-            return false;
+        if !self.inside() {
+            return Err(FocusFailure::new(
+                FocusFailureKind::Unsupported,
+                "Only a program inside tmux can switch to a session.",
+            ));
         }
-        let Some(name) = self.live_name(query, true) else {
-            return false;
+        let runner = self.runner();
+        let run_opts = opts(&query.cwd, 10_000);
+        // A has-session that exits nonzero means "no such session" (or no
+        // server, which starts with the first session). One that did not run
+        // to an exit is tmux itself not answering.
+        let mut trouble: Option<FocusFailure> = None;
+        let live = self.live_session_by(query, true, &mut |name, _| {
+            let argv = tmux_has_session_argv(name);
+            let res = run(&*runner, &argv, &run_opts);
+            if never_exited(&res) && trouble.is_none() {
+                trouble = focus_failure("tmux", &argv, &res, FocusFailureKind::HostUnavailable);
+            }
+            ran(&res)
+        });
+        let Some((name, _)) = live else {
+            return Err(trouble.unwrap_or_else(|| FocusFailure::no_session(query, None)));
         };
-        ran(&run(
-            &*self.runner(),
-            &tmux_switch_client_argv(&name),
-            &opts(&query.cwd, 10_000),
-        ))
+        if !act {
+            return Ok(());
+        }
+        focus_move("tmux", &*runner, &tmux_switch_client_argv(&name), &run_opts)
     }
 }
 

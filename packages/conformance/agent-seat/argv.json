@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "argv": {
       "description": "Every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call (argv and the config it reads on stdin). A request's command line is built for this OS, so cases with a request run on POSIX only.",
@@ -445,7 +445,7 @@
             "-u",
             "list-sessions",
             "-F",
-            "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+            "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
           ]
         },
         {

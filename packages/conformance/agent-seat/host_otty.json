@@ -1,10 +1,10 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "host_otty": {
-      "description": "The otty host over a scripted `otty`: opening a tab titled with the cwd's (or session's) tag, sending only to a tagged agent pane, finding (an agent pane, else any pane in the cwd), focus, capture, and close (only a tagged pane; by id only that session's own tab).",
+      "description": "The otty host over a scripted `otty`: opening a tab titled with the cwd's (or session's) tag, sending only to a tagged agent pane, finding (an agent pane, else any pane in the cwd), focus, capture, and close (only a tagged pane; by id only that session's own tab). The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
       "cases": [
         {
           "name": "terminal opens a tagged tab",
@@ -1101,6 +1101,323 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "canFocus finds the pane, focusResult focuses it",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when otty is not installed is host-unavailable",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stop": "spawn",
+                "error": "spawn otty ENOENT"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`otty` is not installed or not on PATH.",
+                    "detail": "spawn otty ENOENT"
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`otty` is not installed or not on PATH.",
+                    "detail": "spawn otty ENOENT"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no pane is not-found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when the focus fails is failed",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ],
+                "exitCode": 3,
+                "stderr": "pane p1 is closed"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "pane p1 is closed",
+                    "detail": "pane p1 is closed"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
         }
       ]
     }

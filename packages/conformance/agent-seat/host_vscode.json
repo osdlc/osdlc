@@ -1,10 +1,10 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "host_vscode": {
-      "description": "The VS Code host over a scripted window transport (a call is recorded as `vscode <pid> <op>` with its body): picking the window whose folder holds the cwd (deepest, then newest), `open`, `send`, `list`, `focus` and `close` requests and their replies, `available` by pinging each window, and no window for the cwd. `windows` gives the registry's live windows.",
+      "description": "The VS Code host over a scripted window transport (a call is recorded as `vscode <pid> <op>` with its body): picking the window whose folder holds the cwd (deepest, then newest), `open`, `send`, `list`, `focus` and `close` requests and their replies, `available` by pinging each window, and no window for the cwd. `windows` gives the registry's live windows. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
       "cases": [
         {
           "name": "terminal opens in the deepest window",
@@ -2055,6 +2055,565 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "focusResult that the window did not do is not-found",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "focused": false
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app for session 'pr 7'."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "body": {
+                  "op": "focus",
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult the window did",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "focused": true
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "body": {
+                  "op": "focus",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult the window did not answer is host-unavailable",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "extension refused"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "The VS Code window did not answer the request.",
+                    "detail": "extension refused"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "body": {
+                  "op": "focus",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no window on the folder is host-unavailable",
+          "input": {
+            "options": {
+              "windows": []
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "focused": false
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "No VS Code window has /work/app open."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "No VS Code window has /work/app open."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "canFocus lists the terminals find would report",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "terminals": [
+                      {
+                        "id": "1",
+                        "cwd": "/work/app",
+                        "sessionId": "pr 7"
+                      },
+                      {
+                        "id": "2",
+                        "cwd": "/work/app/sub",
+                        "sessionId": null
+                      },
+                      {
+                        "id": "3",
+                        "cwd": "/elsewhere"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              },
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app/sub",
+                  "sessionId": "other"
+                }
+              },
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app/none"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app/none."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "canFocus with a list the window did not answer is host-unavailable",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "timed out"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "The VS Code window did not answer the request.",
+                    "detail": "timed out"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              }
+            ],
+            "files": {}
+          }
         }
       ]
     }

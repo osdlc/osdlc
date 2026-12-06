@@ -1,10 +1,10 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "host_orca": {
-      "description": "The Orca host over a scripted `orca`: creating a terminal (registering the repo and retrying once when Orca does not know the worktree, switching to it unless `focus: false`, remembering the session's handle), sending to the one live writable agent (or the remembered handle, retried once when stale) with Orca's acks, finding and listing (re-listing a truncated page with `--limit`), focus, and close and interrupt only on a resolved terminal; and no binary.",
+      "description": "The Orca host over a scripted `orca`: creating a terminal (registering the repo and retrying once when Orca does not know the worktree, switching to it unless `focus: false`, remembering the session's handle), sending to the one live writable agent (or the remembered handle, retried once when stale) with Orca's acks, finding and listing (re-listing a truncated page with `--limit`), focus, and close and interrupt only on a resolved terminal; and no binary. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
       "cases": [
         {
           "name": "terminal creates, remembers and switches",
@@ -1577,6 +1577,7 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_1",
+                    "title": null,
                     "sessionId": null
                   },
                   {
@@ -1585,6 +1586,7 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_2",
+                    "title": null,
                     "sessionId": "pr 7"
                   },
                   {
@@ -1593,6 +1595,7 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_3",
+                    "title": null,
                     "sessionId": null
                   },
                   {
@@ -1601,6 +1604,7 @@
                     "alive": false,
                     "lastOutputAt": null,
                     "handle": null,
+                    "title": null,
                     "sessionId": null
                   }
                 ]
@@ -1682,6 +1686,7 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_2",
+                    "title": null,
                     "sessionId": "pr 7"
                   }
                 ]
@@ -1759,6 +1764,7 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_1",
+                    "title": null,
                     "sessionId": null
                   },
                   {
@@ -1767,6 +1773,7 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_2",
+                    "title": null,
                     "sessionId": null
                   },
                   {
@@ -1775,6 +1782,7 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_3",
+                    "title": null,
                     "sessionId": null
                   }
                 ]
@@ -1860,6 +1868,7 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_1",
+                    "title": null,
                     "sessionId": null
                   }
                 ]
@@ -1939,6 +1948,7 @@
                       "alive": true,
                       "lastOutputAt": "2026-01-01T00:00:00.000Z",
                       "handle": "term_1",
+                      "title": null,
                       "sessionId": null
                     },
                     {
@@ -1947,6 +1957,7 @@
                       "alive": true,
                       "lastOutputAt": "2026-01-01T00:00:00.000Z",
                       "handle": "term_2",
+                      "title": null,
                       "sessionId": "pr 7"
                     },
                     {
@@ -1955,6 +1966,7 @@
                       "alive": true,
                       "lastOutputAt": "2026-01-01T00:00:00.000Z",
                       "handle": "term_3",
+                      "title": null,
                       "sessionId": null
                     }
                   ],
@@ -2026,6 +2038,7 @@
                       "alive": true,
                       "lastOutputAt": "2026-01-01T00:00:00.000Z",
                       "handle": "term_1",
+                      "title": null,
                       "sessionId": null
                     }
                   ],
@@ -2534,6 +2547,656 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "canFocus picks the one agent, focusResult switches to it",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no orca binary is host-unavailable",
+          "input": {
+            "options": {
+              "binary": null
+            },
+            "script": [],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "The orca command was not found."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult where Orca knows no such worktree is not-found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "exitCode": 1,
+                "stdout": "{\"ok\":false,\"error\":{\"code\":\"selector_not_found\",\"message\":\"No workspace matches path:/work/app\"}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when Orca is not running says what it said",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "exitCode": 1,
+                "stdout": "{\"ok\":false,\"error\":{\"code\":\"app_not_running\",\"message\":\"Orca is not running.\"}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "Orca is not running.",
+                    "detail": "{\"ok\":false,\"error\":{\"code\":\"app_not_running\",\"message\":\"Orca is not running.\"}}"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when orca cannot be run is host-unavailable",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stop": "spawn",
+                "error": "spawn orca EACCES"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`orca` cannot be run: permission denied or not an executable.",
+                    "detail": "spawn orca EACCES"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with several agents and no binding is not-found, and says how many",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true},{\"handle\":\"term_2\",\"agentIdentity\":\"codex\",\"writable\":true},{\"handle\":\"term_3\",\"agentIdentity\":null,\"writable\":true}]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "2 agent terminals are open at /work/app and none was opened for this session."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "2 agent terminals are open at /work/app and none was opened for this session."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no agent terminal is not-found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult for a session whose terminal has closed is not-found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ],
+            "files": [
+              {
+                "path": "hosts/orca/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "term_9",
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "The Orca terminal opened for session 'pr 7' is no longer open."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {
+              "hosts/orca/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "term_9",
+                "cwd": "/work/app"
+              }
+            }
+          }
+        },
+        {
+          "name": "focusResult when the switch fails says what Orca said",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ],
+                "exitCode": 1,
+                "stdout": "{\"ok\":false,\"error\":{\"code\":\"terminal_handle_stale\",\"message\":\"The terminal handle is stale.\"}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "The terminal handle is stale.",
+                    "detail": "{\"ok\":false,\"error\":{\"code\":\"terminal_handle_stale\",\"message\":\"The terminal handle is stale.\"}}"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "switch",
+                  "--terminal",
+                  "term_1",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          }
         }
       ]
     }

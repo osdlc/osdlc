@@ -67,6 +67,7 @@ fn to_found(t: &ListedTerminal, cwd: &str) -> FoundSession {
         last_output_at: None,
         handle: Some(Some(t.id.clone())),
         session_id: Some(t.session_id.clone()),
+        ..Default::default()
     }
 }
 
@@ -175,6 +176,12 @@ impl Host for VscodeHost {
     fn focus_part(&self) -> Option<&dyn FocusPart> {
         Some(self)
     }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
+        Some(self)
+    }
     fn close_part(&self) -> Option<&dyn ClosePart> {
         Some(self)
     }
@@ -239,31 +246,36 @@ impl FindPart for VscodeHost {
         let Some(w) = window_for_cwd(&windows, &query.cwd) else {
             return Vec::new();
         };
-        let mut found = Vec::new();
-        let mut of_session = Vec::new();
         let listed = listed_terminals(&self.call(w, &body("list", vec![]))).unwrap_or_default();
-        for t in &listed {
-            if !is_within(&t.cwd, &query.cwd) {
-                continue;
-            }
-            // Bound to another session: not the one asked about.
-            if let (Some(bound), Some(asked)) = (&t.session_id, &query.session_id)
-                && bound != asked
-            {
-                continue;
-            }
-            let session = to_found(t, &query.cwd);
-            if t.session_id.is_some() {
-                of_session.push(session.clone());
-            }
-            found.push(session);
+        matching(query, &listed)
+    }
+}
+
+/// The listed terminals a query addresses, as `find` returns them.
+fn matching(query: &FindQuery, listed: &[ListedTerminal]) -> Vec<FoundSession> {
+    let mut found = Vec::new();
+    let mut of_session = Vec::new();
+    for t in listed {
+        if !is_within(&t.cwd, &query.cwd) {
+            continue;
         }
-        // The session's own terminal when there is one; else those at the cwd.
-        if query.session_id.is_some() && !of_session.is_empty() {
-            of_session
-        } else {
-            found
+        // Bound to another session: not the one asked about.
+        if let (Some(bound), Some(asked)) = (&t.session_id, &query.session_id)
+            && bound != asked
+        {
+            continue;
         }
+        let session = to_found(t, &query.cwd);
+        if t.session_id.is_some() {
+            of_session.push(session.clone());
+        }
+        found.push(session);
+    }
+    // The session's own terminal when there is one; else those at the cwd.
+    if query.session_id.is_some() && !of_session.is_empty() {
+        of_session
+    } else {
+        found
     }
 }
 
@@ -282,15 +294,47 @@ impl ListPart for VscodeHost {
     }
 }
 
-impl FocusPart for VscodeHost {
-    fn focus(&self, query: &FindQuery) -> bool {
+/// A reply that is not ok does not say whether the window was reached or
+/// the extension refused, so both focus calls give it the same reason.
+fn no_answer(error: &str) -> FocusFailure {
+    FocusFailure::new(
+        FocusFailureKind::HostUnavailable,
+        "The VS Code window did not answer the request.",
+    )
+    .with_detail(Some(error.to_string()))
+}
+
+impl FocusAttempt for VscodeHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
         let windows = self.windows();
         let Some(w) = window_for_cwd(&windows, &query.cwd) else {
-            return false;
+            return Err(FocusFailure::new(
+                FocusFailureKind::HostUnavailable,
+                format!("No VS Code window has {} open.", query.cwd),
+            ));
         };
-        let mut fields = vec![("cwd", Value::String(query.cwd.clone()))];
-        fields.extend(session_field(query.session_id.as_ref()));
-        self.call(w, &body("focus", fields)).flag("focused")
+        let reply = if act {
+            let mut fields = vec![("cwd", Value::String(query.cwd.clone()))];
+            fields.extend(session_field(query.session_id.as_ref()));
+            self.call(w, &body("focus", fields))
+        } else {
+            self.call(w, &body("list", vec![]))
+        };
+        if let VscodeReply::Err(error) = &reply {
+            return Err(no_answer(error));
+        }
+        let found = if act {
+            reply.flag("focused")
+        } else {
+            // The terminals `find` reports, by the same rule: the extension
+            // applies its own when it brings one forward.
+            !matching(query, &listed_terminals(&reply).unwrap_or_default()).is_empty()
+        };
+        if found {
+            Ok(())
+        } else {
+            Err(FocusFailure::no_session(query, None))
+        }
     }
 }
 

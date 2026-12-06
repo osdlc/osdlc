@@ -43,9 +43,11 @@ import {
   HostPartMissing,
   SESSION_ID_ENV,
   WAIT_TIMEOUT_EXIT,
+  checkFocus,
   hostCanWait,
   requirePart,
   supportsPlatform,
+  tryFocus,
   type CommandRequest,
   type Host,
   type HostName,
@@ -182,7 +184,9 @@ import {
   tmuxKillSessionArgv,
   tmuxListAllArgv,
   tmuxListSessionsArgv,
+  tmuxLivePaneArgv,
   tmuxLoadBufferArgv,
+  tmuxPaneArgv,
   tmuxPaneStatusArgv,
   tmuxPasteBufferArgv,
   tmuxRunSessionName,
@@ -221,6 +225,7 @@ import {
   type WindowOpener,
 } from '../src/hosts/window.ts'
 import { ensureWorkspace } from '../src/open-workspace.ts'
+import { listHarnessProcesses } from '../src/processes.ts'
 import { hostRegistry } from '../src/index.ts'
 import { sessionIdSlug } from '../src/util.ts'
 
@@ -745,8 +750,14 @@ function step(host: Host, s: Obj, w: World): Json {
         cwd: String(args['cwd']),
         notice: (line) => w.notices.push(line),
       })
+    case 'tryFocus':
+      return tryFocus(host, args as never)
+    case 'checkFocus':
+      return checkFocus(host, args as never)
     case 'find':
     case 'focus':
+    case 'focusResult':
+    case 'canFocus':
     case 'capture':
     case 'close':
     case 'interrupt':
@@ -830,6 +841,8 @@ const ARGV_FNS: Record<string, Fn> = {
   tmuxPasteBufferArgv: ([n]) => tmuxPasteBufferArgv(str(n)),
   tmuxSendEnterArgv: ([n]) => tmuxSendEnterArgv(str(n)),
   tmuxHasSessionArgv: ([n]) => tmuxHasSessionArgv(str(n)),
+  tmuxPaneArgv: ([n]) => tmuxPaneArgv(str(n)),
+  tmuxLivePaneArgv: ([n]) => tmuxLivePaneArgv(str(n)),
   tmuxAttachArgv: ([n]) => tmuxAttachArgv(str(n)),
   tmuxSwitchClientArgv: ([n]) => tmuxSwitchClientArgv(str(n)),
   tmuxListSessionsArgv: () => tmuxListSessionsArgv(),
@@ -1083,6 +1096,8 @@ const PARTS: HostPart[] = [
   'find',
   'list',
   'focus',
+  'focusResult',
+  'canFocus',
   'capture',
   'close',
   'interrupt',
@@ -1107,6 +1122,7 @@ function contract(input: Obj): Json {
     acksSend: host.acksSend === true,
     canWait: hostCanWait(name),
     platformHint: host.platformHint ?? {},
+    paneEnv: host.paneEnv ?? null,
     parts: PARTS.filter((p) => host[p] !== undefined),
   }
 }
@@ -1212,6 +1228,7 @@ const SECTIONS: Record<string, (input: Obj) => Outcome> = {
   native_send: (i) => value(() => nativeSend(i)),
   open_workspace: (i) => value(() => openWorkspace(i)),
   resolve_orca_handle: (i) => value(() => orcaHandle(i)),
+  list_harness_processes: (i) => value(() => harnessProcesses(i)),
   ...Object.fromEntries(
     Object.entries(HOST_SECTIONS).map(([s, h]) => [s, (i: Obj) => value(() => hostCase(h, i))]),
   ),
@@ -1228,6 +1245,36 @@ function orcaHandle(input: Obj): Json {
       opt(input['harness']),
     )
     return w.normalize({ handle, calls: w.calls })
+  } finally {
+    w.close()
+  }
+}
+
+/**
+ * `listHarnessProcesses` over a scripted `ps` and `lsof`, the case's `texts` and `links` as
+ * the files it reads, and `hosts` built as a host case builds them, on the same script.
+ */
+function harnessProcesses(input: Obj): Json {
+  const w = new World([], Number(input['now'] ?? 1_000_000))
+  try {
+    const ex = w.expand(input) as Obj
+    w.script.splice(0, w.script.length, ...((ex['script'] ?? []) as Answer[]))
+    const texts = (ex['texts'] ?? {}) as Record<string, string>
+    const links = (ex['links'] ?? {}) as Record<string, string>
+    const hosts = ((ex['hosts'] ?? []) as Obj[]).map((h) =>
+      buildHost(String(h['name']), (h['options'] ?? {}) as Obj, w),
+    )
+    const listing = listHarnessProcesses({
+      hosts,
+      platform: String(ex['platform'] ?? 'darwin') as NodeJS.Platform,
+      ps: w.runner('ps'),
+      lsof: w.runner('lsof'),
+      readText: (p) => (Object.hasOwn(texts, p) ? (texts[p] ?? null) : null),
+      readLink: (p) => (Object.hasOwn(links, p) ? (links[p] ?? null) : null),
+      home: String(ex['home'] ?? '/home/me'),
+      env: (ex['env'] ?? {}) as Record<string, string>,
+    })
+    return w.normalize({ listing: json(listing), calls: w.calls })
   } finally {
     w.close()
   }

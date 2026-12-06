@@ -1,10 +1,10 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "host_wezterm": {
-      "description": "The WezTerm host over a scripted `wezterm cli`: spawning (and remembering the spawned pane's tty, and the session's pane), sending only to a pane this host spawned and that still shows on its tty, finding and listing panes with the session id of the spawned ones, focus and capture (any pane in the cwd), close (only a spawned pane, by id only in the folder it was opened in), and pruning stale spawn records. `localHost` is `devbox` and `platform` linux unless the case says otherwise.",
+      "description": "The WezTerm host over a scripted `wezterm cli`: spawning (and remembering the spawned pane's tty, and the session's pane), sending only to a pane this host spawned and that still shows on its tty, finding and listing panes with the session id of the spawned ones, focus and capture (any pane in the cwd), close (only a spawned pane, by id only in the folder it was opened in), and pruning stale spawn records. `localHost` is `devbox` and `platform` linux unless the case says otherwise. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
       "cases": [
         {
           "name": "terminal spawns, records the tty and the session pane",
@@ -1300,7 +1300,9 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "1",
-                    "sessionId": null
+                    "sessionId": null,
+                    "title": "zsh",
+                    "tty": "/dev/ttys001"
                   },
                   {
                     "cwd": "/work/app",
@@ -1308,7 +1310,9 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "7",
-                    "sessionId": "pr 7"
+                    "sessionId": "pr 7",
+                    "title": "zsh",
+                    "tty": "/dev/ttys007"
                   }
                 ]
               }
@@ -1390,7 +1394,9 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "7",
-                    "sessionId": "pr 7"
+                    "sessionId": "pr 7",
+                    "title": "zsh",
+                    "tty": "/dev/ttys007"
                   }
                 ]
               }
@@ -1579,7 +1585,9 @@
                       "alive": true,
                       "lastOutputAt": null,
                       "handle": "1",
-                      "sessionId": null
+                      "sessionId": null,
+                      "title": "zsh",
+                      "tty": "/dev/ttys001"
                     },
                     {
                       "cwd": "/work/b",
@@ -1587,7 +1595,9 @@
                       "alive": true,
                       "lastOutputAt": null,
                       "handle": "7",
-                      "sessionId": "s"
+                      "sessionId": "s",
+                      "title": "zsh",
+                      "tty": "/dev/ttys007"
                     },
                     {
                       "cwd": "",
@@ -1595,7 +1605,9 @@
                       "alive": true,
                       "lastOutputAt": null,
                       "handle": "3",
-                      "sessionId": null
+                      "sessionId": null,
+                      "title": "zsh",
+                      "tty": "/dev/ttys003"
                     }
                   ],
                   "complete": true
@@ -2387,7 +2399,9 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "2",
-                    "sessionId": null
+                    "sessionId": null,
+                    "title": "zsh",
+                    "tty": "x"
                   }
                 ]
               }
@@ -2410,6 +2424,399 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "canFocus finds the pane, focusResult activates it",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no WezTerm running is host-unavailable",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "exitCode": 1,
+                "stderr": "Error: failed to connect to the mux server"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "Error: failed to connect to the mux server",
+                    "detail": "Error: failed to connect to the mux server"
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "Error: failed to connect to the mux server",
+                    "detail": "Error: failed to connect to the mux server"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with a pane list that cannot be read is host-unavailable",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "not json"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "WezTerm answered with a pane list that could not be read."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no pane at the folder is not-found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when the activate fails is failed",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ],
+                "exitCode": 1,
+                "stderr": "Error: pane 1 not found"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "Error: pane 1 not found",
+                    "detail": "Error: pane 1 not found"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
         }
       ]
     }

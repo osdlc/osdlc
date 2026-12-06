@@ -25,7 +25,7 @@ part when it is missing, never a silent fallback to another host.
 
 This is the Rust twin of the npm package
 [`@osdlc/agent-seat`](https://github.com/osdlc/osdlc/tree/main/packages/ts/agent-seat),
-numbered with it (0.12.0). Its README and guide describe each host, the
+numbered with it (0.14.0). Its README and guide describe each host, the
 session ids and the send receipts; they hold here too. A shared conformance
 suite checks that both give the same answers; see
 [Parity with the TypeScript package](#parity-with-the-typescript-package).
@@ -85,6 +85,74 @@ if tmux.available() {
 `cargo run -p agent-seat --example hosts` lists every host with its parts
 and whether it is available here, and prints the tmux argv of one request.
 
+### Why focus did nothing
+
+`focus` returns a bool. `try_focus` brings the session forward and says why
+when it could not, and `check_focus` asks the same without moving anything
+on screen:
+
+```rust,no_run
+use agent_seat::{
+    FindQuery, FocusFailureKind, HostName, HostRegistryOptions, check_focus, host_registry,
+    try_focus,
+};
+
+let hosts = host_registry(HostRegistryOptions::new("/tmp/my-tool/run"));
+let tmux = hosts.get(HostName::Tmux);
+let query = FindQuery::session("/work/repo", "todo-review");
+let _can = check_focus(tmux, &query); // nothing moves
+if let Err(why) = try_focus(tmux, &query) {
+    // NotFound, HostUnavailable, Unsupported or Failed
+    if why.kind == FocusFailureKind::NotFound {
+        println!("not open: {}", why.message);
+    }
+}
+```
+
+A `FocusFailure` has the `@osdlc/result` shape: a `kind` to branch on, a
+`message` for the person and, where the host printed something, a `detail`.
+Both functions work on every host: one with no `focus` part answers
+`Unsupported`. The built-in hosts back them with the optional parts
+`FocusResultPart` and `CanFocusPart`; a host of your own gets all three
+focus parts from one `FocusAttempt` impl.
+
+On `orca`, `herdr-app`, `tmux` and `wezterm`, each session from `find` and
+`list` also has a `title`: what the host shows for it now, after any rename,
+not the title it was opened with.
+
+### Harness processes nobody opened here
+
+`list` shows a host's panes. A harness a person started in a plain terminal
+is in no host's listing, and a pane can hold a harness the host did not
+start. `list_harness_processes` reads the machine's process table and
+returns every harness process: Claude Code, Codex, Cursor's agent, OpenCode
+and Pi.
+
+```rust,no_run
+use agent_seat::{
+    HostName, HostRegistryOptions, ListHarnessProcessesOptions, host_registry,
+    list_harness_processes,
+};
+
+let hosts = host_registry(HostRegistryOptions::new("/tmp/my-tool/run"));
+let listing = list_harness_processes(
+    &[hosts.get(HostName::Tmux), hosts.get(HostName::Orca)],
+    &ListHarnessProcessesOptions::default(),
+);
+for p in &listing.processes {
+    println!("{} {} {:?} {:?} {:?}", p.harness, p.pid, p.cwd, p.conversation_id, p.host);
+}
+```
+
+Each process has its `harness`, `pid`, working folder, terminal, the
+harness's own `conversation_id` where it can be read, and the `session_id`
+it was opened for when this crate opened it. A process that runs in a pane
+one of the hosts lists also has that `host` and the pane's `handle`, and each
+listed session has the `processes` in its pane. A process with no `host` is
+one no host shows. It only reads (`ps`, and `lsof` on macOS): nothing here
+sends to or closes a process. macOS and Linux; experimental. The TypeScript
+guide's "Harness processes" page describes how a process is placed in a pane.
+
 ### Testing
 
 Every host's options take a `runner` (a `command_seam::CommandRunner`), so a
@@ -100,7 +168,8 @@ their names.
 
 | TypeScript | Rust |
 | --- | --- |
-| `contract.ts` | `agent_seat::contract`, re-exported at the root: `Host` and one trait per part (`SessionPart` … `OpenWorkspacePart`), `require_part` with the `part::*` markers, `has_part`, `HostPartMissing`, `HostError` and `HostErrorKind`, `supports_platform`, `HostName`, `HOST_NAMES`, `HostPart`, `HOST_PARTS`, the request and reply types, `SESSION_ID_ENV`, `WAIT_TIMEOUT_EXIT`, `host_can_wait` |
+| `contract.ts` | `agent_seat::contract`, re-exported at the root: `Host` and one trait per part (`SessionPart` … `OpenWorkspacePart`), `require_part` with the `part::*` markers, `has_part`, `HostPartMissing`, `HostError` and `HostErrorKind`, `supports_platform`, `HostName`, `HOST_NAMES`, `HostPart`, `HOST_PARTS`, the request and reply types, `SESSION_ID_ENV`, `WAIT_TIMEOUT_EXIT`, `host_can_wait`; `try_focus`, `check_focus`, `FocusFailure`, `FocusFailureKind`, `FocusResult` and `FocusAttempt` (for `focusParts` and `notFocused`); `HarnessProcess` |
+| `processes.ts` | `list_harness_processes`, `HarnessProcessListing`, `ListHarnessProcessesOptions` |
 | `harness.ts` | `agent_seat::harness`: `harness_argv`, `validate_harness`, `harness_or_null`, `harness_available`, `harness_native_send`, `with_env`, `env_prefix_line`, `command_argv`, `command_line`, `wrapper_session`, `session_via_terminal`; the claude helpers re-exported from `osdlc-agent-call` |
 | `harness.ts` (codex) | `agent_seat::codex`: `find_codex_session_id`, `codex_sessions_dir`, `walk_rollout_files`, `parse_rollout_meta` and the rollout time readers |
 | `hosts/*.ts` | `agent_seat::hosts::<name>`: `make_<name>_host` with its `<Name>Options`, and the host's argv builders and parsers |
@@ -118,13 +187,15 @@ traits, and a part that throws there returns `Err(HostError)` here.
 ## Parity with the TypeScript package
 
 Both packages run one conformance suite, `packages/conformance/agent-seat/`
-in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: 25
-sections, 775 cases. The TypeScript package writes the expected answers;
+in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: 26
+sections, 862 cases. The TypeScript package writes the expected answers;
 this crate's `tests/conformance.rs` runs every case and compares. It covers
 the contract and the host parts of every built-in host, each host's argv
 builders and parsers, the harness argv and environment rules, the derived
 names, the IDE companion registries, the remembered session panes, codex's
-session id, and all eleven hosts driven over a scripted app, call by call.
+session id, all eleven hosts driven over a scripted app, call by call, with
+the reasons focus gives, and the process listing over a scripted `ps` and
+`lsof`.
 The suite's README lists what it leaves out.
 
 ### Not ported
@@ -154,6 +225,9 @@ The suite's README lists what it leaves out.
   answers blocks the call.
 - Text from the operating system differs: a spawn failure's detail and an
   unreadable file's message.
+- `list_harness_processes` takes the hosts as its first argument, where the
+  TypeScript options carry them. A host's `list` that throws is caught there;
+  a Rust part returns its listing and is not caught.
 - JSON numbers go through `serde_json`, so a pane id the app prints as `7`
   may read back as `7.0`; the suite compares numbers by value.
 
@@ -167,7 +241,10 @@ may change in any minor release: `make_vscode_host`, `make_jetbrains_host`,
 `socket_transport` and the VS Code window types; the tmux attach helpers
 (`tmux_session_name`, `tmux_id_session_name`, `tmux_attach_argv`,
 `tmux_switch_client_argv`, `inside_tmux`); `host_can_wait`; and the claude
-helpers re-exported from `osdlc-agent-call`.
+helpers re-exported from `osdlc-agent-call`; and the process listing
+(`list_harness_processes`, `HarnessProcess`, `HarnessProcessListing`,
+`ListHarnessProcessesOptions`), which has placed a process in a host's pane
+on macOS only and reads a file Claude Code does not document.
 
 ## Platforms
 

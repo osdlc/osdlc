@@ -250,6 +250,31 @@ fn no_ide(cwd: &str, problems: &[String], why: &str) -> HostError {
     )
 }
 
+/// Why an IDE call failed, and what that says about bringing a session
+/// forward.
+struct CallProblem {
+    /// What went wrong, for a person.
+    problem: String,
+    /// `host-unavailable` when the IDE did not answer or refused the token,
+    /// `unsupported` when its plugin has no such endpoint, `failed` when the
+    /// endpoint answered with an error.
+    kind: FocusFailureKind,
+}
+
+impl std::fmt::Display for CallProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.problem)
+    }
+}
+
+impl From<CallProblem> for FocusFailure {
+    /// What a failed IDE call says about bringing a session forward, the
+    /// same for every endpoint.
+    fn from(p: CallProblem) -> Self {
+        FocusFailure::new(p.kind, format!("{}.", p.problem))
+    }
+}
+
 fn value_is(v: Option<&Value>, n: i64) -> bool {
     v.and_then(Value::as_f64) == Some(n as f64)
 }
@@ -299,31 +324,40 @@ impl JetbrainsHost {
         })
     }
 
-    /// The body of a 2xx reply, or why the call failed.
+    /// The body of a 2xx reply, or why the call failed: the IDE did not
+    /// answer or refused the token, its plugin has no such endpoint, or the
+    /// endpoint answered with an error.
     fn call_checked(
         &self,
         ide: &JetbrainsEndpoint,
         path: &str,
         body: Option<&Value>,
         timeout_sec: Option<f64>,
-    ) -> Result<Map<String, Value>, String> {
+    ) -> Result<Map<String, Value>, CallProblem> {
+        let fail = |kind, problem| Err(CallProblem { problem, kind });
         let Some(res) = self.call(ide, path, body, timeout_sec) else {
-            return Err(format!(
-                "IDE pid {} did not answer on port {}",
-                ide.pid, ide.port
-            ));
+            return fail(
+                FocusFailureKind::HostUnavailable,
+                format!("IDE pid {} did not answer on port {}", ide.pid, ide.port),
+            );
         };
         if res.status == 401.0 {
-            return Err(format!(
-                "IDE pid {} rejected the token (stale registry file?)",
-                ide.pid
-            ));
+            return fail(
+                FocusFailureKind::HostUnavailable,
+                format!(
+                    "IDE pid {} rejected the token (stale registry file?)",
+                    ide.pid
+                ),
+            );
         }
         if res.status == 404.0 {
-            return Err(format!(
-                "plugin endpoint {path} missing in IDE pid {} (old plugin?)",
-                ide.pid
-            ));
+            return fail(
+                FocusFailureKind::Unsupported,
+                format!(
+                    "plugin endpoint {path} missing in IDE pid {} (old plugin?)",
+                    ide.pid
+                ),
+            );
         }
         match res.body {
             Some(Value::Object(obj)) if (200.0..300.0).contains(&res.status) => Ok(obj),
@@ -335,14 +369,39 @@ impl JetbrainsHost {
                     },
                     _ => String::new(),
                 };
-                Err(format!(
-                    "host call {path} failed (HTTP {}) {detail}",
-                    js_num_str(res.status)
+                fail(
+                    FocusFailureKind::Failed,
+                    format!(
+                        "host call {path} failed (HTTP {}) {detail}",
+                        js_num_str(res.status)
+                    )
+                    .trim()
+                    .to_string(),
                 )
-                .trim()
-                .to_string())
             }
         }
+    }
+
+    /// The terminals the IDE lists at `cwd`, or why the call failed.
+    fn listed(
+        &self,
+        ide: &JetbrainsEndpoint,
+        cwd: &str,
+    ) -> Result<Vec<Map<String, Value>>, CallProblem> {
+        let body = self.call_checked(
+            ide,
+            "/api/sdlc/terminal/list",
+            Some(&json!({ "cwd": cwd })),
+            None,
+        )?;
+        Ok(match body.get("terminals") {
+            Some(Value::Array(terminals)) => terminals
+                .iter()
+                .filter_map(Value::as_object)
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        })
     }
 
     /// Every registered IDE whose process is alive and which answers
@@ -397,7 +456,7 @@ impl JetbrainsHost {
             ) {
                 Ok(b) => b,
                 Err(problem) => {
-                    problems.push(problem);
+                    problems.push(problem.problem);
                     continue;
                 }
             };
@@ -610,6 +669,12 @@ impl Host for JetbrainsHost {
     fn focus_part(&self) -> Option<&dyn FocusPart> {
         Some(self)
     }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
+        Some(self)
+    }
     fn open_workspace_part(&self) -> Option<&dyn OpenWorkspacePart> {
         Some(self)
     }
@@ -744,20 +809,11 @@ impl FindPart for JetbrainsHost {
         let Some(ide) = self.resolve_ide(&query.cwd).ide else {
             return Vec::new();
         };
-        let Ok(body) = self.call_checked(
-            &ide.endpoint,
-            "/api/sdlc/terminal/list",
-            Some(&json!({ "cwd": query.cwd })),
-            None,
-        ) else {
-            return Vec::new();
-        };
-        let Some(terminals) = body.get("terminals").and_then(Value::as_array) else {
+        let Ok(terminals) = self.listed(&ide.endpoint, &query.cwd) else {
             return Vec::new();
         };
         terminals
             .iter()
-            .filter_map(Value::as_object)
             .map(|t| FoundSession {
                 cwd: t
                     .get("cwd")
@@ -768,22 +824,43 @@ impl FindPart for JetbrainsHost {
                 last_output_at: None,
                 handle: Some(t.get("id").and_then(Value::as_str).map(String::from)),
                 session_id: None,
+                ..Default::default()
             })
             .collect()
     }
 }
 
-impl FocusPart for JetbrainsHost {
-    fn focus(&self, query: &FindQuery) -> bool {
-        let Some(ide) = self.resolve_ide(&query.cwd).ide else {
-            return false;
+impl FocusAttempt for JetbrainsHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
+        let Resolved { ide, problems, .. } = self.resolve_ide(&query.cwd);
+        let Some(ide) = ide else {
+            return Err(FocusFailure::new(
+                FocusFailureKind::HostUnavailable,
+                format!(
+                    "No running JetBrains IDE has a project containing {}.",
+                    query.cwd
+                ),
+            )
+            .with_detail(Some(problems.join("\n"))));
         };
-        self.call_checked(
+        if !act {
+            let terminals = self.listed(&ide.endpoint, &query.cwd)?;
+            return if terminals.is_empty() {
+                Err(FocusFailure::no_session(query, None))
+            } else {
+                Ok(())
+            };
+        }
+        let body = self.call_checked(
             &ide.endpoint,
             "/api/sdlc/terminal/focus",
             Some(&json!({ "cwd": query.cwd })),
             None,
-        )
-        .is_ok_and(|b| b.get("ok") == Some(&Value::Bool(true)))
+        )?;
+        if body.get("ok") == Some(&Value::Bool(true)) {
+            Ok(())
+        } else {
+            Err(FocusFailure::no_session(query, None))
+        }
     }
 }

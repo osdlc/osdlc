@@ -1,10 +1,10 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "contract": {
-      "description": "The built-in hosts of `hostRegistry`: each one's name, platforms (`\"all\"` or a list of Node platform names), whether its send acks, whether it can wait, its per-platform hints and the parts it fulfils; `requirePart` for a part (true, or `host_part_missing` with the message naming the part); and `supportsPlatform`.",
+      "description": "The built-in hosts of `hostRegistry`: each one's name, platforms (`\"all\"` or a list of Node platform names), whether its send acks, whether it can wait, its per-platform hints, the variable it sets in each pane to its handle (`paneEnv`, or null) and the parts it fulfils; `requirePart` for a part (true, or `host_part_missing` with the message naming the part); and `supportsPlatform`.",
       "cases": [
         {
           "name": "terminal: name, platforms, ack, hint and parts",
@@ -17,6 +17,7 @@
             "acksSend": false,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal"
@@ -36,6 +37,7 @@
             "acksSend": true,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": "ORCA_TERMINAL_HANDLE",
             "parts": [
               "session",
               "terminal",
@@ -43,6 +45,8 @@
               "find",
               "list",
               "focus",
+              "focusResult",
+              "canFocus",
               "close",
               "interrupt"
             ]
@@ -61,12 +65,15 @@
             "acksSend": false,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal",
               "send",
               "find",
               "focus",
+              "focusResult",
+              "canFocus",
               "capture",
               "close"
             ]
@@ -88,6 +95,7 @@
             "platformHint": {
               "win32": "run inside WSL"
             },
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal",
@@ -95,6 +103,8 @@
               "find",
               "list",
               "focus",
+              "focusResult",
+              "canFocus",
               "capture",
               "close",
               "interrupt"
@@ -115,6 +125,7 @@
             "acksSend": true,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal",
@@ -122,6 +133,8 @@
               "find",
               "list",
               "focus",
+              "focusResult",
+              "canFocus",
               "capture",
               "close"
             ]
@@ -141,6 +154,7 @@
             "acksSend": true,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal",
@@ -148,6 +162,8 @@
               "find",
               "list",
               "focus",
+              "focusResult",
+              "canFocus",
               "capture",
               "close",
               "interrupt"
@@ -167,12 +183,15 @@
             "acksSend": false,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal",
               "send",
               "find",
               "focus",
+              "focusResult",
+              "canFocus",
               "capture",
               "close"
             ]
@@ -189,6 +208,7 @@
             "acksSend": false,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal",
@@ -196,6 +216,8 @@
               "find",
               "list",
               "focus",
+              "focusResult",
+              "canFocus",
               "capture",
               "close"
             ]
@@ -212,6 +234,7 @@
             "acksSend": false,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal",
@@ -219,6 +242,8 @@
               "find",
               "list",
               "focus",
+              "focusResult",
+              "canFocus",
               "close"
             ]
           }
@@ -236,12 +261,15 @@
             "acksSend": false,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal",
               "send",
               "find",
               "focus",
+              "focusResult",
+              "canFocus",
               "openWorkspace"
             ]
           }
@@ -259,6 +287,7 @@
             "acksSend": false,
             "canWait": false,
             "platformHint": {},
+            "paneEnv": null,
             "parts": [
               "session",
               "terminal"

@@ -28,7 +28,10 @@ use serde_json::{Map, Value, json};
 use crate::codex::Sleep;
 use crate::contract::*;
 use crate::harness::{command_argv, harness_or_null, session_via_terminal};
-use crate::hosts::{Probe, Runner, never_exited, opts, quiet_run, resolve_runner, run, stdout};
+use crate::hosts::{
+    FocusReader, HostRead, Probe, Runner, focus_failure, never_exited, opts, quiet_run,
+    resolve_runner, run, stdout,
+};
 use crate::util::{
     current_uid, field, home_dir, non_empty, on_path, parse_json, real_resolve, same_path,
     short_hash, sleep_ms, str_of, tmpdir,
@@ -67,6 +70,8 @@ pub struct HcTerminal {
     pub cwd: String,
     /// The current folder of its foreground process, or the launch folder.
     pub foreground_cwd: String,
+    /// The process in its foreground, or `None` when the core reports none.
+    pub pid: Option<u32>,
     /// The first word of its foreground process's argv.
     pub program: Option<String>,
     /// The app name its program reports with its status (`claude-code`).
@@ -231,6 +236,9 @@ pub fn parse_hc_terminals(stdout: &str) -> Option<Vec<HcTerminal>> {
             address: address.to_string(),
             cwd: cwd.to_string(),
             foreground_cwd: str_of(field(foreground, "cwd")).unwrap_or(cwd).to_string(),
+            pid: field(foreground, "pid")
+                .and_then(Value::as_u64)
+                .and_then(|p| u32::try_from(p).ok()),
             program: argv.and_then(|a| str_of(a.first())).map(String::from),
             app: str_of(field(obj.get("status"), "app")).map(String::from),
             status: str_of(field(obj.get("status"), "state")).map(String::from),
@@ -263,6 +271,8 @@ pub fn hc_send_receipt(res: &CommandResult) -> SendReceipt {
 pub struct WindowTab {
     /// The tab id.
     pub id: String,
+    /// The tab's name, the title the window shows, or `None`.
+    pub name: Option<String>,
     /// Its terminals' addresses.
     pub terminals: Vec<String>,
 }
@@ -305,6 +315,7 @@ pub fn parse_herdr_app_spaces(stdout: &str) -> Option<Vec<WindowSpace>> {
                 .collect();
             tabs.push(WindowTab {
                 id: tab_id.to_string(),
+                name: non_empty(field(Some(tab), "name")).map(String::from),
                 terminals,
             });
         }
@@ -530,12 +541,42 @@ impl HerdrAppHost {
     }
 
     fn window_spaces(&self) -> Option<Vec<WindowSpace>> {
-        let out = quiet_run(
-            &*self.app(),
-            &herdr_app_ls_argv(),
-            &opts(tmpdir(), WINDOW_TIMEOUT_MS),
-        )?;
+        let app = self.app();
+        self.window_spaces_by(&HostRead::Quiet(&*app))
+    }
+
+    /// The window's spaces through `read`, or `None` when no window answers.
+    fn window_spaces_by(&self, read: &HostRead<'_>) -> Option<Vec<WindowSpace>> {
+        let out = read.read(&herdr_app_ls_argv(), &opts(tmpdir(), WINDOW_TIMEOUT_MS))?;
         parse_herdr_app_spaces(&out)
+    }
+
+    /// The tab of the window that holds the terminal at `address`.
+    fn tab_of<'s>(spaces: &'s [WindowSpace], address: &str) -> Option<&'s WindowTab> {
+        spaces
+            .iter()
+            .flat_map(|s| &s.tabs)
+            .find(|t| t.terminals.iter().any(|a| a == address))
+    }
+
+    /// The name of the tab each terminal is in, by address: the title the
+    /// window shows. Empty when there is no terminal to name, no window
+    /// answers or `herdr-app` is not installed.
+    fn tab_names(&self, count: usize) -> BTreeMap<String, String> {
+        let mut names = BTreeMap::new();
+        if count == 0 || !self.app_available() {
+            return names;
+        }
+        for space in self.window_spaces().unwrap_or_default() {
+            for tab in space.tabs {
+                if let Some(name) = tab.name {
+                    for address in tab.terminals {
+                        names.insert(address, name.clone());
+                    }
+                }
+            }
+        }
+        names
     }
 
     fn window_do(&self, command: &str, args: &[(&str, &str)]) -> bool {
@@ -549,8 +590,13 @@ impl HerdrAppHost {
 
     /// Every live terminal on this machine, newest first.
     fn read_terminals(&self) -> Option<Vec<HcTerminal>> {
-        let out = quiet_run(
-            &*self.hc(),
+        let hc = self.hc();
+        self.read_terminals_by(&HostRead::Quiet(&*hc))
+    }
+
+    /// [`HerdrAppHost::read_terminals`] through `read`.
+    fn read_terminals_by(&self, read: &HostRead<'_>) -> Option<Vec<HcTerminal>> {
+        let out = read.read(
             &hc_connect_argv(),
             &self.hc_run(10_000, Some(hc_list_request())),
         )?;
@@ -583,7 +629,11 @@ impl HerdrAppHost {
     /// The terminals a request addresses, newest first, and whether they
     /// were found by the session id's label.
     fn targets(&self, target: &FindQuery) -> (Vec<HcTerminal>, bool) {
-        let all = self.terminals();
+        self.targets_in(target, self.terminals())
+    }
+
+    /// [`HerdrAppHost::targets`] among terminals already read.
+    fn targets_in(&self, target: &FindQuery, all: Vec<HcTerminal>) -> (Vec<HcTerminal>, bool) {
         if let Some(id) = &target.session_id {
             let own: Vec<HcTerminal> = all
                 .iter()
@@ -627,7 +677,7 @@ impl HerdrAppHost {
         }
     }
 
-    fn to_found(t: &HcTerminal, cwd: &str) -> FoundSession {
+    fn to_found(t: &HcTerminal, cwd: &str, names: &BTreeMap<String, String>) -> FoundSession {
         let harness = Self::harness_of(t);
         FoundSession {
             cwd: cwd.to_string(),
@@ -636,6 +686,9 @@ impl HerdrAppHost {
             last_output_at: None,
             handle: Some(Some(t.address.clone())),
             session_id: Some(Self::session_of(t).map(String::from)),
+            title: Some(names.get(&t.address).cloned()),
+            pid: Some(t.pid),
+            ..Default::default()
         }
     }
 }
@@ -679,6 +732,12 @@ impl Host for HerdrAppHost {
         Some(self)
     }
     fn focus_part(&self) -> Option<&dyn FocusPart> {
+        Some(self)
+    }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
         Some(self)
     }
     fn capture_part(&self) -> Option<&dyn CapturePart> {
@@ -736,11 +795,7 @@ impl TerminalPart for HerdrAppHost {
             let Some(now) = self.window_spaces() else {
                 break;
             };
-            let tab = now
-                .iter()
-                .flat_map(|s| &s.tabs)
-                .find(|t| t.terminals.contains(&address));
-            if let Some(tab) = tab {
+            if let Some(tab) = Self::tab_of(&now, &address) {
                 self.window_do("tab.rename", &[("id", &tab.id), ("name", &req.title)]);
                 if req.focus != Some(false) {
                     self.window_do("agent.focus", &[("terminal", &address)]);
@@ -792,10 +847,11 @@ impl SendPart for HerdrAppHost {
 
 impl FindPart for HerdrAppHost {
     fn find(&self, query: &FindQuery) -> Vec<FoundSession> {
-        self.targets(query)
-            .0
+        let (found, _) = self.targets(query);
+        let names = self.tab_names(found.len());
+        found
             .iter()
-            .map(|t| Self::to_found(t, &query.cwd))
+            .map(|t| Self::to_found(t, &query.cwd, &names))
             .collect()
     }
 }
@@ -809,22 +865,75 @@ impl ListPart for HerdrAppHost {
         let Some(all) = self.read_terminals() else {
             return SessionListing::empty(false);
         };
+        let names = self.tab_names(all.len());
         SessionListing {
-            sessions: all.iter().map(|t| Self::to_found(t, &t.cwd)).collect(),
+            sessions: all
+                .iter()
+                .map(|t| Self::to_found(t, &t.cwd, &names))
+                .collect(),
             complete: true,
         }
     }
 }
 
-impl FocusPart for HerdrAppHost {
-    fn focus(&self, query: &FindQuery) -> bool {
+impl FocusAttempt for HerdrAppHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
         if !self.app_available() {
-            return false;
+            return Err(FocusFailure::new(
+                FocusFailureKind::HostUnavailable,
+                "The herdr-app command was not found.",
+            ));
         }
-        let Some(target) = self.targets(query).0.into_iter().next() else {
-            return false;
+        // A stopped core holds no terminal: the first session starts it, so
+        // the answer is the same as for a session that is not open.
+        match self.core_state() {
+            HcCoreState::Stopped => return Err(FocusFailure::no_session(query, None)),
+            HcCoreState::Unknown => {
+                return Err(FocusFailure::new(
+                    FocusFailureKind::HostUnavailable,
+                    "No herdr-core socket was found.",
+                ));
+            }
+            HcCoreState::Running => {}
+        }
+        let core = FocusReader::new("hc", self.hc());
+        let Some(all) = self.read_terminals_by(&HostRead::Focus(&core)) else {
+            return Err(core.failure_or("herdr-core answered with a list that could not be read."));
         };
-        self.window_do("agent.focus", &[("terminal", &target.address)])
+        let Some(target) = self.targets_in(query, all).0.into_iter().next() else {
+            return Err(FocusFailure::no_session(query, None));
+        };
+        if !act {
+            // The window shows a terminal that has a pane or a `herdr.space`
+            // label. One started outside this host with neither is unknown to
+            // it: `agent.focus` then fails, and so does this check, without
+            // trying.
+            let window = FocusReader::new("herdr-app", self.app());
+            let Some(spaces) = self.window_spaces_by(&HostRead::Focus(&window)) else {
+                return Err(window
+                    .failure_or("The Herdr window answered with a list that could not be read."));
+            };
+            return match Self::tab_of(&spaces, &target.address) {
+                Some(_) => Ok(()),
+                None => Err(FocusFailure::new(
+                    FocusFailureKind::Failed,
+                    format!(
+                        "The Herdr window does not show terminal {}.",
+                        target.address
+                    ),
+                )),
+            };
+        }
+        let argv = herdr_app_do_argv("agent.focus", &[("terminal", &target.address)]);
+        let res = run(&*self.app(), &argv, &opts(tmpdir(), WINDOW_TIMEOUT_MS));
+        // Exit 2 is "no Herdr window"; the listing above exits the same way,
+        // so both parts give the same reason.
+        let on_exit = if res.exit_code() == Some(2) {
+            FocusFailureKind::HostUnavailable
+        } else {
+            FocusFailureKind::Failed
+        };
+        focus_failure("herdr-app", &argv, &res, on_exit).map_or(Ok(()), Err)
     }
 }
 

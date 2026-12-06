@@ -17,9 +17,12 @@ use crate::contract::*;
 use crate::harness::{command_argv, session_via_terminal};
 use crate::hosts::registry::{HostStateOptions, registry_dir_of};
 use crate::hosts::session_panes::{bound_pane, recall_session_pane, remember_session_pane};
-use crate::hosts::{Probe, Runner, opts, quiet_run, resolve_runner, run, stdout, strs};
+use crate::hosts::{
+    FocusReader, HostRead, Probe, Runner, focus_move, opts, quiet_run, resolve_runner, run, stdout,
+    strs,
+};
 use crate::util::{
-    hostname, js_num_str, js_to_number, now_ms, on_path, parse_json, read_json, tmpdir,
+    hostname, js_num_str, js_to_number, non_empty, now_ms, on_path, parse_json, read_json, tmpdir,
     write_json_atomic,
 };
 
@@ -214,6 +217,10 @@ pub struct WeztermRow {
     /// The pane's `tty_name`, when reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tty_name: Option<String>,
+    /// What the pane's tab shows: the tab's own title when one was set, else
+    /// the pane's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// One pane at a queried cwd.
@@ -257,6 +264,11 @@ fn wezterm_rows_or_none(
                 .get("tty_name")
                 .and_then(Value::as_str)
                 .filter(|t| !t.is_empty())
+                .map(String::from),
+            // A tab has no title of its own until one is set; it then shows
+            // its active pane's.
+            title: non_empty(obj.get("tab_title"))
+                .or_else(|| non_empty(obj.get("title")))
                 .map(String::from),
         });
     }
@@ -451,8 +463,14 @@ impl WeztermHost {
     }
 
     fn listing(&self, cwd: &Path) -> Option<Listing> {
+        let runner = self.runner();
+        self.listing_by(cwd, &HostRead::Quiet(&*runner))
+    }
+
+    /// [`WeztermHost::listing`] through `read`.
+    fn listing_by(&self, cwd: &Path, read: &HostRead<'_>) -> Option<Listing> {
         let at = now_ms();
-        let out = quiet_run(&*self.runner(), &wezterm_list_argv(), &opts(cwd, 10_000))?;
+        let out = read.read(&wezterm_list_argv(), &opts(cwd, 10_000))?;
         let local = self.opts.local_host.clone().unwrap_or_else(hostname);
         let rows = wezterm_rows_or_none(&out, &self.platform, &local)?;
         Some(Listing { rows, at })
@@ -472,18 +490,26 @@ impl WeztermHost {
         let spawned = live_spawned(&self.registry_dir, &list.rows, list.at);
         panes
             .iter()
-            .map(|(id, cwd)| FoundSession {
-                cwd: cwd.clone(),
-                harness: None,
-                alive: true,
-                last_output_at: None,
-                handle: Some(Some(js_num_str(*id))),
-                session_id: Some(
-                    spawned
-                        .iter()
-                        .find(|e| e.pane_id == *id)
-                        .and_then(|e| e.session_id.clone()),
-                ),
+            .map(|(id, cwd)| {
+                let row = list.rows.iter().find(|r| r.pane_id == *id);
+                FoundSession {
+                    cwd: cwd.clone(),
+                    // The harness is not discoverable and `cli list` has no
+                    // output-recency field.
+                    harness: None,
+                    alive: true,
+                    last_output_at: None,
+                    handle: Some(Some(js_num_str(*id))),
+                    session_id: Some(
+                        spawned
+                            .iter()
+                            .find(|e| e.pane_id == *id)
+                            .and_then(|e| e.session_id.clone()),
+                    ),
+                    title: Some(row.and_then(|r| r.title.clone())),
+                    tty: Some(row.and_then(|r| r.tty_name.clone())),
+                    ..Default::default()
+                }
             })
             .collect()
     }
@@ -496,18 +522,18 @@ impl WeztermHost {
     /// host's (and nothing otherwise), else the pane this host spawned at the
     /// cwd, or with `any` the first pane there.
     fn pane_for(&self, target: &FindQuery, any: bool) -> Option<f64> {
-        if let Some(remembered) = bound_pane(&self.registry_dir, target.session_id.as_deref()) {
-            let list = self.listing(Path::new(&target.cwd))?;
-            let id = js_to_number(&remembered);
-            return self.spawned_and_live(&list, id).then_some(id);
-        }
-        self.pane_at(&target.cwd, any)
+        let list = self.listing(Path::new(&target.cwd))?;
+        self.pane_in(&list, target, any)
     }
 
-    fn pane_at(&self, cwd: &str, any: bool) -> Option<f64> {
-        let list = self.listing(Path::new(cwd))?;
-        let panes = panes_in(&list.rows, cwd, &self.platform);
-        let spawned = self.spawned_in(&list);
+    /// [`WeztermHost::pane_for`] within a listing already read.
+    fn pane_in(&self, list: &Listing, target: &FindQuery, any: bool) -> Option<f64> {
+        if let Some(remembered) = bound_pane(&self.registry_dir, target.session_id.as_deref()) {
+            let id = js_to_number(&remembered);
+            return self.spawned_and_live(list, id).then_some(id);
+        }
+        let panes = panes_in(&list.rows, &target.cwd, &self.platform);
+        let spawned = self.spawned_in(list);
         panes
             .iter()
             .find(|p| spawned.contains(&p.pane_id))
@@ -554,6 +580,12 @@ impl Host for WeztermHost {
         Some(self)
     }
     fn focus_part(&self) -> Option<&dyn FocusPart> {
+        Some(self)
+    }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
         Some(self)
     }
     fn capture_part(&self) -> Option<&dyn CapturePart> {
@@ -689,17 +721,30 @@ impl ListPart for WeztermHost {
     }
 }
 
-impl FocusPart for WeztermHost {
-    fn focus(&self, query: &FindQuery) -> bool {
-        let Some(pane) = self.pane_for(query, true) else {
-            return false;
+impl FocusAttempt for WeztermHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
+        let runner = self.runner();
+        let lookup = FocusReader::new("wezterm", runner.clone());
+        let Some(list) = self.listing_by(Path::new(&query.cwd), &HostRead::Focus(&lookup)) else {
+            return Err(
+                lookup.failure_or("WezTerm answered with a pane list that could not be read.")
+            );
         };
-        quiet_run(
-            &*self.runner(),
+        let Some(pane) = self.pane_in(&list, query, true) else {
+            return Err(FocusFailure::no_session(query, None));
+        };
+        if !act {
+            return Ok(());
+        }
+        // activate-pane selects the pane within its tab/window; the docs do
+        // not say it raises the OS window, so a backgrounded WezTerm may stay
+        // behind.
+        focus_move(
+            "wezterm",
+            &*runner,
             &wezterm_activate_argv(pane),
             &opts(&query.cwd, 10_000),
         )
-        .is_some()
     }
 }
 

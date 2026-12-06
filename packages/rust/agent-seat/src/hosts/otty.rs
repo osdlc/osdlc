@@ -19,7 +19,9 @@ use serde_json::{Map, Value};
 
 use crate::contract::*;
 use crate::harness::{command_line, session_via_terminal};
-use crate::hosts::{Probe, Runner, opts, quiet_run, resolve_runner, run, strs};
+use crate::hosts::{
+    FocusReader, Probe, Runner, focus_move, opts, quiet_run, resolve_runner, run, strs,
+};
 use crate::util::{js_number, on_path, parse_json, session_id_slug, short_hash};
 
 /// The tag appended to the tab title so a later `find` can match it:
@@ -284,6 +286,12 @@ impl Host for OttyHost {
     fn focus_part(&self) -> Option<&dyn FocusPart> {
         Some(self)
     }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
+        Some(self)
+    }
     fn capture_part(&self) -> Option<&dyn CapturePart> {
         Some(self)
     }
@@ -375,21 +383,34 @@ impl FindPart for OttyHost {
             last_output_at: None,
             handle: Some(Some(pane)),
             session_id: None,
+            ..Default::default()
         }]
     }
 }
 
-impl FocusPart for OttyHost {
-    fn focus(&self, query: &FindQuery) -> bool {
-        let Some(pane) = self.resolve_pane(query, OttyPick::default()) else {
-            return false;
+impl FocusAttempt for OttyHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
+        let runner = self.runner();
+        let lookup = FocusReader::new("otty", runner.clone());
+        let Some(out) = lookup.read(&otty_list_argv(), &opts(&query.cwd, 10_000)) else {
+            return Err(lookup.failure_or("otty gave no pane list."));
         };
-        quiet_run(
-            &*self.runner(),
+        let pick = OttyPick {
+            session_id: query.session_id.clone(),
+            ..OttyPick::default()
+        };
+        let Some(pane) = parse_otty_panes(&out, &query.cwd, &pick).into_iter().next() else {
+            return Err(FocusFailure::no_session(query, None));
+        };
+        if !act {
+            return Ok(());
+        }
+        focus_move(
+            "otty",
+            &*runner,
             &otty_focus_argv(&pane),
             &opts(&query.cwd, 10_000),
         )
-        .is_some()
     }
 }
 

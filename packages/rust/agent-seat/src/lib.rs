@@ -23,6 +23,8 @@
 //! - [`hosts`]: the built-in hosts, one module each, and their pure argv
 //!   builders and parsers.
 //! - [`open_workspace`]: the policy for opening an IDE workspace first.
+//! - [`list_harness_processes`]: every harness process on the machine,
+//!   whatever started it, and the pane each one runs in (experimental).
 //!
 //! # Example
 //!
@@ -44,6 +46,7 @@ pub mod contract;
 pub mod harness;
 pub mod hosts;
 pub mod open_workspace;
+mod processes;
 mod util;
 
 use std::path::PathBuf;
@@ -63,6 +66,9 @@ pub use hosts::jetbrains::{JETBRAINS_PROTOCOL, JetbrainsSettings};
 pub use hosts::registry::{HostStateOptions, host_registry_dir};
 pub use open_workspace::ensure_workspace;
 pub use osdlc_agent_call::{ClaudeLaunchFlags, ModelChoice};
+pub use processes::{
+    HarnessProcessListing, ListHarnessProcessesOptions, ReadPath, list_harness_processes,
+};
 pub use util::{on_path, pid_alive, session_id_slug};
 
 use hosts::cmux::{CmuxOptions, make_cmux_host};

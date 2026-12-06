@@ -1,10 +1,10 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.12.0",
+  "referenceVersion": "0.13.0",
   "sections": {
     "host_tmux": {
-      "description": "The tmux host over a scripted `tmux`: launching (with and without a held wait, its polls, deadline and failed polls), a session through its terminal, sending by load-buffer, paste and Enter, finding a session by cwd, by session id or by a run-named session, listing, capture, focus (only inside tmux), close and interrupt (by id, never falling back to the cwd).",
+      "description": "The tmux host over a scripted `tmux`: launching (with and without a held wait, its polls, deadline and failed polls), a session through its terminal, sending by load-buffer, paste and Enter, finding a session (with its pane's process, terminal and window name) by cwd, by session id or by a run-named session, listing, capture, focus (only inside tmux), close and interrupt (by id, never falling back to the cwd). The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
       "cases": [
         {
           "name": "terminal creates a detached session",
@@ -2152,10 +2152,18 @@
             "script": [
               {
                 "argv": [
+                  "-u",
                   "has-session",
                   "-t",
-                  "=sd-70467eff2e0a"
-                ]
+                  "=sd-70467eff2e0a",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
+                ],
+                "stdout": "700\t/dev/ttys020\tclaude: fixing tests\n"
               }
             ],
             "steps": [
@@ -2177,7 +2185,10 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "sd-70467eff2e0a",
-                    "sessionId": null
+                    "sessionId": null,
+                    "pid": 700,
+                    "tty": "/dev/ttys020",
+                    "title": "claude: fixing tests"
                   }
                 ]
               }
@@ -2186,9 +2197,16 @@
               {
                 "bin": "tmux",
                 "argv": [
+                  "-u",
                   "has-session",
                   "-t",
-                  "=sd-70467eff2e0a"
+                  "=sd-70467eff2e0a",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -2206,10 +2224,18 @@
             "script": [
               {
                 "argv": [
+                  "-u",
                   "has-session",
                   "-t",
-                  "=sd-pr_7-4e959588"
-                ]
+                  "=sd-pr_7-4e959588",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
+                ],
+                "stdout": "710\t/dev/ttys021\tzsh\n"
               }
             ],
             "steps": [
@@ -2232,7 +2258,10 @@
                     "alive": true,
                     "lastOutputAt": null,
                     "handle": "sd-pr_7-4e959588",
-                    "sessionId": "pr 7"
+                    "sessionId": "pr 7",
+                    "pid": 710,
+                    "tty": "/dev/ttys021",
+                    "title": "zsh"
                   }
                 ]
               }
@@ -2241,9 +2270,16 @@
               {
                 "bin": "tmux",
                 "argv": [
+                  "-u",
                   "has-session",
                   "-t",
-                  "=sd-pr_7-4e959588"
+                  "=sd-pr_7-4e959588",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-pr_7-4e959588:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -2261,12 +2297,19 @@
             "script": [
               {
                 "argv": [
+                  "-u",
                   "has-session",
                   "-t",
-                  "=sd-70467eff2e0a"
+                  "=sd-70467eff2e0a",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
                 ],
                 "exitCode": 1,
-                "stderr": "can't find session"
+                "stderr": "can't find session: sd-70467eff2e0a"
               }
             ],
             "steps": [
@@ -2288,9 +2331,16 @@
               {
                 "bin": "tmux",
                 "argv": [
+                  "-u",
                   "has-session",
                   "-t",
-                  "=sd-70467eff2e0a"
+                  "=sd-70467eff2e0a",
+                  ";",
+                  "display-message",
+                  "-p",
+                  "-t",
+                  "=sd-70467eff2e0a:",
+                  "#{pane_pid}\t#{pane_tty}\t#{window_name}"
                 ],
                 "cwd": "/work/app",
                 "timeoutMs": 10000
@@ -2311,9 +2361,9 @@
                   "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
                 ],
-                "stdout": "sd-70467eff2e0a\t0\t\t/work/app\nsd-pr_7-4e959588\t1\tcHIgNw\t/work/app\nodd line"
+                "stdout": "sd-70467eff2e0a\t0\t\t700\t/dev/ttys020\tclaude\t/work/app\nsd-pr_7-4e959588\t1\tcHIgNw\t710\t/dev/ttys021\twin\tname\t/work/app\nodd line"
               }
             ],
             "steps": [
@@ -2333,7 +2383,10 @@
                       "alive": true,
                       "lastOutputAt": null,
                       "handle": "sd-70467eff2e0a",
-                      "sessionId": null
+                      "sessionId": null,
+                      "pid": 700,
+                      "tty": "/dev/ttys020",
+                      "title": "claude"
                     },
                     {
                       "cwd": "/work/app",
@@ -2341,7 +2394,10 @@
                       "alive": false,
                       "lastOutputAt": null,
                       "handle": "sd-pr_7-4e959588",
-                      "sessionId": "pr 7"
+                      "sessionId": "pr 7",
+                      "pid": 710,
+                      "tty": "/dev/ttys021",
+                      "title": "win\tname"
                     }
                   ],
                   "complete": false
@@ -2355,7 +2411,7 @@
                   "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
                 ],
                 "cwd": "$TMP",
                 "timeoutMs": 10000
@@ -2376,7 +2432,7 @@
                   "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
                 ],
                 "exitCode": 1,
                 "stderr": "no server running on /tmp/tmux-501/default\n"
@@ -2404,7 +2460,7 @@
                   "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
                 ],
                 "cwd": "$TMP",
                 "timeoutMs": 10000
@@ -2425,7 +2481,7 @@
                   "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
                 ],
                 "exitCode": 1,
                 "stderr": "error connecting to /tmp/tmux-0/default (No such file or directory)\n"
@@ -2453,7 +2509,7 @@
                   "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
                 ],
                 "cwd": "$TMP",
                 "timeoutMs": 10000
@@ -2474,7 +2530,7 @@
                   "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
                 ],
                 "exitCode": 1,
                 "stderr": "error connecting to /tmp/x (Permission denied)"
@@ -2502,7 +2558,7 @@
                   "-u",
                   "list-sessions",
                   "-F",
-                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}"
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
                 ],
                 "cwd": "$TMP",
                 "timeoutMs": 10000
@@ -3072,6 +3128,561 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "focusResult outside tmux is unsupported",
+          "input": {
+            "script": [],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "unsupported",
+                    "message": "Only a program inside tmux can switch to a session."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "unsupported",
+                    "message": "Only a program inside tmux can switch to a session."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "canFocus checks the session, focusResult switches to it",
+          "input": {
+            "options": {
+              "inside": true
+            },
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              },
+              {
+                "argv": [
+                  "switch-client",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "switch-client",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no session is not-found",
+          "input": {
+            "options": {
+              "inside": true
+            },
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-pr_7-4e959588"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session"
+              },
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "exitCode": 1,
+                "stderr": "can't find session"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app for session 'pr 7'."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-pr_7-4e959588"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when tmux is not installed is host-unavailable",
+          "input": {
+            "options": {
+              "inside": true
+            },
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "stop": "spawn",
+                "error": "spawn tmux ENOENT"
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`tmux` is not installed or not on PATH.",
+                    "detail": "spawn tmux ENOENT"
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`tmux` is not installed or not on PATH.",
+                    "detail": "spawn tmux ENOENT"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when tmux does not answer in time is host-unavailable",
+          "input": {
+            "options": {
+              "inside": true
+            },
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "stop": "timeout"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`tmux` timed out and was stopped.",
+                    "detail": "scripted timeout"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult in a folder that no longer exists is not-found",
+          "input": {
+            "options": {
+              "inside": true
+            },
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "stop": "spawn",
+                "error": "uv_spawn ENOENT: cwd /work/app"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "The working directory is missing or is not a directory.",
+                    "detail": "uv_spawn ENOENT: cwd /work/app"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when switch-client fails is failed",
+          "input": {
+            "options": {
+              "inside": true
+            },
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              },
+              {
+                "argv": [
+                  "switch-client",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "exitCode": 1,
+                "stderr": "no current client\nmore text"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "no current client",
+                    "detail": "no current client\nmore text"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "switch-client",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "tryFocus and checkFocus use the focus parts",
+          "input": {
+            "options": {
+              "inside": true
+            },
+            "script": [
+              {
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              },
+              {
+                "argv": [
+                  "switch-client",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "checkFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "tryFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "has-session",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "tmux",
+                "argv": [
+                  "switch-client",
+                  "-t",
+                  "=sd-70467eff2e0a"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
         }
       ]
     }

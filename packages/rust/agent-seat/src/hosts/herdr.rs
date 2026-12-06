@@ -26,7 +26,10 @@ use crate::hosts::session_panes::{
     RememberedPane, SessionPane, recall_session_pane, remember_session_pane,
     remembered_session_panes, session_of_pane,
 };
-use crate::hosts::{Probe, Runner, opts, quiet_run, resolve_runner, run, stderr, stdout};
+use crate::hosts::{
+    FocusReader, HostRead, Probe, Runner, focus_move, opts, quiet_run, resolve_runner, run, stderr,
+    stdout,
+};
 use crate::util::{on_path, parse_json, same_path, str_of, tmpdir};
 
 /// Milliseconds `agent prompt --wait` may wait for the agent to react.
@@ -296,21 +299,31 @@ impl HerdrHost {
     /// The panes a request addresses: the remembered pane if herdr still
     /// lists it at the cwd it was opened in, else the panes at the cwd.
     fn live_panes(&self, target: &FindQuery, bound: Option<&RememberedPane>) -> Vec<HerdrPane> {
-        let Some(out) = quiet_run(
-            &*self.runner(),
+        let runner = self.runner();
+        self.live_panes_or_none(target, bound, &HostRead::Quiet(&*runner))
+            .unwrap_or_default()
+    }
+
+    /// [`HerdrHost::live_panes`], with `None` when herdr gave no pane list
+    /// (not running, or the call failed).
+    fn live_panes_or_none(
+        &self,
+        target: &FindQuery,
+        bound: Option<&RememberedPane>,
+        read: &HostRead<'_>,
+    ) -> Option<Vec<HerdrPane>> {
+        let out = read.read(
             &herdr_pane_list_argv(self.session()),
             &opts(&target.cwd, 10_000),
-        ) else {
-            return Vec::new();
-        };
+        )?;
         let panes = parse_herdr_panes(&out);
-        match bound {
+        Some(match bound {
             None => herdr_panes_at(&panes, &target.cwd),
             Some(b) => panes
                 .into_iter()
                 .filter(|p| p.pane_id == b.pane && pane_at(p, &b.cwd))
                 .collect(),
-        }
+        })
     }
 
     fn to_found(p: &HerdrPane, cwd: &str, remembered: &[SessionPane]) -> FoundSession {
@@ -323,6 +336,7 @@ impl HerdrHost {
             session_id: Some(session_of_pane(remembered, &p.pane_id, |r| {
                 pane_at(p, &r.cwd)
             })),
+            ..Default::default()
         }
     }
 }
@@ -359,6 +373,12 @@ impl Host for HerdrHost {
         Some(self)
     }
     fn focus_part(&self) -> Option<&dyn FocusPart> {
+        Some(self)
+    }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
         Some(self)
     }
     fn capture_part(&self) -> Option<&dyn CapturePart> {
@@ -517,25 +537,37 @@ impl ListPart for HerdrHost {
     }
 }
 
-impl FocusPart for HerdrHost {
-    fn focus(&self, query: &FindQuery) -> bool {
-        let bound = self.recall(query);
-        let Some(target) = self.live_panes(query, bound.as_ref()).into_iter().next() else {
-            return false;
-        };
+impl FocusAttempt for HerdrHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
+        // A herdr that is not running exits nonzero with
+        // `server_not_running`: `host-unavailable`, with that text as the
+        // detail.
         let runner = self.runner();
+        let lookup = FocusReader::new("herdr", runner.clone());
+        let bound = self.recall(query);
+        let Some(panes) = self.live_panes_or_none(query, bound.as_ref(), &HostRead::Focus(&lookup))
+        else {
+            return Err(lookup.failure_or("herdr gave no pane list."));
+        };
+        let Some(target) = panes.into_iter().next() else {
+            return Err(FocusFailure::no_session(query, None));
+        };
+        if !act {
+            return Ok(());
+        }
         let o = opts(&query.cwd, 10_000);
-        let ws = run(
+        focus_move(
+            "herdr",
             &*runner,
             &herdr_workspace_focus_argv(&target.workspace_id, self.session()),
             &o,
-        );
-        ran(&ws)
-            && ran(&run(
-                &*runner,
-                &herdr_tab_focus_argv(&target.tab_id, self.session()),
-                &o,
-            ))
+        )?;
+        focus_move(
+            "herdr",
+            &*runner,
+            &herdr_tab_focus_argv(&target.tab_id, self.session()),
+            &o,
+        )
     }
 }
 

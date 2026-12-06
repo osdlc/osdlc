@@ -19,7 +19,9 @@ use serde_json::Value;
 
 use crate::contract::*;
 use crate::harness::{command_line, harness_or_null, session_via_terminal};
-use crate::hosts::{Probe, Runner, opts, quiet_run, resolve_runner, run, strs};
+use crate::hosts::{
+    FocusReader, HostRead, Probe, Runner, focus_move, opts, quiet_run, resolve_runner, run, strs,
+};
 use crate::util::{non_empty, on_path, parse_json, real_resolve, session_id_slug};
 
 const MARKER_PREFIX: &str = "agent-seat:";
@@ -168,6 +170,7 @@ pub fn parse_cmux_sessions(stdout: &str, cwd: &str) -> Vec<FoundSession> {
                 None => workspace.to_string(),
             })),
             session_id: None,
+            ..Default::default()
         });
     }
     found
@@ -259,6 +262,7 @@ fn bare_found(cwd: &str, handle: &str) -> FoundSession {
         last_output_at: None,
         handle: Some(Some(handle.to_string())),
         session_id: None,
+        ..Default::default()
     }
 }
 
@@ -334,6 +338,12 @@ impl Host for CmuxHost {
     fn focus_part(&self) -> Option<&dyn FocusPart> {
         Some(self)
     }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
+        Some(self)
+    }
     fn capture_part(&self) -> Option<&dyn CapturePart> {
         Some(self)
     }
@@ -372,8 +382,17 @@ impl FindPart for CmuxHost {
         let Some(runner) = self.runner() else {
             return Vec::new();
         };
+        self.locate(query, &HostRead::Quiet(&*runner))
+    }
+}
+
+impl CmuxHost {
+    /// The sessions at `query.cwd`, as `find` reports them: saved hook-store
+    /// rows first, then the workspaces cmux lists. `read` runs the cmux
+    /// commands.
+    fn locate(&self, query: &FindQuery, read: &HostRead<'_>) -> Vec<FoundSession> {
         let cwd = Path::new(&query.cwd);
-        let run_quiet = |argv: &[String]| quiet_run(&*runner, argv, &opts(cwd, 10_000));
+        let run_quiet = |argv: &[String]| read.read(argv, &opts(cwd, 10_000));
         let from_store = run_quiet(&cmux_sessions_argv(&query.cwd))
             .map(|s| parse_cmux_sessions(&s, &query.cwd))
             .unwrap_or_default();
@@ -479,20 +498,34 @@ impl SendPart for CmuxHost {
     }
 }
 
-impl FocusPart for CmuxHost {
-    fn focus(&self, query: &FindQuery) -> bool {
-        let found = self.find(query);
-        let (Some(handle), Some(runner)) = (
-            found.first().and_then(|f| f.handle.clone().flatten()),
-            self.runner(),
-        ) else {
-            return false;
+impl FocusAttempt for CmuxHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
+        let Some(runner) = self.runner() else {
+            return Err(FocusFailure::new(
+                FocusFailureKind::HostUnavailable,
+                "The cmux command was not found.",
+            ));
         };
-        ran(&run(
-            &*runner,
-            &cmux_focus_argv(&handle),
-            &opts(&query.cwd, 10_000),
-        ))
+        let run_opts = opts(&query.cwd, 10_000);
+        // Bringing a workspace forward needs the socket, and the workspace
+        // list is the call that shows whether it answers: a row saved in the
+        // hook store proves nothing about it.
+        let lookup = FocusReader::new("cmux", runner.clone());
+        if lookup
+            .read(&cmux_workspace_list_argv(), &run_opts)
+            .is_none()
+        {
+            return Err(lookup.failure_or("cmux gave no workspace list."));
+        }
+        // The same lookup `find` does, reusing the list just read.
+        let found = self.locate(query, &HostRead::Focus(&lookup));
+        let Some(handle) = found.first().and_then(|f| f.handle.clone().flatten()) else {
+            return Err(FocusFailure::no_session(query, None));
+        };
+        if !act {
+            return Ok(());
+        }
+        focus_move("cmux", &*runner, &cmux_focus_argv(&handle), &run_opts)
     }
 }
 

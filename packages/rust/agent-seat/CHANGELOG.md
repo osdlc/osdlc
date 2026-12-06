@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Level with `@osdlc/agent-seat` 0.14.0. `try_focus` and `check_focus` say
+  why a session was not, or cannot be, brought forward: a `FocusFailure`
+  whose `kind` is `NotFound`, `HostUnavailable`, `Unsupported` or `Failed`,
+  with the host's own message and output. The built-in hosts back them with
+  the new optional parts `FocusResultPart` and `CanFocusPart`; `HostPart`
+  gains `FocusResult` and `CanFocus`, and a host of your own gets all three
+  focus parts from one `FocusAttempt` impl.
+- `list_harness_processes` lists every harness process on the machine,
+  whatever started it, with its harness, pid, folder, terminal, conversation
+  id and the session id it was opened for, and places each one in the pane
+  of a listed host. Experimental: run on macOS and Linux only.
+- `FoundSession` gains `title` (what the host shows now: Orca, the Herdr
+  app, tmux and WezTerm), `pid` and `tty` (the join keys: tmux both, WezTerm
+  the `tty`, the Herdr app the foreground `pid`) and `processes`. `Host`
+  gains `pane_env`; Orca declares `ORCA_TERMINAL_HANDLE`.
+- `tmux_list_all_argv` prints the pane's process, terminal and window name,
+  and `parse_tmux_sessions` reads that format. New `tmux_pane_argv` and
+  `tmux_live_pane_argv`; `find` reads the session's pane in the same tmux
+  call that checks it exists.
+- `find` and `list` run `herdr-app ls` on the Herdr app when there is a
+  terminal to name, and the cmux focus lists workspaces first.
+
 - The Rust twin of `@osdlc/agent-seat` 0.12.0, numbered with it. The host
   contract in parts (`Host`, one trait per part, `require_part`,
   `HostPartMissing`, `HostError`), `host_registry` with the eleven built-in

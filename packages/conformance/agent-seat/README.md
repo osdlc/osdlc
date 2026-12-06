@@ -26,7 +26,7 @@ case they skip without a `platforms` or `skip` reason.
 
 ## Sections
 
-775 cases.
+862 cases.
 
 | Section | Cases | What it checks |
 |---|---|---|
@@ -35,7 +35,7 @@ case they skip without a `platforms` or `skip` reason.
 | `names` | 19 | tmux session names, the otty tag, the cmux marker, the Herdr app space id, `hostRegistryDir` |
 | `harness` | 76 | `harnessArgv`, `harnessOrNull`, `validateHarness`, `withEnv`, `envPrefixLine`, `commandArgv`, `commandLine`, `sessionIdSlug` |
 | `native_send` | 4 | `harnessNativeSend`: `codex queue`, and null for a harness without one |
-| `contract` | 90 | each built-in host's name, platforms, hints, acks, waiting and parts; `requirePart`; `supportsPlatform` |
+| `contract` | 90 | each built-in host's name, platforms, hints, acks, waiting, pane variable and parts; `requirePart`; `supportsPlatform` |
 | `constants` | 11 | the exported constants |
 | `codex` | 37 | codex's rollout files: the sessions folder, the meta line, name and creation times, the day folders, the walk and `findCodexSessionId` |
 | `wrapper_session` | 12 | `wrapperSession` over a recording terminal, with codex's session id read back |
@@ -44,17 +44,18 @@ case they skip without a `platforms` or `skip` reason.
 | `hc_socket` | 19 | where the Herdr app's core socket is looked for, and the core state |
 | `resolve_orca_handle` | 8 | `resolveOrcaHandle` over a scripted `orca terminal list` |
 | `open_workspace` | 5 | `ensureWorkspace`, over the JetBrains host |
-| `host_terminal` | 7 | the terminal host over a scripted stream runner |
-| `host_tmux` | 38 | the tmux host, including a held wait with its polls and deadline |
-| `host_wezterm` | 31 | the WezTerm host and its spawn records |
-| `host_cmux` | 26 | the cmux host |
-| `host_herdr` | 29 | the herdr host |
-| `host_herdr_app` | 33 | the Herdr app host over `hc` and `herdr-app` |
-| `host_orca` | 33 | the Orca host |
-| `host_otty` | 18 | the otty host |
-| `host_vscode` | 22 | the VS Code host over a scripted window transport |
-| `host_jetbrains` | 32 | the JetBrains host over its registry files and a scripted `curl` |
+| `host_terminal` | 8 | the terminal host over a scripted stream runner |
+| `host_tmux` | 46 | the tmux host, including a held wait with its polls and deadline |
+| `host_wezterm` | 36 | the WezTerm host and its spawn records |
+| `host_cmux` | 32 | the cmux host |
+| `host_herdr` | 33 | the herdr host |
+| `host_herdr_app` | 43 | the Herdr app host over `hc` and `herdr-app` |
+| `host_orca` | 42 | the Orca host |
+| `host_otty` | 22 | the otty host |
+| `host_vscode` | 28 | the VS Code host over a scripted window transport |
+| `host_jetbrains` | 41 | the JetBrains host over its registry files and a scripted `curl` |
 | `host_window` | 10 | the window host over a scripted opener |
+| `list_harness_processes` | 25 | `listHarnessProcesses` over a scripted `ps` and `lsof`, with the files it reads and the hosts whose panes it joins |
 
 Each section's `description` says what its inputs mean.
 
@@ -70,7 +71,16 @@ dirModes?, now?}`: the host's options, the scripted answers, and the parts to
 call in order (`{part, args}`). Its `expect` is `{steps, calls, files,
 sleeps?, notices?, deadlines?}`: each step's `{value}` or `{error}`, every
 command the host ran, the files under the runtime folder afterwards, and
-the sleeps, notices and deadlines it took.
+the sleeps, notices and deadlines it took. Besides the parts, a step may be
+`tryFocus` or `checkFocus`, which call the free functions on the host. A
+focus result reads `{ok: true}` or `{ok: false, error: {kind, message,
+hint?, detail?}}`.
+
+A `list_harness_processes` case is `{platform?, script, texts?, links?,
+hosts?, home?, env?}`: the scripted `ps` and `lsof` answers, the text each
+file path reads as and the target each link reads as (any other path reads
+as missing), and the hosts to join, `{name, options}`, built as a host case
+builds them on the same script. Its `expect` is `{listing, calls}`.
 
 ## The scripted world
 
@@ -81,7 +91,9 @@ Each case gets a fresh runtime folder and a fake clock.
   matching answer again; else it fails to spawn with
   `scripted runner: no answer for: <bin> <argv>`. An answer gives `exitCode`,
   `stdout` and `stderr`, or `stop` (`timeout`, `spawn` or `signal`) for a run
-  that never exited.
+  that never exited. A scripted `spawn` stop is read by its `error` text, as
+  a real one is: `: cwd ` is a missing folder, `ENOENT` a missing binary,
+  `EACCES`, `EPERM` or `ENOEXEC` one that cannot run.
 - A command is recorded as `{bin, argv, input?, env?, cwd, timeoutMs?}`,
   `env` with its keys sorted and `null` for an unset. The VS Code transport
   records `{bin: "vscode", argv: [pid, op], body, timeoutMs?}`. Past 200

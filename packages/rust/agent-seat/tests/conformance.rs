@@ -62,11 +62,12 @@ use agent_seat::hosts::window::{
 use agent_seat::{
     Binary, ClaudeLaunchFlags, CommandRequest, EnvOverrides, FindQuery, HOST_NAMES, HOST_PARTS,
     Host, HostError, HostName, HostPart, HostPartMissing, HostRegistryOptions, HostStateOptions,
-    JETBRAINS_PROTOCOL, JetbrainsSettings, ModelChoice, Platform, Platforms, SESSION_ID_ENV,
-    SendRequest, SessionRequest, WAIT_TIMEOUT_EXIT, command_argv, command_line, ensure_workspace,
-    env_prefix_line, harness_argv, harness_native_send, harness_or_null, has_part, host_can_wait,
-    host_registry, host_registry_dir, part, require_part, session_id_slug, supports_platform,
-    validate_harness, with_env,
+    JETBRAINS_PROTOCOL, JetbrainsSettings, ListHarnessProcessesOptions, ModelChoice, Platform,
+    Platforms, ReadPath, SESSION_ID_ENV, SendRequest, SessionRequest, WAIT_TIMEOUT_EXIT,
+    check_focus, command_argv, command_line, ensure_workspace, env_prefix_line, harness_argv,
+    harness_native_send, harness_or_null, has_part, host_can_wait, host_registry,
+    host_registry_dir, list_harness_processes, part, require_part, session_id_slug,
+    supports_platform, try_focus, validate_harness, with_env,
 };
 use command_seam::{
     CommandResult, CommandRunner, EnvMode, RunOptions, SpawnProblem, StopReason, StreamRunner,
@@ -521,6 +522,26 @@ fn set_folder_modes(dir: &Path) {
     }
 }
 
+/// What kind of failed spawn an error text describes, as the TypeScript
+/// runner's `classifyFailure` reads it: a working-directory error first (its
+/// text also says `ENOENT`), then a missing binary, then one that cannot run.
+fn spawn_problem(error: &str) -> SpawnProblem {
+    let word = |w: &str| {
+        error
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|x| x == w)
+    };
+    if error.contains(": cwd ") {
+        SpawnProblem::BadCwd
+    } else if word("ENOENT") || error.contains("Executable not found in $PATH") {
+        SpawnProblem::NotFound
+    } else if word("EACCES") || word("EPERM") || word("ENOEXEC") {
+        SpawnProblem::NotExecutable
+    } else {
+        SpawnProblem::Other
+    }
+}
+
 /// A scripted answer as a command result.
 fn result_of(a: Option<&Answer>, unanswered: &str) -> CommandResult {
     let Some(a) = a else {
@@ -532,7 +553,7 @@ fn result_of(a: Option<&Answer>, unanswered: &str) -> CommandResult {
     if let Some(stop) = &a.stop {
         let reason = match stop.as_str() {
             "timeout" => StopReason::Timeout,
-            "spawn" => StopReason::Spawn(SpawnProblem::Other),
+            "spawn" => StopReason::Spawn(spawn_problem(a.error.as_deref().unwrap_or_default())),
             "signal" => StopReason::Signal,
             other => panic!("no stop {other}"),
         };
@@ -925,6 +946,16 @@ fn step(host: &dyn Host, s: &Value, w: &W) -> Outcome {
             let p = require_part::<part::Focus>(host).map_err(missing)?;
             Ok(p.focus(&query()).into())
         }
+        "focusResult" => {
+            let p = require_part::<part::FocusResult>(host).map_err(missing)?;
+            Ok(focus_json(p.focus_result(&query())))
+        }
+        "canFocus" => {
+            let p = require_part::<part::CanFocus>(host).map_err(missing)?;
+            Ok(focus_json(p.can_focus(&query())))
+        }
+        "tryFocus" => Ok(focus_json(try_focus(host, &query()))),
+        "checkFocus" => Ok(focus_json(check_focus(host, &query()))),
         "capture" => {
             let p = require_part::<part::Capture>(host).map_err(missing)?;
             Ok(to_json(&p.capture(&query())))
@@ -938,6 +969,14 @@ fn step(host: &dyn Host, s: &Value, w: &W) -> Outcome {
             Ok(p.interrupt(&query()).into())
         }
         other => panic!("no part {other}"),
+    }
+}
+
+/// A focus result as the TypeScript `Result` writes it.
+fn focus_json(r: agent_seat::FocusResult) -> Value {
+    match r {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => json!({ "ok": false, "error": to_json(&e) }),
     }
 }
 
@@ -1087,6 +1126,8 @@ fn argv_fn(name: &str, a: &[Value], _: &W) -> Outcome {
         "tmuxPasteBufferArgv" => ok(tmux::tmux_paste_buffer_argv(s(0))),
         "tmuxSendEnterArgv" => ok(tmux::tmux_send_enter_argv(s(0))),
         "tmuxHasSessionArgv" => ok(tmux::tmux_has_session_argv(s(0))),
+        "tmuxPaneArgv" => ok(tmux::tmux_pane_argv(s(0))),
+        "tmuxLivePaneArgv" => ok(tmux::tmux_live_pane_argv(s(0))),
         "tmuxAttachArgv" => ok(tmux::tmux_attach_argv(s(0))),
         "tmuxSwitchClientArgv" => ok(tmux::tmux_switch_client_argv(s(0))),
         "tmuxListSessionsArgv" => ok(tmux::tmux_list_sessions_argv()),
@@ -1472,6 +1513,7 @@ fn contract(input: &Value) -> Outcome {
         "acksSend": host.acks_send(),
         "canWait": host_can_wait(name),
         "platformHint": hints,
+        "paneEnv": host.pane_env(),
         "parts": parts,
     }))
 }
@@ -1561,6 +1603,49 @@ fn orca_handle(input: &Value) -> Outcome {
     Ok(w.normalize(json!({ "handle": handle, "calls": w.calls() })))
 }
 
+/// A case's file reads: `path` to text.
+fn read_of(v: Option<&Value>) -> ReadPath {
+    let map: BTreeMap<String, String> = from_or_default(v.unwrap_or(&Value::Null));
+    Arc::new(move |p: &str| map.get(p).cloned())
+}
+
+/// `list_harness_processes` over a scripted `ps` and `lsof`, the case's
+/// `texts` and `links` as the files it reads, and `hosts` built as a host case
+/// builds them, on the same script.
+fn harness_processes(input: &Value) -> Outcome {
+    let (w, ex) = World::new(input);
+    let hosts: Vec<Box<dyn Host>> = ex
+        .get("hosts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|h| build_host(text(&h["name"]), h.get("options").unwrap_or(&json!({})), &w))
+        .collect();
+    let refs: Vec<&dyn Host> = hosts.iter().map(|h| &**h).collect();
+    let listing = list_harness_processes(
+        &refs,
+        &ListHarnessProcessesOptions {
+            platform: Some(Platform::from_name(
+                ex.get("platform")
+                    .and_then(Value::as_str)
+                    .unwrap_or("darwin"),
+            )),
+            ps: Some(w.runner("ps")),
+            lsof: Some(w.runner("lsof")),
+            read_text: Some(read_of(ex.get("texts"))),
+            read_link: Some(read_of(ex.get("links"))),
+            home: Some(
+                ex.get("home")
+                    .and_then(Value::as_str)
+                    .unwrap_or("/home/me")
+                    .to_string(),
+            ),
+            env: Some(from_or_default(ex.get("env").unwrap_or(&Value::Null))),
+        },
+    );
+    Ok(w.normalize(json!({ "listing": to_json(&listing), "calls": w.calls() })))
+}
+
 const HOST_SECTIONS: [(&str, &str); 11] = [
     ("host_terminal", "terminal"),
     ("host_tmux", "tmux"),
@@ -1595,6 +1680,7 @@ fn run(section: &str, input: &Value) -> Outcome {
         "native_send" => native_send(input),
         "open_workspace" => open_workspace(input),
         "resolve_orca_handle" => orca_handle(input),
+        "list_harness_processes" => harness_processes(input),
         other => panic!("no runner for section {other}"),
     }
 }
@@ -1617,6 +1703,7 @@ const SECTIONS: &[&str] = &[
     "host_vscode",
     "host_wezterm",
     "host_window",
+    "list_harness_processes",
     "names",
     "native_send",
     "open_workspace",

@@ -13,7 +13,7 @@
 
 use std::path::{Path, PathBuf};
 
-use command_seam::{CommandRunner, failure_text, ran};
+use command_seam::{CommandResult, CommandRunner, failure_text, ran};
 use serde_json::Value;
 
 use crate::contract::*;
@@ -22,7 +22,10 @@ use crate::hosts::registry::{HostStateOptions, registry_dir_of};
 use crate::hosts::session_panes::{
     SessionPane, bound_pane, remember_session_pane, remembered_session_panes, session_of_pane,
 };
-use crate::hosts::{Runner, never_exited, opts, resolve_runner, run, stderr, stdout, strs};
+use crate::hosts::{
+    Runner, focus_failure, focus_move, never_exited, opts, resolve_runner, run, stderr, stdout,
+    strs,
+};
 use crate::util::{as_integer, field, non_empty, on_path, parse_json, same_path, tmpdir};
 
 /// The CLI the app bundle ships when `orca` is not on `PATH`.
@@ -150,6 +153,13 @@ pub fn is_orca_handle_stale(stdout: &str) -> bool {
         == Some("terminal_handle_stale")
 }
 
+/// True when Orca answered that no workspace matches the worktree selector:
+/// it is running and holds no terminal for that folder.
+fn is_orca_selector_not_found(stdout: &str) -> bool {
+    let parsed = parse_json(stdout);
+    non_empty(field(field(parsed.as_ref(), "error"), "code")) == Some("selector_not_found")
+}
+
 /// Argv for `orca terminal list --worktree path:<cwd> [--limit <n>] --json`.
 pub fn orca_find_argv(query: &FindQuery, limit: Option<i64>) -> Vec<String> {
     let mut argv = strs(["terminal", "list", "--worktree"]);
@@ -224,6 +234,10 @@ fn parse_terminals(stdout: &str, cwd: Option<&str>) -> Vec<OrcaTerminal> {
                 last_output_at: iso_timestamp(e.get("lastOutputAt")),
                 handle: Some(e.get("handle").and_then(Value::as_str).map(String::from)),
                 session_id: None,
+                // What the tab shows now: the program in it sets it, and Orca
+                // puts the folder back when that program exits.
+                title: Some(non_empty(e.get("title")).map(String::from)),
+                ..Default::default()
             },
             writable: e.get("writable") == Some(&Value::Bool(true)),
         });
@@ -296,6 +310,20 @@ fn truncated_total(stdout: &str) -> Option<i64> {
 /// with whether the listing is whole. A truncated first page is listed again
 /// with `--limit` of `totalCount`; when that fails, the first page stands.
 fn list_orca(runner: &dyn CommandRunner, cwd: Option<&str>) -> (Vec<OrcaTerminal>, bool) {
+    let listing = list_orca_or_failed(runner, cwd);
+    (listing.terminals, listing.complete)
+}
+
+/// What [`list_orca_or_failed`] lists.
+struct OrcaListing {
+    terminals: Vec<OrcaTerminal>,
+    complete: bool,
+    /// The result of a first listing that failed.
+    failed: Option<CommandResult>,
+}
+
+/// [`list_orca`], with the result of a first listing that failed.
+fn list_orca_or_failed(runner: &dyn CommandRunner, cwd: Option<&str>) -> OrcaListing {
     let argv = |limit: Option<i64>| match cwd {
         None => orca_list_argv(limit),
         Some(c) => orca_find_argv(&FindQuery::at(c), limit),
@@ -304,7 +332,11 @@ fn list_orca(runner: &dyn CommandRunner, cwd: Option<&str>) -> (Vec<OrcaTerminal
     let o = opts(&dir, 30_000);
     let mut res = run(runner, &argv(None), &o);
     if !ran(&res) {
-        return (Vec::new(), false);
+        return OrcaListing {
+            terminals: Vec::new(),
+            complete: false,
+            failed: Some(res),
+        };
     }
     let first = stdout(&res);
     let mut complete = response_array(parse_json(&first).as_ref()).is_some();
@@ -316,7 +348,11 @@ fn list_orca(runner: &dyn CommandRunner, cwd: Option<&str>) -> (Vec<OrcaTerminal
             complete = false;
         }
     }
-    (parse_terminals(&stdout(&res), cwd), complete)
+    OrcaListing {
+        terminals: parse_terminals(&stdout(&res), cwd),
+        complete,
+        failed: None,
+    }
 }
 
 /// Listed terminals as results, each with the session it was opened for.
@@ -353,11 +389,33 @@ pub fn resolve_orca_handle(
     harness: Option<&str>,
 ) -> Option<String> {
     let (terminals, _) = list_orca(runner, Some(cwd));
+    pick_orca_handle(&terminals, bound, harness).ok()
+}
+
+/// Why [`pick_orca_handle`] picked no terminal.
+enum NoOrcaHandle {
+    /// The bound terminal is no longer listed writable.
+    BoundGone,
+    /// This many terminals could take the text, and that is not one.
+    Agents(usize),
+}
+
+/// [`resolve_orca_handle`] among terminals already listed, with why none was
+/// picked.
+fn pick_orca_handle(
+    terminals: &[OrcaTerminal],
+    bound: Option<&str>,
+    harness: Option<&str>,
+) -> Result<String, NoOrcaHandle> {
     if let Some(b) = bound {
-        return terminals
+        return if terminals
             .iter()
             .any(|t| t.handle() == Some(b) && t.writable)
-            .then(|| b.to_string());
+        {
+            Ok(b.to_string())
+        } else {
+            Err(NoOrcaHandle::BoundGone)
+        };
     }
     let matches: Vec<&OrcaTerminal> = terminals
         .iter()
@@ -369,8 +427,11 @@ pub fn resolve_orca_handle(
         })
         .collect();
     match matches.as_slice() {
-        [one] => one.handle().map(String::from),
-        _ => None,
+        [one] => one
+            .handle()
+            .map(String::from)
+            .ok_or(NoOrcaHandle::Agents(1)),
+        _ => Err(NoOrcaHandle::Agents(matches.len())),
     }
 }
 
@@ -452,6 +513,11 @@ impl Host for OrcaHost {
     fn acks_send(&self) -> bool {
         true
     }
+    fn pane_env(&self) -> Option<&str> {
+        // Orca sets it in each terminal's shell to the handle `terminal list`
+        // reports.
+        Some("ORCA_TERMINAL_HANDLE")
+    }
     fn available(&self) -> bool {
         if self.opts.binary.is_none() && !supports_platform(self, &Platform::current()) {
             return false;
@@ -474,6 +540,12 @@ impl Host for OrcaHost {
         Some(self)
     }
     fn focus_part(&self) -> Option<&dyn FocusPart> {
+        Some(self)
+    }
+    fn focus_result_part(&self) -> Option<&dyn FocusResultPart> {
+        Some(self)
+    }
+    fn can_focus_part(&self) -> Option<&dyn CanFocusPart> {
         Some(self)
     }
     fn close_part(&self) -> Option<&dyn ClosePart> {
@@ -605,20 +677,64 @@ impl ListPart for OrcaHost {
     }
 }
 
-impl FocusPart for OrcaHost {
-    fn focus(&self, query: &FindQuery) -> bool {
+impl FocusAttempt for OrcaHost {
+    fn attempt_focus(&self, query: &FindQuery, act: bool) -> FocusResult {
         let Some(runner) = self.runner() else {
-            return false;
+            return Err(FocusFailure::new(
+                FocusFailureKind::HostUnavailable,
+                "The orca command was not found.",
+            ));
         };
+        let listing = list_orca_or_failed(&*runner, Some(&query.cwd));
+        // Orca saying it knows no such worktree is an answer: no terminal is
+        // there. Any other failed listing means Orca did not answer, or
+        // answered with an error.
+        if let Some(failed) = &listing.failed
+            && !is_orca_selector_not_found(&stdout(failed))
+            && let Some(failure) = focus_failure(
+                "orca",
+                &orca_find_argv(query, None),
+                failed,
+                FocusFailureKind::HostUnavailable,
+            )
+        {
+            return Err(failure);
+        }
         let bound = self.bound_handle(query);
-        let Some(handle) = resolve_orca_handle(&*runner, &query.cwd, bound.as_deref(), None) else {
-            return false;
+        let handle = match pick_orca_handle(&listing.terminals, bound.as_deref(), None) {
+            Ok(handle) => handle,
+            Err(NoOrcaHandle::BoundGone) => {
+                return Err(FocusFailure::no_session(
+                    query,
+                    Some(format!(
+                        "The Orca terminal opened for session '{}' is no longer open.",
+                        query.session_id.as_deref().unwrap_or_default()
+                    )),
+                ));
+            }
+            // Several agent terminals and no binding: none is picked, as for
+            // `send`.
+            Err(NoOrcaHandle::Agents(n)) => {
+                return Err(FocusFailure::no_session(
+                    query,
+                    (n > 1).then(|| {
+                        format!(
+                            "{n} agent terminals are open at {} and none was opened for this session.",
+                            query.cwd
+                        )
+                    }),
+                ));
+            }
         };
-        ran(&run(
+        if !act {
+            return Ok(());
+        }
+        focus_move(
+            "orca",
             &*runner,
             &orca_switch_argv(&handle),
             &opts(&query.cwd, 30_000),
-        ))
+        )
     }
 }
 
