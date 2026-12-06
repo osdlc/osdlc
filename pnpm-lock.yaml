@@ -265,6 +265,9 @@ importers:
       '@osdlc/path-guard':
         specifier: workspace:^
         version: link:../path-guard
+      '@osdlc/process-table':
+        specifier: workspace:^
+        version: link:../process-table
       '@osdlc/result':
         specifier: workspace:^
         version: link:../result

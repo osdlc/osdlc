@@ -239,7 +239,8 @@ its own runner: `orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv`,
 `herdrWorkspaceCreateArgv`, `hcRunArgv`, `weztermSpawnArgv`, `tmuxCreateArgv`, and the
 send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv`,
 `cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state.
-`listHarnessProcesses` runs `ps` and, on macOS, `lsof`.
+`listHarnessProcesses` runs `ps` and, on macOS, `lsof`, through
+[`@osdlc/process-table`](https://www.npmjs.com/package/@osdlc/process-table).
 
 ### Environment variables
 
