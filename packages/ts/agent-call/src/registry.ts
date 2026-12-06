@@ -99,24 +99,41 @@ export async function detectAgents(
   adapters: AgentAdapter[] = BUILTIN_AGENTS.map((name) => adapterFor(name)),
 ): Promise<AgentAvailability[]> {
   return Promise.all(
-    adapters.map(async (adapter) => {
-      let command = adapter.command ?? [adapter.binary]
-      let version = await probeVersion(command)
-      if (isDefaultCursor(adapter.name, command)) {
-        if (version !== undefined && !CURSOR_VERSION.test(version)) version = undefined
-        if (version === undefined) {
-          version = await probeVersion(CURSOR_FALLBACK)
-          command = CURSOR_FALLBACK
-        }
-      }
-      return {
-        name: adapter.name,
-        available: version !== undefined,
-        version,
-        command: version === undefined ? undefined : Object.freeze([...command]),
-      }
-    }),
+    adapters.map(async (adapter) =>
+      detectRule(adapter, await probeVersion(adapter.command ?? [adapter.binary]), () =>
+        probeVersion(CURSOR_FALLBACK),
+      ),
+    ),
   )
+}
+
+/**
+ * What `detectAgents` reports for one adapter, from the version its command
+ * printed (`undefined` when the probe failed) and, asked only for the default
+ * cursor adapter, the version `cursor-agent` prints.
+ *
+ * @internal Exported for the conformance suite.
+ */
+export async function detectRule(
+  adapter: AgentAdapter,
+  own: string | undefined,
+  fallback: () => Promise<string | undefined>,
+): Promise<AgentAvailability> {
+  let command = adapter.command ?? [adapter.binary]
+  let version = own
+  if (isDefaultCursor(adapter.name, command)) {
+    if (version !== undefined && !CURSOR_VERSION.test(version)) version = undefined
+    if (version === undefined) {
+      version = await fallback()
+      command = CURSOR_FALLBACK
+    }
+  }
+  return {
+    name: adapter.name,
+    available: version !== undefined,
+    version,
+    command: version === undefined ? undefined : Object.freeze([...command]),
+  }
 }
 
 const CURSOR_FALLBACK: readonly string[] = Object.freeze(['cursor-agent'])
@@ -132,5 +149,14 @@ export async function probeVersion(
   timeoutMs = 10_000,
 ): Promise<string | undefined> {
   const raw = await spawnCollect([...command, '--version'], { env: process.env, timeoutMs })
-  return raw.exitCode === 0 && !raw.timedOut ? raw.stdout.trim().split('\n')[0] : undefined
+  return raw.exitCode === 0 && !raw.timedOut ? versionLine(raw.stdout) : undefined
+}
+
+/**
+ * The first line of a `--version` answer.
+ *
+ * @internal Exported for the conformance suite.
+ */
+export function versionLine(stdout: string): string {
+  return stdout.trim().split('\n')[0]!
 }

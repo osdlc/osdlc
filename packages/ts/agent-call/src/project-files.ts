@@ -54,6 +54,43 @@ async function removeDirIfEmpty(dir: string | null | undefined): Promise<void> {
 }
 
 /**
+ * The file's text after `edit`, from its text before (`undefined` when it
+ * does not exist): the other keys stay, `edit.key` is set (through
+ * `edit.merge` when there is one), and the result is written as
+ * `JSON.stringify(_, null, 2)` with a final newline.
+ *
+ * @throws ProjectFileError when the existing text is not a JSON object.
+ * @internal Exported for the conformance suite.
+ */
+export function editedContent(edit: ProjectFileEdit, original: string | undefined): string {
+  let json: Record<string, unknown> = {}
+  let existing: unknown
+  if (original !== undefined) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(original)
+    } catch {
+      parsed = undefined
+    }
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new ProjectFileError(`${edit.path} exists but is not a JSON object; not touching it`)
+    }
+    json = parsed as Record<string, unknown>
+    existing = json[edit.key]
+  }
+  return (
+    JSON.stringify(
+      {
+        ...json,
+        [edit.key]: edit.merge === undefined ? edit.value : edit.merge(existing, edit.value),
+      },
+      null,
+      2,
+    ) + '\n'
+  )
+}
+
+/**
  * Apply one edit: set `edit.key` in the JSON file `edit.path` (relative to
  * `cwd`), keeping other keys, for as long as the call runs. Returns the
  * function that puts the original bytes back (or deletes what was created).
@@ -183,36 +220,15 @@ export async function applyProjectFile(
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
     }
-    let json: Record<string, unknown> = {}
-    let existing: unknown
-    if (originalBytes !== null) {
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(originalBytes.toString('utf8'))
-      } catch {
-        parsed = undefined
-      }
-      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new ProjectFileError(`${edit.path} exists but is not a JSON object; not touching it`)
-      }
-      json = parsed as Record<string, unknown>
-      existing = json[edit.key]
-    }
+    const content = editedContent(
+      edit,
+      originalBytes === null ? undefined : originalBytes.toString('utf8'),
+    )
     record.original = originalBytes === null ? null : originalBytes.toString('base64')
     record.createdDir = dirToRemove
     record.captured = true
     await writeFile(lock, JSON.stringify(record))
-    await writeFile(
-      file,
-      JSON.stringify(
-        {
-          ...json,
-          [edit.key]: edit.merge === undefined ? edit.value : edit.merge(existing, edit.value),
-        },
-        null,
-        2,
-      ) + '\n',
-    )
+    await writeFile(file, content)
   } catch (err) {
     await release()
     throw err
