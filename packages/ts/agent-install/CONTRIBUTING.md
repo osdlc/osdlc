@@ -51,6 +51,16 @@ built CLI in a throwaway home: `HOME=$(mktemp -d) node bin/agent-install.js
 codex`. To change a default version or add a cursor checksum, see
 [the guide](./docs/guide/agent-install.md#moving-to-a-new-version).
 
+## The Rust twin
+
+The `agent-install` crate in `packages/rust/agent-install` does the same job
+in Rust. Both run one conformance suite,
+`packages/conformance/agent-install/suite.json`, and this package is its
+reference: `tests/conformance.test.ts` checks this package against it. After
+a change to what a plan, a step's line or the command prints, run
+`pnpm run conformance:write` to rewrite the suite's expected values, and
+commit them with the change. Add a case's input by hand first.
+
 ## Code style
 
 - TypeScript, ES modules, and explicit `.ts` import paths.
