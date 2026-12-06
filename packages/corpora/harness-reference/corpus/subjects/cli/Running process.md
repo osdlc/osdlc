@@ -15,7 +15,7 @@ valueSchema:
       description: A part of a later argument that is always there, for a harness whose name alone could be another program's.
       type: string
     helper_args:
-      description: First arguments, after the name, of processes that carry the harness's name and are not a session, such as a background server.
+      description: First arguments, after the name, of processes that carry the harness's name and are not a session, such as a background server or a subcommand that manages the installation.
       type: array
       items:
         type: string

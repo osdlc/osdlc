@@ -5,6 +5,15 @@ proposition:
   object:
     names:
       - pi
+    helper_args:
+      - install
+      - remove
+      - uninstall
+      - update
+      - list
+      - config
+      - auth
+      - mcp
 direction: supports
 strength: strong
 hasEvidenceLines:
@@ -13,6 +22,11 @@ hasEvidenceLines:
     directionOfEvidenceProvided: supports
     strengthOfEvidenceProvided: strong
     description: "`ps` showed one process on the pane's tty, with `pi` as both its arguments and its `comm`."
+  - hasEvidenceItems:
+      - "[2026-12-06 Pi subcommands help](../../study-results/Pi/2026-12-06%20Pi%20subcommands%20help.md)"
+    directionOfEvidenceProvided: supports
+    strengthOfEvidenceProvided: moderate
+    description: "`pi --help` lists them as subcommands that manage the installation."
 contributions:
   - contributor:
       name: harness-reference research
@@ -28,5 +42,7 @@ scope:
   model: null
 status: current
 open:
+  - "`pi` is a short name. Nothing on the command line tells this harness from another program called `pi`."
+  - The subcommands were read from the help text of one version. None was run to see how its process shows.
   - Seen on macOS only. On Windows the name may carry an extension.
 ---

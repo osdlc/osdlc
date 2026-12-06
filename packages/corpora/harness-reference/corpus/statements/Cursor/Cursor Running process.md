@@ -36,5 +36,6 @@ scope:
   model: null
 status: current
 open:
+  - Cursor's subcommands (`agent ls`, `agent mcp`, `agent login` and others) were not looked at. They follow the launcher's own arguments, so they are not the first argument.
   - Seen on macOS only. On Windows the name may carry an extension.
 ---

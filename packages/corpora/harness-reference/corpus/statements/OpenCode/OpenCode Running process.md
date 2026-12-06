@@ -5,6 +5,27 @@ proposition:
   object:
     names:
       - opencode
+    helper_args:
+      - completion
+      - acp
+      - mcp
+      - debug
+      - providers
+      - auth
+      - agent
+      - upgrade
+      - uninstall
+      - serve
+      - web
+      - models
+      - stats
+      - export
+      - import
+      - github
+      - session
+      - plugin
+      - plug
+      - db
 direction: supports
 strength: strong
 hasEvidenceLines:
@@ -13,6 +34,11 @@ hasEvidenceLines:
     directionOfEvidenceProvided: supports
     strengthOfEvidenceProvided: strong
     description: "`ps` showed one process on the pane's tty, with `opencode` as both its arguments and its `comm`."
+  - hasEvidenceItems:
+      - "[2026-12-06 OpenCode subcommands help](../../study-results/OpenCode/2026-12-06%20OpenCode%20subcommands%20help.md)"
+    directionOfEvidenceProvided: supports
+    strengthOfEvidenceProvided: moderate
+    description: "`opencode --help` lists them as subcommands that manage, inspect or serve. The default, `attach`, `run` and `pr` open a session, so they are left out."
 contributions:
   - contributor:
       name: harness-reference research
@@ -28,5 +54,6 @@ scope:
   model: null
 status: current
 open:
+  - The subcommands were read from the help text of one version. None was run to see how its process shows.
   - Seen on macOS only. On Windows the name may carry an extension.
 ---
