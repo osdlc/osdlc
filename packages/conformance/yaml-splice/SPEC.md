@@ -1,6 +1,6 @@
 # yaml-splice, version 0
 
-**Status: draft, being adopted.** The rules below are what the family is moving to. The
+**Status: in force for the Rust crate from 0.5.** The rules below are what the family reads by. The
 "Where the implementations stand" section says what each implementation does today. It lives
 here, beside its [conformance cases](README.md).
 
@@ -34,11 +34,12 @@ turns off folding, so an edit never rewraps a long string.
 
 - A document that is not well-formed YAML 1.2 MUST be refused. An implementation MUST NOT edit
   a partial parse.
-- A mapping that repeats a key MUST be refused. Two keys are the same when they are the same
-  node, or equal scalars of the same type: `a` and `'a'` are the same key; `1` and `'1'`, and
-  `1` and `1.0`, are not. YAML 1.2.2, 3.2.1.1, requires keys to be unique. The YAML test suite
-  checks syntax only, so it accepts some documents this rule refuses; the imported sections list
-  them as departures.
+- A mapping that repeats a key MUST be refused (`duplicate_key`). YAML 1.2.2, 3.2.1.1, requires
+  keys to be unique. Two scalar keys are the same when they have the same type and the same
+  canonical form (3.2.1.3), an alias standing for the node it names: `a` and `'a'`, `~` and
+  `null`, `1` and `0x1`, and `.nan` and `.NaN` are the same key; `1` and `'1'`, `1` and `1.0`,
+  and `0.0` and `-0.0` are not. The YAML test suite checks syntax only, so it accepts some
+  documents this rule refuses; the imported sections list them as departures.
 - An untagged plain scalar resolves by the core schema: `null`, `~` and the empty value are
   null; `true` and `false` are booleans, and `yes`, `no`, `on` and `off` are strings; integers in
   decimal, `0o` octal and `0x` hex; floats, `.inf` and `.nan` included.
@@ -52,9 +53,14 @@ turns off folding, so an edit never rewraps a long string.
 
 Each is deliberate and has cases:
 
-- **Keys are strings.** A scalar key is read as its text. A mapping MUST be refused when a key
-  is a collection, or when two keys read as the same text (`1` and `'1'`, `1` and `1.0`): a
-  mapping with string keys cannot hold both, and keeping one would lose the other.
+- **Keys are strings.** A scalar key is read as its text, which is what `toJS` of the npm `yaml`
+  package makes of it: null is the empty string, a boolean or a number is JavaScript's
+  `String(value)` (`1.0` is `1`, `.nan` is `NaN`, `-0.0` is `0`), and a string is itself. A
+  mapping MUST be refused when a key is a sequence or a mapping (`collection_key`), or when two
+  keys read as the same text (`key_collision`: `1` and `'1'`, `1` and `1.0`): a mapping with
+  string keys cannot hold both, and keeping one would lose the other. Where a mapping breaks
+  more than one rule, `collection_key` is reported before `duplicate_key`, and `duplicate_key`
+  before `key_collision`.
 - **Merge keys are not applied.** `<<` is a YAML 1.1 feature with no meaning in 1.2, so it reads
   as a plain key. A path through it, and removing or renaming a key in a mapping that has one,
   are refused, because a reader that applies 1.1 merges would see a different result.
@@ -62,14 +68,15 @@ Each is deliberate and has cases:
 
 ## Where the implementations stand
 
-| Rule                                    | `yaml-splice` (Rust) 0.4                                                                     |
-| --------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Well-formed YAML 1.2                    | Passes every imported case                                                                   |
-| Duplicate keys refused                  | Only through the `_strict` entry points; the default keeps the last value                    |
-| Exact integers                          | No: an integer wider than `i64` reads as the nearest float                                   |
-| Alias limit                             | Yes, 10,000 nodes                                                                            |
-| Keys that are not distinct text refused | No: a collection key reads as `[…]`, and keys that read as the same text keep the last value |
-| Merge keys not applied                  | Yes                                                                                          |
+| Rule                                    | `yaml-splice` (Rust) 0.5 |
+| --------------------------------------- | ------------------------ |
+| Well-formed YAML 1.2                    | Yes                      |
+| Duplicate keys refused                  | Yes                      |
+| Exact integers                          | Yes, `Value::BigInt`     |
+| Alias limit                             | Yes, 10,000 nodes        |
+| Keys that are not distinct text refused | Yes                      |
+| Merge keys not applied                  | Yes                      |
 
-The TypeScript package `@osdlc/yaml-splice` runs the Rust crate built to WebAssembly, so it
-behaves as the crate does.
+The TypeScript package `@osdlc/yaml-splice` 0.4 runs the Rust crate 0.4 built to WebAssembly,
+so it reads as that crate did: duplicate keys keep the last value, integers wider than `i64`
+read as the nearest float, and collection keys read as `[…]`.

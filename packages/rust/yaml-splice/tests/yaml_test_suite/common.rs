@@ -4,7 +4,7 @@
 
 use serde_json::{Value as Json, json};
 use yaml_splice::Value;
-use yaml_splice::parse::{ParseError, parse_strict};
+use yaml_splice::parse::{ParseError, parse};
 
 /// The pinned copy of the YAML test suite, from the crate's directory.
 pub const UPSTREAM_DIR: &str = "../../conformance/yaml-splice/upstream/yaml-test-suite";
@@ -24,16 +24,27 @@ pub const INVALID_YAML: &str = "invalid_yaml";
 /// `error.kind` for a mapping that repeats a key.
 pub const DUPLICATE_KEY: &str = "duplicate_key";
 
-pub const ACCEPT_DESCRIPTION: &str = "Whether one YAML document loads. Imported from the YAML test suite (data-2022-01-17): every case whose stream holds at most one document. `input.yaml` is the document; `expect` is `{\"loads\": true}`, or `error.kind` is `invalid_yaml` (the suite marks it an error) or `duplicate_key` (a departure the family's SPEC.md lists).";
+/// `error.kind` for a mapping with a sequence or a mapping as a key.
+pub const COLLECTION_KEY: &str = "collection_key";
+
+/// `error.kind` for a mapping with two different keys of the same text.
+pub const KEY_COLLISION: &str = "key_collision";
+
+pub const ACCEPT_DESCRIPTION: &str = "Whether one YAML document loads. Imported from the YAML test suite (data-2022-01-17): every case whose stream holds at most one document. `input.yaml` is the document; `expect` is `{\"loads\": true}`, or `error.kind` is `invalid_yaml` (the suite marks it an error), or `duplicate_key`, `collection_key` or `key_collision` (departures the family's SPEC.md lists).";
 
 pub const VALUE_DESCRIPTION: &str = "The value one YAML document loads to. Imported from the YAML test suite (data-2022-01-17): every valid case with exactly one document and an `in.json`. `expect.value` is that JSON. Numbers compare by value, because JSON does not say whether `1.0` was an integer or a float; mapping keys compare as strings, in any order.";
 
 /// The `expect` this crate gives for `input` in `section`, or the error kind.
 pub fn run(section: &str, input: &Json) -> Result<Json, String> {
     let yaml = input["yaml"].as_str().ok_or("input.yaml is not a string")?;
-    let loaded = parse_strict(yaml).map_err(|e| match e {
-        ParseError::DuplicateKey(_) => DUPLICATE_KEY.to_owned(),
-        _ => INVALID_YAML.to_owned(),
+    let loaded = parse(yaml).map_err(|e| {
+        match e {
+            ParseError::DuplicateKey(_) => DUPLICATE_KEY,
+            ParseError::CollectionKey(_) => COLLECTION_KEY,
+            ParseError::KeyCollision(_) => KEY_COLLISION,
+            _ => INVALID_YAML,
+        }
+        .to_owned()
     });
     match section {
         "load_accept" => loaded.map(|_| json!({ "loads": true })),
@@ -48,6 +59,10 @@ pub fn to_json(v: &Value) -> Json {
         Value::Null => Json::Null,
         Value::Bool(b) => Json::Bool(*b),
         Value::Int(i) => Json::from(*i),
+        // JSON numbers compare by value here, so the nearest float will do.
+        Value::BigInt(n) => {
+            serde_json::Number::from_f64(n.to_f64()).map_or(Json::Null, Json::Number)
+        }
         Value::Float(f) => {
             serde_json::Number::from_f64(*f).map_or_else(|| Json::from(f.to_string()), Json::Number)
         }

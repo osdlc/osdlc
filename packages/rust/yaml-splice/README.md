@@ -23,6 +23,9 @@ frontmatter in notes and static sites, config files, manifests.
 - `edit_frontmatter` does the same for a frontmatter block cut out of a
   Markdown file.
 - An edit that changes nothing returns the input bytes unchanged.
+- It reads YAML as YAML 1.2 and its core schema say, checked against the
+  [YAML test suite](https://github.com/yaml/yaml-test-suite): keys are unique,
+  and integers are exact at any size (`Value::BigInt` past `i64`).
 - The crate does no I/O and has no global state.
 
 ## Install
@@ -168,7 +171,14 @@ byte span.
 
 - Input that is not UTF-8, not well-formed YAML, a stream of several
   documents, a `%` directive, or a root that is not a mapping.
-- A key that matches more than one existing key (`AmbiguousKey`), a `Rename`
+- A document whose mappings the reader refuses (`MalformedYaml`): one that
+  repeats a key, which YAML forbids; one with a sequence or a mapping as a
+  key; or one with two different keys that read as the same text, such as
+  `1:` and `'1':`. Keys here are strings, so such a mapping cannot be held
+  without losing an entry. A `Set` that would add such a key (`"1"` beside
+  `1:`) is `InvalidResult`.
+- A key that matches more than one existing key ignoring case
+  (`AmbiguousKey`), a `Rename`
   whose source is missing (`MissingKey`) or whose destination exists
   (`KeyConflict`).
 - A path whose parent is missing (`PathNotFound`), that steps into the wrong
@@ -288,11 +298,13 @@ Minimum supported Rust version: 1.89, checked in CI by running the tests on
 
 Stable in 0.x: `edit_yaml`, `edit_yaml_with`, `edit_frontmatter`, `edit_frontmatter_with`,
 `FieldEdit`, `PathSegment`, `EditOptions`, `EditOutcome`, `EditError`, `Value`,
-`Mapping`.
+`Mapping`, `BigInt`.
 
 These are not expected to change in a breaking way. `FieldEdit`, `EditError`,
 `EditOptions` and `EditOutcome` are `#[non_exhaustive]`, so a later release can
-add a variant, an option or a field without a breaking change.
+add a variant, an option or a field without a breaking change. `Value` is not:
+0.5.0 added `Value::BigInt`, a breaking change, so that integers read exactly
+as YAML says.
 
 Unstable, may change in any 0.x minor release:
 

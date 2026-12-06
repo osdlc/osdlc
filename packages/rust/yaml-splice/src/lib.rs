@@ -77,7 +77,7 @@ pub use edit::{
     EditError, EditOptions, EditOutcome, FieldEdit, PathSegment, edit_frontmatter,
     edit_frontmatter_with, edit_yaml, edit_yaml_with,
 };
-pub use value::{Mapping, Value};
+pub use value::{BigInt, Mapping, Value};
 
 /// Runs the README's code blocks as doc-tests.
 #[cfg(doctest)]

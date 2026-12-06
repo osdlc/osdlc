@@ -191,16 +191,22 @@
     "expect": { "changed": true, "bytes": "Title: A\ntitle: C\nstatus: draft\n" }
   },
   {
-    "name": "a_duplicate_targeted_key_is_an_ambiguous_key_refusal",
+    "name": "a_document_with_a_duplicate_key_is_a_malformed_yaml_refusal",
     "source": "title: First\ntitle: Second\n",
     "edits": [{ "Set": { "key": "title", "value": "Third" } }],
-    "expect": { "error": "AmbiguousKey" }
+    "expect": { "error": "MalformedYaml" }
   },
   {
-    "name": "a_non_string_key_is_preserved_and_not_targetable",
+    "name": "a_non_string_key_is_preserved",
+    "source": "1: original\nname: x\n",
+    "edits": [{ "Set": { "key": "name", "value": "y" } }],
+    "expect": { "changed": true, "bytes": "1: original\nname: y\n" }
+  },
+  {
+    "name": "a_string_key_with_the_text_of_a_non_string_key_is_refused",
     "source": "1: original\nname: x\n",
     "edits": [{ "Set": { "key": "1", "value": "added" } }],
-    "expect": { "changed": true, "bytes": "1: original\nname: x\n\"1\": added\n" }
+    "expect": { "error": "InvalidResult" }
   },
   {
     "name": "unicode_keys_and_values_are_edited_without_disturbing_neighbours",

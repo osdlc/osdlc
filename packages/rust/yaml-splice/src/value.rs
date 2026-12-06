@@ -13,7 +13,11 @@
 //! number type) so Rust callers do not have to pass integers through `f64`;
 //! [`js_float_to_string`] formats a float the way JavaScript does.
 //!
-//! **Stability:** [`Value`] and [`Mapping`] are stable in 0.x.
+//! Integers are exact at any size, as YAML's core schema reads them: one that
+//! fits in an `i64` is [`Value::Int`], and a wider one is [`Value::BigInt`].
+//! The npm `yaml` package's `intAsBigInt` option gives JavaScript the same.
+//!
+//! **Stability:** [`Value`], [`Mapping`] and [`BigInt`] are stable in 0.x.
 //! [`js_float_to_string`] is unstable.
 
 use std::fmt;
@@ -29,7 +33,10 @@ pub enum Value {
     Bool(bool),
     /// An integer that fits in an `i64`.
     Int(i64),
-    /// Any other number, including `.nan` and `.inf`.
+    /// An integer too wide for an `i64`, held exactly. Never one that fits:
+    /// the reader and [`Value::integer`] give [`Value::Int`] for those.
+    BigInt(BigInt),
+    /// A float, including `.nan` and `.inf`.
     Float(f64),
     /// A string.
     Str(String),
@@ -37,6 +44,109 @@ pub enum Value {
     Seq(Vec<Value>),
     /// A mapping with string keys.
     Map(Mapping),
+}
+
+/// An integer too wide for an `i64`, held exactly as its decimal digits.
+///
+/// Made by the reader, by [`Value::integer`] and by the `serde_json` bridge,
+/// which give [`Value::Int`] instead for an integer that fits, so two equal
+/// integers are always the same variant.
+///
+/// ```
+/// use yaml_splice::Value;
+///
+/// let Some(Value::BigInt(n)) = Value::integer("-123456789012345678901234567890") else {
+///     panic!("wider than i64");
+/// };
+/// assert!(n.is_negative());
+/// assert_eq!(n.to_string(), "-123456789012345678901234567890");
+/// assert_eq!(Value::integer("42"), Some(Value::Int(42)));
+/// ```
+///
+/// **Stability:** stable in 0.x.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BigInt {
+    negative: bool,
+    /// The magnitude in decimal: no sign, no leading zero.
+    digits: String,
+}
+
+impl BigInt {
+    /// Whether the integer is below zero.
+    pub fn is_negative(&self) -> bool {
+        self.negative
+    }
+
+    /// The decimal digits of the magnitude, with no sign and no leading zero.
+    pub fn digits(&self) -> &str {
+        &self.digits
+    }
+
+    /// The nearest `f64`, as JavaScript's `Number(n)` gives it.
+    pub fn to_f64(&self) -> f64 {
+        self.to_string().parse().unwrap_or(f64::NAN)
+    }
+}
+
+impl fmt::Display for BigInt {
+    /// The integer in decimal, `-` first when negative.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.negative {
+            write!(f, "-")?;
+        }
+        write!(f, "{}", self.digits)
+    }
+}
+
+/// The value of an integer given as a sign and digits in `radix` (2 to 36):
+/// [`Value::Int`] when it fits in an `i64`, else [`Value::BigInt`]. `None`
+/// when `digits` is empty or holds a character that is not a digit in
+/// `radix`.
+pub(crate) fn integer_from_digits(negative: bool, digits: &str, radix: u32) -> Option<Value> {
+    if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+        return None;
+    }
+    let decimal = if radix == 10 {
+        let trimmed = digits.trim_start_matches('0');
+        if trimmed.is_empty() { "0" } else { trimmed }.to_string()
+    } else {
+        to_decimal(digits, radix)
+    };
+    let sign = if negative { "-" } else { "" };
+    if let Ok(i) = format!("{sign}{decimal}").parse::<i64>() {
+        return Some(Value::Int(i));
+    }
+    Some(Value::BigInt(BigInt {
+        negative,
+        digits: decimal,
+    }))
+}
+
+/// `digits` in `radix` written in decimal, through base-10^9 limbs.
+fn to_decimal(digits: &str, radix: u32) -> String {
+    const LIMB: u64 = 1_000_000_000;
+    // Least significant limb first.
+    let mut limbs: Vec<u64> = vec![0];
+    for c in digits.chars() {
+        let mut carry = u64::from(c.to_digit(radix).unwrap_or(0));
+        for limb in &mut limbs {
+            let v = *limb * u64::from(radix) + carry;
+            *limb = v % LIMB;
+            carry = v / LIMB;
+        }
+        while carry > 0 {
+            limbs.push(carry % LIMB);
+            carry /= LIMB;
+        }
+    }
+    while limbs.len() > 1 && limbs.last() == Some(&0) {
+        limbs.pop();
+    }
+    let mut out = limbs.last().map(u64::to_string).unwrap_or_default();
+    for limb in limbs.iter().rev().skip(1) {
+        out.push_str(&format!("{limb:09}"));
+    }
+    out
 }
 
 /// An insertion-ordered mapping with string keys.
@@ -141,6 +251,40 @@ impl Value {
         Value::Map(Mapping::new())
     }
 
+    /// The integer spelled `text` in decimal, an optional sign first:
+    /// [`Value::Int`] when it fits in an `i64`, else [`Value::BigInt`]. `None`
+    /// when `text` is not a decimal integer.
+    pub fn integer(text: &str) -> Option<Value> {
+        let negative = text.starts_with('-');
+        let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
+        if !digits.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        integer_from_digits(negative, digits, 10)
+    }
+
+    /// The text a scalar reads as when it is a mapping key, which is what
+    /// the npm `yaml` package's `toJS` makes of it: null is the empty
+    /// string, a boolean or a number is JavaScript's `String(value)`
+    /// (`NaN`, `Infinity`, and `0` for `-0`), and a string is itself. `None` for a sequence or
+    /// a mapping, which cannot be a key here.
+    pub fn key_text(&self) -> Option<String> {
+        Some(match self {
+            Value::Null => String::new(),
+            Value::Bool(b) => b.to_string(),
+            Value::Int(i) => i.to_string(),
+            Value::BigInt(n) => n.to_string(),
+            Value::Float(f) if f.is_nan() => "NaN".to_string(),
+            Value::Float(f) if f.is_infinite() => {
+                if *f < 0.0 { "-Infinity" } else { "Infinity" }.to_string()
+            }
+            Value::Float(f) if *f == 0.0 => "0".to_string(),
+            Value::Float(f) => js_float_to_string(*f),
+            Value::Str(s) => s.clone(),
+            Value::Seq(_) | Value::Map(_) => return None,
+        })
+    }
+
     /// The string, if this is a [`Value::Str`].
     pub fn as_str(&self) -> Option<&str> {
         match self {
@@ -227,8 +371,9 @@ impl From<Mapping> for Value {
 
 /// Converts from a `serde_json` value.
 ///
-/// A number that fits in an `i64` becomes [`Value::Int`]; any other number
-/// becomes [`Value::Float`].
+/// An integer becomes [`Value::Int`], or [`Value::BigInt`] when it is too
+/// wide for an `i64` (a `u64` above `i64::MAX`); any other number becomes
+/// [`Value::Float`].
 ///
 /// **Key order.** An object's keys come out in the order `serde_json::Map`
 /// iterates them. That is sorted order unless the build turns on
@@ -245,6 +390,8 @@ impl From<&serde_json::Value> for Value {
             serde_json::Value::Number(n) => {
                 if let Some(i) = n.as_i64() {
                     Value::Int(i)
+                } else if let Some(u) = n.as_u64() {
+                    integer_from_digits(false, &u.to_string(), 10).unwrap_or(Value::Null)
                 } else {
                     Value::Float(n.as_f64().unwrap_or(f64::NAN))
                 }
@@ -340,6 +487,7 @@ impl fmt::Display for Value {
             Value::Null => write!(f, "null"),
             Value::Bool(b) => write!(f, "{b}"),
             Value::Int(i) => write!(f, "{i}"),
+            Value::BigInt(n) => write!(f, "{n}"),
             Value::Float(x) => write!(f, "{}", js_float_to_string(*x)),
             Value::Str(s) => write!(f, "{s}"),
             Value::Seq(_) => write!(f, "[…]"),
@@ -378,6 +526,66 @@ mod tests {
         assert_eq!(js_float_to_string(f64::NAN), ".nan");
         assert_eq!(js_float_to_string(f64::INFINITY), ".inf");
         assert_eq!(js_float_to_string(f64::NEG_INFINITY), "-.inf");
+    }
+
+    #[test]
+    fn integers_are_exact_at_any_size() {
+        assert_eq!(
+            Value::integer("9223372036854775807"),
+            Some(Value::Int(i64::MAX))
+        );
+        assert_eq!(
+            Value::integer("-9223372036854775808"),
+            Some(Value::Int(i64::MIN))
+        );
+        assert_eq!(Value::integer("+007"), Some(Value::Int(7)));
+        assert_eq!(Value::integer("-0"), Some(Value::Int(0)));
+        assert_eq!(Value::integer("1.0"), None);
+        assert_eq!(Value::integer(""), None);
+        let wide = Value::integer("9223372036854775808").unwrap();
+        assert_eq!(wide.to_string(), "9223372036854775808");
+        assert!(matches!(&wide, Value::BigInt(n) if !n.is_negative()));
+        assert_eq!(
+            Value::integer("-000123456789012345678901234567890")
+                .unwrap()
+                .to_string(),
+            "-123456789012345678901234567890"
+        );
+        assert_eq!(
+            integer_from_digits(false, "ffffffffffffffffffffffffffffffff", 16)
+                .unwrap()
+                .to_string(),
+            u128::MAX.to_string()
+        );
+        assert_eq!(
+            integer_from_digits(false, "7777777777777777777777777", 8)
+                .unwrap()
+                .to_string(),
+            (8u128.pow(25) - 1).to_string()
+        );
+        assert_eq!(integer_from_digits(false, "1f", 16), Some(Value::Int(31)));
+        assert_eq!(integer_from_digits(false, "8", 8), None);
+    }
+
+    #[test]
+    fn key_text_is_what_the_yaml_package_makes_of_a_key() {
+        assert_eq!(Value::Null.key_text().as_deref(), Some(""));
+        assert_eq!(Value::Bool(true).key_text().as_deref(), Some("true"));
+        assert_eq!(Value::Float(1.0).key_text().as_deref(), Some("1"));
+        assert_eq!(Value::Float(-0.0).key_text().as_deref(), Some("0"));
+        assert_eq!(Value::Float(f64::NAN).key_text().as_deref(), Some("NaN"));
+        assert_eq!(
+            Value::Float(f64::NEG_INFINITY).key_text().as_deref(),
+            Some("-Infinity")
+        );
+        assert_eq!(Value::Seq(vec![]).key_text(), None);
+    }
+
+    #[cfg(feature = "serde_json")]
+    #[test]
+    fn json_bridge_reads_a_u64_exactly() {
+        let j: serde_json::Value = serde_json::json!(u64::MAX);
+        assert_eq!(Value::from(&j).to_string(), u64::MAX.to_string());
     }
 
     #[cfg(feature = "serde_json")]

@@ -1,10 +1,10 @@
 {
   "family": "yaml-splice",
   "reference": "rust",
-  "referenceVersion": "0.4.1",
+  "referenceVersion": "0.5.0",
   "sections": {
     "load_accept": {
-      "description": "Whether one YAML document loads. Imported from the YAML test suite (data-2022-01-17): every case whose stream holds at most one document. `input.yaml` is the document; `expect` is `{\"loads\": true}`, or `error.kind` is `invalid_yaml` (the suite marks it an error) or `duplicate_key` (a departure the family's SPEC.md lists).",
+      "description": "Whether one YAML document loads. Imported from the YAML test suite (data-2022-01-17): every case whose stream holds at most one document. `input.yaml` is the document; `expect` is `{\"loads\": true}`, or `error.kind` is `invalid_yaml` (the suite marks it an error), or `duplicate_key`, `collection_key` or `key_collision` (departures the family's SPEC.md lists).",
       "cases": [
         {
           "name": "229Q: Spec Example 2.4. Sequence of Mappings",
@@ -299,8 +299,8 @@
           "input": {
             "yaml": "---\n[\n  [ a, [ [[b,c]]: d, e]]: 23\n]\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -623,8 +623,8 @@
           "input": {
             "yaml": "---\n&mapping\n&key [ &item a, b, c ]: value\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -731,8 +731,8 @@
           "input": {
             "yaml": "---\n?\n- a\n- b\n:\n- c\n- d\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -1127,8 +1127,8 @@
           "input": {
             "yaml": "- [ YAML : separate ]\n- [ \"JSON like\":adjacent ]\n- [ {JSON: like}:adjacent ]\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -2225,8 +2225,8 @@
           "input": {
             "yaml": "complex1:\n  ? - a\ncomplex2:\n  ? - a\n  : b\ncomplex3:\n  ? - a\n  : >\n    b\ncomplex4:\n  ? >\n    a\n  :\ncomplex5:\n  ? - a\n  : - b\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -2324,8 +2324,8 @@
           "input": {
             "yaml": "[flow]: block\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -2342,8 +2342,8 @@
           "input": {
             "yaml": "- ? : x\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -2351,8 +2351,8 @@
           "input": {
             "yaml": "? []: x\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -2369,8 +2369,8 @@
           "input": {
             "yaml": "? - Detroit Tigers\n  - Chicago cubs\n:\n  - 2001-07-23\n\n? [ New York Yankees,\n    Atlanta Braves ]\n: [ 2001-07-02, 2001-08-12,\n    2001-08-14 ]\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -2666,8 +2666,8 @@
           "input": {
             "yaml": "{ first: Sammy, last: Sosa }:\n# Statistics:\n  hr:  # Home runs\n     65\n  avg: # Average\n   0.278\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -2765,8 +2765,8 @@
           "input": {
             "yaml": "a: \"double\n  quotes\" # lala\nb: plain\n value  # lala\nc  : #lala\n  d\n? # lala\n - seq1\n: # lala\n - #lala\n  seq2\ne: &node # lala\n - x: y\nblock: > # lala\n  abcde\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -2837,8 +2837,8 @@
           "input": {
             "yaml": "{a: [b, c], [d, e]: f}\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -3116,8 +3116,8 @@
           "input": {
             "yaml": "- sun: yellow\n- ? earth: blue\n  : moon: white\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {
@@ -3180,7 +3180,7 @@
             "yaml": "{ &a [a, &b b]: *b, *a : [c, *b, d]}\n"
           },
           "error": {
-            "kind": "duplicate_key"
+            "kind": "collection_key"
           }
         },
         {
@@ -3224,8 +3224,8 @@
           "input": {
             "yaml": "a: \"double\n  quotes\" # lala\nb: plain\n value  # lala\nc  : #lala\n  d\n? # lala\n - seq1\n: # lala\n - #lala\n  seq2\ne:\n &node # lala\n - x: y\nblock: > # lala\n  abcde\n"
           },
-          "expect": {
-            "loads": true
+          "error": {
+            "kind": "collection_key"
           }
         },
         {

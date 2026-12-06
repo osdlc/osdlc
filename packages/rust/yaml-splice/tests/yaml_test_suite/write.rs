@@ -28,13 +28,31 @@ mod common;
 /// Cases the family's SPEC.md decides differently from the suite, by case id:
 /// the error kind the family expects where the suite accepts the document.
 ///
-/// The suite tests syntax. A mapping with a repeated key is well-formed
-/// syntax, but the spec (YAML 1.2.2, 3.2.1.1) requires keys to be unique, so
-/// loading it is an error. `2JQS` has two empty keys; in `X38W` the second key
-/// is an alias of the first.
+/// The suite tests syntax, and these documents are well-formed:
+///
+/// - **`duplicate_key`.** The spec (YAML 1.2.2, 3.2.1.1) requires the keys of
+///   a mapping to be unique. `2JQS` has two empty keys.
+/// - **`collection_key`.** Keys here are strings, so a sequence or a mapping
+///   as a key is refused (SPEC.md, "Keys are strings"). `X38W` also repeats a
+///   key, through an alias, but its first key is a sequence, which is found
+///   first.
 const DEPARTURES: &[(&str, &str)] = &[
     ("2JQS", common::DUPLICATE_KEY),
-    ("X38W", common::DUPLICATE_KEY),
+    ("4FJ6", common::COLLECTION_KEY),
+    ("6BFJ", common::COLLECTION_KEY),
+    ("6PBE", common::COLLECTION_KEY),
+    ("9MMW", common::COLLECTION_KEY),
+    ("KK5P", common::COLLECTION_KEY),
+    ("LX3P", common::COLLECTION_KEY),
+    ("M2N8/00", common::COLLECTION_KEY),
+    ("M2N8/01", common::COLLECTION_KEY),
+    ("M5DY", common::COLLECTION_KEY),
+    ("Q9WF", common::COLLECTION_KEY),
+    ("RZP5", common::COLLECTION_KEY),
+    ("SBG9", common::COLLECTION_KEY),
+    ("V9D5", common::COLLECTION_KEY),
+    ("X38W", common::COLLECTION_KEY),
+    ("XW4D", common::COLLECTION_KEY),
 ];
 
 /// Cases this crate fails today: `(case id, section, reason)`. Each becomes

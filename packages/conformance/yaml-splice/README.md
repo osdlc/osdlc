@@ -33,8 +33,9 @@ The expected values are the suite's, not the reference's. Two tables in the gene
 that:
 
 - **Departures.** A case where SPEC.md decides differently from the suite expects the family's
-  answer. `2JQS` and `X38W` repeat a key, which the spec forbids and the suite, which checks
-  syntax, accepts. They expect `duplicate_key`.
+  answer. The suite checks syntax, so it accepts documents the spec or this family refuses:
+  `2JQS` repeats a key and expects `duplicate_key`, and 15 cases with a sequence or a mapping
+  as a key expect `collection_key`. The generator's `DEPARTURES` table lists them.
 - **Skips.** A case an implementation fails today carries a `skip` with the reason. The runner
   fails when a skipped case passes, so the skip goes with the fix.
 
