@@ -12,8 +12,8 @@ created: 2026-12-06
 - `listHarnessProcesses(opts)` returns every harness process on the machine: `harness`, `pid`,
   `ppid`, `cwd`, `tty`, `conversationId`, `sessionId`. It is a free function, not a host part:
   the answer does not belong to any host.
-- It is read-only. It runs `ps`, and `lsof` on macOS, reads `/proc` on Linux, and reads the
-  file Claude Code keeps per process. Nothing in the package acts on a process that is not in
+- It is read-only. Through `@osdlc/process-table` it runs `ps`, and `lsof` on macOS, and
+  reads `/proc` on Linux; it reads the file Claude Code keeps per process itself. Nothing in the package acts on a process that is not in
   a pane.
 - What is known about each harness stays where it already lives, and this package keeps no
   table of harnesses (D-04). What makes a command line a harness is `@osdlc/detect-harness`'s
@@ -104,9 +104,9 @@ rename. D-13 then renamed `session`'s result to match.
   `claude "update the changelog"` not being seen as work in hand.
 - A dead pane is not matched: tmux keeps its terminal's name after the system has given the
   terminal to another process.
-- Not done: one shared reader of the process table. `@osdlc/observe` and
-  `@osdlc/repo-cleaner` each have their own, with different rules for locale and for a value
-  that holds a space. A shared one belongs in a package all three can depend on.
+- The process table is read by `@osdlc/process-table`, which started as this package's
+  reader. `@osdlc/observe` and `@osdlc/repo-cleaner` still have their own, with different
+  rules for locale and for a value that holds a space, and can move to it.
 - Not done: an id for Codex and Pi from the variable each sets for its child processes
   (`CODEX_THREAD_ID`, `PI_SESSION_ID`). It would be known only while a child runs.
 
