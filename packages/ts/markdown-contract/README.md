@@ -228,7 +228,8 @@ Node.
 
 - Parse: `parse(source, options)` returns a `DocTree` of `SectionNode`s and
   `BlockNode`s (`BlockKind`), with `SourcePos` positions, `InlineSpan`s and
-  the `Mdast` tree. `ParseOptions` takes `MicromarkExtension`s.
+  the `Mdast` tree. Positions count lines of `tree.source`, frontmatter
+  included, not of `tree.body`. `ParseOptions` takes `MicromarkExtension`s.
   `splitFrontmatter` returns a `FrontmatterSplit` without a full parse.
 - Build a contract: `contract`, `ContractDef`, `Contract`, `sections`,
   `section`, `optional`, `oneOf`, `gap`, `ContractBuildError` (thrown for a

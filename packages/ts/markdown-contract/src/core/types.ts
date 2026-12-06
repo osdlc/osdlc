@@ -67,7 +67,15 @@ export interface DocTree {
     /** The source line of the key at a path into `data`, such as `['tags', 0]`. */
     lineForPath(path: (string | number)[]): number | undefined
   } | null
-  /** The source after the frontmatter block, or the whole source when there is none. */
+  /**
+   * The whole source the tree was parsed from, frontmatter included. Every `pos.line` counts
+   * lines of this text, so `source.split('\n').length` is the `lineCount` `sectionSpans` takes.
+   */
+  source: string
+  /**
+   * The source after the frontmatter block, or the whole source when there is none. Positions
+   * do not count lines of `body`: they count lines of `source`.
+   */
   body: string
   /** The document root. Its name is the H1 title, or `""`; `root.sections` are the H2s. */
   root: SectionNode
