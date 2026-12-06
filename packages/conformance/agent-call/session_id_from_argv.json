@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "session_id_from_argv": {
       "description": "sessionIdFromArgv(tool, argv): the session id a command line opens or resumes, or null. `argv[0]` is the program. Null for a tool with no session flags, a line that names none, a fork, and a value that is not an id for that tool (a picker, a session name, a file path).",

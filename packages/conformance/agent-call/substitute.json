@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "substitute": {
       "description": "Replace `{{name}}` with an input's value; an unknown name is a usage_error.",

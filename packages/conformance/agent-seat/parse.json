@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.14.0",
+  "referenceVersion": "0.15.0",
   "sections": {
     "parse": {
       "description": "Every host's parsers of its app's output: tmux's session list, WezTerm's `cli list` and spawn output and its cwd URLs, cmux's session and workspace lists, otty's pane list, herdr's panes and errors, the Herdr app's terminal list and window spaces, Orca's replies, a VS Code window's reply and a JetBrains registry entry; and the send receipts built from a command result (`{exitCode, stdout, stderr}`, or `stop` for a run that never exited). Paths are compared as real paths, so cases with paths run on POSIX only.",

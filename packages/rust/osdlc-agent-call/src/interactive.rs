@@ -50,7 +50,7 @@ pub struct ClaudeLaunchFlags {
     /// The session id to preset (`claude --session-id`), so the id and
     /// transcript are known at launch. Never with a resume.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub harness_session_id: Option<String>,
+    pub conversation_id: Option<String>,
 }
 
 /// How one Claude hook event is subscribed.
@@ -162,7 +162,7 @@ pub fn claude_session_argv(flags: &ClaudeLaunchFlags) -> Vec<String> {
         .map(claude_plugin_argv)
         .unwrap_or_default();
     let mut argv = Vec::new();
-    if let Some(id) = &flags.harness_session_id {
+    if let Some(id) = &flags.conversation_id {
         argv.extend(["--session-id".to_string(), id.clone()]);
     }
     argv.extend(with_hook_settings(
@@ -190,7 +190,7 @@ pub fn claude_resume_argv(id: &str, flags: &ClaudeSessionFlags) -> Vec<String> {
     let mut argv = vec![claude_resume_flag(id)];
     argv.extend(claude_session_argv(&ClaudeLaunchFlags {
         session: flags.clone(),
-        harness_session_id: None,
+        conversation_id: None,
     }));
     argv
 }

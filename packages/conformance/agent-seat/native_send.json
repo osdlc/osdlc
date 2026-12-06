@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.14.0",
+  "referenceVersion": "0.15.0",
   "sections": {
     "native_send": {
       "description": "`harnessNativeSend(harness, sessionId, text, {runner})`: codex queues the message with `codex queue` (accepted when it exits 0, never acked); a harness with no native send gives null.",

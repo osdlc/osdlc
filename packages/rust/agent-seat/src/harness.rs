@@ -352,7 +352,7 @@ pub fn wrapper_session(
     if req.harness != "codex" {
         return Ok(SessionLaunch {
             exit_code,
-            harness_session_id: None,
+            conversation_id: None,
         });
     }
     let wait_ms = if exit_code != 0 || host_waited {
@@ -366,7 +366,7 @@ pub fn wrapper_session(
     };
     Ok(SessionLaunch {
         exit_code,
-        harness_session_id: find_codex_session_id(since_ms, &req.cwd, &look, None),
+        conversation_id: find_codex_session_id(since_ms, &req.cwd, &look, None),
     })
 }
 

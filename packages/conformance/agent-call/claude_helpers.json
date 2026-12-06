@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "claude_helpers": {
       "description": "The claude launch helpers: session argv, resume argv, hook settings, plugin argv and the resume flag.",
@@ -19,7 +19,7 @@
           "input": {
             "op": "sessionArgv",
             "flags": {
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [
@@ -57,7 +57,7 @@
             "op": "sessionArgv",
             "flags": {
               "appendSystemPrompt": "x",
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [
@@ -115,7 +115,7 @@
                 ],
                 "disable": []
               },
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [
@@ -181,7 +181,7 @@
                   "q@m"
                 ]
               },
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [
@@ -231,7 +231,7 @@
             "op": "sessionArgv",
             "flags": {
               "hookCommand": "node hook.js",
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [
@@ -287,7 +287,7 @@
                   "x@y"
                 ]
               },
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [
@@ -343,7 +343,7 @@
                 "Read",
                 "Edit"
               ],
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [
@@ -387,7 +387,7 @@
             "op": "sessionArgv",
             "flags": {
               "allowedTools": [],
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [
@@ -457,7 +457,7 @@
               "allowedTools": [
                 "Read"
               ],
-              "harnessSessionId": "11111111-2222-3333-4444-555555555555"
+              "conversationId": "11111111-2222-3333-4444-555555555555"
             }
           },
           "expect": [

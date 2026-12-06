@@ -21,3 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   yet: provider-key detection by rule set (secretlint's preset in the
   TypeScript package) waits on the choice between a secretlint port and
   gitleaks.
+
+### Changed
+
+- **Breaking:** the key `harnessSessionId` is now `conversationId`, as in
+  `@osdlc/observe` 0.6: on the session record, on the `host_attached` event
+  and on the `harness_session_resolved` event. The fields are
+  `conversation_id`, and `InteractiveRun::preset_harness_session_id` is
+  `preset_conversation_id`. The old key is not read. In a store written
+  before 0.6 a record reads with `conversation_id: None`, a `host_attached`
+  line reads with its host and pid and no id, and a
+  `harness_session_resolved` line is skipped. The crate moves to 0.6.0 with
+  it.

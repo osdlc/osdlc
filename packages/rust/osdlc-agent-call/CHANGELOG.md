@@ -32,3 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   read back from the flags the adapters write; `None` for a fork and for a
   value that is not an id for that CLI (a pi session file name is not one).
   Experimental. The crate moves to 0.17.0 with it.
+
+### Changed
+
+- **Breaking:** `ClaudeLaunchFlags::harness_session_id` is now
+  `conversation_id`, as in `@osdlc/agent-call` 0.18. It is the id a harness
+  gives its own resumable thread, which `claude --session-id` presets. The
+  crate moves to 0.18.0 with it.

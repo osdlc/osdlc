@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.14.0",
+  "referenceVersion": "0.15.0",
   "sections": {
     "argv": {
       "description": "Every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call (argv and the config it reads on stdin). A request's command line is built for this OS, so cases with a request run on POSIX only.",

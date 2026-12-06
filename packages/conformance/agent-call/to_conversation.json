@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "to_conversation": {
       "description": "Convert the raw transcript into the agent-conversation/1 model, over the same outputs as parse_result. `null` when the adapter makes none.",

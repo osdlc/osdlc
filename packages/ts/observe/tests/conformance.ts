@@ -719,14 +719,14 @@ function interactive(input: Record<string, unknown>): unknown {
   const { ports, emitted, onEnd } = lifecyclePorts(input)
   const open = input['open'] as {
     beforeLaunch: boolean
-    result: { exitCode: number; harnessSessionId: string | null } | null
+    result: { exitCode: number; conversationId: string | null } | null
   }
   let returned: unknown
   try {
     const result = runInteractiveSession(ports, {
       host: input['host'] as string,
       waits: input['waits'] as boolean,
-      presetHarnessSessionId: input['preset'] as string | null,
+      presetConversationId: input['preset'] as string | null,
       beforeLaunch: () => {
         emitted.push({ marker: 'beforeLaunch' })
       },

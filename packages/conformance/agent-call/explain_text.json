@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "explain_text": {
       "description": "The plan as text for --explain and --dry-run, from a planned call and the run-section fields the spec cannot express.",
