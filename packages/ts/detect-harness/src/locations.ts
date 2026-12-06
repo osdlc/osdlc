@@ -126,17 +126,28 @@ export interface ProcessSigns {
    */
   marker?: string
   /**
-   * First arguments, after the name, of processes that carry the name and are not a session
-   * (Codex's background `app-server`).
+   * First arguments, after the name, of processes that carry the name and are not a session:
+   * a background server (`codex app-server`) or a subcommand that manages the installation
+   * (`claude mcp`).
    */
   helperArgs?: readonly string[]
-  /** A file the harness keeps for each running process, naming the session it has open. */
-  record?: {
-    /** Template; see the module doc. `{pid}` is the process id. */
-    path: string
-    /** The key that holds the harness's own session id. */
-    idField: string
-  }
+}
+
+/**
+ * A JSON file a harness keeps for each of its running processes, naming the session the
+ * process has open. `processRecordPath` resolves it.
+ *
+ * @experimental
+ */
+export interface ProcessRecord {
+  /** Template; see the module doc. `{pid}` stands for the process id. */
+  path: string
+  /** The key that holds the harness's own session id. */
+  idField: string
+  /** The key that holds the id of the process that wrote the file. */
+  pidField: string
+  /** The key that holds when the record began, in milliseconds since the epoch. */
+  startedField: string
 }
 
 /**
@@ -153,6 +164,8 @@ export interface HarnessLocations {
    * harness has been looked at. `harnessOfCommand` reads it.
    */
   process: ProcessSigns | null
+  /** The file it keeps per running process, when it keeps one. */
+  processRecord?: ProcessRecord
   /** App bundles whose presence counts as an install (macOS). Templates. */
   appBundles: readonly string[]
   /** Environment variables whose presence says a process runs inside this harness. */
@@ -204,9 +217,38 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   claude: {
     label: 'Claude Code',
     binary: 'claude',
+    // Every subcommand `claude --help` lists: none opens a session of its own.
     process: {
       names: ['claude'],
-      record: { path: '{config}/sessions/{pid}.json', idField: 'sessionId' },
+      helperArgs: [
+        'agents',
+        'attach',
+        'auth',
+        'auto-mode',
+        'doctor',
+        'gateway',
+        'import',
+        'install',
+        'logs',
+        'mcp',
+        'plugin',
+        'plugins',
+        'purge',
+        'respawn',
+        'rm',
+        'setup-token',
+        'stop',
+        'kill',
+        'ultrareview',
+        'update',
+        'upgrade',
+      ],
+    },
+    processRecord: {
+      path: '{config}/sessions/{pid}.json',
+      idField: 'sessionId',
+      pidField: 'pid',
+      startedField: 'startedAt',
     },
     appBundles: [],
     currentEnv: ['CLAUDECODE'],
@@ -265,7 +307,36 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   codex: {
     label: 'Codex',
     binary: 'codex',
-    process: { names: ['codex'], helperArgs: ['app-server'] },
+    // The subcommands that run no session. `exec`, `review`, `resume` and `fork` do run one.
+    process: {
+      names: ['codex'],
+      helperArgs: [
+        'app-server',
+        'login',
+        'logout',
+        'mcp',
+        'plugin',
+        'remote-control',
+        'app',
+        'completion',
+        'update',
+        'doctor',
+        'sandbox',
+        'debug',
+        'apply',
+        'a',
+        'queue',
+        'archive',
+        'delete',
+        'migrate-rollouts',
+        'migrate-nfs-db',
+        'unarchive',
+        'cloud',
+        'exec-server',
+        'features',
+        'help',
+      ],
+    },
     appBundles: [],
     currentEnv: ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED'],
     weakEnv: [],
@@ -321,7 +392,32 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   opencode: {
     label: 'OpenCode',
     binary: 'opencode',
-    process: { names: ['opencode'] },
+    // The default, `attach`, `run` and `pr` open a session; these do not.
+    process: {
+      names: ['opencode'],
+      helperArgs: [
+        'completion',
+        'acp',
+        'mcp',
+        'debug',
+        'providers',
+        'auth',
+        'agent',
+        'upgrade',
+        'uninstall',
+        'serve',
+        'web',
+        'models',
+        'stats',
+        'export',
+        'import',
+        'github',
+        'session',
+        'plugin',
+        'plug',
+        'db',
+      ],
+    },
     appBundles: [],
     currentEnv: ['OPENCODE'],
     weakEnv: [],
@@ -347,7 +443,10 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   pi: {
     label: 'pi',
     binary: 'pi',
-    process: { names: ['pi'] },
+    process: {
+      names: ['pi'],
+      helperArgs: ['install', 'remove', 'uninstall', 'update', 'list', 'config', 'auth', 'mcp'],
+    },
     appBundles: [],
     currentEnv: ['PI_CODING_AGENT'],
     weakEnv: [],

@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest'
 
-import { HARNESS_PROCESS_NAMES, harnessOfCommand } from '../src/index.ts'
+import { harnessOfCommand, processRecordPath } from '../src/index.ts'
 
 describe('harnessOfCommand', () => {
   test('a harness is recognised by the name its process runs under, with or without a folder', () => {
@@ -41,9 +41,34 @@ describe('harnessOfCommand', () => {
     expect(harnessOfCommand(['/usr/bin/pip', 'install'])).toBeNull()
   })
 
-  test('HARNESS_PROCESS_NAMES lists every name, for a filter over a whole process table', () => {
-    expect([...HARNESS_PROCESS_NAMES].sort()).toEqual(
-      ['agent', 'claude', 'codex', 'cursor-agent', 'opencode', 'pi'].sort(),
-    )
+  test('a subcommand that manages or serves is not a session', () => {
+    expect(harnessOfCommand(['claude', 'mcp', 'serve'])).toBeNull()
+    expect(harnessOfCommand(['claude', 'update'])).toBeNull()
+    expect(harnessOfCommand(['opencode', 'serve', '--port', '4096'])).toBeNull()
+    expect(harnessOfCommand(['pi', 'install', 'some-extension'])).toBeNull()
+    expect(harnessOfCommand(['codex', 'login'])).toBeNull()
+    // These run a session.
+    expect(harnessOfCommand(['codex', 'exec', 'fix the build'])).toBe('codex')
+    expect(harnessOfCommand(['codex', 'fork', '--last'])).toBe('codex')
+    expect(harnessOfCommand(['opencode', 'run', 'fix the build'])).toBe('opencode')
+    expect(harnessOfCommand(['claude', '--model', 'sonnet', 'fix the build'])).toBe('claude')
+  })
+})
+
+describe('processRecordPath', () => {
+  test('Claude Code keeps one file per process, under its config folder', () => {
+    const ctx = { home: '/home/me', env: {} }
+    expect(processRecordPath('claude', 501, ctx)).toBe('/home/me/.claude/sessions/501.json')
+    // The process's own environment decides: CLAUDE_CONFIG_DIR moves the folder.
+    expect(
+      processRecordPath('claude', 501, { home: '/home/me', env: { CLAUDE_CONFIG_DIR: '/cfg' } }),
+    ).toBe('/cfg/sessions/501.json')
+  })
+
+  test('null for a harness that keeps none', () => {
+    const ctx = { home: '/home/me', env: {} }
+    for (const harness of ['codex', 'cursor', 'opencode', 'pi', 'antigravity'] as const) {
+      expect(processRecordPath(harness, 501, ctx)).toBeNull()
+    }
   })
 })

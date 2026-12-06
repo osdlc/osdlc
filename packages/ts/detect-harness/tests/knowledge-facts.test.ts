@@ -81,13 +81,17 @@ describe('the location table and the knowledge file agree', () => {
 
       test('the per-process record is the stated one', () => {
         const f = fact(harness, 'cli/process-record')
-        const record = loc.process?.record
+        const record = loc.processRecord
         if (f === undefined || f['supported'] !== true) return expect(record).toBeUndefined()
         const config = loc.bases['config']?.default
         expect(record?.path.replace('{config}', typeof config === 'string' ? config : '')).toBe(
           f['path'],
         )
         expect(record?.idField).toBe(f['id_field'])
+        // The other keys the table names are ones the file was seen to hold.
+        expect(f['fields']).toEqual(
+          expect.arrayContaining([record?.pidField, record?.startedField]),
+        )
       })
 
       test('the harness-detection variables are stated ones', () => {

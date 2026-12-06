@@ -6,9 +6,9 @@ import {
   BUILTIN_HARNESSES,
   HARNESS_ALIASES,
   current,
-  HARNESS_PROCESS_NAMES,
   harnessId,
   harnessOfCommand,
+  processRecordPath,
   type BuiltinHarnessId,
   type CurrentHarness,
 } from '@osdlc/detect-harness'
@@ -58,11 +58,12 @@ describe('harnessOfCommand', () => {
     expect(harnessOfCommand(['zsh'])).toBeNull()
   })
 
-  test('HARNESS_PROCESS_NAMES filters a process table before the full check', () => {
-    const table = [['zsh'], ['claude'], ['agent', '--port', '80'], ['node', 'server.js']]
-    const candidates = table.filter((argv) => HARNESS_PROCESS_NAMES.includes(argv[0]!))
-    expect(candidates).toEqual([['claude'], ['agent', '--port', '80']])
-    // `agent` is a common name: without Cursor's version folder it is not Cursor.
-    expect(candidates.map((argv) => harnessOfCommand(argv))).toEqual(['claude', null])
+  test('the file Claude Code keeps for a running process', () => {
+    processRecordPath('claude', 501, { home: '/home/me', env: {} }) // '/home/me/.claude/sessions/501.json'
+
+    expect(processRecordPath('claude', 501, { home: '/home/me', env: {} })).toBe(
+      '/home/me/.claude/sessions/501.json',
+    )
+    expect(processRecordPath('codex', 501, { home: '/home/me', env: {} })).toBeNull()
   })
 })

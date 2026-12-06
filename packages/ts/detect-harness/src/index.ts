@@ -22,7 +22,7 @@ export type {
 export { builtinProviders } from './providers/index.ts'
 export { current, type CurrentHarness } from './current.ts'
 export { which } from './which.ts'
-export { HARNESS_PROCESS_NAMES, harnessOfCommand } from './process.ts'
+export { harnessOfCommand, processRecordPath } from './process.ts'
 export {
   BUILTIN_HARNESSES,
   HARNESS_ALIASES,
