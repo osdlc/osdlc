@@ -1220,7 +1220,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-corpus"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "frontmatter-lossless",
  "markdown-link",
@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-link"
-version = "0.11.2"
+version = "0.12.0"
 dependencies = [
  "criterion",
  "frontmatter-lossless",
@@ -1244,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-relink"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "etag-write",
  "markdown-corpus",
