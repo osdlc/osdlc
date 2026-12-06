@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.1](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.0...command-seam/v0.16.1) - 2026-12-06
+
+### Other
+
+- a streamed runner and command_string
+- watch a run with run_observed, and find a binary on absolute PATH entries
+
 ### Added
 
 - `CommandRunner::run_observed` with a `RunObserver`: the child's pid once it

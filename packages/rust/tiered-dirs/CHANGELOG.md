@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.9](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.8...tiered-dirs/v0.3.9) - 2026-12-06
+
+### Other
+
+- export home_dir, the counterpart of homeDir
+
 ### Added
 
 - `home_dir()`: the user's home folder, or `None` when there is none or `HOME`
