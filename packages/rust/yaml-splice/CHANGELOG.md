@@ -38,6 +38,12 @@ conformance family's SPEC.md states, checked against the YAML test suite.
 - `Value::key_text()`: the text a scalar reads as when it is a key.
 - `ParseError::CollectionKey` and `ParseError::KeyCollision`.
 
+### Fixed
+
+- Removing the only element of a flow collection followed by a comment
+  (`a: {b: 1} # note`) removed it; it was refused, or panicked when the
+  comment held a character wider than one byte.
+
 ### Removed
 
 - `parse_strict`, `parse_mapping_strict` and `parse_with_spans_strict`: the

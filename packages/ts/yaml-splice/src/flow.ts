@@ -192,9 +192,12 @@ function remove(cx: Cx, openIdx: number, elems: readonly FlowElem[], i: number):
   let range: Range
   if (elems.length === 1) {
     const open = (cx.events[openIdx]?.start ?? 0) + 1
-    // The end event's span runs over blanks and a comment after the bracket,
-    // as the crate's reader reports it.
-    const close = (cx.events[skipNode(cx.events, openIdx) - 1]?.end ?? 0) - 1
+    // The end event's span starts at the closing bracket. Its end can run
+    // on over a comment after the collection.
+    const close = cx.events[skipNode(cx.events, openIdx) - 1]?.start ?? 0
+    if (src[close] !== '}' && src[close] !== ']') {
+      throw unsupported(cx, 'a flow collection whose end was not found')
+    }
     const rest = src.slice(open, elemStart(elem)) + src.slice(elem.valueRange.end, close)
     if (trimEndChars(trimStartChars(rest, ' \t\r\n,'), ' \t\r\n,') !== '') {
       throw unsupported(cx, 'a comment inside the flow collection')

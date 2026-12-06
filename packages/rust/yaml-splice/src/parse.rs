@@ -103,8 +103,7 @@ pub enum ParseError {
     /// past the budget.
     #[error("yaml parse error: {0}")]
     Syntax(String),
-    /// [`parse_mapping`] or [`parse_mapping_strict`] found a root that is not
-    /// a mapping: `"a scalar"` or `"a sequence"`.
+    /// [`parse_mapping`] found a root that is not a mapping: `"a scalar"` or `"a sequence"`.
     #[error("expected a yaml mapping at the top level, found {0}")]
     NotAMapping(&'static str),
     /// A key appears twice in one mapping. The message matches `yaml@2`'s
@@ -364,6 +363,16 @@ fn resolve_plain(text: &str, style: ScalarStyle) -> Value {
 /// under the core schema. [`render`](crate::render) quotes a string exactly
 /// when this holds, so the emitter and this parser share one resolver.
 pub(crate) fn plain_is_non_string(text: &str) -> bool {
+    // A hex or octal integer is not a string, whatever its value: decide
+    // that from its syntax, without converting a long one to decimal.
+    for (prefix, radix) in [("0x", 16), ("0o", 8)] {
+        if let Some(digits) = text.strip_prefix(prefix)
+            && !digits.is_empty()
+            && digits.chars().all(|c| c.is_digit(radix))
+        {
+            return true;
+        }
+    }
     !matches!(resolve_plain(text, ScalarStyle::Plain), Value::Str(_))
 }
 
@@ -1515,5 +1524,26 @@ mod tests {
         let src = "a:\nb: 2\n";
         let p = parse_with_spans(src).unwrap();
         assert!(p.top_level[0].value_range.is_empty());
+    }
+
+    /// Of several problems, the first met reading the document is reported:
+    /// a mapping entry is checked once its key and value are read, and the
+    /// key rules apply in the order collection key, duplicate, collision.
+    /// The TypeScript package's tests hold the same cases.
+    #[test]
+    fn of_several_problems_the_first_in_document_order_is_reported() {
+        let kind = |src: &str| match parse(src) {
+            Err(ParseError::CollectionKey(_)) => "collection_key",
+            Err(ParseError::DuplicateKey(_)) => "duplicate_key",
+            Err(ParseError::KeyCollision(_)) => "key_collision",
+            Err(_) => "invalid_yaml",
+            Ok(_) => "loaded",
+        };
+        assert_eq!(kind("{1: a, \"1\": b, [x]: c}"), "key_collision");
+        assert_eq!(kind("{1: a, \"1\": b, 1: c}"), "key_collision");
+        assert_eq!(kind("a: {1: x, \"1\": y}\n[b]: c\n"), "key_collision");
+        assert_eq!(kind("[b]: c\na: {1: x, \"1\": y}\n"), "collection_key");
+        // An alias inside the node it names, though an earlier anchor has the name.
+        assert_eq!(kind("a: &x 1\nb: &x [*x]\n"), "invalid_yaml");
     }
 }

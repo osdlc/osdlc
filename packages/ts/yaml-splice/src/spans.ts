@@ -92,8 +92,14 @@ const isBlockStyle = (e: Ev): boolean => e.style === 'literal' || e.style === 'f
 const isEmptyBlockScalar = (e: Ev): boolean =>
   e.kind === 'scalar' && isBlockStyle(e) && e.start === e.end
 
-const maxOf = (xs: number[], fallback: number): number =>
-  xs.length === 0 ? fallback : Math.max(...xs)
+/** The largest of `xs`, or `fallback` for none. A loop, not `Math.max(...xs)`,
+ * which overflows the stack on a collection of about 100,000 items. */
+function maxOf(xs: number[], fallback: number): number {
+  if (xs.length === 0) return fallback
+  let max = xs[0]!
+  for (const x of xs) if (x > max) max = x
+  return max
+}
 
 /**
  * The entries of the mapping that starts at event `mapIdx`, in source order.

@@ -46,6 +46,31 @@ const FILES: [(&str, &str); 4] = [
     ),
 ];
 
+/// The suite directory holds exactly the sections [`FILES`] runs, so a new
+/// section file fails here until this runner knows it.
+#[test]
+fn every_section_file_is_run() {
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/yaml-splice");
+    let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the suite directory")
+        .map(|e| {
+            e.expect("a directory entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter_map(|name| name.strip_suffix(".json").map(str::to_owned))
+        .collect();
+    on_disk.sort();
+    let mut known: Vec<String> = FILES.iter().map(|(s, _)| (*s).to_owned()).collect();
+    known.sort();
+    assert_eq!(on_disk, known, "the section files in {}", dir.display());
+    let mut sections: Vec<&str> = common::SECTIONS.to_vec();
+    sections.sort_unstable();
+    assert_eq!(known, sections, "FILES and common::SECTIONS");
+}
+
 #[test]
 fn every_section_of_the_family() {
     let mut failures = Vec::new();

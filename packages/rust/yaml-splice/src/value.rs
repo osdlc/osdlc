@@ -122,15 +122,35 @@ pub(crate) fn integer_from_digits(negative: bool, digits: &str, radix: u32) -> O
     }))
 }
 
-/// `digits` in `radix` written in decimal, through base-10^9 limbs.
+/// `digits` in `radix` written in decimal, through base-10^18 limbs.
+///
+/// Each pass over the limbs takes as many digits as fit in a `u64` chunk
+/// (15 hex digits, 21 octal ones), so a long literal needs a fifteenth to a
+/// twenty-first of the passes one digit at a time would, over half as many
+/// limbs. The cost is still quadratic in the length.
 fn to_decimal(digits: &str, radix: u32) -> String {
-    const LIMB: u64 = 1_000_000_000;
+    const LIMB: u128 = 1_000_000_000_000_000_000;
+    let radix = u64::from(radix);
+    // The most digits whose value, and `radix` to that power, fit in a u64.
+    let mut per_chunk = 0;
+    let mut scale: u64 = 1;
+    while let Some(next) = scale.checked_mul(radix) {
+        scale = next;
+        per_chunk += 1;
+    }
+    let digits = digits.as_bytes();
     // Least significant limb first.
-    let mut limbs: Vec<u64> = vec![0];
-    for c in digits.chars() {
-        let mut carry = u64::from(c.to_digit(radix).unwrap_or(0));
+    let mut limbs: Vec<u128> = vec![0];
+    for chunk in digits.chunks(per_chunk) {
+        let mut value: u64 = 0;
+        for &c in chunk {
+            value = value * radix + u64::from(char::from(c).to_digit(radix as u32).unwrap_or(0));
+        }
+        let shift = u128::from(radix).pow(chunk.len() as u32);
+        let mut carry = u128::from(value);
         for limb in &mut limbs {
-            let v = *limb * u64::from(radix) + carry;
+            // limb < 10^18 < 2^60 and shift < 2^64, so this fits a u128.
+            let v = *limb * shift + carry;
             *limb = v % LIMB;
             carry = v / LIMB;
         }
@@ -142,9 +162,9 @@ fn to_decimal(digits: &str, radix: u32) -> String {
     while limbs.len() > 1 && limbs.last() == Some(&0) {
         limbs.pop();
     }
-    let mut out = limbs.last().map(u64::to_string).unwrap_or_default();
+    let mut out = limbs.last().map(u128::to_string).unwrap_or_default();
     for limb in limbs.iter().rev().skip(1) {
-        out.push_str(&format!("{limb:09}"));
+        out.push_str(&format!("{limb:018}"));
     }
     out
 }

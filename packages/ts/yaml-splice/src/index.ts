@@ -117,7 +117,9 @@ export function editYaml(
  */
 export function parseYaml(source: Uint8Array | string): YamlValue {
   let text: string
-  if (typeof source === 'string') text = source
+  // `yaml` misreads a document that starts with a BOM and a block sequence,
+  // so a string's BOM is skipped here, as `TextDecoder` skips the bytes'.
+  if (typeof source === 'string') text = source.startsWith('\ufeff') ? source.slice(1) : source
   else {
     try {
       text = new TextDecoder('utf-8', { fatal: true }).decode(source)
@@ -222,9 +224,12 @@ function toValue(v: unknown, at: string, where: string, open: Set<object>): Yaml
           `key '${where}': ${v} is not a finite number and has no YAML rendering`,
         )
       }
-      // Below 1e21 a whole number prints as digits, so it is the integer it
-      // reads as.
-      return Number.isInteger(v) && Math.abs(v) < 1e21 ? BigInt(v) : v
+      // Below 1e21 a whole number prints as digits, so it is the integer
+      // those digits read as: `String(v)`, not its exact binary value, which
+      // differs past 2^53 (`1152921504606847000` is 1152921504606846976).
+      // `-0` stays a float, so it is written `-0` as `yaml` writes it.
+      if (!Number.isInteger(v) || Math.abs(v) >= 1e21 || Object.is(v, -0)) return v
+      return Number.isSafeInteger(v) ? BigInt(v) : BigInt(String(v))
     case 'object':
       break
     default:

@@ -19,7 +19,7 @@
  * empty one at the next token; a block collection ends at the next token.
  */
 import { CST, Composer, Parser, isAlias, isMap, isScalar, isSeq } from 'yaml'
-import type { Document, Node as AstNode } from 'yaml'
+import type { Document, Node as AstNode, YAMLMap } from 'yaml'
 
 import { type YamlValue, copyValue, countNodes, keyText } from './value.ts'
 
@@ -109,7 +109,6 @@ export function readDocument(src: string, events = true): ReadDocument {
   const doc = docs[0]
   if (doc === undefined) return { value: null, events: [] }
   const contents = doc.contents as AstNode | null
-  checkKeys(contents)
   const value = new Builder().build(contents)
   if (!events) return { value, events: [] }
   const cstDoc = tokens.find((t): t is CST.Document => t.type === 'document')
@@ -160,95 +159,6 @@ function checkDirectives(tokens: readonly CST.Token[]): void {
 // --- the value: keys, aliases, then the tree ---------------------------------------
 
 /**
- * Resolves every alias to its node, in document order, and checks the keys of
- * every mapping. Reports, in this order across the document: an alias with no
- * anchor before it or inside the node it names (`invalid_yaml`), a collection
- * key, a repeated key, and two keys with the same text.
- */
-function checkKeys(root: AstNode | null): void {
-  const anchors = new Map<string, AstNode>()
-  const open = new Set<AstNode>()
-  const target = new Map<AstNode, AstNode>()
-  const maps: AstNode[] = []
-
-  const walk = (node: AstNode | null | undefined): void => {
-    if (node === null || node === undefined) return
-    if (isAlias(node)) {
-      const found = anchors.get(node.source)
-      if (found === undefined) {
-        throw new YamlLoadError('invalid_yaml', `alias *${node.source} has no anchor before it`)
-      }
-      if (open.has(found)) {
-        throw new YamlLoadError('invalid_yaml', `alias *${node.source} is inside the node it names`)
-      }
-      target.set(node, found)
-      return
-    }
-    if (node.anchor !== undefined) {
-      anchors.set(node.anchor, node)
-      open.add(node)
-    }
-    if (isMap(node)) {
-      maps.push(node)
-      for (const pair of node.items) {
-        walk(pair.key as AstNode | null)
-        walk(pair.value as AstNode | null)
-      }
-    } else if (isSeq(node)) {
-      for (const item of node.items) walk(item as AstNode | null)
-    }
-    open.delete(node)
-  }
-  walk(root)
-
-  const deref = (n: unknown): AstNode | null =>
-    n === null || n === undefined ? null : isAlias(n) ? (target.get(n) ?? null) : (n as AstNode)
-  const keys = (map: AstNode): (AstNode | null)[] =>
-    isMap(map) ? map.items.map((p) => deref(p.key)) : []
-
-  for (const map of maps) {
-    for (const key of keys(map)) {
-      if (isMap(key) || isSeq(key)) {
-        throw new YamlLoadError(
-          'collection_key',
-          'a mapping key is a collection; keys must be scalars',
-        )
-      }
-    }
-  }
-  for (const map of maps) {
-    const seen: unknown[] = []
-    for (const key of keys(map)) {
-      const value = scalarOf(key)
-      if (seen.some((s) => sameKey(s, value))) {
-        throw new YamlLoadError(
-          'duplicate_key',
-          `Map keys must be unique (duplicate key ${JSON.stringify(keyText(value as YamlValue))})`,
-        )
-      }
-      seen.push(value)
-    }
-  }
-  for (const map of maps) {
-    const texts = new Set<string>()
-    for (const key of keys(map)) {
-      const text = keyText(scalarOf(key) as YamlValue) as string
-      if (texts.has(text)) {
-        throw new YamlLoadError(
-          'key_collision',
-          `two keys of one mapping read as ${JSON.stringify(text)}`,
-        )
-      }
-      texts.add(text)
-    }
-  }
-}
-
-/** A key node's scalar value; an empty key is null. */
-const scalarOf = (node: AstNode | null): unknown =>
-  node !== null && isScalar(node) ? node.value : null
-
-/**
  * Two keys are the same key when they have the same type and the same
  * canonical form: `==`, except that floats compare as `Object.is` (`.nan` is
  * `.nan`, and `0.0` is not `-0.0`).
@@ -259,36 +169,29 @@ function sameKey(a: unknown, b: unknown): boolean {
   return a === b
 }
 
-/** Builds the value, copying each alias under the node budget. */
+/** An anchor whose node is still being read: an alias to it is recursive. */
+const OPEN = Symbol('open')
+
+/**
+ * Builds the value in document order, copying each alias under the node
+ * budget, and checks each mapping entry once its key and value are read. So
+ * the first problem in document order is the one reported, as the crate
+ * reports it: an alias inside the node it names or past the budget
+ * (`invalid_yaml`), or an entry whose key is a collection, the same key as an
+ * earlier one, or another key with the same text, checked in that order.
+ */
 class Builder {
-  private readonly anchors = new Map<string, YamlValue>()
+  private readonly anchors = new Map<string, YamlValue | typeof OPEN>()
   private budget = MAX_ALIAS_EXPANSION_NODES
 
   build(node: AstNode | null | undefined): YamlValue {
     if (node === null || node === undefined) return null
-    if (isAlias(node)) {
-      const value = this.anchors.get(node.source) ?? null
-      // Charge before copying, so a bomb is refused, not built.
-      const cost = countNodes(value)
-      if (cost > this.budget) {
-        throw new YamlLoadError(
-          'invalid_yaml',
-          `yaml alias expansion exceeded ${MAX_ALIAS_EXPANSION_NODES} nodes`,
-        )
-      }
-      this.budget -= cost
-      return copyValue(value)
-    }
+    if (isAlias(node)) return this.alias(node.source)
+    const anchor = node.anchor
+    if (anchor !== undefined) this.anchors.set(anchor, OPEN)
     let value: YamlValue
     if (isMap(node)) {
-      const map = new Map<string, YamlValue>()
-      for (const pair of node.items) {
-        const k = this.build(pair.key as AstNode | null)
-        const v = this.build(pair.value as AstNode | null)
-        // checkKeys proved `k` is a scalar and its text unique.
-        map.set(keyText(k) as string, v)
-      }
-      value = map
+      value = this.mapping(node)
     } else if (isSeq(node)) {
       value = node.items.map((item) => this.build(item as AstNode | null))
     } else if (isScalar(node)) {
@@ -296,8 +199,62 @@ class Builder {
     } else {
       throw new YamlLoadError('invalid_yaml', 'a node of an unknown kind')
     }
-    if (node.anchor !== undefined) this.anchors.set(node.anchor, value)
+    if (anchor !== undefined) this.anchors.set(anchor, value)
     return value
+  }
+
+  private alias(name: string): YamlValue {
+    const value = this.anchors.get(name)
+    if (value === undefined) {
+      throw new YamlLoadError('invalid_yaml', `alias *${name} has no anchor before it`)
+    }
+    if (value === OPEN) {
+      throw new YamlLoadError('invalid_yaml', `alias *${name} is inside the node it names`)
+    }
+    // Charge before copying, so a bomb is refused, not built.
+    const cost = countNodes(value)
+    if (cost > this.budget) {
+      throw new YamlLoadError(
+        'invalid_yaml',
+        `yaml alias expansion exceeded ${MAX_ALIAS_EXPANSION_NODES} nodes`,
+      )
+    }
+    this.budget -= cost
+    return copyValue(value)
+  }
+
+  private mapping(node: YAMLMap): Map<string, YamlValue> {
+    const map = new Map<string, YamlValue>()
+    // Each key's text to the typed key that has it: `1` and `'1'` share a
+    // text and are different keys, a collision, not a duplicate.
+    const typed = new Map<string, YamlValue>()
+    for (const pair of node.items) {
+      const k = this.build(pair.key as AstNode | null)
+      const v = this.build(pair.value as AstNode | null)
+      if (k instanceof Map || Array.isArray(k)) {
+        throw new YamlLoadError(
+          'collection_key',
+          'a mapping key is a collection; keys must be scalars',
+        )
+      }
+      const text = keyText(k) as string
+      const earlier = typed.get(text)
+      if (earlier !== undefined) {
+        if (sameKey(earlier, k)) {
+          throw new YamlLoadError(
+            'duplicate_key',
+            `Map keys must be unique (duplicate key ${JSON.stringify(text)})`,
+          )
+        }
+        throw new YamlLoadError(
+          'key_collision',
+          `two keys of one mapping read as ${JSON.stringify(text)}`,
+        )
+      }
+      typed.set(text, k)
+      map.set(text, v)
+    }
+    return map
   }
 }
 
@@ -612,8 +569,31 @@ function scalarText(t: CST.FlowScalar | CST.BlockScalar): string {
   return CST.resolveAsScalar(t, true, () => undefined)?.value ?? ''
 }
 
+/** Each token's or item's {@link significantEnd}, so a nested collection is
+ * walked once, not once per level above it. */
+const significantEnds = new WeakMap<object, number>()
+
+/** The largest of `start` and the items' ends. A loop, not `Math.max(...)`,
+ * which overflows the stack on a collection of about 100,000 items. */
+function maxEnd(start: number, items: readonly Item[]): number {
+  let max = start
+  for (const i of items) {
+    const end = significantEnd(i)
+    if (end > max) max = end
+  }
+  return max
+}
+
 /** The end of the last token in `t` that is not trivia. */
 function significantEnd(t: CST.Token | Item): number {
+  const known = significantEnds.get(t)
+  if (known !== undefined) return known
+  const end = computeSignificantEnd(t)
+  significantEnds.set(t, end)
+  return end
+}
+
+function computeSignificantEnd(t: CST.Token | Item): number {
   if ('type' in t) {
     switch (t.type) {
       case 'scalar':
@@ -627,13 +607,11 @@ function significantEnd(t: CST.Token | Item): number {
       }
       case 'block-map':
       case 'block-seq':
-        return Math.max(t.offset, ...t.items.map((i) => significantEnd(i)))
+        return maxEnd(t.offset, t.items)
       case 'flow-collection': {
         const ends = t.end.filter((x) => !TRIVIA.has(x.type))
         const last = ends[ends.length - 1]
-        return last === undefined
-          ? Math.max(t.offset + 1, ...t.items.map((i) => significantEnd(i)))
-          : tokenEnd(last)
+        return last === undefined ? maxEnd(t.offset + 1, t.items) : tokenEnd(last)
       }
       case 'document':
         return t.value === undefined ? t.offset : significantEnd(t.value)
@@ -641,10 +619,13 @@ function significantEnd(t: CST.Token | Item): number {
         return 'source' in t && !TRIVIA.has(t.type) ? tokenEnd(t) : t.offset
     }
   }
-  const parts: number[] = []
-  for (const tok of t.start) if (!TRIVIA.has(tok.type)) parts.push(tokenEnd(tok))
-  if (t.key !== null && t.key !== undefined) parts.push(significantEnd(t.key))
-  for (const tok of t.sep ?? []) if (!TRIVIA.has(tok.type)) parts.push(tokenEnd(tok))
-  if (t.value !== undefined) parts.push(significantEnd(t.value))
-  return parts.length === 0 ? 0 : Math.max(...parts)
+  let end = 0
+  const see = (n: number): void => {
+    if (n > end) end = n
+  }
+  for (const tok of t.start) if (!TRIVIA.has(tok.type)) see(tokenEnd(tok))
+  if (t.key !== null && t.key !== undefined) see(significantEnd(t.key))
+  for (const tok of t.sep ?? []) if (!TRIVIA.has(tok.type)) see(tokenEnd(tok))
+  if (t.value !== undefined) see(significantEnd(t.value))
+  return end
 }

@@ -210,7 +210,10 @@ pub enum EditError {
         valid_up_to: usize,
     },
 
-    /// The input is not well-formed YAML.
+    /// The input is not YAML this crate reads: not well-formed, or a mapping
+    /// that repeats a key, has a sequence or mapping as a key, or has two
+    /// keys with the same text (see the parser's `DuplicateKey`,
+    /// `CollectionKey` and `KeyCollision`).
     #[error("malformed YAML: {message}")]
     MalformedYaml {
         /// The parser's message.

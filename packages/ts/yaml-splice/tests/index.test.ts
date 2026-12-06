@@ -35,6 +35,20 @@ describe('the values a Set writes', () => {
     expect(set(1e21)).toBe('a: 1\nv: 1e+21\n')
   })
 
+  test('a whole number past 2^53 is the integer its digits read as', () => {
+    // Its exact binary value is 1152921504606846976.
+    expect(set(1152921504606847000)).toBe('a: 1\nv: 1152921504606847000\n')
+    expect(set(123456789012345680000)).toBe('a: 1\nv: 123456789012345680000\n')
+    const same = editYaml(enc('k: 1152921504606847000\n'), [
+      { Set: { key: 'k', value: 1152921504606847000 } },
+    ])
+    expect(same.changed).toBe(false)
+  })
+
+  test('-0 is written -0, as yaml writes it', () => {
+    expect(set(-0)).toBe('a: 1\nv: -0\n')
+  })
+
   test('a number equal to the integer there is a no-op', () => {
     const out = editYaml(enc('a: 1\n'), [{ Set: { key: 'a', value: 1 } }])
     expect(out.changed).toBe(false)
@@ -90,6 +104,42 @@ describe('parseYaml', () => {
   test('bytes are UTF-8, and a BOM is skipped', () => {
     expect(parseYaml(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61, 0x3a, 0x20, 0xc3, 0xa9]))).toEqual(
       new Map([['a', 'é']]),
+    )
+  })
+
+  test('a string with a BOM reads like the bytes', () => {
+    expect(parseYaml('\ufeff- a\n')).toEqual(['a'])
+  })
+
+  test('a collection of 150,000 items is read and edited', () => {
+    const src = `a: [${Array(150_000).fill('0').join(', ')}]\nb: 1\n`
+    expect((parseYaml(src) as Map<string, unknown[]>).get('a')).toHaveLength(150_000)
+    const out = editYaml(enc(src), [{ Set: { key: 'b', value: 2 } }])
+    expect(bytesToString(out.bytes).endsWith('b: 2\n')).toBe(true)
+    // A spread of that many arguments overflowed the stack. Reading is linear
+    // but slow at this size: about 5 s for the two reads an edit makes.
+  }, 60_000)
+
+  test('of several problems, the first in document order is reported', () => {
+    const kind = (src: string) => {
+      try {
+        parseYaml(src)
+      } catch (e) {
+        return (e as { kind?: string }).kind
+      }
+      return 'loaded'
+    }
+    // Inside one mapping, entry by entry: the collision comes first here.
+    expect(kind('{1: a, "1": b, [x]: c}')).toBe('key_collision')
+    expect(kind('{1: a, "1": b, 1: c}')).toBe('key_collision')
+    // A nested mapping is read before the entry that holds it.
+    expect(kind('a: {1: x, "1": y}\n[b]: c\n')).toBe('key_collision')
+    expect(kind('[b]: c\na: {1: x, "1": y}\n')).toBe('collection_key')
+  })
+
+  test('an alias inside the node it names is refused, though an earlier anchor has the name', () => {
+    expect(() => parseYaml('a: &x 1\nb: &x [*x]\n')).toThrow(
+      expect.objectContaining({ kind: 'invalid_yaml' }),
     )
   })
 
@@ -368,6 +418,12 @@ describe('EditErrorCode', () => {
 })
 
 describe('nested path edits', () => {
+  test('removing the only element of a flow collection before a comment', () => {
+    // The crate's tests/flow_edges.rs holds the same case.
+    const out = editYaml(enc('a: {b: 1} # ü😀\n'), [{ RemovePath: { path: ['a', 'b'] } }])
+    expect(bytesToString(out.bytes)).toBe('a: {} # ü😀\n')
+  })
+
   const source = enc('# top\nserver:\n  host: a   # the host\n  port: 80\nname: x\n')
   const text = (edits: FieldEdit[], src = source) => bytesToString(editYaml(src, edits).bytes)
   const codeOf = (edits: FieldEdit[], src = source) => {
