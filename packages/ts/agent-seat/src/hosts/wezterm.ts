@@ -19,18 +19,37 @@ import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { ensureDir, isRecord, parseJsonOrNull, readJsonOrNull, writeJsonAtomic } from '../util.ts'
+import {
+  ensureDir,
+  isRecord,
+  nonEmptyString,
+  parseJsonOrNull,
+  readJsonOrNull,
+  writeJsonAtomic,
+} from '../util.ts'
 
 import type {
   CommandRequest,
   FindQuery,
   FoundSession,
   Host,
+  HostRead,
   SendReceipt,
   SendRequest,
   SessionListing,
 } from '../contract.ts'
-import { onPath, quietRun, supportsPlatform } from '../contract.ts'
+import {
+  FOCUSED,
+  focusMove,
+  focusParts,
+  focusReader,
+  noSessionToFocus,
+  notFocused,
+  onPath,
+  quietRead,
+  quietRun,
+  supportsPlatform,
+} from '../contract.ts'
 import { commandArgv, sessionViaTerminal } from '../harness.ts'
 import { registryDirOf, type HostStateOptions } from './registry.ts'
 import { boundPane, recallSessionPane, rememberSessionPane } from './session-panes.ts'
@@ -263,6 +282,8 @@ interface WeztermRow {
   /** The local path of the pane's cwd URL; null for a remote pane or an unparseable one. */
   path: string | null
   ttyName?: string
+  /** What the pane's tab shows: the tab's own title when one was set, else the pane's. */
+  title?: string
 }
 
 /** Every pane in `cli list --format json`; unparseable output yields []. */
@@ -289,12 +310,17 @@ function weztermRowsOrNull(
       pane_id: paneId,
       cwd: url,
       tty_name: tty,
-    } = row as { pane_id?: unknown; cwd?: unknown; tty_name?: unknown }
+      tab_title: tabTitle,
+      title: paneTitle,
+    } = row as Record<string, unknown>
     if (typeof paneId !== 'number' || typeof url !== 'string') continue
+    // A tab has no title of its own until one is set; it then shows its active pane's.
+    const title = nonEmptyString(tabTitle) ?? nonEmptyString(paneTitle)
     out.push({
       paneId,
       path: weztermCwdPath(url, platform, localHost),
       ...(typeof tty === 'string' && tty !== '' ? { ttyName: tty } : {}),
+      ...(title === null ? {} : { title }),
     })
   }
   return out
@@ -343,16 +369,16 @@ export function makeWeztermHost(
   const registryDir = registryDirOf('wezterm', opts)
 
   /** `cli list` output, or null when no GUI/mux answers. */
-  const listOutput = (cwd: string): string | null =>
-    quietRun(runner(), weztermListArgv(), { cwd, timeoutMs: 10_000 })
+  const listOutput = (cwd: string, read: HostRead = quietRead(runner())): string | null =>
+    read(weztermListArgv(), { cwd, timeoutMs: 10_000 })
 
   /**
    * A `cli list`: its rows and when it was asked for (epoch ms); null when no GUI/mux answers
    * or the answer is not a list.
    */
-  const listing = (cwd: string): { rows: WeztermRow[]; at: number } | null => {
+  const listing = (cwd: string, read?: HostRead): { rows: WeztermRow[]; at: number } | null => {
     const at = Date.now()
-    const out = listOutput(cwd)
+    const out = listOutput(cwd, read)
     const rows =
       out === null ? null : weztermRowsOrNull(out, platform, opts.localHost ?? hostname())
     return rows === null ? null : { rows, at }
@@ -373,15 +399,21 @@ export function makeWeztermHost(
   ): FoundSession[] => {
     if (panes.length === 0) return []
     const spawned = liveSpawned(registryDir, list.rows, list.at)
-    return panes.map((p) => ({
-      cwd: p.cwd,
-      // The harness is not discoverable and `cli list` has no output-recency field.
-      harness: null,
-      alive: true,
-      lastOutputAt: null,
-      handle: String(p.paneId),
-      sessionId: spawned.find((e) => e.paneId === p.paneId)?.sessionId ?? null,
-    }))
+    const rows = new Map(list.rows.map((r) => [r.paneId, r]))
+    return panes.map((p) => {
+      const row = rows.get(p.paneId)
+      return {
+        cwd: p.cwd,
+        // The harness is not discoverable and `cli list` has no output-recency field.
+        harness: null,
+        alive: true,
+        lastOutputAt: null,
+        handle: String(p.paneId),
+        sessionId: spawned.find((e) => e.paneId === p.paneId)?.sessionId ?? null,
+        title: row?.title ?? null,
+        tty: row?.ttyName ?? null,
+      }
+    })
   }
 
   /** Whether the listing shows pane `id` on the tty this host recorded when it spawned it. */
@@ -393,32 +425,25 @@ export function makeWeztermHost(
    * still listed on the tty recorded at spawn (wherever its cwd has moved to) and to nothing
    * otherwise: falling back to the cwd would reach another session's pane. Without a remembered
    * pane it is the pane this host spawned at `cwd`, or undefined; `any` falls back to the first
-   * pane there. One `cli list`. `remembered` is the bound pane when the caller already read it.
+   * pane there. One `cli list`.
    */
-  const paneFor = (
-    target: FindQuery,
-    any: boolean,
-    remembered = boundPane(registryDir, target),
-  ): WeztermPane | undefined => {
-    if (remembered !== null) {
-      const list = listing(target.cwd)
-      const id = Number(remembered)
-      return list !== null && spawnedAndLive(list, id) ? { paneId: id, cwd: target.cwd } : undefined
-    }
-    return paneAt(target.cwd, any)
+  const paneFor = (target: FindQuery, any: boolean): WeztermPane | undefined => {
+    const list = listing(target.cwd)
+    return list === null ? undefined : paneIn(list, target, any)
   }
 
-  /**
-   * The pane this host spawned at `cwd`, or undefined; `any` falls back to the
-   * first pane there. One `cli list`. A registry entry counts only while the
-   * live list still shows that pane id on the tty recorded at spawn, since ids
-   * are reused after a mux restart and the reused id may be a plain shell;
-   * {@link liveSpawned} prunes the stale entries.
-   */
-  const paneAt = (cwd: string, any: boolean): WeztermPane | undefined => {
-    const list = listing(cwd)
-    if (list === null) return undefined
-    const panes = panesIn(list.rows, cwd, platform)
+  /** {@link paneFor} within a listing already read. */
+  const paneIn = (
+    list: { rows: WeztermRow[]; at: number },
+    target: FindQuery,
+    any: boolean,
+  ): WeztermPane | undefined => {
+    const remembered = boundPane(registryDir, target)
+    if (remembered !== null) {
+      const id = Number(remembered)
+      return spawnedAndLive(list, id) ? { paneId: id, cwd: target.cwd } : undefined
+    }
+    const panes = panesIn(list.rows, target.cwd, platform)
     const spawned = spawnedIn(list)
     return panes.find((p) => spawned.has(p.paneId)) ?? (any ? panes[0] : undefined)
   }
@@ -519,18 +544,28 @@ export function makeWeztermHost(
       }))
       return { sessions: sessionsOf(list, panes), complete: true }
     },
-    focus(query: FindQuery): boolean {
+    ...focusParts((query, act) => {
+      const lookup = focusReader('wezterm', runner())
+      const list = listing(query.cwd, lookup.read)
+      if (list === null) {
+        return (
+          lookup.failure() ??
+          notFocused(
+            'host-unavailable',
+            'WezTerm answered with a pane list that could not be read.',
+          )
+        )
+      }
+      const pane = paneIn(list, query, true)
+      if (pane === undefined) return noSessionToFocus(query)
+      if (!act) return FOCUSED
       // activate-pane selects the pane within its tab/window; the docs do not
       // say it raises the OS window, so a backgrounded WezTerm may stay behind.
-      const pane = paneFor(query, true)
-      if (pane === undefined) return false
-      return (
-        quietRun(runner(), weztermActivateArgv(pane.paneId), {
-          cwd: query.cwd,
-          timeoutMs: 10_000,
-        }) !== null
-      )
-    },
+      return focusMove('wezterm', runner(), weztermActivateArgv(pane.paneId), {
+        cwd: query.cwd,
+        timeoutMs: 10_000,
+      })
+    }),
     capture(query: FindQuery): string | null {
       const pane = paneFor(query, true)
       if (pane === undefined) return null

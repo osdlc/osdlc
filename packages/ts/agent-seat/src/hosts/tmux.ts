@@ -16,7 +16,7 @@
 import { tmpdir } from 'node:os'
 
 import { failureText, ran, resolveRunner, shellJoin, type CommandRunner } from '@osdlc/command-seam'
-import { safeName, sessionIdSlug, shortHash, sleepSync } from '../util.ts'
+import { nonEmptyString, safeName, sessionIdSlug, shortHash, sleepSync } from '../util.ts'
 
 import type {
   CommandRequest,
@@ -27,7 +27,19 @@ import type {
   SendRequest,
   SessionListing,
 } from '../contract.ts'
-import { onPath, quietRun, supportsPlatform, WAIT_TIMEOUT_EXIT } from '../contract.ts'
+import {
+  FOCUSED,
+  focusMove,
+  focusParts,
+  focusFailure,
+  noSessionToFocus,
+  notFocused,
+  onPath,
+  quietRun,
+  supportsPlatform,
+  WAIT_TIMEOUT_EXIT,
+  type FocusResult,
+} from '../contract.ts'
 import { commandArgv, sessionViaTerminal } from '../harness.ts'
 
 /**
@@ -258,9 +270,55 @@ export function tmuxListSessionsArgv(): string[] {
 }
 
 /**
+ * What is read about a session's current pane: the process tmux started in it, its terminal
+ * device, and the window's name (last, as the only field a person writes). tmux names a
+ * window after the program in it until a person renames it.
+ */
+const TMUX_PANE_FORMAT = '#{pane_pid}\t#{pane_tty}\t#{window_name}'
+
+/**
+ * Argv that prints, tab-separated, the process tmux started in a session's current pane, the
+ * pane's terminal device and the name of its window (the title tmux shows). For a session
+ * that does not exist it prints an empty line and exits 0.
+ */
+export function tmuxPaneArgv(name: string): string[] {
+  return ['-u', 'display-message', '-p', '-t', paneTarget(name), TMUX_PANE_FORMAT]
+}
+
+/**
+ * {@link tmuxHasSessionArgv} and {@link tmuxPaneArgv} in one tmux call: it fails when the
+ * session does not exist, and prints the pane's line when it does.
+ */
+export function tmuxLivePaneArgv(name: string): string[] {
+  return ['-u', 'has-session', '-t', sessionTarget(name), ';', ...tmuxPaneArgv(name).slice(1)]
+}
+
+/** The `pid`, `tty` and `title` of a pane, from the three fields tmux printed for it. */
+function paneFields(
+  pid: string | undefined,
+  tty: string | undefined,
+  title: string | undefined,
+): Pick<FoundSession, 'pid' | 'tty' | 'title'> {
+  return {
+    pid: /^\d+$/.test(pid ?? '') ? Number(pid) : null,
+    tty: nonEmptyString(tty),
+    title: nonEmptyString(title),
+  }
+}
+
+/** {@link paneFields} of one line of {@link tmuxPaneArgv}'s output; all null for no line. */
+function paneOfLine(out: string | null): Pick<FoundSession, 'pid' | 'tty' | 'title'> {
+  const [pid, tty, ...name] = (out ?? '').replace(/\n$/, '').split('\t')
+  return paneFields(pid, tty, name.join('\t'))
+}
+
+/**
  * Argv for the `list` part: one line per session, tab-separated: its name, whether its active
- * pane is dead, its {@link TMUX_SESSION_ID_OPTION} and the folder the session was opened in
- * (last, since only a path may hold a tab). That folder is `session_path`, as given at launch:
+ * pane is dead, its {@link TMUX_SESSION_ID_OPTION}, the process tmux started in that pane and
+ * the pane's terminal device, the name of its current window and the
+ * folder the session was opened in (last, since only a path may hold a tab: tmux 3.8 refuses
+ * a window name with one and drops it from a name a program sets). That folder is
+ * `session_path`, as given at launch:
  * the pane's current path is the server's own folder for a moment after a launch, and is empty
  * for a dead pane. `-u` makes tmux print UTF-8 whatever the locale: without it,
  * under `LANG=C` or an empty environment (cron, launchd), tmux prints `_` for each tab and for
@@ -271,7 +329,7 @@ export function tmuxListAllArgv(): string[] {
     '-u',
     'list-sessions',
     '-F',
-    `#{session_name}\t#{pane_dead}\t#{${TMUX_SESSION_ID_OPTION}}\t#{session_path}`,
+    `#{session_name}\t#{pane_dead}\t#{${TMUX_SESSION_ID_OPTION}}\t${TMUX_PANE_FORMAT}\t#{session_path}`,
   ]
 }
 
@@ -289,18 +347,29 @@ function readTmuxSessions(stdout: string): SessionListing {
   let complete = true
   for (const line of stdout.split('\n')) {
     if (line === '') continue
-    const [name, dead, id, ...path] = line.split('\t')
-    if (name === undefined || name === '' || dead === undefined || id === undefined) {
+    const [name, dead, id, pid, tty, ...rest] = line.split('\t')
+    if (
+      name === undefined ||
+      name === '' ||
+      dead === undefined ||
+      id === undefined ||
+      rest.length < 2
+    ) {
       complete = false
       continue
     }
+    // The window name, then the path. The path is absolute, so it starts at the first tab
+    // followed by `/`: a name that held a tab (an older tmux) would not shift it.
+    const tail = rest.join('\t')
+    const cut = tail.indexOf('\t/') === -1 ? tail.indexOf('\t') : tail.indexOf('\t/')
     found.push({
-      cwd: path.join('\t'),
+      cwd: tail.slice(cut + 1),
       harness: null,
       alive: dead !== '1',
       lastOutputAt: null,
       handle: name,
       sessionId: decodeSessionId(id),
+      ...paneFields(pid, tty, tail.slice(0, cut)),
     })
   }
   return { sessions: found, complete }
@@ -362,7 +431,10 @@ export function makeTmuxHost(opts: {
   const now = opts.now ?? Date.now
   const runner = (): CommandRunner => resolveRunner('tmux', opts.runner)
 
-  const hasSession = (name: string, cwd: string): boolean =>
+  /** Whether a session with exactly this name exists: what {@link liveSession} asks for each candidate name. */
+  type SessionProbe = (name: string, cwd: string) => boolean
+
+  const hasSession: SessionProbe = (name, cwd) =>
     ran(runner().run(tmuxHasSessionArgv(name), { cwd, timeoutMs: 10_000 }))
 
   /**
@@ -398,17 +470,18 @@ export function makeTmuxHost(opts: {
   const liveSession = (
     target: FindQuery,
     cwdFallback = true,
+    exists: SessionProbe = hasSession,
   ): { name: string; sessionId: string | null } | null => {
     const { sessionId } = target
     if (sessionId !== undefined) {
       const idName = tmuxIdSessionName(sessionId)
-      if (hasSession(idName, target.cwd)) return { name: idName, sessionId }
+      if (exists(idName, target.cwd)) return { name: idName, sessionId }
       const runName = runSessionName(sessionId, target.cwd)
       if (runName !== null) return { name: runName, sessionId }
       if (!cwdFallback) return null
     }
     const cwdName = tmuxSessionName(target.cwd)
-    return hasSession(cwdName, target.cwd) ? { name: cwdName, sessionId: null } : null
+    return exists(cwdName, target.cwd) ? { name: cwdName, sessionId: null } : null
   }
 
   /**
@@ -517,8 +590,24 @@ export function makeTmuxHost(opts: {
       return { accepted: ran(enter), ack: false }
     },
     find(query: FindQuery): FoundSession[] {
-      const live = liveSession(query)
+      // The call that says a session exists also prints its pane's process, terminal and
+      // window name, so they cost no call of their own. A waited run's session is found by
+      // listing instead, and they are then read separately.
+      const panes = new Map<string, ReturnType<typeof paneOfLine>>()
+      const live = liveSession(query, true, (name, cwd) => {
+        const out = quietRun(runner(), tmuxLivePaneArgv(name), { cwd, timeoutMs: 10_000 })
+        if (out !== null) panes.set(name, paneOfLine(out))
+        return out !== null
+      })
       if (live === null) return []
+      const pane =
+        panes.get(live.name) ??
+        paneOfLine(
+          quietRun(runner(), tmuxPaneArgv(live.name), {
+            cwd: query.cwd,
+            timeoutMs: 10_000,
+          }),
+        )
       // tmux cannot identify which harness runs inside the pane (no tagging is
       // written anywhere in this codebase today), and has no output-recency
       // signal (docs/planning/research/tmux.md: "no idle signal comparable to
@@ -533,6 +622,7 @@ export function makeTmuxHost(opts: {
           lastOutputAt: null,
           handle: live.name,
           sessionId: live.sessionId,
+          ...pane,
         },
       ]
     },
@@ -552,13 +642,27 @@ export function makeTmuxHost(opts: {
       if (name === null) return null
       return quietRun(runner(), tmuxCapturePaneArgv(name), { cwd: query.cwd, timeoutMs: 10_000 })
     },
-    focus(query: FindQuery): boolean {
+    ...focusParts((query, act) => {
       // switch-client needs an attached client, which exists only when $TMUX is set.
-      if (!(opts.inside ?? insideTmux)()) return false
-      const name = liveName(query)
-      if (name === null) return false
-      return ran(runner().run(tmuxSwitchClientArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
-    },
+      if (!(opts.inside ?? insideTmux)()) {
+        return notFocused('unsupported', 'Only a program inside tmux can switch to a session.')
+      }
+      const run = { cwd: query.cwd, timeoutMs: 10_000 }
+      // A has-session that exits nonzero means "no such session" (or no server, which starts
+      // with the first session). One that did not run to an exit is tmux itself not answering.
+      let trouble: FocusResult | undefined
+      const live = liveSession(query, true, (name) => {
+        const argv = tmuxHasSessionArgv(name)
+        const res = runner().run(argv, run)
+        if (res.neverExited === true) {
+          trouble ??= focusFailure('tmux', argv, res, 'host-unavailable') ?? undefined
+        }
+        return ran(res)
+      })
+      if (live === null) return trouble ?? noSessionToFocus(query)
+      if (!act) return FOCUSED
+      return focusMove('tmux', runner(), tmuxSwitchClientArgv(live.name), run)
+    }),
     close(query: FindQuery): boolean {
       const name = liveName(query, false)
       if (name === null) return false
