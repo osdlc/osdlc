@@ -182,8 +182,8 @@ describe('tmux list', () => {
   // person's own session, and one whose pane is dead (remain-on-exit).
   const LISTING = [
     `plain\t0\t\t/usr`,
-    `sd-a\t0\t${b64('work item/42 é')}\t/private/tmp`,
-    `sd-dead\t1\t\t`,
+    `sd-a\t0\t${b64('work item/42 é')}\t/tmp/b`,
+    `sd-dead\t1\t\t/tmp/b`,
     '',
   ].join('\n')
 
@@ -201,7 +201,7 @@ describe('tmux list', () => {
           sessionId: null,
         },
         {
-          cwd: '/private/tmp',
+          cwd: '/tmp/b',
           harness: null,
           alive: true,
           lastOutputAt: null,
@@ -209,7 +209,7 @@ describe('tmux list', () => {
           sessionId: 'work item/42 é',
         },
         {
-          cwd: '',
+          cwd: '/tmp/b',
           harness: null,
           alive: false,
           lastOutputAt: null,

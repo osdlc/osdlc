@@ -259,8 +259,10 @@ export function tmuxListSessionsArgv(): string[] {
 
 /**
  * Argv for the `list` part: one line per session, tab-separated: its name, whether its active
- * pane is dead, its {@link TMUX_SESSION_ID_OPTION} and that pane's current path (last, since
- * only a path may hold a tab). `-u` makes tmux print UTF-8 whatever the locale: without it,
+ * pane is dead, its {@link TMUX_SESSION_ID_OPTION} and the folder the session was opened in
+ * (last, since only a path may hold a tab). That folder is `session_path`, as given at launch:
+ * the pane's current path is the server's own folder for a moment after a launch, and is empty
+ * for a dead pane. `-u` makes tmux print UTF-8 whatever the locale: without it,
  * under `LANG=C` or an empty environment (cron, launchd), tmux prints `_` for each tab and for
  * each non-ASCII character of a path.
  */
@@ -269,13 +271,13 @@ export function tmuxListAllArgv(): string[] {
     '-u',
     'list-sessions',
     '-F',
-    `#{session_name}\t#{pane_dead}\t#{${TMUX_SESSION_ID_OPTION}}\t#{pane_current_path}`,
+    `#{session_name}\t#{pane_dead}\t#{${TMUX_SESSION_ID_OPTION}}\t#{session_path}`,
   ]
 }
 
 /**
- * Parses {@link tmuxListAllArgv}'s output. A session whose pane is dead reports no path and is
- * not alive; `cwd` is then empty. A line that is not in the format is left out.
+ * Parses {@link tmuxListAllArgv}'s output. A session whose pane is dead is not alive. A line
+ * that is not in the format is left out.
  */
 export function parseTmuxSessions(stdout: string): FoundSession[] {
   return readTmuxSessions(stdout).sessions

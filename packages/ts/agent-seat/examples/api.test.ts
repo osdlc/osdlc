@@ -460,7 +460,7 @@ describe('herdr-app host', () => {
 describe('listing sessions', () => {
   test('list returns every session a host shows, and says whether that is all of them', () => {
     const sessions = [
-      // name, pane dead, the session id (base64url), current path
+      // name, pane dead, the session id (base64url), the folder it was opened in
       `sd-pr-7-4f1c2a9e\t0\t${Buffer.from('pr-7').toString('base64url')}\t/work/repo`,
       `scratch\t0\t\t/home/me`,
     ].join('\n')

@@ -9,7 +9,7 @@
  * server on that socket only — never by process name.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -114,8 +114,9 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
     const listing = host.list!()
     expect(listing.complete).toBe(true)
     const mine = listing.sessions.find((s) => s.sessionId === sessionId)
-    // tmux reports the resolved path (/private/tmp for /tmp on macOS).
-    expect(mine).toMatchObject({ cwd: realpathSync(cwd), alive: true, harness: null })
+    // The folder the session was opened in, as given: right after a launch the pane's own
+    // current path can still be the server's.
+    expect(mine).toMatchObject({ cwd, alive: true, harness: null })
     expect(mine?.handle).toBe(host.find!({ cwd, sessionId })[0]?.handle)
     // The session started by the test above carried no id.
     expect(listing.sessions.some((s) => s.sessionId === null)).toBe(true)
