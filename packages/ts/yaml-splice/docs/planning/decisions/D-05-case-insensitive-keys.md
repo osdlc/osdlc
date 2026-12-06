@@ -7,6 +7,10 @@ created: 2026-10-17
 
 # D-05: Keys match case-insensitively
 
+From 0.5, `editYaml` takes `{ caseSensitive: true }` for exact matching, and
+the family's case-sensitive cases run here
+([D-08](D-08-native-typescript.md)). The default is unchanged.
+
 ## Decision
 
 - `editYaml` matches keys case-insensitively: both sides are lowercased and

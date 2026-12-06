@@ -210,7 +210,10 @@ pub enum EditError {
         valid_up_to: usize,
     },
 
-    /// The input is not well-formed YAML.
+    /// The input is not YAML this crate reads: not well-formed, or a mapping
+    /// that repeats a key, has a sequence or mapping as a key, or has two
+    /// keys with the same text (see the parser's `DuplicateKey`,
+    /// `CollectionKey` and `KeyCollision`).
     #[error("malformed YAML: {message}")]
     MalformedYaml {
         /// The parser's message.
@@ -238,8 +241,9 @@ pub enum EditError {
         at: Range<usize>,
     },
 
-    /// The key matches more than one existing top-level key: a literal
-    /// duplicate, or two keys that are equal ignoring case.
+    /// The key matches more than one existing top-level key: two keys that
+    /// are equal ignoring case. (A literal duplicate is refused when the
+    /// document is read, as [`EditError::MalformedYaml`].)
     #[error("key {key:?} is ambiguous: it resolves to more than one existing top-level key")]
     AmbiguousKey {
         /// The key as given in the edit.
@@ -723,6 +727,9 @@ pub(crate) fn value_eq(a: &Value, b: &Value, int_is_float: bool) -> bool {
         (Value::Int(i), Value::Float(f)) | (Value::Float(f), Value::Int(i)) => {
             int_is_float && *i as f64 == *f
         }
+        (Value::BigInt(n), Value::Float(f)) | (Value::Float(f), Value::BigInt(n)) => {
+            int_is_float && n.to_f64() == *f
+        }
         (Value::Seq(x), Value::Seq(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(x, y)| value_eq(x, y, int_is_float))
         }
@@ -984,7 +991,14 @@ pub(crate) fn map_parse_error(e: ParseError, _bom_len: usize) -> EditError {
     match e {
         ParseError::Syntax(message) => EditError::MalformedYaml { message, at: None },
         ParseError::NotAMapping(found) => EditError::RootNotMapping { found, at: 0..0 },
-        ParseError::DuplicateKey(message) => EditError::MalformedYaml { message, at: None },
+        // A repeated key, a collection key or two keys with the same text:
+        // not a mapping this crate can read, so not one it edits.
+        e @ (ParseError::DuplicateKey(_)
+        | ParseError::CollectionKey(_)
+        | ParseError::KeyCollision(_)) => EditError::MalformedYaml {
+            message: e.to_string(),
+            at: None,
+        },
     }
 }
 
