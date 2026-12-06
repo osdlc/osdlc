@@ -106,7 +106,7 @@ the standard.
   with expected values written by the reference implementation's generator.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
-  `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
+  `agent-call`, `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
   `frontmatter-lossless`, `gfm-table`, `intersect`, `markdown-contract`,
   `markdown-link`, `markdown-tags`, `path-guard` and `ref-lease` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
@@ -176,6 +176,9 @@ Developed here, in this repository:
 - `packages/rust/markdown-relink` (`markdown-relink` on crates.io)
 - `packages/rust/markdown-vault-fs` (`markdown-vault-fs` on crates.io, the
   vault layer over `vfs-walk`)
+- `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, imported as `agent_call`, the Rust twin
+  of `@osdlc/agent-call`: one call spec for headless coding-agent CLIs, planned,
+  run and normalized; not on crates.io yet)
 - `packages/rust/osdlc-cli-tool` (`osdlc-cli-tool` on crates.io, imported as `cli_tool`, the Rust twin of
   `@osdlc/cli-tool`: the groundwork a standalone CLI needs over clap)
 - `packages/rust/osdlc-file-lock` (`osdlc-file-lock` on crates.io, the Rust
