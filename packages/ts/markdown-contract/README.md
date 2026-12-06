@@ -224,7 +224,8 @@ command in process and returns `{ code, stdout, stderr }` as a `CliResult`.
 typed model and the read helpers. It imports no Node module, so it can go in
 a browser bundle. `@osdlc/markdown-contract` is `./core` plus the folder
 runner. `./declarative` reads YAML and `./cli` runs the command. Both need
-Node.
+Node. `./declarative/compile` compiles a YAML contract without reading
+files, and needs no Node.
 
 - Parse: `parse(source, options)` returns a `DocTree` of `SectionNode`s and
   `BlockNode`s (`BlockKind`), with `SourcePos` positions, `InlineSpan`s and
@@ -259,6 +260,10 @@ Node.
   `compileContractObject`, `loadConfig`, `loadConfigFile`,
   `DeclarativeError`, and config inference with `inferConfig`,
   `InferOptions`, `InferResult`, `InferredContract` and `InferredFile`.
+- YAML without file access, from `./declarative/compile`: `loadContract`
+  (from YAML text), `compileContractObject` (from an object already parsed)
+  and `DeclarativeError`. It imports no Node module, so it can go in a
+  browser bundle.
 - The command, from `./cli`: `runCli` and `CliResult`.
 
 Each export has TSDoc, including `@throws` where it can throw. Your editor
@@ -282,8 +287,9 @@ formats are experimental in the same way.
 
 ## Runtimes and platforms
 
-- **Runtimes:** Node.js 22 or later. ESM only. `./core` has no Node imports.
-  A test checks its built import graph. No test runs it in a browser.
+- **Runtimes:** Node.js 22 or later. ESM only. `./core` and
+  `./declarative/compile` have no Node imports. A test checks their built
+  import graphs. No test runs them in a browser.
 - **Platforms:** Linux and macOS are supported and tested in CI. Windows is
   expected to work but is untested. Support for it is planned.
 

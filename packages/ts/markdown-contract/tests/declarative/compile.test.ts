@@ -6,7 +6,7 @@ import {
   compileContractObject,
   DeclarativeError,
   loadContract,
-} from '../../src/declarative/index.js'
+} from '../../src/declarative/compile.js'
 
 const FM = `mcVersion: 2
 kind: contract
