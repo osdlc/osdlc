@@ -1,0 +1,226 @@
+# osdlc-agent-call
+
+One call spec for headless coding-agent CLIs, for Rust.
+
+You describe a call once: the prompt, the permission posture, the context, the
+output shape and the session. Each adapter turns that into a command line for
+`claude`, `codex`, `agy`, `opencode`, `copilot`, `pi`, `qwen`, `droid`,
+`agent` (Cursor) or `dsh` on a best-effort basis and records every
+approximation as a capability note. `call_agent` runs the command with a
+timeout and a per-stream output cap, in its own process group, and returns
+the result normalized (final text, structured output, session id, token
+usage, cost) with the raw output kept. On request the whole transcript is
+also converted into one conversation model, `agent-conversation/1`.
+
+This is the Rust twin of the npm package
+[`@osdlc/agent-call`](https://github.com/osdlc/osdlc/tree/main/packages/ts/agent-call),
+numbered with it (0.16.0). Its README is the full guide to the call spec, the
+capability map per CLI and the security rules; they hold here too. Every type
+serializes with the TypeScript field names, so a spec, a planned call, a
+result or a conversation passes between the two as JSON. A shared
+conformance suite checks that both give the same answers; see
+[Parity with the TypeScript package](#parity-with-the-typescript-package).
+
+The crate is published as `osdlc-agent-call` because `agent-call` belongs to
+another crate. The library is imported as `agent_call`, and the binary is
+named `agent-call`.
+
+## Install
+
+```sh
+cargo add osdlc-agent-call
+```
+
+The crate is not on crates.io yet; until it is, depend on it by path or git.
+
+### Cargo features
+
+- `cli` (on by default): the `agent-call run` command line, as the
+  `agent-call` binary and the `agent_call::cli` module. It brings in `clap`
+  and `serde_yaml`. A library user can leave both out:
+
+  ```toml
+  osdlc-agent-call = { version = "0.16", default-features = false }
+  ```
+
+## Quick start
+
+```rust,no_run
+use agent_call::{AgentCallSpec, AgentName, CallOptions, CommandOptions, adapter_for, call_agent};
+
+let adapter = adapter_for(AgentName::Claude, CommandOptions::default());
+let spec = AgentCallSpec {
+    timeout_ms: Some(120_000),
+    ..AgentCallSpec::new("Summarize README.md in one sentence.")
+};
+let result = call_agent(adapter.as_ref(), &spec, CallOptions::default())?;
+if result.ok {
+    println!("{}", result.text);
+} else if let Some(error) = &result.error {
+    eprintln!("{error}");
+}
+# Ok::<(), agent_call::CallAgentError>(())
+```
+
+`plan_call` gives the command line without running it:
+
+```rust
+use agent_call::{AgentCallSpec, AgentName, CommandOptions, adapter_for, plan_call};
+
+let adapter = adapter_for(AgentName::Codex, CommandOptions::default());
+let planned = plan_call(adapter.as_ref(), &AgentCallSpec::new("hi"))?;
+assert_eq!(planned.argv[..2], ["codex", "exec"]);
+for note in &planned.notes {
+    println!("{} ({}): {}", note.field, note.support.as_str(), note.detail);
+}
+# Ok::<(), agent_call::PlanError>(())
+```
+
+`cargo run --example plan` prints the plan of one spec for every built-in
+agent.
+
+### Watching and stopping a run
+
+`CallOptions` carries the per-run hooks:
+
+- `on_output` gets each piece of output as it is read, as whole UTF-8
+  characters tagged with its stream. Nothing past `max_output_bytes` is
+  delivered.
+- `on_spawn` gets the pid and the argv once the agent started.
+- `cancel` takes a `CancelToken`. Cancelling it stops the agent's process
+  group; the result is `ok: false` with reason `timeout` and detail
+  `aborted by the caller`.
+- `groups` takes the `command_seam::ProcessGroups` handle the agent's group
+  registers with. Call `stop_on_signals()` on it once in the host, and
+  SIGINT, SIGTERM or SIGHUP stop a running agent.
+
+A callback that panics is caught: it is not called again for that run, and
+the run carries on.
+
+### Command line
+
+```sh
+agent-call run .github/agents/pr-answer.yml --input pr=42 --input request=@req.txt
+```
+
+The spec file (YAML or JSON), the options (`--agent`, `--root`, `--input`,
+`--explain`, `--dry-run`), strict mode, the JSON on stdout and the exit codes
+(0 ok, 1 the agent failed, 2 a usage or spec error, 3 a strict refusal, 130
+stopped by a signal) are the TypeScript `agent-call run`'s; see its README.
+`agent_call::cli::main` runs the same command line in process, with the
+output streams, the working directory and a cancel token passed in.
+
+## Module map
+
+The TypeScript modules map to these items. Names are snake_case; types keep
+their names.
+
+| TypeScript | Rust |
+| --- | --- |
+| `spec.ts` | `AgentCallSpec` and its parts (`PermissionSpec`, `ContextSpec`, `OutputSpec`, `SessionSpec`, `McpSpec`, `PluginSpec`, `Limits`, `InheritEnv`), `AgentName` |
+| `plan.ts` | `plan_call`, `PlannedCall`, `CapabilityNote`, `Support`, `TempFile`, `TMP_TOKEN`, `ProjectFileEdit` |
+| `adapters/*.ts` | `claude_adapter` … `deepseek_adapter` with their `*AdapterOptions`, the `AgentAdapter` trait, `ParsedOutput`, `RawProcessOutput` |
+| `adapters/custom.ts`, `adapters/template.ts` | `custom_adapter`, `template_adapter`, `template_refusal` |
+| `registry.ts` | `adapter_for`, `BUILTIN_AGENTS`, `detect_agents`, `AgentAvailability` |
+| `run.ts`, `spawn.ts` | `call_agent`, `CallOptions`, `AgentResult`, `CallError`, `CallErrorReason`, `CancelToken` |
+| `env.ts` | `BASELINE_ENV`, `child_env`, `missing_path_reason`, `env_policy_lines` |
+| `failure.ts`, `parse.ts` | `classify_failure`, `ClassifyOptions`, `FailureCause`, `parse_output`, `ParseOptions` |
+| `conversation.ts` | `Conversation`, `ConversationMessage`, `Part`, `Role`, `Usage`, `CONVERSATION_SCHEMA`, `assistant_text`, `tool_calls` |
+| `model-args.ts` | `model_args`, `model_args_refusal`, `ModelChoice` |
+| `models.ts` | `agent_call::models`: `EFFORT_LEVELS`, `EffortLevel` |
+| `interactive.ts` | `interactive_argv`, `has_interactive_argv`, `claude_session_argv`, `claude_resume_argv`, `claude_hook_settings`, `CLAUDE_HOOK_EVENTS`, `claude_plugin_argv`, `claude_resume_flag` |
+| `cli/*.ts` | `agent_call::cli` (feature `cli`) and the `agent-call` binary |
+
+The failure reasons are `CallErrorReason`, a `#[non_exhaustive]` enum with
+the TypeScript spellings (`spawn-failed`, `timeout`, `nonzero-exit`,
+`agent-error`, `output-limit`). Errors that stop a call before it runs are
+`Err` values (`CallAgentError`, `PlanError`, `TemplateError`,
+`InteractiveError`, `ModelArgsRefused`), where the TypeScript package throws.
+
+## Parity with the TypeScript package
+
+Both packages run one conformance suite, `packages/conformance/agent-call/`
+in the [osdlc/osdlc](https://github.com/osdlc/osdlc) repository: one file per
+section, over 4,600 cases. The TypeScript package writes the expected
+answers; this crate's `tests/conformance.rs` runs every case and compares.
+It covers planning for every adapter and its options (argv, stdin, prompt,
+env, cwd, output format, temp files, project-file edits and notes), output
+parsing per adapter and format, failure classification, the conversation
+model, model and effort arguments, template adapters, interactive argv and
+the claude helpers, the child environment, the output cap, the detect
+version rule, and the command line's spec-file reader, inputs, path
+containment and dry runs. The suite's README lists what it leaves out, which
+is mostly the parts that need a real process: spawning, timing, signals and
+the cursor lock. The crate's own tests cover those against real processes on
+unix.
+
+### What only this crate has
+
+- `ClassifyOptions::at(now).in_zone(zone)`: the time and the time zone a
+  rate-limit reset time is read in. The TypeScript package reads the clock
+  and the host's time zone.
+- `CancelToken` and `CallOptions::groups` in place of an `AbortSignal` and the
+  global group registry.
+- `AgentResult` dereferences to its `ParsedOutput`, so `result.text` works
+  as the flattened TypeScript object does.
+
+### Known differences
+
+- Text from the operating system differs: the detail of `spawn-failed`, a
+  file that cannot be read, and the refusal when the host is stopping
+  (`not started: the host is stopping (…)`).
+- Output that is not valid UTF-8 is decoded lossily, as Node.js does, but a
+  parser that throws in TypeScript may panic here; `parse_output` catches the
+  panic and returns the same "could not parse" result.
+- JSON numbers go through `serde_json`, so an integer outside `i64`/`u64`
+  becomes a float where JavaScript keeps a double throughout.
+- `timeout_ms` and `max_output_bytes` are `u64`, `limits.max_turns` is `u32`:
+  a fractional, negative or NaN value is refused when the spec is read, where
+  TypeScript checks it at call time. `max_output_bytes: Some(0)` is
+  `CallAgentError::InvalidMaxOutputBytes`.
+- The failure phrases and the spec-file placeholders are matched with the
+  `regex` crate, through a translation of the TypeScript patterns.
+  Case-insensitive matching folds by Unicode rules.
+- deepseek resolves relative `context.dirs` with POSIX path rules on every
+  platform.
+- `claude_resume_argv` takes a typed spec, so the TypeScript checks of a
+  wrongly typed argument have no counterpart.
+- On a platform without unix signals the cursor lock treats every recorded
+  pid as alive, so a stale lock is taken over by age only. A lock record whose
+  pid is `null` is reported without a pid.
+- The cursor lock keeps its own protocol (`<file>.agent-call.lock`), the
+  TypeScript package's, so a Rust and a Node.js call take turns on one
+  `.cursor/cli.json`. That is why it does not use `osdlc-file-lock`.
+- The command line: argument errors are clap's text (the exit code, stdout and
+  the usage text after the message are the same); YAML is read with
+  `serde_yaml`, which accepts a few documents the `yaml` package refuses (a
+  non-string mapping key becomes its string form); the keys of the JSON on
+  stdout follow the struct order. A second SIGINT or SIGTERM ends the binary
+  at once. Paths are contained the way the TypeScript `cli/contain.ts` does,
+  not with `path-guard`, whose lexical rules refuse `a/../b`.
+  `osdlc-cli-tool` is not used because its exit-code table differs from
+  `agent-call run`'s.
+
+## Stability
+
+The crate stays on 0.x and is numbered with its TypeScript twin. A breaking
+change ships only in a new 0.x minor release, with a CHANGELOG entry. The
+items the TypeScript README calls experimental (`model_args`,
+`template_adapter`, `classify_failure`, `parse_output`, `interactive_argv`
+and the claude helpers) are experimental here too and may change in any
+minor release. `agent_call::__conformance` is hidden, not part of the API,
+and may change in any release.
+
+## Platforms
+
+Linux and macOS are supported and tested. The crate builds on Windows, where
+it is untested: the agent runs without a process group, so a timeout or a
+cancel stops the direct child only and a grandchild can outlive it, and
+`on_output` gets each stream once when the run ends instead of as it is
+read. The `PATH` lookup uses absolute `PATH` entries only on every platform.
+The minimum supported Rust version is 1.89.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT License](LICENSE-MIT), at your option.
