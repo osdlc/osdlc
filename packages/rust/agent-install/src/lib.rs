@@ -17,10 +17,13 @@
 //!     .arch("x86_64");
 //! let plan = plan_install(&options).unwrap();
 //! let lines: Vec<String> = plan.steps.iter().map(describe_step).collect();
-//! assert_eq!(lines[3], format!(
-//!     "+ check sha256 of /w/cursor-agent.tar.gz is {}",
-//!     "170b77786cbf4c93064d64fff12b71a178b968730561c64afc2e8e752535442e",
-//! ));
+//! // Paths are joined with the host's separator; installs run on Unix.
+//! if cfg!(unix) {
+//!     assert_eq!(lines[3], format!(
+//!         "+ check sha256 of /w/cursor-agent.tar.gz is {}",
+//!         "170b77786cbf4c93064d64fff12b71a178b968730561c64afc2e8e752535442e",
+//!     ));
+//! }
 //! ```
 //!
 //! With the `cli` feature (on by default), the `cli` module is the `agent-install`
