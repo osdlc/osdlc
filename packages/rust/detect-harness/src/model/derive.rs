@@ -26,11 +26,12 @@ use super::schema::{
     CapabilityKind, HARNESS_MODEL_VERSION, HarnessCapability, HarnessDocument, HarnessMetadata,
     HarnessModel, HarnessResource, ModelError,
 };
+use crate::collate::locale_cmp;
 use crate::contract::{DirEntry, TextRead, list_dir, realpath};
 use crate::frontmatter::{
     argument_hint_of, frontmatter_string, parse_frontmatter, split_frontmatter,
 };
-use crate::json::{Json, js_string, locale_cmp};
+use crate::json::{Json, js_string};
 use crate::locations::Scope;
 use crate::path;
 use crate::read::artifacts::{ArtifactReader, Provenance, scan_plugin_artifacts};

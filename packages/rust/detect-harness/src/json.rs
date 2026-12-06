@@ -195,57 +195,11 @@ pub(crate) fn utf16_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// The primary weight of an ASCII character in Unicode's default collation:
-/// spaces and punctuation first, then digits, then letters with case ignored.
-fn primary(c: char) -> (u8, u32) {
-    const PUNCT: &str = "\t\n\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-    if let Some(i) = PUNCT.find(c) {
-        // `i` is a byte offset into an ASCII string, so it fits.
-        #[allow(clippy::cast_possible_truncation)]
-        return (0, i as u32);
-    }
-    if c.is_ascii_digit() {
-        return (1, c as u32);
-    }
-    if c.is_ascii_alphabetic() {
-        return (2, c.to_ascii_lowercase() as u32);
-    }
-    (3, c.to_lowercase().next().unwrap_or(c) as u32)
-}
-
-/// Compare two names the way JavaScript's `localeCompare` does for the
-/// names this crate sorts: punctuation before digits before letters, case
-/// ignored first, then lower case before upper case. An approximation of
-/// Unicode's collation for ASCII names; other text compares by code point.
-pub(crate) fn locale_cmp(a: &str, b: &str) -> Ordering {
-    let key = |s: &str| s.chars().map(primary).collect::<Vec<_>>();
-    key(a).cmp(&key(b)).then_with(|| {
-        // Lower case first at the first difference in case.
-        for (x, y) in a.chars().zip(b.chars()) {
-            if x != y {
-                return match (x.is_lowercase(), y.is_lowercase()) {
-                    (true, false) => Ordering::Less,
-                    (false, true) => Ordering::Greater,
-                    _ => x.cmp(&y),
-                };
-            }
-        }
-        a.len().cmp(&b.len())
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
-
-    #[test]
-    fn locale_order_puts_punctuation_digits_then_letters() {
-        let mut names = vec!["b", "B", "a", "_x", "1", "a-b", "ab", "Zed", "z"];
-        names.sort_by(|a, b| locale_cmp(a, b));
-        assert_eq!(names, ["_x", "1", "a", "a-b", "ab", "b", "B", "z", "Zed"]);
-    }
 
     #[test]
     fn javascript_strings_and_numbers() {

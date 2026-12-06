@@ -15,5 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   TypeScript package's JSON; MCP secret redaction; the location table and
   its resolvers; `current`, `which` and `harness_id`; the shared readers in
   `read` and `frontmatter`; and the experimental plugin model in `model`.
-  Checked against the shared conformance suite
+  Folder listings sort as the TypeScript package's `localeCompare` does,
+  names outside ASCII included, by an ICU-free collation. Checked against
+  the shared conformance suite
   `packages/conformance/detect-harness/suite.json`.
