@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `home_dir()`: the user's home folder, or `None` when there is none or `HOME`
+  is relative. The counterpart of `homeDir` in `@osdlc/tiered-dirs`.
+
 ## [0.3.8](https://github.com/osdlc/osdlc/compare/tiered-dirs/v0.3.7...tiered-dirs/v0.3.8) - 2026-11-10
 
 ### Other
