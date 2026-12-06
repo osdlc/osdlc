@@ -23,6 +23,7 @@ import {
   modelArgs,
   modelArgsRefusal,
   planCall,
+  sessionIdFromArgv,
   templateAdapter,
   templateRefusal,
   type AgentAdapter,
@@ -232,6 +233,14 @@ describe('launch-argv helpers (experimental)', () => {
       '--prompt=hi',
     ])
     expect(hasInteractiveArgv('claude')).toBe(true)
+    // The session id can be read back from a command line, such as one found in the process table.
+    expect(
+      sessionIdFromArgv('claude', [
+        'claude',
+        ...claudeResumeArgv('0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f'),
+      ]),
+    ).toBe('0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f')
+    expect(sessionIdFromArgv('codex', ['codex', 'resume', '--last'])).toBeNull()
     expect(hasInteractiveArgv('antigravity')).toBe(false)
     expect(() => interactiveArgv('antigravity', spec)).toThrow('no interactive launch')
   })

@@ -78,6 +78,22 @@ Checked on tmux 3.8 against a throwaway server (`TMUX_TMPDIR` set to a fresh dir
 - **Verified.** `session_path` is the folder the session was opened in (`-c`), as given, and
   stays when the program changes folder or the pane is dead. `pane_current_path` is the
   resolved current folder (`/private/tmp/x` for `/tmp/x` on macOS) and empty for a dead pane.
+- **Verified.** `#{window_name}` in that format is the name of the session's current window.
+  tmux names a window after the program in it (`sleep`, `zsh`) until `rename-window` gives it
+  another, which then stays. `rename-window` refuses a name holding a tab (`invalid window
+  name`), so the name is safe as a tab-separated field.
+- **Verified (tmux 3.8).** A program can also name its window, with the escape sequence
+  `ESC k <name> ESC \` when `allow-rename` is on. A tab in that name is dropped: `foo<tab>bar`
+  became `foobar`. The parser does not rely on it: it takes the path from the first tab that
+  is followed by `/`.
+- **Verified.** `tmux -u display-message -p -t '=<name>:' '#{window_name}'` prints that name for
+  one session. With `-t '=<name>'` (no colon) it printed an empty line and exited 0, also for a
+  session that exists. For a session that does not exist the colon form prints an empty line
+  and exits 0.
+- **Verified (tmux 3.8).** `tmux -u has-session -t '=<name>' \; display-message -p -t '=<name>:'
+  '#{window_name}'` does both in one call: it prints the name and exits 0 for a session that
+  exists, and prints `can't find session: <name>` and exits 1 for one that does not. `find`
+  runs this, so the title costs no call of its own.
 - **Verified (CI, Linux).** Right after `new-session -c <dir>`, `pane_current_path` can still
   be the server's own folder: the new process has not changed folder yet. `list` therefore
   reads `session_path`.

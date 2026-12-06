@@ -77,7 +77,7 @@ requirePart(hosts.orca, 'send')({ cwd: '/work/my-repo', harness: 'codex', text: 
 ```ts
 const found = requirePart(hosts.tmux, 'find')({ cwd: '/work/my-repo' })
 // [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null,
-//    handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1' }]
+//    handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude' }]
 
 requirePart(hosts.tmux, 'focus')(query) // true: switched to it (inside tmux)
 requirePart(hosts.tmux, 'capture')(query) // the pane's visible text, or null
@@ -98,6 +98,81 @@ on any other host `requirePart` throws `HostPartMissing`.
 act only on the pane bound to that id and never fall back to "whatever runs in
 this directory", so they cannot reach a session the person started by hand.
 
+## Why a session was not brought forward
+
+`focus` returns `false` for every failure. `tryFocus` does the same thing and says why, so
+you can tell the person what to do next:
+
+```ts
+import { tryFocus } from '@osdlc/agent-seat'
+
+const result = tryFocus(hosts.tmux, query)
+if (!result.ok) console.log(result.error.kind, result.error.message)
+```
+
+The result is `{ ok: true }` or `{ ok: false, error }`. The error is a `Failure` from
+`@osdlc/result`:
+
+| Field | What it holds |
+|---|---|
+| `kind` | The reason, to branch on |
+| `message` | One sentence for the person. When the host's command printed an error, this is its first line |
+| `detail` | Everything the host's command printed, when it printed something |
+| `hint` | What to do next, when known |
+
+| `kind` | Meaning | What a caller can do |
+|---|---|---|
+| `not-found` | The host answered and shows no such session | Offer to open one |
+| `host-unavailable` | The app is not running, is not installed or did not answer in time | Start it, or try again |
+| `unsupported` | This host cannot bring a session forward, or cannot from where the caller runs (tmux, outside a tmux client) | Nothing to retry |
+| `failed` | The host has the session and bringing it forward did not work | Show `message` |
+
+The reason does not depend on which of the host's commands met the problem. A command that is
+not installed or does not answer in time is `host-unavailable`, whether it was the lookup or
+the call that moves. A query folder that no longer exists is `not-found` on the hosts that run
+their command in it (`tmux`, `wezterm`, `otty`, `herdr`, `cmux`, `orca`).
+
+An app that is not running is `host-unavailable` where a person has to start it (Orca, cmux,
+WezTerm, otty, herdr, an editor). It is `not-found` on `tmux`, and on `herdr-app` where the
+core is known to be stopped (macOS): there the first session starts the server, so the thing
+to offer is a new session. On Linux this package cannot tell a stopped herdr-core from one it
+did not find, and answers `host-unavailable`.
+
+`checkFocus(host, query)` answers the same question without moving anything on screen, so a
+"go to session" control can be disabled, or explain itself, before anyone clicks it. It asks
+the host each time, so it costs about what `find` costs. `ok` means the host answers and shows
+the session; the focus call itself can still fail.
+
+Both work on any host. A host with no `focus` part answers `unsupported`. The built-in hosts
+give the reason through two parts, `focusResult` and `canFocus`. A host that has only the
+boolean `focus` is asked through its `find`: nothing there is `not-found`, anything else
+`failed` with no detail.
+
+### In a host of your own
+
+Write one function and let `focusParts` make `focus`, `focusResult` and `canFocus` from it,
+so the boolean and the reason always agree. `act` is false for `canFocus`: find the session
+and stop before the call that moves something.
+
+```ts
+import { focusParts, notFocused, type Host } from '@osdlc/agent-seat'
+
+const mine: Host = {
+  name: 'window',
+  platforms: 'all',
+  available: () => true,
+  ...focusParts((query, act) => {
+    const pane = lookUp(query)
+    if (pane === undefined) return notFocused('not-found', `Nothing is open at ${query.cwd}.`)
+    if (act) raise(pane)
+    return { ok: true, value: undefined }
+  }),
+}
+```
+
+What the function throws becomes `failed`. A host made by spreading another and replacing
+`focus` is asked through the new `focus`, not through the reasons of the host it copied.
+
 ## List every session
 
 `find` asks about one folder. A program that has just restarted may not know which
@@ -106,7 +181,7 @@ folders to ask about. `list` returns every session the host shows:
 ```ts
 const { sessions, complete } = requirePart(hosts.tmux, 'list')()
 // sessions: [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null,
-//              handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1' }, ...]
+//              handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude' }, ...]
 ```
 
 Each session has the folder the host reports for it and, in `sessionId`, the id it was
@@ -124,6 +199,24 @@ handles when they restart.
 
 `tmux`, `wezterm`, `herdr`, `herdr-app`, `orca` and `vscode` have the part. The other
 hosts cannot enumerate their sessions, and `requirePart` throws `HostPartMissing`.
+
+`list` shows panes, not programs. For the harness processes in each pane, and the ones in
+no pane of any host, see [Harness processes](./processes.md).
+
+## The title a session shows
+
+`find` and `list` report, in `title`, what the host shows for the session now. It is not the
+title you opened the session with: a person can rename a tab, and the program in it can set
+its own.
+
+| Host | `title` is |
+|---|---|
+| `orca` | The terminal's title. The program in it sets it (Claude Code writes a summary of the conversation), and Orca puts the folder back when that program exits |
+| `herdr-app` | The name of the tab the terminal is in. Null when no Herdr window is open |
+| `tmux` | The name of the session's current window. tmux names a window after the program in it until someone renames it |
+| `wezterm` | The tab's title when one was set, else the pane's own title |
+
+`title` is null when the host reports none, and absent on the other hosts.
 
 ## The session knows its id
 
