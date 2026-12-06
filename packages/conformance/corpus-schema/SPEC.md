@@ -214,6 +214,51 @@ This is the shape osdlc calls a [bundle](../../../docs/terms/corpus.md#not-to-be
 beside it. Moving the folder moves the record and its files together, and their relative links
 keep working.
 
+### Other files
+
+A type can say which files its folder may hold besides its records. `x-files` at the root of a
+schema lists them by pattern, in two lists:
+
+```yaml
+# methods/methods.schema.yaml
+x-files:
+  type: ["README.md", "*.png"]
+  record: ["*.sql", "*.py", "results/*.csv"]
+```
+
+- The other files of a type are every file under its type folder that is not a record and not
+  the type's schema file. A file that is already an error as a record, such as a `.yml` file or a
+  record in a format the corpus does not allow, is not one of them.
+- `record` covers the files a record folder owns: every file under it, at any depth, but its
+  record file.
+- `type` covers the rest: the files no record folder owns. These are the files in a narrative
+  folder, the type folder's own file of the `x-record-file` name, and every file whose extension
+  is not a record's, such as an image.
+- A list that is present allows only what it names. A file at that level MUST match one or more
+  of its patterns. A file that matches none is an error at that file. An empty list allows no
+  file.
+- A list that is absent allows any file at that level. With no `x-files`, both levels are free.
+- `x-files` only allows. It does not say that a file must exist.
+- A pattern is parts joined by `/`. In a part, `*` matches any run of characters and `?` matches
+  one character, and neither matches `/`. A part that is `**` matches any number of path parts,
+  none included. Every other character matches itself, with the same case: there are no
+  character classes, braces or escapes.
+- A pattern with no `/` matches a file's name, at any depth: `*.sql` matches `query.sql` and
+  `old/query.sql`. A pattern with a `/`, and `**` alone, matches the file's whole path. For
+  `record` the path starts at the record folder, so `results/*.csv` means the same in every
+  record. For `type` it starts at the type folder.
+- A pattern MUST NOT be empty, start with `/`, hold `\`, hold an empty part, hold a part that is
+  `.` or `..`, or hold `**` as part of a longer part. Such a pattern is an error, and so is a
+  value that is not a mapping, a key other than `type` and `record`, and a list that holds
+  anything but strings. A validator does not check the files of a level whose list has an error.
+- A file MUST be allowed by every type up the type's chain that has a list for its level, each
+  checked alone. So a child narrows: it cannot allow a file that a parent's list leaves out. A
+  type that `uses` a parent type takes the parent's lists.
+- `x-files` anywhere but the schema's root is an error.
+
+The patterns follow the path globs of [mdbase](https://github.com/mdbase-dev/mdbase-spec) v0.3.0
+(MIT), without its character classes, and add the rule for a pattern with no `/`.
+
 ### Ids
 
 A record's id comes from its name: its file name without the extension, or for a record folder's
@@ -245,7 +290,8 @@ display name.
 
 Every file in a corpus that is not the root file, a schema file or a record is narrative: READMEs,
 guides, essays, daily notes, attachments. Narrative is allowed anywhere in a corpus, and validation
-ignores it.
+ignores it. The one limit is a type's `x-files`, which says which files its type folder may hold
+(see Other files).
 
 ### Links
 
@@ -357,9 +403,17 @@ depends_on:
 about: { type: string, x-ref: notes, x-ref-form: wikilink }
 ```
 
-- `x-ref` sits on a top-level property, or on the `items` of a top-level array property. On
-  `items`, each item is a reference. v0 defines `x-ref` only in those two places. A validator MUST
-  report it anywhere else.
+- `x-ref` sits on a property, or on the `items` of a list property. The property may be top-level
+  or inside an object, or inside the items of a list of objects, at any depth: through
+  `properties`, and through `items` then `properties`. On `items`, each item is a reference. A
+  validator MUST report `x-ref` anywhere else, such as under `additionalProperties`, `allOf` or
+  `patternProperties`. It checks each value the data holds at the place: a level that is absent,
+  null or not an object holds none there, and so does an inner list that is not a list. On the
+  last name, a list property that holds a non-list is one value. The schema says whether that is
+  allowed. An error line names the value's field: the property names down to it
+  joined with `.`, with the index of each list before the last name, such as
+  `hasEvidenceLines.0.hasEvidenceItems` for the value at `hasEvidenceLines.0.hasEvidenceItems.1`.
+  The Links rules do not apply to the value of a reference by `id` or `wikilink`.
 - A list MUST hold one or more names, each a string. Every name MUST name a type that exists, in
   the corpus or in the corpus its prefixes name. A validator does not check the values of a field
   whose `x-ref` names no type: that is already an error in the schema.
@@ -399,9 +453,9 @@ about: { type: string, x-ref: notes, x-ref-form: wikilink }
   value needs no copy.
 - `x-ref-form` anywhere but beside an `x-ref`, or with another value, is an error.
 
-`x-ref`, `x-ref-form`, `x-id-pattern`, `x-extends`, `x-identity` and `x-record-file` are
-corpus-schema's vocabulary. JSON Schema validators reject unknown keywords in strict mode, so a
-validator MUST register all six.
+`x-ref`, `x-ref-form`, `x-id-pattern`, `x-extends`, `x-identity`, `x-record-file` and `x-files`
+are corpus-schema's vocabulary. JSON Schema validators reject unknown keywords in strict mode, so
+a validator MUST register all seven.
 
 ### Other corpora
 
@@ -870,7 +924,6 @@ item later keeps every valid corpus valid.
   without losing an edit.
 - **Obsidian's vault-wide property types.** Would let two corpora in one vault give one key
   different types without a clash.
-- **`x-ref` inside nested objects.** Would let a field deep in a record refer to records.
 - **Wikilinks into a copy's own `_references/`.** Would let a wikilink reach a corpus that a
   referenced corpus references.
 - **Reserved names, such as Windows device names.** Would keep ids that some file systems refuse

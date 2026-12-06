@@ -205,8 +205,8 @@
     {
       "id": "m-spec",
       "title": "Spec hardening",
-      "goal": "The spec gains soft rules, the Obsidian dialect, nested x-ref, error codes and stable ids.",
-      "status": "todo",
+      "goal": "The spec gains soft rules, the Obsidian dialect, nested x-ref, error codes, stable ids, file contracts and the `_schema/` folder.",
+      "status": "doing",
       "phase": "store",
       "beeline": false,
       "tasks": [
@@ -214,7 +214,9 @@
         7,
         31,
         33,
-        34
+        34,
+        103,
+        104
       ],
       "source": "docs/planning/markdown/milestones/m-spec.md"
     },
@@ -262,7 +264,21 @@
         58,
         76,
         77,
-        85
+        85,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102
       ],
       "source": "docs/planning/markdown/milestones/m-model-layer.md"
     },
@@ -441,8 +457,17 @@
       "milestone": "m-model",
       "type": "functional",
       "after": [],
-      "prs": [],
-      "text": "Teach markdown-link to resolve links. Land [osdlc/osdlc#649](https://github.com/osdlc/osdlc/pull/649) and then [#651](https://github.com/osdlc/osdlc/pull/651), which is stacked on it. Then add a TypeScript resolver taken from vault-graph-core's copy of the Rust one, with shared cases. Can start now.",
+      "prs": [
+        {
+          "label": "osdlc/osdlc#649",
+          "url": "https://github.com/osdlc/osdlc/pull/649"
+        },
+        {
+          "label": "osdlc/osdlc#651",
+          "url": "https://github.com/osdlc/osdlc/pull/651"
+        }
+      ],
+      "text": "Teach markdown-link to resolve links. [osdlc/osdlc#649](https://github.com/osdlc/osdlc/pull/649) and [#651](https://github.com/osdlc/osdlc/pull/651) have merged, so the Rust crate resolves links (`LinkIndex`). Left: add a TypeScript resolver taken from vault-graph-core's copy of the Rust one, with shared cases. Can start now.",
       "source": "docs/planning/markdown/tasks/11 Link resolver.md"
     },
     {
@@ -1213,7 +1238,7 @@
       "type": "functional",
       "after": [],
       "prs": [],
-      "text": "A spec for markdown-contract, with shared test cases for its TypeScript and Rust twins. Then a contract has a stable format that other specs can point at.",
+      "text": "Two specs for markdown-contract, each with shared test cases for its TypeScript and Rust twins: a body contract, and a document contract that adds a frontmatter schema and the config for a folder ([D21](../decisions/D21%20markdown-contract%20splits%20into%20a%20body%20contract%20and%20a%20document%20contract.md)). Then the body contract has a stable format that other specs can point at. The fixtures in `packages/ts/markdown-contract/corpus/` are the start of the cases.",
       "source": "docs/planning/markdown/tasks/56 Contract spec.md"
     },
     {
@@ -1227,7 +1252,7 @@
         56
       ],
       "prs": [],
-      "text": "The corpus-schema `x-body` keyword. A type names a markdown-contract, and each record's body must pass it. corpus-schema does not invent its own body format. After 56.",
+      "text": "The corpus-schema `x-body` keyword. A type names a markdown-contract, and each record's body must pass it. corpus-schema does not invent its own body format. After 56.\n\nThe contract is a body contract, with no frontmatter schema ([D21](../decisions/D21%20markdown-contract%20splits%20into%20a%20body%20contract%20and%20a%20document%20contract.md)). It can sit in the type's folder under `_schema/` ([D20](../decisions/D20%20Type%20definitions%20live%20in%20a%20_schema%20folder.md)). D21 lists what is still open.",
       "source": "docs/planning/markdown/tasks/57 x-body.md"
     },
     {
@@ -1703,7 +1728,7 @@
       "type": "functional",
       "after": [],
       "prs": [],
-      "text": "An experiment: convert the fitness vault in sksizer/dev (`packages/vaults/fitness/vault/`) to a corpus-schema corpus and open it as a pull request here, under `packages/corpora/`.\n\nThe vault is the case this trial is for: a useful data model backed by the research behind it. It holds about 5,000 records in 18 folders. The model is exercises, muscles, muscle groups, movement families, equipment, foods and nutrients. The research is about 2,700 evidence records and 700 sources: each evidence record names one field of one model record, the claim, and the source that supports it. Every relationship is a wikilink.\n\nWhat the trial should answer:\n\n- Can the research half be a claims corpus (statements, study results and documents from `@osdlc/corpus-profile-claims`) that the model corpus names in `references`? Or is one corpus with both halves the better shape?\n- How does a model record point at the evidence for one of its fields? Today the evidence record points at the model record and names the field. Say whether `x-ref` covers that or the spec needs something new.\n- What does the vault have that corpus-schema cannot yet check? List each gap.\n- The vault is generated by `build.mjs` from `research/`. Say whether the generator should write the corpus directly, or a converter should run after it.\n\nDone when the corpus validates with `--strict`, the pull request is open, and the answers are written in this record. A trial that ends with a list of gaps and no merged corpus is still done.\n\nBefore the pull request opens, the owner confirms the content may be public. sksizer/dev is private. The vault's own content is CC BY 4.0, and imported rows (free-exercise-db, wger, OpenPowerlifting, FoodData Central) keep their upstream licences, listed in the vault's `Attributions.md`.",
+      "text": "An experiment: convert the fitness vault in sksizer/dev (`packages/vaults/fitness/vault/`) to a corpus-schema corpus and open it as a pull request here, under `packages/corpora/`.\n\nThe vault is the case this trial is for: a useful data model backed by the research behind it. It holds about 5,000 records in 18 folders. The model is exercises, muscles, muscle groups, movement families, equipment, foods and nutrients. The research is about 2,700 evidence records and 700 sources: each evidence record names one field of one model record, the claim, and the source that supports it. Every relationship is a wikilink.\n\nWhat the trial should answer:\n\n- Can the research half be a claims corpus (statements, study results and documents from `@osdlc/corpus-profile-claims`) that the model corpus names in `references`? Or is one corpus with both halves the better shape?\n- How does a model record point at the evidence for one of its fields? Today the evidence record points at the model record and names the field. Say whether `x-ref` covers that or the spec needs something new.\n- What does the vault have that corpus-schema cannot yet check? List each gap.\n- The vault is generated by `build.mjs` from `research/`. Say whether the generator should write the corpus directly, or a converter should run after it.\n\nDone when the corpus validates with `--strict`, the pull request is open, and the answers are written in this record. A trial that ends with a list of gaps and no merged corpus is still done.\n\nBefore the pull request opens, the owner confirms the content may be public. sksizer/dev is private. The vault's own content is CC BY 4.0, and imported rows (free-exercise-db, wger, OpenPowerlifting, FoodData Central) keep their upstream licences, listed in the vault's `Attributions.md`.\n\nOverlap with [89 Food corpus](89%20Food%20corpus.md): foods and nutrients should come from the corpora planned there (`food-nutrients`, `usda-fdc`), and the vault's own food notes should reference them, not convert them again. Agree the shape of `food-nutrients` with [91 Food nutrients corpus](91%20Food%20nutrients%20corpus.md) before converting the foods and nutrients folders.\n\nPlan for the model half (muscles, exercises, measurement profiles, activity kinds) and for the claims mapping: [97 Fitness corpora](97%20Fitness%20corpora.md) and `docs/planning/fitness-corpora.md`. Its section 6 answers the four questions above for the model half; a trial on the real conversion may correct it.",
       "source": "docs/planning/markdown/tasks/85 Fitness corpus trial.md"
     },
     {
@@ -1741,6 +1766,221 @@
       "prs": [],
       "text": "Give TypeScript code that reads a corpus the types of its records, so a field is read as a typed field and not through a cast.\n\n`loadCorpus` ([osdlc/osdlc#805](https://github.com/osdlc/osdlc/pull/805)) returns each record's `data` as an untyped object. Each type already has a flattened JSON Schema in the loaded model, so the types can be made from it. This task starts after the open pull requests are caught up.\n\nWhat to do, in order:\n\n1. **A type parameter on the loader.** `loadCorpus<Types>(root)`, so `recordsOf(model, 'tasks')` returns records whose `data` is the task type. Add a strict mode that gives out only records that passed their schema: the loader returns invalid records too, with `valid: false`, and a generated type is true only of a valid one. 2. **A generator.** A command that reads a corpus and writes a `.d.ts`: one interface per type, with the types it gets through `extends` and `uses`, and a map from type name to interface. A field with `x-ref` gets the id type of the type it points at. Use `json-schema-to-typescript` for the schema-to-interface step. It is its own package or a part of `corpus-query`, so the validator gains no dependency. CI fails when a committed file differs from what the schemas give, as `check:data` does for the harness knowledge file. 3. **Try it on the harness reference's own code.** `packages/corpora/harness-reference/src` compiles, lints and captures the corpus with its own 110-line loader and about 70 casts and string-keyed reads, counted when #805 merged. Replace the loader with `loadCorpus` and the casts with the generated types. 4. **Typed `fact()` in `@osdlc/harness-knowledge`.** Each subject holds a `valueSchema` for its answer. The compile step also writes a union of the subject slugs, a map from slug to value type, and a union of the harness ids. `detect-harness` reads `fact(harness, 'skills/user-dirs')?.['dirs']` today, and is the consumer that shows it works. Most value schemas require no key and allow others, so the types are mostly optional fields. 5. **Profile packages ship their types**, so a consumer imports a record type from `@osdlc/corpus-profile-claims`.\n\nLater, and optional: a Zod entry point for a corpus written from Zod models (model-schema in sksizer/dev), where the caller's Zod schemas parse each record that passed the schema check. Zod is not run over a corpus whose schemas are JSON Schema files: the JSON Schema check stays the one that decides.\n\nDone when the harness reference's code and `detect-harness` read the corpus through generated types, and CI holds those types to the schemas.",
       "source": "docs/planning/markdown/tasks/88 Typed corpus access.md"
+    },
+    {
+      "id": 89,
+      "title": "Food corpus",
+      "detail": "foods from USDA, and a corpus standard",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [],
+      "prs": [],
+      "text": "Build a corpus of foods from USDA FoodData Central that an app can optionally ingest, with its builder in the package, and a standard for any corpus with a builder. The plan is the food corpus plan, `docs/planning/food-corpus.md`, in [pull request 866](https://github.com/osdlc/osdlc/pull/866).\n\nDecided by the owner: all SR Legacy and Foundation foods with a `whole-foods` tag; osdlc owns the `food-nutrients` catalogue, seeded from determined's notes; the standard is a convention doc plus a package-checks mode, and harness-reference renames `src/compile` to `src/build`. Still open: three corpora or two.\n\nThe phases, each its own task and pull request:\n\n- [90 Corpus standard](90%20Corpus%20standard.md)\n- [91 Food nutrients corpus](91%20Food%20nutrients%20corpus.md)\n- [92 USDA FDC builder](92%20USDA%20FDC%20builder.md)\n- [93 USDA FDC first release](93%20USDA%20FDC%20first%20release.md)\n- [94 Publish USDA FDC](94%20Publish%20USDA%20FDC.md)\n- [95 Food corpus consumers](95%20Food%20corpus%20consumers.md)\n- [96 Other food sources](96%20Other%20food%20sources.md)\n\nOverlaps [85 Fitness corpus trial](85%20Fitness%20corpus%20trial.md): foods and nutrients come from these corpora.",
+      "source": "docs/planning/markdown/tasks/89 Food corpus.md"
+    },
+    {
+      "id": 90,
+      "title": "Corpus standard",
+      "detail": "S-corpus-package-shape",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "supporting",
+      "after": [],
+      "prs": [],
+      "text": "Write the standard for a corpus with its builder, and enforce it.\n\nDelivers: `docs/planning/standards/S-corpus-package-shape.md` (layout, scripts and rules from the plan's Q6, including `export/datapackage.json` as Data Package v2); the fix to the sentence in `packages/README.md` that says corpora hold no code; a `corpora` mode in `@osdlc/package-checks`; the rename of `harness-reference`'s `src/compile` to `src/build`, its `compile` script to `build`, `validate --strict`, and a `verify` script (and `LICENSE-*` and `CHANGELOG.md`, or an exemption for private packages); `sdlc-starter` gets `validate` and `check` scripts. The standards README gets a row.\n\nDone when `pnpm run check:packages` runs the corpora checks, and `sdlc-starter` and `harness-reference` pass or are listed with the changes each needs. The corpus-schema spec does not change.\n\nPart of [89 Food corpus](89%20Food%20corpus.md). See the food corpus plan, `docs/planning/food-corpus.md`.",
+      "source": "docs/planning/markdown/tasks/90 Corpus standard.md"
+    },
+    {
+      "id": 91,
+      "title": "Food nutrients corpus",
+      "detail": "the nutrient catalogue",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [],
+      "prs": [],
+      "text": "Create `packages/corpora/food-nutrients`: the nutrient catalogue, owned by osdlc.\n\nDelivers: 68 records seeded from determined's nutrient notes, each with `fdc_nutrient_number`, `off_key` and `infoods_tagname`, plus `nutrient-categories`; schemas; README; validates with `--strict`. The owner decided on 2026-11-17 that the notes seed the public catalogue (see the plan, Decided by the owner). Task 85 and this task must agree on the catalogue's shape.\n\nDone when `validate` passes and the ids equal determined's catalogue ids. Independent of task 90.\n\nPart of [89 Food corpus](89%20Food%20corpus.md). See the food corpus plan, `docs/planning/food-corpus.md`.",
+      "source": "docs/planning/markdown/tasks/91 Food nutrients corpus.md"
+    },
+    {
+      "id": 92,
+      "title": "USDA FDC builder",
+      "detail": "builder on fixtures",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [
+        90,
+        91
+      ],
+      "prs": [],
+      "text": "Create `packages/corpora/usda-fdc` with its builder, run on fixtures.\n\nDelivers: `src/build/` ported from determined's `build-usda-pack.ts` and `rules.ts`; schemas for foods, categories and releases; the `whole-foods` tag; fixtures; tests; `check` green. Needs the layout of task 90 and the catalogue of task 91.\n\nDone when a fixture build matches the golden records, with no network.\n\nPart of [89 Food corpus](89%20Food%20corpus.md). See the food corpus plan, `docs/planning/food-corpus.md`.",
+      "source": "docs/planning/markdown/tasks/92 USDA FDC builder.md"
+    },
+    {
+      "id": 93,
+      "title": "USDA FDC first release",
+      "detail": "SR Legacy and Foundation",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [
+        92
+      ],
+      "prs": [],
+      "text": "The first full build of `usda-fdc`.\n\nDelivers: `pin` and `fetch`; the real SR Legacy 2018-04 and Foundation 2026-04-30 build, committed; `export/foods.ndjson` and `export/datapackage.json`; README with licence and credit; changelog.\n\nDone when a second `build` gives zero diff, sizes are measured and written in the README, and the oracle test passes: the corpus reproduces determined's current ndjson (3,091 foods, 135,411 nutrient rows, 5,621 portions).\n\nPart of [89 Food corpus](89%20Food%20corpus.md). See the food corpus plan, `docs/planning/food-corpus.md`.",
+      "source": "docs/planning/markdown/tasks/93 USDA FDC first release.md"
+    },
+    {
+      "id": 94,
+      "title": "Publish USDA FDC",
+      "detail": "npm 0.1.0",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "supporting",
+      "after": [
+        93
+      ],
+      "prs": [],
+      "text": "Publish `@osdlc/corpus-usda-fdc` 0.1.0 (and `@osdlc/corpus-food-nutrients`): publish workflow entry, provenance, and optionally a `corpus-site` page. Done when `npm view @osdlc/corpus-usda-fdc` shows it.\n\nPart of [89 Food corpus](89%20Food%20corpus.md). See the food corpus plan, `docs/planning/food-corpus.md`.",
+      "source": "docs/planning/markdown/tasks/94 Publish USDA FDC.md"
+    },
+    {
+      "id": 95,
+      "title": "Food corpus consumers",
+      "detail": "determined and dashboard",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [
+        94
+      ],
+      "prs": [],
+      "text": "Two pull requests in sksizer/dev: (a) determined switches to the package and keeps a thin adapter (curated rule, confidence, field names, `external_refs`); (b) the dashboard pack tool reads the `whole-foods` tag, and the offline match for T-F9KM. Done when determined's ndjson regenerates equal and the dashboard installs the pack in a dry run.\n\nPart of [89 Food corpus](89%20Food%20corpus.md). See the food corpus plan, `docs/planning/food-corpus.md`.",
+      "source": "docs/planning/markdown/tasks/95 Food corpus consumers.md"
+    },
+    {
+      "id": 96,
+      "title": "Other food sources",
+      "detail": "OFF, CNF, CoFID, FNDDS",
+      "status": "deferred",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [
+        95
+      ],
+      "prs": [],
+      "text": "Each its own optional pull request: an `open-food-facts` slice builder and ODbL package (other corpora refer to OFF by id only, never copy it); the Canadian Nutrient File; CoFID; Foundation 2026-10 as a release bump; the FNDDS tag set. The `infoods_tagname` field is the join key for the national tables. AFCD and Frida wait for their licences to be confirmed. Deferred until an app asks.\n\nPart of [89 Food corpus](89%20Food%20corpus.md). See the food corpus plan, `docs/planning/food-corpus.md`.",
+      "source": "docs/planning/markdown/tasks/96 Other food sources.md"
+    },
+    {
+      "id": 97,
+      "title": "Fitness corpora",
+      "detail": "muscles, exercises, measurement profiles",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [],
+      "prs": [],
+      "text": "Define and then build the fitness corpora: a muscle corpus, a vocabulary corpus that holds equipment, movement patterns, measurement dimensions and profiles and activity kinds, an exercise corpus that references both, and an optional evidence corpus. The plan is `docs/planning/fitness-corpora.md`, written for the owner to review before anything is built.\n\nThe central design is the measurement profile: which dimensions a performance of an exercise records, general enough for lifts, holds, carries, cardio, swimming, intervals and sport. It replaces the dashboard's deferred `log_kind`.\n\nThe phases, each its own task and pull request:\n\n- [98 Muscles corpus](98%20Muscles%20corpus.md)\n- [99 Fitness vocab corpus](99%20Fitness%20vocab%20corpus.md)\n- [100 Exercises corpus](100%20Exercises%20corpus.md)\n- [101 Fitness evidence corpus](101%20Fitness%20evidence%20corpus.md)\n- [102 Fitness corpora consumers](102%20Fitness%20corpora%20consumers.md)\n\nWaits on task 90 Corpus standard (pull request 866) and the owner's answers to the plan's open questions, above all the licence of public content. Foods and nutrients stay in task 89 Food corpus (pull request 866). This is the model half of [85 Fitness corpus trial](85%20Fitness%20corpus%20trial.md).",
+      "source": "docs/planning/markdown/tasks/97 Fitness corpora.md"
+    },
+    {
+      "id": 98,
+      "title": "Muscles corpus",
+      "detail": "muscles, groups, regions",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [],
+      "prs": [],
+      "text": "Create `packages/corpora/muscles`: 254 muscles, the muscle groups and the body regions from the fitness vault, with FMA, Uberon and wger ids.\n\nDone when `validate --strict` passes, every muscle has a group and a region, the vault's six movement groups are gone from it, and the plan's section 1 acceptance checks pass. Do not publish before the owner settles the licence of the imported muscle text.\n\nPart of [97 Fitness corpora](97%20Fitness%20corpora.md). See the fitness corpora plan, `docs/planning/fitness-corpora.md`.",
+      "source": "docs/planning/markdown/tasks/98 Muscles corpus.md"
+    },
+    {
+      "id": 99,
+      "title": "Fitness vocab corpus",
+      "detail": "lists, dimensions, profiles",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [],
+      "prs": [],
+      "text": "Create `packages/corpora/fitness-vocab`: equipment, equipment classes, competition lifts, movement patterns, modalities, variant axes, activity kinds, and the new `dimensions` and `measurement-profiles` types.\n\nDone when `validate --strict` passes and the plan's section 2 and 3 acceptance checks pass. Independent of task 98.\n\nPart of [97 Fitness corpora](97%20Fitness%20corpora.md). See the fitness corpora plan, `docs/planning/fitness-corpora.md`.",
+      "source": "docs/planning/markdown/tasks/99 Fitness vocab corpus.md"
+    },
+    {
+      "id": 100,
+      "title": "Exercises corpus",
+      "detail": "exercises, families, profiles in use",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [
+        98,
+        99
+      ],
+      "prs": [],
+      "text": "Create `packages/corpora/exercises`: the 200 verified exercises and 34 movement families, referencing `muscles` and `fitness-vocab`, each exercise naming one measurement profile; plus about 40 new non-strength exercises.\n\nDone when `validate --strict` passes, every profile is used by a verified exercise, and the plan's section 4 acceptance checks pass. Adopting free-exercise-db rows is a second pull request.\n\nPart of [97 Fitness corpora](97%20Fitness%20corpora.md). See the fitness corpora plan, `docs/planning/fitness-corpora.md`.",
+      "source": "docs/planning/markdown/tasks/100 Exercises corpus.md"
+    },
+    {
+      "id": 101,
+      "title": "Fitness evidence corpus",
+      "detail": "claims over the model",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [
+        100
+      ],
+      "prs": [],
+      "text": "Create `packages/corpora/fitness-evidence`: the vault's sources and evidence for muscle, exercise and activity-kind subjects as claims-profile records. Answer the questions of [85 Fitness corpus trial](85%20Fitness%20corpus%20trial.md) from the conversion.\n\nDone when `validate --strict` passes and the plan's section 6 acceptance checks pass.\n\nPart of [97 Fitness corpora](97%20Fitness%20corpora.md). See the fitness corpora plan, `docs/planning/fitness-corpora.md`.",
+      "source": "docs/planning/markdown/tasks/101 Fitness evidence corpus.md"
+    },
+    {
+      "id": 102,
+      "title": "Fitness corpora consumers",
+      "detail": "dashboard and determined",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [
+        99
+      ],
+      "prs": [],
+      "text": "In sksizer/dev, plan how the dashboard's pack tool and documents adopt the corpora: `measurement_profile` in place of `log_kind`, and the session and segment shape of the plan's section 5. A plan first; building it is a later task.\n\nDone when the owner has approved a dashboard plan that covers migration of existing sets and activities.\n\nPart of [97 Fitness corpora](97%20Fitness%20corpora.md). See the fitness corpora plan, `docs/planning/fitness-corpora.md`.",
+      "source": "docs/planning/markdown/tasks/102 Fitness corpora consumers.md"
+    },
+    {
+      "id": 103,
+      "title": "File contracts",
+      "detail": "required files, allowed extensions",
+      "status": "doing",
+      "milestone": "m-spec",
+      "type": "functional",
+      "after": [],
+      "prs": [
+        {
+          "label": "osdlc/osdlc#1196",
+          "url": "https://github.com/osdlc/osdlc/pull/1196"
+        }
+      ],
+      "text": "File structure contracts in corpus-schema: a corpus or a type says which files must exist, which may exist, and which file extensions are allowed. Not designed yet. It comes after the design of body contracts ([57 x-body](57%20x-body.md)), which is discussed first.\n\n## First step: the other files a type allows\n\nAgreed 2026-12-05, and built: the spec's Other files section, the validator and four conformance cases hold it. A type lists, by pattern, the files its folder may hold besides its records. It is one keyword at the root of the type's schema, with two lists:\n\n```yaml # _schema/methods/methods.schema.yaml x-files: type: [\"README.md\", \"*.png\"] record: [\"*.sql\", \"*.py\", \"results/*.csv\"] ```\n\n- **Other files** are every file under the type's folder of records that is not a record.\n- **`record`** covers the files a record folder owns: every file under it but the record file.\n- **`type`** covers the rest: files that no record folder owns, such as a README, attachments and the files in a `_` folder.\n- **A list that is present allows only what it names.** A file at that level that matches no pattern is an error at that file. An empty list allows no file. **A list that is absent allows any file** at that level, as today. With no `x-files`, both levels are free.\n- **It only allows.** It does not say that a file must exist. That is the rest of this task.\n- **Patterns.** `*` matches any characters but `/`, `?` matches one, and `**` as a whole path part matches any number of parts. Matching is case-sensitive. These are mdbase's glob rules (chapter 02). A pattern with no `/` matches a file's name at any depth, as in `.gitignore`. A pattern with a `/` matches a path: from the record folder for `record`, so `results/*.csv` means the same in every record, and from the type's folder for `type`.\n- **A child narrows.** A file must be allowed by every type up the chain that has the list, each checked alone. A child cannot allow a file that a parent's list leaves out.\n- **It needs no new level.** It is a schema keyword, so it works wherever a type has a schema.\n- **`formats` is untouched.** It still says which formats a record may have.\n\n## Where it stands\n\nToday `formats` in the root file limits record formats only. Narrative may be any file, anywhere. `x-record-file` names a record folder's record file, and nothing says what else the folder holds.\n\nAn earlier sketch of the whole feature, not agreed. Each rule sits where its scope is:\n\n- **On the type, for one record folder.** It belongs in the type's schema, so a profile can ship it. Shaped like JSON Schema's `required` and `additionalProperties`:\n\n```yaml # methods/methods.schema.yaml x-files: required: [query.sql] optional: [\"results/*.csv\", \"*.py\"] additional: false ```\n\n- **In the root file, for the whole corpus:**\n\n```yaml files: extensions: [md, yaml, png] required: [README.md] ```\n\nA known gap: `extends` brings types, not root-file settings. So a profile cannot say that every corpus built on it must hold a `decisions/` folder and a README. That would be a new kind of inheritance.\n\n## Open questions\n\n1. **What must exist?** \"Files of certain types have to exist\" can mean any of these:\n- files beside a record in its record folder, such as `query.sql` beside a method;\n- narrative files in the corpus, such as a README at the root or in each type folder;\n- type folders, such as `tasks/` and `decisions/`;\n- records: one or more records of a type, or a record with a given id. 2. **Can a profile impose corpus-level rules** on the corpora that extend it? 3. **Must it work on a plain folder with no root file?** If so, file structure becomes its own spec beside corpus-schema, as markdown-contract is. If not, it stays as keywords in the type schema and the root file. 4. **Allow or disallow?** Is the extension rule a list of allowed extensions, a list of refused ones, or both? Does it cover narrative, files in record folders, or every file? 5. **How does it meet `formats`?** `formats` already lists record formats. One key could replace both, or the two could stay apart. 6. **Are globs needed?** `x-files` above uses path patterns. corpus-schema has no pattern language for paths today.",
+      "source": "docs/planning/markdown/tasks/103 File contracts.md"
+    },
+    {
+      "id": 104,
+      "title": "Schema folder",
+      "detail": "types move to _schema",
+      "status": "todo",
+      "milestone": "m-spec",
+      "type": "functional",
+      "after": [],
+      "prs": [],
+      "text": "Move type definitions to `_schema/`, one folder per type, as [D20](../decisions/D20%20Type%20definitions%20live%20in%20a%20_schema%20folder.md) decides.\n\n- Rewrite the spec's Types, Records and Uses sections, and reserve `_schema/`.\n- Change type discovery in `@osdlc/corpus-schema`, then `corpus-query`, `corpus-site` and the explorer's build script.\n- Add a `corpus-schema migrate` command that moves each `<type>/<type>.schema.*` to `_schema/<type>/`.\n- Move the corpora in this repository and the conformance suite, and rebuild the suite's expected results.\n- Republish the validator and the profiles. The profile generator in the dev repository writes the new layout.\n\nTypes below the corpus root, by mirroring the path under `_schema/`, are decided in D20. They may be done in this task or in one that follows it.",
+      "source": "docs/planning/markdown/tasks/104 Schema folder.md"
     }
   ]
 }

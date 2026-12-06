@@ -1,5 +1,84 @@
 # @osdlc/typed-gh
 
+## 0.20.2
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+
+## 0.20.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+
+## 0.20.0
+
+### Minor Changes
+
+- 93bba46: **Breaking:** `PR_LIST_FIELDS` and `PR_VIEW_FIELDS` no longer request `baseRefOid`, so default `prList`, `prView`, `prFind` and `prViewSettled` calls work again on gh older than v2.63.0, the first release that knows the field (an older gh fails the whole call with "Unknown JSON field"). `PullRequest.baseRefOid` is `null` unless you ask for it: pass `fields: [...PR_VIEW_FIELDS, 'baseRefOid']`. `baseRefOid` stays a required key on `PullRequest`, as it has been since 0.19.0, so code that builds a `PullRequest` by hand (a test fixture, say) sets it, usually to `null`, as it does `headRepositoryOwner`.
+  
+  `NO_COLOUR_ENV` is exported. `raw` and `rawChecked`, as verbs and as `Gh` and `AsyncGh` methods, keep the caller's colour settings, and their docs now say so; a caller that parses their output can run them with `withDefaults(runner, { env: NO_COLOUR_ENV })`. The colour change in 0.19.0 covers `runVerbAsync` too, as well as `runVerb`, `Gh` and `AsyncGh`.
+
+### Patch Changes
+
+- Updated dependencies [ebdb5ad]
+  - @osdlc/typed-git@0.22.0
+
+## 0.19.2
+
+### Patch Changes
+
+- Updated dependencies [3f84b08]
+  - @osdlc/typed-git@0.21.0
+
+## 0.19.1
+
+### Patch Changes
+
+- Updated dependencies [1ba6088]
+  - @osdlc/typed-git@0.20.0
+
+## 0.19.0
+
+### Minor Changes
+
+- f8b19a9: `PullRequest` has `baseRefOid` (the base commit sha, `null` when not requested), and `PR_LIST_FIELDS` and `PR_VIEW_FIELDS` request it. `runVerb`, `Gh` and `AsyncGh` now set `NO_COLOR=1` and remove `CLICOLOR_FORCE` and `GH_FORCE_TTY` on every verb except `raw` and `rawChecked`, so a forced-colour environment cannot break the JSON and diff they parse. A verb's own `env` (`GH_HOST`) is kept. New `GhVerb` field `leaveColour`, true for `raw` and `rawChecked`.
+- 976bbee: `PullRequest.headRepositoryOwner`: the login of the head repository's owner when the listing asks for `headRepositoryOwner`, so a parent's listing can pick out the pull requests opened from one fork. Null when not asked for. The field is required on the type, so code that builds a `PullRequest` by hand (a test fixture, say) sets it, usually to `null`.
+- 2fd3d61: Add `withHostname(hostname)` to `Gh` and `AsyncGh`: the same client (runner, directory and repo) aimed at another host, as `withRepo` does for the repository.
+
+### Patch Changes
+
+- Updated dependencies [6d37030]
+- Updated dependencies [c8470d6]
+- Updated dependencies [0ce8abc]
+- Updated dependencies [9c0f5ae]
+  - @osdlc/command-seam@0.15.1
+  - @osdlc/typed-git@0.19.0
+
+## 0.18.2
+
+### Patch Changes
+
+- Updated dependencies [b0ff1b3]
+- Updated dependencies [cb56f16]
+  - @osdlc/typed-git@0.18.0
+
+## 0.18.1
+
+### Patch Changes
+
+- Updated dependencies [6236a97]
+  - @osdlc/typed-git@0.17.0
+
 ## 0.18.0
 
 ### Minor Changes

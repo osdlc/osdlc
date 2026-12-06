@@ -35,6 +35,17 @@ const request = (patch: Partial<RepairRequest> = {}): RepairRequest => ({
 })
 
 describe('repairPrompt', () => {
+  test('a rebase stop names the commit being replayed and the base', () => {
+    const text = repairPrompt({
+      ...request(),
+      replaying: { sha: 'abcdef0123456789', subject: 'add the parser', onto: 'origin/main' },
+    })
+    expect(text).toContain('abcdef012345')
+    expect(text).toContain('add the parser')
+    expect(text).toContain('origin/main')
+    expect(repairPrompt(request())).not.toContain('replaying commit')
+  })
+
   test('names the PR, the branches, the paths and the reason', () => {
     const text = repairPrompt(request())
     expect(text).toContain('#7')
@@ -108,6 +119,12 @@ describe('the presets, planned and not run', () => {
     expect(argv).toContain('--strict-mcp-config')
     // The other agents have no such flag in agent-call.
     expect(planRepair('codex', request()).argv).not.toContain('--setting-sources')
+  })
+
+  test("the agent inherits none of git's repository variables, such as a hook's GIT_DIR", () => {
+    expect(repairCallSpec(request()).unsetEnv).toEqual(
+      expect.arrayContaining(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']),
+    )
   })
 
   test('no model and no timeout leave both unset', () => {

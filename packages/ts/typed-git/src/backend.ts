@@ -59,8 +59,10 @@ import {
   type DiffNameOnlyOptions,
   type DiffStatOptions,
   type DiffNameStatusOptions,
+  type DiffAddedFileOptions,
   type DiffTextOptions,
   type DiffTreeOptions,
+  type FetchManyOptions,
   type FetchOptions,
   type ForEachRefOptions,
   type GcOptions,
@@ -69,6 +71,7 @@ import {
   type InitOptions,
   type LogOptions,
   type IgnoreMatch,
+  type AttrValue,
   type LsFilesOptions,
   type LsRemoteOptions,
   type LsTreeOptions,
@@ -168,12 +171,15 @@ export type GitRequest =
   | ({ kind: 'lsRemote'; remote: string; pattern?: string | undefined } & LsRemoteOptions)
   | { kind: 'checkIgnore'; relPaths: string[] }
   | { kind: 'checkIgnoreVerbose'; relPaths: string[] }
+  | { kind: 'checkAttr'; attrs: string[]; relPaths: string[] }
   | { kind: 'isAncestor'; a: string; b: string }
   | { kind: 'aheadBehind'; base: string; tip: string }
   | { kind: 'cherry'; upstream: string; head?: string | undefined }
   | ({ kind: 'commitTree'; tree: string } & CommitTreeOptions)
   | ({ kind: 'hashObject'; content: string } & HashObjectOptions)
   | { kind: 'mktree'; entries: readonly MktreeEntry[] }
+  | { kind: 'readTree'; rev: string }
+  | { kind: 'writeTree' }
   // These requests reuse their verb's options type rather than restating its
   // fields. The option types live in `verbs.ts` beside the argv they build,
   // and a copy written out by hand would drift from it.
@@ -192,12 +198,13 @@ export type GitRequest =
   | ({ kind: 'diffTreeNumstat'; rev: string } & DiffTreeOptions)
   | ({ kind: 'grep'; pattern: string } & GrepOptions)
   | ({ kind: 'diffText'; rev?: string | undefined } & DiffTextOptions)
-  | { kind: 'diffAddedFile'; relPath: string }
+  | ({ kind: 'diffAddedFile'; relPath: string } & DiffAddedFileOptions)
   | ({
       kind: 'fetch'
       remote: string
       refspec?: string | string[] | undefined
     } & FetchOptions)
+  | ({ kind: 'fetchMany'; remotes: readonly string[] } & FetchManyOptions)
   | ({ kind: 'add'; paths: string[] } & AddOptions)
   | ({ kind: 'commit' } & CommitOptions)
   | ({ kind: 'configSet'; key: string; value: string } & ConfigSetOptions)
@@ -215,6 +222,7 @@ export type GitRequest =
   | ({ kind: 'worktreeMove'; from: string; to: string } & WorktreeMoveOptions)
   | { kind: 'worktreeUnlock'; path: string }
   | { kind: 'worktreePrune' }
+  | { kind: 'submoduleUpdate' }
   | ({ kind: 'merge'; ref: string } & MergeOptions)
   | { kind: 'mergeAbort' }
   | ({ kind: 'rebase'; onto: string } & RebaseOptions)
@@ -266,12 +274,15 @@ export interface GitResults {
   lsRemote: RemoteRef[]
   checkIgnore: Set<string>
   checkIgnoreVerbose: IgnoreMatch[]
+  checkAttr: AttrValue[]
   isAncestor: boolean
   aheadBehind: AheadBehind
   cherry: CherryEntry[]
   commitTree: string
   hashObject: string
   mktree: string
+  readTree: void
+  writeTree: string
   lsFiles: string[]
   lsFilesTagged: TaggedFile[]
   submodules: IndexSubmodule[]
@@ -289,6 +300,7 @@ export interface GitResults {
   diffText: string
   diffAddedFile: string
   fetch: void
+  fetchMany: void
   add: void
   commit: void
   configSet: void
@@ -306,6 +318,7 @@ export interface GitResults {
   worktreeMove: void
   worktreeUnlock: void
   worktreePrune: void
+  submoduleUpdate: void
   merge: MergeOutcome
   mergeAbort: void
   rebase: RebaseOutcome
@@ -415,10 +428,16 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
       return v.hashObject(request.content, request)
     case 'mktree':
       return v.mktree(request.entries)
+    case 'readTree':
+      return v.readTree(request.rev)
+    case 'writeTree':
+      return v.writeTree()
     case 'checkIgnore':
       return v.checkIgnore(request.relPaths)
     case 'checkIgnoreVerbose':
       return v.checkIgnoreVerbose(request.relPaths)
+    case 'checkAttr':
+      return v.checkAttr(request.attrs, request.relPaths)
     case 'lsFiles':
       return v.lsFiles(request)
     case 'lsFilesTagged':
@@ -450,9 +469,11 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
     case 'diffText':
       return v.diffText(request.rev, request)
     case 'diffAddedFile':
-      return v.diffAddedFile(request.relPath)
+      return v.diffAddedFile(request.relPath, request)
     case 'fetch':
       return v.fetch(request.remote, request.refspec, request)
+    case 'fetchMany':
+      return v.fetchMany(request.remotes, request)
     case 'add':
       return v.add(request.paths, request)
     case 'commit':
@@ -487,6 +508,8 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
       return v.worktreeUnlock(request.path)
     case 'worktreePrune':
       return v.worktreePrune()
+    case 'submoduleUpdate':
+      return v.submoduleUpdate()
     case 'merge':
       return v.merge(request.ref, request)
     case 'mergeAbort':

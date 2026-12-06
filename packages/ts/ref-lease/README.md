@@ -128,17 +128,23 @@ Every item has TSDoc in the source. The entry point is `@osdlc/ref-lease`.
 
 | Item | What it is |
 |---|---|
-| `casCreate`, `casReplace`, `casDelete` | The three compare-and-swap writes. Options: `cwd`, `env` and `onMirrorSkip`. |
+| `casCreate`, `casReplace`, `casDelete` | The three compare-and-swap writes. Options: `cwd`, `env`, `runner` and `onMirrorSkip`. |
 | `fetchRef<T>` | Read one lease. Options: `payloadFile`, and `decode` to turn the JSON into your type. |
 | `fetchNamespace` | Every lease ref under a prefix, mapped to its sha. |
 | `buildLeaseCommit` | Write a lease commit. Options: `parentSha`, `extraParentShas`, `payloadFile`, `files`, `identity`, `commitDate`, `message`. |
 | `DEFAULT_PAYLOAD_FILE`, `DEFAULT_IDENTITY`, `DETERMINISTIC_EPOCH` | The defaults, and a fixed date for tests that need stable shas. |
 | `checkNamespaceConflict` | Fail early when a literal ref blocks the namespace. |
+| `gitOptionsOf` | Only the `cwd`, `env` and `runner` of an options object, for a wrapper that passes them on. |
 | `canonicalJson` | The payload encoding. |
 | `RefLeaseError` and `CasFailed`, `RefNotFound`, `NamespaceConflict`, `GitFailed`, `PayloadUnreadable` | The errors. Each has a `kind` string. |
 
 Every option object takes `cwd`, the local repository (default `process.cwd()`), and `env`, merged
-over the process environment for each git call, for settings such as `GIT_SSH_COMMAND`.
+over the process environment for each git call, for settings such as `GIT_SSH_COMMAND`. It also
+takes `runner`, a `CommandRunner` from `@osdlc/command-seam` that starts every git call, as
+`@osdlc/typed-git`'s `Git` client takes one. Wrap it to set or clear variables in each child: run
+from a git hook, which exports `GIT_DIR`, pass `runner: withoutRepositoryVars()` from typed-git so
+git works on `cwd`'s repository and not the hook's. Tests can pass a fake. Without it, `git` is
+found on an absolute `PATH` entry.
 
 Refs and namespaces must be paths under `refs/` outside `refs/heads`, `refs/tags` and
 `refs/remotes`, and shas full object ids; anything else throws a `TypeError` before git runs. A
@@ -173,15 +179,16 @@ minor line. Experimental items, when there are any, are listed here as `- \`name
 
 ## Platforms
 
-Linux and macOS, where the tests run. Windows is not tested yet. The library itself has no
-platform branches. It needs git 2.29 or later, for `fetch --no-write-fetch-head`.
+Linux and macOS, where the tests run. Windows runs them in the tier-2 workflow, which reports and
+never blocks. The library itself has no platform branches. It needs git 2.29 or later, for `fetch --no-write-fetch-head`.
 
 ## Conformance cases
 
-[`tests/conformance/`](./tests/conformance/) holds the protocol's cases as data: what each push
+[`packages/conformance/ref-lease/suite.json`](../../conformance/ref-lease/suite.json) holds the protocol's cases as data: what each push
 result (git's status for the ref and its rejection kind, as `@osdlc/typed-git` reads it) and each
-failed fetch means, and the canonical JSON of each value. Another implementation of the
-protocol checks itself against the same files.
+failed fetch means, and the canonical JSON of each value. This package is the reference. The
+[`ref-lease` Rust crate](../../rust/ref-lease) runs the same cases; it holds the protocol half only
+(no push or fetch yet).
 
 ## Alternatives
 

@@ -27,6 +27,12 @@ import {
   type CommandRunOptions,
 } from '@osdlc/command-seam'
 
+import {
+  inOrder,
+  planCatFileBatch,
+  type CatFileBatchOptions,
+  type CatFileEntry,
+} from './cat-file.ts'
 import { UnsupportedRequest } from './failure.ts'
 import { versionedVerb } from './features.ts'
 import { pinnedGitVersion, probeGitVersion, type GitVersion } from './git-version.ts'
@@ -70,8 +76,10 @@ import {
   type DiffNameOnlyOptions,
   type DiffStatOptions,
   type DiffNameStatusOptions,
+  type DiffAddedFileOptions,
   type DiffTextOptions,
   type DiffTreeOptions,
+  type FetchManyOptions,
   type FetchOptions,
   type ForEachRefOptions,
   type GitVerb,
@@ -79,6 +87,7 @@ import {
   type InitOptions,
   type LogOptions,
   type IgnoreMatch,
+  type AttrValue,
   type LsFilesOptions,
   type LsRemoteOptions,
   type LsTreeOptions,
@@ -302,6 +311,54 @@ export class Git {
   ): CommandResult<Buffer> {
     const ran = this.argv(argv)
     return gateBytes(this.bytes().run(ran, this.runOpts(opts)), ran)
+  }
+
+  /**
+   * Many objects at once, byte-exact: `names` are anything `git cat-file`
+   * reads, such as `rev:path` or a sha. Runs `cat-file --batch-check` for the
+   * sizes, then `cat-file --batch` for the blobs within `maxBytes`, a few
+   * processes in all, on the `bytesRunner`. The map is keyed by the names
+   * given. Throws the classified failure if git fails, `UnsupportedRequest`
+   * when the client has no bytes runner, and `TypeError` for a name that is
+   * empty or holds a newline, a NUL or a trailing CR. See {@link CatFileEntry}.
+   *
+   * @experimental command-seam's bytes runners are experimental.
+   */
+  catFileBatch(
+    names: readonly string[],
+    opts: GitSyncCallOptions & CatFileBatchOptions = {},
+  ): Map<string, CatFileEntry> {
+    const all = new Map<string, CatFileEntry>()
+    for (const chunk of this.catFileBatchChunks(names, opts)) {
+      for (const [name, entry] of chunk) all.set(name, entry)
+    }
+    return inOrder(names, all)
+  }
+
+  /**
+   * {@link Git.catFileBatch} one group of blobs at a time (about `chunkBytes`
+   * each), so a caller can use the bytes and drop them before the next read.
+   * The first map also holds every entry that needed no content read.
+   *
+   * @experimental command-seam's bytes runners are experimental.
+   */
+  *catFileBatchChunks(
+    names: readonly string[],
+    opts: GitSyncCallOptions & CatFileBatchOptions = {},
+  ): Generator<Map<string, CatFileEntry>, void, undefined> {
+    const { maxBytes, chunkBytes, ...call } = opts
+    const plan = planCatFileBatch(names, { maxBytes, chunkBytes })
+    let step = plan.next()
+    while (step.done !== true) {
+      if (step.value.type === 'chunk') {
+        yield step.value.entries
+        step = plan.next()
+      } else {
+        const { argv, input, maxOutputBytes } = step.value
+        const run = { ...call, input, maxOutputBytes: call.maxOutputBytes ?? maxOutputBytes }
+        step = plan.next(this.rawBytesChecked(argv, run).stdout)
+      }
+    }
   }
 
   private bytes(): BytesCommandRunner {
@@ -594,6 +651,15 @@ export class Git {
   }
 
   /**
+   * Each of `attrs` for each of `relPaths`, `.gitattributes` as git reads it; see `checkAttr` in
+   * `verbs.ts`. An empty list of either returns `[]` without calling git.
+   */
+  checkAttr(attrs: string[], relPaths: string[], opts: GitSyncCallOptions = {}): AttrValue[] {
+    if (attrs.length === 0 || relPaths.length === 0) return []
+    return this.exec(v.checkAttr(attrs, relPaths), opts)
+  }
+
+  /**
    * Tracked and/or untracked file paths (`ls-files -z`). Throws outside a
    * repository, where `topLevel()` returns null — see `lsFiles` in `verbs.ts`.
    */
@@ -623,8 +689,8 @@ export class Git {
    * One untracked file rendered as an all-added diff. A path git cannot read
    * throws. See `diffAddedFile` in `verbs.ts`.
    */
-  diffAddedFile(relPath: string, opts: GitSyncCallOptions = {}): string {
-    return this.exec(v.diffAddedFile(relPath), opts)
+  diffAddedFile(relPath: string, opts: GitSyncCallOptions & DiffAddedFileOptions = {}): string {
+    return this.exec(v.diffAddedFile(relPath, opts), opts)
   }
 
   /** `for-each-ref` rows, one line each, in the caller's format. */
@@ -751,6 +817,16 @@ export class Git {
     return this.exec(v.mktree(entries), opts)
   }
 
+  /** Load `rev`'s tree into the index; pass `env: { GIT_INDEX_FILE }` to use a temporary one. See `readTree` in `verbs.ts`. */
+  readTree(rev: string, opts: GitSyncCallOptions = {}): void {
+    this.exec(v.readTree(rev), opts)
+  }
+
+  /** Write the index as a tree and return its sha; no ref moves. See `writeTree` in `verbs.ts`. */
+  writeTree(opts: GitSyncCallOptions = {}): string {
+    return this.exec(v.writeTree(), opts)
+  }
+
   /** Configured remote names (`git remote`); `[]` when there are none. */
   remotes(opts: GitSyncCallOptions = {}): string[] {
     return this.exec(v.remote(), opts)
@@ -808,6 +884,11 @@ export class Git {
     opts: GitSyncCallOptions & FetchOptions = {},
   ): void {
     this.exec(v.fetch(remote, refspec, opts), opts)
+  }
+
+  /** `git fetch --multiple <remote>…`. See {@link FetchManyOptions}. */
+  fetchMany(remotes: readonly string[], opts: GitSyncCallOptions & FetchManyOptions = {}): void {
+    this.exec(v.fetchMany(remotes, opts), opts)
   }
 
   /** Stage paths; `all` / `update` are `git add -A` / `-u`. */
@@ -938,6 +1019,11 @@ export class Git {
   /** `git worktree prune`. */
   worktreePrune(opts: GitSyncCallOptions = {}): void {
     this.exec(v.worktreePrune(), opts)
+  }
+
+  /** `git submodule update --init --recursive --checkout`, refusing `file` and `ext` URLs. See `submoduleUpdate` in verbs.ts. */
+  submoduleUpdate(opts: GitSyncCallOptions = {}): void {
+    this.exec(v.submoduleUpdate(), opts)
   }
 
   /** `git remote add <name> <url>`. */

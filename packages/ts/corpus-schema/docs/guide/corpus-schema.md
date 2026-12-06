@@ -374,8 +374,8 @@ Each type's schema is read on its own. Two types may give their schemas the same
 another corpus arrives with all of its rules. To share types on purpose, extend a corpus that holds
 them (see the [FAQ](#how-do-i-share-types-between-corpora)).
 
-The spec adds six keywords to JSON Schema, `x-ref`, `x-ref-form`, `x-id-pattern`, `x-extends`,
-`x-identity` and `x-record-file`, and a validator must accept all six. The reference validator reports any other unknown keyword in a schema as an error, so a
+The spec adds seven keywords to JSON Schema, `x-ref`, `x-ref-form`, `x-id-pattern`, `x-extends`,
+`x-identity`, `x-record-file` and `x-files`, and a validator must accept all seven. The reference validator reports any other unknown keyword in a schema as an error, so a
 misspelled keyword is caught.
 
 ### Records
@@ -433,9 +433,65 @@ CSV results of a method the record describes.
 - Ids are compared across both shapes: `methods/Survey/Survey.md` and `methods/survey.md` collide.
 - A folder in a type folder with no record file is not a record folder. Unless its name starts with
   `_`, it is a plain folder: each `.md`, `.yaml` and `.json` file in it is a record of the type.
+  A validator may add a hint to such a file's errors, since supporting data left there is a common
+  mistake. The reference validator does. Hints change messages only, not which files are records.
 
 osdlc calls this shape a bundle: a note's folder holding `<name>/<name>.md` and the files beside it.
 Moving the folder moves the record and its files together, and their relative links keep working.
+
+### Other files
+
+A type folder holds records, and it may hold other files: the files a record folder owns, the
+files in a `_` folder, images, and a README. By default any such file is allowed. A type limits
+them with `x-files` at the root of its schema:
+
+```yaml
+# methods/methods.schema.yaml
+x-files:
+  type: ["README.md", "*.png"]
+  record: ["*.sql", "*.py", "results/*.csv"]
+```
+
+```text
+methods/
+├── methods.schema.yaml
+├── README.md                type: allowed by "README.md"
+├── diagram.png              type: allowed by "*.png"
+├── data.csv                 type: an error, no pattern matches
+├── Quick check.md           a record, so x-files does not apply
+└── Survey/
+    ├── Survey.md            the record file, so x-files does not apply
+    ├── query.sql            record: allowed by "*.sql"
+    ├── notes.txt            record: an error, no pattern matches
+    └── results/
+        └── counts.csv       record: allowed by "results/*.csv"
+```
+
+- **Two levels.** `record` covers every file under a record folder, at any depth, but its record
+  file. `type` covers every other file that is not a record: the files in a narrative folder, the
+  type folder's own file of the `x-record-file` name, and files whose extension is not `.md`,
+  `.yaml` or `.json`.
+- **Present or absent.** A list that is present allows only what it names. An empty list allows
+  no file. A list that is absent allows any file at its level, so a type can limit record folders
+  and leave the rest free.
+- **Patterns.** `*` matches any characters but `/`, and `?` matches one. `**` as a whole part
+  matches any number of folders, none included: `results/**/*.csv`. Other characters match
+  themselves, with the same case. There are no character classes, braces or escapes.
+- **Name or path.** A pattern with no `/` matches a file's name at any depth, as in a
+  `.gitignore`: `*.sql` allows `query.sql` and `old/query.sql`. A pattern with a `/` matches the
+  whole path. For `record` the path starts at the record folder, so one pattern means the same in
+  every record. For `type` it starts at the type folder.
+- **A child narrows.** A file must pass the list of every type up the chain that has one for its
+  level, each checked alone. A type that builds on another cannot allow a file its parent leaves
+  out. A folder that `uses` a parent type takes the parent's lists.
+- **It only allows.** `x-files` does not say that a file must exist.
+- A file that is already an error as a record, such as a `.yml` file in a type folder, is not
+  checked against `x-files` as well.
+
+A bad value is an error in the schema file: a value that is not a mapping, a key other than
+`type` and `record`, a list that holds anything but strings, and a pattern that is empty, starts
+with `/`, holds `\`, holds an empty part or a `.` or `..` part, or holds `**` inside a longer
+part. The files of a level whose list has an error are not checked.
 
 ### Ids
 
@@ -464,7 +520,8 @@ people read, so spaces and capitals are fine.
 
 Every file that is not the root file, a schema file or a record is narrative: READMEs, guides,
 essays, daily notes, attachments. Narrative can sit anywhere in a corpus, and the validator ignores
-it, links included.
+it, links included. The one limit is a type's `x-files`, which says which files its type folder
+may hold (see [Other files](#other-files)).
 
 ### Links
 
@@ -537,9 +594,10 @@ after:
   }
 ```
 
-- It sits on a top-level property, or on the `items` of a top-level array property, where each
-  item is a reference. v0 defines `x-ref` only in those two places. Anywhere else, such as inside
-  a nested object, it is an error.
+- It sits on a property, or on the `items` of a list property, where each item is a reference. The
+  property may be nested at any depth, inside an object or inside the items of a list of objects,
+  such as `hasEvidenceLines[].hasEvidenceItems[]`. Anywhere else, such as under `allOf`, it is an
+  error. An error line names the field with its path, such as `hasEvidenceLines.0.hasEvidenceItems`.
 - Every named type must exist, in the corpus or in a corpus its prefixes name. A list must name one
   or more.
 - A reference matches a record of any named type, or of a type whose chain holds it, through
@@ -603,7 +661,8 @@ warnings.
 
 ### The validate command
 
-v0 defines two verbs, `validate` and `sync`.
+v0 defines two verbs, `validate` and `sync`. The package adds a third, `new`, which the spec does not
+require (see [The new command](#the-new-command)).
 
 ```sh
 corpus-schema validate [--fix] [--strict] <folder>...
@@ -644,6 +703,24 @@ corpus-schema sync [<folder>...]
 - `sync` owns `_references/`. In a corpus with no `references` it empties it. It does not follow a
   symbolic link there, and reports one as an error.
 - `validate` never writes the copy. It checks it, and says to run `sync` when it is stale.
+
+### The new command
+
+```sh
+corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>
+```
+
+- It writes the record at `<type>/<id>.md`, or `.yaml` or `.json` when `formats` leaves `md` out. With
+  `--folder` it writes a record folder, `<type>/<id>/<id>.md` or the type's `x-record-file`.
+- The frontmatter holds every required field of the type and of each type up its `x-extends` chain
+  or `uses`. A field is its `const` or `default`, a `<a | b>` placeholder for an `enum`, or an empty
+  value of its type. A required object is built out the same way.
+- It checks the id against the id rules and every `x-id-pattern`, and refuses one that is taken.
+- With `--json`, the fields it names are merged over the skeleton and the result is checked against
+  the schemas before anything is written. Without it the skeleton is a template and does not
+  validate until its placeholders are replaced.
+
+The library exports the skeleton as `recordSkeleton(root, type)` and the write as `newRecord`.
 
 ### Writing records
 
@@ -1207,7 +1284,6 @@ item. The task numbers are the plan's [task records](../planning/README.md).
 | Wikilinks into a copy's own `_references/`                            | Deferred. Not in the plan.                                                                   |
 | Dialects                                                              | Proposed: the baseline plus named dialects, `obsidian` first.                                |
 | A schema rule that warns instead of failing (`x-warn`)                | A task in the plan, after the first release.                                                 |
-| `x-ref` inside nested objects                                         | Needed for evidence lines inside a statement. Not yet a task in the plan.                    |
 | Build targets: JSON, SQLite, Astro, Nuxt, Obsidian Bases views        | The JSON and SQLite build is a task after the query layer. The others have no task.          |
 | A query layer                                                         | A task in the plan, on top of the shared corpus model.                                       |
 | Checking a level-0 folder                                             | Not in the plan. The validator finds corpora by their root file.                             |
@@ -1450,5 +1526,6 @@ quietly go stale.
 | `x-ref`         | A schema keyword that makes a field a typed link to a record of a named type, like a foreign key.                                  |
 | `x-id-pattern`  | A schema keyword with a regular expression that every id in the type must match.                                                   |
 | `x-record-file` | A schema keyword that names the record file of the type's record folders, such as `README.md`.                                     |
+| `x-files`       | A schema keyword that lists, by pattern, the files a type folder may hold besides its records.                                     |
 | `x-extends`     | A schema keyword that makes a type build on another type, local or from a parent corpus.                                           |
 | `x-identity`    | A schema keyword that states the type's unversioned identity.                                                                      |

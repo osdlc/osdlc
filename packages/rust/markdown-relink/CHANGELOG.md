@@ -7,6 +7,33 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+### Changed
+
+- **Breaking:** built on `vfs-seam` 0.3, whose `Vfs` trait gains the required
+  `write_if` and `write_if_guarantee` methods. A caller passes a `vfs-seam`
+  0.3 `Vfs`; a caller's own `Vfs` implementation adds the two methods (a
+  wrapper delegates them to the backend it wraps). Nothing else changed.
+
+## [0.4.4](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.4.3...markdown-relink/v0.4.4) - 2026-11-26
+
+### Added
+
+- *(markdown-relink)* plan_redirect points an attachment's links at the kept copy
+
+## [0.4.3](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.4.2...markdown-relink/v0.4.3) - 2026-11-22
+
+### Other
+
+- updated the following local packages: yaml-splice, markdown-link
+
+## [0.4.2](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.4.1...markdown-relink/v0.4.2) - 2026-11-17
+
+### Other
+
+- read link titles, parentheses in the path and `<…>` spaces; an option for every relative link ([#651](https://github.com/osdlc/osdlc/pull/651))
+
 ## [0.4.1](https://github.com/osdlc/osdlc/compare/markdown-relink/v0.4.0...markdown-relink/v0.4.1) - 2026-11-10
 
 ### Other

@@ -179,6 +179,10 @@ reading Orca's GitHub repo.
   `ptyId` (`<worktreeId>@@<hash>`), `worktreeId` (`<repoId>::<path>`), `title`,
   `executionHostId: "local"`, `incarnationId`, `hostPlatform`, `surface: "visible"` — without
   `--focus`, it does not steal focus.
+- **Verified.** `orca terminal list` takes `--limit <n>`; its result carries `truncated` and
+  `totalCount`. `orca terminal switch --terminal <handle>` brings one forward.
+- **Reported, not verified** (#697). Other versions return the created handle as
+  `result.handle` or `result.terminalId`.
 - **Verified.** `--command` runs inside the user's login shell (fish, here), which then runs the
   given command; when the command exits, the pane stays open at the shell prompt rather than
   closing.
@@ -226,6 +230,13 @@ order:
 2. The engine has a native send → use it.
 3. Neither → `resume` in a new terminal.
 4. No prior session → a fresh `open`.
+
+### Listing every worktree (added 2026-12-05)
+
+- **Verified.** `orca terminal list --json` with no `--worktree` returns the terminals of every
+  worktree, each with its own `worktreePath`. A few entries have none. The first page is capped;
+  the reply then has `truncated: true` and `totalCount`, and `--limit <totalCount>` returns all of
+  them. 45 terminals came back in about 0.6 s.
 
 ### Remaining unknowns
 

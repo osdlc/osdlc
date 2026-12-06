@@ -26,7 +26,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto'
-import { futimesSync, linkSync, renameSync, rmSync, utimesSync } from 'node:fs'
+import { closeSync, futimesSync, linkSync, openSync, renameSync, rmSync, utimesSync } from 'node:fs'
 
 import {
   createLockFile,
@@ -47,7 +47,7 @@ export type LockContent<F extends object = Record<string, unknown>> = F & { toke
 
 /** A lock as found on disk. */
 export interface HeldLock<F extends object = Record<string, unknown>> {
-  /** The parsed content, or null when the file is not a JSON object. */
+  /** The parsed content, or null when the file is not a JSON object or has a `token` that is not a string. */
   content: LockContent<F> | null
   /** When the lock was last written or touched. */
   mtimeMs: number
@@ -81,9 +81,9 @@ export type LockClaim<F extends object = Record<string, unknown>> =
 
 /**
  * A takeover marker older than this, in milliseconds, belongs to a reaper that
- * died mid-takeover: a live one holds its marker for microseconds. It is judged
- * by the inode's ctime. The marker is a hard link of the lock, so its mtime is
- * the lock's, but linking and unlinking both set the ctime.
+ * died mid-takeover: a live one holds its marker for microseconds. Its age is its
+ * mtime, the way a lock's is. The marker is a file of its own, created empty, so
+ * its mtime is when its reaper began and never the lock's.
  */
 export const MARKER_STALE_MS = 10_000
 
@@ -107,8 +107,18 @@ function tokenOf(path: string): string | undefined {
   return parse(readLock(path).raw)?.token
 }
 
-/** The lock's text and its mtime, both from one open of the file, so they describe the same inode. */
-function readHeld<F extends object>(path: string): HeldLock<F> {
+/**
+ * The lock at `path` as a claim reads a held one, without claiming it: its text and mtime from
+ * one open of the file, so they describe the same inode, and the content parsed by the claim's
+ * rules (null for anything but a JSON object whose `token`, if it has one, is a string). Give it
+ * to a {@link StaleRule} to learn what a claim would decide.
+ *
+ * Throws {@link NotALockError} for anything but a regular file, and the open error otherwise
+ * (`ENOENT` when there is no lock).
+ */
+export function readHeldLock<F extends object = Record<string, unknown>>(
+  path: string,
+): HeldLock<F> {
   const { raw, mtimeMs } = readLock(path)
   return { content: parse<F>(raw), mtimeMs, raw }
 }
@@ -177,7 +187,7 @@ export function prepareClaim<F extends object>(
         }
         let held: HeldLock<F>
         try {
-          held = readHeld<F>(path)
+          held = readHeldLock<F>(path)
         } catch (err) {
           if (isGone(err) || isDeletePending(err)) continue // released between the link and the read: claim again
           throw err // not a lock file, or unreadable
@@ -201,7 +211,8 @@ function takeOver(path: string, seen: HeldLock<object>): void {
   }
   const marker = markerFor(path, seen.raw)
   try {
-    linkSync(path, marker)
+    // Created exclusively and empty: its mtime is the start of this takeover.
+    closeSync(openSync(marker, 'wx'))
   } catch (err) {
     // Another reaper holds the marker, or one died holding it. A marker that
     // old is cleared, and the caller's next attempt takes over.
@@ -211,7 +222,7 @@ function takeOver(path: string, seen: HeldLock<object>): void {
   try {
     // Still the very lock that was judged: the same bytes, and not touched since.
     const now = readLock(path)
-    if (readLock(marker).raw === seen.raw && now.raw === seen.raw && now.mtimeMs === seen.mtimeMs) {
+    if (now.raw === seen.raw && now.mtimeMs === seen.mtimeMs) {
       rmSync(path, { force: true })
     }
   } catch {
@@ -228,8 +239,8 @@ function takeOver(path: string, seen: HeldLock<object>): void {
  */
 function clearDeadMarker(marker: string): void {
   try {
-    // lstat: the marker's own ctime, never a symlink target's.
-    if (Date.now() - lstatRegular(marker).ctimeMs >= MARKER_STALE_MS) {
+    // lstat: the marker's own mtime, never a symlink target's.
+    if (Date.now() - lstatRegular(marker).mtimeMs >= MARKER_STALE_MS) {
       rmSync(marker, { force: true })
     }
   } catch (err) {

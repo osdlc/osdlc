@@ -13,6 +13,8 @@
  * `GitVerb` and `gate` are internal: the package entries do not export them.
  */
 
+import { normalize } from 'node:path'
+
 import { CommandFailed, notAnOption, runFailed, type CommandResult } from '@osdlc/command-seam'
 
 import { gitFailureError } from './failure.ts'
@@ -29,9 +31,11 @@ export interface GitVerb<T> {
   /**
    * Environment entries the verb needs, set over the client's and the call's
    * `env`. The integration verbs set `LC_ALL=C` here so their parsers read
-   * English git output.
+   * English git output. An `undefined` value removes the variable from the
+   * child's environment (see `CommandRunOptions.env` in @osdlc/command-seam):
+   * `diffText` and `diffAddedFile` remove `GIT_DIFF_OPTS` this way.
    */
-  env?: Readonly<Record<string, string>> | undefined
+  env?: Readonly<Record<string, string | undefined>> | undefined
   /**
    * Exit codes that mean "asked and answered: not there" for this verb — not
    * "git failed". `config --get` exits 1 for an unset key, `cat-file -e` exits
@@ -174,7 +178,7 @@ export function repoPrefix(gitDir: string | undefined, workTree: string | undefi
 
 /** One row of `git worktree list --porcelain`. */
 export interface Worktree {
-  /** Absolute path of the worktree. */
+  /** Absolute path of the worktree, in Node's form (`C:\x` on Windows, not git's `C:/x`). */
   path: string
   /** HEAD sha, or null for an entry that reports none (a bare store). */
   head: string | null
@@ -240,6 +244,21 @@ function trimmedOrNull(r: CommandResult): string | null {
   if (r.exitCode !== 0) return null
   const out = r.stdout.trim()
   return out === '' ? null : out
+}
+
+/**
+ * A path git printed, in the form Node's own paths take. Git for Windows
+ * prints `C:/x/y`, where `node:path` gives `C:\x\y`, so a caller comparing
+ * the two would see two paths. Elsewhere git's path is already that form.
+ */
+function nativePath(path: string): string {
+  return process.platform === 'win32' ? normalize(path) : path
+}
+
+/** {@link trimmedOrNull}, as a {@link nativePath}. */
+function pathOrNull(r: CommandResult): string | null {
+  const out = trimmedOrNull(r)
+  return out === null ? null : nativePath(out)
 }
 
 /** Non-blank lines of a command's stdout, verbatim. */
@@ -340,7 +359,7 @@ function configKey(verb: string, key: string): string {
 function depthArg(verb: string, depth: number): string {
   if (!Number.isSafeInteger(depth) || depth < 1) {
     throw new TypeError(
-      `typed-git: ${verb}: depth must be a positive integer (got ${JSON.stringify(depth)})`,
+      `typed-git: ${verb}: depth must be a positive integer (got ${shown(depth)})`,
     )
   }
   return `--depth=${depth}`
@@ -353,6 +372,76 @@ function optionalPositional(
   value: string | undefined,
 ): string | undefined {
   return value === undefined ? undefined : positional(verb, param, value)
+}
+
+/**
+ * Appends `[rev] [--] [paths]` to a `git diff` argv. `--` follows a rev even
+ * with no paths, so git never reads the rev as a path.
+ */
+function pushRevAndPaths(
+  argv: string[],
+  rev: string | undefined,
+  paths: readonly string[] | undefined,
+): void {
+  if (rev !== undefined) argv.push(rev)
+  if (rev !== undefined || (paths !== undefined && paths.length > 0)) argv.push('--')
+  argv.push(...(paths ?? []))
+}
+
+/**
+ * The `git diff` flags that pin patch text against the user's git settings:
+ * no colour codes, no external diff tool, no textconv conversion, the `a/`
+ * and `b/` prefixes, paths that are not cut to the cwd, a submodule change as
+ * a `Subproject commit` patch, and no context lines between hunks
+ * (`diff.interHunkContext`), so nearby hunks are not merged. The context is
+ * {@link unifiedArg}'s.
+ */
+const PLAIN_PATCH: readonly string[] = [
+  '--no-color',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+  '--no-relative',
+  '--submodule=short',
+  '--inter-hunk-context=0',
+]
+
+/**
+ * The child env of the patch verbs: `GIT_DIFF_OPTS` removed, because git
+ * reads a `-u<n>` or `--unified=<n>` there over the `--unified` flag. The
+ * `undefined` value removes it (see `CommandRunOptions.env` in
+ * @osdlc/command-seam).
+ */
+const PLAIN_PATCH_ENV: Readonly<Record<string, string | undefined>> = Object.freeze({
+  GIT_DIFF_OPTS: undefined,
+})
+
+/** The lines of context {@link diffText} and {@link diffAddedFile} print by default. */
+const DEFAULT_CONTEXT = 3
+
+/**
+ * `--unified=<context>`, or the default when `context` is undefined. Throws
+ * `TypeError` when `context` is not a non-negative safe integer; `verb` names
+ * the caller in the message.
+ */
+function unifiedArg(verb: string, context: number | undefined): string {
+  const n = context ?? DEFAULT_CONTEXT
+  if (!Number.isSafeInteger(n) || n < 0) {
+    throw new TypeError(
+      `typed-git: ${verb}: context must be a non-negative integer (got ${shown(n)})`,
+    )
+  }
+  return `--unified=${n}`
+}
+
+/**
+ * A bad option value for an error message: a number as `String` prints it, so
+ * `NaN` and `Infinity` read as themselves (`JSON.stringify` prints `null`), and
+ * anything else as JSON, so a string keeps its quotes.
+ */
+function shown(value: unknown): string {
+  return typeof value === 'number' ? String(value) : JSON.stringify(value)
 }
 
 /** The child env that makes git print English, whatever the caller's locale. */
@@ -449,14 +538,16 @@ export function headRef(): GitVerb<string | null> {
 }
 
 /**
- * Absolute repo top-level directory, or null outside a repo.
+ * Absolute repo top-level directory, or null outside a repo. It is in Node's
+ * form, as are {@link gitCommonDir}, {@link gitDir} and {@link worktrees}
+ * paths: `C:\x` on Windows, where git prints `C:/x`.
  *
  * `absent: [128]`: for this question "not a repository" is a real answer,
  * so `if (!git.topLevel())` is the usual "am I in a repo?" check. Most
  * other verbs throw there — see {@link lsFiles}.
  */
 export function topLevel(): GitVerb<string | null> {
-  return { argv: ['rev-parse', '--show-toplevel'], absent: [128], parse: trimmedOrNull }
+  return { argv: ['rev-parse', '--show-toplevel'], absent: [128], parse: pathOrNull }
 }
 
 /**
@@ -474,7 +565,7 @@ export function gitCommonDir(): GitVerb<string | null> {
   return {
     argv: ['rev-parse', '--path-format=absolute', '--git-common-dir'],
     absent: [128],
-    parse: trimmedOrNull,
+    parse: pathOrNull,
   }
 }
 
@@ -489,7 +580,7 @@ export function gitCommonDir(): GitVerb<string | null> {
  * `absent: [128]`, as for {@link gitCommonDir}: "not a repository" is an answer.
  */
 export function gitDir(): GitVerb<string | null> {
-  return { argv: ['rev-parse', '--absolute-git-dir'], absent: [128], parse: trimmedOrNull }
+  return { argv: ['rev-parse', '--absolute-git-dir'], absent: [128], parse: pathOrNull }
 }
 
 /**
@@ -533,14 +624,20 @@ export interface StatusPorcelainOptions {
 }
 
 /**
- * `git status --porcelain` lines; empty array on a clean tree, and a throw
- * outside a repository (exit 128).
+ * `git status --porcelain --untracked-files=normal` lines; empty array on a
+ * clean tree, and a throw outside a repository (exit 128).
  *
  * Verbatim: the first two columns are the status, so ` M f.ts` (unstaged
  * modification) must not be trimmed down to `M f.ts` (staged one).
+ *
+ * `--untracked-files=normal` overrides a `status.showUntrackedFiles=no` in
+ * the user's config, which would hide untracked files from a dirty check
+ * while `git worktree remove` still deletes them. An untracked directory is
+ * one `?? dir/` line, as git shows it by default; {@link statusEntries}
+ * lists each file.
  */
 export function statusPorcelain(opts: StatusPorcelainOptions = {}): GitVerb<string[]> {
-  const argv = ['status', '--porcelain']
+  const argv = ['status', '--porcelain', '--untracked-files=normal']
   if (opts.paths !== undefined && opts.paths.length > 0) argv.push('--', ...opts.paths)
   return {
     argv,
@@ -657,7 +754,7 @@ function worktreeRecords(lines: readonly string[]): Worktree[] {
   for (const line of lines) {
     if (line.startsWith('worktree ')) {
       flush()
-      cur = { path: line.slice('worktree '.length) }
+      cur = { path: nativePath(line.slice('worktree '.length)) }
     } else if (cur !== null && line.startsWith('HEAD ')) {
       cur.head = line.slice('HEAD '.length)
     } else if (cur !== null && line.startsWith('branch ')) {
@@ -893,6 +990,41 @@ export function checkIgnoreVerbose(relPaths: string[]): GitVerb<IgnoreMatch[]> {
   }
 }
 
+/** One attribute of one path, as `git check-attr` reports it. */
+export interface AttrValue {
+  /** The path asked about, as given. */
+  path: string
+  /** The attribute's name. */
+  attr: string
+  /** `set`, `unset`, `unspecified`, or the value after `=` as written. */
+  value: string
+}
+
+/**
+ * Each of `attrs` for each of `relPaths`, from `git check-attr --stdin -z`. Paths go on stdin, so
+ * a name that holds a newline or starts with `-` is read as written, and every path gets a row
+ * per attribute, `unspecified` where nothing sets it. An attribute name that starts with `-` is
+ * refused ({@link positional}). Throws outside a repository.
+ */
+export function checkAttr(attrs: string[], relPaths: string[]): GitVerb<AttrValue[]> {
+  return {
+    // With `--stdin` there is no `--` to fence a name off, so `--all` or `--source=<rev>` given as
+    // an attribute would be read as an option.
+    argv: ['check-attr', '--stdin', '-z', ...attrs.map((a) => positional('checkAttr', 'attr', a))],
+    input: relPaths.join('\x00') + '\x00',
+    absent: NONE,
+    parse: (r) => {
+      // -z output is three NUL-terminated fields per row: path, attribute, value.
+      const f = r.stdout.split('\x00')
+      const out: AttrValue[] = []
+      for (let i = 0; i + 2 < f.length; i += 3) {
+        out.push({ path: f[i]!, attr: f[i + 1]!, value: f[i + 2]! })
+      }
+      return out
+    },
+  }
+}
+
 /** Options for {@link lsFiles}. */
 export interface LsFilesOptions {
   /** `--cached` — files in the index. */
@@ -1014,6 +1146,8 @@ export interface ForEachRefOptions {
   sort?: string | undefined
   /** `--count=` cap on the rows returned. */
   count?: number | undefined
+  /** `--contains=` commit: only refs whose history includes it. */
+  contains?: string | undefined
 }
 
 /** The `forEachRef` format {@link refs} parses: sha, TAB, full refname. */
@@ -1036,6 +1170,7 @@ export function forEachRef(
   const argv = ['for-each-ref', `--format=${opts.format ?? REF_FORMAT}`]
   if (opts.sort !== undefined) argv.push(`--sort=${opts.sort}`)
   if (opts.count !== undefined) argv.push(`--count=${opts.count}`)
+  if (opts.contains !== undefined) argv.push(`--contains=${opts.contains}`)
   for (const p of typeof pattern === 'string' ? [pattern] : pattern) {
     argv.push(positional('forEachRef', 'pattern', p))
   }
@@ -1175,7 +1310,15 @@ export interface DiffNameStatusOptions {
 }
 
 /**
- * Changed paths with their status (`git diff --name-status -z`).
+ * Changed paths with their status
+ * (`git diff --no-color --no-relative --name-status -z`).
+ *
+ * `--no-relative` is always passed, so with a cwd below the repository root
+ * the paths are still relative to the root and changes outside the cwd are
+ * still listed, whatever `diff.relative` says. `--no-color` is passed as a
+ * guard: git does not colour this output. The range is followed by `--`, so
+ * git never reads it as a path: a range that names a file but no revision
+ * throws, and a branch that shares its name with a file works.
  *
  * `absent: []` — no changes is exit 0 with empty stdout, including before the
  * first commit, where `--cached` diffs against the empty tree. Outside a
@@ -1184,11 +1327,11 @@ export interface DiffNameStatusOptions {
  * See {@link DiffEntry} for what a rename record costs a naive parser.
  */
 export function diffNameStatus(opts: DiffNameStatusOptions = {}): GitVerb<DiffEntry[]> {
-  const argv = ['diff', '--name-status', '-z']
+  const argv = ['diff', '--no-color', '--no-relative', '--name-status', '-z']
   if (opts.cached) argv.push('--cached')
   if (opts.noRenames) argv.push('--no-renames')
-  if (opts.range !== undefined) argv.push(positional('diffNameStatus', 'range', opts.range))
-  if (opts.paths !== undefined && opts.paths.length > 0) argv.push('--', ...opts.paths)
+  const range = optionalPositional('diffNameStatus', 'range', opts.range)
+  pushRevAndPaths(argv, range, opts.paths)
   return { argv, absent: NONE, parse: nameStatusEntries }
 }
 
@@ -1223,8 +1366,51 @@ export interface LogOptions {
   relative?: boolean | undefined
   /** Revs to exclude, emitted after `--not` (so after the positive revs). */
   notRefs?: string[] | undefined
+  /**
+   * Sets of refs to exclude, emitted after the same `--not` as `notRefs`:
+   * `{ remotes: true }` is `--not --remotes`, the commits no remote-tracking
+   * ref contains.
+   */
+  notRefSets?: RefSets | undefined
   /** Pathspecs, passed after `--`. */
   paths?: string[] | undefined
+}
+
+/**
+ * git's ref-set selectors. `true` selects every ref of the kind; a string is
+ * a pattern, which git matches under `refs/remotes/`, `refs/heads/` or
+ * `refs/tags/` and, when it has no `?`, `*` or `[`, treats as a prefix (`/*`
+ * appended).
+ */
+export interface RefSets {
+  /** `--remotes[=<pattern>]` — remote-tracking refs. */
+  remotes?: boolean | string | undefined
+  /** `--branches[=<pattern>]` — local branches. */
+  branches?: boolean | string | undefined
+  /** `--tags[=<pattern>]`. */
+  tags?: boolean | string | undefined
+  /** `--glob=<pattern>` for each entry — refs under `refs/` matching it. */
+  glob?: string[] | undefined
+}
+
+/**
+ * The selector tokens for `sets`. Each pattern is part of its `--flag=` token,
+ * so it cannot be read as an option; an empty one is refused instead, since it
+ * names no ref set.
+ */
+function refSetArgs(verb: string, param: string, sets: RefSets): string[] {
+  const pattern = (key: string, value: string): string => {
+    if (value === '') throw new TypeError(`typed-git: ${verb}: ${param}.${key} is empty`)
+    return value
+  }
+  const argv: string[] = []
+  for (const key of ['remotes', 'branches', 'tags'] as const) {
+    const value = sets[key]
+    if (value === true) argv.push(`--${key}`)
+    else if (typeof value === 'string') argv.push(`--${key}=${pattern(key, value)}`)
+  }
+  for (const glob of sets.glob ?? []) argv.push(`--glob=${pattern('glob', glob)}`)
+  return argv
 }
 
 /**
@@ -1257,9 +1443,12 @@ export function log(opts: LogOptions = {}): GitVerb<string> {
   if (opts.rev !== undefined) argv.push(positional('log', 'rev', opts.rev))
   if (opts.range !== undefined) argv.push(positional('log', 'range', opts.range))
   // `--not` negates every rev after it, so the positive revs must precede it.
-  if (opts.notRefs !== undefined && opts.notRefs.length > 0) {
-    argv.push('--not', ...opts.notRefs.map((ref) => positional('log', 'notRefs', ref)))
-  }
+  // A second `--not` would flip the rest back, so both exclusions share one.
+  const excluded = [
+    ...(opts.notRefs ?? []).map((ref) => positional('log', 'notRefs', ref)),
+    ...refSetArgs('log', 'notRefSets', opts.notRefSets ?? {}),
+  ]
+  if (excluded.length > 0) argv.push('--not', ...excluded)
   if (opts.paths !== undefined && opts.paths.length > 0) argv.push('--', ...opts.paths)
   // Verbatim, trailing newline included: the caller's format decides where a
   // record ends, and trimming would eat the terminator it relies on.
@@ -1367,48 +1556,124 @@ export interface DiffTextOptions {
    * The patch is ASCII (base85), so the decode to a string keeps it intact.
    */
   binary?: boolean | undefined
+  /**
+   * `--unified=<n>`: lines of context around each change. Default 3, whatever
+   * `diff.context` or `GIT_DIFF_OPTS` says; 0 gives a patch of the changed
+   * lines alone (`--inter-hunk-context=0` keeps `diff.interHunkContext` from
+   * merging nearby hunks with the lines between them). A non-negative
+   * integer, else the verb throws a `TypeError`.
+   */
+  context?: number | undefined
+  /**
+   * `-M`: detect renames, whatever `diff.renames` says, so a moved file reads
+   * as one `rename from`/`rename to` patch and not as a delete plus an add.
+   * It also overrides `diff.renames=copies`, under which a new file that
+   * copies a changed one reads as `copy from`/`copy to`: with `-M` it is a
+   * plain add. Off by default: without it `diff.renames` applies (git's own
+   * default is on). `diff.renameLimit` still applies: past it git stops
+   * looking for renames and only warns on stderr.
+   */
+  findRenames?: boolean | undefined
   /** Pathspecs, passed after `--`. */
   paths?: string[] | undefined
 }
 
+/** Options for {@link diffAddedFile}. */
+export interface DiffAddedFileOptions {
+  /**
+   * `--unified=<n>`, checked as {@link DiffTextOptions.context}. It does not
+   * change the text: a diff from `/dev/null` is one all-added hunk with no
+   * context lines, whatever the number. It is accepted so a caller can pass
+   * the same options to both verbs.
+   */
+  context?: number | undefined
+}
+
 /**
- * The unified diff text (`git diff [--cached] [--binary] [rev] [-- paths]`),
- * for the same rev and staged shape {@link diffNameOnly} selects paths for.
- * Empty when nothing differs.
+ * The unified diff text (`git diff --no-color --no-ext-diff --no-textconv
+ * --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short
+ * --inter-hunk-context=0 --unified=<context> [--cached] [--binary] [-M] [rev]
+ * [--] [paths]`, with `GIT_DIFF_OPTS` removed from git's environment), for the same rev
+ * and staged shape {@link diffNameStatus} lists paths for. `--` is passed
+ * once, when there is a rev or a path. Empty when nothing differs.
+ * {@link diffNameOnly} selects the same paths except under `diff.relative`,
+ * which it still follows.
+ *
+ * The text is a plain unified diff with `a/` and `b/` prefixes. The flags that are always passed turn off colour codes
+ * (`color.ui`, `color.diff`), an external diff tool (`diff.external`, a
+ * `diff.<driver>.command`), textconv conversion, other prefixes
+ * (`diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`,
+ * `diff.dstPrefix`) and `diff.relative`, which with a cwd below the
+ * repository root would drop changes outside it. They also keep a submodule
+ * change as a `Subproject commit` patch, whatever `diff.submodule` says, and
+ * the context at `context` lines (default three), whatever `diff.context`,
+ * `diff.interHunkContext` or the `GIT_DIFF_OPTS` environment variable says.
+ *
+ * Other settings still change the text, so a caller that compares or counts
+ * lines across machines should know them: rename detection (`diff.renames`,
+ * unless `findRenames` pins it on, and `diff.renameLimit`), `diff.algorithm`
+ * (which lines read as changed, so the line counts too),
+ * `diff.indentHeuristic` (where a hunk starts), `diff.ignoreSubmodules` and
+ * `submodule.<name>.ignore` (whether a submodule change is shown at all),
+ * `core.quotePath` (whether a non-ASCII path is C-quoted), `diff.orderFile`
+ * (the order of the files), `diff.suppressBlankEmpty` (a blank context line
+ * loses its leading space), `core.abbrev` (the length of the `index` line's
+ * hashes), a `diff.<driver>.xfuncname` (the function name after `@@`), and a
+ * `-diff` or `binary` attribute (`Binary files … differ` in place of a
+ * patch, unless `binary` is set). Clean filters and end-of-line conversion
+ * (`core.autocrlf`, `text`, `eol` and `filter` attributes) change the
+ * working-tree content git compares.
+ *
+ * The rev is followed by `--`, so git never reads it as a
+ * path: a rev that names a file but no revision throws, and a branch that
+ * shares its name with a file works.
  *
  * The text is decoded as UTF-8. A text file whose lines are not valid UTF-8
  * comes back with U+FFFD in them, and the patch no longer applies. For a
  * patch that must replay byte for byte, run the same argv through
- * `rawBytesChecked`.
+ * `rawBytesChecked`, with `env: { GIT_DIFF_OPTS: '' }` (git ignores an empty
+ * value) so the context stays as asked.
  *
  * `absent: []`. A rev that does not resolve exits 128, and outside a
  * repository `git diff` exits 129. Both throw, so "git failed" never reads as
  * "no diff". `git.try.diffText` reports them as `{ ok: false }`.
  */
 export function diffText(rev?: string | undefined, opts: DiffTextOptions = {}): GitVerb<string> {
-  const argv = ['diff']
+  const argv = ['diff', ...PLAIN_PATCH, unifiedArg('diffText', opts.context)]
   if (opts.staged === true) argv.push('--cached')
   if (opts.binary === true) argv.push('--binary')
-  const from = optionalPositional('diffText', 'rev', rev)
-  if (from !== undefined) argv.push(from)
-  if (opts.paths !== undefined && opts.paths.length > 0) argv.push('--', ...opts.paths)
-  return { argv, absent: NONE, parse: (r) => r.stdout }
+  if (opts.findRenames === true) argv.push('-M')
+  pushRevAndPaths(argv, optionalPositional('diffText', 'rev', rev), opts.paths)
+  return { argv, env: PLAIN_PATCH_ENV, absent: NONE, parse: (r) => r.stdout }
 }
 
 /**
- * One untracked file rendered as an all-added diff
- * (`diff --no-index -- /dev/null <path>`), so a new file reaches a consumer in
- * the same shape as a modified one. An empty existing file still gives a diff
- * header.
+ * One untracked file rendered as an all-added diff (`diff --no-color
+ * --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative
+ * --submodule=short --inter-hunk-context=0 --unified=<context> --no-index --
+ * /dev/null <path>`, with `GIT_DIFF_OPTS` removed from git's environment), so a new
+ * file reaches a consumer in the same shape as a modified one: the flags are
+ * the ones {@link diffText} passes, and the text is as plain. An empty
+ * existing file still gives a diff header. `context` is checked but does not
+ * change the text (see {@link DiffAddedFileOptions.context}).
  *
  * `--no-index` exits 1 whenever the inputs differ, which for a real file is
  * always, so exit 1 is the success case. git also exits 1, with empty stdout,
  * for a path it cannot read; that throws the classified failure. Exit 2 (a usage or
  * read error) throws too.
  */
-export function diffAddedFile(relPath: string): GitVerb<string> {
+export function diffAddedFile(relPath: string, opts: DiffAddedFileOptions = {}): GitVerb<string> {
   return {
-    argv: ['diff', '--no-index', '--', '/dev/null', relPath],
+    argv: [
+      'diff',
+      ...PLAIN_PATCH,
+      unifiedArg('diffAddedFile', opts.context),
+      '--no-index',
+      '--',
+      '/dev/null',
+      relPath,
+    ],
+    env: PLAIN_PATCH_ENV,
     absent: [1],
     parse(r, ranArgv) {
       if (r.exitCode !== 0 && r.stdout === '') throw new CommandFailed(ranArgv, r)
@@ -1618,6 +1883,27 @@ export function commitTree(tree: string, opts: CommitTreeOptions): GitVerb<strin
   return { argv, absent: NONE, parse: shaReply }
 }
 
+/**
+ * Load `rev`'s tree into the index (`git read-tree <rev>`), replacing it.
+ *
+ * It leaves the working tree alone. Run it with `env: { GIT_INDEX_FILE }` on
+ * the call to seed a temporary index, so the repository's own index is not
+ * touched. `absent: []`.
+ */
+export function readTree(rev: string): GitVerb<void> {
+  return { argv: ['read-tree', positional('readTree', 'rev', rev)], absent: NONE, parse: nothing }
+}
+
+/**
+ * Write the index as a tree object and print its sha (`git write-tree`).
+ *
+ * It writes objects and no ref. A conflicted index makes git exit 128 and
+ * this throws; a reply that is not a sha throws. `absent: []`.
+ */
+export function writeTree(): GitVerb<string> {
+  return { argv: ['write-tree'], absent: NONE, parse: shaReply }
+}
+
 /** A full object id in either hash format: 40 hex digits (SHA-1) or 64 (SHA-256). */
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 
@@ -1711,11 +1997,20 @@ function ntfsTailIsEmpty(rest: string): boolean {
 }
 
 /**
+ * The part of `name` git's HFS+ check reads (`is_hfs_dot_generic`), which
+ * ends a name at a directory separator. On Windows a backslash is one, so
+ * there it is the part before the first backslash; elsewhere all of it.
+ */
+function hfsPart(name: string): string {
+  return process.platform === 'win32' ? name.split('\\')[0]! : name
+}
+
+/**
  * A name git's fsck reports as `hasDotgit` (git's `is_hfs_dotgit` and
  * `is_ntfs_dotgit`, which checks each part between backslashes), and checkout refuses on every platform.
  */
 function readsAsDotGit(name: string): boolean {
-  if (hfsReadsAs(name, 'git')) return true
+  if (hfsReadsAs(hfsPart(name), 'git')) return true
   for (const part of name.split('\\')) {
     const lower = asciiLower(part)
     if (lower.startsWith('.git') && ntfsTailIsEmpty(part.slice(4))) return true
@@ -1726,13 +2021,28 @@ function readsAsDotGit(name: string): boolean {
 }
 
 /**
- * A name git's fsck treats as `.gitmodules` (git's `is_hfs_dotgitmodules`
- * and `is_ntfs_dotgitmodules`): the HFS+ and NTFS spellings, the short names
- * `gitmod~1` to `~4`, and the 8.3 fallback short name, whose prefix
- * `gi7eba` git took from a hash of the long name.
+ * A name git's fsck treats as `.gitmodules`: its HFS+ spelling
+ * (`is_hfs_dotgitmodules`, on {@link hfsPart}), or an NTFS spelling
+ * (`is_ntfs_dotgitmodules`) of the whole name or of what follows any
+ * backslash in it, as fsck's `fsck_tree` tests them. So `x\.gitmodules` is
+ * `.gitmodules` on every platform, and `.gitmodules\x` only on Windows.
  */
 function readsAsDotGitmodules(name: string): boolean {
-  if (hfsReadsAs(name, 'gitmodules')) return true
+  if (hfsReadsAs(hfsPart(name), 'gitmodules')) return true
+  if (ntfsReadsAsDotGitmodules(name)) return true
+  for (let i = name.indexOf('\\'); i !== -1; i = name.indexOf('\\', i + 1)) {
+    if (ntfsReadsAsDotGitmodules(name.slice(i + 1))) return true
+  }
+  return false
+}
+
+/**
+ * NTFS reads `name` as `.gitmodules` (git's `is_ntfs_dotgitmodules`): any
+ * letter case with its NTFS tail, the short names `gitmod~1` to `~4`, and
+ * the 8.3 fallback short name, whose prefix `gi7eba` git took from a hash of
+ * the long name. A backslash does not end the name here.
+ */
+function ntfsReadsAsDotGitmodules(name: string): boolean {
   const lower = asciiLower(name)
   if (lower.startsWith('.gitmodules')) return ntfsTailIsEmpty(name.slice(11))
   if (/^gitmod~[1-4]/.test(lower)) return ntfsTailIsEmpty(name.slice(8))
@@ -1920,8 +2230,23 @@ export function remoteHead(remote: string): GitVerb<string | null> {
 
 /** Options for {@link fetch}. */
 export interface FetchOptions {
-  /** `--prune` — drop remote-tracking refs the remote no longer has. */
+  /**
+   * `true`: `--prune`, drop remote-tracking refs the remote no longer has.
+   * `false`: `--no-prune`, which beats `fetch.prune` and `remote.<name>.prune`
+   * in the repository's config. Absent: neither flag, so that config decides.
+   */
   prune?: boolean | undefined
+  /**
+   * `--refmap=<refspec>` — the refspec that maps the refs named on the command
+   * line to the refs they update, in place of the remote's configured
+   * `remote.<name>.fetch` lines. `''` gives `--refmap=`, an empty map: only the
+   * refspecs given are written. Without it, git also updates every ref a
+   * configured fetch line maps a fetched ref to, forced when the line starts
+   * with `+`, even when refspecs are given; a line such as
+   * `+refs/heads/x:refs/heads/x` then overwrites a local branch. Not on
+   * {@link fetchMany}: git ignores `--refmap` with `--multiple`.
+   */
+  refmap?: string | undefined
   /** `--quiet` — suppress the progress report on stderr. */
   quiet?: boolean | undefined
   /**
@@ -1956,8 +2281,7 @@ export function fetch(
 ): GitVerb<void> {
   const argv = ['fetch']
   if (opts.quiet) argv.push('--quiet')
-  if (opts.prune) argv.push('--prune')
-  if (opts.noWriteFetchHead) argv.push('--no-write-fetch-head')
+  pushFetchFlags(argv, opts)
   if (opts.depth !== undefined) argv.push(depthArg('fetch', opts.depth))
   if (opts.noTags) argv.push('--no-tags')
   argv.push(positional('fetch', 'remote', remote))
@@ -1966,6 +2290,52 @@ export function fetch(
       argv.push(positional('fetch', 'refspec', spec))
     }
   }
+  return { argv, absent: NONE, parse: nothing }
+}
+
+/** The flags {@link fetch} and {@link fetchMany} share, after `--quiet`. */
+function pushFetchFlags(argv: string[], opts: Omit<FetchOptions, 'depth'>): void {
+  if (opts.prune === true) argv.push('--prune')
+  else if (opts.prune === false) argv.push('--no-prune')
+  if (opts.refmap !== undefined) argv.push(`--refmap=${opts.refmap}`)
+  if (opts.noWriteFetchHead) argv.push('--no-write-fetch-head')
+}
+
+/**
+ * Options for {@link fetchMany}. No `refmap`: with `--multiple`, git fetches
+ * each remote by its configured fetch lines and ignores `--refmap`.
+ */
+export interface FetchManyOptions extends Omit<FetchOptions, 'depth' | 'refmap'> {
+  /**
+   * `--jobs=<n>` — fetch up to `n` remotes at once. Default: git's own
+   * (`fetch.parallel`, 1 unless set). Anything but a positive integer throws a
+   * `TypeError`.
+   */
+  jobs?: number | undefined
+}
+
+/**
+ * `git fetch --multiple <remote>…`: every remote in one invocation, in
+ * parallel with `jobs`. Git fetches each remote it can and exits non-zero
+ * when any failed, naming it on stderr; the classified failure carries that
+ * text. Throws a `TypeError` for an empty list.
+ */
+export function fetchMany(remotes: readonly string[], opts: FetchManyOptions = {}): GitVerb<void> {
+  if (remotes.length === 0) throw new TypeError('typed-git: fetchMany: no remote given')
+  const argv = ['fetch', '--multiple']
+  if (opts.quiet) argv.push('--quiet')
+  // A `refmap` from an untyped caller is dropped, not passed for git to ignore.
+  pushFetchFlags(argv, { ...opts, refmap: undefined })
+  if (opts.noTags) argv.push('--no-tags')
+  if (opts.jobs !== undefined) {
+    if (!Number.isSafeInteger(opts.jobs) || opts.jobs < 1) {
+      throw new TypeError(
+        `typed-git: fetchMany: jobs must be a positive integer (got ${shown(opts.jobs)})`,
+      )
+    }
+    argv.push(`--jobs=${opts.jobs}`)
+  }
+  for (const remote of remotes) argv.push(positional('fetchMany', 'remote', remote))
   return { argv, absent: NONE, parse: nothing }
 }
 
@@ -2573,14 +2943,18 @@ export function resetHard(rev: string): GitVerb<void> {
 export interface CleanOptions {
   /** `-d` — also delete untracked directories. */
   directories?: boolean | undefined
+  /** A second `-f`, so a nested repository (a populated submodule) is deleted too. */
+  nested?: boolean | undefined
 }
 
 /**
  * `git clean -f`: delete untracked files, and untracked directories with
- * `{directories: true}`. Ignored files are kept.
+ * `{directories: true}`; `{nested: true}` also deletes untracked nested repositories.
+ * Ignored files are kept.
  */
 export function clean(opts: CleanOptions = {}): GitVerb<void> {
-  return { argv: ['clean', opts.directories ? '-fd' : '-f'], absent: NONE, parse: nothing }
+  const flags = `${opts.nested ? '-ff' : '-f'}${opts.directories ? 'd' : ''}`
+  return { argv: ['clean', flags], absent: NONE, parse: nothing }
 }
 
 /** Delete a local branch (`-d`, or `-D` with `{force: true}`). */
@@ -2753,6 +3127,34 @@ export function worktreePrune(): GitVerb<void> {
   return { argv: ['worktree', 'prune'], absent: NONE, parse: nothing }
 }
 
+/**
+ * `git submodule update --init --recursive --checkout`, with the `file` and `ext` transports
+ * refused: check out every submodule, nested ones included, at the commit the checked-out tree pins, cloning those not yet initialised. A repository
+ * with no submodules is exit 0 and no work.
+ *
+ * The URLs come from the tree's own `.gitmodules`, which a pull request's author controls, so
+ * the `file` and `ext` transports are refused (a local path or a command as a "URL"). A
+ * `GIT_ALLOW_PROTOCOL` in the environment still takes precedence over these. `--checkout` ignores a
+ * `submodule.<name>.update` the tree's `.gitmodules` sets (`none`, `rebase`, `merge`, `!command`).
+ */
+export function submoduleUpdate(): GitVerb<void> {
+  return {
+    argv: [
+      '-c',
+      'protocol.file.allow=never',
+      '-c',
+      'protocol.ext.allow=never',
+      'submodule',
+      'update',
+      '--init',
+      '--recursive',
+      '--checkout',
+    ],
+    absent: NONE,
+    parse: nothing,
+  }
+}
+
 /** `git remote add <name> <url>`. */
 export function remoteAdd(name: string, url: string): GitVerb<void> {
   return {
@@ -2902,8 +3304,25 @@ export type IntegrationOutcome<Extra> =
    * on a real conflict. Ask
    * {@link lsFilesUnmerged} or `diffNameOnly({ diffFilter: "U" })` for the
    * authoritative list.
+   *
+   * `rerereReplayed` lists the paths git's rerere says it resolved from a
+   * recorded resolution (`Resolved '<path>' using previous resolution.` on
+   * stderr), in git's order; it is there only when there is one. Under
+   * `rerere.autoUpdate=false` such a path is still unmerged in the index, so
+   * this is the only positive word that rerere replayed it. A path holding a
+   * newline is not listed.
+   *
+   * The list is git's words as printed, and git prints a path unquoted. So a
+   * file whose name holds a newline, anywhere in the conflict, can put a line
+   * for another path on stderr. Before acting on the list, check the
+   * conflicted paths from a `-z` listing ({@link lsFilesUnmerged},
+   * `diffNameOnly({ diffFilter: "U" })`) and ignore the list when any holds a
+   * newline or a carriage return. For `rebaseContinue`, check the paths that
+   * conflicted at the rebase's earlier stops too: `--continue` prints rerere's
+   * `Recorded resolution for '<path>'.` for the stop before, whose paths no
+   * longer conflict, before it stops again.
    */
-  | { status: 'conflict'; conflicts: string[] }
+  | { status: 'conflict'; conflicts: string[]; rerereReplayed?: string[] }
 
 export type MergeOutcome = IntegrationOutcome<{
   fastForward: boolean
@@ -2916,6 +3335,19 @@ export type RebaseOutcome = IntegrationOutcome<{ alreadyUpToDate: boolean }>
 const CONFLICT_MERGE_IN = /^CONFLICT \([^)]*\): Merge conflict in (.+)$/
 /** `CONFLICT (modify/delete): <path> deleted in <x> and modified in <y>…` */
 const CONFLICT_MODIFY_DELETE = /^CONFLICT \(modify\/delete\): (.+?) deleted in .+? and modified in /
+
+/** rerere's line for a path it resolved from a recorded resolution (`rerere.c`, `LC_ALL=C`). */
+const RERERE_RESOLVED = /^Resolved '(.+)' using previous resolution\.$/
+
+/** Paths rerere says it resolved from a recorded resolution, in its order, each once. */
+function rerereReplayed(stderr: string): string[] {
+  const seen = new Set<string>()
+  for (const line of stderr.split('\n')) {
+    const m = RERERE_RESOLVED.exec(line.replace(/\r$/, ''))
+    if (m?.[1] !== undefined) seen.add(m[1])
+  }
+  return [...seen]
+}
 
 /** Paths git named in its own conflict report. Best effort — see the type. */
 function conflictPaths(stdout: string): string[] {
@@ -2937,9 +3369,14 @@ function conflictPaths(stdout: string): string[] {
 function conflictOrThrow(
   argv: string[],
   r: CommandResult,
-): { status: 'conflict'; conflicts: string[] } {
+): { status: 'conflict'; conflicts: string[]; rerereReplayed?: string[] } {
   if (r.stdout.trim() === '') throw new CommandFailed(argv, r)
-  return { status: 'conflict', conflicts: conflictPaths(r.stdout) }
+  const replayed = rerereReplayed(r.stderr)
+  return {
+    status: 'conflict',
+    conflicts: conflictPaths(r.stdout),
+    ...(replayed.length > 0 ? { rerereReplayed: replayed } : {}),
+  }
 }
 
 /** Options for {@link merge}. */
@@ -3008,6 +3445,13 @@ export interface RebaseOptions {
    * base commits are left behind instead of replayed onto the new ones.
    */
   upstream?: string | undefined
+  /**
+   * `--fork-point`: take the branch's old base from the reflog of `onto`, so
+   * commits the base held before it was rewritten are left behind. Where the
+   * reflog lacks the old base (a fresh clone), git falls back to the merge
+   * base, which is a plain `rebase`. `upstream` wins when both are set.
+   */
+  forkPoint?: boolean | undefined
 }
 
 /**
@@ -3021,8 +3465,10 @@ export interface RebaseOptions {
 export function rebase(onto: string, opts: RebaseOptions = {}): GitVerb<RebaseOutcome> {
   const argv = ['rebase']
   if (opts.autostash) argv.push('--autostash')
-  if (opts.upstream === undefined) argv.push(positional('rebase', 'onto', onto))
-  else {
+  if (opts.upstream === undefined) {
+    if (opts.forkPoint) argv.push('--fork-point')
+    argv.push(positional('rebase', 'onto', onto))
+  } else {
     argv.push(
       '--onto',
       positional('rebase', 'onto', onto),
@@ -3161,8 +3607,8 @@ export interface UnmergedEntry {
   path: string
 }
 
-/** `<mode> <sha> <stage>\t<path>` */
-const UNMERGED_ROW = /^(\d+) ([0-9a-f]+) ([123])\t(.*)$/
+/** `<mode> <sha> <stage>\t<path>`. With `-z` a path may hold a newline or a carriage return. */
+const UNMERGED_ROW = /^(\d+) ([0-9a-f]+) ([123])\t(.*)$/s
 
 /**
  * `git ls-files -u`, parsed — the stage detail behind a conflict.
@@ -3235,10 +3681,17 @@ export interface CheckoutOptions {
   resetBranch?: boolean | undefined
   /** `--force` — discard local modifications rather than refusing. */
   force?: boolean | undefined
+  /**
+   * `--no-track` — write no `branch.<branch>.remote` and `.merge` for the
+   * branch `branch` creates, which git otherwise writes when `ref` is a
+   * remote-tracking branch (or any branch, under `branch.autoSetupMerge=always`).
+   * Only with `branch`.
+   */
+  noTrack?: boolean | undefined
 }
 
 /**
- * `git checkout [-f] [-b|-B <branch>] <ref>`.
+ * `git checkout [-f] [-b|-B <branch> [--no-track]] <ref>`.
  *
  * `absent: []` — an unknown ref exits 1 here, and a checkout that did not
  * happen leaves the caller on a branch it does not expect. That is a failure,
@@ -3249,6 +3702,7 @@ export function checkout(ref: string, opts: CheckoutOptions = {}): GitVerb<void>
   if (opts.force) argv.push('--force')
   if (opts.branch !== undefined) {
     argv.push(opts.resetBranch ? '-B' : '-b', positional('checkout', 'branch', opts.branch))
+    if (opts.noTrack) argv.push('--no-track')
   }
   argv.push(positional('checkout', 'ref', ref))
   return { argv, absent: NONE, parse: nothing }

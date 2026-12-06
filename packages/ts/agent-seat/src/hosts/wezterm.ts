@@ -15,7 +15,7 @@
  */
 
 import { readdirSync, rmSync, statSync } from 'node:fs'
-import { hostname } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
@@ -28,9 +28,10 @@ import type {
   Host,
   SendReceipt,
   SendRequest,
+  SessionListing,
 } from '../contract.ts'
 import { onPath, quietRun, supportsPlatform } from '../contract.ts'
-import { sessionViaTerminal } from '../harness.ts'
+import { commandArgv, sessionViaTerminal } from '../harness.ts'
 import { registryDirOf, type HostStateOptions } from './registry.ts'
 import { boundPane, recallSessionPane, rememberSessionPane } from './session-panes.ts'
 
@@ -43,7 +44,7 @@ export function weztermSpawnArgv(req: CommandRequest, newWindow = false): string
     req.cwd,
     ...(newWindow ? ['--new-window'] : []),
     '--',
-    ...req.argv,
+    ...commandArgv(req),
   ]
 }
 
@@ -87,6 +88,8 @@ function spawnedDir(dir: string): string {
 interface SpawnedPane {
   paneId: number
   ttyName: string
+  /** The caller's session id the pane was spawned for, when it had one. */
+  sessionId?: string
 }
 
 /** One file of {@link spawnedDir}: its entry (null when unreadable), path and modification time. */
@@ -119,10 +122,14 @@ function readSpawnedFiles(dir: string): SpawnedFile[] {
       continue
     }
     const data = readJsonOrNull(path)
-    const { paneId, ttyName } = isRecord(data) ? data : {}
+    const { paneId, ttyName, sessionId } = isRecord(data) ? data : {}
     const pane =
       Number.isInteger(paneId) && typeof ttyName === 'string' && ttyName !== ''
-        ? { paneId: paneId as number, ttyName }
+        ? {
+            paneId: paneId as number,
+            ttyName,
+            ...(typeof sessionId === 'string' ? { sessionId } : {}),
+          }
         : null
     out.push({ pane, path, mtimeMs })
   }
@@ -195,9 +202,13 @@ export function weztermKillPaneArgv(paneId: number): string[] {
  * case-folded on Windows (case-insensitive file systems).
  */
 export function normalizePath(p: string, platform: NodeJS.Platform = process.platform): string {
-  let out = p.replace(/\\/g, '/')
-  if (out.length > 1) out = out.replace(/\/+$/, '')
+  const out = withoutTrailingSlash(p.replace(/\\/g, '/'))
   return platform === 'win32' ? out.toLowerCase() : out
+}
+
+/** `p` without its trailing slashes; a row's cwd URL usually ends in one (`file:///home/wez/`). */
+function withoutTrailingSlash(p: string): string {
+  return p.length > 1 ? p.replace(/\/+$/, '') : p
 }
 
 /**
@@ -260,8 +271,17 @@ export function parseWeztermRows(
   platform: NodeJS.Platform = process.platform,
   localHost: string = hostname(),
 ): WeztermRow[] {
+  return weztermRowsOrNull(stdout, platform, localHost) ?? []
+}
+
+/** {@link parseWeztermRows}, with null for output that is not a `cli list` array. */
+function weztermRowsOrNull(
+  stdout: string,
+  platform: NodeJS.Platform,
+  localHost: string,
+): WeztermRow[] | null {
   const data = parseJsonOrNull(stdout)
-  if (!Array.isArray(data)) return []
+  if (!Array.isArray(data)) return null
   const out: WeztermRow[] = []
   for (const row of data) {
     if (typeof row !== 'object' || row === null) continue
@@ -326,21 +346,47 @@ export function makeWeztermHost(
   const listOutput = (cwd: string): string | null =>
     quietRun(runner(), weztermListArgv(), { cwd, timeoutMs: 10_000 })
 
-  /** A `cli list`: its rows and when it was asked for (epoch ms); null when no GUI/mux answers. */
+  /**
+   * A `cli list`: its rows and when it was asked for (epoch ms); null when no GUI/mux answers
+   * or the answer is not a list.
+   */
   const listing = (cwd: string): { rows: WeztermRow[]; at: number } | null => {
     const at = Date.now()
     const out = listOutput(cwd)
-    return out === null ? null : { rows: parseWeztermRows(out, platform, opts.localHost), at }
+    const rows =
+      out === null ? null : weztermRowsOrNull(out, platform, opts.localHost ?? hostname())
+    return rows === null ? null : { rows, at }
   }
 
-  function panesAt(cwd: string): WeztermPane[] {
-    const out = listOutput(cwd)
-    return out === null ? [] : parseWeztermList(out, cwd, platform, opts.localHost)
+  /** The ids of the panes in a listing that this host spawned and that are still on their tty. */
+  const spawnedIn = (list: { rows: WeztermRow[]; at: number }): Set<number> =>
+    new Set(liveSpawned(registryDir, list.rows, list.at).map((e) => e.paneId))
+
+  /**
+   * Gives each listed pane the session it was spawned for: the id in its spawn record, which
+   * counts only while the pane is still on the tty recorded then, since ids restart with the
+   * GUI/mux. A pane this host did not spawn, or spawned without an id, has none.
+   */
+  const sessionsOf = (
+    list: { rows: WeztermRow[]; at: number },
+    panes: Array<{ paneId: number; cwd: string }>,
+  ): FoundSession[] => {
+    if (panes.length === 0) return []
+    const spawned = liveSpawned(registryDir, list.rows, list.at)
+    return panes.map((p) => ({
+      cwd: p.cwd,
+      // The harness is not discoverable and `cli list` has no output-recency field.
+      harness: null,
+      alive: true,
+      lastOutputAt: null,
+      handle: String(p.paneId),
+      sessionId: spawned.find((e) => e.paneId === p.paneId)?.sessionId ?? null,
+    }))
   }
 
   /** Whether the listing shows pane `id` on the tty this host recorded when it spawned it. */
   const spawnedAndLive = (list: { rows: WeztermRow[]; at: number }, id: number): boolean =>
-    liveSpawned(registryDir, list.rows, list.at).some((e) => e.paneId === id)
+    spawnedIn(list).has(id)
 
   /**
    * The pane for `target`. A session id with a remembered pane resolves to that pane if it is
@@ -373,7 +419,7 @@ export function makeWeztermHost(
     const list = listing(cwd)
     if (list === null) return undefined
     const panes = panesIn(list.rows, cwd, platform)
-    const spawned = new Set(liveSpawned(registryDir, list.rows, list.at).map((e) => e.paneId))
+    const spawned = spawnedIn(list)
     return panes.find((p) => spawned.has(p.paneId)) ?? (any ? panes[0] : undefined)
   }
 
@@ -400,7 +446,14 @@ export function makeWeztermHost(
       if (paneId !== null) {
         const list = listing(req.cwd)
         const ttyName = list?.rows.find((r) => r.paneId === paneId)?.ttyName
-        if (ttyName !== undefined) rememberSpawned(registryDir, { paneId, ttyName })
+        if (ttyName !== undefined) {
+          const { sessionId } = req
+          rememberSpawned(registryDir, {
+            paneId,
+            ttyName,
+            ...(sessionId !== undefined && { sessionId }),
+          })
+        }
         if (list !== null) liveSpawned(registryDir, list.rows, list.at)
         if (req.sessionId !== undefined) {
           rememberSessionPane(registryDir, req.sessionId, String(paneId), req.cwd)
@@ -437,17 +490,34 @@ export function makeWeztermHost(
       }
     },
     find(query: FindQuery): FoundSession[] {
-      // The harness is not discoverable and `cli list` has no output-recency field.
-      const remembered = boundPane(registryDir, query)
-      const one = remembered === null ? undefined : paneFor(query, true, remembered)
-      const panes = remembered === null ? panesAt(query.cwd) : one === undefined ? [] : [one]
-      return panes.map((p) => ({
-        cwd: query.cwd,
-        harness: null,
-        alive: true,
-        lastOutputAt: null,
-        handle: String(p.paneId),
+      // The pane remembered for the query's session id while it is still this host's, else
+      // every pane at the cwd. One `cli list`.
+      const list = listing(query.cwd)
+      if (list === null) return []
+      const bound = boundPane(registryDir, query)
+      const panes =
+        bound === null
+          ? panesIn(list.rows, query.cwd, platform)
+          : spawnedAndLive(list, Number(bound))
+            ? [{ paneId: Number(bound), cwd: query.cwd }]
+            : []
+      return sessionsOf(
+        list,
+        panes.map((p) => ({ paneId: p.paneId, cwd: query.cwd })),
+      )
+    },
+    list(): SessionListing {
+      // Every pane, with the cwd its `cli list` row reports. A pane whose cwd is on another
+      // machine (an ssh session) or unreadable is listed with an empty cwd: left out, a
+      // complete listing would say the session is gone. No answer from a GUI/mux may mean
+      // none runs or that the call failed, so that listing is not complete.
+      const list = listing(tmpdir())
+      if (list === null) return { sessions: [], complete: false }
+      const panes = list.rows.map((r) => ({
+        paneId: r.paneId,
+        cwd: r.path === null ? '' : withoutTrailingSlash(r.path),
       }))
+      return { sessions: sessionsOf(list, panes), complete: true }
     },
     focus(query: FindQuery): boolean {
       // activate-pane selects the pane within its tab/window; the docs do not

@@ -1,5 +1,55 @@
 # @osdlc/markdown-vault-astro
 
+## 0.9.3
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.9.2
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+  - @osdlc/cli-tool@0.23.0
+
+## 0.9.1
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/cli-tool@0.22.0
+
+## 0.9.0
+
+### Minor Changes
+
+- e0460e9: `--clean` builds each destination aside and swaps it in, so a run that fails partway leaves the destination as it was. Destination files with no counterpart in the build are reported; `--clean` now refuses to remove them (exit non-zero, names listed) unless `--yes` is passed. New `--dry-run` for `transform` and `export-vault`, new `yes`, `added`, `changed`, `removed` and `orphans` in the API, and a warning about orphans without `--clean`.
+
+## 0.8.5
+
+### Patch Changes
+
+- Updated dependencies [976bbee]
+- Updated dependencies [976bbee]
+  - @osdlc/cli-tool@0.21.0
+
+## 0.8.4
+
+### Patch Changes
+
+- Updated dependencies [acf57e6]
+  - @osdlc/cli-tool@0.20.0
+
+## 0.8.3
+
+### Patch Changes
+
+- Updated dependencies [c2c14f1]
+  - @osdlc/markdown-link@0.11.0
+  - @osdlc/markdown-render@0.8.2
+
 ## 0.8.2
 
 ### Patch Changes

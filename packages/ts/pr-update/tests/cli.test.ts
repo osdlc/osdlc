@@ -1,15 +1,24 @@
 import { afterAll, describe, expect, test, vi } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isatty } from 'node:tty'
 
 import { EXIT, captureContext } from '@osdlc/cli-tool'
 import { overlayPath } from '@osdlc/config-layers'
+import { normalizeTrustPath } from '@osdlc/trust-repo'
 import { makeGitFixture } from '@osdlc/typed-git/testing'
 
 import { PR_UPDATE_CONFIG_FILE, main } from '../src/cli.ts'
-import { FIXTURE_REMOTE, fakeTools } from './support.ts'
+import { FIXTURE_REMOTE, fakeTools, isolatedEnv } from './support.ts'
 import { forwarded } from './support-signal.ts'
 
 vi.mock('@osdlc/command-seam', async (original) =>
@@ -19,11 +28,6 @@ vi.mock('@osdlc/command-seam', async (original) =>
 const PR_UPDATE_CONFIG_FILE_NAME = PR_UPDATE_CONFIG_FILE.name
 
 const LOCAL_FILE_NAME = overlayPath(PR_UPDATE_CONFIG_FILE_NAME)
-
-/** An explicit environment: no ambient PR_UPDATE_CONFIG, trust state in a temp dir. */
-function isolatedEnv(root: string): Record<string, string> {
-  return { PATH: process.env.PATH ?? '', XDG_STATE_HOME: join(root, 'state') }
-}
 
 describe('pr-update update --confirm-push', () => {
   // Not a repository: a run that got past the checks would fail loudly. `--repo`
@@ -96,6 +100,20 @@ describe('pr-update update with verify: test', () => {
     writeFileSync(join(repo.dir, LOCAL_FILE_NAME), config)
     return { dir: repo.dir, env: isolatedEnv(repo.dir) }
   }
+
+  test('a project root with an old .pr-update/ gets one note that it is no longer used, and keeps it (one layout)', async () => {
+    const { dir, env } = project('pr_update:\n  verify: none\n')
+    const ctx = captureContext({ cwd: dir, env })
+    expect(await main(['update'], ctx, fakeTools)).toBe(EXIT.ok)
+    expect(ctx.io.err).not.toContain('.pr-update')
+    mkdirSync(join(dir, '.pr-update', 'failed'), { recursive: true })
+    const again = captureContext({ cwd: dir, env })
+    expect(await main(['update'], again, fakeTools)).toBe(EXIT.ok)
+    const old = join(dir, '.pr-update')
+    expect(again.io.err.split(old).length - 1).toBe(1)
+    expect(again.io.err).toContain(`${old} is no longer used`)
+    expect(existsSync(join(old, 'failed'))).toBe(true)
+  })
 
   test('accepts test_command as the verify list', async () => {
     const { dir, env } = project('pr_update:\n  verify: test\n  test_command: make test\n')
@@ -192,26 +210,33 @@ describe('pr-update usage errors', () => {
     expect(r.err).toContain("unknown command 'frobnicate'")
   })
 
+  // A trust key is the absolute path in trust-repo's form: `c:/x` on Windows.
+  const KEY = String.raw`(?:/|[a-z]:/)`
+
   test('trust takes no arguments, and says so the second time it is run', async () => {
     const repo = makeGitFixture({ dir: mkdtempSync(join(cwd, 'repo-')) })
     repo.commit('init', { 'a.txt': 'a' })
     const extra = await runIn(repo.dir, 'trust', 'x')
     expect(extra.code).toBe(EXIT.usage)
-    expect((await runIn(repo.dir, 'trust')).out).toMatch(/^trusted \//)
-    expect((await runIn(repo.dir, 'trust')).out).toMatch(/^already trusted \//)
+    expect((await runIn(repo.dir, 'trust')).out).toMatch(new RegExp(`^trusted ${KEY}`))
+    expect((await runIn(repo.dir, 'trust')).out).toMatch(new RegExp(`^already trusted ${KEY}`))
   })
 
   test('trust --show, --list and --untrust', async () => {
     const repo = makeGitFixture({ dir: mkdtempSync(join(cwd, 'repo-')) })
     repo.commit('init', { 'a.txt': 'a' })
-    expect((await runIn(repo.dir, 'trust', '--show')).out).toMatch(/^not trusted \//)
+    expect((await runIn(repo.dir, 'trust', '--show')).out).toMatch(
+      new RegExp(`^not trusted ${KEY}`),
+    )
     await runIn(repo.dir, 'trust')
     const shown = await runIn(repo.dir, 'trust', '--show')
-    expect(shown.out).toMatch(/^trusted \/.* \(by marker\)\n$/)
-    expect((await runIn(repo.dir, 'trust', '--list')).out).toContain(realpathSync(repo.dir))
+    expect(shown.out).toMatch(new RegExp(`^trusted ${KEY}.* \\(by marker\\)\n$`))
+    expect((await runIn(repo.dir, 'trust', '--list')).out).toContain(
+      normalizeTrustPath(realpathSync.native(repo.dir)),
+    )
     const untrust = await runIn(repo.dir, 'trust', '--untrust')
     expect(untrust.code).toBe(EXIT.ok)
-    expect(untrust.out).toMatch(/^untrusted \//)
+    expect(untrust.out).toMatch(new RegExp(`^untrusted ${KEY}`))
     const again = await runIn(repo.dir, 'trust', '--untrust')
     expect(again.code).toBe(EXIT.error)
     expect(again.err).toContain('not trusted')

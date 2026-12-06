@@ -15,6 +15,7 @@ import {
   type VscodeTransport,
   type VscodeWindow,
 } from '../src/hosts/vscode-client.ts'
+import { commandArgv } from '../src/harness.ts'
 import { RUNTIME } from './fixtures/runtime.ts'
 
 const win = (pid: number, folders: string[], startedAt = ''): VscodeWindow => ({
@@ -75,6 +76,15 @@ describe('host over a fake transport', () => {
     expect(calls).toEqual([])
   })
 
+  test('terminal: req.env reaches the open op', () => {
+    const { transport, calls } = fakeTransport({ open: ok({ terminalId: 't1' }) })
+    const host = makeVscodeHost({ runtimeDir: RUNTIME, windows: () => [win(1, ['/w'])], transport })
+    host.terminal!({ cwd: '/w', argv: ['zsh'], title: 'T', env: { SDLC_SESSION: 's1' } })
+    expect(calls[0]?.body['argv']).toEqual(
+      commandArgv({ argv: ['zsh'], env: { SDLC_SESSION: 's1' } }),
+    )
+  })
+
   test('terminal/send/find/focus map to ops', () => {
     const { transport, calls } = fakeTransport({
       open: ok({ terminalId: 't1' }),
@@ -92,7 +102,7 @@ describe('host over a fake transport', () => {
     expect(host.terminal!({ cwd: '/w', argv: ['claude', 'hi'], title: 'T' })).toBe(0)
     expect(host.send!({ cwd: '/w', text: 'go' })).toEqual({ accepted: true, ack: false })
     expect(host.find!({ cwd: '/w' })).toEqual([
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: 't1' },
+      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: 't1', sessionId: null },
     ])
     expect(host.focus!({ cwd: '/w' })).toBe(true)
     expect(calls.map((c) => c.body['op'])).toEqual(['open', 'send', 'list', 'focus'])

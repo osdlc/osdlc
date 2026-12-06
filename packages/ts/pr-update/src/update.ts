@@ -6,12 +6,13 @@
  * arrive in stack order and are applied in it. A stack updated child first is
  * work that has to be redone as soon as the parent moves.
  *
- * Nothing is written without `apply`. A bare run goes through the whole path
- * (checkout, integrate, resolve) and pushes nothing, so the report says which
- * PRs would conflict before anything reaches a remote. That is the default
- * because the worst failure of this command is a bad force-push, and a default
- * that could cause one would be wrong. `confirmPush` adds a second check: a
- * y/N before each rebase force-push.
+ * Nothing is pushed, kept or recorded without `apply`. A bare run goes through
+ * the whole path (fetch, clone locks, worktrees, scratch branches and commits,
+ * resolvers, verify), so the report says which PRs would conflict before
+ * anything reaches a remote. That is the default because the worst failure of
+ * this command is a bad force-push, and a default that could cause one would
+ * be wrong. `confirmPush` adds a second check: a y/N before each rebase
+ * force-push.
  *
  * What is skipped, and why it is skipped rather than attempted:
  *
@@ -25,8 +26,9 @@
  *     times at this head and base sha, and would fail the same way again.
  *     `--retry-failed` attempts it anyway.
  *
- * `verify: check` or `verify: test` runs the `verifyVerbs` that
- * `ports.resolveVerifyVerbs` returns before a push. It is asked once per
+ * `verify: check`, `test` or `detect` runs the `verifyVerbs` that
+ * `ports.resolveVerifyVerbs` returns before a push. `verify: detect` asks it once per PR,
+ * naming the PR's update worktree as `checkout`. Otherwise it is asked once per
  * repository, naming the repository and its checkout, so a run over several
  * repositories can verify each with its own commands. Whether a verb list from
  * the project may run is the host's decision, made in that port.
@@ -36,6 +38,7 @@
  * the run keys its own bookkeeping by repository and number together.
  */
 
+import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { z } from 'zod'
@@ -45,25 +48,58 @@ import { Git } from '@osdlc/typed-git'
 
 import {
   describeOutcome,
+  errorLine,
   tally,
+  targetGitOptions,
   updateAll,
+  type CloneLock,
   type UpdateResult,
   type UpdateTarget,
 } from './update/execute.ts'
+import { ownedUnder, type WorktreeRecords } from './update/registrations.ts'
 import {
   SCOPE_SHAPE,
   SurveyUsageError,
+  hostKey,
   prKey,
   repoEntry,
-  runSurvey,
   selectorLabel,
   surveyTargets,
+  surveyWithTargets,
+  withoutCheckout,
+  type ManagedClones,
   type PrSelector,
+  type RepoTarget,
   type SurveyEnv,
   type SurveyReport,
 } from './survey.ts'
-import type { AttemptKey, AttemptStore, ConfirmPush, Ports } from './ports.ts'
+import type {
+  AttemptKey,
+  AttemptStore,
+  BranchLease,
+  ConfirmPush,
+  Ports,
+  TargetCheckout,
+  TrustTarget,
+} from './ports.ts'
+import { CLONE_MARKER, claimsToBeClone } from './mirror.ts'
+import { realOr } from './real-path.ts'
 import { terminalConfirmPush } from './update/confirm.ts'
+import {
+  discardKept,
+  findKept,
+  keptIsCurrent,
+  keptOwnerElsewhere,
+  keptTreeCheck,
+  keptFolderProblem,
+  KeptRefusedError,
+  keptRefusal,
+  listKept,
+  type KeptPlace,
+  type KeptRecord,
+  type KeptRefusal,
+  type KeptTreeCheck,
+} from './update/kept.ts'
 import type { PrUpdateConfig } from './config.ts'
 
 /** A row the run left alone, and the reason, so no row is dropped without a word. */
@@ -74,6 +110,9 @@ export interface SkippedPr {
   head: string
   reason: string
 }
+
+/** The reason a PR whose drift the survey could not measure is skipped. */
+const UNMEASURED = 'drift could not be measured'
 
 /** What `selectTargets` makes of a survey. */
 export interface Selection {
@@ -131,10 +170,13 @@ export function selectTargets(
 ): Selection {
   const store = policy.retryFailed || policy.maxFailedAttempts === 0 ? undefined : policy.attempts
   const wantedNumbers = new Set(only.filter((s): s is number => typeof s === 'number'))
-  const wantedKeys = new Set(only.filter((s): s is string => typeof s === 'string'))
+  // A key names its repository in any letter case, as `--repo` does.
+  const wantedKeys = new Set(
+    only.filter((s): s is string => typeof s === 'string').map((s) => s.toLowerCase()),
+  )
   const scoped = only.length > 0
   const named = (repo: string, number: number): boolean =>
-    !scoped || wantedNumbers.has(number) || wantedKeys.has(prKey(repo, number))
+    !scoped || wantedNumbers.has(number) || wantedKeys.has(prKey(repo, number).toLowerCase())
   const ancestors = options.restack === true && scoped ? ancestorsOfNamed(report, named) : null
   const selected = (repo: string, number: number): boolean =>
     named(repo, number) || ancestors?.has(prKey(repo, number)) === true
@@ -144,7 +186,7 @@ export function selectTargets(
   const skipped: SkippedPr[] = []
 
   for (const row of report.prs) {
-    seen.add(prKey(row.repo, row.number))
+    seen.add(prKey(row.repo, row.number).toLowerCase())
     seenNumbers.add(row.number)
     const note = (reason: string): void => {
       skipped.push({ repo: row.repo, number: row.number, head: row.head, reason })
@@ -181,7 +223,7 @@ export function selectTargets(
             : ''
         note(`blocked on #${row.blockedBy ?? '?'}${why}`)
       }
-    } else if (row.status === 'unknown') note('drift could not be measured')
+    } else if (row.status === 'unknown') note(UNMEASURED)
     else if (row.status === 'up-to-date') note('already up to date')
     else {
       const target: UpdateTarget = {
@@ -204,7 +246,7 @@ export function selectTargets(
   // stack order. It is still a PR the survey listed, so it is reported here.
   for (const { repo, cycles } of report.repos) {
     for (const number of cycles) {
-      const key = prKey(repo, number)
+      const key = prKey(repo, number).toLowerCase()
       if (seen.has(key)) continue
       seen.add(key)
       seenNumbers.add(number)
@@ -219,7 +261,7 @@ export function selectTargets(
   // above, which see only what the survey listed. Report it here, so every
   // selector this run was asked about is accounted for.
   const notFound = only
-    .filter((s) => (typeof s === 'number' ? !seenNumbers.has(s) : !seen.has(s)))
+    .filter((s) => (typeof s === 'number' ? !seenNumbers.has(s) : !seen.has(s.toLowerCase())))
     .map(selectorLabel)
   return { targets, skipped, notFound: [...new Set(notFound)] }
 }
@@ -244,7 +286,9 @@ function ancestorsOfNamed(
 
 export const input = z.object({
   ...SCOPE_SHAPE,
-  remote: SCOPE_SHAPE.remote.describe('Remote to fetch from, measure against and push to.'),
+  remote: SCOPE_SHAPE.remote.describe(
+    "The project root's remote to fetch from, measure against and push to. A checkout `locate` describes with its own remote is read and pushed through that one.",
+  ),
   apply: z
     .boolean()
     .default(false)
@@ -261,7 +305,7 @@ export const input = z.object({
     .boolean()
     .default(false)
     .describe(
-      'Treat this repo as trusted for this run, satisfying any trust gate the host puts on project-sourced commands.',
+      "Treat every repository of this run as trusted for this run, satisfying any trust gate the host puts on project-sourced commands and on commands run in a `--repo` target's checkout.",
     ),
   retryFailed: z
     .boolean()
@@ -271,9 +315,21 @@ export const input = z.object({
     ),
   restack: z
     .boolean()
-    .default(false)
+    .optional()
     .describe(
-      "Update a whole stack in one run. A PR blocked only because its parent is behind is updated right after that parent, onto the head the parent just got, instead of waiting for the next run. A rebase replays only its own commits (`rebase --onto`), not its parent's old ones. With --pr or --branch, the named PRs' stack ancestors are updated too.",
+      "Update a whole stack in one run; absent defers to `pr_update.restack`, `false` turns a configured `true` off for this run. A PR blocked only because its parent is behind is updated right after that parent, onto the head the parent just got, instead of waiting for the next run. A rebase replays only its own commits (`rebase --onto`), not its parent's old ones. With --pr or --branch, the named PRs' stack ancestors are updated too.",
+    ),
+  keepFailed: z
+    .boolean()
+    .optional()
+    .describe(
+      "Keep the worktree of a PR that ended `conflict` or `failed`, as evidence, where it ran (a folder in `worktrees/<host>/<owner>/<name>/` in pr-update's cache directory, for the standalone run), on a branch named for the PR, with its record in the state directory's `kept/`; absent defers to `pr_update.keep_failed`. Needs --apply. A later run skips that PR until its head or base moves, unless --retry-failed or --discard-kept, and then removes the tree, whatever is in it.",
+    ),
+  discardKept: z
+    .boolean()
+    .optional()
+    .describe(
+      'Remove every kept worktree of the surveyed repositories before the run. Needs --apply; the run then goes on as usual.',
     ),
   strategy: z
     .enum(['rebase', 'merge'])
@@ -310,6 +366,12 @@ export const result = z.object({
     .describe(
       'Present when status is `conflict`: each unresolved path and why no resolver claimed it.',
     ),
+  replayed: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "Present when git's rerere resolved conflicts in this update with a resolution recorded earlier in this run, by a PR that was pushed or at an earlier stop of this one (in a managed clone only): each path, which no resolver claims. `verify` is the only check of the replayed content.",
+    ),
   repaired: z
     .array(z.object({ kind: z.enum(['conflict', 'verify-failed']), note: z.string() }))
     .optional()
@@ -319,6 +381,30 @@ export const result = z.object({
     .optional()
     .describe(
       "Present in branch mode after a push: whether the working directory's checkout was moved to the pushed head, and why not when it was left alone.",
+    ),
+  keptWorktree: z
+    .string()
+    .optional()
+    .describe(
+      "Present when `keepFailed` kept this PR's worktree: its path. A failed verify's log is in it, as `.pr-update-verify.log`.",
+    ),
+  keepError: z
+    .string()
+    .optional()
+    .describe(
+      "Present when `keepFailed` could not keep the worktree (the PR's old kept tree could not be removed, or another run held the clone's lock, say): why. When the tree was kept but the next run worktree could not be added, it says so, and the run's other PRs in that repository were not updated.",
+    ),
+  worktreeLeft: z
+    .string()
+    .optional()
+    .describe(
+      'Present on the last PR a run worktree served when git would not remove that worktree at the end of the run (a locked one, say): why. The PR’s own status stands; `mirror prune` removes the worktree once git allows it.',
+    ),
+  recordError: z
+    .string()
+    .optional()
+    .describe(
+      "Present when a `--repo` target's own attempt record could not be read or written for this PR (its remote refused `refs/pr-update/*`, say): the error. The outcome stands; the target's later PRs in this run are skipped with it.",
     ),
   restackedOnto: z
     .number()
@@ -345,6 +431,41 @@ export const output = z.object({
     .array(z.string())
     .describe(
       '`--pr` selectors no surveyed PR matched, as `#N` (a number no repository has) or `owner/name#N`: a typo, or a PR that closed.',
+    ),
+  recordErrors: z
+    .array(z.object({ repo: z.string().describe('`owner/name`.'), error: z.string() }))
+    .optional()
+    .describe(
+      "Errors from a `--repo` target's own attempt record that no PR's `recordError` or `skipped` reason already shows.",
+    ),
+  discarded: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Kept worktrees this run removed (`--discard-kept`, `--retry-failed`, or a PR that moved).',
+    ),
+  keptRefused: z
+    .array(
+      z.object({
+        record: z.string().describe("The kept record's file."),
+        reason: z.string(),
+      }),
+    )
+    .optional()
+    .describe(
+      'Kept records the run would not act on: one that names another branch, path or git directory than pr-update gives it, whose path is a symbolic link, or whose folder its checkout does not list as a worktree. Neither the record nor its folder is removed, and its PR is updated as if nothing were kept.',
+    ),
+  keptLeft: z
+    .array(z.object({ path: z.string(), reason: z.string() }))
+    .optional()
+    .describe(
+      'Kept worktrees a discard could not remove, because git would not (a locked one, say). The run exits 1.',
+    ),
+  madeTargetWorktree: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Present when a run that writes made, or tried to make, a run worktree where `Ports.targetHome` puts it (for the CLI, `worktrees/` in pr-update's cache directory), even when no PR there got as far as a result. The CLI's pruning after the run reads it.",
     ),
   repos: z
     .array(repoEntry)
@@ -376,10 +497,17 @@ export function toResult(r: UpdateResult, localCheckout?: LocalCheckout): z.infe
       ? { strategyFallback: r.outcome.strategyFallback }
       : {}),
     ...(r.outcome.status === 'conflict' ? { conflicts: r.outcome.needsHuman } : {}),
+    ...(r.outcome.status === 'updated' && r.outcome.replayed !== undefined
+      ? { replayed: r.outcome.replayed }
+      : {}),
     ...(r.outcome.status === 'updated' && r.outcome.repaired !== undefined
       ? { repaired: r.outcome.repaired }
       : {}),
     ...(localCheckout === undefined ? {} : { localCheckout }),
+    ...(r.keptWorktree === undefined ? {} : { keptWorktree: r.keptWorktree }),
+    ...(r.keepError === undefined ? {} : { keepError: r.keepError }),
+    ...(r.recordError === undefined ? {} : { recordError: r.recordError }),
+    ...(r.worktreeLeft === undefined ? {} : { worktreeLeft: r.worktreeLeft }),
     ...(r.onto === undefined ? {} : { restackedOnto: r.onto.parent }),
   }
 }
@@ -395,8 +523,8 @@ export type LocalCheckout = { updated: boolean; detail: string }
  * A merge update is a fast-forward of the branch. A rebase is not, and the
  * checkout still moves with `reset --hard`. It is clean and at the old remote
  * head, so every commit it held is one the push replaced or kept. Paths under
- * `.pr-update/` (this tool's own scratch files and record) do not count as
- * changes.
+ * `.pr-update/`, where older versions kept their scratch files and records, do
+ * not count as changes: a leftover one must not hold the checkout back.
  */
 export function syncLocalCheckout(git: Git, r: UpdateResult): LocalCheckout | undefined {
   if (r.outcome.status !== 'updated' || !r.outcome.pushed) return undefined
@@ -428,6 +556,17 @@ export type UpdateOutput = z.infer<typeof output>
 /** Everything a run needs beyond the args and the config. */
 export interface UpdateEnv extends SurveyEnv {
   ports: Ports
+  /**
+   * The trust gate for a target other than the project root: null when the run may start its
+   * commands (resolvers, lockfile install, verify, repair) in that target's worktrees, else the
+   * reason its PRs are skipped. Asked once per such target, one at a time, before any of them is
+   * cloned or fetched, and whether or not it turns out to have a PR to update: a located checkout
+   * or a managed clone that exists, and, when the run has `clones`, a GitHub target with no
+   * checkout yet (`path` and `source` null), whether or not this run clones it. An untrusted
+   * target is never cloned or fetched. Absent means every target may: a host applies its own
+   * trust rules in `Ports.resolveVerifyVerbs`.
+   */
+  targetTrust?: ((target: TrustTarget) => Promise<string | null>) | undefined
 }
 
 /**
@@ -487,10 +626,41 @@ function bindConfirmPush(args: UpdateArgs, ports: Ports, dryRun: boolean): Confi
  * not need.
  */
 export async function runUpdate(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput> {
+  try {
+    return await updateRun(args, env)
+  } finally {
+    // A clone whose group's turn never came (the run ended first) still holds its lock.
+    env.clones?.close()
+  }
+}
+
+async function updateRun(args: UpdateArgs, env: UpdateEnv): Promise<UpdateOutput> {
   const confirmPush = bindConfirmPush(args, env.ports, env.dryRun)
   const effectiveCfg = applyStrategyOverride(env.cfg, args.strategy)
-  const report = runSurvey(args, { ...env, cfg: effectiveCfg })
-  const attempts = env.ports.attempts
+  const writes = wantsWrite(args, env.dryRun)
+  const resolved = surveyTargets(args, env)
+  // Before anything is cloned or fetched, so an untrusted target costs no download: it is left
+  // with no checkout, and its PRs are skipped with the gate's reason (`unserved`).
+  if (env.targetTrust !== undefined) {
+    resolved.targets = await trustedTargets(resolved.targets, env, env.targetTrust)
+  }
+  // The clones the run uses are locked before the survey fetches them. Only `update --apply`
+  // makes clones, and before its survey, so the survey measures them.
+  if (env.clones !== undefined) {
+    resolved.targets = env.clones.provide(resolved.targets, { apply: writes })
+  }
+  const { report, targets: repoTargets } = surveyWithTargets(
+    args,
+    { ...env, cfg: effectiveCfg },
+    resolved,
+  )
+  // Each repository's PRs are updated in the checkout the survey measured them in, through the
+  // remote it was measured against.
+  const served = servedTargets(repoTargets, env)
+  // The project root's store serves any repository with none of its own, as `Ports.attempts` does.
+  const rootStore = [...served.values()].find((s) => s.target === null)?.attempts
+  const routed = routeAttempts(served, rootStore ?? env.ports.attempts)
+  const attempts = routed?.store
   // Branch mode names its PR by head branch. The survey has already narrowed
   // the report to it and its stack parents. The match is by repository and
   // number, so a same-numbered PR in another repository is not swept in.
@@ -506,35 +676,89 @@ export async function runUpdate(args: UpdateArgs, env: UpdateEnv): Promise<Updat
     maxFailedAttempts: effectiveCfg.max_failed_attempts,
     retryFailed: args.retryFailed,
   }
-  const { targets, skipped, notFound } = selectTargets(report, only, policy, {
-    restack: args.restack,
+  const selection = selectTargets(report, only, policy, {
+    restack: args.restack ?? effectiveCfg.restack,
+  })
+  const { skipped, notFound } = selection
+  // A target the run looked for and could not serve (a clone another run holds, say) is
+  // skipped with why, not as one whose drift could not be measured.
+  const unserved = new Map(
+    repoTargets.flatMap((t) => (t.unserved === undefined ? [] : [[t.repo, t.unserved] as const])),
+  )
+  for (const s of skipped) {
+    const why = unserved.get(s.repo)
+    if (why !== undefined && s.reason === UNMEASURED) s.reason = why
+  }
+  // A target whose own record could not be read is left out, with the store's error.
+  // Each `broken` entry is shown once: as a skip reason, or on the PR it happened to.
+  const shown = new Set<string>()
+  const targets = selection.targets.filter((t) => {
+    const why = routed?.broken.get(t.repo)
+    if (why !== undefined) {
+      skipped.push({ repo: t.repo, number: t.number, head: t.head, reason: why })
+      shown.add(t.repo)
+    }
+    return why === undefined
   })
 
-  const writes = wantsWrite(args, env.dryRun)
+  const keepFailed = (args.keepFailed ?? effectiveCfg.keep_failed) && writes
+  if (args.keepFailed === true && !args.apply)
+    throw new UpdateUsageError('--keep-failed needs --apply')
+  if (args.discardKept === true && !args.apply)
+    throw new UpdateUsageError('--discard-kept needs --apply')
 
-  // Each repository's PRs are updated in that repository's own checkout, the
-  // one the survey measured them in.
-  const located = surveyTargets(args, env).targets
-  const pathOf = new Map(located.map((t) => [t.repo, t.path ?? env.projectRoot]))
-  const groups = new Map<string, { path: string; targets: UpdateTarget[] }>()
+  const groups = new Map<string, Group>()
   for (const t of targets) {
+    const at = served.get(t.repo)
+    const skip = (reason: string): void => {
+      skipped.push({ repo: t.repo, number: t.number, head: t.head, reason })
+    }
+    // `--branch` names a branch of the checkout the run was started in, so a target served from
+    // any other checkout is left alone.
+    if (at === undefined) {
+      skip('no checkout serves it')
+      continue
+    }
+    if (args.branch !== undefined && at.path !== env.projectRoot) {
+      skip(`--branch names a branch of the project root; not updated in ${at.path}`)
+      continue
+    }
     const group = groups.get(t.repo)
     if (group !== undefined) group.targets.push(t)
-    else groups.set(t.repo, { path: pathOf.get(t.repo) ?? env.projectRoot, targets: [t] })
+    else groups.set(t.repo, { path: at.path, remote: at.remote, targets: [t] })
   }
+  // A clone with no PR to update is let go before anything else is done, so another run that
+  // needs it does not wait for this run's other targets. The rest are let go as each one's
+  // worktree is added. A group's path is the clone's real path (`servedTargets`), so a
+  // target's is compared resolved too.
+  const releaseIdle = (): void => {
+    if (env.clones === undefined) return
+    const working = new Set([...groups.values()].map((g) => g.path))
+    for (const t of repoTargets) {
+      if (t.source === 'clone' && t.path !== null && !working.has(realOr(t.path))) {
+        env.clones.release(t.path)
+      }
+    }
+  }
+  releaseIdle()
   const runId = `${process.pid}.${Date.now()}`
-  // Once per repository, not inside `updateAll`'s per-PR loop. All of them
+  // Once per repository, not inside `updateAll`'s per-PR loop (`detect` resolves per PR
+  // instead; see `verifyVerbs` in update/execute.ts). All of them
   // before any update, so a list the host refuses for one repository stops
   // the run before anything in any repository is pushed. And every surveyed
   // checkout, not only those with a PR to update, so a missing or refused
-  // list is reported on every run, not first on the run that needs it.
+  // list is reported on every run, not first on the run that needs it. Not one
+  // whose listing failed or drift was not measured, which takes in one the trust
+  // gate refused: it has no checkout.
   const verify = effectiveCfg.verify
   const verifyVerbsOf = new Map<string, readonly string[]>()
-  if (verify !== 'none') {
+  if (verify !== 'none' && verify !== 'detect') {
     const toAsk = new Map<string, string>()
     for (const { repo, measurable, failure } of report.repos) {
-      const checkout = pathOf.get(repo)
-      if (measurable && failure === undefined && checkout !== undefined) toAsk.set(repo, checkout)
+      const checkout = served.get(repo)?.path
+      if (measurable && failure === undefined && checkout !== undefined) {
+        toAsk.set(repo, checkout)
+      }
     }
     // Every repository with a PR to update is asked, so none is pushed
     // unverified for want of a list.
@@ -546,51 +770,120 @@ export async function runUpdate(args: UpdateArgs, env: UpdateEnv): Promise<Updat
       )
     }
   }
+  const {
+    removed: discarded,
+    refused: keptRefused,
+    left: keptLeft,
+  } = settleKept(args, writes, env, served, groups, skipped)
   const settings = {
-    remote: args.remote,
     resolvers: effectiveCfg.resolvers,
     lockfileInstall: effectiveCfg.lockfile_install,
     generators: env.ports.generators,
     repair: env.ports.repair,
     repairOn: effectiveCfg.repair.on,
     onRebaseConflict: effectiveCfg.on_rebase_conflict,
+    maxRebaseStops: effectiveCfg.repair.max_rebase_stops,
+    submodules: effectiveCfg.submodules,
     confirmPush,
-    lease: writes ? env.ports.lease : undefined,
   }
   // Records too old to matter go before this run writes new ones. A rehearsal writes nothing.
-  if (writes) attempts?.prune?.()
+  // A target's own store is pruned only when the run updates it, so not for one the trust gate
+  // refused (it has no checkout, so no store), and a store that fails leaves that target out.
+  if (writes) {
+    routed?.prune(new Set(groups.keys()))
+    for (const [repo, group] of groups) {
+      const why = routed?.broken.get(repo)
+      if (why === undefined) continue
+      groups.delete(repo)
+      if (group.targets.length > 0) shown.add(repo)
+      for (const t of group.targets) {
+        skipped.push({ repo: t.repo, number: t.number, head: t.head, reason: why })
+      }
+    }
+  }
+  // A repository `settleKept` left with no PR (each one kept, say) has nothing to do either.
+  // Dropped only now, so `routed.prune` above treated its attempt store as one the run updates.
+  for (const [repo, group] of groups) if (group.targets.length === 0) groups.delete(repo)
+  // Those a broken record or `settleKept` took out. One the trust gate refused holds no lock.
+  releaseIdle()
   const results: UpdateResult[] = []
-  for (const [repo, { path, targets: group }] of groups) {
-    const git = new Git(path, { runner: env.git })
-    const worktreeRoot = join(path, '.pr-update', runId)
-    const verifyVerbs = verifyVerbsOf.get(repo) ?? []
+  let madeTargetWorktree = false
+  for (const [repo, { path, remote, targets: group }] of groups) {
+    const at = served.get(repo)!
+    const git = gitOf(path, env)
+    // `<run>` last: a later run reads the pid of a killed one from it.
+    const worktreeRoot = join(at.worktrees, runId)
+    // `updateAll` makes it, or tries to, for any PR left, before it asks for a lease, so even a
+    // run whose every lease is refused wrote there.
+    if (writes && group.length > 0) madeTargetWorktree = true
+    const verifyVerbs =
+      verify === 'detect'
+        ? (worktree: string, pr: number) =>
+            env.ports.resolveVerifyVerbs({
+              pr,
+              which: 'detect',
+              trust: args.trust,
+              repo,
+              checkout: worktree,
+            })
+        : (verifyVerbsOf.get(repo) ?? [])
+    const lease = writes ? at.lease : undefined
+    // Only in a managed clone, whose `rr-cache/` is pr-update's (`integrationEnv` in
+    // update/execute.ts).
+    const rerere = effectiveCfg.rerere && at.target?.source === 'clone'
     results.push(
-      ...(await updateAll(git, group, { ...settings, verifyVerbs }, env.ports.runVerb, {
-        apply: writes,
-        worktreeRoot,
-        onSkip: (s) => skipped.push(s),
-        // A rehearsal cannot repair, so `writes` keeps it from recording anything. Recorded as
-        // each PR finishes, so a run killed part-way (a job timeout) keeps what it
-        // learned about the PRs it had already done. Once the host is signalled nothing more is
-        // recorded: the last PR may have failed only because it was stopped, and a recorded
-        // failure would skip that PR on the next run.
-        onResult: (r) => {
-          if (writes && attempts !== undefined && forwardedSignal() === undefined) {
-            recordAttempt(attempts, r)
-          }
+      ...(await updateAll(
+        git,
+        group,
+        { ...settings, lease, remote, verifyVerbs, rerere },
+        env.ports.runVerb,
+        {
+          apply: writes,
+          worktreeRoot,
+          ...(keepFailed ? { keepFailed: { place: at.kept } } : {}),
+          records: at.records,
+          // Only a target's own lease: the project root's ends the run on an error.
+          skipOnLeaseError: at.target !== null && at.lease !== undefined,
+          ...(at.target?.source === 'clone' && env.clones !== undefined
+            ? { lock: cloneLock(env.clones, path) }
+            : {}),
+          onSkip: (s) => skipped.push(s),
+          // A rehearsal cannot repair, so `writes` keeps it from recording anything. Recorded as
+          // each PR finishes, so a run killed part-way (a job timeout) keeps what it
+          // learned about the PRs it had already done. Once the host is signalled nothing more is
+          // recorded: the last PR may have failed only because it was stopped, and a recorded
+          // failure would skip that PR on the next run.
+          onResult: (r) => {
+            if (writes && attempts !== undefined && forwardedSignal() === undefined) {
+              recordAttempt(attempts, r)
+            }
+            // An error from this target's own record, during this PR, is reported on it.
+            const why = routed?.broken.get(r.repo)
+            if (why !== undefined && !shown.has(r.repo)) {
+              r.recordError = why
+              shown.add(r.repo)
+            }
+          },
+          prepare: (target, done) => {
+            // A record that failed part-way through the run leaves the rest of its PRs out. Read
+            // again after `restackTarget`, whose look-up of the child's new key can fail too:
+            // the routed store then answers "no record", which must not let the child run.
+            const broken = routed?.broken.get(target.repo)
+            const next = broken ?? restackTarget(target, done, writes, policy)
+            const why = routed?.broken.get(target.repo)
+            const ready = why ?? next
+            if (typeof ready !== 'string') return ready
+            if (why !== undefined) shown.add(target.repo)
+            skipped.push({
+              repo: target.repo,
+              number: target.number,
+              head: target.head,
+              reason: ready,
+            })
+            return null
+          },
         },
-        prepare: (target, done) => {
-          const ready = restackTarget(target, done, writes, policy)
-          if (typeof ready !== 'string') return ready
-          skipped.push({
-            repo: target.repo,
-            number: target.number,
-            head: target.head,
-            reason: ready,
-          })
-          return null
-        },
-      })),
+      )),
     )
   }
 
@@ -608,12 +901,21 @@ export async function runUpdate(args: UpdateArgs, env: UpdateEnv): Promise<Updat
     }
   }
 
+  // Anything a target's own record raised that no PR or skip shows yet.
+  const recordErrors = [...(routed?.broken ?? [])]
+    .filter(([repo]) => !shown.has(repo))
+    .map(([repo, error]) => ({ repo, error }))
   const t = tally(results)
   return {
     applied: writes,
     results: results.map((r) => toResult(r, local.get(prKey(r.repo, r.number)))),
     skipped,
     notFound,
+    ...(recordErrors.length > 0 ? { recordErrors } : {}),
+    ...(discarded.length > 0 ? { discarded } : {}),
+    ...(keptRefused.length > 0 ? { keptRefused } : {}),
+    ...(keptLeft.length > 0 ? { keptLeft } : {}),
+    ...(madeTargetWorktree ? { madeTargetWorktree: true as const } : {}),
     repos: report.repos,
     counts: {
       updated: t['updated'] ?? 0,
@@ -624,6 +926,389 @@ export async function runUpdate(args: UpdateArgs, env: UpdateEnv): Promise<Updat
       notFound: notFound.length,
     },
   }
+}
+
+/** `updateAll`'s hold on the managed clone at `path`, through the run's {@link ManagedClones}. */
+function cloneLock(clones: ManagedClones, path: string): CloneLock {
+  return {
+    added: () => clones.release(path),
+    keeping: (worktree, keep) => clones.keeping(path, worktree, keep),
+    removing: (worktree, remove) => {
+      clones.removing(path, { path: worktree, kind: 'run' }, remove)
+    },
+  }
+}
+
+/** One repository's PRs to update, in the checkout and through the remote that serve it. */
+interface Group {
+  path: string
+  remote: string
+  targets: UpdateTarget[]
+}
+
+/** A surveyed repository's checkout, and where the run keeps what it makes for it. */
+interface Served {
+  path: string
+  remote: string
+  /** The target, as `Ports.targetHome` was asked about it; null for the project root. */
+  target: TargetCheckout | null
+  /** The directory the run worktrees go under. */
+  worktrees: string
+  kept: KeptPlace
+  attempts: AttemptStore | undefined
+  lease: BranchLease | undefined
+  /**
+   * Only worktrees under pr-update's own directories are cleaned up: the checkout is the
+   * person's, and its other worktrees are theirs.
+   */
+  records: WorktreeRecords
+}
+
+/**
+ * The client a served checkout is updated through, the project root's included: its `at()`
+ * clients run in the run's worktrees and kept trees, which hold the PR's files, so it runs with
+ * hooks off and without the variables that pick a repository (`targetGitOptions` in
+ * update/execute.ts says why). So a person's own pre-push hook does not run on pr-update's
+ * pushes either. The project root's fetch, survey, listing and branch mode's sync, in the
+ * person's own checkout, keep the environment as given (`survey.ts`, `syncLocalCheckout`). The
+ * two agree on the project root because the CLI refuses, before it fetches, a run whose
+ * variables find another repository or another top level than the directory's own
+ * (`repositoryVarsRefusal`).
+ */
+function gitOf(path: string, env: Pick<UpdateEnv, 'git'>): Git {
+  return new Git(path, targetGitOptions(env.git))
+}
+
+/**
+ * Each surveyed repository with a checkout, by `owner/name`, and where `Ports.targetHome` puts
+ * what the run makes for it, outside its checkout, so a run writes in a checkout only git
+ * records (D-0005's Build notes list them). The project root is asked about as any other, with
+ * `source: 'root'`; its record and lease are `Ports.attempts` and `Ports.lease` where set. Git
+ * runs in each checkout with hooks off, and a path other than the project root's is resolved
+ * through symlinks once, here, by {@link identityOf}, as the trust gate saw it.
+ */
+function servedTargets(repoTargets: readonly RepoTarget[], env: UpdateEnv): Map<string, Served> {
+  const out = new Map<string, Served>()
+  for (const t of repoTargets) {
+    if (t.path === null) continue
+    const root = isProjectRoot(t.path, t.source, env)
+    // Resolved once: the worktrees and the kept record all see this path.
+    const target: TargetCheckout = {
+      ...identityOf(t, t.path, root),
+      source: root ? 'root' : (t.source as Exclude<typeof t.source, 'root' | null>),
+    }
+    const path = target.path
+    const home = env.ports.targetHome(target)
+    const records = ownedUnder([home.worktrees, home.kept])
+    out.set(t.repo, {
+      path,
+      remote: t.remote,
+      target: root ? null : target,
+      worktrees: home.worktrees,
+      kept: {
+        dir: home.kept,
+        trees: home.worktrees,
+        root: home.worktreesRoot ?? home.worktrees,
+        gitDir: commonDirOf(path, env),
+        records,
+      },
+      attempts: root ? (env.ports.attempts ?? home.attempts) : home.attempts,
+      lease: root ? (env.ports.lease ?? home.lease) : home.lease,
+      records,
+    })
+  }
+  return out
+}
+
+/**
+ * Whether the checkout at `path` is the project root: by its source, or because a host's `locate`
+ * answered with the project root's own checkout.
+ */
+function isProjectRoot(
+  path: string,
+  source: RepoTarget['source'],
+  env: Pick<UpdateEnv, 'projectRoot'>,
+): boolean {
+  return source === 'root' || source === null || realOr(path) === realOr(env.projectRoot)
+}
+
+/**
+ * A target as the trust gate and `Ports.targetHome` are asked about it, but for `source`: the
+ * repository, its host without the port, its remote, and `path`, resolved through symlinks unless
+ * it is the project root's (`root`). One place, so a trust key and a served path cannot drift
+ * apart.
+ */
+function identityOf<P extends string | null>(
+  t: RepoTarget,
+  path: P,
+  root: boolean,
+): Omit<TrustTarget, 'path' | 'source'> & { path: P } {
+  const [owner = '', name = ''] = t.repo.split('/')
+  return {
+    host: hostKey(t.host ?? 'github.com'),
+    owner,
+    name,
+    path: (path === null || root ? path : realOr(path)) as P,
+    remote: t.remote,
+  }
+}
+
+/**
+ * `targets`, each one `gate` refuses left with no checkout and the gate's reason as `unserved`, so
+ * it is never cloned or fetched and its PRs are skipped with that reason. The gate is asked, one
+ * target at a time since it may ask the person, about every target but the project root that has
+ * a checkout (located, or a managed clone that exists), and, when the run has `clones`, about a
+ * GitHub target with no checkout yet, whether or not this run clones it (a rehearsal does not).
+ * A target already unserved, or one no clone can serve, is left as it is.
+ */
+async function trustedTargets(
+  targets: readonly RepoTarget[],
+  env: UpdateEnv,
+  gate: (target: TrustTarget) => Promise<string | null>,
+): Promise<RepoTarget[]> {
+  const out: RepoTarget[] = []
+  for (const t of targets) {
+    const asked = trustTargetOf(t, env)
+    const why = asked === null ? null : await gate(asked)
+    out.push(why === null ? t : withoutCheckout(t, why))
+  }
+  return out
+}
+
+/** What the trust gate is asked about `t`, or null when it is not asked (see {@link trustedTargets}). */
+function trustTargetOf(t: RepoTarget, env: UpdateEnv): TrustTarget | null {
+  if (t.unserved !== undefined) return null
+  if (t.path === null && !(t.source === null && t.github === true && env.clones !== undefined)) {
+    return null
+  }
+  if (t.path !== null && isProjectRoot(t.path, t.source, env)) return null
+  return { ...identityOf(t, t.path, false), source: t.source }
+}
+
+/** The real path of the git common directory of the checkout at `path`, or undefined. */
+function commonDirOf(path: string, env: Pick<UpdateEnv, 'git'>): string | undefined {
+  try {
+    const dir = gitOf(path, env).gitCommonDir()
+    return dir === null ? undefined : realpathSync.native(dir)
+  } catch {
+    return undefined
+  }
+}
+
+/** The run's attempt store, routed by repository, and what went wrong with a target's own. */
+interface RoutedAttempts {
+  store: AttemptStore
+  /**
+   * The repositories whose own store failed, each with the error. Their PRs are skipped with it,
+   * and the run goes on with the others.
+   */
+  broken: Map<string, string>
+  /** Prune `fallback`, and the own store of each repository in `repos`. */
+  prune: (repos: ReadonlySet<string>) => void
+}
+
+/**
+ * One attempt store over each served repository's own, by the `repo` of each key, so selection,
+ * recording and clearing all reach the store of the repository the PR is in. `fallback`
+ * (the project root's: `Ports.attempts`, or its `TargetHome.attempts`) serves any repository
+ * with none of its own; undefined when there is no store at all.
+ *
+ * A target's own store lives on its own remote or in its own folder, so an error from it (a
+ * remote that refuses `refs/pr-update/*`) is that target's alone: it lands in `broken`, and the
+ * call reads as no record. An error from `fallback`, the project root's store, ends the run.
+ */
+function routeAttempts(
+  served: ReadonlyMap<string, Served>,
+  fallback: AttemptStore | undefined,
+): RoutedAttempts | undefined {
+  const own = new Map<string, AttemptStore>()
+  for (const [repo, s] of served) {
+    if (s.target !== null && s.attempts !== undefined && s.attempts !== fallback) {
+      own.set(repo, s.attempts)
+    }
+  }
+  if (own.size === 0 && fallback === undefined) return undefined
+  const broken = new Map<string, string>()
+  /** Run `call` on `repo`'s store: its own, guarded, or `fallback`. */
+  const on = <R>(repo: string, call: (store: AttemptStore) => R, none: R): R => {
+    const store = own.get(repo)
+    if (store === undefined) return fallback === undefined ? none : call(fallback)
+    if (broken.has(repo)) return none
+    try {
+      return call(store)
+    } catch (e) {
+      broken.set(repo, `attempt record: ${errorLine(e)}`)
+      return none
+    }
+  }
+  const store: AttemptStore =
+    own.size === 0
+      ? fallback!
+      : {
+          get: (key) => on(key.repo, (s) => s.get(key), null),
+          recordFailure: (key, reason) =>
+            on(key.repo, (s) => s.recordFailure(key, reason), undefined),
+          clear: (repo, head, base) => on(repo, (s) => s.clear(repo, head, base), undefined),
+        }
+  return {
+    store,
+    broken,
+    prune: (repos) => {
+      fallback?.prune?.()
+      for (const repo of own.keys()) if (repos.has(repo)) on(repo, (s) => s.prune?.(), undefined)
+    },
+  }
+}
+
+/**
+ * Settle each repository's kept worktrees before the run: `--discard-kept` removes them all, a PR
+ * whose head or base moved (or that `--retry-failed` names) loses its own, and a PR whose kept
+ * worktree is still current is taken out of `groups` and reported as skipped. A rehearsal removes
+ * nothing, and skips only what it would not have retried.
+ *
+ * A kept worktree another git directory owns (a target served from another checkout this time)
+ * is removed only when the PR moved or `--discard-kept` asks, and through that directory. Else
+ * the PR is skipped as `kept elsewhere`, and the tree and its owner are left alone. A target the
+ * trust gate refused is not touched: it has no checkout, so it is in neither `served` nor
+ * `groups`.
+ *
+ * A record the checkout's content could have forged is refused (`KeptRefusal`): one that breaks
+ * `readRecord`'s rules, or whose folder its owner does not list as a worktree at that path. It
+ * is left alone, tree and file, and its PR goes on as if nothing were kept. What is in a kept
+ * tree never keeps it: it is pr-update's. One git will not remove (a locked one) is listed in
+ * `left`, and its PR is skipped.
+ *
+ * @returns the paths removed, the records refused, and the trees a discard could not remove.
+ */
+function settleKept(
+  args: UpdateArgs,
+  writes: boolean,
+  env: UpdateEnv,
+  served: ReadonlyMap<string, Served>,
+  groups: Map<string, Group>,
+  skipped: SkippedPr[],
+): { removed: string[]; refused: KeptRefusal[]; left: { path: string; reason: string }[] } {
+  const removed: string[] = []
+  const refusals: KeptRefusal[] = []
+  const onRefused = (r: KeptRefusal): void => {
+    if (!refusals.some((x) => x.record === r.record)) refusals.push(r)
+  }
+  const left: { path: string; reason: string }[] = []
+  /** What its owner's worktree list says of `record`'s tree; a forged one is refused. */
+  const treeOf = (git: Git, place: KeptPlace, record: KeptRecord): KeptTreeCheck => {
+    const tree = keptTreeCheck(git, place, record)
+    if (tree.kind === 'forged') onRefused(keptRefusal(place, record, tree.why))
+    return tree
+  }
+  // The run's managed clones, by real path, since a kept record names its owner by real path.
+  const clones = new Map<string, string>()
+  for (const s of served.values()) {
+    if (s.target?.source === 'clone') clones.set(realOr(s.path), s.path)
+  }
+  /**
+   * Discard `record`. One whose owner is, or claims to be, a managed clone (`claimsToBeClone`) is
+   * discarded only under the clone's lock (`ManagedClones.removing`): `busy` when the lock could
+   * not be had, and the tree stays; `refused` when the run has no `ManagedClones` to take it. A
+   * refused record is told to `onRefused`; why git would not remove the tree is returned.
+   */
+  const discard = (
+    git: Git,
+    checkout: string,
+    place: KeptPlace,
+    record: KeptRecord,
+  ): 'removed' | 'busy' | 'refused' | { left: string } => {
+    const owner = record.gitDir ?? realOr(checkout)
+    const clone = clones.get(owner) ?? (claimsToBeClone(owner) ? owner : undefined)
+    if (clone !== undefined && env.clones === undefined) {
+      onRefused(
+        keptRefusal(
+          place,
+          record,
+          `its owner ${owner} is, or claims to be, a managed clone (it holds ${CLONE_MARKER}), whose lock this run cannot take`,
+        ),
+      )
+      return 'refused'
+    }
+    try {
+      if (clone === undefined || env.clones === undefined) discardKept(git, place, record)
+      else if (
+        !env.clones.removing(clone, { path: record.path, kind: 'kept' }, () =>
+          discardKept(git, place, record),
+        )
+      ) {
+        return 'busy'
+      }
+      return 'removed'
+    } catch (e) {
+      if (e instanceof KeptRefusedError) {
+        onRefused(e.refusal)
+        return 'refused'
+      }
+      const reason = (e as Error).message.split('\n')[0]!
+      left.push({ path: record.path, reason })
+      return { left: reason }
+    }
+  }
+  const places = new Map<string, { checkout: string; place: KeptPlace }>()
+  for (const s of served.values()) places.set(s.kept.dir, { checkout: s.path, place: s.kept })
+  for (const [repo, group] of groups) {
+    const place = served.get(repo)!.kept
+    if (!places.has(place.dir)) places.set(place.dir, { checkout: group.path, place })
+  }
+  if (args.discardKept === true) {
+    for (const { checkout, place } of places.values()) {
+      const git = gitOf(checkout, env)
+      for (const record of listKept(place, onRefused)) {
+        const tree = treeOf(git, place, record)
+        if (tree.kind === 'forged') continue
+        const why = keptFolderProblem(place, record)
+        if (why !== null) {
+          onRefused(keptRefusal(place, record, why))
+          continue
+        }
+        if (writes && discard(git, checkout, place, record) !== 'removed') continue
+        removed.push(record.path)
+      }
+    }
+  }
+  for (const [repo, group] of groups) {
+    const place = served.get(repo)!.kept
+    const git = gitOf(group.path, env)
+    group.targets = group.targets.filter((t) => {
+      const record = findKept(place, t.repo, t.number, onRefused)
+      if (record === null || removed.includes(record.path)) return true
+      const skip = (reason: string): false => {
+        skipped.push({ repo: t.repo, number: t.number, head: t.head, reason })
+        return false
+      }
+      // A restack child's base is its parent's new head, known only once the parent has run, so
+      // whether its tree is current waits: it is left, and a new keep replaces it.
+      const child = t.stackParent !== undefined
+      const moved = !child && !keptIsCurrent(record, t)
+      const owner = keptOwnerElsewhere(place, record)
+      if (owner !== null && (child || args.retryFailed === true || !moved)) {
+        return skip(`kept elsewhere: ${record.path} is a worktree of ${owner}`)
+      }
+      const tree = treeOf(git, place, record)
+      if (tree.kind === 'forged' || child) return true
+      if (args.retryFailed === true || moved) {
+        const why = keptFolderProblem(place, record)
+        if (why !== null) return skip(`kept worktree ${record.path} stays: ${why}`)
+        const done = writes ? discard(git, group.path, place, record) : 'removed'
+        if (done === 'busy') {
+          return skip(
+            `mirror busy: kept worktree ${record.path} could not be removed under its clone's lock`,
+          )
+        }
+        if (done === 'refused') return true
+        if (done !== 'removed') return skip(`kept worktree ${record.path} stays: ${done.left}`)
+        removed.push(record.path)
+        return true
+      }
+      return skip(`failed worktree kept at ${record.path}`)
+    })
+  }
+  return { removed: writes ? removed : [], refused: refusals, left }
 }
 
 /**
@@ -674,6 +1359,8 @@ export function restackTarget(
 /** Record this PR's failure under its key; forget a PR target once it updates, pushed or not. */
 function recordAttempt(store: AttemptStore, r: UpdateResult): void {
   const { status } = r.outcome
+  // A failure that says nothing about the PR (see `unrecorded`) neither blocks nor clears.
+  if (r.outcome.status === 'failed' && r.outcome.unrecorded === true) return
   if (status === 'updated' || status === 'up-to-date') store.clear(r.repo, r.head, r.base)
   else {
     const key = attemptKey(r)
@@ -695,12 +1382,23 @@ export function renderUpdateText(out: UpdateOutput): string {
     const onto =
       r.restackedOnto === undefined ? '' : `  (restacked onto ${prKey(r.repo, r.restackedOnto)})`
     lines.push(`${mark} ${prKey(r.repo, r.number)}  ${r.strategy}  ${r.head}  ${r.detail}${onto}`)
+    if (r.replayed !== undefined) lines.push(`    replayed by rerere: ${r.replayed.join(', ')}`)
+    if (r.keptWorktree !== undefined) lines.push(`    kept: ${r.keptWorktree}`)
+    if (r.keepError !== undefined) lines.push(`    could not keep the worktree: ${r.keepError}`)
+    if (r.recordError !== undefined) lines.push(`    record not saved: ${r.recordError}`)
+    if (r.worktreeLeft !== undefined) lines.push(`    worktree left: ${r.worktreeLeft}`)
     if (r.localCheckout !== undefined) {
       lines.push(
         `    checkout: ${r.localCheckout.updated ? 'moved' : 'left'} — ${r.localCheckout.detail}`,
       )
     }
   }
+  for (const e of out.recordErrors ?? []) lines.push(`! ${e.repo}  ${e.error}`)
+  for (const path of out.discarded ?? []) lines.push(`- discarded kept worktree ${path}`)
+  for (const r of out.keptRefused ?? []) {
+    lines.push(`! kept record ${r.record} left alone: ${r.reason}`)
+  }
+  for (const k of out.keptLeft ?? []) lines.push(`! kept worktree ${k.path} left: ${k.reason}`)
   for (const s of out.skipped) {
     lines.push(`- ${prKey(s.repo, s.number)}  ${s.head}  ${s.reason}`)
   }

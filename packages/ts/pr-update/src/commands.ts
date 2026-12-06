@@ -4,14 +4,23 @@
  *
  * Each command loads the config layers, checks the run's tools before any PR
  * is listed (`preflight.ts`), and runs the engine. Classified failures are
- * thrown; `cli.ts` lists the exit codes.
+ * thrown. README.md lists the exit codes; each command's `exits` says what a
+ * code means for it, which `help --full` shows.
  */
 
-import { mkdirSync, rmSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 
 import { atomicWrite } from '@osdlc/etag-write'
-import { EXIT, failWith, failureOf, type CliContext } from '@osdlc/cli-tool'
+import {
+  EXIT,
+  askChoice,
+  askText,
+  canPrompt,
+  failWith,
+  failureOf,
+  type CliContext,
+} from '@osdlc/cli-tool'
 import {
   CommandError,
   UsageError,
@@ -21,14 +30,29 @@ import {
 } from '@osdlc/cli-tool/command'
 import { forwardedExitCode, spawnRunner, type CommandRunner } from '@osdlc/command-seam'
 import { describe, type Failure } from '@osdlc/result'
-import { Git } from '@osdlc/typed-git'
+import { Git, sshAliasResolver, type SshAliasResolver } from '@osdlc/typed-git'
 import { CONFIG_INVALID_EXIT, ConfigInvalidError, type ConfigFileSpec } from '@osdlc/config-layers'
+import { homeDir } from '@osdlc/tiered-dirs'
 
 import { selectedCodeHostFor } from './code-host.ts'
 import { loadConfigLayers } from './config-file.ts'
 import { standalonePorts } from './defaults.ts'
-import { gitMissingFailure, preflight, type WhichSeam } from './preflight.ts'
-import { REPAIR_AGENTS, REPAIR_AGENT_SUMMARIES, type RepairAgent } from './repair/names.ts'
+import {
+  MirrorDirError,
+  managedClones,
+  mirrorDirFrom,
+  type MirrorAsker,
+  type StandaloneClones,
+} from './mirror.ts'
+import { formatBytes, pruneMirror } from './prune.ts'
+import { gitMissingFailure, preflight, repositoryVarsRefusal, type WhichSeam } from './preflight.ts'
+import {
+  REPAIR_AGENTS,
+  REPAIR_AGENT_SUMMARIES,
+  REPAIR_MODES,
+  type RepairAgent,
+  type RepairMode,
+} from './repair/names.ts'
 import {
   SurveyUsageError,
   output as surveyOutputSchema,
@@ -38,7 +62,7 @@ import {
   runSurvey,
   type PrSelector,
 } from './survey.ts'
-import { EXIT_UNTRUSTED, untrustedMessage, withoutRepairChoice } from './trust.ts'
+import { EXIT_UNTRUSTED, targetTrustGate, untrustedMessage, withoutRepairChoice } from './trust.ts'
 import {
   output as updateOutputSchema,
   renderUpdateText,
@@ -59,17 +83,35 @@ export interface CliSeams {
   git?: CommandRunner
   /** Runs `curl` for a Forgejo code host. */
   curl?: CommandRunner
+  /** Runs `ssh -G`, to read the host behind an SSH config alias in a remote. */
+  ssh?: CommandRunner
   /** Finds a binary on PATH, for the check that the run's tools are installed. */
   which?: WhichSeam
   /** The config file to read instead of {@link PR_UPDATE_CONFIG_FILE}. */
   configFile?: ConfigFileSpec
+  /**
+   * Where the questions about cloning and about trusting a `--repo` target are asked: whether
+   * someone can answer, and the descriptor answers are read from and where the question is
+   * written. Default the terminal.
+   */
+  terminal?: { canPrompt: () => boolean; fd?: number; write?: (text: string) => void }
+  /**
+   * How long `update --apply` waits for a managed clone another run holds, in ms. Default
+   * `MIRROR_LOCK_WAIT_MS` (`mirror.ts`).
+   */
+  mirrorWaitMs?: number
+  /**
+   * Takes a managed clone's lock, in place of `claimCloneLock` (`mirror.ts`): a test stands in
+   * for another run that takes a lock at a given moment.
+   */
+  mirrorClaim?: (path: string, waitMs: number) => string | null
 }
 
 /** The schema version of the `survey` and `update` documents. */
 const SCHEMA_VERSION = 1
 
 /** The injected git runner, else one that runs git only from an absolute PATH entry. Git and gh run in the project, so a bare name could be planted there. */
-function gitRunner(seams: CliSeams): CommandRunner {
+export function gitRunner(seams: CliSeams): CommandRunner {
   return seams.git ?? spawnRunner('git', { absolutePathOnly: true })
 }
 
@@ -88,7 +130,7 @@ function scopeFlags(verb: 'survey' | 'update', remoteHelp: string) {
       kind: 'list',
       valueName: 'owner/name',
       default: [],
-      help: `Repository to ${verb}; repeatable.`,
+      help: `Repository to ${verb}, as owner/name or host/owner/name; repeatable. Its checkout is looked for under the roots in repositories.yaml, or beside this one.`,
     },
     fetch: {
       kind: 'boolean',
@@ -113,6 +155,14 @@ function scopeFlags(verb: 'survey' | 'update', remoteHelp: string) {
       help: remoteHelp,
     },
     branch: { kind: 'string', valueName: 'name', help: BRANCH_HELP },
+    mirrorDir: {
+      kind: 'string',
+      valueName: 'dir',
+      help:
+        verb === 'survey'
+          ? 'Where the managed clones are, an absolute path or one starting ~/; beats PR_UPDATE_MIRROR_DIR and mirror_dir. survey uses a clone that exists and never makes one.'
+          : 'Where managed clones go, an absolute path or one starting ~/; beats PR_UPDATE_MIRROR_DIR and mirror_dir. With --apply, consent to clone a --repo target that has no checkout on this machine, for this run.',
+    },
     currentBranch: {
       kind: 'boolean',
       hidden: true,
@@ -162,7 +212,7 @@ function branchOf(
 }
 
 /** The config layers, with an invalid or unreadable file as the command's failure: exit 14. */
-function loadLayers(ctx: CliContext, seams: CliSeams): ReturnType<typeof loadConfigLayers> {
+export function loadLayers(ctx: CliContext, seams: CliSeams): ReturnType<typeof loadConfigLayers> {
   try {
     return loadConfigLayers(seams.configFile ?? PR_UPDATE_CONFIG_FILE, ctx.cwd, {
       env: ctx.env,
@@ -176,38 +226,200 @@ function loadLayers(ctx: CliContext, seams: CliSeams): ReturnType<typeof loadCon
   }
 }
 
+/**
+ * The run's one SSH alias resolver, for the project root's remotes and the
+ * checkout search alike, so each alias is asked once. When ssh cannot answer
+ * for an alias, a note says so, and the alias is read as written.
+ */
+export function aliasResolver(seams: CliSeams, notice: (line: string) => void): SshAliasResolver {
+  const ssh = seams.ssh ?? spawnRunner('ssh', { absolutePathOnly: true })
+  return sshAliasResolver({
+    ...ssh,
+    run: (argv, opts) => {
+      const out = ssh.run(argv, opts)
+      if (out.exitCode !== 0) {
+        const alias = argv[argv.length - 1]
+        notice(`ssh -G ${alias} failed, so the host ${alias} is read as written`)
+      }
+      return out
+    },
+  })
+}
+
+/**
+ * The terminal questions of `update` (whether to clone, whether to trust a `--repo` target), on
+ * the terminal or where `seams.terminal` says.
+ */
+function terminalAsker(seams: CliSeams): MirrorAsker {
+  const at = seams.terminal
+  const where = {
+    ...(at?.fd === undefined ? {} : { fd: at.fd }),
+    ...(at?.write === undefined ? {} : { write: at.write }),
+  }
+  return {
+    canPrompt: at?.canPrompt ?? canPrompt,
+    choose: (question, choices) =>
+      choices.indexOf(
+        askChoice(question, choices, {
+          ...where,
+          ...(choices[0] === undefined ? {} : { default: choices[0] }),
+        }),
+      ),
+    text: (question) => askText(question, where),
+  }
+}
+
+/** `--mirror-dir`, made absolute; a relative one is a usage error. */
+function mirrorDirFlag(ctx: CliContext, raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined
+  try {
+    return mirrorDirFrom(raw, homeDir({ env: ctx.env }), '--mirror-dir')
+  } catch (e) {
+    if (e instanceof MirrorDirError) throw new UsageError(e.message)
+    throw e
+  }
+}
+
+/** How a run reaches its managed clones: where they are, and whether this run may make one. */
+interface MirrorRun {
+  /** `--mirror-dir`, absolute. */
+  dir?: string | undefined
+  /** `update --apply`: the run may clone, and waits for a clone another run holds. */
+  apply: boolean
+  /** Where the question about cloning is asked; default {@link terminalAsker}. */
+  ask?: MirrorAsker | undefined
+}
+
 function runEnv(
   ctx: CliContext,
   layers: ReturnType<typeof loadConfigLayers>,
   seams: CliSeams,
-  repairFlags: { agent: RepairAgent | null; command: string | null } = {
-    agent: null,
-    command: null,
-  },
+  repairFlags: {
+    agent: RepairAgent | null
+    command: string | null
+    mode: RepairMode | null
+  } = { agent: null, command: null, mode: null },
   remote = 'origin',
-): UpdateEnv {
+  notice: (line: string) => void = () => {},
+  mirror: MirrorRun = { apply: false },
+): UpdateEnv & { clones: StandaloneClones } {
   const git = gitRunner(seams)
   const gh = seams.gh ?? spawnRunner('gh', { absolutePathOnly: true })
   const projectRoot = ctx.cwd
+  const resolveAlias = aliasResolver(seams, notice)
+  const clones = managedClones({
+    env: ctx.env,
+    flag: mirror.dir,
+    cwd: ctx.cwd,
+    apply: mirror.apply,
+    gh,
+    git,
+    notice,
+    ask: mirror.ask ?? terminalAsker(seams),
+    waitMs: seams.mirrorWaitMs,
+    claim: seams.mirrorClaim,
+  })
   const loaded = layers.merged.pr_update
-  const cfg =
-    repairFlags.agent === null && repairFlags.command === null
-      ? loaded
-      : { ...loaded, repair: { ...loaded.repair, ...repairFlags } }
+  const cfg = {
+    ...loaded,
+    repair: {
+      ...loaded.repair,
+      ...(repairFlags.agent === null && repairFlags.command === null
+        ? {}
+        : { agent: repairFlags.agent, command: repairFlags.command }),
+      ...(repairFlags.mode === null ? {} : { mode: repairFlags.mode }),
+    },
+  }
   return {
     projectRoot,
     dryRun: false,
     git,
     gh,
     codeHost: selectedCodeHostFor({
+      projectRoot,
       git,
       gh,
       curl: seams.curl,
       override: layers.merged.code_host.override,
     }),
+    codeHostOverride: layers.merged.code_host.override,
+    resolveAlias,
     cfg,
-    ports: standalonePorts(cfg, projectRoot, remote),
+    clones,
+    ports: standalonePorts(cfg, projectRoot, remote, notice, {
+      git,
+      env: ctx.env,
+      locator: { resolveAlias },
+      clones,
+    }),
   }
+}
+
+/**
+ * Whether an `update` touched pr-update's cache: it served a target from a managed clone, or made
+ * a run worktree, which `Ports.targetHome` puts in the cache (`madeTargetWorktree`). The run's
+ * results are not enough: a target whose every lease was refused made its worktree but has none.
+ */
+export function touchedCache(out: UpdateOutput): boolean {
+  return out.repos.some((r) => r.checkout?.source === 'clone') || out.madeTargetWorktree === true
+}
+
+/**
+ * The pruning at the end of an `update --apply` that served a target from a clone or made a run
+ * worktree under the cache (D-0005, "Automatic"): as `mirror prune` with no flags, after the run
+ * has let go of its locks. A run that never touched the cache, or that a signal stopped, removes
+ * nothing. Each thing removed, each thing left for a folder someone else could write to or one
+ * pr-update did not make, and the space freed are noted; a failure is noted and does not change
+ * the run's exit.
+ */
+function pruneAfterRun(
+  ctx: CommandContext,
+  seams: CliSeams,
+  out: UpdateOutput,
+  dir: string | undefined,
+): void {
+  if (!touchedCache(out)) return
+  try {
+    const report = pruneMirror({
+      env: ctx.env,
+      dir,
+      git: gitRunner(seams),
+      claim: seams.mirrorClaim,
+    })
+    const what = {
+      clone: 'the clone',
+      worktree: 'the run worktree',
+      kept: 'the kept worktree',
+      leftover: 'the leftover',
+    }
+    for (const e of report.removed) {
+      ctx.note(`pruned ${what[e.kind]} ${e.path} (${formatBytes(e.bytes)})`)
+    }
+    for (const e of report.skipped) {
+      // A lock another run holds, a worktree in use or a kept one is the cache working as meant.
+      if (e.skip === 'folder' || e.skip === 'foreign') {
+        ctx.note(`did not prune ${what[e.kind]} ${e.path}: ${e.reason ?? ''}`)
+      }
+    }
+    for (const e of report.failed) ctx.note(`could not prune ${e.path}: ${e.reason ?? ''}`)
+    if (report.removed.length > 0) ctx.note(`pruning freed ${formatBytes(report.freedBytes)}`)
+  } catch (e) {
+    ctx.note(`pruning after the run failed: ${(e as Error).message.split('\n')[0]}`)
+  }
+}
+
+/**
+ * One note when the project root holds the `.pr-update/` folder older versions kept their run
+ * worktrees, kept trees and attempt records in. Nothing reads or writes it now: everything
+ * pr-update makes lives in its own directories. It is neither moved nor deleted.
+ */
+function noteOldPlace(ctx: CommandContext): void {
+  const old = join(ctx.cwd, '.pr-update')
+  if (!existsSync(old)) return
+  ctx.note(
+    `${old} is no longer used: pr-update keeps its worktrees and records in its own directories ` +
+      'now. It can be deleted (run `git worktree prune` after, if it held worktrees).',
+  )
 }
 
 /**
@@ -232,6 +444,16 @@ function checkStart(
 }
 
 /**
+ * Refuse, as a usage error, a run whose `GIT_DIR` or another repository variable names another
+ * repository than the checkout it runs in (`repositoryVarsRefusal`). It runs first, before git is
+ * asked anything. The variables are read from `process.env`, which the git runner inherits.
+ */
+export function checkCheckout(ctx: CliContext, seams: CliSeams): void {
+  const refusal = repositoryVarsRefusal(ctx.cwd, gitRunner(seams))
+  if (refusal !== null) throw new UsageError(refusal)
+}
+
+/**
  * Print each repository of a several-repository run that could not be listed,
  * and return the exit code of the first, or null when none failed. The other
  * repositories were surveyed, and their rows do not hide the failure.
@@ -248,9 +470,16 @@ function reportRepoFailures(
   return code
 }
 
-/** Rethrows a {@link SurveyUsageError} as a {@link UsageError}; anything else, a classified failure included, is rethrown for the app to print. */
+/**
+ * Rethrows a {@link SurveyUsageError} as a {@link UsageError}, and a {@link ConfigInvalidError}
+ * (a machine file a clone answer cannot be saved into) as exit 14, as a config file that does
+ * not load is; anything else, a classified failure included, is rethrown for the app to print.
+ */
 function asUsage(e: unknown): never {
   if (e instanceof SurveyUsageError) throw new UsageError(e.message)
+  if (e instanceof ConfigInvalidError) {
+    throw new CommandError(e.message, { exit: CONFIG_INVALID_EXIT, code: 'config-invalid' })
+  }
   throw e
 }
 
@@ -262,9 +491,13 @@ export function surveyCommand(seams: CliSeams) {
       'Lists the open PRs of the repository (or each --repo), measures how far each is behind ' +
       'its base with the local refs, and predicts with git merge-tree whether bringing it up to ' +
       'date would conflict. Stacked PRs are listed parent first. Nothing is checked out, and ' +
-      'nothing is written but the fetch.',
+      "nothing is written but the fetch and, for a managed clone, the clone's last-used stamp, " +
+      'its lock file, and what the `git maintenance run --auto` after its fetch writes.',
     flags: {
-      ...scopeFlags('survey', 'Remote to fetch from and measure against.'),
+      ...scopeFlags(
+        'survey',
+        'Remote of this checkout to fetch from and measure against. A checkout found for --repo uses its origin.',
+      ),
       pr: {
         kind: 'list',
         valueName: 'n|owner/name#n',
@@ -279,12 +512,16 @@ export function surveyCommand(seams: CliSeams) {
     schemaVersion: SCHEMA_VERSION,
     readOnly: true,
     run({ flags }, ctx) {
+      checkCheckout(ctx, seams)
       const branch = branchOf(flags, ctx.cwd, seams)
       const limit = parseIntFlag('limit', flags.limit)
       const pr = parsePrFlags(flags.pr)
       const layers = loadLayers(ctx, seams)
       checkStart(ctx, layers, seams, flags)
-      const env = runEnv(ctx, layers, seams)
+      const env = runEnv(ctx, layers, seams, undefined, flags.remote, (line) => ctx.note(line), {
+        dir: mirrorDirFlag(ctx, flags.mirrorDir),
+        apply: false,
+      })
       let report
       try {
         report = runSurvey(
@@ -365,8 +602,17 @@ export function updateCommand(seams: CliSeams) {
       'The agents --repair-agent runs:\n' +
       REPAIR_AGENT_LINES,
     flags: {
-      ...scopeFlags('update', 'Remote to fetch from, measure against and push to.'),
-      apply: { kind: 'boolean', help: 'Push the updates. Without it, nothing is written.' },
+      ...scopeFlags(
+        'update',
+        'Remote of this checkout to fetch from, measure against and push to. A checkout found for --repo uses its origin.',
+      ),
+      apply: {
+        kind: 'boolean',
+        help:
+          'Push the updates. Without it the run is a rehearsal: it pushes, keeps and records nothing, ' +
+          'but it still fetches, takes clone locks, makes worktrees, scratch branches and commits, ' +
+          'and runs resolvers and verify.',
+      },
       confirmPush: {
         kind: 'boolean',
         help: 'Show the commits and diffstat and ask y/N before each force-push. Needs --apply and a terminal.',
@@ -378,16 +624,29 @@ export function updateCommand(seams: CliSeams) {
         help: 'Update only this PR; repeatable. A number selects that PR in every repository of the run; owner/name#n one PR of one repository.',
       },
       trust: {
-        kind: 'boolean',
-        help: 'Treat this repo as trusted for this run (satisfies the trust gate on commands and agents the project file names).',
+        kind: 'tristate',
+        help: "Treat every repository of this run as trusted for this run, saving nothing (satisfies the trust gate on commands and agents the project file names, and on commands run in a --repo target's checkout). With --apply in a terminal, an untrusted --repo target is otherwise asked about before it is cloned or fetched; this answers yes for the run.",
+        offHelp:
+          'Ask nothing about trust: an untrusted --repo target is skipped, before it is cloned or fetched. Answers no ahead of the question --apply asks in a terminal.',
       },
       restack: {
-        kind: 'boolean',
+        kind: 'tristate',
+        offHelp: 'Do not restack this run, overriding a configured pr_update.restack: true.',
         help: "Update a whole stack in one run: a PR blocked on its parent is updated right after it, onto the parent's new head. With --pr or --branch, their stack ancestors are updated too.",
       },
       retryFailed: {
         kind: 'boolean',
-        help: 'Attempt PRs whose update already failed at their current head and base.',
+        help: 'Attempt PRs whose update already failed at their current head and base. Discards a kept worktree of such a PR first, whatever is in it.',
+      },
+      keepFailed: {
+        kind: 'tristate',
+        offHelp:
+          'Do not keep failed worktrees this run, overriding a configured pr_update.keep_failed: true.',
+        help: "Keep the worktree of a PR that ended conflict or failed, as evidence, where it ran in pr-update's cache directory, on a branch named for the PR, with a failed verify's log in it. The run goes on in a fresh worktree. Needs --apply.",
+      },
+      discardKept: {
+        kind: 'boolean',
+        help: 'Remove every kept worktree before the run. Needs --apply.',
       },
       repairAgent: {
         kind: 'enum',
@@ -399,6 +658,12 @@ export function updateCommand(seams: CliSeams) {
         kind: 'string',
         valueName: 'cmd',
         help: 'Repair a conflict no resolver claims by running this shell command in the update worktree (request as JSON on stdin). Beats repair.agent and repair.command in config; not with --repair-agent.',
+      },
+      repairMode: {
+        kind: 'enum',
+        choices: REPAIR_MODES,
+        valueName: 'mode',
+        help: "How the repair agent runs. headless (default) is unattended; interactive runs the agent's own CLI in this terminal (needs a terminal); terminal opens it in a detached tmux session and waits. Beats repair.mode in config. Needs a repair agent.",
       },
       strategy: {
         kind: 'enum',
@@ -413,8 +678,9 @@ export function updateCommand(seams: CliSeams) {
       },
     },
     exits: {
-      1: 'a PR ended conflict or failed',
-      14: 'the config file is invalid or unreadable',
+      1: 'a PR ended conflict or failed, git would not remove a kept worktree a discard named, or any other failure',
+      2: 'the command cannot run as typed, for example: a malformed flag, --repo or --pr, a --branch with no open PR, flags that do not go together or need --apply, a terminal the run needs and does not have, or a GIT_DIR that names another repository',
+      14: 'the config file is invalid or unreadable, or the machine file cannot take the answer about cloning (not YAML, or not a map)',
       [EXIT_UNTRUSTED]: "refused: the repository's config names commands it is not trusted to run",
     },
     examples: [
@@ -422,6 +688,7 @@ export function updateCommand(seams: CliSeams) {
       'update --apply --strategy rebase',
       'update --branch --apply',
       'update --pr 12 --apply --report out.json',
+      'update --apply --keep-failed',
     ],
     output: updateOutputSchema,
     kind: 'update',
@@ -435,10 +702,12 @@ export function updateCommand(seams: CliSeams) {
       flags.trust === true ||
       flags.repairAgent !== undefined ||
       flags.repairCommand !== undefined ||
+      flags.repairMode !== undefined ||
       flags.report !== undefined
         ? 'cli-only'
         : 'all',
     async run({ flags }, ctx) {
+      checkCheckout(ctx, seams)
       const branch = branchOf(flags, ctx.cwd, seams)
       // A report left by an earlier run must not be mistaken for this run's.
       const reportFile = flags.report === undefined ? undefined : resolve(ctx.cwd, flags.report)
@@ -455,30 +724,83 @@ export function updateCommand(seams: CliSeams) {
       if (flags.repairAgent !== undefined && flags.repairCommand !== undefined) {
         throw new UsageError('--repair-agent and --repair-command are mutually exclusive')
       }
-      // A repair chosen on the command line is the person's own consent. It
-      // replaces whatever the project file names, which then never runs.
-      const repairFlag = flags.repairAgent !== undefined || flags.repairCommand !== undefined
+      // A repair chosen on the command line is the person's own consent. Either of
+      // --repair-agent and --repair-command replaces both of the project file's choices,
+      // which then never run; --repair-mode consents to the mode alone.
+      const consented: ('command' | 'agent' | 'mode')[] = [
+        ...(flags.repairAgent !== undefined || flags.repairCommand !== undefined
+          ? (['command', 'agent'] as const)
+          : []),
+        ...(flags.repairMode !== undefined ? (['mode'] as const) : []),
+      ]
       const refusal = await untrustedMessage({
         root: ctx.cwd,
-        project: repairFlag ? withoutRepairChoice(layers.project) : layers.project,
+        project:
+          consented.length > 0 ? withoutRepairChoice(layers.project, consented) : layers.project,
         local: layers.local,
-        trust: flags.trust,
+        trust: flags.trust === true,
         env: ctx.env,
       })
       if (refusal !== null) {
         throw new CommandError(refusal, { exit: EXIT_UNTRUSTED, code: 'untrusted' })
       }
       checkStart(ctx, layers, seams, flags)
-      const env: UpdateEnv = runEnv(
+      const repairCfg = layers.merged.pr_update.repair
+      // A repair command is headless; the configured mode applies to the agent it replaced.
+      const mode =
+        flags.repairMode ?? (flags.repairCommand === undefined ? repairCfg.mode : 'headless')
+      const agent =
+        flags.repairAgent ?? (flags.repairCommand === undefined ? repairCfg.agent : null)
+      const command =
+        flags.repairCommand ?? (flags.repairAgent === undefined ? repairCfg.command : null)
+      if (command !== null && mode !== 'headless') {
+        throw new UsageError(
+          `repair mode ${mode} runs an agent; it cannot be used with a repair command`,
+        )
+      }
+      // The agent shares stdout, which `--json` and a pipe own.
+      if (
+        flags.apply &&
+        agent !== null &&
+        mode === 'interactive' &&
+        (!canPrompt() || process.stdout.isTTY !== true)
+      ) {
+        throw new UsageError('repair mode interactive needs a terminal on stdin, stdout and stderr')
+      }
+      const ask = terminalAsker(seams)
+      const base = runEnv(
         ctx,
         layers,
         seams,
         {
           agent: flags.repairAgent ?? null,
           command: flags.repairCommand ?? null,
+          mode: flags.repairMode ?? (flags.repairCommand === undefined ? null : 'headless'),
         },
         flags.remote,
+        (line) => ctx.note(line),
+        { dir: mirrorDirFlag(ctx, flags.mirrorDir), apply: flags.apply, ask },
       )
+      // A --repo target is gated by its own trust, whatever chose the command: the commands run
+      // in its files. --trust covers it too. The gate runs before the target is cloned or
+      // fetched, so before the question about cloning: an untrusted target is never the subject
+      // of that question. Only a run that writes asks about trust, and not under --no-trust.
+      const gate = targetTrustGate({
+        cfg: base.cfg,
+        trust: flags.trust === true,
+        env: ctx.env,
+        ...(flags.apply && flags.trust === undefined ? { ask } : {}),
+      })
+      const env: UpdateEnv = {
+        ...base,
+        // Under `checkout: local` a target with no checkout is never cloned, so it is not asked
+        // about: `provide` skips it with its own reason, and no grant is saved for nothing.
+        targetTrust: (target) =>
+          target.path === null && base.clones.consent().consent === 'local'
+            ? Promise.resolve(null)
+            : gate(target),
+      }
+      noteOldPlace(ctx)
       let out: UpdateOutput
       try {
         out = await runUpdate(
@@ -493,9 +815,11 @@ export function updateCommand(seams: CliSeams) {
             confirmPush: flags.confirmPush,
             pr,
             ...(branch !== undefined ? { branch } : {}),
-            trust: flags.trust,
+            trust: flags.trust === true,
             retryFailed: flags.retryFailed,
-            restack: flags.restack,
+            ...(flags.restack !== undefined ? { restack: flags.restack } : {}),
+            ...(flags.keepFailed !== undefined ? { keepFailed: flags.keepFailed } : {}),
+            ...(flags.discardKept ? { discardKept: true } : {}),
             ...(flags.strategy !== undefined ? { strategy: flags.strategy } : {}),
           },
           env,
@@ -510,6 +834,12 @@ export function updateCommand(seams: CliSeams) {
         }
         asUsage(e)
       }
+      // A forwarded signal stopped the run: exit 128 + its number, as forwarding itself would.
+      const interrupted = forwardedExitCode()
+      // A stopped run cleans up nothing more: the host wants it gone.
+      if (out.applied && interrupted === undefined) {
+        pruneAfterRun(ctx, seams, out, mirrorDirFlag(ctx, flags.mirrorDir))
+      }
       if (reportFile !== undefined) {
         try {
           writeReport(reportFile, out)
@@ -518,13 +848,14 @@ export function updateCommand(seams: CliSeams) {
         }
       }
       const listingFailure = reportRepoFailures(ctx, out)
-      // A forwarded signal stopped the run: exit 128 + its number, as forwarding itself would.
-      const interrupted = forwardedExitCode()
-      // A conflict or failed push exits 1 though the run completed, so a script need not read `counts`.
+      // A conflict, a failed push or a kept tree git would not remove exits 1 though the run
+      // completed, so a script need not read `counts` or `keptLeft`.
       const exit =
         interrupted ??
         listingFailure ??
-        (out.counts.conflict > 0 || out.counts.failed > 0 ? EXIT.error : EXIT.ok)
+        (out.counts.conflict > 0 || out.counts.failed > 0 || (out.keptLeft?.length ?? 0) > 0
+          ? EXIT.error
+          : EXIT.ok)
       return exit === EXIT.ok ? out : outcome(out, exit)
     },
     text: (out) => renderUpdateText(out),

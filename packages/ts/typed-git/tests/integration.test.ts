@@ -59,6 +59,15 @@ describe('integration verbs — argv', () => {
     expect(() => git.rebase('abc123', { upstream: '-x' })).toThrow(/upstream must not start/)
   })
 
+  test('rebase forkPoint emits --fork-point before the ref, and upstream wins over it', () => {
+    const { runner, calls } = recorder(res(0))
+    const git = new Git('/repo', { runner })
+    git.rebase('origin/topic', { forkPoint: true })
+    git.rebase('abc123', { upstream: 'def456', forkPoint: true })
+    expect(calls[0]).toEqual(['rebase', '--fork-point', 'origin/topic'])
+    expect(calls[1]).toEqual(['rebase', '--onto', 'abc123', 'def456'])
+  })
+
   test('rebase --continue stubs the editor through git config, not an env var', () => {
     const { runner, calls } = recorder(res(0))
     new Git('/repo', { runner }).rebaseContinue()
@@ -72,6 +81,15 @@ describe('integration verbs — argv', () => {
     git.checkout('origin/x', { branch: 'x', resetBranch: true, force: true })
     expect(calls[0]).toEqual(['checkout', '-b', 'x', 'origin/x'])
     expect(calls[1]).toEqual(['checkout', '--force', '-B', 'x', 'origin/x'])
+  })
+
+  test('checkout noTrack adds --no-track after the branch, and only with one', () => {
+    const { runner, calls } = recorder(res(0))
+    const git = new Git('/repo', { runner })
+    git.checkout('origin/x', { branch: 'x', resetBranch: true, noTrack: true })
+    git.checkout('origin/x', { noTrack: true })
+    expect(calls[0]).toEqual(['checkout', '-B', 'x', '--no-track', 'origin/x'])
+    expect(calls[1]).toEqual(['checkout', 'origin/x'])
   })
 
   test('checkoutSide separates paths with -- so a path cannot read as a ref', () => {
@@ -93,6 +111,16 @@ describe('integration verbs — argv', () => {
     const { runner, calls } = recorder(res(0))
     new Git('/repo', { runner }).lsFilesUnmerged()
     expect(calls[0]).toEqual(['ls-files', '-u', '-z'])
+  })
+
+  test('lsFilesUnmerged keeps a path that holds a newline or a carriage return', () => {
+    const sha = 'a'.repeat(40)
+    const rows = [`100644 ${sha} 2\ta\nb.txt`, `100644 ${sha} 3\tc\rd.txt`, '']
+    const { runner } = recorder(res(0, rows.join('\0')))
+    expect(new Git('/repo', { runner }).lsFilesUnmerged().map((e) => e.path)).toEqual([
+      'a\nb.txt',
+      'c\rd.txt',
+    ])
   })
 
   test('a structured forceWithLease pins the expected sha; true stays bare', () => {
@@ -150,6 +178,22 @@ describe('integration outcomes — exit 1 is not enough on its own', () => {
       runner: recorder(res(0, 'Already up to date.\n')).runner,
     }).merge('origin/main')
     expect(noop).toEqual({ status: 'clean', fastForward: false, alreadyUpToDate: true })
+  })
+
+  test("rerere's replay lines on stderr are read into rerereReplayed, each path once", () => {
+    const stderr =
+      "Resolved 'a.ts' using previous resolution.\n" +
+      "Resolved 'it's.txt' using previous resolution.\n" +
+      "Resolved 'a.ts' using previous resolution.\n" +
+      "Recorded preimage for 'f.txt'\n"
+    const out = new Git('/repo', { runner: recorder(res(1, CONFLICT_REPORT, stderr)).runner })
+    expect(out.merge('x')).toEqual({
+      status: 'conflict',
+      conflicts: ['f.txt'],
+      rerereReplayed: ['a.ts', "it's.txt"],
+    })
+    expect(out.rebase('x')).toMatchObject({ rerereReplayed: ['a.ts', "it's.txt"] })
+    expect(out.rebaseContinue()).toMatchObject({ rerereReplayed: ['a.ts', "it's.txt"] })
   })
 
   test('modify/delete is named too, and each path appears once', () => {
@@ -299,6 +343,45 @@ describe('real git — the conflict shapes a resolver must tell apart', () => {
   })
 })
 
+describe('real git — rerere', () => {
+  test('a replayed path is named in rerereReplayed; a binary conflict it never tracks is not', () => {
+    const r = makeGitFixture({ prefix: 'typedgit-rerere-' })
+    try {
+      const on = {
+        env: {
+          GIT_CONFIG_COUNT: '2',
+          GIT_CONFIG_KEY_0: 'rerere.enabled',
+          GIT_CONFIG_VALUE_0: 'true',
+          GIT_CONFIG_KEY_1: 'rerere.autoUpdate',
+          GIT_CONFIG_VALUE_1: 'false',
+        },
+      }
+      r.commit('base', { 's.txt': 'a\n', 'bin.dat': '\u0000base' })
+      r.git.checkout('main', { branch: 'pr' })
+      r.commit('pr', { 's.txt': 'pr\n', 'bin.dat': '\u0000pr' })
+      r.git.checkout('main')
+      r.commit('main', { 's.txt': 'main\n', 'bin.dat': '\u0000main' })
+      r.git.checkout('pr')
+      const first = r.git.merge('main', on)
+      expect(first).toMatchObject({ status: 'conflict' })
+      expect(first).not.toHaveProperty('rerereReplayed')
+      writeFileSync(join(r.dir, 's.txt'), 'resolved\n')
+      r.git.rawChecked(['checkout', '--ours', 'bin.dat'])
+      r.git.add(['.'])
+      r.git.commit({ message: 'merged', ...on })
+      r.git.rawChecked(['reset', '-q', '--hard', 'HEAD~1'])
+
+      expect(r.git.merge('main', on)).toMatchObject({
+        status: 'conflict',
+        rerereReplayed: ['s.txt'],
+      })
+      r.git.mergeAbort()
+    } finally {
+      r.cleanup()
+    }
+  })
+})
+
 describe('real git — merge-tree predicts without touching the worktree', () => {
   // On a git older than 2.38 these skip with the reason; the test after this
   // block checks what such a git gets instead.
@@ -358,7 +441,8 @@ describe('real git — merge-tree predicts without touching the worktree', () =>
   })
 
   test('-z returns a path needing quotes raw, not C-quoted', () => {
-    const odd = 'wéird "name".txt'
+    // A Windows file name cannot hold `"`; the `é` alone still needs quotes there.
+    const odd = process.platform === 'win32' ? 'wéird name.txt' : 'wéird "name".txt'
     branchWith('mt-odd-a', 'main', { [odd]: 'a\n' })
     branchWith('mt-odd-b', 'main', { [odd]: 'b\n' })
 

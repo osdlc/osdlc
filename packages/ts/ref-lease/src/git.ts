@@ -1,6 +1,9 @@
-/** Internal: the git client and failure reading shared by the operations. */
+/**
+ * The git client and failure reading shared by the operations. `GitOptions` and
+ * `gitOptionsOf` are public; the rest is internal.
+ */
 
-import { stderrOrError, type CommandResult } from '@osdlc/command-seam'
+import { stderrOrError, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { Git, type GitFailure } from '@osdlc/typed-git'
 
 import { GitFailed } from './errors.ts'
@@ -10,14 +13,41 @@ import { GitFailed } from './errors.ts'
  * default `process.cwd()`: it holds the objects a push sends and the mirror
  * refs a fetch writes. `env` is merged over the process environment for every
  * git call, for settings such as `GIT_SSH_COMMAND`.
+ *
+ * `runner` starts every git call the operation makes, as typed-git's `Git`
+ * client takes one: wrap it to set or clear variables in each child (typed-git's
+ * `withoutRepositoryVars` clears the `GIT_DIR` a git hook exports), or pass a
+ * fake in tests. It is called with `cwd` and git's arguments, without the
+ * binary name. Without it, `git` is found on an absolute `PATH` entry. No
+ * operation reads output as bytes, so there is no bytes runner to pass.
+ *
+ * An `undefined` field means the same as a missing one.
  */
 export interface GitOptions {
-  cwd?: string
-  env?: Readonly<Record<string, string>>
+  cwd?: string | undefined
+  env?: Readonly<Record<string, string>> | undefined
+  runner?: CommandRunner | undefined
 }
 
 export function client(opts: GitOptions): Git {
-  return new Git(opts.cwd ?? process.cwd(), opts.env ? { env: { ...opts.env } } : undefined)
+  return new Git(opts.cwd ?? process.cwd(), {
+    ...(opts.env === undefined ? {} : { env: { ...opts.env } }),
+    ...(opts.runner === undefined ? {} : { runner: opts.runner }),
+  })
+}
+
+/**
+ * Only the {@link GitOptions} of `opts`, with the missing ones left out, for
+ * code that passes its git settings on to an operation. A wrapper whose own
+ * options extend `GitOptions` passes `...gitOptionsOf(opts)`, so a field added
+ * here later reaches every call without another edit.
+ */
+export function gitOptionsOf(opts: GitOptions): GitOptions {
+  return {
+    ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }),
+    ...(opts.env === undefined ? {} : { env: opts.env }),
+    ...(opts.runner === undefined ? {} : { runner: opts.runner }),
+  }
 }
 
 /**

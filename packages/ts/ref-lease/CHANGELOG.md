@@ -1,5 +1,85 @@
 # @osdlc/ref-lease
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+
+## 0.4.0
+
+### Minor Changes
+
+- 6bf2bfa: Every option object takes `runner`, a command-seam `CommandRunner` that starts each git call the operation makes, as typed-git's `Git` client takes one. A caller run from a git hook can pass `withoutRepositoryVars()` so an inherited `GIT_DIR` does not send git to the hook's repository. Without it, git runs as before. `gitOptionsOf` picks `cwd`, `env` and `runner` out of an options object, for a wrapper that passes them on, and an `undefined` option now means the same as a missing one.
+
+## 0.3.9
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+
+## 0.3.8
+
+### Patch Changes
+
+- Updated dependencies [ebdb5ad]
+  - @osdlc/typed-git@0.22.0
+
+## 0.3.7
+
+### Patch Changes
+
+- 611c792: The protocol's conformance cases move from `tests/conformance/*.json` to the shared suite `packages/conformance/ref-lease/suite.json`, and the new `ref-lease` Rust crate runs them too. No change to the package's behaviour or API.
+
+## 0.3.6
+
+### Patch Changes
+
+- Updated dependencies [3f84b08]
+  - @osdlc/typed-git@0.21.0
+
+## 0.3.5
+
+### Patch Changes
+
+- a1651e3: README: the platform note says the tests run on Windows in the tier-2 workflow, which reports and never blocks.
+- Updated dependencies [1ba6088]
+  - @osdlc/typed-git@0.20.0
+
+## 0.3.4
+
+### Patch Changes
+
+- Updated dependencies [6d37030]
+- Updated dependencies [c8470d6]
+- Updated dependencies [0ce8abc]
+- Updated dependencies [9c0f5ae]
+  - @osdlc/command-seam@0.15.1
+  - @osdlc/typed-git@0.19.0
+
+## 0.3.3
+
+### Patch Changes
+
+- Updated dependencies [b0ff1b3]
+- Updated dependencies [cb56f16]
+  - @osdlc/typed-git@0.18.0
+
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [6236a97]
+  - @osdlc/typed-git@0.17.0
+
 ## 0.3.1
 
 ### Patch Changes

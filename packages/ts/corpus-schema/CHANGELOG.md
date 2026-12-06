@@ -1,5 +1,41 @@
 # @osdlc/corpus-schema
 
+## 0.8.0
+
+### Minor Changes
+
+- 2e6ae37: `x-files`, a new schema keyword: a type lists, by pattern, the files its type folder may hold besides its records. It has two lists. `record` covers the files a record folder owns, with paths from that folder, and `type` covers every other file that is not a record. A list that is present allows only what it names, an empty list allows no file, and a list that is absent leaves its level free. In a pattern `*` and `?` match within one path part and `**` matches any number of parts; a pattern with no `/` matches a file name at any depth. A file must pass the list of every type up its chain, so a type built with `x-extends` or `uses` can only narrow. A file that matches no pattern is an error: `<file>: (file): matches no pattern in x-files.record of type <type>`. Corpora with no `x-files` are checked as before.
+
+## 0.7.0
+
+### Minor Changes
+
+- 0a7762c: new: a `corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>` verb that writes a record skeleton from its type's schema: every required field, with `const` and `default` values, a `<a | b>` placeholder for each `enum`, and required objects built out, across `x-extends` and `uses`. It checks the id against the id rules and `x-id-pattern`, and refuses a taken one. With `--json` the fields fill the skeleton and the record is validated before it is written. The library exports `recordSkeleton(root, type)` and `newRecord(root, type, id, options)`.
+
+## 0.6.0
+
+### Minor Changes
+
+- fb0034a: `x-ref` and `x-ref-form` may sit at any depth: on a property of a nested object, on the items of a list nested in one, and on a list of objects' own properties, such as `hasEvidenceLines[].hasEvidenceItems[]`. Each value is checked as a top-level one is. An error line names the field with its path, such as `lines.0.items`. In `loadCorpus()`, a reference's `field` is the dotted property names and its `pointer` the full JSON Pointer, such as `/lines/0/items/1`. Other positions, such as under `allOf`, are still an error.
+- f9fc6f0: Add `corpus-schema types [--out <file>] <folder>` and `generateTypes(model)`: TypeScript types for a corpus's records, generated from its type schemas. One interface per type with the fields of the whole `x-extends` chain, `Ref<T>` for `x-ref` fields, and a `CorpusTypes` map from type name to interface.
+
+### Patch Changes
+
+- 3e9f995: validate: a file outside a record folder that fails as a record now gets a hint when it may be supporting data. That means it sits in a subfolder with no record file, or is a `.yaml`/`.json` file among mostly `.md` records. The hint says to add the record file (or set `x-record-file`) or to move the files under a `_` folder, and stays on the error's line. The `.yml` error gets one too. Messages only: which files are records is unchanged.
+
+## 0.5.3
+
+### Patch Changes
+
+- 3e9f995: validate: a file outside a record folder that fails as a record now gets a hint when it may be supporting data. That means it sits in a subfolder with no record file, or is a `.yaml`/`.json` file among mostly `.md` records. The hint says to add the record file (or set `x-record-file`) or to move the files under a `_` folder, and stays on the error's line. The `.yml` error gets one too. Messages only: which files are records is unchanged.
+
+## 0.5.2
+
+### Patch Changes
+
+- Updated dependencies [c2c14f1]
+  - @osdlc/markdown-link@0.11.0
+
 ## 0.5.1
 
 ### Patch Changes

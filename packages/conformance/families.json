@@ -1,4 +1,12 @@
 {
+  "agent-router": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/agent-router conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/agent-router", "name": "@osdlc/agent-router" },
+      { "language": "rust", "dir": "packages/rust/agent-router", "name": "agent-router" }
+    ]
+  },
   "config-layers": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/config-layers conformance:write",
@@ -14,20 +22,52 @@
       { "language": "ts", "dir": "packages/ts/corpus-schema", "name": "@osdlc/corpus-schema" }
     ]
   },
+  "etag-write": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/etag-write conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/etag-write", "name": "@osdlc/etag-write" },
+      { "language": "rust", "dir": "packages/rust/etag-write", "name": "etag-write" }
+    ]
+  },
+  "file-lock": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/file-lock conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/file-lock", "name": "@osdlc/file-lock" },
+      { "language": "rust", "dir": "packages/rust/osdlc-file-lock", "name": "osdlc-file-lock" }
+    ]
+  },
   "frontmatter-lossless": {
     "reference": "rust",
     "generator": "cargo run -p frontmatter-lossless --example conformance-write",
     "implementations": [
       { "language": "rust", "dir": "packages/rust/frontmatter-lossless", "name": "frontmatter-lossless" },
       { "language": "ts", "dir": "packages/ts/frontmatter-lossless", "name": "@osdlc/frontmatter-lossless" }
-      ]
-    },
+    ]
+  },
+  "gfm-table": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/gfm-table conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/gfm-table", "name": "@osdlc/gfm-table" },
+      { "language": "rust", "dir": "packages/rust/gfm-pipe-table", "name": "gfm-pipe-table" }
+    ]
+  },
   "intersect": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/intersect conformance:write",
     "implementations": [
       { "language": "ts", "dir": "packages/ts/intersect", "name": "@osdlc/intersect" },
       { "language": "rust", "dir": "packages/rust/glob-intersect", "name": "glob-intersect" }
+    ]
+  },
+  "markdown-contract": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/markdown-contract conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/markdown-contract", "name": "@osdlc/markdown-contract" },
+      { "language": "rust", "dir": "packages/rust/markdown-contract", "name": "markdown-contract" }
     ]
   },
   "markdown-link": {
@@ -54,6 +94,14 @@
     "implementations": [
       { "language": "ts", "dir": "packages/ts/path-guard", "name": "@osdlc/path-guard" },
       { "language": "rust", "dir": "packages/rust/path-guard", "name": "path-guard" }
+    ]
+  },
+  "ref-lease": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/ref-lease conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/ref-lease", "name": "@osdlc/ref-lease" },
+      { "language": "rust", "dir": "packages/rust/ref-lease", "name": "ref-lease" }
     ]
   },
   "tiered-dirs": {

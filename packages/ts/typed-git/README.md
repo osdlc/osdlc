@@ -39,7 +39,7 @@ The supported floor is git 2.34, the git of Ubuntu 22.04 LTS. CI tests the
 git that the GitHub-hosted runners ship. On 2026-10-20 that was git 2.55.0 on
 `ubuntu-latest` (Ubuntu 24.04) and git 2.56.0 on `macos-latest` (macOS 26), as
 the checkout step logs it. An `old git` job also runs this package's tests,
-and pr-update's and trust-repo's, on git 2.34 on Ubuntu 22.04, so the floor
+and pr-update's, trust-repo's and ecosystem's, on git 2.34 on Ubuntu 22.04, so the floor
 and the fallbacks below run against a real git. The behaviour tables below
 were measured against git 2.50.1.
 
@@ -103,7 +103,8 @@ The package is on the 0.x line. A breaking change ships only in a new minor
 release, with a CHANGELOG entry that starts with `Breaking:`.
 
 - `Git`, `AsyncGit`, `cliBackend`, the verbs, `git.try`, `git.soft`, the
-  URL and checkout helpers, and `./testing` are stable in 0.x.
+  URL, remote-matching and checkout helpers, and `./testing` are stable in
+  0.x.
 - `GitBackend`, `GitRequest`, `GitResults` and `partialBackend` are
   experimental. Each new verb adds a request kind, so a minor release can
   break a backend written as an exhaustive `switch`. Use `partialBackend`
@@ -125,8 +126,10 @@ release, with a CHANGELOG entry that starts with `Breaking:`.
 This package exists for plain TypeScript callers that want a synchronous form,
 typed results and a declared absence value per verb.
 
-The Rust crate `typed-git` is this package's twin. The two keep the same major
-and minor version. Their APIs differ. The crate is not on crates.io yet.
+The Rust crate [`typed-git`](https://crates.io/crates/typed-git) is this
+package's twin. Its version number is behind this package's: a later release
+of the crate closes the gap and takes this package's number. Their APIs
+differ.
 
 ## Quick look
 
@@ -313,6 +316,66 @@ record is two. A split written by hand often gets this wrong.
 under `{ long: true }`; a tree or submodule reports `null`, because `--long`
 prints `-` there and a fabricated `0` would be worse than nothing.
 
+## Diff output and the user's git configuration
+
+`diffText` and `diffAddedFile` return a plain unified diff with `a/` and `b/`
+prefixes and, by default, three lines of context. Both always pass `--no-color`,
+`--no-ext-diff`, `--no-textconv`, `--src-prefix=a/`, `--dst-prefix=b/`,
+`--no-relative`, `--submodule=short`, `--inter-hunk-context=0` and
+`--unified=3`, and both remove `GIT_DIFF_OPTS` from git's environment.
+`context: n` changes the last flag to `--unified=<n>`, so `diffText` with
+`context: 0` gives the changed lines alone. `diffAddedFile` takes `context` too,
+so a caller can pass the same options to both verbs, but it changes nothing
+there: a diff from `/dev/null` is one all-added hunk with no context lines.
+`diffText` also takes `findRenames: true` (`-M`), which reads a moved file as
+one rename patch whatever `diff.renames` says. It also turns
+`diff.renames=copies` off, so a new file that copies a changed one is a plain
+add, not a `copy from`/`copy to` patch.
+
+So `color.ui`, `color.diff`, `diff.external`, a `diff.<driver>.command` or
+textconv driver, `diff.noprefix`, `diff.mnemonicPrefix`, `diff.srcPrefix`,
+`diff.dstPrefix`, `diff.relative`, `diff.submodule`, `diff.context`,
+`diff.interHunkContext` and `GIT_DIFF_OPTS` do not change the text, and none
+of them stops `git apply` taking it.
+
+Other settings still change the text:
+
+- rename detection: `diff.renames`, unless `findRenames` is set, and
+  `diff.renameLimit`, past which git stops looking for renames and only warns
+  on stderr;
+- `diff.algorithm`, which changes which lines read as changed, and so the line
+  counts, not just the layout;
+- `diff.indentHeuristic`, which moves where a hunk starts;
+- `diff.ignoreSubmodules` and `submodule.<name>.ignore`, which can hide a
+  submodule change;
+- `core.quotePath`: with `false`, a non-ASCII path is printed raw, not
+  C-quoted;
+- `diff.orderFile`, which changes the order of the files;
+- `diff.suppressBlankEmpty`, under which a blank context line loses its
+  leading space;
+- `core.abbrev`, which changes the length of the hashes on the `index` line;
+- a `diff.<driver>.xfuncname`, which changes the function name after `@@`;
+- a `-diff` or `binary` attribute, which prints `Binary files … differ` in
+  place of a patch (`binary: true` writes a binary patch instead);
+- clean filters and end-of-line conversion (`core.autocrlf`, and the `text`,
+  `eol` and `filter` attributes), which change the working-tree content git
+  compares.
+
+`diffNameStatus` passes `--no-relative`, so its paths are relative to the
+repository root and cover the whole repository when the cwd is below the
+root. It passes `--no-color` as a guard: git does not colour that output.
+
+`diffNameOnly`, `diffStat` and `diffCheck` still follow `diff.relative`. From
+a folder below the root their paths are relative to that folder and changes
+outside it are left out, so their paths can differ from `diffNameStatus`'s.
+
+These verbs follow the user's colour setting. Under `color.ui=always` their
+output holds escape codes: `diffStat`, `diffCheck`, `log` and `logLines` with
+no `format`, and `grep` without `noColor`. Verbs that read a fixed machine
+format, such as `diffNameOnly`, `diffTree`, `statusPorcelain`,
+`statusEntries`, `branches` and `worktrees`, get no escape codes: git does not
+colour that output.
+
 ## Exit codes that are answers
 
 Two verbs carry their answer in the exit code rather than in stdout. Both are
@@ -407,6 +470,24 @@ authoritative list. Its stage detail is also what tells the shapes apart:
 all of 1/2/3 is both-modified, 1+3 is we-deleted, 1+2 is they-deleted, 2+3
 with no base is add/add. A resolver that assumes both-modified deletes files.
 For the paths alone, `diffNameOnly({ diffFilter: "U" })` is cheaper.
+
+With git's rerere on, a conflict outcome also carries `rerereReplayed`, the
+paths rerere says it resolved from a recorded resolution (its `Resolved
+'<path>' using previous resolution.` line on stderr), when there are any.
+Under `rerere.autoUpdate=false` such a path is still unmerged in the index,
+so `lsFilesUnmerged()` cannot tell it apart, and neither can subtracting
+`git rerere remaining`: a binary or `-merge` conflict rerere never tracks is
+missing from that list too.
+
+The list is git's words as printed, and git prints a path unquoted. A file
+whose name holds a newline, anywhere in the conflict, can put a `Resolved`
+line for another path on stderr. Before acting on `rerereReplayed`, read the
+conflicted paths with `lsFilesUnmerged()` or `diffNameOnly({ diffFilter: "U"
+})`, which use `-z`, and ignore the list when any of them holds a newline or a
+carriage return. After `rebaseContinue`, check the paths that conflicted at
+the rebase's earlier stops too. `--continue` prints rerere's `Recorded
+resolution for '<path>'.` for the stop before, whose paths no longer
+conflict, before it stops again.
 
 `merge`, `rebase` and `rebaseContinue` run with `LC_ALL=C`, over the client,
 backend and call `env`, so `fastForward`, `alreadyUpToDate` and `conflicts` do
@@ -621,6 +702,24 @@ if (git.hasHistory()) git.log({ format: "%H" });
 const r = git.try.log({ format: "%H" });
 ```
 
+### Excluding refs
+
+`notRefs` lists revs to leave out. `notRefSets` leaves out whole sets of refs
+with git's selectors, so you do not list them yourself:
+
+```ts
+// Commits on HEAD that no remote-tracking ref has: git log HEAD --not --remotes
+git.logLines({ rev: "HEAD", notRefSets: { remotes: true }, format: "%h %s" });
+// Only origin's: --not --remotes=origin
+git.log({ rev: "HEAD", notRefSets: { remotes: "origin" } });
+```
+
+`remotes`, `branches` and `tags` take `true` for every ref of the kind, or a
+pattern; `glob` takes a list of patterns under `refs/`. A pattern with no `?`,
+`*` or `[` matches as a prefix, as git reads it. An empty pattern throws a
+`TypeError`. Both options follow one `--not`: a second `--not` would turn the
+exclusion back off.
+
 ## Refs, remotes and history
 
 ```ts
@@ -669,8 +768,10 @@ trailing argument that is not a string.
 A ref, remote, URL, path, ref pattern or config key argument that starts with
 `-` could be read by git as an option, for example `--upload-pack=...` or
 `--output=<file>`. Every verb that takes such an argument refuses it: they throw a `TypeError`
-before git runs. In `log` this covers `rev`, `range` and each `notRefs` entry.
-In `diffNameOnly` and `diffStat` it covers each `rangeArgs` token. The message is
+before git runs. In `log` this covers `rev`, `range` and each `notRefs` entry;
+a `notRefSets` pattern is part of its `--remotes=` token, so it needs no check.
+In `diffNameOnly` and `diffStat` it covers each `rangeArgs` token, and in `checkAttr`
+each attribute name, which `--stdin` leaves no `--` to fence off. The message is
 `typed-git: <verb>: <param> must not start with "-" (got "...")`. `try` and
 `soft` do not catch it, because it is a `TypeError`. On `AsyncGit` with
 `cliBackend` it is a rejection. A backend that is not the CLI gets the request
@@ -687,6 +788,10 @@ take as unset. `clone` and `fetch` refuse a `depth` that is not a positive
 integer. Both checks throw a `TypeError` before git runs.
 
 ### Queries
+
+The paths `topLevel()`, `gitCommonDir()`, `gitDir()`, `mainCheckout()` and
+`worktrees()` give are in Node's form: on Windows `C:\x`, not the `C:/x` git
+prints, so they compare equal to the paths `node:path` makes.
 
 "Absence" is the exit code this verb declares as an answer. Any other non-zero
 exit throws the classified failure.
@@ -706,7 +811,7 @@ exit throws the classified failure.
 | `mainCheckout()` | the parent of `gitCommonDir()` when that is `<checkout>/.git`, else `core.worktree` or the main worktree | `null` outside a repository, or for a bare store |
 | `symbolicRef(ref)` | `symbolic-ref <ref>` | `128` → `null` |
 | `currentBranch()` | `branch --show-current` | none — `null` when detached |
-| `statusPorcelain({ paths })` | `status --porcelain` | none |
+| `statusPorcelain({ paths })` | `status --porcelain --untracked-files=normal`, so `status.showUntrackedFiles=no` hides nothing | none |
 | `statusEntries({ ignored })` | `status --porcelain -z --untracked-files=all [--ignored]` | none — `{ x, y, path }` rows; a rename is one row, with the source dropped; `ignored` adds each ignored file as a `!` row |
 | `isDirty({ paths })` | `statusPorcelain().length > 0` | none |
 | `hasStagedChanges()` | `diff --cached --quiet` | `1` → `true`, `0` → `false` — on an unborn HEAD the index is compared against the empty tree; outside a repository (`129`) it throws |
@@ -722,17 +827,19 @@ exit throws the classified failure.
 | `lsRemote(remote, pattern, { heads, tags })` | `ls-remote` | none |
 | `checkIgnore(paths)` | `check-ignore --stdin -z` | `1` → empty set (none ignored) |
 | `checkIgnoreVerbose(paths)` | `check-ignore -v --stdin -z` | `1` → empty list; rows are `{ path, source, line, pattern }`, a `!` pattern is a negation |
+| `checkAttr(attrs, paths)` | `check-attr --stdin -z <attr>...` | none — a `{ path, attr, value }` row per path and attribute; `value` is `set`, `unset`, `unspecified` or the text after `=` |
 | `lsFiles({ cached, others, excludeStandard, directory, paths })` | `ls-files -z` | none |
 | `lsFilesTagged()` | `ls-files -v -z` | none — `{ tag, path }` rows; `S` is skip-worktree, lowercase is assume-unchanged |
 | `submodules()` | `ls-files --stage -z` | none — `{ path, commit }` per gitlink in the index; whether one is checked out is on disk (its `.git`) |
+| `submoduleUpdate()` | `-c protocol.file.allow=never -c protocol.ext.allow=never submodule update --init --recursive --checkout` | none; refuses `file`/`ext` URLs — checks out each submodule, nested ones too, at the commit the tree pins; clones those not yet initialised, so a `.gitmodules` URL is fetched |
 | `forEachRef(pattern, { format, sort, count })` | `for-each-ref` | none — lines verbatim |
 | `refs(pattern)` | `forEachRef` + `parseRefRows` | none |
 | `diffNameOnly({ cached, diffFilter, rangeArgs, paths })` | `diff --name-only -z` | none |
-| `diffNameStatus({ cached, range, noRenames, paths })` | `diff --name-status -z` | none |
+| `diffNameStatus({ cached, range, noRenames, paths })` | `diff --no-color --no-relative --name-status -z [--cached] [--no-renames] [range] [--] [paths]` | none — `--` is passed once, when there is a range or a path, so git never reads the range as a path |
 | `diffStat({ rangeArgs, paths })` | `diff --stat` | none — raw stdout |
 | `diffCheck({ paths })` | `diff --check` | `1`, `2` → `{ ok: false, output }` |
-| `diffText(rev?, { staged, binary, paths })` | `diff [--cached] [--binary] [rev]` | none — empty string only when nothing differs; a bad rev or a non-repository throws; `binary` writes a binary file's change as a patch `git apply` replays |
-| `diffAddedFile(relPath)` | `diff --no-index -- /dev/null <path>` | none — exit 1 with output is success; exit 1 with no output, or exit 2, throws |
+| `diffText(rev?, { staged, binary, context, findRenames, paths })` | `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --inter-hunk-context=0 --unified=<context, default 3> [--cached] [--binary] [-M] [rev] [--] [paths]`, without `GIT_DIFF_OPTS` | none — empty string only when nothing differs; a bad rev or a non-repository throws; `--` is passed once, when there is a rev or a path, so git never reads the rev as a path; the text is plain under the [settings the flags pin](#diff-output-and-the-users-git-configuration); `binary` writes a binary file's change as a patch `git apply` replays |
+| `diffAddedFile(relPath, { context })` | `diff --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-relative --submodule=short --inter-hunk-context=0 --unified=<context, default 3> --no-index -- /dev/null <path>`, without `GIT_DIFF_OPTS` | none — exit 1 with output is success; exit 1 with no output, or exit 2, throws; the text is plain, as for `diffText`; `context` is checked but changes nothing |
 | `log(opts)` | `log` | none — raw stdout, unsplit |
 | `logLines(opts)` | `log`, split and filtered | none |
 | `lsTree(rev, { recursive, long, paths })` | `ls-tree -z` | none |
@@ -745,6 +852,8 @@ exit throws the classified failure.
 | `commitTree(tree, { parents, message })` | `commit-tree <tree> [-p <parent>]... -m <message>` | none — writes an object and no ref; needs a git identity |
 | `hashObject(content, { write })` | `hash-object [-w] --stdin` | none — the blob sha; `write` stores the blob; `content` goes on stdin as UTF-8, unfiltered |
 | `mktree(entries)` | `mktree -z` | none — writes a tree object and no ref; each entry is `{ mode, type?, sha, path }`, one name per entry; a duplicate name, a mode git does not write, a name git reads as `.git` (including `git~1`, `.git.` and the HFS+ spellings), or a `.gitmodules` that is not a file, each of which `git fsck --strict` reports, throws a `TypeError` |
+| `readTree(rev)` | `read-tree <rev>` | none — loads the tree into the index and leaves the working tree alone; pass `env: { GIT_INDEX_FILE }` on the call to use a temporary index |
+| `writeTree()` | `write-tree` | none — the tree sha of the index; writes objects and no ref; a conflicted index throws |
 | `remotes()` | `remote` | none — names, not remotes |
 | `remote()` | `remote` | none — deprecated alias of `remotes()` |
 | `remoteGetUrl(name, { push })` | `remote get-url [--push] <name>` | `2` → `null` (unknown remote) — the first URL |
@@ -766,7 +875,8 @@ Integration, declares exit 1 absent and returns the rejected refs.
 
 | Method | git |
 | --- | --- |
-| `fetch(remote, refspec, { prune, quiet, noWriteFetchHead, depth, noTags })` | `fetch` |
+| `fetch(remote, refspec, { prune, refmap, quiet, noWriteFetchHead, depth, noTags })` | `fetch` — `prune: true` is `--prune`, `prune: false` is `--no-prune` (beats `fetch.prune` and `remote.<name>.prune`), no `prune` passes neither; `refmap` is `--refmap=<refspec>`, and `refmap: ''` writes only the refspecs given |
+| `fetchMany(remotes, { prune, quiet, noWriteFetchHead, noTags, jobs })` | `fetch --multiple [--jobs=<n>]` — every remote in one call, `jobs` at once; `prune` as for `fetch`; no `refmap`, which git ignores with `--multiple`; an empty list or a `jobs` that is not a positive integer throws a `TypeError` |
 | `add(paths, { all, update, intentToAdd })` | `add` (paths go after `--`) |
 | `commit({ message, body } \| { messageFile } \| { messageStdin }, plus { allowEmpty, amend, noVerify, signoff, paths } in the same object)` | `commit` — one argument, e.g. `commit({ message, allowEmpty: true })`; one message source, enforced by the types; `messageStdin` is `-F -` with the string on stdin, no temp file. `paths` appends `-- <paths…>`: only those paths are committed, from the working tree, and anything else staged stays staged. An empty `paths` throws a `TypeError`, because git would commit everything staged |
 | `configSet(key, value, { scope })` | `config` |
@@ -774,7 +884,7 @@ Integration, declares exit 1 absent and returns the rejected refs.
 | `init(path, { bare, initialBranch, quiet })` | `init` |
 | `clone(url, dest, { depth, branch, bare, mirror, singleBranch, noTags, quiet })` | `clone` — a relative `dest` resolves in the client's working directory; `branch` takes a branch or a tag, not a sha; with `mirror`, `noTags` has no effect and `singleBranch` holds for the clone only |
 | `resetHard(rev)` | `reset --hard` |
-| `clean({ directories })` | `clean -f`, or `-fd` — ignored files are kept |
+| `clean({ directories, nested })` | `clean -f`, `-fd`, `-ffd` with `nested` (also nested repositories) — ignored files are kept |
 | `deleteBranch(name, { force })` | `branch -d` / `-D` |
 | `deleteRef(ref, { expected })` | `update-ref -d <ref> <expected>` — refuses when `ref` has moved |
 | `updateRef(ref, sha, { oldSha, reason })` | `update-ref [-m <reason>] <ref> <sha> <oldSha>` — refuses when `ref` is not at `oldSha`; `oldSha: null` refuses when `ref` exists. `ref` is `HEAD` or a full `refs/…` name, and `oldSha` a full sha; anything else throws a `TypeError` |
@@ -787,7 +897,7 @@ Integration, declares exit 1 absent and returns the rejected refs.
 | `remoteSetHead(remote, { branch } \| { auto: true } \| { delete: true })` | `remote set-head <remote> <branch>\|--auto\|--delete` — exactly one, enforced by the types and at run time |
 | `remoteSetBranches(remote, branches, { add })` | `remote set-branches [--add]` — an empty `branches` throws a `TypeError`, because git would clear every fetch refspec |
 | `gc({ auto, aggressive, prune, quiet })` | `gc` — `prune` is a date such as `'now'` for `--prune=<date>`, or `false` for `--no-prune` |
-| `checkout(ref, { branch, resetBranch, force })` | `checkout` — `resetBranch` picks `-B` |
+| `checkout(ref, { branch, resetBranch, force, noTrack })` | `checkout` — `resetBranch` picks `-B`; `noTrack` adds `--no-track`, so the new branch gets no `branch.<name>.remote` or `.merge` |
 | `checkoutSide(side, paths)` | `checkout --ours\|--theirs --` |
 | `mergeAbort()` / `rebaseAbort()` | `merge --abort` / `rebase --abort` |
 
@@ -799,7 +909,7 @@ other non-zero exit throws.
 | Method | git | Returns |
 | --- | --- | --- |
 | `merge(ref, { noFf, noCommit, ffOnly, message })` | `merge --no-edit` | `MergeOutcome` — with `ffOnly`, a merge that cannot fast-forward throws |
-| `rebase(onto, { autostash, upstream })` | `rebase` (`--onto <onto> <upstream>` with `upstream`) | `RebaseOutcome` |
+| `rebase(onto, { autostash, upstream, forkPoint })` | `rebase` (`--onto <onto> <upstream>` with `upstream`; `--fork-point` with `forkPoint`) | `RebaseOutcome` |
 | `rebaseContinue()` | `-c core.editor=true rebase --continue` | `RebaseOutcome` |
 | `mergeTree(ours, theirs, { mergeBase })` | `merge-tree --write-tree --name-only -z` | `MergeTreeOutcome` |
 | `lsFilesUnmerged()` | `ls-files -u -z` | `UnmergedEntry[]` — mode, sha, stage, path |
@@ -859,6 +969,34 @@ file's change as a `GIT binary patch`, which is ASCII, so the string holds it
 intact and `rawChecked(["apply"], { input: patch })` replays it. A text file
 whose lines are not UTF-8 still loses bytes in `diffText`. Read that patch
 with `rawBytesChecked`.
+
+### Many objects at once
+
+`catFileBatch(names, { maxBytes, chunkBytes })` reads many objects, byte for
+byte, in a few processes rather than one `git show` each. `names` are anything
+`git cat-file` reads, such as `rev:path` or a sha. It runs
+`cat-file --batch-check` for the sizes, then `cat-file --batch` for the blobs
+within `maxBytes`, in groups of about `chunkBytes` (64 MiB). It returns a map
+from each name to one of:
+
+| `kind` | Fields | Meaning |
+| --- | --- | --- |
+| `text`, `binary` | `sha`, `size`, `bytes` | a blob; `binary` has a NUL in its first 8000 bytes |
+| `too-large` | `sha`, `size` | a blob over `maxBytes`; not read |
+| `not-blob` | `type`, `sha`, `size` | a tree, commit or tag, such as `rev:dir`; not read |
+| `missing` | | no such object, or a short sha that names more than one |
+
+```ts
+const got = git.catFileBatch(changed.map((p) => `HEAD:${p}`), { maxBytes: 1 << 20 });
+for (const [name, e] of got) if (e.kind === "text") scan(name, e.bytes.toString("utf8"));
+```
+
+`catFileBatchChunks` yields the map one group at a time, so a caller can use
+the bytes and drop them before the next read; `AsyncGit` has both, with
+`for await` on the chunks. A name that is empty or holds a newline, a NUL or a trailing CR
+throws `TypeError` (the protocol is one name per line). The entry `bytes` are
+views of the group's buffer. Both run on the `bytesRunner`, so they are
+experimental and throw `UnsupportedRequest` where `rawBytes` does.
 
 ## Driving the CLI, or something else
 
@@ -936,6 +1074,34 @@ accepts it too. The same holds for `bytesRunner`, the runner behind
 `rawBytes` (see [Byte-exact output](#byte-exact-output)). A fake `runner`
 needs a fake `bytesRunner` beside it before `rawBytes` can run.
 
+A git hook exports `GIT_DIR`, so a program it starts runs every git against
+the hook's repository, whatever directory it runs in. `withoutRepositoryVars(runner?)`
+wraps a runner so its children do not inherit `GIT_DIR`, `GIT_WORK_TREE`,
+`GIT_COMMON_DIR`, `GIT_INDEX_FILE`, the object-store variables or
+`GIT_CEILING_DIRECTORIES` (the list is `REPOSITORY_VARS`), and git finds the
+repository from the directory it runs in. A value a call sets itself still
+wins. It wraps any runner, so a program that runs git for you, such as `gh`,
+can go through it too.
+
+```ts
+const git = new Git(checkout, { runner: withoutRepositoryVars() });
+```
+
+`gitConfigEnv(entries, parent?)` gives the variables that set each
+`[key, value]` in `entries` for every git they reach, to pass as a call's
+`env`. It sets each one after whatever `parent` (default `process.env`)
+holds, both as the next `GIT_CONFIG_KEY_<n>` pair and at the end of
+`GIT_CONFIG_PARAMETERS`. git reads `GIT_CONFIG_PARAMETERS` last, so a `-c`
+that a parent git passed on, as to a program a git alias or hook started,
+does not win over it. `hooksOffEnv(parent?)` is `gitConfigEnv` with
+`core.hooksPath=/dev/null`: no hook runs, not even one a relative
+`-c core.hooksPath=.husky` points at in the checked-out files.
+
+```ts
+new Git(checkout, { runner: withoutRepositoryVars() }).checkout(sha, { env: hooksOffEnv() });
+new Git(clone).fetch('origin', undefined, { env: gitConfigEnv([['gc.auto', '0']]) });
+```
+
 The runner and result types, `CommandFailed`, `spawnRunner`, `spawnRunnerAsync`,
 `spawnRunnerBytes`, `spawnRunnerBytesAsync`, `runChecked`, `runCheckedAsync`
 and `asAsync` are re-exported from command-seam, so wiring a runner or catching
@@ -983,6 +1149,44 @@ parseRemoteRepo("ssh://git@ssh.github.com:443/acme/widgets.git");
 parseRemoteRepo("/srv/git/repo.git"); // null — a local path names no project
 ```
 
+`readRemote` reads a remote as `parseRemoteRepo` does, but resolves an SSH
+config alias first. A remote such as `git@github-work:acme/widgets.git`
+names a `Host` entry in `~/.ssh/config`, the usual setup for two accounts on
+one forge, so its host is not the forge's. `readRemote` asks `ssh -G` for the
+host behind it, as `gh` does, and reads the URL again with that host in
+place of the alias. So the answer is what `parseRemoteRepo` gives for the
+real host: lower-cased, `ssh.github.com` as `github.com`, a known host's
+`www.` dropped, and a GitLab nested group whole in `owner`. It asks only for an SSH
+remote (`ssh://`, `git+ssh://`, `ssh+git://` or scp-like; `isSshRemote`
+says which) whose host is not `github.com`. An alias ssh cannot resolve keeps
+its own name.
+
+The second argument is the resolver. `sshAliasResolver(runner?)` builds one
+that runs `ssh -G -- <alias>` from the home directory with a 5 s limit, and
+caches each answer for its own life. It passes ssh only a plain host name:
+labels of letters, digits, `_` and `-`, joined by `.`, so `github_work`
+resolves. Any other alias, such as one holding `$(…)`, `;`, `%` or a space,
+keeps its own name with no ssh call.
+`ssh -G` reads your SSH config, and an OpenSSH before 9.6 puts the host into
+a `Match exec` command unchecked, while a checkout's own config chooses its
+remote's host. `runner` defaults to command-seam's
+`spawnRunner("ssh")`, found on absolute `PATH` entries only; pass a fake to
+test without ssh. Without a resolver, `readRemote` uses one built that way,
+shared by the process.
+
+`sameRepo(a, b)` says whether two coordinates name one repository: owner and
+repo in any letter case, and the host too when both carry one. A
+`RepoCoordinate` is `{ owner, repo, host? }`, so a `RemoteRepo` is one.
+
+```ts
+const resolve = sshAliasResolver(); // or sshAliasResolver(fakeRunner)
+readRemote("git@github-work:acme/widgets.git", resolve);
+// { host: "github.com", owner: "acme", repo: "widgets" }
+//   when ~/.ssh/config maps github-work to ssh.github.com
+sameRepo({ owner: "Acme", repo: "Widgets" }, { host: "github.com", owner: "acme", repo: "widgets" });
+// true — no host on the left, so the host is not compared
+```
+
 `parseRepoRef` answers the question a clone command asks. Given anything a
 person might paste (a clone URL, the page of a pull request or a file, a bare
 `owner/repo`), which repository is it, and what does `git clone` take? It returns
@@ -1002,7 +1206,9 @@ parseRepoRef("./a/local/path"); // null — the input names no repository
 ## Subpath exports
 
 `@osdlc/typed-git/client` is everything above except the URL parsers
-(`parseGitUrl`, `gitSshUrl`, `parseRemoteRepo`, `parseRepoRef` and their types) and the checkout
+(`parseGitUrl`, `gitSshUrl`, `parseRemoteRepo`, `parseRepoRef` and their types),
+the remote matching built on them (`readRemote`, `sshAliasResolver`,
+`isSshRemote`, `sameRepo` and their types) and the checkout
 walks (`checkoutRoot`, `discoverCheckouts`, `scanForCheckouts`, their types,
 `DEFAULT_MAX_DEPTH` and `DEFAULT_WARN_AFTER`). It has no `hosted-git-info` on
 your module graph. That package stays in `dependencies` either way, so this

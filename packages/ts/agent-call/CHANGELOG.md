@@ -1,5 +1,30 @@
 # @osdlc/agent-call
 
+## 0.16.0
+
+### Minor Changes
+
+- cd3c10f: `ClaudeSessionFlags` gains `allowedTools`: the tools an interactive claude session may use in every turn without asking. `claudeSessionArgv` passes them as one comma-joined `--allowedTools` value, before `--append-system-prompt`, and `claudeResumeArgv` passes them again on resume, since claude does not keep them with the session. An empty list adds no flag. Existing calls are unchanged.
+
+## 0.15.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
+## 0.15.0
+
+### Minor Changes
+
+- fa8118b: New experimental `interactiveArgv(tool, spec)`: the command line of an interactive session (claude, codex, cursor, pi, opencode), with the first message guarded behind `--`, beside the headless adapters. `hasInteractiveArgv` says which tools have one. Claude's session flags move here too: `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`, `CLAUDE_HOOK_EVENTS` and the `ClaudeSessionFlags`, `ClaudeLaunchFlags` and `InteractiveSpec` types. Existing calls are unchanged.
+- 63b5800: Add `permissions.tools`, the exact set of built-in tools (claude `--tools`, `--tools ""` for `[]`; dropped on the other adapters), also read from a run spec's `permissions.tools`. Add the `onSpawn` run option, called once after the process starts with its `pid` and `argv`.
+
+### Patch Changes
+
+- Updated dependencies [6d37030]
+  - @osdlc/command-seam@0.15.1
+
 ## 0.14.0
 
 ### Minor Changes

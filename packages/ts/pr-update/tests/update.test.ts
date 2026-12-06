@@ -10,19 +10,31 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { existsSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isatty } from 'node:tty'
 
 import type { CodeHost, CodeHostPrDetail } from '@osdlc/code-host'
 import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
+import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { forwarded } from './support-signal.ts'
+import { homeUnder } from './support.ts'
 import { prUpdateConfigSchema, type PrUpdateConfig } from '../src/config.ts'
 import type { AttemptStore, Ports } from '../src/ports.ts'
 import { prKey, type SurveyReport } from '../src/survey.ts'
-import { attemptsDir, fileAttemptStore, listAttempts } from '../src/update/attempts.ts'
+import { fileAttemptStore, listAttempts } from '../src/update/attempts.ts'
 import type { UpdateResult, UpdateTarget } from '../src/update/execute.ts'
 import {
   applyStrategyOverride,
@@ -39,6 +51,13 @@ import {
 vi.mock('@osdlc/command-seam', async (original) =>
   (await import('./support-signal.ts')).mockForwarding(original),
 )
+
+/** Where `fakePorts` puts every repository's run worktrees and kept trees: one folder per test. */
+let home: string
+beforeEach(() => {
+  home = realpathSync.native(mkdtempSync(join(tmpdir(), 'pr-update-home-')))
+})
+afterEach(() => rmSync(home, { recursive: true, force: true }))
 
 function cfg(patch: Record<string, unknown> = {}): PrUpdateConfig {
   return { ...prUpdateConfigSchema.parse({}), ...patch } as PrUpdateConfig
@@ -102,7 +121,15 @@ function row(patch: Record<string, unknown> = {}) {
 
 function report(rows: ReturnType<typeof row>[], cycles: number[] = []): SurveyReport {
   return {
-    repos: [{ repo: 'o/r', measurable: true, fetched: true, cycles }],
+    repos: [
+      {
+        repo: 'o/r',
+        measurable: true,
+        checkout: { path: '/repo', source: 'root' },
+        fetched: true,
+        cycles,
+      },
+    ],
     prs: rows as SurveyReport['prs'],
     counts: {
       total: rows.length,
@@ -174,6 +201,12 @@ describe('selectTargets', () => {
     expect(notFound).toEqual(['#999', 'o/r#998'])
   })
 
+  test('an owner/name#N selector matches in any letter case, as --repo does', () => {
+    const { targets, notFound } = selectTargets(report([row({ number: 1 })]), ['O/R#1'])
+    expect(targets.map((t) => t.number)).toEqual([1])
+    expect(notFound).toEqual([])
+  })
+
   test('a PR in a base/head cycle is reported in skipped, not lost or "not found"', () => {
     const cyclic = report([row({ number: 1 })], [3, 4])
     const reason = 'in a base/head cycle; no stack order to update it in'
@@ -202,8 +235,20 @@ describe('selectTargets — several repositories holding the same PR number', ()
     return {
       ...report([row({ repo: 'a/x', head: 'ax' }), row({ repo: 'b/y', head: 'by' })]),
       repos: [
-        { repo: 'a/x', measurable: true, fetched: true, cycles: cycles.a ?? [] },
-        { repo: 'b/y', measurable: true, fetched: true, cycles: cycles.b ?? [] },
+        {
+          repo: 'a/x',
+          measurable: true,
+          checkout: { path: '/a', source: 'located' },
+          fetched: true,
+          cycles: cycles.a ?? [],
+        },
+        {
+          repo: 'b/y',
+          measurable: true,
+          checkout: { path: '/b', source: 'located' },
+          fetched: true,
+          cycles: cycles.b ?? [],
+        },
       ],
     }
   }
@@ -420,6 +465,7 @@ function fakePorts(overrides: Partial<Ports> = {}): Ports {
     locate: () => null,
     runVerb: (): CommandResult => ({ exitCode: 0, stdout: '', stderr: '' }),
     resolveVerifyVerbs: async () => [],
+    targetHome: (t) => homeUnder(home)(t),
     ...overrides,
   }
 }
@@ -623,7 +669,7 @@ describe('runUpdate — failed attempts', () => {
     fx.worker.git.push('origin', 'main')
     branchOff('topic', { 'shared.txt': 'topic\n' })
     commitOn('main', { 'shared.txt': 'main\n' })
-    file = attemptsDir(fx.worker.dir)
+    file = join(home, 'attempts')
   })
   afterEach(() => {
     forwarded.signal = undefined
@@ -664,6 +710,31 @@ describe('runUpdate — failed attempts', () => {
     fx.worker.git.fetch('origin')
     expect(fx.worker.git.resolveRef('origin/clean')).toBe(before)
     expect(existsSync(file)).toBe(false)
+  })
+
+  test('verify: detect asks resolveVerifyVerbs once per PR, with the update worktree and PR number', async () => {
+    branchOff('clean', { 'c.txt': 'c\n' })
+    commitOn('main', { 'd.txt': 'd\n' })
+    const asked: { checkout: string; pr?: number | undefined; which: string }[] = []
+    await update(
+      { strategy: 'rebase' },
+      {
+        branches: ['clean'],
+        cfg: { verify: 'detect' },
+        ports: {
+          resolveVerifyVerbs: async ({ which, checkout, pr }) => {
+            asked.push({ which, checkout, pr })
+            return []
+          },
+        },
+      },
+    )
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.which).toBe('detect')
+    expect(asked[0]?.pr).toBe(1)
+    expect(asked[0]?.checkout.startsWith(join(home, 'worktrees', 'github.com', 'o', 'r'))).toBe(
+      true,
+    )
   })
 
   test('a dry run with --confirm-push needs no terminal and never asks', async () => {
@@ -873,6 +944,84 @@ describe('runUpdate — a located repository', () => {
   })
 })
 
+describe("runUpdate — the project root's run worktree", () => {
+  let fx: ReturnType<typeof makeBareAndWorker>
+  let markers: string
+
+  beforeEach(() => {
+    fx = makeBareAndWorker({ initialBranch: 'main' })
+    fx.worker.commit('initial', { 'README.md': 'fixture\n' })
+    fx.worker.git.push('origin', 'main')
+    markers = join(fx.parent, 'markers')
+    mkdirSync(markers)
+    // The PR's head commits husky-style hooks, which write a marker when they run.
+    const { git } = fx.worker
+    git.checkout('main', { branch: 'topic' })
+    const files: Record<string, string> = { 'a.txt': 'a\n' }
+    for (const hook of ['post-checkout', 'pre-push']) {
+      files[`.husky/${hook}`] = `#!/bin/sh\n: > '${join(markers, hook)}'\n`
+    }
+    fx.worker.commit('topic work, with hooks', files)
+    for (const hook of ['post-checkout', 'pre-push']) {
+      chmodSync(join(fx.worker.dir, '.husky', hook), 0o755)
+      git.raw(['update-index', '--chmod=+x', `.husky/${hook}`])
+    }
+    git.raw(['commit', '-q', '--amend', '--no-edit'])
+    git.push('origin', 'topic')
+    git.checkout('main')
+    fx.worker.commit('main moves', { 'b.txt': 'b\n' })
+    git.push('origin', 'main')
+    git.fetch('origin')
+    // The project's own checkout points core.hooksPath at the folder the PR commits.
+    git.raw(['config', 'core.hooksPath', '.husky'])
+  })
+  afterEach(() => fx.cleanup())
+
+  test('runs none of the hooks a PR commits under a relative core.hooksPath', async () => {
+    // The control: checking the PR's head out in a worktree of the root fires its post-checkout.
+    const control = join(fx.parent, 'control')
+    fx.worker.git.raw(['worktree', 'add', '-q', '--detach', control, 'origin/main'])
+    new Git(control).raw(['checkout', '-q', '--detach', 'origin/topic'])
+    expect(readdirSync(markers)).toEqual(['post-checkout'])
+    fx.worker.git.raw(['worktree', 'remove', '--force', control])
+    rmSync(join(markers, 'post-checkout'))
+
+    const headSha = fx.worker.git.resolveRef('origin/topic')
+    const detail: CodeHostPrDetail = {
+      number: 5,
+      title: 'topic',
+      url: 'https://github.com/o/r/pull/5',
+      baseRef: 'main',
+      headRef: 'topic',
+      headSha,
+      isDraft: false,
+      labels: [],
+      reviewCount: 0,
+      isCrossRepository: false,
+    }
+    const real = spawnRunner('git')
+    const git: CommandRunner = {
+      run: (argv, opts) => real.run(argv, { ...opts, env: { ...IDENTITY, ...opts.env } }),
+    }
+    const out = await runUpdate(
+      // The root's own repository, found where the run started.
+      { ...ARGS, repo: ['o/r'], apply: true, strategy: 'merge' },
+      {
+        projectRoot: fx.worker.dir,
+        dryRun: false,
+        git,
+        gh: UNREACHABLE_GH,
+        codeHost: () =>
+          ({ listPrDetails: () => ({ ok: true, value: [detail] }) }) as unknown as CodeHost,
+        cfg: cfg(),
+        ports: fakePorts({ locate: () => fx.worker.dir }),
+      },
+    )
+    expect(out.results.map((r) => [r.number, r.status, r.pushed])).toEqual([[5, 'updated', true]])
+    expect(readdirSync(markers)).toEqual([])
+  })
+})
+
 describe('runUpdate — two repositories that each hold a PR 1', () => {
   let a: ReturnType<typeof makeBareAndWorker>
   let b: ReturnType<typeof makeBareAndWorker>
@@ -949,6 +1098,18 @@ describe('runUpdate — two repositories that each hold a PR 1', () => {
     ])
   })
 
+  test("a host's located checkout keeps a worktree of the person's whose folder is missing", async () => {
+    const mine = join(realpathSync.native(join(b.worker.dir, '..')), 'mine')
+    b.worker.git.rawChecked(['worktree', 'add', '-q', '--detach', mine, 'main'])
+    rmSync(mine, { recursive: true, force: true })
+    const out = await run({})
+    expect(out.results.map((r) => r.status)).toEqual(['updated', 'updated'])
+    // Through typed-git, whose paths are in Node's form; git prints `C:/x` on Windows.
+    expect(b.worker.git.worktrees().map((w) => w.path)).toContain(mine)
+    expect(existsSync(join(b.worker.dir, '.pr-update'))).toBe(false)
+    expect(b.worker.git.rawChecked(['worktree', 'list', '--porcelain']).stdout).not.toContain(home)
+  })
+
   test('verify verbs are resolved once per repository, naming it and its checkout, and run there', async () => {
     const asked: { which: string; trust: boolean; repo: string; checkout: string }[] = []
     const ran: { verb: string; cwd: string }[] = []
@@ -963,12 +1124,13 @@ describe('runUpdate — two repositories that each hold a PR 1', () => {
       },
     })
     expect(asked).toEqual([
-      { which: 'check', trust: false, repo: 'a/x', checkout: a.worker.dir },
-      { which: 'check', trust: false, repo: 'b/y', checkout: b.worker.dir },
+      // A checkout other than the project root is named by its real path.
+      { which: 'check', trust: false, repo: 'a/x', checkout: realpathSync.native(a.worker.dir) },
+      { which: 'check', trust: false, repo: 'b/y', checkout: realpathSync.native(b.worker.dir) },
     ])
     expect(ran.map((r) => r.verb)).toEqual(['make check', 'cargo test'])
-    expect(ran[0]!.cwd.startsWith(join(a.worker.dir, '.pr-update'))).toBe(true)
-    expect(ran[1]!.cwd.startsWith(join(b.worker.dir, '.pr-update'))).toBe(true)
+    expect(ran[0]!.cwd.startsWith(join(home, 'worktrees', 'github.com', 'a', 'x'))).toBe(true)
+    expect(ran[1]!.cwd.startsWith(join(home, 'worktrees', 'github.com', 'b', 'y'))).toBe(true)
     expect(out.counts.updated).toBe(2)
   })
 
@@ -1158,7 +1320,11 @@ describe('runUpdate --restack — a three-level stack, against real git', () => 
     return fx.worker.git.resolveRef(`origin/${name}`)!
   }
 
-  async function run(patch: Partial<UpdateArgs>, ports: Partial<Ports> = {}) {
+  async function run(
+    patch: Partial<UpdateArgs>,
+    ports: Partial<Ports> = {},
+    cfgPatch: Partial<PrUpdateConfig> = {},
+  ) {
     calls = []
     const real = spawnRunner('git')
     const git: CommandRunner = {
@@ -1194,7 +1360,7 @@ describe('runUpdate --restack — a three-level stack, against real git', () => 
         gh: UNREACHABLE_GH,
         codeHost: () =>
           ({ listPrDetails: () => ({ ok: true, value: prs }) }) as unknown as CodeHost,
-        cfg: cfg(),
+        cfg: cfg(cfgPatch),
         ports: fakePorts({ locate: () => fx.worker.dir, ...ports }),
       },
     )
@@ -1246,6 +1412,28 @@ describe('runUpdate --restack — a three-level stack, against real git', () => 
     ])
   })
 
+  test('pr_update.restack: true restacks without the flag', async () => {
+    const out = await run(
+      { apply: true, strategy: 'merge', restack: undefined },
+      {},
+      { restack: true },
+    )
+    expect(out.results.map((r) => [r.number, r.restackedOnto])).toEqual([
+      [1, undefined],
+      [2, 1],
+      [3, 2],
+    ])
+  })
+
+  test('restack: false overrides pr_update.restack: true', async () => {
+    const out = await run({ apply: true, strategy: 'merge', restack: false }, {}, { restack: true })
+    expect(out.results.map((r) => r.number)).toEqual([1])
+    expect(out.skipped.map((s) => [s.number, s.reason])).toEqual([
+      [2, 'blocked on #1'],
+      [3, 'blocked on #1'],
+    ])
+  })
+
   test('a declined parent push holds every level below it back', async () => {
     const out = await run(
       { apply: true, strategy: 'rebase', confirmPush: true },
@@ -1255,6 +1443,47 @@ describe('runUpdate --restack — a three-level stack, against real git', () => 
     expect(out.skipped.map((s) => [s.number, s.reason])).toEqual([
       [2, 'blocked on #1; parent #1 was not pushed (push declined)'],
       [3, 'blocked on #2; parent #2 was not updated'],
+    ])
+  })
+
+  /** A kept tree for #2, `p`, built from the heads the run sees now, as `--keep-failed` leaves it. */
+  function keepP(): string {
+    const { git } = fx.worker
+    const path = join(home, 'kept', 'github.com', 'o', 'r', '2')
+    git.worktreeAdd(path, { branch: 'pr-update/failed-o-r-2', startPoint: tip('p') })
+    const record = {
+      repo: 'o/r',
+      number: 2,
+      head: 'p',
+      base: 'g',
+      headOid: tip('p'),
+      baseOid: tip('g'),
+      path,
+      branch: 'pr-update/failed-o-r-2',
+      builtOid: tip('p'),
+    }
+    writeFileSync(`${path}.json`, `${JSON.stringify(record)}\n`)
+    return path
+  }
+
+  test('a restack child whose kept tree has changes in it is restacked all the same (ownership contract)', async () => {
+    const kept = keepP()
+    writeFileSync(join(kept, 'wip.txt'), 'unfinished\n')
+    const out = await run({ apply: true, strategy: 'merge' })
+    expect(out.results.map((r) => [r.number, r.status, r.restackedOnto])).toEqual([
+      [1, 'updated', undefined],
+      [2, 'updated', 1],
+      [3, 'updated', 2],
+    ])
+  })
+
+  test('a restack child whose kept tree is untouched is still restacked', async () => {
+    keepP()
+    const out = await run({ apply: true, strategy: 'merge' })
+    expect(out.results.map((r) => [r.number, r.status, r.restackedOnto])).toEqual([
+      [1, 'updated', undefined],
+      [2, 'updated', 1],
+      [3, 'updated', 2],
     ])
   })
 

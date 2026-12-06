@@ -33,6 +33,9 @@ run() {
   fi
 }
 
+# The defaults and the cursor checksums below are also in
+# packages/ts/agent-install/src/harnesses.ts. Change both together until this
+# script runs that package (see its docs/planning/decisions/D-01-scope.md).
 case "$HARNESS" in
   claude) default_version=2.1.319; version_re='^[0-9]+\.[0-9]+\.[0-9]+$' ;;
   codex) default_version=0.162.0; version_re='^[0-9]+\.[0-9]+\.[0-9]+$' ;;

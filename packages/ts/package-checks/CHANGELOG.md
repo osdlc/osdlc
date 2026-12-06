@@ -1,5 +1,32 @@
 # @osdlc/package-checks
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
+## 0.4.0
+
+### Minor Changes
+
+- 290a7c1: `package-checks ts` accepts a package's JSON Schemas, as S-package-shape-ts now allows. A schema export is any `exports` key or target under `./schemas/`, and it must be the plain `"./schemas/<name>.json": "./schemas/<name>.json"`: a target in another folder, a key outside `schemas/`, a target that is not the key, a pattern, a nested path or a conditions object fails the check. Every file the tarball ships under `schemas/` must be a `<name>.json` with that export, and every schema export must name a file the tarball ships. `shapeTs.schemaProblems` holds the check.
+
+## 0.3.0
+
+### Minor Changes
+
+- 1a9e22a: `package-checks ts` accepts a library with Vue single-file components. When a package has a `.vue` file under `src/`, its `typecheck` script must be `vue-tsc --noEmit && vue-tsc -p tsconfig.build.json --noEmit`, because `tsc` cannot read a `.vue` file and would pass without checking the components. Every other package keeps `tsc --noEmit && tsc -p tsconfig.build.json --noEmit`. `shapeTs.TYPECHECK_VUE` holds the new script, and `shapeTs.scriptProblems` picks between the two from the file list it is given.
+
+## 0.2.1
+
+### Patch Changes
+
+- 72ef5b8: `stage` runs `pnpm install` when `node_modules` is missing at the root or in the package and builds the package and its workspace dependencies before the placeholder publish, so a fresh clone stages in one command. A failure names the step that failed.
+- Updated dependencies [6d37030]
+  - @osdlc/command-seam@0.15.1
+
 ## 0.2.0
 
 ### Minor Changes

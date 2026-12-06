@@ -41,10 +41,12 @@ export const HOST_NAMES = [
   'cmux',
   'tmux',
   'herdr',
+  'herdr-app',
   'otty',
   'wezterm',
   'vscode',
   'jetbrains',
+  'window',
 ] as const
 
 /**
@@ -62,8 +64,11 @@ export const HostNameSchema = z.enum(HOST_NAMES)
 export interface SessionRequest extends ClaudeLaunchFlags {
   cwd: string
   harness: Harness
-  /** The harness's executable: a name on PATH or an absolute path. */
-  binary: string
+  /**
+   * The harness's executable: a name on PATH or an absolute path, or a launcher
+   * prefix (`['npx', '-y', 'claude']`) whose words lead the argv.
+   */
+  binary: string | readonly string[]
   prompt: string
   /** Tab / workspace title for hosts that show one. */
   title: string
@@ -92,6 +97,12 @@ export interface SessionRequest extends ClaudeLaunchFlags {
   injectedArgv?: readonly string[] | undefined
   /** A visible run's wait ({@link WaitRequest}); only a host that can wait ({@link hostCanWait}) honours it. */
   wait?: WaitRequest | undefined
+  /**
+   * Whether the new pane comes to the front. Defaults to true; `false` opens it in the
+   * background, and `host.focus` brings it forward later. A host that cannot open a pane in
+   * the background ignores `false`.
+   */
+  focus?: boolean | undefined
 }
 
 /**
@@ -123,15 +134,35 @@ export function hostCanWait(host: HostName): boolean {
   return host === 'tmux'
 }
 
+/**
+ * The variable a host sets in the pane to the caller's session id
+ * ({@link CommandRequest.sessionId}), so a process in the pane (a hook, a wrapper) can tell
+ * which session it belongs to. Set through {@link commandArgv} (`./harness.ts`) on POSIX only:
+ * on Windows it would force the command through PowerShell (see `withEnv`), so pass it in
+ * `env` there. A value the caller sets for this name in `env` wins.
+ */
+export const SESSION_ID_ENV = 'AGENT_SEAT_SESSION_ID'
+
 /** Run a command in a terminal the person can see. */
 export interface CommandRequest {
   cwd: string
   argv: string[]
   title: string
-  /** The caller's session id to bind the pane to; see {@link SessionRequest.sessionId}. */
+  /**
+   * Env vars set on the command, as {@link SessionRequest.env} is on a harness. Hosts
+   * apply it with `commandArgv`, so the agents started from a workspace shell inherit
+   * them. `wrapperSession` folds a session's env into `argv` itself and leaves this unset.
+   */
+  env?: EnvOverrides | undefined
+  /**
+   * The caller's session id to bind the pane to; see {@link SessionRequest.sessionId}. The
+   * command also finds it in {@link SESSION_ID_ENV}.
+   */
   sessionId?: string | undefined
   /** See {@link SessionRequest.wait}. */
   wait?: WaitRequest | undefined
+  /** See {@link SessionRequest.focus}. */
+  focus?: boolean | undefined
 }
 
 /**
@@ -139,7 +170,7 @@ export interface CommandRequest {
  * turns the request into its own target at send time. With `sessionId` it
  * resolves the pane bound to that session at launch (tmux names its
  * session from the id, otty tags the title, wezterm/orca/herdr remember the pane
- * id, vscode tracks the terminal); without one, or on a host that cannot bind
+ * id, herdr-app labels the terminal, vscode tracks the terminal); without one, or on a host that cannot bind
  * an id (cmux, jetbrains), it falls back to `cwd`: Orca lists the worktree's
  * terminals and sends to a live agent's runtime handle; otherwise tmux derives
  * the fallback session name from `cwd` (`tmuxSessionName`).
@@ -166,16 +197,39 @@ export interface FindQuery {
   sessionId?: string | undefined
 }
 
-/** One live-or-dead session a host found at a queried cwd. */
+/** One live-or-dead session a host found: at a queried cwd (`find`), or anywhere it shows one (`list`). */
 export interface FoundSession {
+  /** The queried cwd from `find`; from `list`, the folder the host reports for the pane (empty when it reports none). */
   cwd: string
   /** Best-known harness identity, or null when the host cannot tell (e.g. tmux — see `hosts/tmux.ts`). */
   harness: Harness | null
   alive: boolean
   /** ISO timestamp of last output, or null when the host has no such signal (tmux always null). */
   lastOutputAt: string | null
-  /** The host's own identifier for the pane: Orca's terminal handle (`term_…`), tmux's session name, a pane id elsewhere; null for hosts without one. */
+  /**
+   * The host's own identifier for the pane: Orca's terminal handle (`term_…`), tmux's session
+   * name, a pane id elsewhere; null for hosts without one. Good until the host app restarts:
+   * Orca, herdr and WezTerm issue new ids then. The id that lasts is `sessionId`.
+   */
   handle?: string | null
+  /**
+   * The caller's session id the pane was opened for ({@link CommandRequest.sessionId}); null when
+   * it was opened without one or the host has no record of it. Absent from a host that cannot
+   * report it.
+   */
+  sessionId?: string | null
+}
+
+/** What `list` returns: every session a host shows, and whether that is all of them. */
+export interface SessionListing {
+  sessions: FoundSession[]
+  /**
+   * False when the host could not be read in full: its app did not answer, a page of a long
+   * listing was missing, or one window failed. A session absent from an incomplete listing may
+   * still be running, so a caller must not treat it as gone. True with no sessions means the
+   * host shows none (also when its server is known to be stopped).
+   */
+  complete: boolean
 }
 
 /** Ensure a workspace containing `cwd` is open in the host (see {@link HostParts.openWorkspace}). */
@@ -229,7 +283,7 @@ export interface SendReceipt {
  * "what's live at this cwd right now", so a caller can tell whether a
  * recorded hands-off session is still open — it never opens
  * or delivers anything. Each throws `Error` carrying the host's stderr on
- * failure — except `send`, `find`, `focus`, `capture` and `close`, which report a failed attempt
+ * failure — except `send`, `find`, `focus`, `capture`, `close` and `interrupt`, which report a failed attempt
  * through their own return value (`SendReceipt.accepted: false`, an empty
  * `FoundSession[]`, `false`) rather than throwing, since "the target session is
  * gone/unreachable" and "nothing is running there" are both ordinary,
@@ -241,6 +295,13 @@ export interface HostParts {
   terminal(req: CommandRequest): number
   send(req: SendRequest): SendReceipt
   find(query: FindQuery): FoundSession[]
+  /**
+   * Every session the host shows, whatever its folder and whoever opened it, each with the
+   * folder the host reports and the caller's `sessionId` when one is bound. Never throws: a
+   * listing that may miss sessions comes back with `complete: false` ({@link SessionListing}).
+   * Only hosts whose app can list everything fulfil it.
+   */
+  list(): SessionListing
   /** Brings the live session (`query.sessionId`, else `query.cwd`) forward; false when there is none or the host call failed. */
   focus(query: FindQuery): boolean
   /** Recent screen text of the session (`query.sessionId`, else `query.cwd`); null when there is none or the host call failed. Never throws. */
@@ -251,6 +312,13 @@ export interface HostParts {
    * call failed. Never throws. Only hosts with a real close command fulfil it.
    */
   close(query: FindQuery): boolean
+  /**
+   * Stops what the session (`query.sessionId`, else `query.cwd`) is doing without ending it (an
+   * Escape keypress, Orca's interrupt-style input). True when the host reported the interrupt
+   * sent; false when there is none or the host call failed. Never throws. Hosts without the part
+   * cannot interrupt, and a caller reports them as unsupported.
+   */
+  interrupt(query: FindQuery): boolean
   /**
    * OPTIONAL: for a host whose terminals live inside a workspace (an IDE
    * project). Makes sure one containing `query.cwd` is open, opening the cwd's
@@ -305,10 +373,12 @@ const HOST_PART_ACTION: Record<HostPart, string> = {
   terminal: 'run a command',
   send: 'deliver a message into an already-open session',
   find: 'find live sessions at a cwd',
+  list: 'list every session it shows',
   focus: 'bring a session forward',
   capture: 'read the recent screen text of a session',
   openWorkspace: 'open a workspace for a directory',
   close: 'close the pane of a session',
+  interrupt: 'interrupt a session',
 }
 
 /** Thrown when a host is asked for a part it does not fulfil. */

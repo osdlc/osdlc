@@ -3,7 +3,8 @@
  * command runs before it starts.
  *
  * A tool has a committed project file (the tool picks its name) and a
- * per-machine file in its standalone config home (`<config>/<tool>/config.yaml`).
+ * per-machine file in its standalone config home (`<config>/<tool>/config.yaml`,
+ * or `<config>/<tool>/<app>/config.yaml` under a family root).
  * Each is read through a Zod schema. {@link machineConfigFile} loads the machine
  * file. It never throws, keeps the valid sections and reports what it dropped.
  * An env var can move the file. It migrates older files in memory and writes
@@ -23,12 +24,14 @@
  * path-valued setting refers to one as `{name}`.
  *
  * {@link systemDirs}, {@link TieredDirs}, {@link envVars} and {@link VendorDirs}
- * resolve the tool's machine-local directories. {@link closestMatches} and
- * {@link didYouMean} suggest close names for a mistyped noun, verb, key or repo.
+ * resolve the tool's machine-local directories; {@link TieredDirsError} is what
+ * they throw, and {@link homeDir} is the home they are built on.
+ * {@link closestMatches} and {@link didYouMean} suggest close names for a
+ * mistyped noun, verb, key or repo.
  */
 
 export { closestMatches, didYouMean } from './did-you-mean.ts'
-export { envStem, envVars, systemDirs, TieredDirs } from './dirs.ts'
+export { envStem, envVars, homeDir, systemDirs, TieredDirs, TieredDirsError } from './dirs.ts'
 export type { EnvVars, ResolveOptions, VendorDirs } from './dirs.ts'
 
 export { getIn, valueAt, valueIsSet } from './value.ts'
@@ -100,6 +103,7 @@ export type {
   ConfigKeyMeta,
   ConfigMetaIssue,
   Deprecation,
+  FieldMeta,
   MetaTerms,
   MetaValidator,
   RegisteredKeyMeta,
@@ -182,6 +186,10 @@ export type {
   MigrationStep,
   MigrationWarning,
 } from './migrate.ts'
+export { configFields, defaultControl } from './fields.ts'
+export type { ConfigField } from './fields.ts'
+export { validateStandard } from './standard.ts'
+export type { StandardIssue, StandardSchemaV1, StandardValidation } from './standard.ts'
 export { currentMachineVersion, migrateMachineRaw } from './machine-migrate.ts'
 export type { MachineMigration } from './machine-migrate.ts'
 

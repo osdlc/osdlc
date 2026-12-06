@@ -2,16 +2,14 @@
  * `@osdlc/typed-git/client`: the git clients, their backend and runner
  * types, without the git-reference parsers and the checkout walks.
  *
- * The package entry minus two groups. The first is `parseGitUrl`,
- * `gitSshUrl`, `parseRepoRef` and their types, which pull in
- * `hosted-git-info`. The second is the checkout walks: `checkoutRoot`,
- * `discoverCheckouts`, `scanForCheckouts`, their types and their defaults. A
- * consumer that only runs git, such as a runner discovery pass or a check script,
- * imports from here and keeps `hosted-git-info` off its module graph. It stays
- * in `dependencies` either way, so this is a bundle saving, not an install
- * one.
+ * The package entry minus what `index.ts` adds: the git-reference parsers and
+ * the remote matching built on them, which pull in `hosted-git-info`, and the
+ * checkout walks. A consumer that only runs git, such as a runner
+ * discovery pass or a check script, imports from here and keeps
+ * `hosted-git-info` off its module graph. It stays in `dependencies` either
+ * way, so this is a bundle saving, not an install one.
  *
- * The package entry is defined as this module plus the URL exports, so there
+ * The package entry is defined as this module plus those two groups, so there
  * is one list of exports rather than two to keep in step.
  */
 
@@ -72,8 +70,10 @@ export {
   type DiffNameOnlyOptions,
   type DiffNameStatusOptions,
   type DiffStatOptions,
+  type DiffAddedFileOptions,
   type DiffTextOptions,
   type DiffTreeOptions,
+  type FetchManyOptions,
   type FetchOptions,
   type ForEachRefOptions,
   type ForceLease,
@@ -84,6 +84,7 @@ export {
   type IntegrationOutcome,
   type LogOptions,
   type IgnoreMatch,
+  type AttrValue,
   type LsFilesOptions,
   type LsRemoteOptions,
   type LsTreeOptions,
@@ -101,6 +102,7 @@ export {
   type PushReport,
   type RebaseOptions,
   type RebaseOutcome,
+  type RefSets,
   type RemoteGetUrlOptions,
   type RemoteRef,
   type RemoteSetBranchesOptions,
@@ -138,3 +140,8 @@ export {
   type CommandRunner,
   type CommandRunOptions,
 } from '@osdlc/command-seam'
+
+export { REPOSITORY_VARS, withoutRepositoryVars } from './repository-vars.ts'
+export { gitConfigEnv, hooksOffEnv } from './hooks-off.ts'
+
+export type { CatFileBatchOptions, CatFileEntry } from './cat-file.ts'

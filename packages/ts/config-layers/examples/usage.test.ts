@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { z } from 'zod'
@@ -51,6 +51,7 @@ import {
   enforcementProblems,
   envStem,
   envVars,
+  homeDir,
   substitutePathNames,
   getIn,
   isReserved,
@@ -95,6 +96,7 @@ import {
   stripUnknownKeys,
   systemDirs,
   TieredDirs,
+  TieredDirsError,
   PathNameError,
   topLevelKeys,
   unknownKeyMessage,
@@ -306,7 +308,7 @@ const MachineSchema = z
 let root: string
 let home: string
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'config-layers-example-')))
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'config-layers-example-')))
   home = join(root, 'home')
   mkdirSync(home, { recursive: true })
 })
@@ -396,6 +398,15 @@ test('find the tool directories under a home that is not the real one', () => {
     scratch: join(base, 'scratch'),
   })
   expect(direct.standalone('tooly').config().path.startsWith(join(base, 'config'))).toBe(true)
+
+  // A directory that cannot be placed is a `TieredDirsError`; its `code` says why.
+  const noHome = (): TieredDirs => systemDirs(VENDOR, { env: {} })
+  expect(noHome).toThrow(TieredDirsError)
+  expect(noHome).toThrow(expect.objectContaining({ code: 'MISSING_BASE_DIR' }))
+
+  // `homeDir` is the home they are built on, for expanding a `~` against the same one.
+  expect(homeDir({ platform: 'linux', env: { HOME: '/home/ada' } })).toBe('/home/ada')
+  expect(() => homeDir({ env: { HOME: 'relative' } })).toThrow(TieredDirsError)
 })
 
 test('read a setting by dotted key and tell whether it counts as set', () => {
@@ -438,7 +449,7 @@ test('layer the local overlay over the project file', () => {
 // ---------------------------------------------------------------------------
 
 test('find the project file and its overlay, or the file a variable names', () => {
-  expect(overlayPath('/work/tools/tooly.yaml')).toBe('/work/tools/tooly.local.yaml')
+  expect(overlayPath('/work/tools/tooly.yaml')).toBe(join('/work/tools', 'tooly.local.yaml'))
   expect(overlayPath('cfg.yml')).toBe('cfg.local.yml')
 
   const dir = project()
@@ -839,9 +850,11 @@ test('name directories once and refer to them as {name}', () => {
     { dev: '/machine/dev' },
     { dev: './dev', docs: './docs' },
   )
-  expect(names).toEqual({ dev: '/machine/dev', docs: join(baseDir, 'docs') })
+  // Every value is made absolute against baseDir: on Windows `/machine/dev` gains its drive.
+  const machineDev = resolve(baseDir, '/machine/dev')
+  expect(names).toEqual({ dev: machineDev, docs: join(baseDir, 'docs') })
 
-  expect(substitutePathNames('{dev}/tooly', names, 'repos:')).toBe('/machine/dev/tooly')
+  expect(substitutePathNames('{dev}/tooly', names, 'repos:')).toBe(`${machineDev}/tooly`)
   const options: SubstituteOptions = { defineHint: 'define it in tooly.yaml or the machine config' }
   let caught: unknown
   try {

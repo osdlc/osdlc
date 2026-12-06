@@ -29,6 +29,8 @@ import {
   ROLLOUT_CREATED_MARGIN_MS,
   sessionViaTerminal,
   withEnv,
+  envPrefixLine,
+  commandArgv,
   wrapperSession,
 } from '../src/harness.ts'
 import {
@@ -40,6 +42,7 @@ import {
   parseOrcaFindResponse,
   parseOrcaSendResponse,
   orcaCloseArgv,
+  orcaInterruptArgv,
   parseOrcaCreatedHandle,
   resolveOrcaHandle,
 } from '../src/hosts/orca.ts'
@@ -51,6 +54,7 @@ import {
   tmuxCreateArgv,
   tmuxHasSessionArgv,
   tmuxIdSessionName,
+  tmuxInterruptArgv,
   tmuxKillSessionArgv,
   tmuxLoadBufferArgv,
   tmuxPasteBufferArgv,
@@ -251,6 +255,28 @@ describe('wrapperSession', () => {
     expect(() => withEnv(['claude'], { 'A; calc': '1' }, 'win32')).toThrow(/invalid environment/)
     expect(() => withEnv(['claude'], { 'A B': undefined }, 'win32')).toThrow(/invalid environment/)
   })
+  test('commandArgv puts req.env on a plain command, and leaves argv alone without one', () => {
+    expect(commandArgv({ argv: ['zsh'], env: { A: '1' } }, 'linux')).toEqual(['env', 'A=1', 'zsh'])
+    expect(commandArgv({ argv: ['zsh'] })).toEqual(['zsh'])
+  })
+  test('commandArgv refuses an empty argv even with env', () => {
+    expect(() => commandArgv({ argv: [], env: { A: '1' } }, 'linux')).toThrow(/empty argv/)
+  })
+  test('envPrefixLine writes a plain K=V prefix, quoting values and words', () => {
+    expect(envPrefixLine(['a', 'x y'], { K: 'v w', N: '1' }, 'linux')).toBe("K='v w' N=1 a 'x y'")
+    expect(envPrefixLine(['a'], undefined, 'linux')).toBe('a')
+  })
+  test('envPrefixLine refuses to unset or to take a bad name', () => {
+    expect(() => envPrefixLine(['a'], { K: undefined }, 'linux')).toThrow(/cannot unset/)
+    expect(() => envPrefixLine(['a'], { 'A B': '1' }, 'linux')).toThrow(/invalid environment/)
+  })
+  test('withEnv refuses a bad variable name on POSIX too, and envPrefixLine an empty argv', () => {
+    expect(() => withEnv(['a'], { 'A B': '1' }, 'linux')).toThrow(/invalid environment/)
+    expect(() => envPrefixLine([], { K: 'v' }, 'linux')).toThrow(/empty/)
+  })
+  test('envPrefixLine on win32 is the powershell form of withEnv', () => {
+    expect(envPrefixLine(['a'], { K: 'v' }, 'win32')).toContain('$env:K')
+  })
   test('withEnv leaves argv alone when there is nothing to set', () => {
     expect(withEnv(['claude'], undefined)).toEqual(['claude'])
     expect(withEnv(['claude'], {})).toEqual(['claude'])
@@ -333,9 +359,92 @@ describe('orca host', () => {
       'PR #1',
       '--command',
       `claude -- 'Review it'\\''s #1'`,
-      '--focus',
       '--json',
     ])
+  })
+
+  const createReply = (result: Record<string, unknown>): CommandResult => ({
+    exitCode: 0,
+    stdout: JSON.stringify({ ok: true, result }),
+    stderr: '',
+  })
+
+  test('terminal: creates without --focus, then switches to the new handle', () => {
+    const { runner, calls } = recorder([
+      createReply({ terminal: { handle: 'term_new' } }),
+      { exitCode: 0, stdout: '{}', stderr: '' },
+    ])
+    makeOrcaHost({ runtimeDir: RUNTIME, binary: 'orca', runner }).terminal!(req)
+    expect(calls).toEqual([orcaCreateArgv(req), orcaSwitchArgv('term_new')])
+    expect(calls[0]).not.toContain('--focus')
+  })
+
+  test('terminal: focus false creates and never switches', () => {
+    const { runner, calls } = recorder([createReply({ terminal: { handle: 'term_new' } })])
+    makeOrcaHost({ runtimeDir: RUNTIME, binary: 'orca', runner }).terminal!({
+      ...req,
+      focus: false,
+    })
+    expect(calls).toEqual([orcaCreateArgv(req)])
+  })
+
+  test('terminal: a create with no handle in its reply switches nothing', () => {
+    const { runner, calls } = recorder([createReply({})])
+    makeOrcaHost({ runtimeDir: RUNTIME, binary: 'orca', runner }).terminal!(req)
+    expect(calls).toEqual([orcaCreateArgv(req)])
+  })
+
+  test('parseOrcaCreatedHandle reads result.terminal.handle, result.handle and result.terminalId', () => {
+    const reply = (result: unknown) => JSON.stringify({ ok: true, result })
+    expect(parseOrcaCreatedHandle(reply({ terminal: { handle: 'a' } }))).toBe('a')
+    expect(parseOrcaCreatedHandle(reply({ handle: 'b' }))).toBe('b')
+    expect(parseOrcaCreatedHandle(reply({ terminalId: 'c' }))).toBe('c')
+    expect(parseOrcaCreatedHandle(reply({ terminal: { handle: '' }, handle: 'd' }))).toBe('d')
+    expect(parseOrcaCreatedHandle(reply({ handle: 7 }))).toBeNull()
+    expect(parseOrcaCreatedHandle('not json')).toBeNull()
+  })
+
+  test('find: a truncated first page is listed again with --limit of totalCount', () => {
+    const page = (terminals: unknown[], extra: Record<string, unknown>): CommandResult => ({
+      exitCode: 0,
+      stdout: JSON.stringify({ ok: true, result: { terminals, ...extra } }),
+      stderr: '',
+    })
+    const { runner, calls } = recorder([
+      page([{ handle: 'term_1' }], { truncated: true, totalCount: 2 }),
+      page([{ handle: 'term_1' }, { handle: 'term_2' }], { truncated: false, totalCount: 2 }),
+    ])
+    const found = makeOrcaHost({ runtimeDir: RUNTIME, binary: 'orca', runner }).find!({ cwd: '/w' })
+    expect(found.map((f) => f.handle)).toEqual(['term_1', 'term_2'])
+    expect(calls[1]).toEqual(orcaFindArgv({ cwd: '/w' }, 2))
+    expect(calls[1]).toContain('--limit')
+  })
+
+  test('find: a failed full listing falls back to the first page', () => {
+    const { runner } = recorder([
+      {
+        exitCode: 0,
+        stdout: JSON.stringify({
+          result: { terminals: [{ handle: 'term_1' }], truncated: true, totalCount: 2 },
+        }),
+        stderr: '',
+      },
+      { exitCode: 1, stdout: '', stderr: 'boom' },
+    ])
+    const found = makeOrcaHost({ runtimeDir: RUNTIME, binary: 'orca', runner }).find!({ cwd: '/w' })
+    expect(found.map((f) => f.handle)).toEqual(['term_1'])
+  })
+
+  test('find: an untruncated page is listed once', () => {
+    const { runner, calls } = recorder([
+      {
+        exitCode: 0,
+        stdout: JSON.stringify({ result: { terminals: [{ handle: 'term_1' }], truncated: false } }),
+        stderr: '',
+      },
+    ])
+    makeOrcaHost({ runtimeDir: RUNTIME, binary: 'orca', runner }).find!({ cwd: '/w' })
+    expect(calls).toHaveLength(1)
   })
 
   test('a miss registers the repo and retries once', () => {
@@ -848,7 +957,7 @@ describe('tmux host', () => {
     const name = tmuxSessionName('/w')
     const { runner, calls } = fakeTmux([name])
     expect(makeTmuxHost({ runner }).find!(findQuery)).toEqual([
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: name },
+      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: name, sessionId: null },
     ])
     expect(calls.map((c) => c.argv)).toEqual([tmuxHasSessionArgv(name)])
   })
@@ -977,6 +1086,17 @@ describe('tmux host', () => {
       const failing = fakeTmux([tmuxSessionName('/w')], ['kill-session'])
       expect(makeTmuxHost({ runner: failing.runner }).close!({ cwd: '/w' })).toBe(false)
     })
+
+    test('interrupt: send-keys Escape to the resolved name; false when there is none or tmux fails', () => {
+      expect(tmuxInterruptArgv('sd-x')).toEqual(['send-keys', '-t', '=sd-x:', 'Escape'])
+      const live = fakeTmux([tmuxSessionName('/w')])
+      expect(makeTmuxHost({ runner: live.runner }).interrupt!({ cwd: '/w' })).toBe(true)
+      expect(verbs(live.calls)).toContain('send-keys')
+      expect(verbs(live.calls)).not.toContain('kill-session')
+      expect(makeTmuxHost({ runner: fakeTmux([]).runner }).interrupt!({ cwd: '/w' })).toBe(false)
+      const failing = fakeTmux([tmuxSessionName('/w')], ['send-keys'])
+      expect(makeTmuxHost({ runner: failing.runner }).interrupt!({ cwd: '/w' })).toBe(false)
+    })
   })
 
   test('platforms: tmux is darwin+linux and off-platform it is unavailable', () => {
@@ -1012,6 +1132,13 @@ describe('send: AC-2 — a host with no send part is reported via requirePart, n
     expect(() => requirePart(terminalHost, 'send')).toThrow(
       /cannot deliver a message into an already-open session/,
     )
+  })
+})
+
+describe('interrupt: optional, reported via requirePart', () => {
+  test('a host without the part throws HostPartMissing naming it', () => {
+    expect(() => requirePart(terminalHost, 'interrupt')).toThrow(HostPartMissing)
+    expect(() => requirePart(terminalHost, 'interrupt')).toThrow(/cannot interrupt a session/)
   })
 })
 
@@ -1330,6 +1457,50 @@ describe('orca addressing by session id', () => {
     const close = ctx([both, { exitCode: 0, stdout: '{}', stderr: '' }])
     expect(close.host.close!({ ...findQuery, sessionId: 's-1' })).toBe(true)
     expect(close.calls[1]).toEqual(orcaCloseArgv('term_1'))
+    rmSync(registryDir, { recursive: true, force: true })
+  })
+
+  test('interrupt sends --interrupt to the remembered handle; an unbound id, a failed call or a throwing CLI is false', () => {
+    expect(orcaInterruptArgv('term_9')).toEqual([
+      'terminal',
+      'send',
+      '--terminal',
+      'term_9',
+      '--interrupt',
+      '--json',
+    ])
+    const registryDir = reg()
+    launched(registryDir)
+    const both = listReply([agent('term_1'), agent('term_2')])
+    const sent = recorder([both, { exitCode: 0, stdout: '{}', stderr: '' }])
+    const host = makeOrcaHost({ binary: 'orca', runner: sent.runner, registryDir })
+    expect(host.interrupt!({ ...findQuery, sessionId: 's-1' })).toBe(true)
+    expect(sent.calls[1]).toEqual(orcaInterruptArgv('term_1'))
+    const failed = recorder([both, { exitCode: 1, stdout: '', stderr: 'no' }])
+    expect(
+      makeOrcaHost({ binary: 'orca', runner: failed.runner, registryDir }).interrupt!({
+        ...findQuery,
+        sessionId: 's-1',
+      }),
+    ).toBe(false)
+    const unbound = recorder([both])
+    expect(
+      makeOrcaHost({ binary: 'orca', runner: unbound.runner, registryDir }).interrupt!({
+        ...findQuery,
+        sessionId: 'old',
+      }),
+    ).toBe(false)
+    expect(unbound.calls).toEqual([])
+    const throwing = makeOrcaHost({
+      binary: 'orca',
+      runner: {
+        run: () => {
+          throw new Error('cli unreadable')
+        },
+      } as unknown as CommandRunner,
+      registryDir,
+    })
+    expect(throwing.interrupt!({ ...findQuery, sessionId: 's-1' })).toBe(false)
     rmSync(registryDir, { recursive: true, force: true })
   })
 

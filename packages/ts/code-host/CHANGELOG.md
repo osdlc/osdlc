@@ -1,5 +1,98 @@
 # @osdlc/code-host
 
+## 0.8.9
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+  - @osdlc/typed-gh@0.20.2
+
+## 0.8.8
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/typed-gh@0.20.1
+
+## 0.8.7
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/config-layers@0.12.0
+
+## 0.8.6
+
+### Patch Changes
+
+- 93bba46: `getPr` on the GitHub host works again with gh older than v2.63.0: its field list comes from typed-gh's `PR_VIEW_FIELDS`, which no longer asks for `baseRefOid`.
+- Updated dependencies [93bba46]
+- Updated dependencies [ebdb5ad]
+  - @osdlc/typed-gh@0.20.0
+  - @osdlc/typed-git@0.22.0
+
+## 0.8.5
+
+### Patch Changes
+
+- Updated dependencies [3f84b08]
+  - @osdlc/typed-git@0.21.0
+  - @osdlc/typed-gh@0.19.2
+
+## 0.8.4
+
+### Patch Changes
+
+- Updated dependencies [1ba6088]
+  - @osdlc/typed-git@0.20.0
+  - @osdlc/typed-gh@0.19.1
+
+## 0.8.3
+
+### Patch Changes
+
+- Updated dependencies [6d37030]
+- Updated dependencies [0297b95]
+- Updated dependencies [2ee6d62]
+- Updated dependencies [f8b19a9]
+- Updated dependencies [976bbee]
+- Updated dependencies [2fd3d61]
+- Updated dependencies [c8470d6]
+- Updated dependencies [0ce8abc]
+- Updated dependencies [9c0f5ae]
+  - @osdlc/command-seam@0.15.1
+  - @osdlc/config-layers@0.11.0
+  - @osdlc/typed-gh@0.19.0
+  - @osdlc/typed-git@0.19.0
+
+## 0.8.2
+
+### Patch Changes
+
+- Updated dependencies [b0ff1b3]
+- Updated dependencies [cb56f16]
+  - @osdlc/typed-git@0.18.0
+  - @osdlc/typed-gh@0.18.2
+
+## 0.8.1
+
+### Patch Changes
+
+- Updated dependencies [6236a97]
+  - @osdlc/typed-git@0.17.0
+  - @osdlc/typed-gh@0.18.1
+
 ## 0.8.0
 
 ### Minor Changes

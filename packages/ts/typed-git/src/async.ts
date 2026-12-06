@@ -17,6 +17,12 @@ import { basename, dirname, resolve } from 'node:path'
 
 import type { CommandResult } from '@osdlc/command-seam'
 
+import {
+  inOrder,
+  planCatFileBatch,
+  type CatFileBatchOptions,
+  type CatFileEntry,
+} from './cat-file.ts'
 import { cliBackend, type GitBackend, type GitCallOptions } from './backend.ts'
 import type { GitVersion } from './git-version.ts'
 import { softAsync, triedAsync, type Soft, type TriedAsync } from './outcome.ts'
@@ -53,14 +59,17 @@ import {
   type DiffNameOnlyOptions,
   type DiffStatOptions,
   type DiffNameStatusOptions,
+  type DiffAddedFileOptions,
   type DiffTextOptions,
   type DiffTreeOptions,
+  type FetchManyOptions,
   type FetchOptions,
   type ForEachRefOptions,
   type GrepOptions,
   type InitOptions,
   type LogOptions,
   type IgnoreMatch,
+  type AttrValue,
   type LsFilesOptions,
   type LsRemoteOptions,
   type LsTreeOptions,
@@ -214,6 +223,50 @@ export class AsyncGit {
       { kind: 'rawBytes', argv, checked: true, input: opts.input },
       opts,
     )
+  }
+
+  /**
+   * Many objects at once, byte-exact. Rejects with the classified failure if
+   * git fails, and with `UnsupportedRequest` when the backend has no bytes
+   * runner. See {@link Git.catFileBatch}.
+   *
+   * @experimental command-seam's bytes runners are experimental.
+   */
+  async catFileBatch(
+    names: readonly string[],
+    opts: GitCallOptions & CatFileBatchOptions = {},
+  ): Promise<Map<string, CatFileEntry>> {
+    const all = new Map<string, CatFileEntry>()
+    for await (const chunk of this.catFileBatchChunks(names, opts)) {
+      for (const [name, entry] of chunk) all.set(name, entry)
+    }
+    return inOrder(names, all)
+  }
+
+  /**
+   * {@link AsyncGit.catFileBatch} one group of blobs at a time. See
+   * {@link Git.catFileBatchChunks}.
+   *
+   * @experimental command-seam's bytes runners are experimental.
+   */
+  async *catFileBatchChunks(
+    names: readonly string[],
+    opts: GitCallOptions & CatFileBatchOptions = {},
+  ): AsyncGenerator<Map<string, CatFileEntry>, void, undefined> {
+    const { maxBytes, chunkBytes, ...call } = opts
+    const plan = planCatFileBatch(names, { maxBytes, chunkBytes })
+    let step = plan.next()
+    while (step.done !== true) {
+      if (step.value.type === 'chunk') {
+        yield step.value.entries
+        step = plan.next()
+      } else {
+        const { argv, input, maxOutputBytes } = step.value
+        const run = { ...call, maxOutputBytes: call.maxOutputBytes ?? maxOutputBytes }
+        const result = await this.rawBytesChecked(argv, { ...run, input })
+        step = plan.next(result.stdout)
+      }
+    }
   }
 
   // ── queries ───────────────────────────────────────────────────────────────
@@ -419,6 +472,12 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'checkIgnoreVerbose', relPaths }, opts)
   }
 
+  /** Each of `attrs` for each of `relPaths`; see {@link Git.checkAttr}. */
+  checkAttr(attrs: string[], relPaths: string[], opts: GitCallOptions = {}): Promise<AttrValue[]> {
+    if (attrs.length === 0 || relPaths.length === 0) return Promise.resolve([])
+    return this.backend.execute(this.cwd, { kind: 'checkAttr', attrs, relPaths }, opts)
+  }
+
   /**
    * Tracked and/or untracked file paths (`ls-files -z`). Rejects outside a
    * repository, where `topLevel()` resolves to null. See {@link Git.lsFiles}.
@@ -446,7 +505,15 @@ export class AsyncGit {
     const [call, req] = splitCallOptions(opts)
     return this.backend.execute(
       this.cwd,
-      { kind: 'diffText', rev, staged: req.staged, binary: req.binary, paths: req.paths },
+      {
+        kind: 'diffText',
+        rev,
+        staged: req.staged,
+        binary: req.binary,
+        context: req.context,
+        findRenames: req.findRenames,
+        paths: req.paths,
+      },
       call,
     )
   }
@@ -455,8 +522,16 @@ export class AsyncGit {
    * One untracked file rendered as an all-added diff. A path git cannot read
    * rejects. See {@link Git.diffAddedFile}.
    */
-  diffAddedFile(relPath: string, opts: GitCallOptions = {}): Promise<string> {
-    return this.backend.execute(this.cwd, { kind: 'diffAddedFile', relPath }, opts)
+  diffAddedFile(
+    relPath: string,
+    opts: GitCallOptions & DiffAddedFileOptions = {},
+  ): Promise<string> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(
+      this.cwd,
+      { kind: 'diffAddedFile', relPath, context: req.context },
+      call,
+    )
   }
 
   /** `for-each-ref` rows, one line each, in the caller's format. */
@@ -586,6 +661,16 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'mktree', entries }, opts)
   }
 
+  /** Load `rev`'s tree into the index; pass `env: { GIT_INDEX_FILE }` to use a temporary one. See {@link Git.readTree}. */
+  readTree(rev: string, opts: GitCallOptions = {}): Promise<void> {
+    return this.backend.execute(this.cwd, { kind: 'readTree', rev }, opts)
+  }
+
+  /** Write the index as a tree and return its sha; no ref moves. See {@link Git.writeTree}. */
+  writeTree(opts: GitCallOptions = {}): Promise<string> {
+    return this.backend.execute(this.cwd, { kind: 'writeTree' }, opts)
+  }
+
   /** Configured remote names (`git remote`); `[]` when there are none. */
   remotes(opts: GitCallOptions = {}): Promise<string[]> {
     return this.backend.execute(this.cwd, { kind: 'remote' }, opts)
@@ -646,6 +731,15 @@ export class AsyncGit {
   ): Promise<void> {
     const [call, req] = splitCallOptions(opts)
     return this.backend.execute(this.cwd, { kind: 'fetch', remote, refspec, ...req }, call)
+  }
+
+  /** `git fetch --multiple <remote>…`. See {@link FetchManyOptions}. */
+  fetchMany(
+    remotes: readonly string[],
+    opts: GitCallOptions & FetchManyOptions = {},
+  ): Promise<void> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'fetchMany', remotes, ...req }, call)
   }
 
   /** Stage paths; `all` / `update` are `git add -A` / `-u`. */
@@ -777,6 +871,11 @@ export class AsyncGit {
   /** `git worktree prune`. */
   worktreePrune(opts: GitCallOptions = {}): Promise<void> {
     return this.backend.execute(this.cwd, { kind: 'worktreePrune' }, opts)
+  }
+
+  /** `git submodule update --init --recursive --checkout`, refusing `file` and `ext` URLs. See `submoduleUpdate` in verbs.ts. */
+  submoduleUpdate(opts: GitCallOptions = {}): Promise<void> {
+    return this.backend.execute(this.cwd, { kind: 'submoduleUpdate' }, opts)
   }
 
   /** `git remote add <name> <url>`. */
