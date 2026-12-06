@@ -82,9 +82,18 @@ describe('getting started', () => {
       '-c',
       '/work/my-repo',
       '--',
+      // The session finds its id in AGENT_SEAT_SESSION_ID (POSIX).
+      ...(process.platform === 'win32' ? [] : ['env', 'AGENT_SEAT_SESSION_ID=todo-1']),
       'claude',
       '--',
       'Read TODO.md and fix the first item.',
+      // tmux keeps the id on the session (base64url), so `list` can report it.
+      ';',
+      'set-option',
+      '-t',
+      'sd-todo-1-d7071d09',
+      '@agent-seat-session',
+      'dG9kby0x',
     ])
   })
 
@@ -138,6 +147,7 @@ describe('working with open sessions', () => {
         alive: true,
         lastOutputAt: null,
         handle: 'sd-todo-1-d7071d09',
+        sessionId: 'todo-1',
       },
     ])
     expect(requirePart(tmux, 'capture')(query)).toBe('screen of sd-todo-1-d7071d09')

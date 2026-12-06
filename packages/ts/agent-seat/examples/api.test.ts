@@ -12,14 +12,17 @@ import { describe, expect, test } from 'vitest'
 import {
   CLAUDE_HOOK_EVENTS,
   ClaudeSessionFlagsSchema,
+  HC_SESSION_LABEL,
   HarnessSchema,
   HostNameSchema,
   ORCA_BUNDLED_CLI,
+  SESSION_ID_ENV,
   claudeHookSettings,
   claudeResumeArgv,
   claudeSessionArgv,
   codexSessionsDir,
   commandArgv,
+  commandLine,
   ensureWorkspace,
   envPrefixLine,
   findCodexSessionId,
@@ -28,15 +31,20 @@ import {
   harnessAvailable,
   harnessNativeSend,
   harnessOrNull,
+  hcCoreState,
+  hcListRequest,
+  hcSpaceId,
   hostRegistry,
   hostRegistryDir,
   tmuxRunSessionName,
   makeCmuxHost,
+  makeHerdrAppHost,
   makeHerdrHost,
   makeOrcaHost,
   makeOttyHost,
   makeTerminalAppOpener,
   makeTerminalHost,
+  makeTmuxHost,
   makeWeztermHost,
   makeWindowHost,
   onPath,
@@ -54,6 +62,7 @@ import {
   type CommandRequest,
   type FindQuery,
   type FoundSession,
+  type HcCoreState,
   type Harness,
   type Host,
   type HostName,
@@ -66,6 +75,7 @@ import {
   type OpenWorkspaceQuery,
   type SendReceipt,
   type SendRequest,
+  type SessionListing,
   type WindowOpener,
   type SessionRequest,
   type WaitRequest,
@@ -174,6 +184,7 @@ describe('registry and state', () => {
       [
         'cmux',
         'herdr',
+        'herdr-app',
         'jetbrains',
         'orca',
         'otty',
@@ -363,6 +374,122 @@ describe('herdr host', () => {
     expect(() =>
       requirePart(herdr, 'terminal')({ cwd: '/w', argv: ['claude'], title: 't' }),
     ).toThrow('herdr server is not running')
+  })
+})
+
+describe('herdr-app host', () => {
+  /** `hc connect` answers a `terminal.list` request with one JSON line. */
+  const terminals = (...list: Record<string, unknown>[]) =>
+    ok(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { terminals: list } }))
+
+  test('a launch runs the command in a herdr-core terminal, labelled with the session id', () => {
+    const { runner, calls } = recorder(() => ok('{"address":"t7","state":"live"}'))
+    const app = makeHerdrAppHost({
+      runner,
+      available: () => true,
+      // No `herdr-app` here: the terminal runs in the core and shows when a window opens.
+      appAvailable: () => false,
+    })
+    expect(app.name).toBe('herdr-app')
+    requirePart(
+      app,
+      'terminal',
+    )({ cwd: '/work/repo', argv: ['claude', 'hi'], title: 'review', sessionId: 'pr-7' })
+    expect(calls[0]?.slice(0, 11)).toEqual([
+      'run',
+      '--bg',
+      '--json',
+      '--no-parent',
+      '--no-notify',
+      '--cwd',
+      '/work/repo',
+      '--label',
+      `${HC_SESSION_LABEL}=pr-7`,
+      '--label',
+      // The window shows the terminal in a space named after the folder.
+      `herdr.space=${hcSpaceId('/work/repo')}`,
+    ])
+  })
+
+  test('find reads the terminals in one call and reports the session each was opened for', () => {
+    const { runner, calls } = recorder(() =>
+      terminals({
+        address: 't7',
+        state: 'live',
+        cwd: '/work/repo',
+        labels: { [HC_SESSION_LABEL]: 'pr-7' },
+        status: { app: 'claude-code', state: 'idle' },
+      }),
+    )
+    const app = makeHerdrAppHost({ runner, coreState: () => 'running' })
+    expect(JSON.parse(hcListRequest())).toMatchObject({ method: 'terminal.list' })
+    expect(requirePart(app, 'find')({ cwd: '/elsewhere', sessionId: 'pr-7' })).toEqual([
+      {
+        cwd: '/elsewhere',
+        harness: 'claude',
+        alive: true,
+        lastOutputAt: null,
+        handle: 't7',
+        sessionId: 'pr-7',
+      },
+    ])
+    expect(calls).toEqual([['connect']])
+  })
+
+  test('with no herdr-core running, reading parts answer "nothing" and never start one', () => {
+    // hcCoreState looks for the core's socket; any `hc` command would start a core.
+    const noCore = { HOME: tempDir('hc-home') }
+    const state: HcCoreState = hcCoreState(undefined, noCore, 'darwin')
+    expect(state).toBe('stopped')
+    const { runner, calls } = recorder()
+    const app = makeHerdrAppHost({ runner, coreState: () => state })
+    expect(requirePart(app, 'find')({ cwd: '/work/repo' })).toEqual([])
+    expect(requirePart(app, 'list')()).toEqual({ sessions: [], complete: true })
+    expect(calls).toEqual([])
+  })
+
+  test('where the socket path is not known for sure, an empty listing is not complete', () => {
+    // On Linux the paths come from the app's documentation only.
+    const state = hcCoreState(undefined, { HOME: tempDir('hc-home') }, 'linux')
+    expect(state).toBe('unknown')
+    const app = makeHerdrAppHost({ runner: recorder().runner, coreState: () => state })
+    expect(requirePart(app, 'list')()).toEqual({ sessions: [], complete: false })
+  })
+})
+
+describe('listing sessions', () => {
+  test('list returns every session a host shows, and says whether that is all of them', () => {
+    const sessions = [
+      // name, pane dead, the session id (base64url), the folder it was opened in
+      `sd-pr-7-4f1c2a9e\t0\t${Buffer.from('pr-7').toString('base64url')}\t/work/repo`,
+      `scratch\t0\t\t/home/me`,
+    ].join('\n')
+    const tmux = makeTmuxHost({ runner: recorder(() => ok(sessions)).runner })
+    const listing: SessionListing = requirePart(tmux, 'list')()
+    expect(listing.complete).toBe(true)
+    expect(listing.sessions.map((s) => [s.handle, s.cwd, s.sessionId])).toEqual([
+      ['sd-pr-7-4f1c2a9e', '/work/repo', 'pr-7'],
+      ['scratch', '/home/me', null],
+    ])
+  })
+
+  test('complete is false when the host could not be read, so "none" is not concluded', () => {
+    const orca = makeOrcaHost({
+      binary: 'orca',
+      runtimeDir: tempDir('orca-list'),
+      runner: recorder(() => failed('Orca is not running')).runner,
+    })
+    expect(requirePart(orca, 'list')()).toEqual({ sessions: [], complete: false })
+  })
+
+  test('a session finds its own id in SESSION_ID_ENV', () => {
+    expect(SESSION_ID_ENV).toBe('AGENT_SEAT_SESSION_ID')
+    const req: CommandRequest = { cwd: '/w', argv: ['claude'], title: 't', sessionId: 'pr-7' }
+    // A host that runs the argv itself puts the variable under `env`.
+    expect(commandArgv(req, 'linux')).toEqual(['env', 'AGENT_SEAT_SESSION_ID=pr-7', 'claude'])
+    // A host that types a line into the person's shell uses a plain prefix, so a `claude`
+    // that is a shell alias or function still runs.
+    expect(commandLine(req, 'linux')).toBe('AGENT_SEAT_SESSION_ID=pr-7 claude')
   })
 })
 
@@ -727,7 +854,7 @@ describe('receipts', () => {
   test('a Host declares whether its send confirms input', () => {
     const hosts = hostRegistry({ runtimeDir: tempDir('receipts') })
     const acking: HostName[] = (Object.keys(hosts) as HostName[]).filter((n) => hosts[n].acksSend)
-    expect(acking.sort()).toEqual(['herdr', 'orca'])
+    expect(acking.sort()).toEqual(['herdr', 'herdr-app', 'orca'])
   })
 })
 

@@ -17,7 +17,7 @@
  * another session's.
  */
 
-import { isWithin } from '../util.ts'
+import { isRecord, isWithin } from '../util.ts'
 
 import type {
   CommandRequest,
@@ -26,6 +26,7 @@ import type {
   Host,
   SendReceipt,
   SendRequest,
+  SessionListing,
 } from '../contract.ts'
 import { commandArgv, sessionViaTerminal } from '../harness.ts'
 import { registryDirOf, type HostStateOptions } from './registry.ts'
@@ -35,6 +36,7 @@ import {
   PING_TIMEOUT_MS,
   subprocessTransport,
   windowForCwd,
+  type VscodeReply,
   type VscodeTransport,
   type VscodeWindow,
 } from './vscode-client.ts'
@@ -42,6 +44,39 @@ import {
 /** The request field naming the session, when the caller has one. */
 function sessionField(target: { sessionId?: string | undefined }): { sessionId?: string } {
   return target.sessionId === undefined ? {} : { sessionId: target.sessionId }
+}
+
+/** One terminal of a window's `list` reply. */
+interface ListedTerminal {
+  id: string
+  cwd: string
+  /** The session id the extension bound the terminal to, or null. */
+  sessionId: string | null
+}
+
+/** The terminals in a `list` reply, or null when the window refused or the reply holds none. */
+function listedTerminals(reply: VscodeReply): ListedTerminal[] | null {
+  if (!reply.ok || !Array.isArray(reply.result['terminals'])) return null
+  const out: ListedTerminal[] = []
+  for (const t of reply.result['terminals'] as unknown[]) {
+    if (!isRecord(t)) continue
+    const { id, cwd, sessionId } = t
+    if (typeof id !== 'string' || typeof cwd !== 'string') continue
+    out.push({ id, cwd, sessionId: typeof sessionId === 'string' ? sessionId : null })
+  }
+  return out
+}
+
+/** `alive` is "a terminal is open there"; the API cannot tell an agent from a shell. */
+function toFound(t: ListedTerminal, cwd: string): FoundSession {
+  return {
+    cwd,
+    harness: null,
+    alive: true,
+    lastOutputAt: null,
+    handle: t.id,
+    sessionId: t.sessionId,
+  }
 }
 
 /**
@@ -108,30 +143,40 @@ export function makeVscodeHost(
     find(query: FindQuery): FoundSession[] {
       const w = windowForCwd(windows(), query.cwd)
       if (w === null) return []
-      const reply = transport()(w, { op: 'list' })
-      if (!reply.ok || !Array.isArray(reply.result['terminals'])) return []
       const found: FoundSession[] = []
       const ofSession: FoundSession[] = []
-      for (const t of reply.result['terminals'] as unknown[]) {
-        if (typeof t !== 'object' || t === null) continue
-        const { id, cwd, sessionId } = t as { id?: unknown; cwd?: unknown; sessionId?: unknown }
-        if (typeof id !== 'string' || typeof cwd !== 'string' || !isWithin(cwd, query.cwd)) continue
-        const bound = typeof sessionId === 'string' ? sessionId : null
+      for (const t of listedTerminals(transport()(w, { op: 'list' })) ?? []) {
+        if (!isWithin(t.cwd, query.cwd)) continue
         // Bound to another session: not the one asked about.
-        if (bound !== null && query.sessionId !== undefined && bound !== query.sessionId) continue
-        // `alive` is "a terminal is open there"; the API cannot tell an agent from a shell.
-        const session: FoundSession = {
-          cwd: query.cwd,
-          harness: null,
-          alive: true,
-          lastOutputAt: null,
-          handle: id,
-        }
+        if (
+          t.sessionId !== null &&
+          query.sessionId !== undefined &&
+          t.sessionId !== query.sessionId
+        )
+          continue
+        const session = toFound(t, query.cwd)
         found.push(session)
-        if (bound !== null) ofSession.push(session)
+        if (t.sessionId !== null) ofSession.push(session)
       }
       // The session's own terminal when there is one; else (opened before ids were passed) those at the cwd.
       return query.sessionId !== undefined && ofSession.length > 0 ? ofSession : found
+    },
+    list(): SessionListing {
+      // Every terminal of every registered window, with the cwd and session id the extension
+      // reports. A window that does not answer may hide terminals.
+      const sessions: FoundSession[] = []
+      let complete = true
+      for (const w of windows()) {
+        let terminals: ListedTerminal[] | null = null
+        try {
+          terminals = listedTerminals(transport()(w, { op: 'list' }))
+        } catch {
+          // Counted as a window that did not answer.
+        }
+        if (terminals === null) complete = false
+        else sessions.push(...terminals.map((t) => toFound(t, t.cwd)))
+      }
+      return { sessions, complete }
     },
     focus(query: FindQuery): boolean {
       const w = windowForCwd(windows(), query.cwd)

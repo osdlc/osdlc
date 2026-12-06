@@ -24,7 +24,7 @@ import {
 } from '@osdlc/command-seam'
 
 import { supportsPlatform, type CommandRequest, type Host } from '../contract.ts'
-import { sessionViaTerminal } from '../harness.ts'
+import { commandLine, sessionViaTerminal } from '../harness.ts'
 
 export const TERMINAL_APP_PATH = '/System/Applications/Utilities/Terminal.app'
 
@@ -46,10 +46,13 @@ function appleScriptString(text: string): string {
 
 /**
  * The shell command a window runs: `cd` to `req.cwd` (resolved against the process cwd), then
- * `req.argv`, each word quoted for a POSIX shell.
+ * the request's command line ({@link commandLine}): `req.argv` under `req.env` and the session
+ * id, each word quoted for a POSIX shell. The env is the POSIX form on every platform, since
+ * the shell is a POSIX one.
  */
 export function windowShellCommand(req: CommandRequest): string {
-  return commandString(req.argv, { shell: 'posix', cwd: resolve(req.cwd) })
+  const cd = commandString(['cd', resolve(req.cwd)], { shell: 'posix' })
+  return `${cd} && ${commandLine(req, 'linux')}`
 }
 
 /**

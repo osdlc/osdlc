@@ -231,6 +231,13 @@ order:
 3. Neither → `resume` in a new terminal.
 4. No prior session → a fresh `open`.
 
+### Listing every worktree (added 2026-12-05)
+
+- **Verified.** `orca terminal list --json` with no `--worktree` returns the terminals of every
+  worktree, each with its own `worktreePath`. A few entries have none. The first page is capped;
+  the reply then has `truncated: true` and `totalCount`, and `--limit <totalCount>` returns all of
+  them. 45 terminals came back in about 0.6 s.
+
 ### Remaining unknowns
 
 - Whether `ptyId` and the handle stay stable across an Orca restart.
