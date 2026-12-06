@@ -1,0 +1,392 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.14.0",
+  "sections": {
+    "host_terminal": {
+      "description": "The terminal host over a scripted stream runner: running the command in the caller's terminal (its env through `env`, the session id in `AGENT_SEAT_SESSION_ID`) and returning its exit code, a binary not on PATH, an empty argv, and a session (the host waits, so the session id is looked up once). The commands run are `sh` and `env`, found on every POSIX PATH. `tryFocus` and `checkFocus` on a host with no focus part answer `unsupported`.",
+      "cases": [
+        {
+          "name": "runs the command and returns its exit code",
+          "input": {
+            "script": [
+              {
+                "bin": "sh",
+                "argv": [
+                  "-c",
+                  "exit 3"
+                ],
+                "exitCode": 3
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "sh",
+                    "-c",
+                    "exit 3"
+                  ],
+                  "title": "t"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 3
+              }
+            ],
+            "calls": [
+              {
+                "bin": "sh",
+                "argv": [
+                  "-c",
+                  "exit 3"
+                ],
+                "cwd": "/work/app"
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "the session id goes in the environment",
+          "input": {
+            "script": [
+              {
+                "bin": "sh",
+                "argv": [
+                  "-c",
+                  "true"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "sh",
+                    "-c",
+                    "true"
+                  ],
+                  "title": "t",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "sh",
+                "argv": [
+                  "-c",
+                  "true"
+                ],
+                "env": {
+                  "AGENT_SEAT_SESSION_ID": "pr 7"
+                },
+                "cwd": "/work/app"
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "env runs through env",
+          "input": {
+            "script": [
+              {
+                "bin": "env",
+                "argv": [
+                  "-u",
+                  "DROP",
+                  "A=1",
+                  "sh",
+                  "-c",
+                  "true"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "sh",
+                    "-c",
+                    "true"
+                  ],
+                  "title": "t",
+                  "env": {
+                    "A": "1",
+                    "DROP": null
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "env",
+                "argv": [
+                  "-u",
+                  "DROP",
+                  "A=1",
+                  "sh",
+                  "-c",
+                  "true"
+                ],
+                "cwd": "/work/app"
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a run that never exited",
+          "input": {
+            "script": [
+              {
+                "bin": "sh",
+                "argv": [
+                  "-c",
+                  "sleep 9"
+                ],
+                "stop": "signal"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "sh",
+                    "-c",
+                    "sleep 9"
+                  ],
+                  "title": "t"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 1
+              }
+            ],
+            "calls": [
+              {
+                "bin": "sh",
+                "argv": [
+                  "-c",
+                  "sleep 9"
+                ],
+                "cwd": "/work/app"
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a binary not on PATH",
+          "input": {
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "agent-seat-no-such-binary"
+                  ],
+                  "title": "t"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "not_installed",
+                  "message": "'agent-seat-no-such-binary' is not on PATH"
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "an empty argv",
+          "input": {
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [],
+                  "title": "t"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "empty_argv",
+                  "message": "empty argv"
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session opens the harness and waits",
+          "input": {
+            "script": [
+              {
+                "bin": "sh",
+                "argv": [
+                  "--",
+                  "fix the bug"
+                ],
+                "exitCode": 0
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "sh",
+                  "prompt": "fix the bug",
+                  "title": "fix it",
+                  "sessionId": "pr 7"
+                }
+              },
+              {
+                "part": "available"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "harnessSessionId": null
+                }
+              },
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "sh",
+                "argv": [
+                  "--",
+                  "fix the bug"
+                ],
+                "env": {
+                  "AGENT_SEAT_SESSION_ID": "pr 7"
+                },
+                "cwd": "/work/app"
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tryFocus and checkFocus on a host without focus are unsupported",
+          "input": {
+            "steps": [
+              {
+                "part": "tryFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "checkFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "unsupported",
+                    "message": "host 'terminal' cannot bring a session forward"
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "unsupported",
+                    "message": "host 'terminal' cannot bring a session forward"
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        }
+      ]
+    }
+  }
+}

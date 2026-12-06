@@ -252,7 +252,7 @@
     {
       "id": "m-model-layer",
       "title": "Model layer",
-      "goal": "The model gains named relations and augments, and corpus-schema's x-body points at a markdown-contract. A second store comes only when it is needed.",
+      "goal": "The model gains named relations and augments, and a corpus-schema type takes a markdown-contract body contract. A second store comes only when it is needed.",
       "status": "todo",
       "phase": "model",
       "beeline": false,
@@ -261,6 +261,7 @@
         55,
         56,
         57,
+        105,
         58,
         76,
         77,
@@ -1243,8 +1244,8 @@
     },
     {
       "id": 57,
-      "title": "x-body",
-      "detail": "points at a contract",
+      "title": "Body contract",
+      "detail": "a type's body contract",
       "status": "todo",
       "milestone": "m-model-layer",
       "type": "functional",
@@ -1252,8 +1253,8 @@
         56
       ],
       "prs": [],
-      "text": "The corpus-schema `x-body` keyword. A type names a markdown-contract, and each record's body must pass it. corpus-schema does not invent its own body format. After 56.\n\nThe contract is a body contract, with no frontmatter schema ([D21](../decisions/D21%20markdown-contract%20splits%20into%20a%20body%20contract%20and%20a%20document%20contract.md)). It can sit in the type's folder under `_schema/` ([D20](../decisions/D20%20Type%20definitions%20live%20in%20a%20_schema%20folder.md)). D21 lists what is still open.",
-      "source": "docs/planning/markdown/tasks/57 x-body.md"
+      "text": "A corpus-schema type gets a body contract, and each record's body must pass it. corpus-schema does not invent its own body format. After 56.\n\nThe contract is a markdown-contract body contract, with no frontmatter schema ([D21](../decisions/D21%20markdown-contract%20splits%20into%20a%20body%20contract%20and%20a%20document%20contract.md)). It is the file `<type>.body.yaml` in the type's folder under `_schema/` ([D20](../decisions/D20%20Type%20definitions%20live%20in%20a%20_schema%20folder.md)), such as `_schema/tasks/tasks.body.yaml`. The name alone binds it to the type, so the schema has no keyword for it. An `x-body` keyword, which names a contract file or holds the contract, may come later. D21 lists what is still open.",
+      "source": "docs/planning/markdown/tasks/57 Body contract.md"
     },
     {
       "id": 58,
@@ -1967,20 +1968,39 @@
           "url": "https://github.com/osdlc/osdlc/pull/1196"
         }
       ],
-      "text": "File structure contracts in corpus-schema: a corpus or a type says which files must exist, which may exist, and which file extensions are allowed. Not designed yet. It comes after the design of body contracts ([57 x-body](57%20x-body.md)), which is discussed first.\n\n## First step: the other files a type allows\n\nAgreed 2026-12-05, and built: the spec's Other files section, the validator and four conformance cases hold it. A type lists, by pattern, the files its folder may hold besides its records. It is one keyword at the root of the type's schema, with two lists:\n\n```yaml # _schema/methods/methods.schema.yaml x-files: type: [\"README.md\", \"*.png\"] record: [\"*.sql\", \"*.py\", \"results/*.csv\"] ```\n\n- **Other files** are every file under the type's folder of records that is not a record.\n- **`record`** covers the files a record folder owns: every file under it but the record file.\n- **`type`** covers the rest: files that no record folder owns, such as a README, attachments and the files in a `_` folder.\n- **A list that is present allows only what it names.** A file at that level that matches no pattern is an error at that file. An empty list allows no file. **A list that is absent allows any file** at that level, as today. With no `x-files`, both levels are free.\n- **It only allows.** It does not say that a file must exist. That is the rest of this task.\n- **Patterns.** `*` matches any characters but `/`, `?` matches one, and `**` as a whole path part matches any number of parts. Matching is case-sensitive. These are mdbase's glob rules (chapter 02). A pattern with no `/` matches a file's name at any depth, as in `.gitignore`. A pattern with a `/` matches a path: from the record folder for `record`, so `results/*.csv` means the same in every record, and from the type's folder for `type`.\n- **A child narrows.** A file must be allowed by every type up the chain that has the list, each checked alone. A child cannot allow a file that a parent's list leaves out.\n- **It needs no new level.** It is a schema keyword, so it works wherever a type has a schema.\n- **`formats` is untouched.** It still says which formats a record may have.\n\n## Where it stands\n\nToday `formats` in the root file limits record formats only. Narrative may be any file, anywhere. `x-record-file` names a record folder's record file, and nothing says what else the folder holds.\n\nAn earlier sketch of the whole feature, not agreed. Each rule sits where its scope is:\n\n- **On the type, for one record folder.** It belongs in the type's schema, so a profile can ship it. Shaped like JSON Schema's `required` and `additionalProperties`:\n\n```yaml # methods/methods.schema.yaml x-files: required: [query.sql] optional: [\"results/*.csv\", \"*.py\"] additional: false ```\n\n- **In the root file, for the whole corpus:**\n\n```yaml files: extensions: [md, yaml, png] required: [README.md] ```\n\nA known gap: `extends` brings types, not root-file settings. So a profile cannot say that every corpus built on it must hold a `decisions/` folder and a README. That would be a new kind of inheritance.\n\n## Open questions\n\n1. **What must exist?** \"Files of certain types have to exist\" can mean any of these:\n- files beside a record in its record folder, such as `query.sql` beside a method;\n- narrative files in the corpus, such as a README at the root or in each type folder;\n- type folders, such as `tasks/` and `decisions/`;\n- records: one or more records of a type, or a record with a given id. 2. **Can a profile impose corpus-level rules** on the corpora that extend it? 3. **Must it work on a plain folder with no root file?** If so, file structure becomes its own spec beside corpus-schema, as markdown-contract is. If not, it stays as keywords in the type schema and the root file. 4. **Allow or disallow?** Is the extension rule a list of allowed extensions, a list of refused ones, or both? Does it cover narrative, files in record folders, or every file? 5. **How does it meet `formats`?** `formats` already lists record formats. One key could replace both, or the two could stay apart. 6. **Are globs needed?** `x-files` above uses path patterns. corpus-schema has no pattern language for paths today.",
+      "text": "File structure contracts in corpus-schema: a corpus or a type says which files must exist, which may exist, and which file extensions are allowed. Not designed yet. It comes after the design of body contracts ([57 Body contract](57%20Body%20contract.md)), which is discussed first.\n\n## First step: the other files a type allows\n\nAgreed 2026-12-05, and built: the spec's Other files section, the validator and four conformance cases hold it. A type lists, by pattern, the files its folder may hold besides its records. It is one keyword at the root of the type's schema, with two lists:\n\n```yaml # _schema/methods/methods.schema.yaml x-files: type: [\"README.md\", \"*.png\"] record: [\"*.sql\", \"*.py\", \"results/*.csv\"] ```\n\n- **Other files** are every file under the type's folder of records that is not a record.\n- **`record`** covers the files a record folder owns: every file under it but the record file.\n- **`type`** covers the rest: files that no record folder owns, such as a README, attachments and the files in a `_` folder.\n- **A list that is present allows only what it names.** A file at that level that matches no pattern is an error at that file. An empty list allows no file. **A list that is absent allows any file** at that level, as today. With no `x-files`, both levels are free.\n- **It only allows.** It does not say that a file must exist. That is the rest of this task.\n- **Patterns.** `*` matches any characters but `/`, `?` matches one, and `**` as a whole path part matches any number of parts. Matching is case-sensitive. These are mdbase's glob rules (chapter 02). A pattern with no `/` matches a file's name at any depth, as in `.gitignore`. A pattern with a `/` matches a path: from the record folder for `record`, so `results/*.csv` means the same in every record, and from the type's folder for `type`.\n- **A child narrows.** A file must be allowed by every type up the chain that has the list, each checked alone. A child cannot allow a file that a parent's list leaves out.\n- **It needs no new level.** It is a schema keyword, so it works wherever a type has a schema.\n- **`formats` is untouched.** It still says which formats a record may have.\n\n## Where it stands\n\nToday `formats` in the root file limits record formats only. Narrative may be any file, anywhere. `x-record-file` names a record folder's record file, and nothing says what else the folder holds.\n\nAn earlier sketch of the whole feature, not agreed. Each rule sits where its scope is:\n\n- **On the type, for one record folder.** It belongs in the type's schema, so a profile can ship it. Shaped like JSON Schema's `required` and `additionalProperties`:\n\n```yaml # _schema/methods/methods.schema.yaml x-files: required: [query.sql] optional: [\"results/*.csv\", \"*.py\"] additional: false ```\n\n- **In the root file, for the whole corpus:**\n\n```yaml files: extensions: [md, yaml, png] required: [README.md] ```\n\nA known gap: `extends` brings types, not root-file settings. So a profile cannot say that every corpus built on it must hold a `decisions/` folder and a README. That would be a new kind of inheritance.\n\n## Open questions\n\n1. **What must exist?** \"Files of certain types have to exist\" can mean any of these:\n- files beside a record in its record folder, such as `query.sql` beside a method;\n- narrative files in the corpus, such as a README at the root or in each type folder;\n- type folders, such as `tasks/` and `decisions/`;\n- records: one or more records of a type, or a record with a given id. 2. **Can a profile impose corpus-level rules** on the corpora that extend it? 3. **Must it work on a plain folder with no root file?** If so, file structure becomes its own spec beside corpus-schema, as markdown-contract is. If not, it stays as keywords in the type schema and the root file. 4. **Allow or disallow?** Is the extension rule a list of allowed extensions, a list of refused ones, or both? Does it cover narrative, files in record folders, or every file? 5. **How does it meet `formats`?** `formats` already lists record formats. One key could replace both, or the two could stay apart. 6. **Are globs needed?** `x-files` above uses path patterns. corpus-schema has no pattern language for paths today.",
       "source": "docs/planning/markdown/tasks/103 File contracts.md"
     },
     {
       "id": 104,
       "title": "Schema folder",
       "detail": "types move to _schema",
-      "status": "todo",
+      "status": "doing",
       "milestone": "m-spec",
       "type": "functional",
       "after": [],
-      "prs": [],
-      "text": "Move type definitions to `_schema/`, one folder per type, as [D20](../decisions/D20%20Type%20definitions%20live%20in%20a%20_schema%20folder.md) decides.\n\n- Rewrite the spec's Types, Records and Uses sections, and reserve `_schema/`.\n- Change type discovery in `@osdlc/corpus-schema`, then `corpus-query`, `corpus-site` and the explorer's build script.\n- Add a `corpus-schema migrate` command that moves each `<type>/<type>.schema.*` to `_schema/<type>/`.\n- Move the corpora in this repository and the conformance suite, and rebuild the suite's expected results.\n- Republish the validator and the profiles. The profile generator in the dev repository writes the new layout.\n\nTypes below the corpus root, by mirroring the path under `_schema/`, are decided in D20. They may be done in this task or in one that follows it.",
+      "prs": [
+        {
+          "label": "osdlc/osdlc#1228",
+          "url": "https://github.com/osdlc/osdlc/pull/1228"
+        }
+      ],
+      "text": "Move type definitions to `_schema/`, one folder per type, as [D20](../decisions/D20%20Type%20definitions%20live%20in%20a%20_schema%20folder.md) decides.\n\n- Rewrite the spec's Types, Records and Uses sections, and reserve `_schema/`.\n- Change type discovery in `@osdlc/corpus-schema`, then `corpus-query`, `corpus-site` and the explorer's build script.\n- Add a `corpus-schema migrate` command that moves each `<type>/<type>.schema.*` to `_schema/<type>/`.\n- Move the corpora in this repository and the conformance suite, and rebuild the suite's expected results.\n- Republish the validator and the profiles. The profile generator in the dev repository writes the new layout.\n\nTypes below the corpus root, by mirroring the path under `_schema/`, are decided in D20. They are not part of this task. Until a task adds them, a folder in `_schema/` with no schema file named after it is an error.\n\n## Done here\n\n- The spec, the validator, `corpus-schema migrate`, the conformance suite and every corpus in this repository use `_schema/`.\n- `x-abstract: true` for a type with no folder of records, as D20 decides.\n- The explorer's build script reads `_schema/`. `corpus-query` and `corpus-site` read types through the validator's `loadCorpus`, so only their fixtures moved.\n\n## Left\n\n- The profile generator in the dev repository still writes the old layout. The sdlc profile here was moved by `migrate`, so the next regeneration must write `_schema/` and `x-abstract: true`.\n- `migrate` does not rewrite a link from one corpus into a nested corpus that also moved. The links from this plan's README and `ecosystem-plan.md` into its profile were fixed by hand.\n- Types below the corpus root.",
       "source": "docs/planning/markdown/tasks/104 Schema folder.md"
+    },
+    {
+      "id": 105,
+      "title": "Contract frontmatter",
+      "detail": "the whole of JSON Schema",
+      "status": "todo",
+      "milestone": "m-model-layer",
+      "type": "functional",
+      "after": [
+        56
+      ],
+      "prs": [],
+      "text": "A document contract's `frontmatter` takes the whole of JSON Schema 2020-12, as a corpus-schema type's schema does. Today markdown-contract compiles a subset to Zod, with no `oneOf`, `$ref` or `patternProperties`, so there are two frontmatter checkers and they disagree ([D21](../decisions/D21%20markdown-contract%20splits%20into%20a%20body%20contract%20and%20a%20document%20contract.md)).\n\nWhat it gives:\n\n- One frontmatter checker.\n- A corpus type's schema can be handed to markdown-contract as it is. A JSON Schema validator skips the keywords it does not know, so the `x-` keywords are skipped and the rest is checked. corpus-schema then adds the corpus rules.\n- A folder checked with document contracts can become a corpus with the same schemas.\n\nWhat it changes:\n\n- The YAML form of a contract is checked by a JSON Schema validator, in the package and in the crate. A contract written in code keeps Zod, and the typed frontmatter Zod gives.\n- The findings for frontmatter change, so their conformance cases are rewritten.\n- A contract that passes today must be checked where the subset and JSON Schema differ. Nobody has looked for such cases yet.\n\nAfter 56, so the change is made to a written spec. It does not block [57](57%20Body%20contract.md): a body contract never reads the frontmatter.",
+      "source": "docs/planning/markdown/tasks/105 Contract frontmatter.md"
     }
   ]
 }

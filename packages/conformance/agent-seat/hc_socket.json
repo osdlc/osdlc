@@ -1,0 +1,459 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.14.0",
+  "sections": {
+    "hc_socket": {
+      "description": "Where the Herdr app's core socket is looked for (`hcSocketCandidates(session, env)`: `HC_SOCKET`, the `socket` set in herdr-core's `config.toml`, else the session's socket under `XDG_RUNTIME_DIR`, `/run/user/<uid>` and the state home) and `hcCoreState(session, env, platform)` from which of them exists. POSIX only.",
+      "cases": [
+        {
+          "name": "the default candidates",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home"
+              }
+            ]
+          },
+          "expect": [
+            "/run/user/$UID/herdr-core/default.sock",
+            "$RUNTIME/home/.local/state/herdr-core/default/default.sock"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a named session",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              "work",
+              {
+                "HOME": "$RUNTIME/home"
+              }
+            ]
+          },
+          "expect": [
+            "/run/user/$UID/herdr-core/work.sock",
+            "$RUNTIME/home/.local/state/herdr-core/work/work.sock"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "HC_SESSION names the session",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "HC_SESSION": "other"
+              }
+            ]
+          },
+          "expect": [
+            "/run/user/$UID/herdr-core/other.sock",
+            "$RUNTIME/home/.local/state/herdr-core/other/other.sock"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "the session argument wins over HC_SESSION",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              "mine",
+              {
+                "HOME": "$RUNTIME/home",
+                "HC_SESSION": "other"
+              }
+            ]
+          },
+          "expect": [
+            "/run/user/$UID/herdr-core/mine.sock",
+            "$RUNTIME/home/.local/state/herdr-core/mine/mine.sock"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "XDG_RUNTIME_DIR and XDG_STATE_HOME",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_RUNTIME_DIR": "/run/rt",
+                "XDG_STATE_HOME": "/st"
+              }
+            ]
+          },
+          "expect": [
+            "/run/rt/herdr-core/default.sock",
+            "/run/user/$UID/herdr-core/default.sock",
+            "/st/herdr-core/default/default.sock"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "an empty variable counts as unset",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_RUNTIME_DIR": "",
+                "HC_SESSION": ""
+              }
+            ]
+          },
+          "expect": [
+            "/run/user/$UID/herdr-core/default.sock",
+            "$RUNTIME/home/.local/state/herdr-core/default/default.sock"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "HC_SOCKET alone",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "HC_SOCKET": "/srv/x.sock"
+              }
+            ]
+          },
+          "expect": [
+            "/srv/x.sock"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a relative HC_SOCKET cannot be told",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "HC_SOCKET": "x.sock"
+              }
+            ]
+          },
+          "expect": null,
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "the socket set in config.toml",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_CONFIG_HOME": "$RUNTIME/cfg"
+              }
+            ],
+            "files": [
+              {
+                "path": "cfg/herdr-core/config.toml",
+                "text": "# core\nsocket = \"/srv/core.sock\" # here\n[ui]\nsocket = \"/no\"\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              "/srv/core.sock"
+            ],
+            "files": {
+              "cfg/herdr-core/config.toml": "# core\nsocket = \"/srv/core.sock\" # here\n[ui]\nsocket = \"/no\"\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a single-quoted socket in config.toml",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_CONFIG_HOME": "$RUNTIME/cfg"
+              }
+            ],
+            "files": [
+              {
+                "path": "cfg/herdr-core/config.toml",
+                "text": "socket='/srv/q.sock'\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              "/srv/q.sock"
+            ],
+            "files": {
+              "cfg/herdr-core/config.toml": "socket='/srv/q.sock'\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a socket in a form not read",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_CONFIG_HOME": "$RUNTIME/cfg"
+              }
+            ],
+            "files": [
+              {
+                "path": "cfg/herdr-core/config.toml",
+                "text": "socket = \"/srv/\\u0041.sock\"\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "cfg/herdr-core/config.toml": "socket = \"/srv/\\u0041.sock\"\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a socket only under a table is not set",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_CONFIG_HOME": "$RUNTIME/cfg"
+              }
+            ],
+            "files": [
+              {
+                "path": "cfg/herdr-core/config.toml",
+                "text": "[core]\nsocket = \"/srv/t.sock\"\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              "/run/user/$UID/herdr-core/default.sock",
+              "$RUNTIME/home/.local/state/herdr-core/default/default.sock"
+            ],
+            "files": {
+              "cfg/herdr-core/config.toml": "[core]\nsocket = \"/srv/t.sock\"\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "config.toml under HOME/.config",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home"
+              }
+            ],
+            "files": [
+              {
+                "path": "home/.config/herdr-core/config.toml",
+                "text": "socket = \"/srv/h.sock\"\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              "/srv/h.sock"
+            ],
+            "files": {
+              "home/.config/herdr-core/config.toml": "socket = \"/srv/h.sock\"\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "HC_SOCKET wins over config.toml",
+          "input": {
+            "fn": "hcSocketCandidates",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "HC_SOCKET": "/a.sock",
+                "XDG_CONFIG_HOME": "$RUNTIME/cfg"
+              }
+            ],
+            "files": [
+              {
+                "path": "cfg/herdr-core/config.toml",
+                "text": "socket = \"/b.sock\"\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              "/a.sock"
+            ],
+            "files": {
+              "cfg/herdr-core/config.toml": "socket = \"/b.sock\"\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "running when a candidate exists",
+          "input": {
+            "fn": "hcCoreState",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_RUNTIME_DIR": "$RUNTIME/rt"
+              },
+              "linux"
+            ],
+            "files": [
+              {
+                "path": "rt/herdr-core/default.sock",
+                "text": ""
+              }
+            ]
+          },
+          "expect": {
+            "value": "running",
+            "files": {
+              "rt/herdr-core/default.sock": ""
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "running from the state home",
+          "input": {
+            "fn": "hcCoreState",
+            "args": [
+              "w",
+              {
+                "HOME": "$RUNTIME/home"
+              },
+              "darwin"
+            ],
+            "files": [
+              {
+                "path": "home/.local/state/herdr-core/w/w.sock",
+                "text": ""
+              }
+            ]
+          },
+          "expect": {
+            "value": "running",
+            "files": {
+              "home/.local/state/herdr-core/w/w.sock": ""
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "stopped on macOS when none exists",
+          "input": {
+            "fn": "hcCoreState",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_RUNTIME_DIR": "$RUNTIME/rt"
+              },
+              "darwin"
+            ]
+          },
+          "expect": "stopped",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "unknown on Linux when none exists",
+          "input": {
+            "fn": "hcCoreState",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "XDG_RUNTIME_DIR": "$RUNTIME/rt"
+              },
+              "linux"
+            ]
+          },
+          "expect": "unknown",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "unknown when the socket cannot be told",
+          "input": {
+            "fn": "hcCoreState",
+            "args": [
+              null,
+              {
+                "HOME": "$RUNTIME/home",
+                "HC_SOCKET": "rel.sock"
+              },
+              "darwin"
+            ]
+          },
+          "expect": "unknown",
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

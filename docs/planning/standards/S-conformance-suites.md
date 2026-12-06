@@ -242,7 +242,8 @@ and points here.
 
 | Family               | Implementations             | Fixture today                                                                       | Reference |
 | -------------------- | --------------------------- | ----------------------------------------------------------------------------------- | --------- |
-| agent-call           | TS, Rust `osdlc-agent-call` | `rust/osdlc-agent-call/tests/fixtures/parity.json`                                  | TS        |
+| agent-call           | TS, Rust `osdlc-agent-call` | moved: `conformance/agent-call/`, one file per section                              | TS        |
+| agent-observe        | TS, Rust `agent-observe`    | moved: `conformance/agent-observe/suite.json`                                       | TS        |
 | agent-router         | TS, Rust                    | moved: `conformance/agent-router/`, one file per section                            | TS        |
 | cli-tool             | TS, Rust `osdlc-cli-tool`   | `rust/osdlc-cli-tool/tests/fixtures/parity.json`                                    | TS        |
 | code-host            | TS, Rust                    | `rust/code-host/tests/fixtures/parity.json`                                         | TS        |
@@ -250,18 +251,18 @@ and points here.
 | command-seam         | TS, Rust                    | `rust/command-seam/tests/fixtures/parity.json`                                      | TS        |
 | config-layers        | TS, Rust                    | moved: `conformance/config-layers/suite.json`                                       | TS        |
 | corpus-schema        | TS                          | moved: `conformance/corpus-schema/suite.json`                                       | TS        |
-| detect-harness       | TS, Rust                    | `rust/detect-harness/tests/fixtures/parity.json`                                    | TS        |
+| detect-harness       | TS, Rust                    | moved: `conformance/detect-harness/suite.json`                                      | TS        |
 | etag-write           | TS, Rust                    | moved: `conformance/etag-write/suite.json`                                          | TS        |
 | fenced-lock          | TS, Rust                    | `rust/fenced-lock/tests/fixtures/parity.json`                                       | TS        |
 | file-lock            | TS, Rust `osdlc-file-lock`  | moved: `conformance/file-lock/suite.json`                                           | TS        |
 | frontmatter-lossless | Rust, TS                    | moved: `conformance/frontmatter-lossless/suite.json`                                | Rust      |
 | gfm-table            | TS, Rust `gfm-pipe-table`   | moved: `conformance/gfm-table/suite.json`                                           | TS        |
+| harness-knowledge    | TS, Rust                    | moved: `conformance/harness-knowledge/suite.json`                                   | TS        |
 | intersect            | TS, Rust `glob-intersect`   | moved: `conformance/intersect/suite.json`                                           | TS        |
 | manifest-graph       | TS, Rust                    | `rust/manifest-graph/tests/fixtures/parity.json`                                    | TS        |
 | markdown-contract    | TS, Rust                    | moved: `conformance/markdown-contract/suite.json`                                   | TS        |
 | markdown-link        | Rust, TS                    | moved: `conformance/markdown-link/suite.json`                                       | Rust      |
 | markdown-tags        | Rust, TS                    | moved: `conformance/markdown-tags/suite.json`                                       | Rust      |
-| observe              | TS, Rust `osdlc-observe`    | `rust/osdlc-observe/tests/fixtures/parity.json`                                     | TS        |
 | path-guard           | TS, Rust                    | moved: `conformance/path-guard/suite.json`                                          | TS        |
 | pr-update            | TS, Rust                    | `rust/pr-update/tests/fixtures/parity.json`                                         | TS        |
 | ref-lease            | TS, Rust                    | moved: `conformance/ref-lease/suite.json`                                           | TS        |

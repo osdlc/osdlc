@@ -48,8 +48,10 @@ export function incompleteUtf8Tail(buf: Uint8Array): number {
  * truncates on a character boundary. The whole stream uses one decoder, so
  * a UTF-8 sequence split across two reads is decoded whole instead of
  * becoming two U+FFFD.
+ *
+ * @internal Exported for the conformance suite.
  */
-class StreamCollector {
+export class StreamCollector {
   text = ''
   /** The cap was passed: later data is dropped. */
   capped = false

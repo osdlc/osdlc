@@ -1,0 +1,3019 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.14.0",
+  "sections": {
+    "host_herdr_app": {
+      "description": "The Herdr app host over a scripted `hc` (the core) and `herdr-app` (the window): running a command in the cwd's space (the window's space for the folder when the window runs, else the derived space id), adopting the new terminal's tab (renamed, focused unless `focus: false`, looked for up to 8 times), sending with `hc send` receipts, finding terminals by session label or cwd, listing by core state, focus through the window, capture, close (kill then rm) and interrupt; and a named core (`HC_SESSION`). `coreState` is `running` unless the case says otherwise. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
+      "cases": [
+        {
+          "name": "terminal with no window runs in the derived space",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "agent-seat.session=pr 7",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=pr 7",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "{\"address\":\"t7\"}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "agent-seat.session=pr 7",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=pr 7",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal in a named core",
+          "input": {
+            "options": {
+              "session": "work"
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "{\"address\":\"t7\"}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "env": {
+                  "HC_SESSION": "work"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal in the window space for the folder, adopting the tab",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\":[{\"id\":\"sp-remote\",\"folder\":\"/work/app\",\"machine\":\"box\",\"tabs\":[]},{\"id\":\"sp-1\",\"folder\":\"/work/app\",\"tabs\":[]}]}"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=sp-1",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "{\"address\":\"t7\"}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\":[{\"id\":\"sp-1\",\"folder\":\"/work/app\",\"tabs\":[]}]}"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\":[{\"id\":\"sp-1\",\"folder\":\"/work/app\",\"tabs\":[{\"id\":\"tab-3\",\"terminals\":[{\"terminal\":\"t7\"}]}]}]}"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "tab.rename",
+                  "{\"id\":\"tab-3\",\"name\":\"fix it\"}"
+                ]
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t7\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=sp-1",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "tab.rename",
+                  "{\"id\":\"tab-3\",\"name\":\"fix it\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t7\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {},
+            "sleeps": [
+              250
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal without focus only renames the tab",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\":[]}"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "{\"address\":\"t8\"}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\":[{\"id\":\"agent-seat-70467eff2e0a\",\"tabs\":[{\"id\":\"tab-1\",\"terminals\":[{\"terminal\":\"t8\"}]}]}]}"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "tab.rename",
+                  "{\"id\":\"tab-1\",\"name\":\"fix it\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "focus": false
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "tab.rename",
+                  "{\"id\":\"tab-1\",\"name\":\"fix it\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal gives up adopting after 8 looks",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\":[]}"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "{\"address\":\"t9\"}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {},
+            "sleeps": [
+              250,
+              250,
+              250,
+              250,
+              250,
+              250,
+              250
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal stops adopting when the window stops answering",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\":[]}"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "{\"address\":\"t9\"}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal when hc run fails",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "exitCode": 1,
+                "stderr": "core refused"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "hc run failed: core refused"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal when hc run gives no address",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "{}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "unexpected_reply",
+                  "message": "hc run returned no address: {}"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session through the terminal",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "fix the bug"
+                ],
+                "stdout": "{\"address\":\"t1\"}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "claude",
+                  "prompt": "fix the bug",
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "harnessSessionId": null
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "run",
+                  "--bg",
+                  "--json",
+                  "--no-parent",
+                  "--no-notify",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "herdr.space=agent-seat-70467eff2e0a",
+                  "--",
+                  "claude",
+                  "--",
+                  "fix the bug"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send to the one agent in the cwd",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"labels\":{}},{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[\"/usr/bin/claude\"]},\"status\":{\"app\":\"claude-code\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hello"
+                ],
+                "stdout": "{\"started\":true}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hello"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with no turn seen is uncertain",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"codex\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hi"
+                ],
+                "stdout": "{\"started\":false}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hi"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send to a blocked agent",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"codex\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hi"
+                ],
+                "exitCode": 3,
+                "stderr": "blocked"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hi"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with two agents is not accepted",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}},{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"codex\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send picks the harness asked for, by app or program",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}},{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[\"/opt/bin/codex\"]},\"status\":{\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hi"
+                ],
+                "stdout": "{\"started\":true}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "harness": "codex"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hi"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send by session label",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}},{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/elsewhere\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{\"agent-seat.session\":\"pr 7\"}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hi"
+                ],
+                "stdout": "{\"started\":true}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "sessionId": "pr 7",
+                  "harness": "codex"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "send",
+                  "--json",
+                  "--",
+                  "t2",
+                  "hi"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send never to a terminal that does not report",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[\"claude\"]},\"labels\":{}}]}}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with the core stopped",
+          "input": {
+            "options": {
+              "coreState": "stopped"
+            },
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find in the cwd, reporting ones first, other sessions left out",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[\"/bin/zsh\"]},\"labels\":{}},{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/home/me\",\"foreground\":{\"cwd\":\"/work/app\",\"argv\":[]},\"status\":{\"app\":\"claude-code\",\"state\":\"idle\"},\"labels\":{}},{\"address\":\"t3\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"codex\",\"state\":\"idle\"},\"labels\":{\"agent-seat.session\":\"other\"}},{\"address\":\"t4\",\"state\":\"live\",\"cwd\":\"/work/b\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"pi\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "codex",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "t3",
+                    "sessionId": "other",
+                    "title": null,
+                    "pid": null
+                  },
+                  {
+                    "cwd": "/work/app",
+                    "harness": "claude",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "t2",
+                    "sessionId": null,
+                    "title": null,
+                    "pid": null
+                  },
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": false,
+                    "lastOutputAt": null,
+                    "handle": "t1",
+                    "sessionId": null,
+                    "title": null,
+                    "pid": null
+                  }
+                ]
+              },
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "claude",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "t2",
+                    "sessionId": null,
+                    "title": null,
+                    "pid": null
+                  },
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": false,
+                    "lastOutputAt": null,
+                    "handle": "t1",
+                    "sessionId": null,
+                    "title": null,
+                    "pid": null
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by session label",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t3\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"codex\",\"state\":\"idle\"},\"labels\":{\"agent-seat.session\":\"pr 7\"}},{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "codex",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "t3",
+                    "sessionId": "pr 7",
+                    "title": null,
+                    "pid": null
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find with the core not running",
+          "input": {
+            "options": {
+              "coreState": "unknown"
+            },
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find when hc fails",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list every live terminal",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{\"agent-seat.session\":\"s\"}},{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/b\",\"foreground\":{\"argv\":[]},\"labels\":{}},{\"address\":\"t3\",\"state\":\"finished\",\"cwd\":\"/x\"}]}}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/b",
+                      "harness": null,
+                      "alive": false,
+                      "lastOutputAt": null,
+                      "handle": "t2",
+                      "sessionId": null,
+                      "title": null,
+                      "pid": null
+                    },
+                    {
+                      "cwd": "/work/app",
+                      "harness": "claude",
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "t1",
+                      "sessionId": "s",
+                      "title": null,
+                      "pid": null
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list with the core stopped is complete",
+          "input": {
+            "options": {
+              "coreState": "stopped"
+            },
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [],
+                  "complete": true
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list with the core state unknown",
+          "input": {
+            "options": {
+              "coreState": "unknown"
+            },
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [],
+                  "complete": false
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list when hc fails",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [],
+                  "complete": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus through the window",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus with no window",
+          "input": {
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "capture reads the terminal",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "read",
+                  "--lines",
+                  "200",
+                  "--",
+                  "t2"
+                ],
+                "stdout": "screen\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "capture",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": "screen\n"
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "read",
+                  "--lines",
+                  "200",
+                  "--",
+                  "t2"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close kills and removes the one agent",
+          "input": {
+            "options": {
+              "session": "work"
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "kill",
+                  "--json",
+                  "--",
+                  "t2"
+                ]
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "rm",
+                  "--json",
+                  "--",
+                  "t2"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "env": {
+                  "HC_SESSION": "work"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "kill",
+                  "--json",
+                  "--",
+                  "t2"
+                ],
+                "env": {
+                  "HC_SESSION": "work"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "rm",
+                  "--json",
+                  "--",
+                  "t2"
+                ],
+                "env": {
+                  "HC_SESSION": "work"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close when the kill fails",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "kill",
+                  "--json",
+                  "--",
+                  "t2"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "kill",
+                  "--json",
+                  "--",
+                  "t2"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id only a labelled terminal",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "interrupt the labelled terminal",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{\"agent-seat.session\":\"pr 7\"}}]}}\n"
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "interrupt",
+                  "--json",
+                  "--timeout",
+                  "3",
+                  "--",
+                  "t2"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "interrupt",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "interrupt",
+                  "--json",
+                  "--timeout",
+                  "3",
+                  "--",
+                  "t2"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 13000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "interrupt refuses a terminal that does not report",
+          "input": {
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"labels\":{\"agent-seat.session\":\"pr 7\"}}]}}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "interrupt",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "canFocus finds the terminal, focusResult brings it forward",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\": [{\"id\": \"sp-1\", \"folder\": \"/work/app\", \"tabs\": [{\"id\": \"tab-3\", \"name\": \"claude\", \"terminals\": [{\"terminal\": \"t2\"}]}]}]}"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no app is host-unavailable",
+          "input": {
+            "options": {},
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "The herdr-app command was not found."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with the core stopped is not-found",
+          "input": {
+            "options": {
+              "appAvailable": true,
+              "coreState": "stopped"
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no core socket is host-unavailable",
+          "input": {
+            "options": {
+              "appAvailable": true,
+              "coreState": "unknown"
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "No herdr-core socket was found."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no terminal at the folder is not-found",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when hc does not answer in time is host-unavailable",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stop": "timeout"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`hc` timed out and was stopped.",
+                    "detail": "scripted timeout"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when the app has no window is host-unavailable",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "exitCode": 2,
+                "stderr": "no window"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "no window",
+                    "detail": "no window"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when the app refuses is failed",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "exitCode": 1,
+                "stderr": "agent.focus failed"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "agent.focus failed",
+                    "detail": "agent.focus failed"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "canFocus for a terminal the window does not show is failed",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "{\"spaces\": [{\"id\": \"sp-1\", \"folder\": \"/work/app\", \"tabs\": []}]}"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "The Herdr window does not show terminal t2."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "canFocus with no window is host-unavailable",
+          "input": {
+            "options": {
+              "appAvailable": true
+            },
+            "script": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]},\"status\":{\"app\":\"claude\",\"state\":\"idle\"},\"labels\":{}}]}}\n"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "stdout": "",
+                "exitCode": 2,
+                "stderr": "no window"
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "do",
+                  "agent.focus",
+                  "{\"terminal\":\"t2\"}"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "no window",
+                    "detail": "no window"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "hc",
+                "argv": [
+                  "connect"
+                ],
+                "input": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n",
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr-app",
+                "argv": [
+                  "ls"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 5000
+              }
+            ],
+            "files": {}
+          }
+        }
+      ]
+    }
+  }
+}

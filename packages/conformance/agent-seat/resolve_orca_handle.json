@@ -1,0 +1,296 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.14.0",
+  "sections": {
+    "resolve_orca_handle": {
+      "description": "`resolveOrcaHandle(runner, cwd, bound, harness)` over a scripted `orca terminal list`: the bound handle when still listed writable, else the one live writable agent (of the harness when given).",
+      "cases": [
+        {
+          "name": "the one live writable agent",
+          "input": {
+            "cwd": "/work/app",
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000},{\"handle\":\"term_2\",\"agentIdentity\":null,\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              }
+            ]
+          },
+          "expect": {
+            "handle": "term_1",
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "none when two agents run",
+          "input": {
+            "cwd": "/work/app",
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000},{\"handle\":\"term_2\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              }
+            ]
+          },
+          "expect": {
+            "handle": null,
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "of the harness given",
+          "input": {
+            "cwd": "/work/app",
+            "harness": "codex",
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000},{\"handle\":\"term_2\",\"agentIdentity\":\"codex\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              }
+            ]
+          },
+          "expect": {
+            "handle": "term_2",
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "an agent with no handle is skipped",
+          "input": {
+            "cwd": "/work/app",
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000},{\"agentIdentity\":\"claude\",\"writable\":true}]}}"
+              }
+            ]
+          },
+          "expect": {
+            "handle": "term_1",
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "the bound handle",
+          "input": {
+            "cwd": "/work/app",
+            "bound": "term_2",
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000},{\"handle\":\"term_2\",\"agentIdentity\":null,\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              }
+            ]
+          },
+          "expect": {
+            "handle": "term_2",
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "the bound handle not writable",
+          "input": {
+            "cwd": "/work/app",
+            "bound": "term_2",
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_2\",\"agentIdentity\":\"claude\",\"writable\":false,\"lastOutputAt\":1767225600000}]}}"
+              }
+            ]
+          },
+          "expect": {
+            "handle": null,
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "the bound handle gone",
+          "input": {
+            "cwd": "/work/app",
+            "bound": "term_9",
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}]}}"
+              }
+            ]
+          },
+          "expect": {
+            "handle": null,
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "the list fails",
+          "input": {
+            "cwd": "/work/app",
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "exitCode": 1
+              }
+            ]
+          },
+          "expect": {
+            "handle": null,
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,440 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.14.0",
+  "sections": {
+    "wrapper_session": {
+      "description": "`wrapperSession(terminal, req, opts)` with a recording terminal: the harness argv (behind `wrap`, carrying `env`) handed to the terminal with the request's title, session id, wait and focus; the terminal's exit code; and for codex the session id read from the rollout files under the runtime's `codex/` (looked for up to `waitMs`, default 3 s, once when the host waited or the launch failed). The clock is fake and starts at `now`.",
+      "cases": [
+        {
+          "name": "claude has no session-id lookup",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "claude",
+              "binary": "claude",
+              "prompt": "fix the bug",
+              "title": "fix it",
+              "sessionId": "pr 7",
+              "focus": false
+            }
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "harnessSessionId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it",
+                "sessionId": "pr 7",
+                "focus": false
+              }
+            ]
+          }
+        },
+        {
+          "name": "wrap and env lead the argv",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "claude",
+              "binary": "claude",
+              "prompt": "fix the bug",
+              "title": "fix it",
+              "wrap": [
+                "nice",
+                "-n",
+                "5"
+              ],
+              "env": {
+                "A": "1",
+                "DROP": null
+              },
+              "wait": {
+                "runId": "r",
+                "timeoutMs": 5
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "harnessSessionId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "env",
+                  "-u",
+                  "DROP",
+                  "A=1",
+                  "nice",
+                  "-n",
+                  "5",
+                  "claude",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it",
+                "wait": {
+                  "runId": "r",
+                  "timeoutMs": 5
+                }
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "the exit code is passed on",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "claude",
+              "binary": "claude",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            },
+            "exitCode": 4
+          },
+          "expect": {
+            "result": {
+              "exitCode": 4,
+              "harnessSessionId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it"
+              }
+            ]
+          }
+        },
+        {
+          "name": "a terminal that throws",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "claude",
+              "binary": "claude",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            },
+            "terminalError": "no terminal here"
+          },
+          "error": {
+            "kind": "launch_failed",
+            "message": "no terminal here"
+          }
+        },
+        {
+          "name": "a harness argv refused",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "cursor",
+              "binary": "cursor-agent",
+              "prompt": "fix the bug",
+              "title": "fix it",
+              "model": "x"
+            }
+          },
+          "error": {
+            "kind": "model_args_refused",
+            "message": "tool 'cursor' has no model or effort flags wired; cannot pass model 'x'"
+          }
+        },
+        {
+          "name": "codex: the rollout written for this launch",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "binary": "codex",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            },
+            "files": [
+              {
+                "path": "codex/sessions/1970/01/01/rollout-x.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"sess-1\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "harnessSessionId": "sess-1"
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "codex",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "codex: a rollout of another cwd is not it",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "binary": "codex",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            },
+            "waitMs": 600,
+            "files": [
+              {
+                "path": "codex/sessions/1970/01/01/rollout-x.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"sess-1\",\"cwd\":\"/work/other\"}}\n{\"type\":\"x\"}\n"
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "harnessSessionId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "codex",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it"
+              }
+            ],
+            "sleeps": [
+              250,
+              250,
+              100
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "codex: waits the default 3 s for a rollout",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "binary": "codex",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            }
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "harnessSessionId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "codex",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it"
+              }
+            ],
+            "sleeps": [
+              250,
+              250,
+              250,
+              250,
+              250,
+              250,
+              250,
+              250,
+              250,
+              250,
+              250,
+              250
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "codex: a held host looks once",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "binary": "codex",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            },
+            "hostWaited": true
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "harnessSessionId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "codex",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "codex: a failed launch looks once",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "binary": "codex",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            },
+            "exitCode": 1
+          },
+          "expect": {
+            "result": {
+              "exitCode": 1,
+              "harnessSessionId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "codex",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "codex: a rollout in an earlier folder of the range",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "binary": "codex",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            },
+            "files": [
+              {
+                "path": "codex/sessions/1969/12/31/rollout-y.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"sess-2\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "harnessSessionId": "sess-2"
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "codex",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "codex: an incomplete first line is read again",
+          "input": {
+            "req": {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "binary": "codex",
+              "prompt": "fix the bug",
+              "title": "fix it"
+            },
+            "waitMs": 400,
+            "files": [
+              {
+                "path": "codex/sessions/1970/01/01/rollout-z.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"s"
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "exitCode": 0,
+              "harnessSessionId": null
+            },
+            "terminal": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "codex",
+                  "--",
+                  "fix the bug"
+                ],
+                "title": "fix it"
+              }
+            ],
+            "sleeps": [
+              250,
+              150
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,1369 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.17.0",
+  "sections": {
+    "template": {
+      "description": "templateAdapter: build from options, then plan a spec. Errors are needs_prompt_slot and prompt_slot_on_stdin (building) and template_refused (planning).",
+      "cases": [
+        {
+          "name": "prompt slot: prompt",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "run",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "tool",
+              "run",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello"
+            }
+          }
+        },
+        {
+          "name": "prompt slot: model",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "run",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {model} slot; cannot pass model 'm'"
+          }
+        },
+        {
+          "name": "prompt slot: effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "run",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {effort} slot; cannot pass effort 'high'"
+          }
+        },
+        {
+          "name": "prompt slot: model and effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "run",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {model} slot; cannot pass model 'm'"
+          }
+        },
+        {
+          "name": "prompt slot: folded fields",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "run",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "tool",
+              "run",
+              "<system>\ns\n</system>\n\n<instructions>\na\n</instructions>\n\n<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- f.md\n\nhello\n\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\n{\"type\":\"object\"}"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "systemPrompt",
+                "support": "emulated",
+                "detail": "no system-prompt flag; prepended to the prompt in a <system> block"
+              },
+              {
+                "field": "appendSystemPrompt",
+                "support": "emulated",
+                "detail": "no append-system-prompt flag; prepended to the prompt in an <instructions> block"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              },
+              {
+                "field": "output.schema",
+                "support": "emulated",
+                "detail": "no schema flag; appended a respond-only-with-JSON instruction to the prompt"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "prompt slot: mode and tools",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "run",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "tool",
+              "run",
+              "hello",
+              "--x"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "dropped",
+                "detail": "custom adapter \"tpl\" defines no permission mapping"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "dropped",
+                "detail": "custom adapter \"tpl\" cannot limit the built-in tools"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          }
+        },
+        {
+          "name": "all slots: prompt",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model",
+                "{model}",
+                "--effort",
+                "{effort}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {model} slot needs a model, and none was resolved"
+          }
+        },
+        {
+          "name": "all slots: model",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model",
+                "{model}",
+                "--effort",
+                "{effort}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {effort} slot needs a effort, and none was resolved"
+          }
+        },
+        {
+          "name": "all slots: effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model",
+                "{model}",
+                "--effort",
+                "{effort}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {model} slot needs a model, and none was resolved"
+          }
+        },
+        {
+          "name": "all slots: model and effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model",
+                "{model}",
+                "--effort",
+                "{effort}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "tool",
+              "--model",
+              "m",
+              "--effort",
+              "low",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          }
+        },
+        {
+          "name": "all slots: folded fields",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model",
+                "{model}",
+                "--effort",
+                "{effort}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {model} slot needs a model, and none was resolved"
+          }
+        },
+        {
+          "name": "all slots: mode and tools",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model",
+                "{model}",
+                "--effort",
+                "{effort}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {model} slot needs a model, and none was resolved"
+          }
+        },
+        {
+          "name": "model slot on stdin: prompt",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "-m",
+                "{model}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {model} slot needs a model, and none was resolved"
+          }
+        },
+        {
+          "name": "model slot on stdin: model",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "-m",
+                "{model}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "tool",
+              "-m",
+              "m"
+            ],
+            "stdin": "hello",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          }
+        },
+        {
+          "name": "model slot on stdin: effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "-m",
+                "{model}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {model} slot needs a model, and none was resolved"
+          }
+        },
+        {
+          "name": "model slot on stdin: model and effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "-m",
+                "{model}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {effort} slot; cannot pass effort 'low'"
+          }
+        },
+        {
+          "name": "model slot on stdin: folded fields",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "-m",
+                "{model}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {model} slot needs a model, and none was resolved"
+          }
+        },
+        {
+          "name": "model slot on stdin: mode and tools",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "-m",
+                "{model}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template's {model} slot needs a model, and none was resolved"
+          }
+        },
+        {
+          "name": "stdin no slots: prompt",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "/usr/local/bin/tool",
+              "args": [
+                "--stdin"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "/usr/local/bin/tool",
+              "--stdin"
+            ],
+            "stdin": "hello",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello"
+            }
+          }
+        },
+        {
+          "name": "stdin no slots: model",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "/usr/local/bin/tool",
+              "args": [
+                "--stdin"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {model} slot; cannot pass model 'm'"
+          }
+        },
+        {
+          "name": "stdin no slots: effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "/usr/local/bin/tool",
+              "args": [
+                "--stdin"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {effort} slot; cannot pass effort 'high'"
+          }
+        },
+        {
+          "name": "stdin no slots: model and effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "/usr/local/bin/tool",
+              "args": [
+                "--stdin"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {model} slot; cannot pass model 'm'"
+          }
+        },
+        {
+          "name": "stdin no slots: folded fields",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "/usr/local/bin/tool",
+              "args": [
+                "--stdin"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "/usr/local/bin/tool",
+              "--stdin"
+            ],
+            "stdin": "<system>\ns\n</system>\n\n<instructions>\na\n</instructions>\n\n<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- f.md\n\nhello\n\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\n{\"type\":\"object\"}",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "systemPrompt",
+                "support": "emulated",
+                "detail": "no system-prompt flag; prepended to the prompt in a <system> block"
+              },
+              {
+                "field": "appendSystemPrompt",
+                "support": "emulated",
+                "detail": "no append-system-prompt flag; prepended to the prompt in an <instructions> block"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              },
+              {
+                "field": "output.schema",
+                "support": "emulated",
+                "detail": "no schema flag; appended a respond-only-with-JSON instruction to the prompt"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "stdin no slots: mode and tools",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "/usr/local/bin/tool",
+              "args": [
+                "--stdin"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "/usr/local/bin/tool",
+              "--stdin",
+              "--x"
+            ],
+            "stdin": "hello",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "dropped",
+                "detail": "custom adapter \"tpl\" defines no permission mapping"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "dropped",
+                "detail": "custom adapter \"tpl\" cannot limit the built-in tools"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          }
+        },
+        {
+          "name": "slot inside a larger arg: prompt",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model={model}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "tool",
+              "--model={model}",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello"
+            }
+          }
+        },
+        {
+          "name": "slot inside a larger arg: model",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model={model}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {model} slot; cannot pass model 'm'"
+          }
+        },
+        {
+          "name": "slot inside a larger arg: effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model={model}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {effort} slot; cannot pass effort 'high'"
+          }
+        },
+        {
+          "name": "slot inside a larger arg: model and effort",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model={model}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "error": {
+            "kind": "template_refused",
+            "message": "tpl: its headless template has no {model} slot; cannot pass model 'm'"
+          }
+        },
+        {
+          "name": "slot inside a larger arg: folded fields",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model={model}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "tool",
+              "--model={model}",
+              "<system>\ns\n</system>\n\n<instructions>\na\n</instructions>\n\n<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- f.md\n\nhello\n\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\n{\"type\":\"object\"}"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "systemPrompt",
+                "support": "emulated",
+                "detail": "no system-prompt flag; prepended to the prompt in a <system> block"
+              },
+              {
+                "field": "appendSystemPrompt",
+                "support": "emulated",
+                "detail": "no append-system-prompt flag; prepended to the prompt in an <instructions> block"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              },
+              {
+                "field": "output.schema",
+                "support": "emulated",
+                "detail": "no schema flag; appended a respond-only-with-JSON instruction to the prompt"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "slot inside a larger arg: mode and tools",
+          "input": {
+            "options": {
+              "name": "tpl",
+              "binary": "tool",
+              "args": [
+                "--model={model}",
+                "{prompt}"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "expect": {
+            "agent": "tpl",
+            "argv": [
+              "tool",
+              "--model={model}",
+              "hello",
+              "--x"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "dropped",
+                "detail": "custom adapter \"tpl\" defines no permission mapping"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "dropped",
+                "detail": "custom adapter \"tpl\" cannot limit the built-in tools"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          }
+        },
+        {
+          "name": "argv without a prompt slot: prompt",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "run"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "error": {
+            "kind": "needs_prompt_slot",
+            "message": "bad: promptVia 'argv' needs a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "argv without a prompt slot: model",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "run"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "error": {
+            "kind": "needs_prompt_slot",
+            "message": "bad: promptVia 'argv' needs a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "argv without a prompt slot: effort",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "run"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "error": {
+            "kind": "needs_prompt_slot",
+            "message": "bad: promptVia 'argv' needs a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "argv without a prompt slot: model and effort",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "run"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "error": {
+            "kind": "needs_prompt_slot",
+            "message": "bad: promptVia 'argv' needs a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "argv without a prompt slot: folded fields",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "run"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "error": {
+            "kind": "needs_prompt_slot",
+            "message": "bad: promptVia 'argv' needs a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "argv without a prompt slot: mode and tools",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "run"
+              ],
+              "promptVia": "argv"
+            },
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "error": {
+            "kind": "needs_prompt_slot",
+            "message": "bad: promptVia 'argv' needs a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "stdin with a prompt slot: prompt",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "{prompt}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "error": {
+            "kind": "prompt_slot_on_stdin",
+            "message": "bad: promptVia 'stdin' cannot have a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "stdin with a prompt slot: model",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "{prompt}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "error": {
+            "kind": "prompt_slot_on_stdin",
+            "message": "bad: promptVia 'stdin' cannot have a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "stdin with a prompt slot: effort",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "{prompt}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "error": {
+            "kind": "prompt_slot_on_stdin",
+            "message": "bad: promptVia 'stdin' cannot have a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "stdin with a prompt slot: model and effort",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "{prompt}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "error": {
+            "kind": "prompt_slot_on_stdin",
+            "message": "bad: promptVia 'stdin' cannot have a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "stdin with a prompt slot: folded fields",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "{prompt}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "error": {
+            "kind": "prompt_slot_on_stdin",
+            "message": "bad: promptVia 'stdin' cannot have a {prompt} slot in args"
+          }
+        },
+        {
+          "name": "stdin with a prompt slot: mode and tools",
+          "input": {
+            "options": {
+              "name": "bad",
+              "binary": "tool",
+              "args": [
+                "{prompt}"
+              ],
+              "promptVia": "stdin"
+            },
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "error": {
+            "kind": "prompt_slot_on_stdin",
+            "message": "bad: promptVia 'stdin' cannot have a {prompt} slot in args"
+          }
+        }
+      ]
+    }
+  }
+}

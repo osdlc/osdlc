@@ -1,0 +1,61 @@
+[package]
+name = "osdlc-agent-call"
+version = "0.17.0"
+# Held back from release-plz until its owner publishes the first release from
+# their machine and adds the crate's trusted publisher on crates.io
+# (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
+# line, and its entry in release-plz.toml, in a pull request of its own once
+# the first version is on crates.io.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "One call spec for headless coding-agent CLIs (claude, codex, antigravity, opencode, copilot, pi, qwen, droid, cursor, deepseek): plan the exact command line, run it with a timeout and an output cap, and normalize the result and the conversation. The Rust twin of @osdlc/agent-call."
+repository.workspace = true
+homepage = "https://github.com/osdlc/osdlc/tree/main/packages/rust/osdlc-agent-call"
+readme = "README.md"
+keywords = ["coding-agent", "claude-code", "codex", "headless", "cli"]
+categories = ["development-tools", "command-line-utilities"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[[bin]]
+name = "agent-call"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+# The `agent-call run` command line and its spec-file reader. Turn it off to
+# leave clap and serde_yaml out of a library build.
+cli = ["dep:clap", "dep:serde_yaml"]
+
+[dependencies]
+# The lock record keeps the original `.cursor/cli.json` bytes as base64.
+base64 = { workspace = true }
+clap = { workspace = true, optional = true }
+command-seam = { workspace = true }
+indexmap = { workspace = true }
+jiff = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true }
+# `preserve_order` keeps object keys in the order they were written, as the
+# TypeScript twin's objects do: a schema or an MCP server map goes into argv
+# as JSON text, and a project file is written back with its keys in place.
+serde_json = { workspace = true, features = ["preserve_order"] }
+serde_yaml = { workspace = true, optional = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# Whether the pid in a stale `.cursor/cli.json` lock is still alive, without `unsafe`.
+rustix = { workspace = true }
+
+[lints]
+workspace = true

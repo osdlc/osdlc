@@ -33,6 +33,19 @@ const MARKDOWN =
 
 const unescape = (s: string): string => s.replace(/\\(.)/g, '$1')
 
+/**
+ * Where the destination sits in `source`, the text of one Markdown link as `extractLinks` spans
+ * it: the offsets of the path and fragment, with the `<` and `>` when it has them. Undefined when
+ * `source` is not one Markdown link.
+ */
+export function destinationSpan(source: string): { start: number; end: number } | undefined {
+  const m = new RegExp(MARKDOWN.source).exec(source)
+  if (m === null || m.index !== 0) return undefined
+  const raw = m[3] ?? ''
+  const start = source.indexOf(raw, (m[1] ?? '').length + (m[2] ?? '').length + 3)
+  return { start, end: start + raw.length }
+}
+
 /** `text` with code blanked to spaces, keeping its UTF-16 length so offsets index `text`. */
 function blankCode(text: string): string {
   // stripCode keeps the code point count, not the UTF-16 length.

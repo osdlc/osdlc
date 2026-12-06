@@ -1,0 +1,892 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.17.0",
+  "sections": {
+    "adapter_command": {
+      "description": "Each built-in adapter's name, binary and command (null when it has no command prefix beyond the binary).",
+      "cases": [
+        {
+          "name": "claude: default",
+          "input": {
+            "agent": "claude"
+          },
+          "expect": {
+            "name": "claude",
+            "binary": "claude",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "claude: binary",
+          "input": {
+            "agent": "claude",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "claude",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "claude: command",
+          "input": {
+            "agent": "claude",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "claude",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "claude: empty command",
+          "input": {
+            "agent": "claude",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "claude",
+            "binary": "claude",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "claude: both",
+          "input": {
+            "agent": "claude",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "claude",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "codex: default",
+          "input": {
+            "agent": "codex"
+          },
+          "expect": {
+            "name": "codex",
+            "binary": "codex",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "codex: binary",
+          "input": {
+            "agent": "codex",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "codex",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "codex: command",
+          "input": {
+            "agent": "codex",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "codex",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "codex: empty command",
+          "input": {
+            "agent": "codex",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "codex",
+            "binary": "codex",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "codex: both",
+          "input": {
+            "agent": "codex",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "codex",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: default",
+          "input": {
+            "agent": "antigravity"
+          },
+          "expect": {
+            "name": "antigravity",
+            "binary": "agy",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: binary",
+          "input": {
+            "agent": "antigravity",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "antigravity",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: command",
+          "input": {
+            "agent": "antigravity",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "antigravity",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: empty command",
+          "input": {
+            "agent": "antigravity",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "antigravity",
+            "binary": "agy",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: both",
+          "input": {
+            "agent": "antigravity",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "antigravity",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "opencode: default",
+          "input": {
+            "agent": "opencode"
+          },
+          "expect": {
+            "name": "opencode",
+            "binary": "opencode",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "opencode: binary",
+          "input": {
+            "agent": "opencode",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "opencode",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "opencode: command",
+          "input": {
+            "agent": "opencode",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "opencode",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "opencode: empty command",
+          "input": {
+            "agent": "opencode",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "opencode",
+            "binary": "opencode",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "opencode: both",
+          "input": {
+            "agent": "opencode",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "opencode",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "copilot: default",
+          "input": {
+            "agent": "copilot"
+          },
+          "expect": {
+            "name": "copilot",
+            "binary": "copilot",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "copilot: binary",
+          "input": {
+            "agent": "copilot",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "copilot",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "copilot: command",
+          "input": {
+            "agent": "copilot",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "copilot",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "copilot: empty command",
+          "input": {
+            "agent": "copilot",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "copilot",
+            "binary": "copilot",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "copilot: both",
+          "input": {
+            "agent": "copilot",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "copilot",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "pi: default",
+          "input": {
+            "agent": "pi"
+          },
+          "expect": {
+            "name": "pi",
+            "binary": "pi",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "pi: binary",
+          "input": {
+            "agent": "pi",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "pi",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "pi: command",
+          "input": {
+            "agent": "pi",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "pi",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "pi: empty command",
+          "input": {
+            "agent": "pi",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "pi",
+            "binary": "pi",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "pi: both",
+          "input": {
+            "agent": "pi",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "pi",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "qwen: default",
+          "input": {
+            "agent": "qwen"
+          },
+          "expect": {
+            "name": "qwen",
+            "binary": "qwen",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "qwen: binary",
+          "input": {
+            "agent": "qwen",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "qwen",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "qwen: command",
+          "input": {
+            "agent": "qwen",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "qwen",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "qwen: empty command",
+          "input": {
+            "agent": "qwen",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "qwen",
+            "binary": "qwen",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "qwen: both",
+          "input": {
+            "agent": "qwen",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "qwen",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "droid: default",
+          "input": {
+            "agent": "droid"
+          },
+          "expect": {
+            "name": "droid",
+            "binary": "droid",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "droid: binary",
+          "input": {
+            "agent": "droid",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "droid",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "droid: command",
+          "input": {
+            "agent": "droid",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "droid",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "droid: empty command",
+          "input": {
+            "agent": "droid",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "droid",
+            "binary": "droid",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "droid: both",
+          "input": {
+            "agent": "droid",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "droid",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "cursor: default",
+          "input": {
+            "agent": "cursor"
+          },
+          "expect": {
+            "name": "cursor",
+            "binary": "agent",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: binary",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "cursor",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: command",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "cursor",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "cursor: empty command",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "cursor",
+            "binary": "agent",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: both",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "cursor",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: default",
+          "input": {
+            "agent": "deepseek"
+          },
+          "expect": {
+            "name": "deepseek",
+            "binary": "dsh",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: binary",
+          "input": {
+            "agent": "deepseek",
+            "options": {
+              "binary": "/opt/bin/agent"
+            }
+          },
+          "expect": {
+            "name": "deepseek",
+            "binary": "/opt/bin/agent",
+            "command": [
+              "/opt/bin/agent"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: command",
+          "input": {
+            "agent": "deepseek",
+            "options": {
+              "command": [
+                "npx",
+                "-y",
+                "pkg@1"
+              ]
+            }
+          },
+          "expect": {
+            "name": "deepseek",
+            "binary": "npx",
+            "command": [
+              "npx",
+              "-y",
+              "pkg@1"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: empty command",
+          "input": {
+            "agent": "deepseek",
+            "options": {
+              "command": []
+            }
+          },
+          "expect": {
+            "name": "deepseek",
+            "binary": "dsh",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: both",
+          "input": {
+            "agent": "deepseek",
+            "options": {
+              "binary": "b",
+              "command": [
+                "c",
+                "d"
+              ]
+            }
+          },
+          "expect": {
+            "name": "deepseek",
+            "binary": "c",
+            "command": [
+              "c",
+              "d"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

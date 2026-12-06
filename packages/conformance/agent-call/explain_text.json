@@ -1,0 +1,1321 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.17.0",
+  "sections": {
+    "explain_text": {
+      "description": "The plan as text for --explain and --dry-run, from a planned call and the run-section fields the spec cannot express.",
+      "cases": [
+        {
+          "name": "claude: minimal",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes: (none)\n"
+        },
+        {
+          "name": "claude: env and policy",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"json\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: stdin\nnotes: (none)\n"
+        },
+        {
+          "name": "claude: kitchen sink",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"stream-json\",\"--verbose\",\"--model\",\"m-1\",\"--effort\",\"high\",\"--mcp-config\",\"__AGENT_CALL_TMP__/mcp.json\",\"--strict-mcp-config\",\"--plugin-dir\",\"p1\",\"--settings\",\"{\\\"enabledPlugins\\\":{\\\"x@y\\\":false}}\",\"--system-prompt\",\"sys\",\"--append-system-prompt\",\"more\",\"--permission-mode\",\"acceptEdits\",\"--tools\",\"Read,Edit\",\"--allowedTools\",\"Read,Bash(git *)\",\"--disallowedTools\",\"WebFetch\",\"--add-dir\",\"../lib\",\"--json-schema\",\"{\\\"type\\\":\\\"object\\\",\\\"required\\\":[\\\"ok\\\"]}\",\"--session-id\",\"sid-1\",\"--no-session-persistence\",\"--max-budget-usd\",\"1.5\",\"--max-turns\",\"7\",\"--x\"]\nenv: K\nprompt: stdin\nnotes:\n  native effort: --effort\n  native mcp.servers: --mcp-config\n  native plugins: --plugin-dir / --settings enabledPlugins\n  native systemPrompt: --system-prompt\n  native appendSystemPrompt: --append-system-prompt\n  native permissions.mode: --permission-mode acceptEdits\n  native permissions.tools: --tools\n  native permissions.allowTools: --allowedTools\n  native permissions.denyTools: --disallowedTools\n  native context.dirs: --add-dir\n  native output.schema: --json-schema\n  native session.persist: --no-session-persistence\n  native budgetUsd: --max-budget-usd\n  native limits.maxTurns: --max-turns\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+        },
+        {
+          "name": "claude: read-only",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"json\",\"--permission-mode\",\"plan\",\"--allowedTools\",\"Read\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated permissions.mode: read-only mapped to --permission-mode plan (analysis only, no mutations)\n  native permissions.allowTools: --allowedTools\n"
+        },
+        {
+          "name": "codex: minimal",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: codex\nargv: [\"codex\",\"exec\",\"--json\",\"--output-last-message\",\"__AGENT_CALL_TMP__/last-message.txt\",\"--color\",\"never\",\"--skip-git-repo-check\",\"-\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: codex emits JSONL events; aggregated into a single result\n"
+        },
+        {
+          "name": "codex: env and policy",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: codex\nargv: [\"codex\",\"exec\",\"--json\",\"--output-last-message\",\"__AGENT_CALL_TMP__/last-message.txt\",\"--color\",\"never\",\"--skip-git-repo-check\",\"-\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: stdin\nnotes:\n  approximated output.format: codex emits JSONL events; aggregated into a single result\n"
+        },
+        {
+          "name": "codex: kitchen sink",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: codex\nargv: [\"codex\",\"exec\",\"--ephemeral\",\"--json\",\"--output-last-message\",\"__AGENT_CALL_TMP__/last-message.txt\",\"--color\",\"never\",\"--skip-git-repo-check\",\"--model\",\"m-1\",\"-c\",\"model_reasoning_effort=\\\"high\\\"\",\"-c\",\"mcp_servers.docs.command=\\\"srv\\\"\",\"-c\",\"mcp_servers.docs.args=[\\\"--port\\\", \\\"1\\\"]\",\"--sandbox\",\"workspace-write\",\"--add-dir\",\"../lib\",\"--output-schema\",\"__AGENT_CALL_TMP__/output-schema.json\",\"--x\",\"-\"]\nenv: K\nprompt: stdin\nnotes:\n  dropped session.id: codex assigns thread ids itself\n  native session.persist: --ephemeral\n  native effort: model_reasoning_effort=\"high\"\n  approximated mcp.servers: rendered as -c mcp_servers.* config overrides\n  dropped mcp.strict: codex has no ignore-other-servers flag; overrides merge with config.toml\n  dropped permissions.tools: codex has no flag to limit the built-in tools; use permissions.mode\n  approximated permissions.mode: edits mapped to --sandbox workspace-write (also permits workspace commands)\n  dropped permissions.allowTools: codex has no per-tool allow rules; use permissions.mode\n  dropped permissions.denyTools: codex has no per-tool deny rules; use permissions.mode\n  native context.dirs: --add-dir\n  native output.schema: --output-schema\n  dropped plugins: codex has no session-only plugin flag\n  dropped budgetUsd: codex has no budget cap flag\n  dropped limits.maxTurns: codex has no turn limit flag\n  emulated systemPrompt: no system-prompt flag; prepended to the prompt in a <system> block\n  emulated appendSystemPrompt: no append-system-prompt flag; prepended to the prompt in an <instructions> block\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+        },
+        {
+          "name": "codex: read-only",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: codex\nargv: [\"codex\",\"exec\",\"--json\",\"--output-last-message\",\"__AGENT_CALL_TMP__/last-message.txt\",\"--color\",\"never\",\"--skip-git-repo-check\",\"--sandbox\",\"read-only\",\"-\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: codex emits JSONL events; aggregated into a single result\n  native permissions.mode: --sandbox read-only\n  dropped permissions.allowTools: codex has no per-tool allow rules; use permissions.mode\n"
+        },
+        {
+          "name": "antigravity: minimal",
+          "input": {
+            "agent": "antigravity",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: antigravity\nargv: [\"agy\",\"--output-format\",\"json\",\"-p\",\"p\"]\nenv: (none)\nprompt: argv\nnotes: (none)\n"
+        },
+        {
+          "name": "antigravity: env and policy",
+          "input": {
+            "agent": "antigravity",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: antigravity\nargv: [\"agy\",\"--output-format\",\"json\",\"-p\",\"p\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: argv\nnotes: (none)\n"
+        },
+        {
+          "name": "antigravity: kitchen sink",
+          "input": {
+            "agent": "antigravity",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: antigravity\nargv: [\"agy\",\"--output-format\",\"stream-json\",\"--model\",\"m-1\",\"--effort\",\"high\",\"--mode\",\"accept-edits\",\"--add-dir\",\"../lib\",\"--json-schema\",\"{\\\"type\\\":\\\"object\\\",\\\"required\\\":[\\\"ok\\\"]}\",\"--x\",\"-p\",\"<system>\\nsys\\n</system>\\n\\n<instructions>\\nmore\\n</instructions>\\n\\n<context>\\nctx\\n</context>\\n\\nRelevant files (read them before answering):\\n@a.md\\n@b/c.ts\\n\\np\"]\nenv: K\nprompt: argv\nnotes:\n  native effort: --effort\n  dropped mcp.servers: antigravity takes MCP servers from mcp_config.json, not a flag\n  dropped permissions.tools: agy has no flag to limit the built-in tools\n  native permissions.mode: --mode accept-edits (edits inside the workspace; terminal commands still need approval)\n  dropped permissions.allowTools: no CLI flag; configure permissions.allow in antigravity-cli/settings.json\n  dropped permissions.denyTools: no CLI flag; configure permission rules in antigravity-cli/settings.json\n  native context.dirs: --add-dir (adds the directory to the workspace)\n  native output.schema: --json-schema\n  dropped session.id: antigravity assigns conversation ids itself\n  dropped session.persist: antigravity always persists conversations\n  dropped plugins: antigravity has no session-only plugin flag\n  dropped budgetUsd: antigravity has no budget cap flag\n  dropped limits.maxTurns: antigravity has no turn limit flag\n  emulated systemPrompt: no system-prompt flag; prepended to the prompt in a <system> block\n  emulated appendSystemPrompt: no append-system-prompt flag; prepended to the prompt in an <instructions> block\n  emulated context.files: no attach flag; referenced with @path syntax in the prompt\n"
+        },
+        {
+          "name": "antigravity: read-only",
+          "input": {
+            "agent": "antigravity",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: antigravity\nargv: [\"agy\",\"--output-format\",\"json\",\"--sandbox\",\"-p\",\"p\"]\nenv: (none)\nprompt: argv\nnotes:\n  approximated permissions.mode: read-only mapped to --sandbox (agy documents no read-only approval mode)\n  dropped permissions.allowTools: no CLI flag; configure permissions.allow in antigravity-cli/settings.json\n"
+        },
+        {
+          "name": "opencode: minimal",
+          "input": {
+            "agent": "opencode",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: opencode\nargv: [\"opencode\",\"run\",\"--format\",\"json\",\"p\"]\nenv: (none)\nprompt: argv\nnotes:\n  approximated output.format: opencode emits raw JSON events; aggregated into a single result\n"
+        },
+        {
+          "name": "opencode: env and policy",
+          "input": {
+            "agent": "opencode",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: opencode\nargv: [\"opencode\",\"run\",\"--format\",\"json\",\"p\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: argv\nnotes:\n  approximated output.format: opencode emits raw JSON events; aggregated into a single result\n"
+        },
+        {
+          "name": "opencode: kitchen sink",
+          "input": {
+            "agent": "opencode",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: opencode\nargv: [\"opencode\",\"run\",\"--format\",\"json\",\"--model\",\"m-1\",\"--variant\",\"high\",\"--file\",\"a.md\",\"--file\",\"b/c.ts\",\"--x\",\"<system>\\nsys\\n</system>\\n\\n<instructions>\\nmore\\n</instructions>\\n\\n<context>\\nctx\\n</context>\\n\\np\\n\\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\\n{\\\"type\\\":\\\"object\\\",\\\"required\\\":[\\\"ok\\\"]}\"]\nenv: K, OPENCODE_PERMISSION\nprompt: argv\nnotes:\n  approximated model: opencode expects \"provider/model\"; passed through as given\n  approximated effort: --variant (provider-specific reasoning effort; values depend on the model)\n  dropped mcp.servers: opencode takes MCP servers from opencode.json, not a flag\n  dropped permissions.tools: opencode has no flag to limit the built-in tools\n  approximated permissions.mode: mapped to OPENCODE_PERMISSION={\"edit\":\"allow\",\"bash\":\"deny\",\"webfetch\":\"allow\"} (\"ask\" would hang a headless run, so gated tools are denied)\n  dropped permissions.allowTools: no CLI flag; use permission patterns in opencode.json\n  dropped permissions.denyTools: no CLI flag; use permission patterns in opencode.json\n  native context.files: --file attachments\n  dropped context.dirs: opencode scopes to its working directory; no add-dir flag\n  dropped session.id: opencode assigns session ids itself\n  dropped session.persist: opencode always persists sessions\n  dropped plugins: opencode has no session-only plugin flag\n  dropped budgetUsd: opencode has no budget cap flag\n  dropped limits.maxTurns: opencode has no turn limit flag\n  emulated systemPrompt: no system-prompt flag; prepended to the prompt in a <system> block\n  emulated appendSystemPrompt: no append-system-prompt flag; prepended to the prompt in an <instructions> block\n  emulated output.schema: no schema flag; appended a respond-only-with-JSON instruction to the prompt\n"
+        },
+        {
+          "name": "opencode: read-only",
+          "input": {
+            "agent": "opencode",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: opencode\nargv: [\"opencode\",\"run\",\"--format\",\"json\",\"p\"]\nenv: OPENCODE_PERMISSION\nprompt: argv\nnotes:\n  approximated output.format: opencode emits raw JSON events; aggregated into a single result\n  approximated permissions.mode: mapped to OPENCODE_PERMISSION={\"edit\":\"deny\",\"bash\":\"deny\",\"webfetch\":\"allow\"} (\"ask\" would hang a headless run, so gated tools are denied)\n  dropped permissions.allowTools: no CLI flag; use permission patterns in opencode.json\n"
+        },
+        {
+          "name": "copilot: minimal",
+          "input": {
+            "agent": "copilot",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: copilot\nargv: [\"copilot\",\"--output-format\",\"json\",\"--usage-output-file\",\"__AGENT_CALL_TMP__/usage.json\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: copilot emits JSONL events; aggregated into a single result\n"
+        },
+        {
+          "name": "copilot: env and policy",
+          "input": {
+            "agent": "copilot",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: copilot\nargv: [\"copilot\",\"--output-format\",\"json\",\"--usage-output-file\",\"__AGENT_CALL_TMP__/usage.json\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: stdin\nnotes:\n  approximated output.format: copilot emits JSONL events; aggregated into a single result\n"
+        },
+        {
+          "name": "copilot: kitchen sink",
+          "input": {
+            "agent": "copilot",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: copilot\nargv: [\"copilot\",\"--output-format\",\"json\",\"--usage-output-file\",\"__AGENT_CALL_TMP__/usage.json\",\"--model\",\"m-1\",\"--reasoning-effort\",\"high\",\"--additional-mcp-config\",\"@__AGENT_CALL_TMP__/mcp.json\",\"--disable-builtin-mcps\",\"--plugin-dir\",\"p1\",\"--allow-tool=write\",\"--allow-tool=Read\",\"--allow-tool=Bash(git *)\",\"--deny-tool=WebFetch\",\"--add-dir\",\"../lib\",\"--session-id=sid-1\",\"--x\"]\nenv: COPILOT_CUSTOM_INSTRUCTIONS_DIRS, K\nprompt: stdin\nnotes:\n  native effort: --reasoning-effort\n  native mcp.servers: --additional-mcp-config\n  approximated mcp.strict: --disable-builtin-mcps (servers in ~/.copilot/mcp-config.json still load)\n  approximated plugins: --plugin-dir; copilot has no flag to disable an installed plugin\n  approximated appendSystemPrompt: written to a custom-instructions file loaded via COPILOT_CUSTOM_INSTRUCTIONS_DIRS (appended to the system prompt; replaces a COPILOT_CUSTOM_INSTRUCTIONS_DIRS from the parent environment, so pass that in spec.env to keep it)\n  dropped permissions.tools: copilot has no flag for an exact tool set; allowTools and denyTools are the closest\n  native permissions.mode: --allow-tool=write\n  native permissions.allowTools: --allow-tool\n  native permissions.denyTools: --deny-tool\n  native context.dirs: --add-dir\n  native session.id: --session-id (a UUID; an id that already exists resumes that session)\n  dropped session.persist: copilot always records sessions under ~/.copilot/session-state\n  dropped budgetUsd: copilot caps AI credits (--max-ai-credits), not dollars\n  dropped limits.maxTurns: copilot has no turn limit flag\n  emulated systemPrompt: no system-prompt flag; prepended to the prompt in a <system> block\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n  emulated output.schema: no schema flag; appended a respond-only-with-JSON instruction to the prompt\n"
+        },
+        {
+          "name": "copilot: read-only",
+          "input": {
+            "agent": "copilot",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: copilot\nargv: [\"copilot\",\"--output-format\",\"json\",\"--usage-output-file\",\"__AGENT_CALL_TMP__/usage.json\",\"--deny-tool=write\",\"--allow-tool=Read\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: copilot emits JSONL events; aggregated into a single result\n  approximated permissions.mode: read-only mapped to --deny-tool=write (shell commands copilot judges read-only still run; others are denied headless)\n  native permissions.allowTools: --allow-tool\n"
+        },
+        {
+          "name": "pi: minimal",
+          "input": {
+            "agent": "pi",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: pi\nargv: [\"pi\",\"--mode\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: pi emits JSONL events; aggregated into a single result\n"
+        },
+        {
+          "name": "pi: env and policy",
+          "input": {
+            "agent": "pi",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: pi\nargv: [\"pi\",\"--mode\",\"json\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: stdin\nnotes:\n  approximated output.format: pi emits JSONL events; aggregated into a single result\n"
+        },
+        {
+          "name": "pi: kitchen sink",
+          "input": {
+            "agent": "pi",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: pi\nargv: [\"pi\",\"--mode\",\"json\",\"--model\",\"m-1\",\"--thinking\",\"high\",\"--system-prompt\",\"__AGENT_CALL_TMP__/system-prompt.md\",\"--append-system-prompt\",\"__AGENT_CALL_TMP__/append-system-prompt.md\",\"--tools\",\"read,grep,find,ls,edit,write,Read,Bash(git *)\",\"--exclude-tools\",\"WebFetch\",\"--session-id\",\"sid-1\",\"--no-session\",\"@a.md\",\"@b/c.ts\",\"--x\"]\nenv: K\nprompt: stdin\nnotes:\n  native effort: --thinking (pi clamps it to what the model supports)\n  native systemPrompt: --system-prompt <temp file>\n  native appendSystemPrompt: --append-system-prompt <temp file>\n  dropped mcp.servers: pi takes MCP servers from mcp.json (agent dir, or a trusted project .pi/), not a flag\n  dropped permissions.tools: pi sets --tools from permissions.mode and allowTools; there is no separate exact-set field yet\n  approximated permissions.mode: edits mapped to --tools read,grep,find,ls,edit,write (no bash; MCP tools stay enabled)\n  approximated permissions.allowTools: --tools: the named pi tools are enabled, and pi runs every enabled tool without asking\n  native permissions.denyTools: --exclude-tools (pi tool names or * patterns)\n  dropped context.dirs: pi has no add-dir flag; its tools are not scoped to the working directory\n  native session.id: --session-id (opens the session if that id exists)\n  native session.persist: --no-session\n  dropped plugins: pi has no session-only plugin flag\n  dropped budgetUsd: pi has no budget cap flag\n  native context.files: @path arguments\n  dropped limits.maxTurns: pi has no turn limit flag\n  emulated output.schema: no schema flag; appended a respond-only-with-JSON instruction to the prompt\n"
+        },
+        {
+          "name": "pi: read-only",
+          "input": {
+            "agent": "pi",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: pi\nargv: [\"pi\",\"--mode\",\"json\",\"--tools\",\"read,grep,find,ls,Read\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: pi emits JSONL events; aggregated into a single result\n  approximated permissions.mode: read-only mapped to --tools read,grep,find,ls (no bash, edit or write; MCP tools stay enabled)\n  approximated permissions.allowTools: --tools: the named pi tools are enabled, and pi runs every enabled tool without asking\n"
+        },
+        {
+          "name": "qwen: minimal",
+          "input": {
+            "agent": "qwen",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: qwen\nargv: [\"qwen\",\"--output-format\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes: (none)\n"
+        },
+        {
+          "name": "qwen: env and policy",
+          "input": {
+            "agent": "qwen",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: qwen\nargv: [\"qwen\",\"--output-format\",\"json\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: stdin\nnotes: (none)\n"
+        },
+        {
+          "name": "qwen: kitchen sink",
+          "input": {
+            "agent": "qwen",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: qwen\nargv: [\"qwen\",\"--output-format\",\"stream-json\",\"--model\",\"m-1\",\"--mcp-config\",\"__AGENT_CALL_TMP__/mcp.json\",\"--allowed-mcp-server-names\",\"docs\",\"--system-prompt\",\"sys\",\"--append-system-prompt\",\"more\",\"--approval-mode\",\"auto-edit\",\"--allowed-tools\",\"Read\",\"--allowed-tools\",\"Bash(git *)\",\"--exclude-tools\",\"WebFetch\",\"--include-directories\",\"../lib\",\"--json-schema\",\"{\\\"type\\\":\\\"object\\\",\\\"required\\\":[\\\"ok\\\"]}\",\"--session-id\",\"sid-1\",\"--chat-recording\",\"false\",\"--max-session-turns\",\"7\",\"--x\"]\nenv: K, QWEN_CODE_SYSTEM_DEFAULTS_PATH\nprompt: stdin\nnotes:\n  approximated effort: model.reasoningEffort via QWEN_CODE_SYSTEM_DEFAULTS_PATH (no flag; a reasoningEffort in user or project settings wins, and any system-defaults file is replaced for this run)\n  native mcp.servers: --mcp-config\n  native systemPrompt: --system-prompt\n  native appendSystemPrompt: --append-system-prompt\n  dropped permissions.tools: qwen has no exact tool set; allowTools and denyTools are the closest\n  native permissions.mode: --approval-mode auto-edit\n  native permissions.allowTools: --allowed-tools\n  native permissions.denyTools: --exclude-tools\n  native context.dirs: --include-directories\n  native output.schema: --json-schema\n  native session.id: --session-id (qwen rejects an id that is not a UUID)\n  approximated session.persist: --chat-recording false (no transcript; qwen may still write managed memory under ~/.qwen)\n  dropped plugins: qwen has no session-only plugin flag\n  dropped budgetUsd: qwen has no dollar cap (only --max-session-turns / --max-tool-calls)\n  native limits.maxTurns: --max-session-turns\n  emulated context.files: no attach flag; referenced with @path syntax in the prompt\n"
+        },
+        {
+          "name": "qwen: read-only",
+          "input": {
+            "agent": "qwen",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: qwen\nargv: [\"qwen\",\"--output-format\",\"json\",\"--approval-mode\",\"plan\",\"--allowed-tools\",\"Read\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated permissions.mode: read-only mapped to --approval-mode plan (analysis only, no edits or commands)\n  native permissions.allowTools: --allowed-tools\n"
+        },
+        {
+          "name": "droid: minimal",
+          "input": {
+            "agent": "droid",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: droid\nargv: [\"droid\",\"exec\",\"--output-format\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes: (none)\n"
+        },
+        {
+          "name": "droid: env and policy",
+          "input": {
+            "agent": "droid",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: droid\nargv: [\"droid\",\"exec\",\"--output-format\",\"json\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: stdin\nnotes: (none)\n"
+        },
+        {
+          "name": "droid: kitchen sink",
+          "input": {
+            "agent": "droid",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: droid\nargv: [\"droid\",\"exec\",\"--output-format\",\"stream-json\",\"--model\",\"m-1\",\"--reasoning-effort\",\"high\",\"--append-system-prompt-file\",\"__AGENT_CALL_TMP__/append-system-prompt.md\",\"--auto\",\"low\",\"--add-tools\",\"Read,Bash(git *)\",\"--remove-tools\",\"WebFetch\",\"--session-id\",\"sid-1\",\"--x\"]\nenv: K\nprompt: stdin\nnotes:\n  native effort: --reasoning-effort\n  dropped mcp.servers: droid takes MCP servers from ~/.factory/mcp.json or .factory/mcp.json, not a flag\n  native appendSystemPrompt: --append-system-prompt-file <temp file>\n  dropped permissions.tools: droid has no exact tool set; --add-tools and --remove-tools only adjust the default set\n  approximated permissions.mode: edits mapped to --auto low (file edits plus low-risk commands such as mkdir, mv, cp)\n  approximated permissions.allowTools: --add-tools (droid tool ids such as Create or MCP:<server>, not patterns; enables the tool, shell commands stay gated by --auto)\n  approximated permissions.denyTools: --remove-tools (droid tool ids, not patterns; an unknown id fails the run)\n  dropped context.dirs: droid documents no extra-directory flag\n  approximated session.id: --session-id (starts a session under this id, or continues it if it already exists)\n  dropped session.persist: droid always writes sessions to ~/.factory/sessions\n  dropped plugins: droid has no session-only plugin flag\n  dropped budgetUsd: droid has no budget cap flag\n  dropped limits.maxTurns: droid has no turn limit flag\n  emulated systemPrompt: no system-prompt flag; prepended to the prompt in a <system> block\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n  emulated output.schema: no schema flag; appended a respond-only-with-JSON instruction to the prompt\n"
+        },
+        {
+          "name": "droid: read-only",
+          "input": {
+            "agent": "droid",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: droid\nargv: [\"droid\",\"exec\",\"--output-format\",\"json\",\"--add-tools\",\"Read\"]\nenv: (none)\nprompt: stdin\nnotes:\n  native permissions.mode: droid exec is read-only without --auto (file-mutating tools are withheld)\n  approximated permissions.allowTools: --add-tools (droid tool ids such as Create or MCP:<server>, not patterns; enables the tool, shell commands stay gated by --auto)\n"
+        },
+        {
+          "name": "cursor: minimal",
+          "input": {
+            "agent": "cursor",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: cursor\nargv: [\"agent\",\"-p\",\"--output-format\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes: (none)\n"
+        },
+        {
+          "name": "cursor: env and policy",
+          "input": {
+            "agent": "cursor",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: cursor\nargv: [\"agent\",\"-p\",\"--output-format\",\"json\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: stdin\nnotes: (none)\n"
+        },
+        {
+          "name": "cursor: kitchen sink",
+          "input": {
+            "agent": "cursor",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: cursor\nargv: [\"agent\",\"-p\",\"--output-format\",\"stream-json\",\"--model\",\"m-1\",\"--plugin-dir\",\"__AGENT_CALL_TMP__\",\"--plugin-dir\",\"p1\",\"--add-dir\",\"../lib\",\"--new-session-id\",\"sid-1\",\"--x\"]\nenv: K\nprompt: stdin\nnotes:\n  dropped effort: cursor has no effort flag; parameterized models take it in the slug (--model 'name[effort=high]')\n  approximated mcp.servers: --plugin-dir with a temp plugin holding mcp.json; user and project mcp.json servers still load\n  approximated plugins: --plugin-dir loads the dirs; cursor has no flag to disable an installed plugin\n  dropped permissions.tools: cursor has no flag to limit the built-in tools\n  native permissions.mode: no flag: print mode applies file writes and rejects shell commands\n  native permissions.allowTools: .cursor/cli.json permissions.allow: Read(**)\n  approximated permissions.allowTools: .cursor/cli.json permissions.allow: Bash(git *) -> Shell(git) (command name only)\n  approximated permissions.denyTools: .cursor/cli.json permissions.deny: WebFetch -> WebFetch(*)\n  native context.dirs: --add-dir\n  approximated session.id: --new-session-id (hidden from --help; the CLI rejects an id that is not a UUIDv4)\n  dropped session.persist: cursor always writes chats under ~/.cursor\n  dropped budgetUsd: cursor has no budget cap flag\n  dropped limits.maxTurns: cursor has no turn limit flag\n  emulated systemPrompt: no system-prompt flag; prepended to the prompt in a <system> block\n  emulated appendSystemPrompt: no append-system-prompt flag; prepended to the prompt in an <instructions> block\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n  emulated output.schema: no schema flag; appended a respond-only-with-JSON instruction to the prompt\n"
+        },
+        {
+          "name": "cursor: read-only",
+          "input": {
+            "agent": "cursor",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: cursor\nargv: [\"agent\",\"-p\",\"--output-format\",\"json\",\"--mode\",\"ask\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated permissions.mode: read-only mapped to --mode ask (Q&A mode; the backend withholds edit tools, the CLI itself does not block writes)\n  native permissions.allowTools: .cursor/cli.json permissions.allow: Read(**)\n"
+        },
+        {
+          "name": "deepseek: minimal",
+          "input": {
+            "agent": "deepseek",
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: deepseek\nargv: [\"dsh\",\"--profile\",\"headless\",\"--json\",\"-\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: dsh --json emits NDJSON events; aggregated into a single result\n"
+        },
+        {
+          "name": "deepseek: env and policy",
+          "input": {
+            "agent": "deepseek",
+            "spec": {
+              "prompt": "p",
+              "env": {
+                "Z": "1",
+                "a": "2",
+                "B": "3"
+              },
+              "inheritEnv": [
+                "PATH"
+              ],
+              "unsetEnv": [
+                "X"
+              ]
+            }
+          },
+          "expect": "agent: deepseek\nargv: [\"dsh\",\"--profile\",\"headless\",\"--json\",\"-\"]\nenv: B, Z, a\ninheritEnv: only PATH\nunsetEnv: X\nprompt: stdin\nnotes:\n  approximated output.format: dsh --json emits NDJSON events; aggregated into a single result\n"
+        },
+        {
+          "name": "deepseek: kitchen sink",
+          "input": {
+            "agent": "deepseek",
+            "spec": {
+              "model": "m-1",
+              "effort": "high",
+              "systemPrompt": "sys",
+              "appendSystemPrompt": "more",
+              "permissions": {
+                "mode": "edits",
+                "allowTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "denyTools": [
+                  "WebFetch"
+                ],
+                "tools": [
+                  "Read",
+                  "Edit"
+                ]
+              },
+              "context": {
+                "files": [
+                  "a.md",
+                  "b/c.ts"
+                ],
+                "dirs": [
+                  "../lib"
+                ],
+                "text": "ctx"
+              },
+              "output": {
+                "format": "stream-json",
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ]
+                }
+              },
+              "session": {
+                "id": "sid-1",
+                "persist": false
+              },
+              "mcp": {
+                "servers": {
+                  "docs": {
+                    "command": "srv",
+                    "args": [
+                      "--port",
+                      "1"
+                    ]
+                  }
+                },
+                "strict": true
+              },
+              "plugins": {
+                "dirs": [
+                  "p1"
+                ],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "limits": {
+                "maxTurns": 7
+              },
+              "budgetUsd": 1.5,
+              "cwd": "/w",
+              "env": {
+                "K": "v"
+              },
+              "extraArgs": [
+                "--x"
+              ],
+              "prompt": "p"
+            }
+          },
+          "expect": "agent: deepseek\nargv: [\"dsh\",\"--profile\",\"headless\",\"--patch\",\"__AGENT_CALL_TMP__/dsh-patch.yml\",\"--json\",\"--add-dir\",\"/lib\",\"--x\",\"-\"]\nenv: DSH_PERMISSION_MODE, K\nprompt: stdin\nnotes:\n  approximated effort: reasoningEffort in a --patch overlay of the agent-default-model row\n  approximated model: no model flag; set on the agent-default-model row of a --patch overlay (provider deepseek-official, replacing any configured provider)\n  approximated systemPrompt: personaPrefix (harness identity off) in a --patch overlay; dsh tool guidance still follows it, and {{name}} groups interpolate\n  native appendSystemPrompt: personaSuffix in a --patch overlay\n  approximated mcp.servers: rendered as dsh-mcp-client rows in a --patch overlay file (env stays off argv)\n  dropped mcp.strict: dsh has no ignore-other-servers switch; profile mcp-client rows still load\n  dropped permissions.tools: dsh has no exact tool set; use permissions.mode\n  approximated permissions.mode: edits mapped to DSH_PERMISSION_MODE=workspace-write (also permits workspace commands)\n  dropped permissions.allowTools: dsh has no per-tool allow rules; use permissions.mode\n  dropped permissions.denyTools: dsh has no per-tool deny rules; use permissions.mode\n  native context.dirs: --add-dir (relative dirs resolved against cwd; applies under workspace-write)\n  dropped session.id: dsh assigns session ids itself; --session-id only adopts an existing one\n  dropped session.persist: dsh always persists sessions under $DSH_HOME\n  dropped plugins: dsh has no session-only plugin flag\n  dropped budgetUsd: dsh has no budget cap\n  dropped limits.maxTurns: dsh has no turn limit flag\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n  emulated output.schema: no schema flag; appended a respond-only-with-JSON instruction to the prompt\n",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "deepseek: read-only",
+          "input": {
+            "agent": "deepseek",
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only",
+                "allowTools": [
+                  "Read"
+                ]
+              }
+            }
+          },
+          "expect": "agent: deepseek\nargv: [\"dsh\",\"--profile\",\"headless\",\"--json\",\"-\"]\nenv: DSH_PERMISSION_MODE\nprompt: stdin\nnotes:\n  approximated output.format: dsh --json emits NDJSON events; aggregated into a single result\n  native permissions.mode: DSH_PERMISSION_MODE=read-only (dsh ships no read-only preset: it must be configured, or the run fails)\n  dropped permissions.allowTools: dsh has no per-tool allow rules; use permissions.mode\n"
+        },
+        {
+          "name": "claude: unsupported fields",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "unsupported": [
+              {
+                "field": "run.x",
+                "detail": "no such field"
+              }
+            ]
+          },
+          "expect": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes:\n  dropped run.x: no such field\n"
+        }
+      ]
+    }
+  }
+}

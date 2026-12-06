@@ -93,10 +93,12 @@ export interface CorpusField {
  * @experimental
  */
 export interface CorpusType {
-  /** The type's name: its folder name. */
+  /** The type's name: the name of its folder in `_schema/`, and of the folder of its records. */
   name: string
-  /** The type folder, relative to the corpus root. */
+  /** The folder of the type's records, relative to the corpus root. An abstract type has none. */
   dir: string
+  /** Whether the schema says `x-abstract: true`: the corpus holds no folder of records for the type. */
+  abstract: boolean
   /**
    * Where the type's rules come from: `local` for its own schema alone, `extends` for a schema
    * whose `x-extends` names a type to build on, `uses` for a parent's type that the root file's
@@ -439,6 +441,7 @@ function model(
     return {
       name,
       dir: type.dir,
+      abstract: type.abstract,
       origin: uses ? 'uses' : type.base === undefined ? 'local' : 'extends',
       schemaFile: uses ? null : type.schemaFile,
       title: nearest('title'),
