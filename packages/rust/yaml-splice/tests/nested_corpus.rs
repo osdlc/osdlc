@@ -1,22 +1,17 @@
-//! The nested-edit corpus: the contract for editing keys below the top level.
+//! Checks the family's edit cases against a model of what an edit means, and
+//! the top-level edits against their one-segment paths.
 //!
-//! The cases are language-neutral JSON at `tests/fixtures/nested.json`, in the
-//! shape of `conformance.json` plus two fields: `tier` (1 block mappings,
-//! 2 block sequences, 3 flow collections) and `category`. Paths are JSON
-//! arrays of strings (keys) and integers (indices). Edits are tagged
-//! `SetPath { path, value }`, `RemovePath { path }` or
-//! `RenamePath { path, to }`; the top-level `Set`, `Remove` and `Rename` may
-//! appear in the same batch.
-//!
-//! The corpus was written before the implementation. Two tests read it:
+//! The cases are the yaml-splice conformance family's `edit_path` section,
+//! `packages/conformance/yaml-splice/edit_path.json` (edits by path), and its
+//! `edit` section, `packages/conformance/yaml-splice/edit.json` (top-level
+//! edits). `tests/family.rs` runs them; this file checks them:
 //!
 //! - [`the_corpus_is_consistent`] checks the expectations themselves: each
-//!   expected output must parse to the source with the edit applied in memory.
-//!   It does not call the edit functions, so it runs from the start.
-//! - [`cases_pass`] runs the edit functions on the cases of every tier in
-//!   [`ENABLED_TIERS`]. Cases of other tiers are reported as pending.
-
-use std::collections::BTreeMap;
+//!   expected output of `edit_path` must parse to the source with the edit
+//!   applied in memory. It does not call the edit functions.
+//! - [`one_segment_paths_match_the_conformance_corpus`] runs every `edit`
+//!   case with each top-level edit re-stated as a one-segment path, which
+//!   must give the same result.
 
 mod model;
 
@@ -25,33 +20,11 @@ use model::{PathEdit, Seg, apply, read, to_field_edit};
 use serde_json::Value as Json;
 use yaml_splice::{EditError, EditOptions, FieldEdit, Value, edit_yaml_with};
 
-const CORPUS: &str = include_str!("fixtures/nested.json");
-const CONFORMANCE: &str = include_str!("fixtures/conformance.json");
-
-/// The tiers whose cases must pass. Raised as each tier is implemented.
-const ENABLED_TIERS: &[u64] = &[1, 2, 3];
-
-const CATEGORIES: &[(&str, u64)] = &[
-    ("set-existing", 1),
-    ("set-to-block", 1),
-    ("append-leaf", 1),
-    ("create-intermediates", 1),
-    ("remove", 1),
-    ("rename", 1),
-    ("no-op", 1),
-    ("case", 1),
-    ("batch", 1),
-    ("refusals", 1),
-    ("seq-index", 2),
-    ("seq-append-remove", 2),
-    ("flow-scalar", 3),
-    ("flow-edit", 3),
-];
+const CORPUS: &str = include_str!("../../../conformance/yaml-splice/edit_path.json");
+const CONFORMANCE: &str = include_str!("../../../conformance/yaml-splice/edit.json");
 
 struct Case {
     name: String,
-    tier: u64,
-    category: String,
     source: String,
     edits: Vec<PathEdit>,
     case_sensitive: bool,
@@ -63,65 +36,29 @@ enum Expect {
     Error(String),
 }
 
+/// The cases of one section file.
+fn cases(text: &str, section: &str) -> Vec<Json> {
+    let root: Json = serde_json::from_str(text).expect("a section file is valid JSON");
+    root["sections"][section]["cases"]
+        .as_array()
+        .expect("cases is a list")
+        .clone()
+}
+
 fn corpus() -> Vec<Case> {
-    let root: Json = serde_json::from_str(CORPUS).expect("nested.json is valid JSON");
-    root.as_array()
-        .expect("nested.json is a JSON array")
+    cases(CORPUS, "edit_path")
         .iter()
         .map(|fx| decode_case(fx).unwrap_or_else(|e| panic!("{e}: {fx}")))
         .collect()
-}
-
-/// The refusal codes a case may expect: the `EditError` variant names.
-const ERRORS: &[&str] = &[
-    "AmbiguousKey",
-    "MissingKey",
-    "KeyConflict",
-    "InvalidResult",
-    "PathNotFound",
-    "PathTypeMismatch",
-    "UnsupportedPath",
-];
-
-#[test]
-fn the_corpus_covers_every_category() {
-    let cases = corpus();
-    let mut names = std::collections::BTreeSet::new();
-    for c in &cases {
-        assert!(names.insert(&c.name), "duplicate case name {}", c.name);
-        let tier = CATEGORIES
-            .iter()
-            .find(|(cat, _)| *cat == c.category)
-            .map(|(_, t)| *t);
-        assert_eq!(
-            tier,
-            Some(c.tier),
-            "[{}] category and tier disagree",
-            c.name
-        );
-        if let Expect::Error(code) = &c.expect {
-            assert!(
-                ERRORS.contains(&code.as_str()),
-                "[{}] unknown error {code}",
-                c.name
-            );
-        }
-    }
-    for (cat, _) in CATEGORIES {
-        assert!(
-            cases.iter().any(|c| c.category == *cat),
-            "no case in category {cat}"
-        );
-    }
 }
 
 /// Every expected output parses to the source with the edits applied in
 /// memory, and every refusal case's source parses. This checks the corpus,
 /// not the crate.
 ///
-/// JSON objects reach the crate with their keys sorted (`serde_json` is built
-/// without `preserve_order`), so a mapping value in a case lists its keys in
-/// sorted order, or the case would expect an order the edit never asked for.
+/// A mapping value in a case lists its keys in sorted order, so an
+/// implementation that sorts an object's keys and one that keeps their order
+/// write the same bytes.
 #[test]
 fn the_corpus_is_consistent() {
     let mut failures = Vec::new();
@@ -158,44 +95,15 @@ fn check_expectation(c: &Case) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs the cases of every enabled tier and reports the rest as pending.
-#[test]
-fn cases_pass() {
-    let mut pending: BTreeMap<String, usize> = BTreeMap::new();
-    let mut passed = 0;
-    let mut failures = Vec::new();
-    for c in corpus() {
-        if !ENABLED_TIERS.contains(&c.tier) {
-            *pending
-                .entry(format!("tier {} {}", c.tier, c.category))
-                .or_insert(0) += 1;
-            continue;
-        }
-        match run_case(&c) {
-            Ok(()) => passed += 1,
-            Err(msg) => failures.push(format!("  [{}] {msg}", c.name)),
-        }
-    }
-    eprintln!("nested corpus: {passed} passed, pending by category: {pending:?}");
-    assert!(
-        failures.is_empty(),
-        "nested corpus failures:\n{}",
-        failures.join("\n")
-    );
-}
-
-/// Every case of `conformance.json`, with each top-level edit re-stated as a
-/// one-segment path, gives the same result. Part of tier 1.
+/// Every case of `edit`, with each top-level edit re-stated as a one-segment
+/// path, gives the same result.
 #[test]
 fn one_segment_paths_match_the_conformance_corpus() {
-    if !ENABLED_TIERS.contains(&1) {
-        return;
-    }
-    let root: Json = serde_json::from_str(CONFORMANCE).expect("conformance.json is valid JSON");
     let mut failures = Vec::new();
-    for fx in root.as_array().expect("conformance.json is a JSON array") {
-        let name = fx.get("name").and_then(Json::as_str).unwrap_or("<unnamed>");
-        let Some(source) = fx.get("source").and_then(Json::as_str) else {
+    for fx in cases(CONFORMANCE, "edit") {
+        let name = fx["name"].as_str().unwrap_or("<unnamed>");
+        let input = &fx["input"];
+        let Some(source) = input["source"].as_str() else {
             continue;
         };
         let as_path = |item: &Json| -> Json {
@@ -212,7 +120,7 @@ fn one_segment_paths_match_the_conformance_corpus() {
                 _ => item.clone(),
             }
         };
-        let edits: Vec<Json> = fx["edits"]
+        let edits: Vec<Json> = input["edits"]
             .as_array()
             .unwrap()
             .iter()
@@ -220,12 +128,10 @@ fn one_segment_paths_match_the_conformance_corpus() {
             .collect();
         let case = Case {
             name: name.to_string(),
-            tier: 1,
-            category: "equivalence".to_string(),
             source: source.to_string(),
             edits: decode_edits(&Json::Array(edits)).unwrap(),
-            case_sensitive: fx.get("case_sensitive").and_then(Json::as_bool) == Some(true),
-            expect: decode_expect(&fx["expect"]).unwrap(),
+            case_sensitive: input["caseSensitive"].as_bool() == Some(true),
+            expect: decode_expect(&fx).unwrap(),
         };
         if let Err(msg) = run_case(&case) {
             failures.push(format!("  [{name}] {msg}"));
@@ -270,19 +176,21 @@ fn run_case(c: &Case) -> Result<(), String> {
     }
 }
 
-/// The variant name, as the corpus spells a refusal.
+/// The variant in snake_case, as a case's `error.kind` spells a refusal.
 fn error_name(e: &EditError) -> &'static str {
     match e {
-        EditError::MalformedYaml { .. } => "MalformedYaml",
-        EditError::UnsupportedDocument { .. } => "UnsupportedDocument",
-        EditError::RootNotMapping { .. } => "RootNotMapping",
-        EditError::AmbiguousKey { .. } => "AmbiguousKey",
-        EditError::MissingKey { .. } => "MissingKey",
-        EditError::KeyConflict { .. } => "KeyConflict",
-        EditError::InvalidResult { .. } => "InvalidResult",
-        EditError::PathNotFound { .. } => "PathNotFound",
-        EditError::PathTypeMismatch { .. } => "PathTypeMismatch",
-        EditError::UnsupportedPath { .. } => "UnsupportedPath",
+        EditError::InvalidUtf8 { .. } => "invalid_utf8",
+        EditError::MalformedYaml { .. } => "malformed_yaml",
+        EditError::UnsupportedDocument { .. } => "unsupported_document",
+        EditError::RootNotMapping { .. } => "root_not_mapping",
+        EditError::AmbiguousKey { .. } => "ambiguous_key",
+        EditError::MissingKey { .. } => "missing_key",
+        EditError::KeyConflict { .. } => "key_conflict",
+        EditError::UnrenderableValue { .. } => "unrenderable_value",
+        EditError::InvalidResult { .. } => "invalid_result",
+        EditError::PathNotFound { .. } => "path_not_found",
+        EditError::PathTypeMismatch { .. } => "path_type_mismatch",
+        EditError::UnsupportedPath { .. } => "unsupported_path",
         _ => "other",
     }
 }
@@ -290,39 +198,34 @@ fn error_name(e: &EditError) -> &'static str {
 // --- fixture decoding ------------------------------------------------------
 
 fn decode_case(fx: &Json) -> Result<Case, String> {
-    let field = |f: &str| fx.get(f).ok_or_else(|| format!("case has no `{f}`"));
+    let input = &fx["input"];
     Ok(Case {
-        name: field("name")?
+        name: fx["name"]
             .as_str()
             .ok_or("`name` is not a string")?
             .to_string(),
-        tier: field("tier")?.as_u64().ok_or("`tier` is not an integer")?,
-        category: field("category")?
+        source: input["source"]
             .as_str()
-            .ok_or("`category` is not a string")?
+            .ok_or("`input.source` is not a string")?
             .to_string(),
-        source: field("source")?
-            .as_str()
-            .ok_or("`source` is not a string")?
-            .to_string(),
-        edits: decode_edits(field("edits")?)?,
-        case_sensitive: fx.get("case_sensitive").and_then(Json::as_bool) == Some(true),
-        expect: decode_expect(field("expect")?)?,
+        edits: decode_edits(&input["edits"])?,
+        case_sensitive: input["caseSensitive"].as_bool() == Some(true),
+        expect: decode_expect(fx)?,
     })
 }
 
-fn decode_expect(expect: &Json) -> Result<Expect, String> {
-    if let Some(code) = expect.get("error").and_then(Json::as_str) {
-        return Ok(Expect::Error(code.to_string()));
+/// A case's `expect` (`changed`, `bytes`) or `error.kind`.
+fn decode_expect(case: &Json) -> Result<Expect, String> {
+    if let Some(kind) = case["error"]["kind"].as_str() {
+        return Ok(Expect::Error(kind.to_string()));
     }
+    let expect = &case["expect"];
     Ok(Expect::Bytes {
-        changed: expect
-            .get("changed")
-            .and_then(Json::as_bool)
+        changed: expect["changed"]
+            .as_bool()
             .ok_or("`expect` needs `changed`")?,
-        bytes: expect
-            .get("bytes")
-            .and_then(Json::as_str)
+        bytes: expect["bytes"]
+            .as_str()
             .ok_or("`expect` needs `bytes`")?
             .to_string(),
     })

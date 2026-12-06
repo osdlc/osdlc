@@ -53,10 +53,9 @@ job also runs when a change touches `packages/ts/package-checks/`.
 
 ## Exemptions
 
-Two crates have `publish = false` and are checked against the code-health
+One crate has `publish = false` and is checked against the code-health
 subset above only:
 
-- `yaml-splice-wasm`, the build input for the `yaml-splice` npm package.
 - `yaml-splice/compare`, a comparison tool that is never released.
 
 No other crate is exempt.

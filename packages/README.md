@@ -91,7 +91,7 @@ so a config change here runs against its build in CI.
 A family is a set of libraries, one per language, that do the same job, such
 as the `tiered-dirs` crate and `@osdlc/tiered-dirs`. Each library in it is an
 implementation. A build of one implementation for another runtime, such as
-`@osdlc/yaml-splice` (the crate built to WebAssembly), is a binding, not an
+`@osdlc/tradecraft-wasm` (the crate built to WebAssembly), is a binding, not an
 implementation, and keeps its own version. The rules below apply when the
 implementations are hosted here. They keep the same behaviour, not the same
 code. A family that states a format in a `SPEC.md`, such as `corpus-schema`, may
@@ -108,7 +108,8 @@ the standard.
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
   `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
   `frontmatter-lossless`, `gfm-table`, `intersect`, `markdown-contract`,
-  `markdown-link`, `markdown-tags`, `path-guard` and `ref-lease` are there.
+  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease` and `yaml-splice`
+  are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
   snake_case, `Result`, traits and the standard library's words. TypeScript
@@ -208,10 +209,8 @@ Developed here, in this repository:
   with grants and access contexts, a route permission table and a server that
   can be stopped)
 - `packages/rust/yaml-splice` (`yaml-splice` on crates.io)
-- `packages/rust/yaml-splice-wasm`, the WebAssembly build of `yaml-splice`
-  for its npm package (not published to crates.io)
-- `packages/ts/yaml-splice` (`@osdlc/yaml-splice` on npm, the crate built to
-  WebAssembly, with the built `wasm/` committed)
+- `packages/ts/yaml-splice` (`@osdlc/yaml-splice` on npm, the TypeScript
+  implementation of the `yaml-splice` crate, on the `yaml` package)
 - `packages/ts/etag-write` (`@osdlc/etag-write` on npm, the crate's TypeScript implementation)
 - `packages/ts/file-lock` (`@osdlc/file-lock` on npm, cross-process exclusive
   file locks: a held lock with an owner token and a staleness rule, and a short
@@ -473,7 +472,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    `git push origin etag-write/v0.1.0`, then
    `gh release create etag-write/v0.1.0 --title "etag-write v0.1.0"` with
    the CHANGELOG section as the notes.
-6. A crate that is never released, such as `yaml-splice-wasm`, has
+6. A crate that is not released, such as the `agent-router` twin, has
    `publish = false` in its `Cargo.toml` and `release = false` for it in
    `packages/rust/release-plz.toml`. The workflow and release-plz then skip
    it.
@@ -600,9 +599,8 @@ license, repository) and lints from it. `packages/rust/rust-toolchain.toml`
 pins the compiler, and rustup installs it on first use.
 `.github/workflows/rust-ci.yml` runs clippy and the tests on Linux, macOS
 and Windows, and the format check, docs and `cargo package` on Linux. It
-also tests on the MSRV and with minimal dependency versions, and rebuilds
-the `yaml-splice` wasm with its `build.sh` and checks that it equals the one
-committed in `packages/ts/yaml-splice/wasm/`. On a pull request it checks
+also tests on the MSRV and with minimal dependency versions, and builds the
+vault crates for `wasm32-unknown-unknown`. On a pull request it checks
 that a breaking change bumps the version. Its `rust` job is the one check to
 require.
 

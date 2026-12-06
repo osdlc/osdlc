@@ -230,13 +230,18 @@ fn remove(cx: &Cx<'_>, open_idx: usize, elems: &[FlowElem], i: usize) -> Result<
     let elem = &elems[i];
     let range: Range<usize> = if elems.len() == 1 {
         let open = parse::node_start(cx.events, cx.src, open_idx) + 1;
+        // The end event's span starts at the closing bracket. Its end can
+        // run on over a comment after the collection.
         let close = parse::byte_index(
             cx.src,
             cx.events[parse::skip_node(cx.events, open_idx) - 1]
                 .span
-                .end
+                .start
                 .index(),
-        ) - 1;
+        );
+        if !cx.src[close..].starts_with(['}', ']']) {
+            return Err(unsupported(cx, "a flow collection whose end was not found"));
+        }
         let rest = format!(
             "{}{}",
             &cx.src[open..elem_start(elem)],

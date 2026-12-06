@@ -1,5 +1,12 @@
 # @osdlc/corpus-schema
 
+## 0.8.1
+
+### Patch Changes
+
+- Updated dependencies [78c3f81]
+  - @osdlc/markdown-link@0.12.0
+
 ## 0.8.0
 
 ### Minor Changes
