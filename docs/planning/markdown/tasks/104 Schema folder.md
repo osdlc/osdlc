@@ -5,6 +5,8 @@ detail: types move to _schema
 status: doing
 type: functional
 milestone: "[m-spec](../milestones/m-spec.md)"
+prs:
+  - "[osdlc/osdlc#1228](https://github.com/osdlc/osdlc/pull/1228)"
 ---
 
 Move type definitions to `_schema/`, one folder per type, as
