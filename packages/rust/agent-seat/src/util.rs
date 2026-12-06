@@ -251,7 +251,9 @@ pub(crate) fn js_number(n: &serde_json::Number) -> String {
 
 /// Whether a JSON value is an integer, as `Number.isInteger` reads it.
 pub(crate) fn as_integer(v: Option<&Value>) -> Option<i64> {
-    let n = v?.as_number()?;
+    let Value::Number(n) = v? else {
+        return None;
+    };
     if let Some(i) = n.as_i64() {
         return Some(i);
     }

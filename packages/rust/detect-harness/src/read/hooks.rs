@@ -32,7 +32,10 @@ fn handler(event: &str, matcher: Option<String>, hook: &Json, from: &Origin) -> 
         command: string_of(hook.get("command")),
         timeout: hook
             .get("timeout")
-            .and_then(Value::as_number)
+            .and_then(|v| match v {
+                Value::Number(n) => Some(n),
+                _ => None,
+            })
             .map(js_number),
         scope: from.scope,
         origin: from.origin.clone(),
