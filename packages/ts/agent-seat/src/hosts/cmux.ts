@@ -323,8 +323,13 @@ export function makeCmuxHost(opts: {
       const lookup = focusReader('cmux', runner)
       if (lookup.read(cmuxWorkspaceListArgv(), run) === null) return lookup.failure()!
       // The same lookup `find` does, reusing the list just read. A host built on this one
-      // with its own `find` is asked through that, as `send` and `capture` do.
-      const found = this.find === host.find ? locate(query, lookup.read) : this.find!(query)
+      // with its own `find` is asked through that, as `send` and `capture` do. Called
+      // detached, there is no such host.
+      const self = (this as Host | undefined) ?? host
+      const found =
+        self.find === undefined || self.find === host.find
+          ? locate(query, lookup.read)
+          : self.find(query)
       const handle = found[0]?.handle
       if (handle === undefined || handle === null) return noSessionToFocus(query)
       if (!act) return FOCUSED

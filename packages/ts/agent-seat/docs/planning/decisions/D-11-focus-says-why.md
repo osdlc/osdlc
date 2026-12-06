@@ -22,8 +22,12 @@ created: 2026-12-05
   |---|---|
   | is not installed, cannot be run, or timed out | `host-unavailable` |
   | could not start because the query's folder is gone | `not-found` |
-  | ran and exited nonzero, as a lookup | `host-unavailable` |
-  | ran and exited nonzero, as the call that moves | `failed` |
+  | failed any other way, as a lookup | `host-unavailable` |
+  | failed any other way, as the call that moves | `failed` |
+
+  A lookup that failed says nothing about the session, so it is never `failed` or `not-found`
+  on its own. The folder rule applies on the hosts that run their command in the query's
+  folder: tmux, WezTerm, otty, herdr, cmux and Orca.
 
   A host overrides this only where it knows more: Orca's `selector_not_found` is `not-found`,
   `herdr-app` exit 2 (no window) is `host-unavailable`, a JetBrains plugin without the endpoint
@@ -31,7 +35,8 @@ created: 2026-12-05
 - A server that is not running is `not-found` where the first session starts it (tmux, the
   herdr-core behind `herdr-app`): the thing to offer is a new session. It is
   `host-unavailable` where a person must start the app (Orca, cmux, WezTerm, otty, herdr, the
-  editors).
+  editors). A stopped herdr-core is only known on macOS; on Linux no socket reads as "not
+  found here", which is `host-unavailable`.
 - `tryFocus(host, query)` and `checkFocus(host, query)` are the calls a caller uses. They work
   on any host: no `focus` part is `unsupported`, and a host with only the boolean `focus` is
   asked through its `find` (nothing there is `not-found`, anything else `failed`).
@@ -106,7 +111,7 @@ only in the host.
 - `find` on tmux costs the same one call as before: `has-session` and the window name are
   chained in one tmux command. `find` and `list` on `herdr-app` cost one more call
   (`herdr-app ls`) when there is a terminal to name.
-- The tmux `list` format gains a field (`#{window_name}`), so `parseTmuxSessions` reads five
+- The tmux `list` format gains a field (`#{window_name}`), so the parser reads five
   tab-separated fields. tmux 3.8 keeps tabs out of a window name (R-01); the parser still
   takes the path from the first tab that is followed by `/`.
 - On Orca the title is not a stable label: the program in the terminal sets it, and it goes

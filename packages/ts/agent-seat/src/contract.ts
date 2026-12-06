@@ -482,8 +482,9 @@ export function noSessionToFocus(query: FindQuery, why?: string): Err<FocusFailu
  * Why a host command that did not succeed leaves a session where it is, or null when it
  * succeeded. The reason comes from how the command failed, the same way for every host: a
  * missing binary or a timeout is `host-unavailable`, a folder that no longer exists is
- * `not-found`, and a command that ran and exited nonzero is `onExit`: `host-unavailable` for a
- * listing (the app is not running, or said so) and `failed` for the call that moves. `binary`
+ * `not-found`, and anything else (it exited nonzero, a signal ended it, it could not start) is
+ * `onExit`: `host-unavailable` for a lookup, which then says nothing about the session, and
+ * `failed` for the call that moves. `binary`
  * names the command in the message, which is the command's own when it printed one; `detail`
  * is everything it printed.
  */
@@ -495,7 +496,7 @@ export function focusFailure(
 ): Err<FocusFailure> | null {
   const failure = classifyFailure(res, { binary, argv })
   if (failure === null) return null
-  const kind = FOCUS_KIND_OF[failure.kind] ?? (failure.kind === 'exit' ? onExit : 'failed')
+  const kind = FOCUS_KIND_OF[failure.kind] ?? onExit
   const said = failure.kind === 'exit' ? errorEnvelopeMessage(res) : null
   return notFocused(kind, said ?? failure.message, { hint: failure.hint, detail: failure.detail })
 }
@@ -513,7 +514,7 @@ function errorEnvelopeMessage(res: Pick<CommandResult, 'stdout' | 'stderr'>): st
   return null
 }
 
-/** What a command failure that is not an exit code says about the host. */
+/** The command failures that mean the same thing for a lookup and for the call that moves. */
 const FOCUS_KIND_OF: Partial<Record<CommandFailureKind, FocusFailureKind>> = {
   'not-installed': 'host-unavailable',
   'not-executable': 'host-unavailable',
@@ -521,7 +522,10 @@ const FOCUS_KIND_OF: Partial<Record<CommandFailureKind, FocusFailureKind>> = {
   'bad-cwd': 'not-found',
 }
 
-/** Runs one host command for a focus part: its stdout, or its {@link focusFailure}. */
+/**
+ * Runs one host command for a focus part: its stdout, or its {@link focusFailure}. A runner
+ * that throws is `onExit` too.
+ */
 export function focusStep(
   binary: string,
   runner: CommandRunner,
@@ -529,7 +533,12 @@ export function focusStep(
   opts: CommandRunOptions,
   onExit: 'host-unavailable' | 'failed',
 ): Result<string, FocusFailure> {
-  const res = runner.run(argv, opts)
+  let res
+  try {
+    res = runner.run(argv, opts)
+  } catch (thrown) {
+    return notFocused(onExit, errorMessage(thrown))
+  }
   return focusFailure(binary, argv, res, onExit) ?? ok(res.stdout)
 }
 

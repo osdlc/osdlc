@@ -180,6 +180,11 @@ describe('on any host', () => {
     // A command that ran and exited nonzero: the caller says what that means for this call.
     expect(kind(fail(), 'host-unavailable')).toBe('host-unavailable')
     expect(kind(fail(), 'failed')).toBe('failed')
+    // Ended by a signal, or any failure with no exit code: a lookup that failed says nothing
+    // about the session, so it is never `failed` there.
+    const killed: CommandResult = { ...timedOut, reason: 'signal' }
+    expect(kind(killed, 'host-unavailable')).toBe('host-unavailable')
+    expect(kind(killed, 'failed')).toBe('failed')
     // Not installed, or no answer in time: the host is unavailable, whichever call met it.
     const spawn = (error: string): CommandResult => ({
       exitCode: 1,
@@ -243,12 +248,14 @@ describe('tmux', () => {
   })
 
   test('a tmux that does not answer is host-unavailable, not a missing session', () => {
-    const host = makeTmuxHost({
-      runner: cli({ 'has-session': timedOut }).runner,
-      inside: () => true,
-    })
-    expect(host.canFocus!(query)).toEqual(no('host-unavailable'))
-    expect(host.focusResult!(query)).toEqual(no('host-unavailable'))
+    for (const reason of ['timeout', 'signal', 'abort'] as const) {
+      const host = makeTmuxHost({
+        runner: cli({ 'has-session': { ...timedOut, reason } }).runner,
+        inside: () => true,
+      })
+      expect(host.canFocus!(query), reason).toEqual(no('host-unavailable'))
+      expect(host.focusResult!(query), reason).toEqual(no('host-unavailable'))
+    }
   })
 
   test('a failed switch carries what tmux said', () => {
@@ -627,6 +634,25 @@ describe('cmux', () => {
     expect(calls.some((c) => c.join(' ') === cmuxFocusArgv('workspace:1').join(' '))).toBe(false)
     expect(calls.filter((c) => c.join(' ').includes('workspace list'))).toHaveLength(1)
     expect(host.focusResult!(query)).toEqual({ ok: true })
+    expect(calls.at(-1)).toEqual(cmuxFocusArgv('workspace:1'))
+  })
+
+  test('a lookup whose runner throws is host-unavailable, as find reports nothing', () => {
+    const runner: CommandRunner = {
+      run: () => {
+        throw new Error('spawn EAGAIN')
+      },
+    }
+    const host = makeCmuxHost({ binary: 'cmux', runner })
+    expect(host.find!(query)).toEqual([])
+    expect(host.canFocus!(query)).toEqual(no('host-unavailable', { message: 'spawn EAGAIN' }))
+  })
+
+  test('the parts work when called detached from the host', () => {
+    const { runner, calls } = cli({ 'workspace list': workspaces })
+    const { focusResult, canFocus } = makeCmuxHost({ binary: 'cmux', runner })
+    expect(canFocus!(query)).toEqual({ ok: true })
+    expect(focusResult!(query)).toEqual({ ok: true })
     expect(calls.at(-1)).toEqual(cmuxFocusArgv('workspace:1'))
   })
 

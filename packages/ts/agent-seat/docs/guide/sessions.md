@@ -128,12 +128,15 @@ The result is `{ ok: true }` or `{ ok: false, error }`. The error is a `Failure`
 | `failed` | The host has the session and bringing it forward did not work | Show `message` |
 
 The reason does not depend on which of the host's commands met the problem. A command that is
-not installed or times out is `host-unavailable`, and a query folder that no longer exists is
-`not-found`, on every host.
+not installed or does not answer in time is `host-unavailable`, whether it was the lookup or
+the call that moves. A query folder that no longer exists is `not-found` on the hosts that run
+their command in it (`tmux`, `wezterm`, `otty`, `herdr`, `cmux`, `orca`).
 
 An app that is not running is `host-unavailable` where a person has to start it (Orca, cmux,
-WezTerm, otty, herdr, an editor). It is `not-found` on `tmux` and `herdr-app`: there the first
-session starts the server, so the thing to offer is a new session.
+WezTerm, otty, herdr, an editor). It is `not-found` on `tmux`, and on `herdr-app` where the
+core is known to be stopped (macOS): there the first session starts the server, so the thing
+to offer is a new session. On Linux this package cannot tell a stopped herdr-core from one it
+did not find, and answers `host-unavailable`.
 
 `checkFocus(host, query)` answers the same question without moving anything on screen, so a
 "go to session" control can be disabled, or explain itself, before anyone clicks it. It asks

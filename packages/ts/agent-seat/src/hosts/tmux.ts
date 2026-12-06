@@ -31,7 +31,7 @@ import {
   FOCUSED,
   focusMove,
   focusParts,
-  focusStep,
+  focusFailure,
   noSessionToFocus,
   notFocused,
   onPath,
@@ -626,12 +626,15 @@ export function makeTmuxHost(opts: {
       }
       const run = { cwd: query.cwd, timeoutMs: 10_000 }
       // A has-session that exits nonzero means "no such session" (or no server, which starts
-      // with the first session). Any other failure is tmux itself not answering.
+      // with the first session). One that did not run to an exit is tmux itself not answering.
       let trouble: FocusResult | undefined
       const live = liveSession(query, true, (name) => {
-        const asked = focusStep('tmux', runner(), tmuxHasSessionArgv(name), run, 'failed')
-        if (!asked.ok && asked.error.kind !== 'failed') trouble ??= asked
-        return asked.ok
+        const argv = tmuxHasSessionArgv(name)
+        const res = runner().run(argv, run)
+        if (res.neverExited === true) {
+          trouble ??= focusFailure('tmux', argv, res, 'host-unavailable') ?? undefined
+        }
+        return ran(res)
       })
       if (live === null) return trouble ?? noSessionToFocus(query)
       if (!act) return FOCUSED
