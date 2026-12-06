@@ -849,6 +849,74 @@
             ],
             "warnings": []
           }
+        },
+        {
+          "name": "x-files lists the other files a type folder and a record folder may hold, by pattern",
+          "input": {
+            "corpus": "corpora/files-lists"
+          },
+          "expect": {
+            "errors": [
+              "methods/Survey/Upper.SQL: (file)",
+              "methods/Survey/notes.md: (file)",
+              "methods/Survey/results/2025/counts.csv: (file)",
+              "methods/Survey/run-10/log.txt: (file)",
+              "methods/_attachments/photo.jpg: (file)",
+              "methods/data.csv: (file)"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "an x-files list that is absent leaves its level free, and an empty list allows no file",
+          "input": {
+            "corpus": "corpora/files-absent"
+          },
+          "expect": {
+            "errors": [
+              "methods/One/run.py: (file)",
+              "notes/Kept/extra.txt: (file)",
+              "notes/image.png: (file)"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "a file passes the x-files of every type up the chain, and a used type's too",
+          "input": {
+            "corpus": "corpora/files-chain"
+          },
+          "expect": {
+            "errors": [
+              "logs/Monday/out.bin: (file)",
+              "surveys/One/counts.csv: (file)",
+              "surveys/One/run.py: (file)"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "an x-files value that is not two lists of patterns is an error, and so is one below the root",
+          "input": {
+            "corpus": "corpora/files-bad-value"
+          },
+          "expect": {
+            "errors": [
+              "a/a.schema.yaml: x-files",
+              "b/b.schema.yaml: x-files.other",
+              "b/b.schema.yaml: x-files.record.0",
+              "b/b.schema.yaml: x-files.record.1",
+              "b/b.schema.yaml: x-files.record.2",
+              "b/b.schema.yaml: x-files.record.3",
+              "b/b.schema.yaml: x-files.record.4",
+              "b/b.schema.yaml: x-files.record.5",
+              "b/b.schema.yaml: x-files.record.6",
+              "b/b.schema.yaml: x-files.record.7",
+              "b/b.schema.yaml: x-files.type",
+              "c/c.schema.yaml: properties.part"
+            ],
+            "warnings": []
+          }
         }
       ]
     },
