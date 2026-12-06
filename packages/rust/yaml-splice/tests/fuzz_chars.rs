@@ -394,13 +394,22 @@ fn outcome(host: &str, edit: &FieldEdit) -> Result<(), Failure> {
 
 fn corpus_sources() -> Vec<String> {
     let mut out = Vec::new();
-    for json in [
-        include_str!("fixtures/conformance.json"),
-        include_str!("fixtures/nested.json"),
+    for (section, json) in [
+        (
+            "edit",
+            include_str!("../../../conformance/yaml-splice/edit.json"),
+        ),
+        (
+            "edit_path",
+            include_str!("../../../conformance/yaml-splice/edit_path.json"),
+        ),
     ] {
         let root: serde_json::Value = serde_json::from_str(json).expect("valid JSON");
-        for fx in root.as_array().expect("an array") {
-            if let Some(s) = fx.get("source").and_then(serde_json::Value::as_str) {
+        let cases = root["sections"][section]["cases"]
+            .as_array()
+            .expect("cases is a list");
+        for case in cases {
+            if let Some(s) = case["input"]["source"].as_str() {
                 out.push(s.to_string());
             }
         }

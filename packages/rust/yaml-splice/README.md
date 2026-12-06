@@ -245,42 +245,41 @@ fields and want the smallest possible diff, or output that matches JavaScript's
 
 | Claim | Test |
 |---|---|
-| A changed value keeps comments, key order and quoting elsewhere | conformance `a_changed_value_keeps_comments_key_order_and_quoting` |
-| An equal `Set` is a byte-identical no-op | conformance `resent_equal_value_is_a_byte_identical_no_op`, `no_op_does_not_normalize_a_bare_scalar` |
-| A quoted value keeps its trailing comment | conformance `a_quoted_value_keeps_its_trailing_comment` |
-| Block scalars are replaced and removed without their neighbours | conformance `setting_a_block_scalar_keeps_the_next_key_on_its_own_line`, `removing_a_block_scalar_removes_only_its_own_lines` |
+| A changed value keeps comments, key order and quoting elsewhere | family `edit` `a_changed_value_keeps_comments_key_order_and_quoting` |
+| An equal `Set` is a byte-identical no-op | family `edit` `resent_equal_value_is_a_byte_identical_no_op`, `no_op_does_not_normalize_a_bare_scalar` |
+| A quoted value keeps its trailing comment | family `edit` `a_quoted_value_keeps_its_trailing_comment` |
+| Block scalars are replaced and removed without their neighbours | family `edit` `setting_a_block_scalar_keeps_the_next_key_on_its_own_line`, `removing_a_block_scalar_removes_only_its_own_lines` |
 | No edit changes a key it does not address, and each reads back as asked | `neighbours::an_edit_changes_only_the_key_it_addresses` |
-| BOM, CRLF and mixed line endings are kept | conformance `a_bom_is_preserved_and_outside_every_span`, `crlf_line_endings_survive_outside_the_edited_span`, `mixed_line_endings_are_not_normalized` |
-| An appended key uses the document's line ending, and lands before `...` | conformance `an_appended_key_uses_the_documents_line_ending`, `an_append_lands_before_an_explicit_document_end_marker` |
-| `Remove` takes the key, its value and its inline comment | conformance `remove_takes_the_key_its_value_and_its_inline_comment` |
-| A nested edit changes only the node it addresses, in block mappings, sequences and flow collections | `nested_corpus::cases_pass`, `real_files::every_node_of_every_real_file_is_edited`, `neighbours_nested::a_nested_edit_changes_only_the_key_it_addresses` |
+| BOM, CRLF and mixed line endings are kept | family `edit` `a_bom_is_preserved_and_outside_every_span`, `crlf_line_endings_survive_outside_the_edited_span`, `mixed_line_endings_are_not_normalized` |
+| An appended key uses the document's line ending, and lands before `...` | family `edit` `an_appended_key_uses_the_documents_line_ending`, `an_append_lands_before_an_explicit_document_end_marker` |
+| `Remove` takes the key, its value and its inline comment | family `edit` `remove_takes_the_key_its_value_and_its_inline_comment` |
+| A nested edit changes only the node it addresses, in block mappings, sequences and flow collections | family `edit_path`, `real_files::every_node_of_every_real_file_is_edited`, `neighbours_nested::a_nested_edit_changes_only_the_key_it_addresses` |
 | A flow edit changes only the element it addresses | `neighbours_flow::a_flow_edit_changes_only_the_element_it_addresses` |
 | A one-segment path equals the top-level edit | `nested_corpus::one_segment_paths_match_the_conformance_corpus` |
-| `Rename` keeps the value and position; missing source and existing destination are refused | conformance `rename_changes_the_key_token_in_place`, `rename_of_a_missing_source_is_a_missing_key_refusal`, `rename_onto_an_existing_destination_is_a_key_conflict` |
-| Keys match case-insensitively by default, exactly on request | conformance `addressing_is_case_insensitive_by_default`, `case_sensitive_mode_treats_case_variants_as_distinct` |
-| A batch runs in order and applies all or nothing | conformance `a_batch_applies_in_declared_order_atomically`, `a_later_edit_sees_an_earlier_one`, `a_failing_edit_discards_the_whole_batch` |
-| Unsupported input is refused | conformance `invalid_utf8_is_a_structured_refusal_with_the_offset`, `malformed_yaml_is_a_structured_refusal`, `a_multi_document_stream_is_unsupported`, `a_directive_is_unsupported`, `a_sequence_root_is_a_root_not_mapping_refusal` |
+| `Rename` keeps the value and position; missing source and existing destination are refused | family `edit` `rename_changes_the_key_token_in_place`, `rename_of_a_missing_source_is_a_missing_key_refusal`, `rename_onto_an_existing_destination_is_a_key_conflict` |
+| Keys match case-insensitively by default, exactly on request | family `edit` `addressing_is_case_insensitive_by_default`, `case_sensitive_mode_treats_case_variants_as_distinct` |
+| A batch runs in order and applies all or nothing | family `edit` `a_batch_applies_in_declared_order_atomically`, `a_later_edit_sees_an_earlier_one`, `a_failing_edit_discards_the_whole_batch` |
+| Unsupported input is refused | family `edit` `invalid_utf8_is_a_structured_refusal_with_the_offset`, `malformed_yaml_is_a_structured_refusal`, `a_multi_document_stream_is_unsupported`, `a_directive_is_unsupported`, `a_sequence_root_is_a_root_not_mapping_refusal` |
 | A change that would alter a neighbour is refused | `edit::frontmatter_tests::an_edit_that_would_change_a_neighbour_is_refused` |
 | A `.nan` elsewhere does not block an edit | `edit::frontmatter_tests::a_nan_neighbour_does_not_block_an_edit` |
 | A trailing comment moves to the header of a new block value | `splice::tests::a_trailing_comment_moves_to_the_header_of_a_new_block_value` |
-| Hostile input does not panic | `conformance::no_panic_on_hostile_input`, `fuzz_chars::mutated_documents_never_panic` |
+| Hostile input does not panic | `family::no_panic_on_hostile_input`, `fuzz_chars::mutated_documents_never_panic` |
 | Keys and values of hard characters are written and read back | `fuzz_chars::every_sample_is_written_and_read_back`, `random_mixes_are_written_and_read_back` |
-| A U+FEFF never ends up at byte zero | conformance `a_key_starting_with_u_feff_is_quoted_so_it_is_not_read_as_a_bom`, `a_remove_that_would_leave_u_feff_at_byte_zero_is_refused` |
+| A U+FEFF never ends up at byte zero | family `edit` `a_key_starting_with_u_feff_is_quoted_so_it_is_not_read_as_a_bom`, `a_remove_that_would_leave_u_feff_at_byte_zero_is_refused` |
 | `edit_frontmatter` returns split form | `edit::frontmatter_tests::appending_to_an_unterminated_block_returns_split_form`, `removing_the_last_key_leaves_no_trailing_newline` |
 | New values match the npm `yaml` package | `render::tests`, expected strings captured from `yaml` 2.9.0 |
-| Every single-document case of the YAML test suite loads, or is refused, as the suite says | `yaml_test_suite`, the family's `load_accept` and `load_value` sections |
+| Every single-document case of the YAML test suite loads, or is refused, as the suite says | family `load_accept` and `load_value` |
 
-The conformance cases are in `tests/fixtures/conformance.json`, a
-language-neutral file, so a binding of this crate in another language can run
-the same cases. Coverage is not measured.
-
-The crate is the reference of the `yaml-splice` conformance family,
-[`packages/conformance/yaml-splice/`](../../conformance/yaml-splice/README.md).
-Its `load_accept` and `load_value` sections are imported from the
-[YAML test suite](https://github.com/yaml/yaml-test-suite), and its
-[SPEC.md](../../conformance/yaml-splice/SPEC.md) says how the family reads
-YAML and where this crate does not yet. Regenerate them with
-`cargo run -p yaml-splice --example conformance-write`.
+"family" is the `yaml-splice` conformance family,
+[`packages/conformance/yaml-splice/`](../../conformance/yaml-splice/README.md),
+whose cases every implementation runs, in any language; `tests/family.rs` runs
+them here. This crate is its reference. Its `edit` and `edit_path` sections
+hold the edit cases, and its `load_accept` and `load_value` sections are
+imported from the [YAML test suite](https://github.com/yaml/yaml-test-suite).
+Its [SPEC.md](../../conformance/yaml-splice/SPEC.md) says how the family reads
+YAML. Regenerate the sections' expected values with
+`cargo run -p yaml-splice --example conformance-write`. Coverage is not
+measured.
 
 ## Platforms
 

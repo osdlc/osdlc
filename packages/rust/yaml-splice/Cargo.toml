@@ -33,24 +33,22 @@ serde_json = ["dep:serde_json"]
 
 # Loads its JSON fixtures and builds `Set` values with the serde_json bridge.
 [dev-dependencies]
-# tests/yaml_test_suite.rs and its generator only: they read and write the
-# family's imported sections in packages/conformance/yaml-splice/.
-# `preserve_order` keeps the suite's keys in the order they are written.
+# The family runner (tests/family.rs), its generator and the tests that read
+# the family's sections in packages/conformance/yaml-splice/. `preserve_order`
+# keeps a section's keys, and the keys of an edit's value, in the order they
+# are written.
 serde_json = { workspace = true, features = ["preserve_order"] }
 
 # The family's generator: `cargo run -p yaml-splice --example conformance-write`
-# writes the imported sections from the pinned YAML test suite.
+# writes the imported sections from the pinned YAML test suite and the
+# expected values of the written ones.
 [[example]]
 name = "conformance-write"
-path = "tests/yaml_test_suite/write.rs"
+path = "tests/conformance_suite/write.rs"
 required-features = ["serde_json"]
 
 [[test]]
-name = "yaml_test_suite"
-required-features = ["serde_json"]
-
-[[test]]
-name = "conformance"
+name = "family"
 required-features = ["serde_json"]
 
 [[test]]

@@ -1,19 +1,24 @@
-//! Writes the yaml-splice family's imported sections, `load_accept.json` and
-//! `load_value.json` in `packages/conformance/yaml-splice/`, from the pinned
-//! copy of the YAML test suite beside them.
+//! Writes the yaml-splice family's sections in
+//! `packages/conformance/yaml-splice/`.
 //!
 //! ```sh
 //! cargo run -p yaml-splice --example conformance-write
 //! ```
 //!
-//! The expected values are the test suite's, not this crate's: a case loads or
-//! is an error as `error` in the upstream folder says, and its value is the
-//! upstream `in.json`. Two tables here change that. [`DEPARTURES`] holds the
-//! cases where the family's SPEC.md departs from the suite on purpose, and
-//! [`SKIPS`] the cases this crate fails today, each with the reason, written as
-//! the case's Rust `skip`. Running it twice writes the same bytes. It is an
-//! example target (see Cargo.toml) kept under `tests/`, so it is not published
-//! with the crate.
+//! - **Imported sections**, `load_accept.json` and `load_value.json`, come
+//!   from the pinned copy of the YAML test suite beside them. Their expected
+//!   values are the test suite's, not this crate's: a case loads or is an
+//!   error as `error` in the upstream folder says, and its value is the
+//!   upstream `in.json`. [`DEPARTURES`] holds the cases where the family's
+//!   SPEC.md departs from the suite on purpose.
+//! - **Written sections**, `edit.json` and `edit_path.json`, hold inputs
+//!   written by hand. This rewrites each case's `expect` or `error` from what
+//!   this crate, the family's reference, gives, and keeps its `skip`.
+//!
+//! [`SKIPS`] holds the imported cases an implementation fails today, each with
+//! the reason, written as the case's `skip`. Running it twice writes the same
+//! bytes. It is an example target (see Cargo.toml) kept under `tests/`, so it
+//! is not published with the crate.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -55,10 +60,11 @@ const DEPARTURES: &[(&str, &str)] = &[
     ("XW4D", common::COLLECTION_KEY),
 ];
 
-/// Cases this crate fails today: `(case id, section, reason)`. Each becomes
-/// the case's Rust skip. The runner fails on a skipped case that passes, so an
-/// entry is removed when the crate is fixed.
-const SKIPS: &[(&str, &str, &str)] = &[];
+/// Imported cases an implementation fails today:
+/// `(language, case id, section, reason)`. Each becomes the case's `skip` for
+/// that language. A runner fails on a skipped case that passes, so an entry
+/// is removed with the fix.
+const SKIPS: &[(&str, &str, &str, &str)] = &[];
 
 fn main() -> ExitCode {
     match write() {
@@ -98,9 +104,11 @@ fn write() -> Result<(), String> {
             ));
         }
     }
-    for (id, section, _) in SKIPS {
-        if !common::SECTIONS.contains(section) {
-            return Err(format!("SKIPS names an unknown section {section} for {id}"));
+    for (_, id, section, _) in SKIPS {
+        if !common::IMPORTED.contains(section) {
+            return Err(format!(
+                "SKIPS names {section} for {id}, which is not an imported section"
+            ));
         }
     }
 
@@ -136,7 +144,7 @@ fn write() -> Result<(), String> {
             value.push(Value::Object(m));
         }
     }
-    for (id, section, _) in SKIPS {
+    for (_, id, section, _) in SKIPS {
         let list = if *section == "load_accept" {
             &accept
         } else {
@@ -151,7 +159,62 @@ fn write() -> Result<(), String> {
 
     let out = root.join(common::SUITE_DIR);
     write_section(&out, "load_accept", common::ACCEPT_DESCRIPTION, accept)?;
-    write_section(&out, "load_value", common::VALUE_DESCRIPTION, value)
+    write_section(&out, "load_value", common::VALUE_DESCRIPTION, value)?;
+    for section in common::WRITTEN {
+        rewrite_section(&out, section)?;
+    }
+    Ok(())
+}
+
+/// Rewrites the expected values of a section whose inputs are written by
+/// hand, keeping its description, each case's name, input and skip.
+fn rewrite_section(dir: &Path, section: &str) -> Result<(), String> {
+    let path = dir.join(format!("{section}.json"));
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let suite: Value = serde_json::from_str(&text).map_err(|e| format!("{section}.json: {e}"))?;
+    let body = &suite["sections"][section];
+    let description = body["description"]
+        .as_str()
+        .ok_or_else(|| format!("{section}: no description"))?;
+    let mut names = std::collections::BTreeSet::new();
+    let mut cases = Vec::new();
+    for case in body["cases"]
+        .as_array()
+        .ok_or_else(|| format!("{section}: cases is not a list"))?
+    {
+        let map = case
+            .as_object()
+            .ok_or_else(|| format!("{section}: a case is not an object"))?;
+        let name = map
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("{section}: a case has no name"))?;
+        if !names.insert(name) {
+            return Err(format!("{section}: two cases are named {name}"));
+        }
+        if let Some(k) = map
+            .keys()
+            .find(|k| !common::CASE_KEYS.contains(&k.as_str()))
+        {
+            return Err(format!("{section}: {name}: unknown key {k}"));
+        }
+        let input = map
+            .get("input")
+            .cloned()
+            .ok_or_else(|| format!("{section}: {name}: no input"))?;
+        let mut out = Map::new();
+        out.insert("name".into(), Value::from(name));
+        out.insert("input".into(), input.clone());
+        match common::run(section, &input) {
+            Ok(expect) => out.insert("expect".into(), expect),
+            Err(kind) => out.insert("error".into(), json!({ "kind": kind })),
+        };
+        if let Some(skip) = map.get("skip") {
+            out.insert("skip".into(), skip.clone());
+        }
+        cases.push(Value::Object(out));
+    }
+    write_section(dir, section, description, cases)
 }
 
 /// The upstream id at the start of a case's name.
@@ -160,8 +223,13 @@ fn case_id(case: &Value) -> Option<&str> {
 }
 
 fn add_skip(case: &mut Map<String, Value>, id: &str, section: &str) {
-    if let Some((_, _, reason)) = SKIPS.iter().find(|(i, s, _)| *i == id && *s == section) {
-        case.insert("skip".into(), json!({ "rust": reason }));
+    let skip: Map<String, Value> = SKIPS
+        .iter()
+        .filter(|(_, i, s, _)| *i == id && *s == section)
+        .map(|(lang, _, _, reason)| ((*lang).to_string(), Value::from(*reason)))
+        .collect();
+    if !skip.is_empty() {
+        case.insert("skip".into(), Value::Object(skip));
     }
 }
 
@@ -184,6 +252,9 @@ fn write_section(
     });
     let path = dir.join(format!("{section}.json"));
     let text = serde_json::to_string_pretty(&suite).map_err(|e| e.to_string())?;
+    // A byte-order mark only occurs inside strings here. Escaped, it shows in
+    // a diff and an editor instead of hiding as an invisible character.
+    let text = text.replace('\u{feff}', "\\ufeff");
     std::fs::write(&path, format!("{text}\n")).map_err(|e| format!("{}: {e}", path.display()))
 }
 

@@ -272,7 +272,7 @@ and points here.
 | trust-repo           | TS, Rust                    | `rust/trust-repo/tests/fixtures/parity.json`                                        | TS        |
 | typed-gh             | TS, Rust                    | `rust/typed-gh/tests/fixtures/parity.json`                                          | TS        |
 | typed-git            | TS, Rust                    | `rust/typed-git/tests/fixtures/parity.json`                                         | TS        |
-| yaml-splice          | Rust                        | load sections imported: `conformance/yaml-splice/`; edit cases still in the crate   | Rust      |
+| yaml-splice          | Rust                        | moved: `conformance/yaml-splice/`, one file per section, two imported               | Rust      |
 
 Paths are under `packages/`. Many of these families exist only on local
 `rust-twin/*` branches so far. The TypeScript `@osdlc/yaml-splice` is a binding of the crate until its native port joins the family.

@@ -11,6 +11,20 @@ the YAML specification.
 The TypeScript package `@osdlc/yaml-splice` is the Rust crate built to WebAssembly, so it is a
 binding, not a second implementation, and runs no cases here yet.
 
+## Sections
+
+| Section       | What it checks                                      | Inputs                    |
+| ------------- | --------------------------------------------------- | ------------------------- |
+| `edit`        | Top-level edits: `Set`, `Remove`, `Rename`          | Written by hand           |
+| `edit_path`   | Edits by path, through mappings, sequences and flow | Written by hand           |
+| `load_accept` | Whether a document loads, or which refusal it gets  | Imported, YAML test suite |
+| `load_value`  | The value a document loads to                       | Imported, YAML test suite |
+
+An edit case's `input` is `{source, edits, caseSensitive?}`; `source` is a string, or
+`{"hex": …}` for bytes that are not UTF-8. `expect` is `{changed, bytes}`, and `error.kind` is
+the refusal in snake_case (`ambiguous_key`, `malformed_yaml`, …). The reference writes every
+expected value; only an edit case's name and input are written by hand.
+
 ## Imported sections
 
 `load_accept.json` and `load_value.json` are imported from the
@@ -40,11 +54,12 @@ that:
   fails when a skipped case passes, so the skip goes with the fix.
 
 To move to a newer release of the suite, replace `upstream/yaml-test-suite/` with that release's
-files and the license, update the release and commit above, then run
+files and the license, and update the release and commit above. To add an edit case, add its
+`name` and `input` to `edit.json` or `edit_path.json`. Then run
 
 ```sh
 cd packages/rust
 cargo run -p yaml-splice --example conformance-write
 ```
 
-Never edit the section files by hand.
+Never write an `expect` or an `error` by hand: the generator writes them.
