@@ -60,6 +60,7 @@ import {
 import { HarnessModelSchema } from '../src/model/schema.ts'
 import { readPlugin } from '../src/model/derive.ts'
 import { readClaudeControlPlane, readPluginControlPlane } from '../src/model/control-plane.ts'
+import { harnessOfCommand, processRecordPath } from '../src/process.ts'
 import { builtinProviders } from '../src/providers/index.ts'
 import {
   codexHookHash,
@@ -121,6 +122,8 @@ export const INPUT_KEYS: Record<string, string[]> = {
   resolve_config_dir: ['harness', 'ctx'],
   resolve_template: ['harness', 'template', 'ctx'],
   resolve_locations: ['harness', 'ctx'],
+  harness_of_command: ['argv'],
+  process_record_path: ['harness', 'pid', 'ctx'],
   redact_args: ['args'],
   redact_url: ['url'],
   string_record: ['value', 'redact'],
@@ -372,6 +375,9 @@ const sections: Record<string, (input: Json) => unknown> = {
       locationContext(i['ctx']),
     ),
   resolve_locations: (i) => resolveLocations(harnessOf(i), locationContext(i['ctx'])),
+  harness_of_command: (i) => harnessOfCommand(i['argv'] as string[]),
+  process_record_path: (i) =>
+    processRecordPath(harnessOf(i), i['pid'] as number, locationContext(i['ctx'])),
   redact_args: (i) => redactArgs(i['args'] as string[]),
   redact_url: (i) => redactUrl(i['url'] as string),
   string_record: (i) => stringRecord(i['value'], i['redact'] as boolean),

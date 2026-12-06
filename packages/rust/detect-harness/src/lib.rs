@@ -27,6 +27,8 @@
 //!   - [`mod@locations`]: where each harness keeps its files, as data;
 //!   - [`mod@current`]: which harness this process runs inside;
 //!   - [`which`]: `PATH` lookup with the environment passed in;
+//!   - [`harness_of_command`], [`process_record_path`]: which harness a running
+//!     process is, and the file a harness keeps about one (experimental);
 //!   - [`read`]: the readers the providers share, redaction included;
 //!   - [`frontmatter`]: the lenient front matter reader;
 //!   - [`model`]: read one plugin folder into a typed model (experimental).
@@ -44,6 +46,7 @@ pub mod locations;
 pub mod model;
 mod path;
 mod platform;
+mod process;
 mod providers;
 pub mod read;
 pub mod report;
@@ -61,6 +64,7 @@ pub use harnesses::{
 pub use json::Json;
 pub use locations::*;
 pub use platform::Platform;
+pub use process::{harness_of_command, process_record_path};
 pub use providers::{builtin_provider, builtin_providers};
 pub use read::hooks::{codex_hook_hash, snake_event};
 pub use read::redact::REDACTED;

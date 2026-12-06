@@ -215,6 +215,44 @@ pub struct LocationPath {
     pub env: Option<Vec<EnvOverride>>,
 }
 
+/// How a running harness shows in the machine's process table.
+///
+/// **Experimental**: the signs were seen on macOS only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessSigns {
+    /// The basename of the process's first argument, one per command name the
+    /// harness is started by.
+    pub names: Vec<String>,
+    /// A part of a later argument that must also be there, for a name another
+    /// program could carry (Cursor's `agent`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marker: Option<String>,
+    /// First arguments, after the name, of processes that carry the name and
+    /// are not a session: a background server (`codex app-server`) or a
+    /// subcommand that manages the installation (`claude mcp`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helper_args: Option<Vec<String>>,
+}
+
+/// A JSON file a harness keeps for each of its running processes, naming the
+/// session the process has open. [`crate::process_record_path`] resolves it.
+///
+/// **Experimental**: the file was seen on macOS only, and Claude Code does not
+/// document it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessRecord {
+    /// Template; see the module doc. `{pid}` stands for the process id.
+    pub path: String,
+    /// The key that holds the harness's own session id.
+    pub id_field: String,
+    /// The key that holds the id of the process that wrote the file.
+    pub pid_field: String,
+    /// The key that holds when the record began, in milliseconds since the epoch.
+    pub started_field: String,
+}
+
 /// Everything this crate knows about where one harness lives.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -223,6 +261,13 @@ pub struct HarnessLocations {
     pub label: String,
     /// The CLI binary looked for on `PATH`.
     pub binary: String,
+    /// How its running process is recognised, or `None` when no running
+    /// process of this harness has been looked at.
+    /// [`crate::harness_of_command`] reads it.
+    pub process: Option<ProcessSigns>,
+    /// The file it keeps per running process, when it keeps one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_record: Option<ProcessRecord>,
     /// App bundles whose presence counts as an install (macOS). Templates.
     pub app_bundles: Vec<String>,
     /// Variables whose presence says a process runs inside this harness.
@@ -271,6 +316,18 @@ fn pe(
     }
 }
 
+fn strs(values: &[&str]) -> Vec<String> {
+    values.iter().copied().map(s).collect()
+}
+
+fn signs(names: &[&str], helper_args: &[&str]) -> Option<ProcessSigns> {
+    Some(ProcessSigns {
+        names: strs(names),
+        marker: None,
+        helper_args: Some(strs(helper_args)),
+    })
+}
+
 fn base(env: Vec<EnvOverride>, default: &str) -> BaseDir {
     BaseDir {
         env,
@@ -308,6 +365,39 @@ fn table() -> &'static [HarnessLocations; 6] {
             HarnessLocations {
                 label: s("Claude Code"),
                 binary: s("claude"),
+                // Every subcommand `claude --help` lists: none opens a session of its own.
+                process: signs(
+                    &["claude"],
+                    &[
+                        "agents",
+                        "attach",
+                        "auth",
+                        "auto-mode",
+                        "doctor",
+                        "gateway",
+                        "import",
+                        "install",
+                        "logs",
+                        "mcp",
+                        "plugin",
+                        "plugins",
+                        "purge",
+                        "respawn",
+                        "rm",
+                        "setup-token",
+                        "stop",
+                        "kill",
+                        "ultrareview",
+                        "update",
+                        "upgrade",
+                    ],
+                ),
+                process_record: Some(ProcessRecord {
+                    path: s("{config}/sessions/{pid}.json"),
+                    id_field: s("sessionId"),
+                    pid_field: s("pid"),
+                    started_field: s("startedAt"),
+                }),
                 app_bundles: vec![],
                 current_env: vec![s("CLAUDECODE")],
                 weak_env: vec![],
@@ -397,6 +487,37 @@ fn table() -> &'static [HarnessLocations; 6] {
             HarnessLocations {
                 label: s("Codex"),
                 binary: s("codex"),
+                // The subcommands that run no session. `exec`, `review`, `resume` and `fork` do run one.
+                process: signs(
+                    &["codex"],
+                    &[
+                        "app-server",
+                        "login",
+                        "logout",
+                        "mcp",
+                        "plugin",
+                        "remote-control",
+                        "app",
+                        "completion",
+                        "update",
+                        "doctor",
+                        "sandbox",
+                        "debug",
+                        "apply",
+                        "a",
+                        "queue",
+                        "archive",
+                        "delete",
+                        "migrate-rollouts",
+                        "migrate-nfs-db",
+                        "unarchive",
+                        "cloud",
+                        "exec-server",
+                        "features",
+                        "help",
+                    ],
+                ),
+                process_record: None,
                 app_bundles: vec![],
                 current_env: vec![
                     s("CODEX_THREAD_ID"),
@@ -440,6 +561,14 @@ fn table() -> &'static [HarnessLocations; 6] {
             HarnessLocations {
                 label: s("Cursor"),
                 binary: s("cursor-agent"),
+                // Started as `agent` or `cursor-agent`; a node process whose last argument is the
+                // installed version's index.js.
+                process: Some(ProcessSigns {
+                    names: strs(&["agent", "cursor-agent"]),
+                    marker: Some(s("/cursor-agent/versions/")),
+                    helper_args: None,
+                }),
+                process_record: None,
                 app_bundles: vec![
                     s("{system}/Applications/Cursor.app"),
                     s("~/Applications/Cursor.app"),
@@ -466,6 +595,33 @@ fn table() -> &'static [HarnessLocations; 6] {
             HarnessLocations {
                 label: s("OpenCode"),
                 binary: s("opencode"),
+                // The default, `attach`, `run` and `pr` open a session; these do not.
+                process: signs(
+                    &["opencode"],
+                    &[
+                        "completion",
+                        "acp",
+                        "mcp",
+                        "debug",
+                        "providers",
+                        "auth",
+                        "agent",
+                        "upgrade",
+                        "uninstall",
+                        "serve",
+                        "web",
+                        "models",
+                        "stats",
+                        "export",
+                        "import",
+                        "github",
+                        "session",
+                        "plugin",
+                        "plug",
+                        "db",
+                    ],
+                ),
+                process_record: None,
                 app_bundles: vec![],
                 current_env: vec![s("OPENCODE")],
                 weak_env: vec![],
@@ -499,6 +655,20 @@ fn table() -> &'static [HarnessLocations; 6] {
             HarnessLocations {
                 label: s("pi"),
                 binary: s("pi"),
+                process: signs(
+                    &["pi"],
+                    &[
+                        "install",
+                        "remove",
+                        "uninstall",
+                        "update",
+                        "list",
+                        "config",
+                        "auth",
+                        "mcp",
+                    ],
+                ),
+                process_record: None,
                 app_bundles: vec![],
                 current_env: vec![s("PI_CODING_AGENT")],
                 weak_env: vec![],
@@ -527,6 +697,8 @@ fn table() -> &'static [HarnessLocations; 6] {
             HarnessLocations {
                 label: s("Antigravity"),
                 binary: s("agy"),
+                process: None,
+                process_record: None,
                 app_bundles: vec![
                     s("{system}/Applications/Antigravity.app"),
                     s("~/Applications/Antigravity.app"),

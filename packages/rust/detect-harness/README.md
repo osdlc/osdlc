@@ -117,6 +117,32 @@ if let Some(inside) = current(&process_env()) {
 }
 ```
 
+## Which harness is that process? (experimental)
+
+`harness_of_command(argv)` says which harness a running process is, from its
+command line, by the location table's `process` signs: the names it runs
+under, a marker a common name also needs (Cursor's `agent` needs an argument
+under `/cursor-agent/versions/`), and the first arguments of helper processes
+that run no session (`codex app-server`, `claude mcp`, `opencode serve`).
+`process_record_path(harness, pid, ctx)` is the JSON file a harness keeps per
+running process (Claude Code's `{config}/sessions/{pid}.json`); the table's
+`process_record` names its keys. Neither reads a file.
+
+```rust
+use detect_harness::{BuiltinHarness, LocationContext, harness_of_command, process_record_path};
+
+assert_eq!(harness_of_command(&["codex", "exec", "fix the build"]), Some(BuiltinHarness::Codex));
+assert_eq!(harness_of_command(&["codex", "app-server"]), None);
+
+let ctx = LocationContext { home: Some("/home/me".into()), ..Default::default() };
+assert_eq!(
+    process_record_path(BuiltinHarness::Claude, 501, &ctx).as_deref(),
+    Some("/home/me/.claude/sessions/501.json"),
+);
+```
+
+The signs and the file were seen on macOS only.
+
 ## Adding a harness
 
 A provider implements `HarnessProvider`: `id`, `label`, and `collect(ctx)`,
@@ -167,8 +193,9 @@ and plugin sources alone.
 | `detect`, `select_providers`, `parse_version` | The entry point. |
 | `report` (re-exported) | The catalog's types. |
 | `contract` | `HarnessProvider`, `ProviderContext`, `ProviderResult`, `DetectOptions`, `TextRead`, `JsonRead`, `DirEntry`. |
-| `locations` (re-exported) | The location table (`locations(harness)`), `Scope`, `LocationRole`, and the resolvers `resolve_base`, `resolve_bases`, `resolve_config_dir`, `resolve_template`, `resolve_locations`, `default_system_root`. |
+| `locations` (re-exported) | The location table (`locations(harness)`, with `ProcessSigns` and `ProcessRecord`), `Scope`, `LocationRole`, and the resolvers `resolve_base`, `resolve_bases`, `resolve_config_dir`, `resolve_template`, `resolve_locations`, `default_system_root`. |
 | `current`, `process_env` | Which harness this process runs inside. |
+| `harness_of_command`, `process_record_path` | Which harness a running process is, and the file a harness keeps about one (experimental). |
 | `which` | `PATH` lookup over the environment passed in, absolute entries only. |
 | `BuiltinHarness`, `BUILTIN_HARNESSES`, `HARNESS_ALIASES`, `harness_id` | The ids. |
 | `read` | The readers the providers share, `redact` included. |

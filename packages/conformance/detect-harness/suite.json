@@ -17365,6 +17365,40 @@
           "expect": {
             "label": "Claude Code",
             "binary": "claude",
+            "process": {
+              "names": [
+                "claude"
+              ],
+              "helperArgs": [
+                "agents",
+                "attach",
+                "auth",
+                "auto-mode",
+                "doctor",
+                "gateway",
+                "import",
+                "install",
+                "logs",
+                "mcp",
+                "plugin",
+                "plugins",
+                "purge",
+                "respawn",
+                "rm",
+                "setup-token",
+                "stop",
+                "kill",
+                "ultrareview",
+                "update",
+                "upgrade"
+              ]
+            },
+            "processRecord": {
+              "path": "{config}/sessions/{pid}.json",
+              "idField": "sessionId",
+              "pidField": "pid",
+              "startedField": "startedAt"
+            },
             "appBundles": [],
             "currentEnv": [
               "CLAUDECODE"
@@ -17586,6 +17620,37 @@
           "expect": {
             "label": "Codex",
             "binary": "codex",
+            "process": {
+              "names": [
+                "codex"
+              ],
+              "helperArgs": [
+                "app-server",
+                "login",
+                "logout",
+                "mcp",
+                "plugin",
+                "remote-control",
+                "app",
+                "completion",
+                "update",
+                "doctor",
+                "sandbox",
+                "debug",
+                "apply",
+                "a",
+                "queue",
+                "archive",
+                "delete",
+                "migrate-rollouts",
+                "migrate-nfs-db",
+                "unarchive",
+                "cloud",
+                "exec-server",
+                "features",
+                "help"
+              ]
+            },
             "appBundles": [],
             "currentEnv": [
               "CODEX_THREAD_ID",
@@ -17711,6 +17776,13 @@
           "expect": {
             "label": "Cursor",
             "binary": "cursor-agent",
+            "process": {
+              "names": [
+                "agent",
+                "cursor-agent"
+              ],
+              "marker": "/cursor-agent/versions/"
+            },
             "appBundles": [
               "{system}/Applications/Cursor.app",
               "~/Applications/Cursor.app"
@@ -17799,6 +17871,33 @@
           "expect": {
             "label": "OpenCode",
             "binary": "opencode",
+            "process": {
+              "names": [
+                "opencode"
+              ],
+              "helperArgs": [
+                "completion",
+                "acp",
+                "mcp",
+                "debug",
+                "providers",
+                "auth",
+                "agent",
+                "upgrade",
+                "uninstall",
+                "serve",
+                "web",
+                "models",
+                "stats",
+                "export",
+                "import",
+                "github",
+                "session",
+                "plugin",
+                "plug",
+                "db"
+              ]
+            },
             "appBundles": [],
             "currentEnv": [
               "OPENCODE"
@@ -17872,6 +17971,21 @@
           "expect": {
             "label": "pi",
             "binary": "pi",
+            "process": {
+              "names": [
+                "pi"
+              ],
+              "helperArgs": [
+                "install",
+                "remove",
+                "uninstall",
+                "update",
+                "list",
+                "config",
+                "auth",
+                "mcp"
+              ]
+            },
             "appBundles": [],
             "currentEnv": [
               "PI_CODING_AGENT"
@@ -17946,6 +18060,7 @@
           "expect": {
             "label": "Antigravity",
             "binary": "agy",
+            "process": null,
             "appBundles": [
               "{system}/Applications/Antigravity.app",
               "~/Applications/Antigravity.app"
@@ -22478,6 +22593,512 @@
               "envVar": null
             }
           ]
+        }
+      ]
+    },
+    "harness_of_command": {
+      "description": "harnessOfCommand(argv): the built-in id of the harness whose session a process with this command line is, or null. A helper process that carries the name (`codex app-server`, `claude mcp`) is null.",
+      "cases": [
+        {
+          "name": "claude by name",
+          "input": {
+            "argv": [
+              "claude"
+            ]
+          },
+          "expect": "claude"
+        },
+        {
+          "name": "claude with a folder and flags",
+          "input": {
+            "argv": [
+              "/home/me/.local/bin/claude",
+              "--resume",
+              "abc"
+            ]
+          },
+          "expect": "claude"
+        },
+        {
+          "name": "codex by name",
+          "input": {
+            "argv": [
+              "codex"
+            ]
+          },
+          "expect": "codex"
+        },
+        {
+          "name": "codex resume runs a session",
+          "input": {
+            "argv": [
+              "codex",
+              "resume",
+              "--last"
+            ]
+          },
+          "expect": "codex"
+        },
+        {
+          "name": "opencode by name",
+          "input": {
+            "argv": [
+              "opencode"
+            ]
+          },
+          "expect": "opencode"
+        },
+        {
+          "name": "pi with an empty argument",
+          "input": {
+            "argv": [
+              "pi",
+              ""
+            ]
+          },
+          "expect": "pi"
+        },
+        {
+          "name": "a Windows path with .exe",
+          "input": {
+            "argv": [
+              "C:\\Users\\me\\bin\\claude.exe"
+            ]
+          },
+          "expect": "claude"
+        },
+        {
+          "name": "a Windows .cmd in upper case",
+          "input": {
+            "argv": [
+              "C:\\tools\\PI.CMD"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "a Windows .CMD suffix",
+          "input": {
+            "argv": [
+              "C:\\tools\\pi.CMD"
+            ]
+          },
+          "expect": "pi"
+        },
+        {
+          "name": "cursor started as agent with its version folder",
+          "input": {
+            "argv": [
+              "/home/me/.local/bin/agent",
+              "--disable-sigusr1",
+              "--use-system-ca",
+              "/home/me/.local/share/cursor-agent/versions/2026.11.22-e9042b2/index.js"
+            ]
+          },
+          "expect": "cursor"
+        },
+        {
+          "name": "cursor started as cursor-agent with its version folder",
+          "input": {
+            "argv": [
+              "/home/me/.local/bin/cursor-agent",
+              "--disable-sigusr1",
+              "--use-system-ca",
+              "/home/me/.local/share/cursor-agent/versions/2026.11.22-e9042b2/index.js"
+            ]
+          },
+          "expect": "cursor"
+        },
+        {
+          "name": "agent without the version folder is not cursor",
+          "input": {
+            "argv": [
+              "agent",
+              "--port",
+              "8080"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor-agent alone is not cursor",
+          "input": {
+            "argv": [
+              "cursor-agent"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex app-server daemon",
+          "input": {
+            "argv": [
+              "/home/me/.codex/packages/app-server-daemon/releases/0.174.0/bin/codex",
+              "app-server",
+              "--listen",
+              "unix://"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex app-server daemon loop",
+          "input": {
+            "argv": [
+              "/home/me/.codex/packages/app-server-daemon/releases/0.174.0/bin/codex",
+              "app-server",
+              "daemon",
+              "pid-update-loop"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "an empty command line",
+          "input": {
+            "argv": []
+          },
+          "expect": null
+        },
+        {
+          "name": "an empty first argument",
+          "input": {
+            "argv": [
+              ""
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "a login shell",
+          "input": {
+            "argv": [
+              "-zsh"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "an interpreter running a harness script",
+          "input": {
+            "argv": [
+              "node",
+              "/opt/tools/claude"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "a name that only contains one",
+          "input": {
+            "argv": [
+              "claude-squad"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pip install is not pi",
+          "input": {
+            "argv": [
+              "/usr/bin/pip",
+              "install"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude mcp serve",
+          "input": {
+            "argv": [
+              "claude",
+              "mcp",
+              "serve"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude update",
+          "input": {
+            "argv": [
+              "claude",
+              "update"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "opencode serve",
+          "input": {
+            "argv": [
+              "opencode",
+              "serve",
+              "--port",
+              "4096"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi install",
+          "input": {
+            "argv": [
+              "pi",
+              "install",
+              "some-extension"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex login",
+          "input": {
+            "argv": [
+              "codex",
+              "login"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex exec runs a session",
+          "input": {
+            "argv": [
+              "codex",
+              "exec",
+              "fix the build"
+            ]
+          },
+          "expect": "codex"
+        },
+        {
+          "name": "codex fork runs a session",
+          "input": {
+            "argv": [
+              "codex",
+              "fork",
+              "--last"
+            ]
+          },
+          "expect": "codex"
+        },
+        {
+          "name": "opencode run runs a session",
+          "input": {
+            "argv": [
+              "opencode",
+              "run",
+              "fix the build"
+            ]
+          },
+          "expect": "opencode"
+        },
+        {
+          "name": "claude with a prompt",
+          "input": {
+            "argv": [
+              "claude",
+              "--model",
+              "sonnet",
+              "fix the build"
+            ]
+          },
+          "expect": "claude"
+        },
+        {
+          "name": "a helper name later in the line still runs a session",
+          "input": {
+            "argv": [
+              "claude",
+              "--model",
+              "mcp"
+            ]
+          },
+          "expect": "claude"
+        },
+        {
+          "name": "opencode agent subcommand",
+          "input": {
+            "argv": [
+              "opencode",
+              "agent",
+              "list"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi mcp",
+          "input": {
+            "argv": [
+              "pi",
+              "mcp"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "antigravity has no signs",
+          "input": {
+            "argv": [
+              "agy"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "a trailing slash leaves no name",
+          "input": {
+            "argv": [
+              "/usr/bin/claude/"
+            ]
+          },
+          "expect": null
+        }
+      ]
+    },
+    "process_record_path": {
+      "description": "processRecordPath(harness, pid, ctx): the file the harness keeps for a running process, or null when it keeps none or the path rests on an unknown home.",
+      "cases": [
+        {
+          "name": "claude under the home",
+          "input": {
+            "harness": "claude",
+            "pid": 501,
+            "ctx": {
+              "home": "/home/me",
+              "env": {}
+            }
+          },
+          "expect": "/home/me/.claude/sessions/501.json"
+        },
+        {
+          "name": "CLAUDE_CONFIG_DIR moves the folder",
+          "input": {
+            "harness": "claude",
+            "pid": 501,
+            "ctx": {
+              "home": "/home/me",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "/cfg"
+              }
+            }
+          },
+          "expect": "/cfg/sessions/501.json"
+        },
+        {
+          "name": "a relative CLAUDE_CONFIG_DIR counts as unset",
+          "input": {
+            "harness": "claude",
+            "pid": 7,
+            "ctx": {
+              "home": "/home/me",
+              "env": {
+                "CLAUDE_CONFIG_DIR": "cfg"
+              }
+            }
+          },
+          "expect": "/home/me/.claude/sessions/7.json"
+        },
+        {
+          "name": "pid 1",
+          "input": {
+            "harness": "claude",
+            "pid": 1,
+            "ctx": {
+              "home": "/Users/me",
+              "env": {},
+              "platform": "darwin"
+            }
+          },
+          "expect": "/Users/me/.claude/sessions/1.json"
+        },
+        {
+          "name": "no home",
+          "input": {
+            "harness": "claude",
+            "pid": 501,
+            "ctx": {
+              "home": null,
+              "env": {}
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "no home with CLAUDE_CONFIG_DIR",
+          "input": {
+            "harness": "claude",
+            "pid": 501,
+            "ctx": {
+              "home": null,
+              "env": {
+                "CLAUDE_CONFIG_DIR": "/cfg"
+              }
+            }
+          },
+          "expect": "/cfg/sessions/501.json"
+        },
+        {
+          "name": "codex keeps none",
+          "input": {
+            "harness": "codex",
+            "pid": 501,
+            "ctx": {
+              "home": "/home/me",
+              "env": {}
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor keeps none",
+          "input": {
+            "harness": "cursor",
+            "pid": 501,
+            "ctx": {
+              "home": "/home/me",
+              "env": {}
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "opencode keeps none",
+          "input": {
+            "harness": "opencode",
+            "pid": 501,
+            "ctx": {
+              "home": "/home/me",
+              "env": {}
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi keeps none",
+          "input": {
+            "harness": "pi",
+            "pid": 501,
+            "ctx": {
+              "home": "/home/me",
+              "env": {}
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "antigravity keeps none",
+          "input": {
+            "harness": "antigravity",
+            "pid": 501,
+            "ctx": {
+              "home": "/home/me",
+              "env": {}
+            }
+          },
+          "expect": null
         }
       ]
     },

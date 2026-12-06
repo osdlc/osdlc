@@ -31,8 +31,9 @@ use detect_harness::read::redact::{redact_args, redact_url, string_record};
 use detect_harness::{
     BuiltinHarness, DetectMode, DetectOptions, Env, HarnessProvider, LocationContext, McpServer,
     McpTransport, Platform, ProviderKind, Scope, builtin_providers, current, default_system_root,
-    detect, harness_id, locations, parse_version, resolve_base, resolve_bases, resolve_config_dir,
-    resolve_locations, resolve_template, select_providers, which,
+    detect, harness_id, harness_of_command, locations, parse_version, process_record_path,
+    resolve_base, resolve_bases, resolve_config_dir, resolve_locations, resolve_template,
+    select_providers, which,
 };
 use regex::Regex;
 use serde_json::{Map, Value, json};
@@ -515,6 +516,18 @@ fn run(section: &str, input: &Json) -> Outcome {
                 .map(|v| to_value(&v))
                 .map_err(|e| location_error(&e))
         }
+        "harness_of_command" => Ok(to_value(&harness_of_command(
+            &strings_of(input, "argv").expect("argv"),
+        ))),
+        "process_record_path" => Ok(to_value(&process_record_path(
+            harness_of(input),
+            input
+                .get("pid")
+                .and_then(Value::as_u64)
+                .and_then(|p| u32::try_from(p).ok())
+                .expect("a pid"),
+            &location_context(input.get("ctx")),
+        ))),
         "redact_args" => Ok(to_value(&redact_args(
             &strings_of(input, "args").expect("args"),
         ))),
@@ -632,7 +645,7 @@ fn run(section: &str, input: &Json) -> Outcome {
 }
 
 /// The sections this implementation runs.
-const SECTIONS: [&str; 31] = [
+const SECTIONS: [&str; 33] = [
     "detect",
     "which",
     "current",
@@ -646,6 +659,8 @@ const SECTIONS: [&str; 31] = [
     "resolve_config_dir",
     "resolve_template",
     "resolve_locations",
+    "harness_of_command",
+    "process_record_path",
     "redact_args",
     "redact_url",
     "string_record",

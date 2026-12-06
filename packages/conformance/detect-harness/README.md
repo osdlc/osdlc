@@ -31,6 +31,8 @@ runs the TypeScript sources; build first so its dependencies are built.
 | `locations` | `LOCATIONS[h]` / `locations(h)` |
 | `default_system_root` | `defaultSystemRoot` / `default_system_root` |
 | `resolve_bases`, `resolve_locations`, `resolve_config_dir`, `resolve_base`, `resolve_template` | `resolveBases` … / `resolve_bases` … |
+| `harness_of_command` | `harnessOfCommand` / `harness_of_command` |
+| `process_record_path` | `processRecordPath` / `process_record_path` |
 | `redact_args`, `redact_url`, `string_record` | internal / `read::redact` |
 | `parse_json_mcp`, `parse_codex_mcp`, `mark_active` | internal / `read::mcp` |
 | `parse_nested_hooks`, `parse_flat_hooks`, `snake_event`, `codex_hook_hash`, `codex_trust` | internal / `read::hooks` |
@@ -98,7 +100,8 @@ Only the kind is compared.
 - Running a real `--version` and stopping it (`signal`, `ProcessGroups`):
   each package tests that on its own runner.
 - The location table against `@osdlc/harness-knowledge`'s facts: the
-  TypeScript package's knowledge test. The `locations` section holds the two
+  TypeScript package's knowledge test, and for the process signs and record
+  the Rust crate's own test too. The `locations` section holds the two
   tables equal.
 - `HarnessCatalogSchema` and the JSON shape of a whole catalog: `detect`
   cases compare the report as JSON, and the Rust crate's `tests/detect.rs`

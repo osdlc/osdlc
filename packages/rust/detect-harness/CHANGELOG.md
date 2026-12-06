@@ -19,3 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   names outside ASCII included, by an ICU-free collation. Checked against
   the shared conformance suite
   `packages/conformance/detect-harness/suite.json`.
+- `@osdlc/detect-harness` 0.8: `harness_of_command(argv)`, which harness a
+  running process is from its command line, and
+  `process_record_path(harness, pid, ctx)`, where a harness keeps its file
+  about a running process. The location table gains `process`
+  (`ProcessSigns`: names, marker, helper arguments of subcommands that run
+  no session) and `process_record` (`ProcessRecord`, Claude Code only).
+  Experimental.
