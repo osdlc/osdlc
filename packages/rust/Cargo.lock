@@ -42,6 +42,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent-seat"
+version = "0.12.0"
+dependencies = [
+ "base64 0.22.1",
+ "command-seam",
+ "detect-harness",
+ "etag-write",
+ "indexmap",
+ "jiff",
+ "osdlc-agent-call",
+ "path-guard",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "typed-git",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
