@@ -219,6 +219,7 @@ and points here.
 | Family               | Implementations             | Fixture today                                                                       | Reference |
 | -------------------- | --------------------------- | ----------------------------------------------------------------------------------- | --------- |
 | agent-call           | TS, Rust `osdlc-agent-call` | moved: `conformance/agent-call/`, one file per section                              | TS        |
+| agent-observe        | TS, Rust `agent-observe`    | moved: `conformance/agent-observe/suite.json`                                       | TS        |
 | agent-router         | TS, Rust                    | moved: `conformance/agent-router/`, one file per section                            | TS        |
 | cli-tool             | TS, Rust `osdlc-cli-tool`   | `rust/osdlc-cli-tool/tests/fixtures/parity.json`                                    | TS        |
 | code-host            | TS, Rust                    | `rust/code-host/tests/fixtures/parity.json`                                         | TS        |
@@ -238,7 +239,6 @@ and points here.
 | markdown-contract    | TS, Rust                    | moved: `conformance/markdown-contract/suite.json`                                   | TS        |
 | markdown-link        | Rust, TS                    | moved: `conformance/markdown-link/suite.json`                                       | Rust      |
 | markdown-tags        | Rust, TS                    | moved: `conformance/markdown-tags/suite.json`                                       | Rust      |
-| observe              | TS, Rust `osdlc-observe`    | `rust/osdlc-observe/tests/fixtures/parity.json`                                     | TS        |
 | path-guard           | TS, Rust                    | moved: `conformance/path-guard/suite.json`                                          | TS        |
 | pr-update            | TS, Rust                    | `rust/pr-update/tests/fixtures/parity.json`                                         | TS        |
 | ref-lease            | TS, Rust                    | moved: `conformance/ref-lease/suite.json`                                           | TS        |
