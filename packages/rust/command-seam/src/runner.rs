@@ -338,7 +338,7 @@ pub fn run_checked<R: CommandRunner + ?Sized>(
     }
 }
 
-fn spawn_failure(problem: SpawnProblem, error: String, start: Instant) -> CommandResult {
+pub(crate) fn spawn_failure(problem: SpawnProblem, error: String, start: Instant) -> CommandResult {
     let mut result =
         CommandResult::stopped(StopReason::Spawn(problem)).stop_details(None, Some(error));
     result.duration = start.elapsed();
@@ -348,7 +348,7 @@ fn spawn_failure(problem: SpawnProblem, error: String, start: Instant) -> Comman
 /// The errno of a file that is not an executable format.
 const ENOEXEC: i32 = 8;
 
-fn spawn_problem(error: &std::io::Error) -> SpawnProblem {
+pub(crate) fn spawn_problem(error: &std::io::Error) -> SpawnProblem {
     match error.kind() {
         ErrorKind::NotFound => SpawnProblem::NotFound,
         ErrorKind::PermissionDenied => SpawnProblem::NotExecutable,
@@ -482,16 +482,16 @@ fn run_process(
 const SIGKILL: i32 = 9;
 
 #[cfg(unix)]
-fn exit_signal(status: ExitStatus) -> Option<i32> {
+pub(crate) fn exit_signal(status: ExitStatus) -> Option<i32> {
     std::os::unix::process::ExitStatusExt::signal(&status)
 }
 
 #[cfg(not(unix))]
-fn exit_signal(_status: ExitStatus) -> Option<i32> {
+pub(crate) fn exit_signal(_status: ExitStatus) -> Option<i32> {
     None
 }
 
-fn apply_env(cmd: &mut Command, env: &EnvMode) {
+pub(crate) fn apply_env(cmd: &mut Command, env: &EnvMode) {
     match env {
         EnvMode::Inherit => {}
         EnvMode::Extend(vars) => {
