@@ -1,5 +1,13 @@
 # @osdlc/wayfinder
 
+## 0.13.11
+
+### Patch Changes
+
+- Updated dependencies [188fdfe]
+  - @osdlc/detect-harness@0.8.0
+  - @osdlc/config-layers@0.13.1
+
 ## 0.13.10
 
 ### Patch Changes
