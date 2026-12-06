@@ -32,6 +32,11 @@ note is `current` until the app changes under it.
 - [D-07](decisions/D-07-first-version.md): The first public version is 0.7.1.
 - [D-08](decisions/D-08-companion-wire-names.md): The companions' wire names
   (`sdlc-host`, `/api/sdlc/`) stay as they are until the companions ship.
+- [D-09](decisions/D-09-list-part-and-session-ids-in-results.md): A `list`
+  part with a `complete` flag, and the caller's session id in results; labels
+  are held.
+- [D-10](decisions/D-10-herdr-app-host.md): The Herdr desktop app is its own
+  host, `herdr-app`; only a launch may start a herdr-core.
 
 ## Research
 
@@ -49,3 +54,4 @@ which come from its documentation only (**Docs-only**).
 - [R-08](research/vscode.md): VS Code, Cursor and Windsurf, and the companion
   extension
 - [R-09](research/wezterm.md): WezTerm
+- [R-10](research/herdr-app.md): the Herdr desktop app (`hc` and `herdr-app`)

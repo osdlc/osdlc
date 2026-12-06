@@ -1,0 +1,5 @@
+type: object
+x-record-file: README.md
+x-files:
+  type: ["README.md", "*.png", "_drafts/**"]
+  record: ["*.sql", "results/*.csv", "run-?/**"]

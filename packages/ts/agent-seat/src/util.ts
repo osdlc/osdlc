@@ -16,6 +16,11 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v)
 }
 
+/** `value[key]` when `value` is a plain object, else undefined. */
+export function field(value: unknown, key: string): unknown {
+  return isRecord(value) ? value[key] : undefined
+}
+
 /** `v` when it is a string, else null. */
 export function strOrNull(v: unknown): string | null {
   return typeof v === 'string' ? v : null
@@ -116,6 +121,11 @@ function absolute(p: string): string {
 /** The real path of `p`: symlinks in the part that exists resolved, the rest re-attached. */
 export function realResolve(p: string): string {
   return nodeGuard.realPath(absolute(p))
+}
+
+/** Whether `a` and `b` are one place once symlinks are resolved (`/tmp` and `/private/tmp` on macOS). */
+export function samePath(a: string, b: string): boolean {
+  return a === b || realResolve(a) === realResolve(b)
 }
 
 /** Whether `child` is `parent` or inside it, comparing real paths. */
