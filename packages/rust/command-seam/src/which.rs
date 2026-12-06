@@ -48,6 +48,35 @@ pub fn which(
     env::split_paths(&path).find_map(|dir| found(Path::new(".").join(dir).join(binary)))
 }
 
+/// Finds the executable a bare `binary` names on the absolute entries of
+/// `PATH` only: `path` when given, else the parent's `PATH`, else
+/// `/usr/bin:/bin`. A relative or empty entry (`.`, `bin`, the empty entry of
+/// `a::b`) is skipped, and so is the current directory, so a binary planted in
+/// the folder a command runs in, such as a pull request's checkout, is never
+/// the one found. The executable test is the one [`which()`] does.
+///
+/// A name with a path separator is a path, found as [`which()`] finds it.
+/// `None` when nothing matches, or `binary` is empty or ends in a separator.
+///
+/// The `absolutePathOnly` option of the TypeScript twin's `which`.
+pub fn which_absolute(binary: impl AsRef<OsStr>, path: Option<&OsStr>) -> Option<PathBuf> {
+    let binary = binary.as_ref();
+    let text = binary.to_string_lossy();
+    if binary.is_empty() || text.ends_with(std::path::is_separator) {
+        return None;
+    }
+    if text.contains(std::path::is_separator) {
+        return which(binary, None, path);
+    }
+    let path: OsString = match path {
+        Some(p) => p.to_os_string(),
+        None => env::var_os("PATH").unwrap_or_else(|| DEFAULT_PATH.into()),
+    };
+    env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .find_map(|dir| ::which::which_in(dir.join(binary), None::<&OsStr>, &dir).ok())
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -190,6 +219,29 @@ mod tests {
             which("bin/tool", Some(&cwd), Some(OsStr::new(""))),
             Some(f.p("x:y/bin/tool"))
         );
+    }
+
+    #[test]
+    fn which_absolute_skips_relative_and_empty_entries() {
+        let f = Fixture::new();
+        // `a` is relative and the empty entry means the current folder: both are skipped.
+        let path = format!("a::{}", f.p("b").display());
+        assert_eq!(
+            which_absolute("tool", Some(OsStr::new(&path))),
+            Some(f.p("b/tool"))
+        );
+        assert_eq!(which_absolute("tool", Some(OsStr::new("a:."))), None);
+        assert_eq!(which_absolute("tool", Some(OsStr::new(""))), None);
+        assert_eq!(which_absolute("", Some(&f.path())), None);
+        assert_eq!(which_absolute("tool", Some(&f.path())), Some(f.p("a/tool")));
+    }
+
+    #[test]
+    fn which_absolute_takes_a_name_with_a_separator_as_a_path() {
+        let f = Fixture::new();
+        let tool = f.p("a/tool");
+        assert_eq!(which_absolute(&tool, Some(OsStr::new(""))), Some(tool));
+        assert_eq!(which_absolute("tool/", Some(&f.path())), None);
     }
 
     #[test]

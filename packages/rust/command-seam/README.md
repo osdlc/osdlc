@@ -39,6 +39,32 @@ let ok = run_checked(&git, &args(["rev-parse", "HEAD"]), &opts)?;
 println!("{}", ok.stdout_lossy());
 ```
 
+To watch a run while it happens, pass a `RunObserver` to `run_observed`. It
+gets the child's pid, each piece of output as it is read (the pieces of a
+stream join to what the result keeps), a stdin write that failed, and it can
+stop its run alone, which a shared `ProcessGroups` handle cannot:
+
+```rust
+use command_seam::{args, CommandRunner, OutputStream, RunObserver, RunOptions, SpawnRunner};
+
+struct Echo;
+
+impl RunObserver for Echo {
+    fn spawned(&mut self, pid: u32) {
+        eprintln!("started {pid}");
+    }
+    fn output(&mut self, stream: OutputStream, bytes: &[u8]) {
+        eprint!("[{}] {}", stream.as_str(), String::from_utf8_lossy(bytes));
+    }
+}
+
+let result = SpawnRunner::new("sh").run_observed(&args(["-c", "echo hi"]), &RunOptions::default(), &mut Echo);
+```
+
+A bare program name can also be looked up on the absolute `PATH` entries
+alone, so a binary planted in a relative entry such as `.` is never found:
+`which_absolute("claude", None)`.
+
 In a test, use `command_seam::testing::FakeRunner`:
 
 ```rust
@@ -89,6 +115,12 @@ let fake = FakeRunner::new().answer("rev-parse HEAD", CommandResult::exited(0).s
 - A bad working directory, a missing binary and a non-executable file are
   distinct `SpawnProblem`s and `CommandFailureKind`s; `as_str()` gives a kind's
   stable kebab-case name, such as `not-installed`.
+- `run_observed` with a `RunObserver` reports the pid once the child started,
+  hands over each piece of output as it is read (on unix; elsewhere once per
+  stream when the run ends), says when the input could not all be written, and
+  stops the run when `should_stop` says so (reason `Abort`, the same group
+  stop as `stop_all`, for that run alone). A runner that cannot watch, such as
+  the fake, runs as `run` does and tells the observer nothing.
 - `#![forbid(unsafe_code)]`.
 
 ## Ported and left out
@@ -109,7 +141,9 @@ let fake = FakeRunner::new().answer("rev-parse HEAD", CommandResult::exited(0).s
 | `classifyFailed` / install hints | none | left out |
 | `withDefaults`, `resolveRunner` | none | left out: `RunOptions` builder covers it |
 | `commandString` (PowerShell, cmd) and `spawn-plan.ts` | none | left out: Windows only |
-| `stdio` option, `onSpawn`, `absolutePathOnly` | none | left out |
+| `onSpawn`, live output (`stream.ts`'s chunks) | `CommandRunner::run_observed`, `RunObserver` | ported in another shape: one observer gets the pid, each piece of output as it is read and a failed stdin write, and can stop its run alone |
+| `which`'s `absolutePathOnly` | `which_absolute` | ported |
+| `stdio` option | none | left out |
 | `groups.ts` (`processGroup`, grace, `installGroupSignalForwarding`, `forwardedSignal`) | `RunOptions::process_group`, `ProcessGroups`, `kill_grace`, `ProcessGroups::stop_on_signals`, `Forwarded` | ported in part: signals are forwarded to the handles given, on request. No registry of live groups (a group outlives the host's exit only if its run returned first), no uninstall, and the host owns the exit, where the original sets the exit code and ends the process |
 | `async.ts`, `stream.ts`, `process.ts`, `shell.ts`, fake process | none | out of scope: no async, no long-lived processes |
 

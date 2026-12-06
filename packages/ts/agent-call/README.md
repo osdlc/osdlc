@@ -642,6 +642,11 @@ fixtures and the runner against real processes. `pnpm run typecheck` and
 `pnpm run build` (tsc to `dist/`) check the types and the emit. See
 [CONTRIBUTING.md](./CONTRIBUTING.md).
 
+The Rust twin is the `osdlc-agent-call` crate in `packages/rust/osdlc-agent-call`.
+This package is the reference for their shared conformance suite,
+`packages/conformance/agent-call/`: after a behaviour change, run
+`pnpm run build` and `pnpm run conformance:write` and commit the suite.
+
 The live smoke tests make real, cheap agent calls against whichever CLIs are
 installed: `pnpm run test:live`. They are skipped unless `AGENT_CALL_LIVE=1`
 is set, which that script does.

@@ -106,9 +106,10 @@ the standard.
   with expected values written by the reference implementation's generator.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
-  `agent-install`, `agent-router`, `config-layers`, `corpus-schema`,
-  `detect-harness`, `etag-write`, `file-lock`, `frontmatter-lossless`,
-  `gfm-table`, `harness-knowledge`, `intersect`, `markdown-contract`,
+  `agent-call`, `agent-install`, `agent-router`, `config-layers`,
+  `corpus-schema`, `detect-harness`, `etag-write`, `file-lock`,
+  `frontmatter-lossless`, `gfm-table`, `harness-knowledge`, `intersect`,
+  `markdown-contract`,
   `markdown-link`, `markdown-tags`, `path-guard` and `ref-lease` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
@@ -187,6 +188,9 @@ Developed here, in this repository:
 - `packages/rust/markdown-relink` (`markdown-relink` on crates.io)
 - `packages/rust/markdown-vault-fs` (`markdown-vault-fs` on crates.io, the
   vault layer over `vfs-walk`)
+- `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, imported as `agent_call`, the Rust twin
+  of `@osdlc/agent-call`: one call spec for headless coding-agent CLIs, planned,
+  run and normalized; not on crates.io yet)
 - `packages/rust/osdlc-cli-tool` (`osdlc-cli-tool` on crates.io, imported as `cli_tool`, the Rust twin of
   `@osdlc/cli-tool`: the groundwork a standalone CLI needs over clap)
 - `packages/rust/osdlc-file-lock` (`osdlc-file-lock` on crates.io, the Rust
@@ -502,10 +506,10 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease`, `agent-install`, `harness-knowledge` and `detect-harness`,
-     until their owner publishes each one's first release from their
-     machine (a `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted
-     publisher.
+   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness` and
+     `osdlc-agent-call`, until their owner publishes each one's first release
+     from their machine (a `CARGO_REGISTRY_TOKEN` step, as above) and adds
+     its trusted publisher.
 
 #### Versions and breaking changes
 

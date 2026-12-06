@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::failure::{ClassifyContext, CommandFailure, classify_failure};
 use crate::group::ProcessGroups;
+use crate::observe::{RunObserver, Unobserved};
 #[cfg(unix)]
 use crate::pipes_poll::drain;
 #[cfg(not(unix))]
@@ -194,6 +195,23 @@ pub trait CommandRunner: Send + Sync {
 
     /// Runs the command with `args` and returns what happened.
     fn run(&self, args: &[OsString], opts: &RunOptions) -> CommandResult;
+
+    /// Runs the command as [`run`](Self::run) does, telling `observer` about
+    /// it as it happens: the pid, the output as it arrives, a failed stdin
+    /// write, and asking it whether to stop. See [`RunObserver`].
+    ///
+    /// The default runs `run` and tells the observer nothing, so a runner
+    /// that cannot watch a run, such as [`testing::FakeRunner`](crate::testing::FakeRunner),
+    /// still answers. [`SpawnRunner`] watches.
+    fn run_observed(
+        &self,
+        args: &[OsString],
+        opts: &RunOptions,
+        observer: &mut dyn RunObserver,
+    ) -> CommandResult {
+        let _ = observer;
+        self.run(args, opts)
+    }
 }
 
 /// Runs a real child process through `std::process`: no shell, stdout and
@@ -235,7 +253,16 @@ impl CommandRunner for SpawnRunner {
     }
 
     fn run(&self, args: &[OsString], opts: &RunOptions) -> CommandResult {
-        run_process(&self.binary, args, opts)
+        run_process(&self.binary, args, opts, &mut Unobserved)
+    }
+
+    fn run_observed(
+        &self,
+        args: &[OsString],
+        opts: &RunOptions,
+        observer: &mut dyn RunObserver,
+    ) -> CommandResult {
+        run_process(&self.binary, args, opts, observer)
     }
 }
 
@@ -330,7 +357,12 @@ fn spawn_problem(error: &std::io::Error) -> SpawnProblem {
     }
 }
 
-fn run_process(binary: &OsStr, args: &[OsString], opts: &RunOptions) -> CommandResult {
+fn run_process(
+    binary: &OsStr,
+    args: &[OsString],
+    opts: &RunOptions,
+    observer: &mut dyn RunObserver,
+) -> CommandResult {
     let start = Instant::now();
     let name = binary.to_string_lossy();
 
@@ -376,6 +408,8 @@ fn run_process(binary: &OsStr, args: &[OsString], opts: &RunOptions) -> CommandR
         }
     };
 
+    observer.spawned(child.id());
+
     let cap = opts.max_output_bytes.unwrap_or(DEFAULT_OUTPUT_CAP);
     // A timeout too long to add to the clock can never pass, so it is no
     // deadline.
@@ -388,7 +422,7 @@ fn run_process(binary: &OsStr, args: &[OsString], opts: &RunOptions) -> CommandR
         stderr,
         whole,
         capped,
-    } = drain(&mut child, opts.input.clone(), deadline, opts);
+    } = drain(&mut child, opts.input.clone(), deadline, opts, observer);
 
     let stopped = |reason, signal, error| {
         Outcome::Stopped(Stop {
@@ -402,6 +436,11 @@ fn run_process(binary: &OsStr, args: &[OsString], opts: &RunOptions) -> CommandR
             StopReason::Abort,
             Some(*signal),
             Some("stopped by ProcessGroups::stop_all".to_string()),
+        ),
+        (Some(Killed::Observer(signal)), _, _) => stopped(
+            StopReason::Abort,
+            Some(*signal),
+            Some("stopped by its RunObserver".to_string()),
         ),
         (Some(Killed::Timeout(signal)), _, _) => stopped(
             StopReason::Timeout,
@@ -492,6 +531,8 @@ pub(crate) enum Killed {
     Output(i32),
     /// [`ProcessGroups::stop_all`] was called.
     Abort(i32),
+    /// The run's [`RunObserver::should_stop`] said so.
+    Observer(i32),
     /// Waiting on the child failed; the text says how.
     Failed(i32, String),
 }

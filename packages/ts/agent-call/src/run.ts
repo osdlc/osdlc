@@ -136,6 +136,33 @@ export async function callAgent(
   const maxOutputBytes = outputCap(spec.maxOutputBytes)
   const planned = adapter.plan(spec)
   const raw = await execute(planned, spec, maxOutputBytes, options)
+  return assembleResult(adapter, planned, raw, {
+    timeoutMs: spec.timeoutMs,
+    maxOutputBytes,
+    captureConversation: options.captureConversation === true,
+  })
+}
+
+/**
+ * Turns a finished run into the result: picks the error, parses the output,
+ * classifies the cause and converts the conversation. Pure, apart from what
+ * the adapter does.
+ *
+ * @internal Exported for the conformance suite.
+ */
+export function assembleResult(
+  adapter: AgentAdapter,
+  planned: PlannedCall,
+  raw: RawProcessOutput,
+  options: {
+    timeoutMs: number | undefined
+    maxOutputBytes: number | undefined
+    captureConversation: boolean
+    /** Passed to `adapter.classifyFailure`; the conformance suite pins `now`. */
+    classify?: { now?: Date } | undefined
+  },
+): AgentResult {
+  const { maxOutputBytes } = options
 
   let error: CallError | undefined
   if (raw.outputLimit !== undefined && !raw.timedOut) {
@@ -157,7 +184,7 @@ export async function callAgent(
       detail:
         raw.cutShortBy === 'abort'
           ? 'aborted by the caller'
-          : `killed after ${spec.timeoutMs ?? 0}ms`,
+          : `killed after ${options.timeoutMs ?? 0}ms`,
     }
   }
 
@@ -195,7 +222,7 @@ export async function callAgent(
 
   if (error !== undefined && (error.reason === 'nonzero-exit' || error.reason === 'agent-error')) {
     try {
-      const cause = adapter.classifyFailure?.(raw)
+      const cause = adapter.classifyFailure?.(raw, options.classify)
       if (cause !== undefined) error.cause = cause
     } catch {
       // classification is best effort and never changes the result
@@ -211,7 +238,7 @@ export async function callAgent(
     planned,
     raw,
   }
-  if (options.captureConversation === true && adapter.toConversation) {
+  if (options.captureConversation && adapter.toConversation) {
     try {
       result.conversation = adapter.toConversation(planned, raw)
     } catch (err) {

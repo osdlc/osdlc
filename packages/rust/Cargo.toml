@@ -9,7 +9,7 @@
 [workspace]
 # resolver 3 picks dependency versions that support `rust-version` (the MSRV).
 resolver = "3"
-members = ["agent-adapt", "agent-install", "agent-router", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice", "yaml-splice-wasm"]
+members = ["agent-adapt", "agent-install", "agent-router", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-agent-call", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice", "yaml-splice-wasm"]
 
 [workspace.package]
 edition = "2024"
@@ -53,16 +53,23 @@ criterion = { version = "0.8.2", default-features = false, features = ["cargo_be
 # the minimal-versions job. hyper-util 0.1.10 needs hyper 1.4.
 hyper = { version = "1.4", default-features = false }
 hyper-util = { version = "0.1.10", default-features = false, features = ["tokio"] }
+# osdlc-agent-call keeps an agent call's env, MCP servers and file map in the order they were
+# written, as the TypeScript twin's objects do; detect-harness keeps the MCP env and header maps
+# in the order a config file writes them. 2.14 is the floor agent-router already sets, so the
+# minimal-versions job resolves one indexmap.
+indexmap = { version = "2.14", features = ["serde"] }
 # web-access lists the host's interfaces for its Host allowlist.
 if-addrs = "0.13"
 # js-sys 0.3.103 is the release that pairs with wasm-bindgen 0.2.126.
 js-sys = "0.3.103"
+# osdlc-agent-call reads rate-limit reset times named in an IANA zone ("resets 3pm
+# (America/Los_Angeles)"). 0.2.15 is the last jiff that takes serde 1.0.220, this workspace's
+# floor (jiff 1 needs 1.0.221), so the minimal-versions job resolves one serde.
+jiff = "0.2.15"
 # signed-request's client: no default features, so no TLS stack is chosen for the embedder.
 reqwest = { version = "0.12", default-features = false }
 # finding-formats reads JUnit XML with quick-xml.
 quick-xml = "0.41"
-# detect-harness: the MCP env and header maps keep the order a config file writes them in.
-indexmap = { version = "2.14", features = ["serde"] }
 # 1.8 is the first regex that reads the `\/` escape in a contract pattern.
 regex = "1.8"
 # command-seam polls a child's pipes and signals its process group through

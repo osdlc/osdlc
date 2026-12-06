@@ -21,6 +21,7 @@
 
 mod failure;
 mod group;
+mod observe;
 #[cfg(unix)]
 mod pipes_poll;
 #[cfg(not(unix))]
@@ -36,6 +37,7 @@ pub use failure::{
     ClassifyContext, CommandFailure, CommandFailureKind, build_failure, classify_failure,
 };
 pub use group::{DEFAULT_KILL_GRACE, ProcessGroups};
+pub use observe::{OutputStream, RunObserver};
 pub use quote::{shell_join, shell_quote};
 pub use result::{
     CommandResult, Outcome, SpawnProblem, Stop, StopReason, failure_text, failure_text_both,
@@ -49,4 +51,4 @@ pub use runner::{
 #[cfg(unix)]
 pub use signal_hook::consts::SIGBUS;
 pub use signals::Forwarded;
-pub use which::which;
+pub use which::{which, which_absolute};

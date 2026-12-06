@@ -1,0 +1,317 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.16.0",
+  "sections": {
+    "template_refusal": {
+      "description": "Why a template's args cannot take a choice, or `null`.",
+      "cases": [
+        {
+          "name": "{prompt}: nothing",
+          "input": {
+            "args": [
+              "{prompt}"
+            ],
+            "choice": {}
+          },
+          "expect": null
+        },
+        {
+          "name": "{prompt}: model",
+          "input": {
+            "args": [
+              "{prompt}"
+            ],
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'm-1'"
+        },
+        {
+          "name": "{prompt}: provider model",
+          "input": {
+            "args": [
+              "{prompt}"
+            ],
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'ollama/qwen3:4b'"
+        },
+        {
+          "name": "{prompt}: effort high",
+          "input": {
+            "args": [
+              "{prompt}"
+            ],
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": "its headless template has no {effort} slot; cannot pass effort 'high'"
+        },
+        {
+          "name": "{prompt}: model and effort",
+          "input": {
+            "args": [
+              "{prompt}"
+            ],
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'm'"
+        },
+        {
+          "name": "{model} {prompt}: nothing",
+          "input": {
+            "args": [
+              "{model}",
+              "{prompt}"
+            ],
+            "choice": {}
+          },
+          "expect": "its headless template's {model} slot needs a model, and none was resolved"
+        },
+        {
+          "name": "{model} {prompt}: model",
+          "input": {
+            "args": [
+              "{model}",
+              "{prompt}"
+            ],
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "{model} {prompt}: provider model",
+          "input": {
+            "args": [
+              "{model}",
+              "{prompt}"
+            ],
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "{model} {prompt}: effort high",
+          "input": {
+            "args": [
+              "{model}",
+              "{prompt}"
+            ],
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": "its headless template's {model} slot needs a model, and none was resolved"
+        },
+        {
+          "name": "{model} {prompt}: model and effort",
+          "input": {
+            "args": [
+              "{model}",
+              "{prompt}"
+            ],
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": "its headless template has no {effort} slot; cannot pass effort 'medium'"
+        },
+        {
+          "name": "{effort}: nothing",
+          "input": {
+            "args": [
+              "{effort}"
+            ],
+            "choice": {}
+          },
+          "expect": "its headless template's {effort} slot needs a effort, and none was resolved"
+        },
+        {
+          "name": "{effort}: model",
+          "input": {
+            "args": [
+              "{effort}"
+            ],
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'm-1'"
+        },
+        {
+          "name": "{effort}: provider model",
+          "input": {
+            "args": [
+              "{effort}"
+            ],
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'ollama/qwen3:4b'"
+        },
+        {
+          "name": "{effort}: effort high",
+          "input": {
+            "args": [
+              "{effort}"
+            ],
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "{effort}: model and effort",
+          "input": {
+            "args": [
+              "{effort}"
+            ],
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'm'"
+        },
+        {
+          "name": "{model} {effort}: nothing",
+          "input": {
+            "args": [
+              "{model}",
+              "{effort}"
+            ],
+            "choice": {}
+          },
+          "expect": "its headless template's {model} slot needs a model, and none was resolved"
+        },
+        {
+          "name": "{model} {effort}: model",
+          "input": {
+            "args": [
+              "{model}",
+              "{effort}"
+            ],
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": "its headless template's {effort} slot needs a effort, and none was resolved"
+        },
+        {
+          "name": "{model} {effort}: provider model",
+          "input": {
+            "args": [
+              "{model}",
+              "{effort}"
+            ],
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": "its headless template's {effort} slot needs a effort, and none was resolved"
+        },
+        {
+          "name": "{model} {effort}: effort high",
+          "input": {
+            "args": [
+              "{model}",
+              "{effort}"
+            ],
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": "its headless template's {model} slot needs a model, and none was resolved"
+        },
+        {
+          "name": "{model} {effort}: model and effort",
+          "input": {
+            "args": [
+              "{model}",
+              "{effort}"
+            ],
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "--model={model}: nothing",
+          "input": {
+            "args": [
+              "--model={model}"
+            ],
+            "choice": {}
+          },
+          "expect": null
+        },
+        {
+          "name": "--model={model}: model",
+          "input": {
+            "args": [
+              "--model={model}"
+            ],
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'm-1'"
+        },
+        {
+          "name": "--model={model}: provider model",
+          "input": {
+            "args": [
+              "--model={model}"
+            ],
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'ollama/qwen3:4b'"
+        },
+        {
+          "name": "--model={model}: effort high",
+          "input": {
+            "args": [
+              "--model={model}"
+            ],
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": "its headless template has no {effort} slot; cannot pass effort 'high'"
+        },
+        {
+          "name": "--model={model}: model and effort",
+          "input": {
+            "args": [
+              "--model={model}"
+            ],
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": "its headless template has no {model} slot; cannot pass model 'm'"
+        }
+      ]
+    }
+  }
+}

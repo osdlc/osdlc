@@ -1,0 +1,1924 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.16.0",
+  "sections": {
+    "child_env": {
+      "description": "The child's environment from the parent's, the spec's inheritEnv and unsetEnv, and the planned env, with TMP_TOKEN replaced by `tmpDir`. `windows` folds names case-insensitively. The expect is the environment as an object.",
+      "cases": [
+        {
+          "name": "all, planned none",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p"
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "all, planned none, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p"
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "all, planned adds",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p"
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "again",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "QWEN_X": "/tmp/agent-call-1/x.json"
+          }
+        },
+        {
+          "name": "all, planned adds, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p"
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "again",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "QWEN_X": "/tmp/agent-call-1/x.json"
+          }
+        },
+        {
+          "name": "all, planned PATH",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p"
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "all, planned PATH, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p"
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "all, planned path lowercase",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p"
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "all, planned path lowercase, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p"
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "ANTHROPIC_API_KEY": "k",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "all named, planned none",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "all named, planned none, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "all named, planned adds",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "again",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "QWEN_X": "/tmp/agent-call-1/x.json"
+          }
+        },
+        {
+          "name": "all named, planned adds, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "again",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "QWEN_X": "/tmp/agent-call-1/x.json"
+          }
+        },
+        {
+          "name": "all named, planned PATH",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "all named, planned PATH, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "all named, planned path lowercase",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "all named, planned path lowercase, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "ANTHROPIC_API_KEY": "k",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "only PATH and HOME, planned none",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u"
+          }
+        },
+        {
+          "name": "only PATH and HOME, planned none, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "Path": "C:\\bin"
+          }
+        },
+        {
+          "name": "only PATH and HOME, planned adds",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "only PATH and HOME, planned adds, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "Path": "C:\\bin",
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "only PATH and HOME, planned PATH",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u"
+          }
+        },
+        {
+          "name": "only PATH and HOME, planned PATH, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u"
+          }
+        },
+        {
+          "name": "only PATH and HOME, planned path lowercase",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "only PATH and HOME, planned path lowercase, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "HOME": "/home/u",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "only nothing, planned none",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {}
+        },
+        {
+          "name": "only nothing, planned none, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {}
+        },
+        {
+          "name": "only nothing, planned adds",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "only nothing, planned adds, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "only nothing, planned PATH",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/opt/bin"
+          }
+        },
+        {
+          "name": "only nothing, planned PATH, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/opt/bin"
+          }
+        },
+        {
+          "name": "only nothing, planned path lowercase",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "only nothing, planned path lowercase, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "only lowercase path, planned none",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {}
+        },
+        {
+          "name": "only lowercase path, planned none, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "Path": "C:\\bin",
+            "lang": "x"
+          }
+        },
+        {
+          "name": "only lowercase path, planned adds",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "only lowercase path, planned adds, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "only lowercase path, planned PATH",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/opt/bin"
+          }
+        },
+        {
+          "name": "only lowercase path, planned PATH, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "lang": "x"
+          }
+        },
+        {
+          "name": "only lowercase path, planned path lowercase",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "only lowercase path, planned path lowercase, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "unset GH_TOKEN, planned none",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "unset GH_TOKEN, planned none, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "unset GH_TOKEN, planned adds",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "unset GH_TOKEN, planned adds, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "unset GH_TOKEN, planned PATH",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "unset GH_TOKEN, planned PATH, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "unset GH_TOKEN, planned path lowercase",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "unset GH_TOKEN, planned path lowercase, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "HOME": "/home/u",
+            "ANTHROPIC_API_KEY": "k",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "unset path lowercase, planned none",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "unset path lowercase, planned none, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "unset path lowercase, planned adds",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "again",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "QWEN_X": "/tmp/agent-call-1/x.json"
+          }
+        },
+        {
+          "name": "unset path lowercase, planned adds, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "HOME": "/home/u",
+            "GH_TOKEN": "again",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "QWEN_X": "/tmp/agent-call-1/x.json"
+          }
+        },
+        {
+          "name": "unset path lowercase, planned PATH",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/opt/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k"
+          }
+        },
+        {
+          "name": "unset path lowercase, planned PATH, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "PATH": "/opt/bin"
+          }
+        },
+        {
+          "name": "unset path lowercase, planned path lowercase",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "Path": "C:\\bin",
+            "lang": "x",
+            "ANTHROPIC_API_KEY": "k",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "unset path lowercase, planned path lowercase, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "HOME": "/home/u",
+            "GH_TOKEN": "secret",
+            "ANTHROPIC_API_KEY": "k",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "only and unset, planned none",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin"
+          }
+        },
+        {
+          "name": "only and unset, planned none, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {},
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "Path": "C:\\bin"
+          }
+        },
+        {
+          "name": "only and unset, planned adds",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "only and unset, planned adds, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "QWEN_X": "__AGENT_CALL_TMP__/x.json",
+              "GH_TOKEN": "again"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "Path": "C:\\bin",
+            "QWEN_X": "/tmp/agent-call-1/x.json",
+            "GH_TOKEN": "again"
+          }
+        },
+        {
+          "name": "only and unset, planned PATH",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/opt/bin"
+          }
+        },
+        {
+          "name": "only and unset, planned PATH, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "PATH": "/opt/bin"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "PATH": "/opt/bin"
+          }
+        },
+        {
+          "name": "only and unset, planned path lowercase",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": false
+          },
+          "expect": {
+            "PATH": "/usr/bin:/bin",
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        },
+        {
+          "name": "only and unset, planned path lowercase, windows",
+          "input": {
+            "parent": {
+              "PATH": "/usr/bin:/bin",
+              "HOME": "/home/u",
+              "GH_TOKEN": "secret",
+              "Path": "C:\\bin",
+              "lang": "x",
+              "ANTHROPIC_API_KEY": "k"
+            },
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "plannedEnv": {
+              "path": "/opt/bin",
+              "Lang": "y"
+            },
+            "tmpDir": "/tmp/agent-call-1",
+            "windows": true
+          },
+          "expect": {
+            "path": "/opt/bin",
+            "Lang": "y"
+          }
+        }
+      ]
+    }
+  }
+}
