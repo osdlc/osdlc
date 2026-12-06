@@ -179,11 +179,12 @@ describe('tmux list', () => {
   })
 
   // Captured from tmux 3.8 on a throwaway server (`tmux -L`): one session with an id, a
-  // person's own session, and one whose pane is dead (remain-on-exit).
+  // person's own session, and one whose pane is dead (remain-on-exit): tmux prints no process
+  // for a dead pane and keeps its terminal.
   const LISTING = [
-    `plain\t0\t\t/usr`,
-    `sd-a\t0\t${b64('work item/42 é')}\t/tmp/b`,
-    `sd-dead\t1\t\t/tmp/b`,
+    `plain\t0\t\t69357\t/dev/ttys045\tzsh\t/usr`,
+    `sd-a\t0\t${b64('work item/42 é')}\t69412\t/dev/ttys046\tfix the build\t/tmp/b`,
+    `sd-dead\t1\t\t\t/dev/ttys048\ttrue\t/tmp/b`,
     '',
   ].join('\n')
 
@@ -199,6 +200,11 @@ describe('tmux list', () => {
           lastOutputAt: null,
           handle: 'plain',
           sessionId: null,
+          // tmux names a window after the program in it.
+          title: 'zsh',
+          // The process tmux started in the pane, and the pane's terminal.
+          pid: 69357,
+          tty: '/dev/ttys045',
         },
         {
           cwd: '/tmp/b',
@@ -207,6 +213,10 @@ describe('tmux list', () => {
           lastOutputAt: null,
           handle: 'sd-a',
           sessionId: 'work item/42 é',
+          // Renamed by a person.
+          title: 'fix the build',
+          pid: 69412,
+          tty: '/dev/ttys046',
         },
         {
           cwd: '/tmp/b',
@@ -215,6 +225,9 @@ describe('tmux list', () => {
           lastOutputAt: null,
           handle: 'sd-dead',
           sessionId: null,
+          title: 'true',
+          pid: null,
+          tty: '/dev/ttys048',
         },
       ],
     })
@@ -222,13 +235,15 @@ describe('tmux list', () => {
   })
 
   test('a path holding a tab stays whole', () => {
-    expect(parseTmuxSessions(`s\t0\t\t/a\tb\n`)[0]?.cwd).toBe('/a\tb')
+    expect(parseTmuxSessions(`s\t0\t\t7\t/dev/ttys001\tw\t/a\tb\n`)[0]?.cwd).toBe('/a\tb')
   })
 
   test('tmux is asked for UTF-8, and a line out of the format makes the listing incomplete', () => {
-    // Without -u, under LANG=C tmux prints `_` for each tab: `probe_0__/private/tmp`.
+    // Without -u, under LANG=C tmux prints `_` for each tab.
     expect(tmuxListAllArgv()[0]).toBe('-u')
-    const { runner } = recorder([ok(`plain\t0\t\t/usr\nprobe_0__/private/tmp\n`)])
+    const { runner } = recorder([
+      ok(`plain\t0\t\t7\t/dev/ttys001\tzsh\t/usr\nprobe_0__7_/dev/ttys002_zsh_/private/tmp\n`),
+    ])
     const listing = makeTmuxHost({ runner }).list!()
     expect(listing.complete).toBe(false)
     expect(listing.sessions.map((s) => s.handle)).toEqual(['plain'])
@@ -262,7 +277,7 @@ describe('tmux list', () => {
   test('find reports the id for a session found by it, and null for one found by cwd', () => {
     const live = (name: string): CommandRunner => ({
       run: (argv) =>
-        argv[0] === 'has-session' && argv[2] === `=${name}` ? ok() : { ...ok(), exitCode: 1 },
+        argv.includes('has-session') && argv.includes(`=${name}`) ? ok() : { ...ok(), exitCode: 1 },
     })
     const byId = makeTmuxHost({ runner: live(tmuxIdSessionName('s-1')) })
     expect(byId.find!({ cwd: '/w', sessionId: 's-1' })[0]?.sessionId).toBe('s-1')
@@ -304,6 +319,7 @@ describe('orca list', () => {
           lastOutputAt: new Date(1796497133155).toISOString(),
           handle: 'term_1',
           sessionId: 's-1',
+          title: 'T',
         },
         {
           cwd: '/w/b',
@@ -312,6 +328,7 @@ describe('orca list', () => {
           lastOutputAt: new Date(1796497133155).toISOString(),
           handle: 'term_2',
           sessionId: null,
+          title: 'T',
         },
       ],
     })
@@ -442,8 +459,15 @@ describe('wezterm list', () => {
 
     const { runner, calls } = recorder([
       rows(
-        { pane_id: 3, cwd: 'file:///w/a', tty_name: '/dev/ttys3' },
-        { pane_id: 4, cwd: 'file:///w/b/', tty_name: '/dev/ttys4' },
+        // A tab with a title of its own shows that; one without shows its pane's title.
+        {
+          pane_id: 3,
+          cwd: 'file:///w/a',
+          tty_name: '/dev/ttys3',
+          tab_title: 'PR 7',
+          title: 'claude',
+        },
+        { pane_id: 4, cwd: 'file:///w/b/', tty_name: '/dev/ttys4', tab_title: '', title: 'zsh' },
         // A pane whose cwd is on another machine (ssh) is still a pane: listed with no cwd.
         { pane_id: 5, cwd: 'file://other-machine/srv/app', tty_name: '/dev/ttys5' },
       ),
@@ -459,6 +483,8 @@ describe('wezterm list', () => {
           lastOutputAt: null,
           handle: '3',
           sessionId: 's-1',
+          title: 'PR 7',
+          tty: '/dev/ttys3',
         },
         {
           cwd: '/w/b',
@@ -467,6 +493,8 @@ describe('wezterm list', () => {
           lastOutputAt: null,
           handle: '4',
           sessionId: null,
+          title: 'zsh',
+          tty: '/dev/ttys4',
         },
         {
           cwd: '',
@@ -475,6 +503,8 @@ describe('wezterm list', () => {
           lastOutputAt: null,
           handle: '5',
           sessionId: null,
+          title: null,
+          tty: '/dev/ttys5',
         },
       ],
     })

@@ -28,6 +28,7 @@ export {
   interactiveArgv,
 } from './interactive.js'
 export type { ClaudeLaunchFlags, ClaudeSessionFlags, InteractiveSpec } from './interactive.js'
+export { sessionIdFromArgv } from './session-argv.js'
 
 export { BASELINE_ENV } from './env.js'
 export { callAgent, planCall } from './run.js'

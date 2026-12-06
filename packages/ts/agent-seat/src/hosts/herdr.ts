@@ -29,13 +29,20 @@ import {
 import { isRecord, parseJsonOrNull, samePath, strOrNull } from '../util.ts'
 
 import {
+  FOCUSED,
+  focusMove,
+  focusParts,
+  focusReader,
+  noSessionToFocus,
   onPath,
+  quietRead,
   quietRun,
   supportsPlatform,
   type CommandRequest,
   type FindQuery,
   type FoundSession,
   type Host,
+  type HostRead,
   type SendReceipt,
   type SendRequest,
   type SessionListing,
@@ -254,12 +261,17 @@ export function makeHerdrHost(
    * same id at another cwd is not the pane this session opened. `bound` is the remembered
    * pane when the caller already read it.
    */
-  const livePanes = (target: FindQuery, bound = recall(target)): HerdrPane[] => {
-    const out = quietRun(runner(), herdrPaneListArgv(opts.session), {
-      cwd: target.cwd,
-      timeoutMs: 10_000,
-    })
-    if (out === null) return []
+  const livePanes = (target: FindQuery, bound = recall(target)): HerdrPane[] =>
+    livePanesOrNull(target, bound) ?? []
+
+  /** {@link livePanes}, with null when herdr gave no pane list (not running, or the call failed). */
+  const livePanesOrNull = (
+    target: FindQuery,
+    bound = recall(target),
+    read: HostRead = quietRead(runner()),
+  ): HerdrPane[] | null => {
+    const out = read(herdrPaneListArgv(opts.session), { cwd: target.cwd, timeoutMs: 10_000 })
+    if (out === null) return null
     const panes = parseHerdrPanes(out)
     return bound === null
       ? herdrPanesAt(panes, target.cwd)
@@ -382,18 +394,25 @@ export function makeHerdrHost(
         return { sessions: [], complete: false }
       }
     },
-    focus(query: FindQuery): boolean {
-      try {
-        const target = livePanes(query)[0]
-        if (target === undefined) return false
-        const run = { cwd: query.cwd, timeoutMs: 10_000 }
-        const ws = runner().run(herdrWorkspaceFocusArgv(target.workspaceId, opts.session), run)
-        if (!ran(ws)) return false
-        return ran(runner().run(herdrTabFocusArgv(target.tabId, opts.session), run))
-      } catch {
-        return false
-      }
-    },
+    ...focusParts((query, act) => {
+      // A herdr that is not running exits nonzero with `server_not_running`: `host-unavailable`,
+      // with that text as the detail.
+      const lookup = focusReader('herdr', runner())
+      const panes = livePanesOrNull(query, recall(query), lookup.read)
+      if (panes === null) return lookup.failure()!
+      const target = panes[0]
+      if (target === undefined) return noSessionToFocus(query)
+      if (!act) return FOCUSED
+      const run = { cwd: query.cwd, timeoutMs: 10_000 }
+      const ws = focusMove(
+        'herdr',
+        runner(),
+        herdrWorkspaceFocusArgv(target.workspaceId, opts.session),
+        run,
+      )
+      if (!ws.ok) return ws
+      return focusMove('herdr', runner(), herdrTabFocusArgv(target.tabId, opts.session), run)
+    }),
     capture(query: FindQuery): string | null {
       const target = livePanes(query)[0]
       if (target === undefined) return null

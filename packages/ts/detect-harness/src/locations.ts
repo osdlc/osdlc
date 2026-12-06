@@ -113,6 +113,44 @@ export interface LocationPath {
 }
 
 /**
+ * How a running harness shows in the machine's process table.
+ *
+ * @experimental
+ */
+export interface ProcessSigns {
+  /** The basename of the process's first argument, one per command name the harness is started by. */
+  names: readonly string[]
+  /**
+   * A part of a later argument that must also be there, for a name another program could
+   * carry (Cursor's `agent`).
+   */
+  marker?: string
+  /**
+   * First arguments, after the name, of processes that carry the name and are not a session:
+   * a background server (`codex app-server`) or a subcommand that manages the installation
+   * (`claude mcp`).
+   */
+  helperArgs?: readonly string[]
+}
+
+/**
+ * A JSON file a harness keeps for each of its running processes, naming the session the
+ * process has open. `processRecordPath` resolves it.
+ *
+ * @experimental
+ */
+export interface ProcessRecord {
+  /** Template; see the module doc. `{pid}` stands for the process id. */
+  path: string
+  /** The key that holds the harness's own session id. */
+  idField: string
+  /** The key that holds the id of the process that wrote the file. */
+  pidField: string
+  /** The key that holds when the record began, in milliseconds since the epoch. */
+  startedField: string
+}
+
+/**
  * Everything this package knows about where one harness lives.
  *
  * @experimental
@@ -121,6 +159,13 @@ export interface HarnessLocations {
   label: string
   /** The CLI binary looked for on `PATH`. */
   binary: string
+  /**
+   * How its running process is recognised, or `null` when no running process of this
+   * harness has been looked at. `harnessOfCommand` reads it.
+   */
+  process: ProcessSigns | null
+  /** The file it keeps per running process, when it keeps one. */
+  processRecord?: ProcessRecord
   /** App bundles whose presence counts as an install (macOS). Templates. */
   appBundles: readonly string[]
   /** Environment variables whose presence says a process runs inside this harness. */
@@ -156,7 +201,7 @@ function knownAgentsSkillsDir(harness: string, fallback: string): string {
 }
 
 // knowledge: codex's `~/.agents/skills` is read from skills/user-dirs. Every other constant
-// below (binary, detection variables, config folder variables, skills folders) is asserted
+// below (binary, process signs, detection variables, config folder variables, skills folders) is asserted
 // against the file in tests/knowledge-facts.test.ts, which also pins the stated folders the
 // table leaves out (cursor and pi `~/.agents/skills`, antigravity `~/.gemini/skills`) and
 // the values the file holds only weakly or disputed.
@@ -172,6 +217,39 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   claude: {
     label: 'Claude Code',
     binary: 'claude',
+    // Every subcommand `claude --help` lists: none opens a session of its own.
+    process: {
+      names: ['claude'],
+      helperArgs: [
+        'agents',
+        'attach',
+        'auth',
+        'auto-mode',
+        'doctor',
+        'gateway',
+        'import',
+        'install',
+        'logs',
+        'mcp',
+        'plugin',
+        'plugins',
+        'purge',
+        'respawn',
+        'rm',
+        'setup-token',
+        'stop',
+        'kill',
+        'ultrareview',
+        'update',
+        'upgrade',
+      ],
+    },
+    processRecord: {
+      path: '{config}/sessions/{pid}.json',
+      idField: 'sessionId',
+      pidField: 'pid',
+      startedField: 'startedAt',
+    },
     appBundles: [],
     currentEnv: ['CLAUDECODE'],
     weakEnv: [],
@@ -229,6 +307,36 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   codex: {
     label: 'Codex',
     binary: 'codex',
+    // The subcommands that run no session. `exec`, `review`, `resume` and `fork` do run one.
+    process: {
+      names: ['codex'],
+      helperArgs: [
+        'app-server',
+        'login',
+        'logout',
+        'mcp',
+        'plugin',
+        'remote-control',
+        'app',
+        'completion',
+        'update',
+        'doctor',
+        'sandbox',
+        'debug',
+        'apply',
+        'a',
+        'queue',
+        'archive',
+        'delete',
+        'migrate-rollouts',
+        'migrate-nfs-db',
+        'unarchive',
+        'cloud',
+        'exec-server',
+        'features',
+        'help',
+      ],
+    },
     appBundles: [],
     currentEnv: ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED'],
     weakEnv: [],
@@ -258,6 +366,9 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   cursor: {
     label: 'Cursor',
     binary: 'cursor-agent',
+    // Started as `agent` or `cursor-agent`; a node process whose last argument is the
+    // installed version's index.js.
+    process: { names: ['agent', 'cursor-agent'], marker: '/cursor-agent/versions/' },
     appBundles: ['{system}/Applications/Cursor.app', '~/Applications/Cursor.app'],
     currentEnv: ['CURSOR_AGENT'],
     // Also set in Cursor's editor terminal, where no agent may be running.
@@ -281,6 +392,32 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   opencode: {
     label: 'OpenCode',
     binary: 'opencode',
+    // The default, `attach`, `run` and `pr` open a session; these do not.
+    process: {
+      names: ['opencode'],
+      helperArgs: [
+        'completion',
+        'acp',
+        'mcp',
+        'debug',
+        'providers',
+        'auth',
+        'agent',
+        'upgrade',
+        'uninstall',
+        'serve',
+        'web',
+        'models',
+        'stats',
+        'export',
+        'import',
+        'github',
+        'session',
+        'plugin',
+        'plug',
+        'db',
+      ],
+    },
     appBundles: [],
     currentEnv: ['OPENCODE'],
     weakEnv: [],
@@ -306,6 +443,10 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   pi: {
     label: 'pi',
     binary: 'pi',
+    process: {
+      names: ['pi'],
+      helperArgs: ['install', 'remove', 'uninstall', 'update', 'list', 'config', 'auth', 'mcp'],
+    },
     appBundles: [],
     currentEnv: ['PI_CODING_AGENT'],
     weakEnv: [],
@@ -325,6 +466,7 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   antigravity: {
     label: 'Antigravity',
     binary: 'agy',
+    process: null,
     appBundles: ['{system}/Applications/Antigravity.app', '~/Applications/Antigravity.app'],
     currentEnv: [],
     weakEnv: [],

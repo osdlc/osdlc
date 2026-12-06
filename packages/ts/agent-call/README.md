@@ -393,7 +393,8 @@ The experimental exports:
 `claudeResumeFlag`, `classifyFailure`, `parseOutput`, `FailureCause`,
 `FailureOutput`, `interactiveArgv`, `hasInteractiveArgv`, `InteractiveSpec`,
 `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`,
-`CLAUDE_HOOK_EVENTS`, `ClaudeSessionFlags` and `ClaudeLaunchFlags`.
+`CLAUDE_HOOK_EVENTS`, `ClaudeSessionFlags`, `ClaudeLaunchFlags` and
+`sessionIdFromArgv`.
 
 `interactiveArgv(tool, spec)` is the interactive counterpart of the headless
 adapters: the command line of a session a person sits in, with the first
@@ -402,6 +403,15 @@ message guarded behind `--`. It covers claude, codex, cursor, pi and opencode
 flags: a preset session id, session plugins, hook settings, a system-prompt pin
 and `allowedTools` (the tools the session may use in every turn without asking,
 one comma-joined `--allowedTools` value), kept on resume.
+
+`sessionIdFromArgv(tool, argv)` is the inverse of the session flags: the id a
+command line opens or resumes, or `null`. It reads `--session-id <id>` and
+`--resume=<id>` for claude, `resume <id>` for codex, `--resume` for cursor,
+`--session` for opencode and `--session-id` or `--session` for pi. A command
+line that forks a session (`--fork-session`, `--fork`) gives `null`, since the
+id on it is the parent's. `pi --session` also takes the start of an id, which
+is returned as written. Use it on the command line of a process you found
+running, to learn which session it has open.
 
 `classifyFailure` and `parseOutput` read the output of a CLI you spawned
 yourself, and `FailureCause` is also `CallError.cause`; see Failures. The
