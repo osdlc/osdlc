@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import ts from 'typescript'
 import { generateTypes, loadCorpus } from '../src/index.ts'
+import { withRecordsFolder } from './corpora.ts'
 
 const CLI = join(import.meta.dirname, '../bin/corpus-schema.js')
 
@@ -14,6 +15,7 @@ let dir = ''
 const put = (rel: string, text: string): void => {
   mkdirSync(dirname(join(dir, rel)), { recursive: true })
   writeFileSync(join(dir, rel), text)
+  withRecordsFolder(join(dir, rel))
 }
 const cli = (...args: string[]) => {
   const r = spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: 'utf8' })
@@ -24,7 +26,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'corpus-schema-types-'))
   put('c/c.corpus-schema.yaml', 'corpus-schema: 0\nid: c\nformats: [md]\n')
   put(
-    'c/base-notes/base-notes.schema.json',
+    'c/_schema/base-notes/base-notes.schema.json',
     JSON.stringify({
       description: 'A note.',
       required: ['title'],
@@ -32,7 +34,7 @@ beforeEach(() => {
     }),
   )
   put(
-    'c/claims/claims.schema.json',
+    'c/_schema/claims/claims.schema.json',
     JSON.stringify({
       'x-extends': 'base-notes',
       required: ['verdict'],
@@ -53,7 +55,7 @@ afterEach(() => {
 describe('field types', () => {
   const typeOf = (schema: unknown): string => {
     put('f/f.corpus-schema.yaml', 'corpus-schema: 0\nid: f\nformats: [md]\n')
-    put('f/t/t.schema.json', JSON.stringify({ required: ['x'], properties: { x: schema } }))
+    put('f/_schema/t/t.schema.json', JSON.stringify({ required: ['x'], properties: { x: schema } }))
     const out = generateTypes(loadCorpus(join(dir, 'f')))
     return /\n {2}x: (.*)\n/.exec(out)?.[1] ?? out
   }
@@ -114,9 +116,9 @@ describe('generateTypes', () => {
 describe('generated module', () => {
   test('compiles, for schemas that stress the index signature, nulls and refs', () => {
     put('g/g.corpus-schema.yaml', 'corpus-schema: 0\nid: g\nformats: [md]\n')
-    put('g/a/a.schema.json', JSON.stringify({ properties: { n: { type: 'string' } } }))
+    put('g/_schema/a/a.schema.json', JSON.stringify({ properties: { n: { type: 'string' } } }))
     put(
-      'g/b/b.schema.json',
+      'g/_schema/b/b.schema.json',
       JSON.stringify({
         properties: {
           m: {
@@ -157,7 +159,7 @@ describe('generated module', () => {
 describe('type names', () => {
   test('a type named like a global stays compilable', () => {
     put('r/r.corpus-schema.yaml', 'corpus-schema: 0\nid: r\nformats: [md]\n')
-    put('r/record/record.schema.json', '{"properties":{"x":{"type":"object"}}}')
+    put('r/_schema/record/record.schema.json', '{"properties":{"x":{"type":"object"}}}')
     const out = generateTypes(loadCorpus(join(dir, 'r')))
     assert.match(out, /export interface Record2 \{\n {2}x\?: Record<string, unknown>/)
   })

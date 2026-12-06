@@ -78,7 +78,7 @@ describe('link rewriting', () => {
   test('a link to a schema file points at the type, and an unknown one is marked missing', () => {
     const html = renderMarkdown(
       site,
-      '[Books](books/books.schema.md), [gone](books/Gone.md), [out](https://example.com/a.md)',
+      '[Books](_schema/books/books.schema.md), [gone](books/Gone.md), [out](https://example.com/a.md)',
       'reading-list.corpus-schema.md',
     )
     expect(html).toContain('href="/books/"')

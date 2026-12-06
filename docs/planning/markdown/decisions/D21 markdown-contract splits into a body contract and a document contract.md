@@ -35,7 +35,7 @@ A corpus-schema type is a sibling of a document contract. It does not use one.
 - The package and the crate stay one each. The split is in the specs and the cases.
 - A rule written in code can read the frontmatter and the body together. It stays in the document
   contract. A corpus is pure data, so a corpus type takes a body contract written as data only.
-- [Task 57](../tasks/57%20x-body.md) gives a corpus type its body contract. With
+- [Task 57](../tasks/57%20Body%20contract.md) gives a corpus type its body contract. With
   [D20](D20%20Type%20definitions%20live%20in%20a%20_schema%20folder.md) the contract can be a file
   in the type's folder under `_schema/`, where it is not mistaken for a record.
 
@@ -43,6 +43,10 @@ A corpus-schema type is a sibling of a document contract. It does not use one.
 
 - **It is a file of its own** in the type's folder under `_schema/`, beside the schema file. Writing
   it inside the schema may come later.
+- **Its name is `<type>.body.yaml`**, such as `_schema/tasks/tasks.body.yaml`. The name has no
+  `.schema.` in it, so nobody takes it for the type's schema.
+- **The name alone binds it to the type.** The schema has no keyword for it. An `x-body` keyword,
+  which names a contract file or holds the contract, may come later.
 - **A record passes the body contract of every type up its chain, each checked alone.** Nothing is
   merged. So a contract meant to be extended should allow extra sections. This is the first rule
   to try, and real corpora will show whether it is enough.
@@ -55,8 +59,9 @@ A corpus-schema type is a sibling of a document contract. It does not use one.
 
 ## Not decided here
 
-- The contract file's name, and whether the schema names it or the name alone binds it.
 - Whether body contracts apply to narrative as well as records.
 - Whether a body that passes is read back as data, such as the rows of a table.
+- Whether a document contract's frontmatter takes the whole of JSON Schema. That is
+  [task 105](../tasks/105%20Contract%20frontmatter.md).
 - Whether level 3 also holds other rules, such as the rest of the file contracts
   ([task 103](../tasks/103%20File%20contracts.md)).
