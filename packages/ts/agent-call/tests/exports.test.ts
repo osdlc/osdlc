@@ -71,8 +71,8 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-test('the entry point exports 81 names', () => {
-  expect(EXPORTS.size).toBe(81)
+test('the entry point exports 82 names', () => {
+  expect(EXPORTS.size).toBe(82)
 })
 
 test('the runtime exports are the functions and constants, no more', () => {
@@ -110,6 +110,7 @@ test('the runtime exports are the functions and constants, no more', () => {
       'cursorAdapter',
       'deepseekAdapter',
       'planCall',
+      'sessionIdFromArgv',
       'templateAdapter',
       'templateRefusal',
       'TMP_TOKEN',
@@ -179,6 +180,7 @@ test('the README experimental list matches the @experimental tags', () => {
       'modelArgs',
       'modelArgsRefusal',
       'parseOutput',
+      'sessionIdFromArgv',
       'templateAdapter',
       'templateRefusal',
     ].sort(),

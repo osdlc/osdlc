@@ -35,6 +35,12 @@ Pages: `https://wezterm.org/cli/cli/spawn.html`, `send-text.html`, `list.html`,
   workspace, size{rows,cols}, title, cwd}`; `cwd` is a `file://` URL (`file://foo/home/wez/`).
   There is no output-recency or harness field. Windows cwd URL shape (`file:///C:/...`) is
   inferred, not documented.
+- **Docs-only for WezTerm itself.** Each row also has `tab_title`, `window_title` and
+  `tty_name`. `tab_title` is the title set on the tab (`wezterm cli set-tab-title`) and is empty
+  until one is set; `title` is the pane's own, which the program in it sets.
+- **Verified on thinkterm 0.4.9**, a WezTerm derivative installed as `wezterm` on the machine
+  used (2026-12-05): a row had `tab_title: ""`, `title: "~"` and `window_title: "~"`. No stock
+  WezTerm was run.
 
 ## Focus and reading
 
