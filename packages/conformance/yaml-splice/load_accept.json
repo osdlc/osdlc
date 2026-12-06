@@ -1,0 +1,3450 @@
+{
+  "family": "yaml-splice",
+  "reference": "rust",
+  "referenceVersion": "0.4.1",
+  "sections": {
+    "load_accept": {
+      "description": "Whether one YAML document loads. Imported from the YAML test suite (data-2022-01-17): every case whose stream holds at most one document. `input.yaml` is the document; `expect` is `{\"loads\": true}`, or `error.kind` is `invalid_yaml` (the suite marks it an error) or `duplicate_key` (a departure the family's SPEC.md lists).",
+      "cases": [
+        {
+          "name": "229Q: Spec Example 2.4. Sequence of Mappings",
+          "input": {
+            "yaml": "-\n  name: Mark McGwire\n  hr:   65\n  avg:  0.278\n-\n  name: Sammy Sosa\n  hr:   63\n  avg:  0.288\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "236B: Invalid value after mapping",
+          "input": {
+            "yaml": "foo:\n  bar\ninvalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "26DV: Whitespace around colon in mappings",
+          "input": {
+            "yaml": "\"top1\" : \n  \"key1\" : &alias1 scalar1\n'top2' : \n  'key2' : &alias2 scalar2\ntop3: &node3 \n  *alias1 : scalar3\ntop4: \n  *alias2 : scalar4\ntop5   :    \n  scalar5\ntop6: \n  &anchor6 'key6' : scalar6\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "27NA: Spec Example 5.9. Directive Indicator",
+          "input": {
+            "yaml": "%YAML 1.2\n--- text\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "2AUY: Tags in Block Sequence",
+          "input": {
+            "yaml": " - !!str a\n - b\n - !!int 42\n - d\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "2CMS: Invalid mapping in plain multiline",
+          "input": {
+            "yaml": "this\n is\n  invalid: x\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "2EBW: Allowed characters in keys",
+          "input": {
+            "yaml": "a!\"#$%&'()*+,-./09:;<=>?@AZ[\\]^_`az{|}~: safe\n?foo: safe question mark\n:foo: safe colon\n-foo: safe dash\nthis is#not: a comment\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "2G84/00: Literal modifers",
+          "input": {
+            "yaml": "--- |0\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "2G84/01: Literal modifers",
+          "input": {
+            "yaml": "--- |10\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "2G84/02: Literal modifers",
+          "input": {
+            "yaml": "--- |1-"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "2G84/03: Literal modifers",
+          "input": {
+            "yaml": "--- |1+"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "2JQS: Block Mapping with Missing Keys",
+          "input": {
+            "yaml": ": a\n: b\n"
+          },
+          "error": {
+            "kind": "duplicate_key"
+          }
+        },
+        {
+          "name": "2LFX: Spec Example 6.13. Reserved Directives [1.3]",
+          "input": {
+            "yaml": "%FOO  bar baz # Should be ignored\n              # with a warning.\n---\n\"foo\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "2SXE: Anchors With Colon in Name",
+          "input": {
+            "yaml": "&a: key: &a value\nfoo:\n  *a:\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "2XXW: Spec Example 2.25. Unordered Sets",
+          "input": {
+            "yaml": "# Sets are represented as a\n# Mapping where each key is\n# associated with a null value\n--- !!set\n? Mark McGwire\n? Sammy Sosa\n? Ken Griff\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "33X3: Three explicit integers in a block sequence",
+          "input": {
+            "yaml": "---\n- !!int 1\n- !!int -2\n- !!int 33\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "36F6: Multiline plain scalar with empty line",
+          "input": {
+            "yaml": "---\nplain: a\n b\n\n c\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3ALJ: Block Sequence in Block Sequence",
+          "input": {
+            "yaml": "- - s1_i1\n  - s1_i2\n- s2\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3GZX: Spec Example 7.1. Alias Nodes",
+          "input": {
+            "yaml": "First occurrence: &anchor Foo\nSecond occurrence: *anchor\nOverride anchor: &anchor Bar\nReuse anchor: *anchor\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3HFZ: Invalid content after document end marker",
+          "input": {
+            "yaml": "---\nkey: value\n... invalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "3MYT: Plain Scalar looking like key, comment, anchor and tag",
+          "input": {
+            "yaml": "---\nk:#foo\n &a !t s\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3R3P: Single block sequence with anchor",
+          "input": {
+            "yaml": "&sequence\n- a\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3RLN/00: Leading tabs in double quoted",
+          "input": {
+            "yaml": "\"1 leading\n    \\ttab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3RLN/01: Leading tabs in double quoted",
+          "input": {
+            "yaml": "\"2 leading\n    \\\ttab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3RLN/02: Leading tabs in double quoted",
+          "input": {
+            "yaml": "\"3 leading\n    \ttab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3RLN/03: Leading tabs in double quoted",
+          "input": {
+            "yaml": "\"4 leading\n    \\t  tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3RLN/04: Leading tabs in double quoted",
+          "input": {
+            "yaml": "\"5 leading\n    \\\t  tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3RLN/05: Leading tabs in double quoted",
+          "input": {
+            "yaml": "\"6 leading\n    \t  tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "3UYS: Escaped slash in double quotes",
+          "input": {
+            "yaml": "escaped slash: \"a\\/b\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4ABK: Flow Mapping Separate Values",
+          "input": {
+            "yaml": "{\nunquoted : \"separate\",\nhttp://foo.com,\nomitted value:,\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4CQQ: Spec Example 2.18. Multi-line Flow Scalars",
+          "input": {
+            "yaml": "plain:\n  This unquoted scalar\n  spans many lines.\n\nquoted: \"So does this\n  quoted scalar.\\n\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4EJS: Invalid tabs as indendation in a mapping",
+          "input": {
+            "yaml": "---\na:\n\tb:\n\t\tc: value\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "4FJ6: Nested implicit complex keys",
+          "input": {
+            "yaml": "---\n[\n  [ a, [ [[b,c]]: d, e]]: 23\n]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4GC6: Spec Example 7.7. Single Quoted Characters",
+          "input": {
+            "yaml": "'here''s to \"quotes\"'\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4H7K: Flow sequence with invalid extra closing bracket",
+          "input": {
+            "yaml": "---\n[ a, b, c ] ]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "4HVU: Wrong indendation in Sequence",
+          "input": {
+            "yaml": "key:\n   - ok\n   - also ok\n  - wrong\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "4JVG: Scalar value with two anchors",
+          "input": {
+            "yaml": "top1: &node1\n  &k1 key1: val1\ntop2: &node2\n  &v2 val2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "4MUZ/00: Flow mapping colon on line after key",
+          "input": {
+            "yaml": "{\"foo\"\n: \"bar\"}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4MUZ/01: Flow mapping colon on line after key",
+          "input": {
+            "yaml": "{\"foo\"\n: bar}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4MUZ/02: Flow mapping colon on line after key",
+          "input": {
+            "yaml": "{foo\n: bar}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4Q9F: Folded Block Scalar [1.3]",
+          "input": {
+            "yaml": "--- >\n ab\n cd\n \n ef\n\n\n gh\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4QFQ: Spec Example 8.2. Block Indentation Indicator [1.3]",
+          "input": {
+            "yaml": "- |\n detected\n- >\n \n  \n  # detected\n- |1\n  explicit\n- >\n detected\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4RWC: Trailing spaces after flow collection",
+          "input": {
+            "yaml": "  [1, 2, 3]  \n  "
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4UYU: Colon in Double Quoted String",
+          "input": {
+            "yaml": "\"foo: bar\\\": baz\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4V8U: Plain scalar with backslashes",
+          "input": {
+            "yaml": "---\nplain\\value\\with\\backslashes\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4WA9: Literal scalars",
+          "input": {
+            "yaml": "- aaa: |2\n    xxx\n  bbb: |\n    xxx\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "4ZYM: Spec Example 6.4. Line Prefixes",
+          "input": {
+            "yaml": "plain: text\n  lines\nquoted: \"text\n  \tlines\"\nblock: |\n  text\n   \tlines\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "52DL: Explicit Non-Specific Tag [1.3]",
+          "input": {
+            "yaml": "---\n! a\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "54T7: Flow Mapping",
+          "input": {
+            "yaml": "{foo: you, bar: far}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "55WF: Invalid escape in double quoted string",
+          "input": {
+            "yaml": "---\n\"\\.\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "565N: Construct Binary",
+          "input": {
+            "yaml": "canonical: !!binary \"\\\n R0lGODlhDAAMAIQAAP//9/X17unp5WZmZgAAAOfn515eXvPz7Y6OjuDg4J+fn5\\\n OTk6enp56enmlpaWNjY6Ojo4SEhP/++f/++f/++f/++f/++f/++f/++f/++f/+\\\n +f/++f/++f/++f/++f/++SH+Dk1hZGUgd2l0aCBHSU1QACwAAAAADAAMAAAFLC\\\n AgjoEwnuNAFOhpEMTRiggcz4BNJHrv/zCFcLiwMWYNG84BwwEeECcgggoBADs=\"\ngeneric: !!binary |\n R0lGODlhDAAMAIQAAP//9/X17unp5WZmZgAAAOfn515eXvPz7Y6OjuDg4J+fn5\n OTk6enp56enmlpaWNjY6Ojo4SEhP/++f/++f/++f/++f/++f/++f/++f/++f/+\n +f/++f/++f/++f/++f/++SH+Dk1hZGUgd2l0aCBHSU1QACwAAAAADAAMAAAFLC\n AgjoEwnuNAFOhpEMTRiggcz4BNJHrv/zCFcLiwMWYNG84BwwEeECcgggoBADs=\ndescription:\n The binary value above is a tiny arrow encoded as a gif image.\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "57H4: Spec Example 8.22. Block Collection Nodes",
+          "input": {
+            "yaml": "sequence: !!seq\n- entry\n- !!seq\n - nested\nmapping: !!map\n foo: bar\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "58MP: Flow mapping edge cases",
+          "input": {
+            "yaml": "{x: :x}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "5BVJ: Spec Example 5.7. Block Scalar Indicators",
+          "input": {
+            "yaml": "literal: |\n  some\n  text\nfolded: >\n  some\n  text\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "5C5M: Spec Example 7.15. Flow Mappings",
+          "input": {
+            "yaml": "- { one : two , three: four , }\n- {five: six,seven : eight}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "5GBF: Spec Example 6.5. Empty Lines",
+          "input": {
+            "yaml": "Folding:\n  \"Empty line\n   \t\n  as a line feed\"\nChomping: |\n  Clipped empty lines\n \n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "5KJE: Spec Example 7.13. Flow Sequence",
+          "input": {
+            "yaml": "- [ one, two, ]\n- [three ,four]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "5LLU: Block scalar with wrong indented line after spaces only",
+          "input": {
+            "yaml": "block scalar: >\n \n  \n   \n invalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "5MUD: Colon and adjacent value on next line",
+          "input": {
+            "yaml": "---\n{ \"foo\"\n  :bar }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "5NYZ: Spec Example 6.9. Separated Comment",
+          "input": {
+            "yaml": "key:    # Comment\n  value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "5T43: Colon at the beginning of adjacent flow scalar",
+          "input": {
+            "yaml": "- { \"key\":value }\n- { \"key\"::value }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "5TRB: Invalid document-start marker in doublequoted tring",
+          "input": {
+            "yaml": "---\n\"\n---\n\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "5U3A: Sequence on same Line as Mapping Key",
+          "input": {
+            "yaml": "key: - a\n     - b\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "5WE3: Spec Example 8.17. Explicit Block Mapping Entries",
+          "input": {
+            "yaml": "? explicit key # Empty value\n? |\n  block key\n: - one # Explicit compact\n  - two # block value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "62EZ: Invalid block mapping key on same line as previous key",
+          "input": {
+            "yaml": "---\nx: { y: z }in: valid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "652Z: Question mark at start of flow key",
+          "input": {
+            "yaml": "{ ?foo: bar,\nbar: 42\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "65WH: Single Entry Block Sequence",
+          "input": {
+            "yaml": "- foo\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6BCT: Spec Example 6.3. Separation Spaces",
+          "input": {
+            "yaml": "- foo:\t bar\n- - baz\n  -\tbaz\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6BFJ: Mapping, key and flow sequence item anchors",
+          "input": {
+            "yaml": "---\n&mapping\n&key [ &item a, b, c ]: value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6CA3: Tab indented top flow",
+          "input": {
+            "yaml": "\t[\n\t]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6CK3: Spec Example 6.26. Tag Shorthands",
+          "input": {
+            "yaml": "%TAG !e! tag:example.com,2000:app/\n---\n- !local foo\n- !!str bar\n- !e!tag%21 baz\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6FWR: Block Scalar Keep",
+          "input": {
+            "yaml": "--- |+\n ab\n \n  \n...\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6H3V: Backslashes in singlequotes",
+          "input": {
+            "yaml": "'foo: bar\\': baz'\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6HB6: Spec Example 6.1. Indentation Spaces",
+          "input": {
+            "yaml": "  # Leading comment line spaces are\n   # neither content nor indentation.\n    \nNot indented:\n By one space: |\n    By four\n      spaces\n Flow style: [    # Leading spaces\n   By two,        # in flow style\n  Also by two,    # are neither\n  \tStill by two   # content nor\n    ]             # indentation.\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6JQW: Spec Example 2.13. In literals, newlines are preserved",
+          "input": {
+            "yaml": "# ASCII Art\n--- |\n  \\//||\\/||\n  // ||  ||__\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6JTT: Flow sequence without closing bracket",
+          "input": {
+            "yaml": "---\n[ [ a, b, c ]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "6JWB: Tags for Block Objects",
+          "input": {
+            "yaml": "foo: !!seq\n  - !!str a\n  - !!map\n    key: !!str value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6KGN: Anchor for empty node",
+          "input": {
+            "yaml": "---\na: &anchor\nb: *anchor\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6LVF: Spec Example 6.13. Reserved Directives",
+          "input": {
+            "yaml": "%FOO  bar baz # Should be ignored\n              # with a warning.\n--- \"foo\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6M2F: Aliases in Explicit Block Mapping",
+          "input": {
+            "yaml": "? &a a\n: &b b\n: *a\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6PBE: Zero-indented sequences in explicit mapping keys",
+          "input": {
+            "yaml": "---\n?\n- a\n- b\n:\n- c\n- d\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6S55: Invalid scalar at the end of sequence",
+          "input": {
+            "yaml": "key:\n - bar\n - baz\n invalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "6SLA: Allowed characters in quoted mapping key",
+          "input": {
+            "yaml": "\"foo\\nbar:baz\\tx \\\\$%^&*()x\": 23\n'x\\ny:z\\tx $%^&*()x': 24\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6VJK: Spec Example 2.15. Folded newlines are preserved for \"more indented\" and blank lines",
+          "input": {
+            "yaml": ">\n Sammy Sosa completed another\n fine season with great stats.\n\n   63 Home Runs\n   0.288 Batting Average\n\n What a year!\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "6WPF: Spec Example 6.8. Flow Folding [1.3]",
+          "input": {
+            "yaml": "---\n\"\n  foo \n \n    bar\n\n  baz\n\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "735Y: Spec Example 8.20. Block Node Types",
+          "input": {
+            "yaml": "-\n  \"flow in block\"\n- >\n Block scalar\n- !!map # Block collection\n  foo : bar\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "74H7: Tags in Implicit Mapping",
+          "input": {
+            "yaml": "!!str a: b\nc: !!int 42\ne: !!str f\ng: h\n!!str 23: !!bool false\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "753E: Block Scalar Strip [1.3]",
+          "input": {
+            "yaml": "--- |-\n ab\n \n \n...\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "7A4E: Spec Example 7.6. Double Quoted Lines",
+          "input": {
+            "yaml": "\" 1st non-empty\n\n 2nd non-empty \n\t3rd non-empty \"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "7BMT: Node and Mapping Key Anchors [1.3]",
+          "input": {
+            "yaml": "---\ntop1: &node1\n  &k1 key1: one\ntop2: &node2 # comment\n  key2: two\ntop3:\n  &k3 key3: three\ntop4: &node4\n  &k4 key4: four\ntop5: &node5\n  key5: five\ntop6: &val6\n  six\ntop7:\n  &val7 seven\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "7BUB: Spec Example 2.10. Node for “Sammy Sosa” appears twice in this document",
+          "input": {
+            "yaml": "---\nhr:\n  - Mark McGwire\n  # Following node labeled SS\n  - &SS Sammy Sosa\nrbi:\n  - *SS # Subsequent occurrence\n  - Ken Griffey\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "7FWL: Spec Example 6.24. Verbatim Tags",
+          "input": {
+            "yaml": "!<tag:yaml.org,2002:str> foo :\n  !<!bar> baz\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "7LBH: Multiline double quoted implicit keys",
+          "input": {
+            "yaml": "\"a\\nb\": 1\n\"c\n d\": 1\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "7MNF: Missing colon",
+          "input": {
+            "yaml": "top1:\n  key1: val1\ntop2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "7T8X: Spec Example 8.10. Folded Lines - 8.13. Final Empty Lines",
+          "input": {
+            "yaml": ">\n\n folded\n line\n\n next\n line\n   * bullet\n\n   * list\n   * lines\n\n last\n line\n\n# Comment\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "7TMG: Comment in flow sequence before comma",
+          "input": {
+            "yaml": "---\n[ word1\n# comment\n, word2]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "7W2P: Block Mapping with Missing Values",
+          "input": {
+            "yaml": "? a\n? b\nc:\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "7ZZ5: Empty flow collections",
+          "input": {
+            "yaml": "---\nnested sequences:\n- - - []\n- - - {}\nkey1: []\nkey2: {}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "82AN: Three dashes and content without space",
+          "input": {
+            "yaml": "---word1\nword2\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "87E4: Spec Example 7.8. Single Quoted Implicit Keys",
+          "input": {
+            "yaml": "'implicit block key' : [\n  'implicit flow key' : value,\n ]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "8CWC: Plain mapping key ending with colon",
+          "input": {
+            "yaml": "---\nkey ends with two colons::: value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "8G76: Spec Example 6.10. Comment Lines",
+          "input": {
+            "yaml": "  # Comment\n   \n\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "8KB6: Multiline plain flow mapping key without value",
+          "input": {
+            "yaml": "---\n- { single line, a: b}\n- { multi\n  line, a: b}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "8MK2: Explicit Non-Specific Tag",
+          "input": {
+            "yaml": "! a\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "8QBE: Block Sequence in Block Mapping",
+          "input": {
+            "yaml": "key:\n - item1\n - item2\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "8UDB: Spec Example 7.14. Flow Sequence Entries",
+          "input": {
+            "yaml": "[\n\"double\n quoted\", 'single\n           quoted',\nplain\n text, [ nested ],\nsingle: pair,\n]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "8XDJ: Comment in plain multiline value",
+          "input": {
+            "yaml": "key: word1\n#  xxx\n  word2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "8XYN: Anchor with unicode character",
+          "input": {
+            "yaml": "---\n- &😁 unicode anchor\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "93JH: Block Mappings in Block Sequence",
+          "input": {
+            "yaml": " - key: value\n   key2: value2\n -\n   key3: value3\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "93WF: Spec Example 6.6. Line Folding [1.3]",
+          "input": {
+            "yaml": "--- >-\n  trimmed\n  \n \n\n  as\n  space\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "96L6: Spec Example 2.14. In the folded scalars, newlines become spaces",
+          "input": {
+            "yaml": "--- >\n  Mark McGwire's\n  year was crippled\n  by a knee injury.\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "96NN/00: Leading tab content in literals",
+          "input": {
+            "yaml": "foo: |-\n \tbar\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "96NN/01: Leading tab content in literals",
+          "input": {
+            "yaml": "foo: |-\n \tbar"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "98YD: Spec Example 5.5. Comment Indicator",
+          "input": {
+            "yaml": "# Comment only.\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9BXH: Multiline doublequoted flow mapping key without value",
+          "input": {
+            "yaml": "---\n- { \"single line\", a: b}\n- { \"multi\n  line\", a: b}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9C9N: Wrong indented flow sequence",
+          "input": {
+            "yaml": "---\nflow: [a,\nb,\nc]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "9CWY: Invalid scalar at the end of mapping",
+          "input": {
+            "yaml": "key:\n - item1\n - item2\ninvalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "9FMG: Multi-level Mapping Indent",
+          "input": {
+            "yaml": "a:\n  b:\n    c: d\n  e:\n    f: g\nh: i\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9HCY: Need document footer before directives",
+          "input": {
+            "yaml": "!foo \"bar\"\n%TAG ! tag:example.com,2000:app/\n---\n!foo \"bar\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "9J7A: Simple Mapping Indent",
+          "input": {
+            "yaml": "foo:\n  bar: baz\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9JBA: Invalid comment after end of flow sequence",
+          "input": {
+            "yaml": "---\n[ a, b, c, ]#invalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "9KBC: Mapping starting at --- line",
+          "input": {
+            "yaml": "--- key1: value1\n    key2: value2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "9MAG: Flow sequence with invalid comma at the beginning",
+          "input": {
+            "yaml": "---\n[ , a, b, c ]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "9MMA: Directive by itself with no document",
+          "input": {
+            "yaml": "%YAML 1.2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "9MMW: Single Pair Implicit Entries",
+          "input": {
+            "yaml": "- [ YAML : separate ]\n- [ \"JSON like\":adjacent ]\n- [ {JSON: like}:adjacent ]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9MQT/00: Scalar doc with '...' in content",
+          "input": {
+            "yaml": "--- \"a\n...x\nb\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9MQT/01: Scalar doc with '...' in content",
+          "input": {
+            "yaml": "--- \"a\n... x\nb\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "9SA2: Multiline double quoted flow mapping key",
+          "input": {
+            "yaml": "---\n- { \"single line\": value}\n- { \"multi\n  line\": value}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9SHH: Spec Example 5.8. Quoted Scalar Indicators",
+          "input": {
+            "yaml": "single: 'text'\ndouble: \"text\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9TFX: Spec Example 7.6. Double Quoted Lines [1.3]",
+          "input": {
+            "yaml": "---\n\" 1st non-empty\n\n 2nd non-empty \n 3rd non-empty \"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9U5K: Spec Example 2.12. Compact Nested Mapping",
+          "input": {
+            "yaml": "---\n# Products purchased\n- item    : Super Hoop\n  quantity: 1\n- item    : Basketball\n  quantity: 4\n- item    : Big Shoes\n  quantity: 1\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "9YRD: Multiline Scalar at Top Level",
+          "input": {
+            "yaml": "a\nb  \n  c\nd\n\ne\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "A2M4: Spec Example 6.2. Indentation Indicators",
+          "input": {
+            "yaml": "? a\n: -\tb\n  -  -\tc\n     - d\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "A6F9: Spec Example 8.4. Chomping Final Line Break",
+          "input": {
+            "yaml": "strip: |-\n  text\nclip: |\n  text\nkeep: |+\n  text\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "A984: Multiline Scalar in Mapping",
+          "input": {
+            "yaml": "a: b\n c\nd:\n e\n  f\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "AB8U: Sequence entry that looks like two with wrong indentation",
+          "input": {
+            "yaml": "- single multiline\n - sequence entry\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "AVM7: Empty Stream",
+          "input": {
+            "yaml": ""
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "AZ63: Sequence With Same Indentation as Parent Mapping",
+          "input": {
+            "yaml": "one:\n- 2\n- 3\nfour: 5\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "AZW3: Lookahead test cases",
+          "input": {
+            "yaml": "- bla\"keks: foo\n- bla]keks: foo\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "B3HG: Spec Example 8.9. Folded Scalar [1.3]",
+          "input": {
+            "yaml": "--- >\n folded\n text\n\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "B63P: Directive without document",
+          "input": {
+            "yaml": "%YAML 1.2\n...\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "BD7L: Invalid mapping after sequence",
+          "input": {
+            "yaml": "- item1\n- item2\ninvalid: x\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "BEC7: Spec Example 6.14. “YAML” directive",
+          "input": {
+            "yaml": "%YAML 1.3 # Attempt parsing\n          # with a warning\n---\n\"foo\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "BF9H: Trailing comment in multiline plain scalar",
+          "input": {
+            "yaml": "---\nplain: a\n       b # end of scalar\n       c\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "BS4K: Comment between plain scalar lines",
+          "input": {
+            "yaml": "word1  # comment\nword2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "BU8L: Node Anchor and Tag on Seperate Lines",
+          "input": {
+            "yaml": "key: &anchor\n !!map\n  a: b\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "C2DT: Spec Example 7.18. Flow Mapping Adjacent Values",
+          "input": {
+            "yaml": "{\n\"adjacent\":value,\n\"readable\": value,\n\"empty\":\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "C2SP: Flow Mapping Key on two lines",
+          "input": {
+            "yaml": "[23\n]: 42\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "C4HZ: Spec Example 2.24. Global Tags",
+          "input": {
+            "yaml": "%TAG ! tag:clarkevans.com,2002:\n--- !shape\n  # Use the ! handle for presenting\n  # tag:clarkevans.com,2002:circle\n- !circle\n  center: &ORIGIN {x: 73, y: 129}\n  radius: 7\n- !line\n  start: *ORIGIN\n  finish: { x: 89, y: 102 }\n- !label\n  start: *ORIGIN\n  color: 0xFFEEBB\n  text: Pretty vector drawing.\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "CC74: Spec Example 6.20. Tag Handles",
+          "input": {
+            "yaml": "%TAG !e! tag:example.com,2000:app/\n---\n!e!foo \"bar\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "CFD4: Empty implicit key in single pair flow sequences",
+          "input": {
+            "yaml": "- [ : empty key ]\n- [: another empty key]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "CML9: Missing comma in flow",
+          "input": {
+            "yaml": "key: [ word1\n#  xxx\n  word2 ]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "CN3R: Various location of anchors in flow sequence",
+          "input": {
+            "yaml": "&flowseq [\n a: b,\n &c c: d,\n { &e e: f },\n &g { g: h }\n]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "CPZ3: Doublequoted scalar starting with a tab",
+          "input": {
+            "yaml": "---\ntab: \"\\tstring\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "CQ3W: Double quoted string without closing quote",
+          "input": {
+            "yaml": "---\nkey: \"missing closing quote\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "CT4Q: Spec Example 7.20. Single Pair Explicit Entry",
+          "input": {
+            "yaml": "[\n? foo\n bar : baz\n]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "CTN5: Flow sequence with invalid extra comma",
+          "input": {
+            "yaml": "---\n[ a, b, c, , ]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "CUP7: Spec Example 5.6. Node Property Indicators",
+          "input": {
+            "yaml": "anchored: !local &anchor value\nalias: *anchor\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "CVW2: Invalid comment after comma",
+          "input": {
+            "yaml": "---\n[ a, b, c,#invalid\n]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "CXX2: Mapping with anchor on document start line",
+          "input": {
+            "yaml": "--- &anchor a: b\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "D49Q: Multiline single quoted implicit keys",
+          "input": {
+            "yaml": "'a\\nb': 1\n'c\n d': 1\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "D83L: Block scalar indicator order",
+          "input": {
+            "yaml": "- |2-\n  explicit indent and chomp\n- |-2\n  chomp and explicit indent\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "D88J: Flow Sequence in Block Mapping",
+          "input": {
+            "yaml": "a: [b, c]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "D9TU: Single Pair Block Mapping",
+          "input": {
+            "yaml": "foo: bar\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DBG4: Spec Example 7.10. Plain Characters",
+          "input": {
+            "yaml": "# Outside flow collection:\n- ::vector\n- \": - ()\"\n- Up, up, and away!\n- -123\n- http://example.com/foo#bar\n# Inside flow collection:\n- [ ::vector,\n  \": - ()\",\n  \"Up, up and away!\",\n  -123,\n  http://example.com/foo#bar ]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DC7X: Various trailing tabs",
+          "input": {
+            "yaml": "a: b\t\nseq:\t\n - a\t\nc: d\t#X\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DE56/00: Trailing tabs in double quoted",
+          "input": {
+            "yaml": "\"1 trailing\\t\n    tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DE56/01: Trailing tabs in double quoted",
+          "input": {
+            "yaml": "\"2 trailing\\t  \n    tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DE56/02: Trailing tabs in double quoted",
+          "input": {
+            "yaml": "\"3 trailing\\\t\n    tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DE56/03: Trailing tabs in double quoted",
+          "input": {
+            "yaml": "\"4 trailing\\\t  \n    tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DE56/04: Trailing tabs in double quoted",
+          "input": {
+            "yaml": "\"5 trailing\t\n    tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DE56/05: Trailing tabs in double quoted",
+          "input": {
+            "yaml": "\"6 trailing\t  \n    tab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DFF7: Spec Example 7.16. Flow Mapping Entries",
+          "input": {
+            "yaml": "{\n? explicit: entry,\nimplicit: entry,\n?\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DHP8: Flow Sequence",
+          "input": {
+            "yaml": "[foo, bar, 42]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DK3J: Zero indented block scalar with line that looks like a comment",
+          "input": {
+            "yaml": "--- >\nline1\n# no comment\nline3\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DK4H: Implicit key followed by newline",
+          "input": {
+            "yaml": "---\n[ key\n  : value ]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "DK95/00: Tabs that look like indentation",
+          "input": {
+            "yaml": "foo:\n \tbar\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DK95/01: Tabs that look like indentation",
+          "input": {
+            "yaml": "foo: \"bar\n\tbaz\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "DK95/02: Tabs that look like indentation",
+          "input": {
+            "yaml": "foo: \"bar\n  \tbaz\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DK95/03: Tabs that look like indentation",
+          "input": {
+            "yaml": " \t\nfoo: 1\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DK95/04: Tabs that look like indentation",
+          "input": {
+            "yaml": "foo: 1\n\t\nbar: 2\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DK95/05: Tabs that look like indentation",
+          "input": {
+            "yaml": "foo: 1\n \t\nbar: 2\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DK95/06: Tabs that look like indentation",
+          "input": {
+            "yaml": "foo:\n  a: 1\n  \tb: 2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "DK95/07: Tabs that look like indentation",
+          "input": {
+            "yaml": "%YAML 1.2\n\t\n---\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DK95/08: Tabs that look like indentation",
+          "input": {
+            "yaml": "foo: \"bar\n \t \t baz \t \t \"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "DMG6: Wrong indendation in Map",
+          "input": {
+            "yaml": "key:\n  ok: 1\n wrong: 2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "DWX9: Spec Example 8.8. Literal Content",
+          "input": {
+            "yaml": "|\n \n  \n  literal\n   \n  \n  text\n\n # Comment\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "E76Z: Aliases in Implicit Block Mapping",
+          "input": {
+            "yaml": "&a a: &b b\n*b : *a\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "EB22: Missing document-end marker before directive",
+          "input": {
+            "yaml": "---\nscalar1 # comment\n%YAML 1.2\n---\nscalar2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "EHF6: Tags for Flow Objects",
+          "input": {
+            "yaml": "!!map {\n  k: !!seq\n  [ a, !!str b]\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "EW3V: Wrong indendation in mapping",
+          "input": {
+            "yaml": "k1: v1\n k2: v2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "EX5H: Multiline Scalar at Top Level [1.3]",
+          "input": {
+            "yaml": "---\na\nb  \n  c\nd\n\ne\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "EXG3: Three dashes and content without space [1.3]",
+          "input": {
+            "yaml": "---\n---word1\nword2\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "F2C7: Anchors and Tags",
+          "input": {
+            "yaml": " - &a !!str a\n - !!int 2\n - !!int &c 4\n - &d d\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "F3CP: Nested flow collections on one line",
+          "input": {
+            "yaml": "---\n{ a: [b, c, { d: [e, f] } ] }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "F6MC: More indented lines at the beginning of folded block scalars",
+          "input": {
+            "yaml": "---\na: >2\n   more indented\n  regular\nb: >2\n\n\n   more indented\n  regular\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "F8F9: Spec Example 8.5. Chomping Trailing Lines",
+          "input": {
+            "yaml": " # Strip\n  # Comments:\nstrip: |-\n  # text\n  \n # Clip\n  # comments:\n\nclip: |\n  # text\n \n # Keep\n  # comments:\n\nkeep: |+\n  # text\n\n # Trail\n  # comments.\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "FBC9: Allowed characters in plain scalars",
+          "input": {
+            "yaml": "safe: a!\"#$%&'()*+,-./09:;<=>?@AZ[\\]^_`az{|}~\n     !\"#$%&'()*+,-./09:;<=>?@AZ[\\]^_`az{|}~\nsafe question mark: ?foo\nsafe colon: :foo\nsafe dash: -foo\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "FH7J: Tags on Empty Scalars",
+          "input": {
+            "yaml": "- !!str\n-\n  !!null : a\n  b: !!str\n- !!str : !!null\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "FP8R: Zero indented block scalar",
+          "input": {
+            "yaml": "--- >\nline1\nline2\nline3\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "FQ7F: Spec Example 2.1. Sequence of Scalars",
+          "input": {
+            "yaml": "- Mark McGwire\n- Sammy Sosa\n- Ken Griffey\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "FRK4: Spec Example 7.3. Completely Empty Flow Nodes",
+          "input": {
+            "yaml": "{\n  ? foo :,\n  : bar,\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "FTA2: Single block sequence with anchor and explicit document start",
+          "input": {
+            "yaml": "--- &sequence\n- a\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "FUP4: Flow Sequence in Flow Sequence",
+          "input": {
+            "yaml": "[a, [b, c]]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "G4RS: Spec Example 2.17. Quoted Scalars",
+          "input": {
+            "yaml": "unicode: \"Sosa did fine.\\u263A\"\ncontrol: \"\\b1998\\t1999\\t2000\\n\"\nhex esc: \"\\x0d\\x0a is \\r\\n\"\n\nsingle: '\"Howdy!\" he cried.'\nquoted: ' # Not a ''comment''.'\ntie-fighter: '|\\-*-/|'\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "G5U8: Plain dashes in flow sequence",
+          "input": {
+            "yaml": "---\n- [-, -]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "G7JE: Multiline implicit keys",
+          "input": {
+            "yaml": "a\\nb: 1\nc\n d: 1\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "G992: Spec Example 8.9. Folded Scalar",
+          "input": {
+            "yaml": ">\n folded\n text\n\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "G9HC: Invalid anchor in zero indented sequence",
+          "input": {
+            "yaml": "---\nseq:\n&anchor\n- a\n- b\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "GDY7: Comment that looks like a mapping key",
+          "input": {
+            "yaml": "key: value\nthis is #not a: key\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "GH63: Mixed Block Mapping (explicit to implicit)",
+          "input": {
+            "yaml": "? a\n: 1.3\nfifteen: d\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "GT5M: Node anchor in sequence",
+          "input": {
+            "yaml": "- item1\n&node\n- item2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "H2RW: Blank lines",
+          "input": {
+            "yaml": "foo: 1\n\nbar: 2\n    \ntext: |\n  a\n    \n  b\n\n  c\n \n  d\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "H3Z8: Literal unicode",
+          "input": {
+            "yaml": "---\nwanted: love ♥ and peace ☮\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "H7J7: Node anchor not indented",
+          "input": {
+            "yaml": "key: &x\n!!map\n  a: b\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "H7TQ: Extra words on %YAML directive",
+          "input": {
+            "yaml": "%YAML 1.2 foo\n---\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "HM87/00: Scalars in flow start with syntax char",
+          "input": {
+            "yaml": "[:x]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "HM87/01: Scalars in flow start with syntax char",
+          "input": {
+            "yaml": "[?x]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "HMK4: Spec Example 2.16. Indentation determines scope",
+          "input": {
+            "yaml": "name: Mark McGwire\naccomplishment: >\n  Mark set a major league\n  home run record in 1998.\nstats: |\n  65 Home Runs\n  0.278 Batting Average\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "HMQ5: Spec Example 6.23. Node Properties",
+          "input": {
+            "yaml": "!!str &a1 \"foo\":\n  !!str bar\n&a2 baz : *a1\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "HRE5: Double quoted scalar with escaped single quote",
+          "input": {
+            "yaml": "---\ndouble: \"quoted \\' scalar\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "HS5T: Spec Example 7.12. Plain Lines",
+          "input": {
+            "yaml": "1st non-empty\n\n 2nd non-empty \n\t3rd non-empty\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "HU3P: Invalid Mapping in plain scalar",
+          "input": {
+            "yaml": "key:\n  word1 word2\n  no: key\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "HWV9: Document-end marker",
+          "input": {
+            "yaml": "...\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "J3BT: Spec Example 5.12. Tabs and Spaces",
+          "input": {
+            "yaml": "# Tabs and spaces\nquoted: \"Quoted \t\"\nblock:\t|\n  void main() {\n  \tprintf(\"Hello, world!\\n\");\n  }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "J5UC: Multiple Pair Block Mapping",
+          "input": {
+            "yaml": "foo: blue\nbar: arrr\nbaz: jazz\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "J7PZ: Spec Example 2.26. Ordered Mappings",
+          "input": {
+            "yaml": "# The !!omap tag is one of the optional types\n# introduced for YAML 1.1. In 1.2, it is not\n# part of the standard tags and should not be\n# enabled by default.\n# Ordered maps are represented as\n# A sequence of mappings, with\n# each mapping having one key\n--- !!omap\n- Mark McGwire: 65\n- Sammy Sosa: 63\n- Ken Griffy: 58\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "J7VC: Empty Lines Between Mapping Elements",
+          "input": {
+            "yaml": "one: 2\n\n\nthree: 4\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "J9HZ: Spec Example 2.9. Single Document with Two Comments",
+          "input": {
+            "yaml": "---\nhr: # 1998 hr ranking\n  - Mark McGwire\n  - Sammy Sosa\nrbi:\n  # 1998 rbi ranking\n  - Sammy Sosa\n  - Ken Griffey\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "JEF9/00: Trailing whitespace in streams",
+          "input": {
+            "yaml": "- |+\n\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "JEF9/01: Trailing whitespace in streams",
+          "input": {
+            "yaml": "- |+\n   \n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "JEF9/02: Trailing whitespace in streams",
+          "input": {
+            "yaml": "- |+\n   "
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "JKF3: Multiline unidented double quoted block key",
+          "input": {
+            "yaml": "- - \"bar\nbar\": x\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "JQ4R: Spec Example 8.14. Block Sequence",
+          "input": {
+            "yaml": "block sequence:\n  - one\n  - two : three\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "JR7V: Question marks in scalars",
+          "input": {
+            "yaml": "- a?string\n- another ? string\n- key: value?\n- [a?string]\n- [another ? string]\n- {key: value? }\n- {key: value?}\n- {key?: value }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "JS2J: Spec Example 6.29. Node Anchors",
+          "input": {
+            "yaml": "First occurrence: &anchor Value\nSecond occurrence: *anchor\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "JTV5: Block Mapping with Multiline Scalars",
+          "input": {
+            "yaml": "? a\n  true\n: null\n  d\n? e\n  42\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "JY7Z: Trailing content that looks like a mapping",
+          "input": {
+            "yaml": "key1: \"quoted1\"\nkey2: \"quoted2\" no key: nor value\nkey3: \"quoted3\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "K3WX: Colon and adjacent value after comment on next line",
+          "input": {
+            "yaml": "---\n{ \"foo\" # comment\n  :bar }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "K4SU: Multiple Entry Block Sequence",
+          "input": {
+            "yaml": "- foo\n- bar\n- 42\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "K527: Spec Example 6.6. Line Folding",
+          "input": {
+            "yaml": ">-\n  trimmed\n  \n \n\n  as\n  space\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "K54U: Tab after document header",
+          "input": {
+            "yaml": "---\tscalar\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "K858: Spec Example 8.6. Empty Scalar Chomping",
+          "input": {
+            "yaml": "strip: >-\n\nclip: >\n\nkeep: |+\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "KH5V/00: Inline tabs in double quoted",
+          "input": {
+            "yaml": "\"1 inline\\ttab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "KH5V/01: Inline tabs in double quoted",
+          "input": {
+            "yaml": "\"2 inline\\\ttab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "KH5V/02: Inline tabs in double quoted",
+          "input": {
+            "yaml": "\"3 inline\ttab\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "KK5P: Various combinations of explicit block mappings",
+          "input": {
+            "yaml": "complex1:\n  ? - a\ncomplex2:\n  ? - a\n  : b\ncomplex3:\n  ? - a\n  : >\n    b\ncomplex4:\n  ? >\n    a\n  :\ncomplex5:\n  ? - a\n  : - b\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "KMK3: Block Submapping",
+          "input": {
+            "yaml": "foo:\n  bar: 1\nbaz: 2\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "KS4U: Invalid item after end of flow sequence",
+          "input": {
+            "yaml": "---\n[\nsequence item\n]\ninvalid item\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "L24T/00: Trailing line of spaces",
+          "input": {
+            "yaml": "foo: |\n  x\n   \n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "L24T/01: Trailing line of spaces",
+          "input": {
+            "yaml": "foo: |\n  x\n   "
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "L94M: Tags in Explicit Mapping",
+          "input": {
+            "yaml": "? !!str a\n: !!int 47\n? c\n: !!str d\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "L9U5: Spec Example 7.11. Plain Implicit Keys",
+          "input": {
+            "yaml": "implicit block key : [\n  implicit flow key : value,\n ]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "LE5A: Spec Example 7.24. Flow Nodes",
+          "input": {
+            "yaml": "- !!str \"a\"\n- 'b'\n- &anchor \"c\"\n- *anchor\n- !!str\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "LHL4: Invalid tag",
+          "input": {
+            "yaml": "---\n!invalid{}tag scalar\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "LP6E: Whitespace After Scalars in Flow",
+          "input": {
+            "yaml": "- [a, b , c ]\n- { \"a\"  : b\n   , c : 'd' ,\n   e   : \"f\"\n  }\n- [      ]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "LQZ7: Spec Example 7.4. Double Quoted Implicit Keys",
+          "input": {
+            "yaml": "\"implicit block key\" : [\n  \"implicit flow key\" : value,\n ]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "LX3P: Implicit Flow Mapping Key on one line",
+          "input": {
+            "yaml": "[flow]: block\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "M29M: Literal Block Scalar",
+          "input": {
+            "yaml": "a: |\n ab\n \n cd\n ef\n \n\n...\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "M2N8/00: Question mark edge cases",
+          "input": {
+            "yaml": "- ? : x\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "M2N8/01: Question mark edge cases",
+          "input": {
+            "yaml": "? []: x\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "M5C3: Spec Example 8.21. Block Scalar Nodes",
+          "input": {
+            "yaml": "literal: |2\n  value\nfolded:\n   !foo\n  >1\n value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "M5DY: Spec Example 2.11. Mapping between Sequences",
+          "input": {
+            "yaml": "? - Detroit Tigers\n  - Chicago cubs\n:\n  - 2001-07-23\n\n? [ New York Yankees,\n    Atlanta Braves ]\n: [ 2001-07-02, 2001-08-12,\n    2001-08-14 ]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "M6YH: Block sequence indentation",
+          "input": {
+            "yaml": "- |\n x\n-\n foo: bar\n-\n - 42\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "M7NX: Nested flow collections",
+          "input": {
+            "yaml": "---\n{\n a: [\n  b, c, {\n   d: [e, f]\n  }\n ]\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "M9B4: Spec Example 8.7. Literal Scalar",
+          "input": {
+            "yaml": "|\n literal\n \ttext\n\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MJS9: Spec Example 6.7. Block Folding",
+          "input": {
+            "yaml": ">\n  foo \n \n  \t bar\n\n  baz\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MUS6/00: Directive variants",
+          "input": {
+            "yaml": "%YAML 1.1#...\n---\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "MUS6/01: Directive variants",
+          "input": {
+            "yaml": "%YAML 1.2\n---\n%YAML 1.2\n---\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "MUS6/02: Directive variants",
+          "input": {
+            "yaml": "%YAML  1.1\n---\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MUS6/03: Directive variants",
+          "input": {
+            "yaml": "%YAML \t 1.1\n---\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MUS6/04: Directive variants",
+          "input": {
+            "yaml": "%YAML 1.1  # comment\n---\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MUS6/05: Directive variants",
+          "input": {
+            "yaml": "%YAM 1.1\n---\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MUS6/06: Directive variants",
+          "input": {
+            "yaml": "%YAMLL 1.1\n---\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MXS3: Flow Mapping in Block Sequence",
+          "input": {
+            "yaml": "- {a: b}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MYW6: Block Scalar Strip",
+          "input": {
+            "yaml": "|-\n ab\n \n \n...\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "MZX3: Non-Specific Tags on Scalars",
+          "input": {
+            "yaml": "- plain\n- \"double quoted\"\n- 'single quoted'\n- >\n  block\n- plain again\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "N4JP: Bad indentation in mapping",
+          "input": {
+            "yaml": "map:\n  key1: \"quoted1\"\n key2: \"bad indentation\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "N782: Invalid document markers in flow style",
+          "input": {
+            "yaml": "[\n--- ,\n...\n]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "NAT4: Various empty or newline only quoted strings",
+          "input": {
+            "yaml": "---\na: '\n  '\nb: '  \n  '\nc: \"\n  \"\nd: \"  \n  \"\ne: '\n\n  '\nf: \"\n\n  \"\ng: '\n\n\n  '\nh: \"\n\n\n  \"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "NB6Z: Multiline plain value with tabs on empty lines",
+          "input": {
+            "yaml": "key:\n  value\n  with\n  \t\n  tabs\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "NHX8: Empty Lines at End of Document",
+          "input": {
+            "yaml": ":\n\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "NJ66: Multiline plain flow mapping key",
+          "input": {
+            "yaml": "---\n- { single line: value}\n- { multi\n  line: value}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "NP9H: Spec Example 7.5. Double Quoted Line Breaks",
+          "input": {
+            "yaml": "\"folded \nto a space,\t\n \nto a line feed, or \t\\\n \\ \tnon-content\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "P2AD: Spec Example 8.1. Block Scalar Header",
+          "input": {
+            "yaml": "- | # Empty header↓\n literal\n- >1 # Indentation indicator↓\n  folded\n- |+ # Chomping indicator↓\n keep\n\n- >1- # Both indicators↓\n  strip\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "P2EQ: Invalid sequene item on same line as previous item",
+          "input": {
+            "yaml": "---\n- { y: z }- invalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "P76L: Spec Example 6.19. Secondary Tag Handle",
+          "input": {
+            "yaml": "%TAG !! tag:example.com,2000:app/\n---\n!!int 1 - 3 # Interval, not integer\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "P94K: Spec Example 6.11. Multi-Line Comments",
+          "input": {
+            "yaml": "key:    # Comment\n        # lines\n  value\n\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "PBJ2: Spec Example 2.3. Mapping Scalars to Sequences",
+          "input": {
+            "yaml": "american:\n  - Boston Red Sox\n  - Detroit Tigers\n  - New York Yankees\nnational:\n  - New York Mets\n  - Chicago Cubs\n  - Atlanta Braves\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "PRH3: Spec Example 7.9. Single Quoted Lines",
+          "input": {
+            "yaml": "' 1st non-empty\n\n 2nd non-empty \n\t3rd non-empty '\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "PW8X: Anchors on Empty Scalars",
+          "input": {
+            "yaml": "- &a\n- a\n-\n  &a : a\n  b: &b\n-\n  &c : &a\n-\n  ? &d\n-\n  ? &e\n  : &a\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Q4CL: Trailing content after quoted value",
+          "input": {
+            "yaml": "key1: \"quoted1\"\nkey2: \"quoted2\" trailing content\nkey3: \"quoted3\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Q5MG: Tab at beginning of line followed by a flow mapping",
+          "input": {
+            "yaml": "\t{}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Q88A: Spec Example 7.23. Flow Content",
+          "input": {
+            "yaml": "- [ a, b ]\n- { a: b }\n- \"a\"\n- 'b'\n- c\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Q8AD: Spec Example 7.5. Double Quoted Line Breaks [1.3]",
+          "input": {
+            "yaml": "---\n\"folded \nto a space,\n \nto a line feed, or \t\\\n \\ \tnon-content\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Q9WF: Spec Example 6.12. Separation Spaces",
+          "input": {
+            "yaml": "{ first: Sammy, last: Sosa }:\n# Statistics:\n  hr:  # Home runs\n     65\n  avg: # Average\n   0.278\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "QB6E: Wrong indented multiline quoted scalar",
+          "input": {
+            "yaml": "---\nquoted: \"a\nb\nc\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "QF4Y: Spec Example 7.19. Single Pair Flow Mappings",
+          "input": {
+            "yaml": "[\nfoo: bar\n]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "QT73: Comment and document-end marker",
+          "input": {
+            "yaml": "# comment\n...\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "R4YG: Spec Example 8.2. Block Indentation Indicator",
+          "input": {
+            "yaml": "- |\n detected\n- >\n \n  \n  # detected\n- |1\n  explicit\n- >\n \t\n detected\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "R52L: Nested flow mapping sequence and mappings",
+          "input": {
+            "yaml": "---\n{ top1: [item1, {key2: value2}, item3], top2: value2 }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "RHX7: YAML directive without document end marker",
+          "input": {
+            "yaml": "---\nkey: value\n%YAML 1.2\n---\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "RLU9: Sequence Indent",
+          "input": {
+            "yaml": "foo:\n- 42\nbar:\n  - 44\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "RR7F: Mixed Block Mapping (implicit to explicit)",
+          "input": {
+            "yaml": "a: 4.2\n? d\n: 23\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "RTP8: Spec Example 9.2. Document Markers",
+          "input": {
+            "yaml": "%YAML 1.2\n---\nDocument\n... # Suffix\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "RXY3: Invalid document-end marker in single quoted string",
+          "input": {
+            "yaml": "---\n'\n...\n'\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "RZP5: Various Trailing Comments [1.3]",
+          "input": {
+            "yaml": "a: \"double\n  quotes\" # lala\nb: plain\n value  # lala\nc  : #lala\n  d\n? # lala\n - seq1\n: # lala\n - #lala\n  seq2\ne: &node # lala\n - x: y\nblock: > # lala\n  abcde\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "S3PD: Spec Example 8.18. Implicit Block Mapping Entries",
+          "input": {
+            "yaml": "plain key: in-line value\n: # Both empty\n\"quoted key\":\n- entry\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "S4GJ: Invalid text after block scalar indicator",
+          "input": {
+            "yaml": "---\nfolded: > first line\n  second line\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "S4JQ: Spec Example 6.28. Non-Specific Tags",
+          "input": {
+            "yaml": "# Assuming conventional resolution:\n- \"12\"\n- 12\n- ! 12\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "S4T7: Document with footer",
+          "input": {
+            "yaml": "aaa: bbb\n...\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "S7BG: Colon followed by comma",
+          "input": {
+            "yaml": "---\n- :,\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "S98Z: Block scalar with more spaces than first content line",
+          "input": {
+            "yaml": "empty block scalar: >\n \n  \n   \n # comment\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "S9E8: Spec Example 5.3. Block Structure Indicators",
+          "input": {
+            "yaml": "sequence:\n- one\n- two\nmapping:\n  ? sky\n  : blue\n  sea : green\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "SBG9: Flow Sequence in Flow Mapping",
+          "input": {
+            "yaml": "{a: [b, c], [d, e]: f}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "SF5V: Duplicate YAML directive",
+          "input": {
+            "yaml": "%YAML 1.2\n%YAML 1.2\n---\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "SKE5: Anchor before zero indented sequence",
+          "input": {
+            "yaml": "---\nseq:\n &anchor\n- a\n- b\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "SM9W/00: Single character streams",
+          "input": {
+            "yaml": "-"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "SM9W/01: Single character streams",
+          "input": {
+            "yaml": ":"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "SR86: Anchor plus Alias",
+          "input": {
+            "yaml": "key1: &a value\nkey2: &b *a\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "SSW6: Spec Example 7.7. Single Quoted Characters [1.3]",
+          "input": {
+            "yaml": "---\n'here''s to \"quotes\"'\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "SU5Z: Comment without whitespace after doublequoted scalar",
+          "input": {
+            "yaml": "key: \"value\"# invalid comment\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "SU74: Anchor and alias as mapping key",
+          "input": {
+            "yaml": "key1: &alias value1\n&b *alias : value2\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "SY6V: Anchor before sequence entry on same line",
+          "input": {
+            "yaml": "&anchor - sequence entry\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "SYW4: Spec Example 2.2. Mapping Scalars to Scalars",
+          "input": {
+            "yaml": "hr:  65    # Home runs\navg: 0.278 # Batting average\nrbi: 147   # Runs Batted In\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "T26H: Spec Example 8.8. Literal Content [1.3]",
+          "input": {
+            "yaml": "--- |\n \n  \n  literal\n   \n  \n  text\n\n # Comment\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "T4YY: Spec Example 7.9. Single Quoted Lines [1.3]",
+          "input": {
+            "yaml": "---\n' 1st non-empty\n\n 2nd non-empty \n 3rd non-empty '\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "T5N4: Spec Example 8.7. Literal Scalar [1.3]",
+          "input": {
+            "yaml": "--- |\n literal\n \ttext\n\n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "T833: Flow mapping missing a separating comma",
+          "input": {
+            "yaml": "---\n{\n foo: 1\n bar: 2 }\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "TD5N: Invalid scalar after sequence",
+          "input": {
+            "yaml": "- item1\n- item2\ninvalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "TE2A: Spec Example 8.16. Block Mappings",
+          "input": {
+            "yaml": "block mapping:\n key: value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "TL85: Spec Example 6.8. Flow Folding",
+          "input": {
+            "yaml": "\"\n  foo \n \n  \t bar\n\n  baz\n\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "TS54: Folded Block Scalar",
+          "input": {
+            "yaml": ">\n ab\n cd\n \n ef\n\n\n gh\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "U3C3: Spec Example 6.16. “TAG” directive",
+          "input": {
+            "yaml": "%TAG !yaml! tag:yaml.org,2002:\n---\n!yaml!str \"foo\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "U3XV: Node and Mapping Key Anchors",
+          "input": {
+            "yaml": "---\ntop1: &node1\n  &k1 key1: one\ntop2: &node2 # comment\n  key2: two\ntop3:\n  &k3 key3: three\ntop4:\n  &node4\n  &k4 key4: four\ntop5:\n  &node5\n  key5: five\ntop6: &val6\n  six\ntop7:\n  &val7 seven\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "U44R: Bad indentation in mapping (2)",
+          "input": {
+            "yaml": "map:\n  key1: \"quoted1\"\n   key2: \"bad indentation\"\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "U99R: Invalid comma in tag",
+          "input": {
+            "yaml": "- !!str, xxx\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "UDM2: Plain URL in flow mapping",
+          "input": {
+            "yaml": "- { url: http://example.org }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "UDR7: Spec Example 5.4. Flow Collection Indicators",
+          "input": {
+            "yaml": "sequence: [ one, two, ]\nmapping: { sky: blue, sea: green }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "UGM3: Spec Example 2.27. Invoice",
+          "input": {
+            "yaml": "--- !<tag:clarkevans.com,2002:invoice>\ninvoice: 34843\ndate   : 2001-01-23\nbill-to: &id001\n    given  : Chris\n    family : Dumars\n    address:\n        lines: |\n            458 Walkman Dr.\n            Suite #292\n        city    : Royal Oak\n        state   : MI\n        postal  : 48046\nship-to: *id001\nproduct:\n    - sku         : BL394D\n      quantity    : 4\n      description : Basketball\n      price       : 450.00\n    - sku         : BL4438H\n      quantity    : 1\n      description : Super Hoop\n      price       : 2392.00\ntax  : 251.42\ntotal: 4443.52\ncomments:\n    Late afternoon is best.\n    Backup contact is Nancy\n    Billsmer @ 338-4338.\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "UKK6/00: Syntax character edge cases",
+          "input": {
+            "yaml": "- :\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "UKK6/01: Syntax character edge cases",
+          "input": {
+            "yaml": "::\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "UKK6/02: Syntax character edge cases",
+          "input": {
+            "yaml": "!\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "UV7Q: Legal tab after indentation",
+          "input": {
+            "yaml": "x:\n - x\n  \tx\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "V55R: Aliases in Block Sequence",
+          "input": {
+            "yaml": "- &a a\n- &b b\n- *a\n- *b\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "V9D5: Spec Example 8.19. Compact Block Mappings",
+          "input": {
+            "yaml": "- sun: yellow\n- ? earth: blue\n  : moon: white\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "VJP3/00: Flow collections over many lines",
+          "input": {
+            "yaml": "k: {\nk\n:\nv\n}\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "VJP3/01: Flow collections over many lines",
+          "input": {
+            "yaml": "k: {\n k\n :\n v\n }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "W42U: Spec Example 8.15. Block Sequence Entry Types",
+          "input": {
+            "yaml": "- # Empty\n- |\n block node\n- - one # Compact\n  - two # sequence\n- one: two # Compact mapping\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "W5VH: Allowed characters in alias",
+          "input": {
+            "yaml": "a: &:@*!$\"<foo>: scalar a\nb: *:@*!$\"<foo>:\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "W9L4: Literal block scalar with more spaces in first line",
+          "input": {
+            "yaml": "---\nblock scalar: |\n     \n  more spaces at the beginning\n  are invalid\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "WZ62: Spec Example 7.2. Empty Content",
+          "input": {
+            "yaml": "{\n  foo : !!str,\n  !!str : bar,\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "X38W: Aliases in Flow Objects",
+          "input": {
+            "yaml": "{ &a [a, &b b]: *b, *a : [c, *b, d]}\n"
+          },
+          "error": {
+            "kind": "duplicate_key"
+          }
+        },
+        {
+          "name": "X4QW: Comment without whitespace after block scalar indicator",
+          "input": {
+            "yaml": "block: ># comment\n  scalar\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "X8DW: Explicit key and value seperated by comment",
+          "input": {
+            "yaml": "---\n? key\n# comment\n: value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "XLQ9: Multiline scalar that looks like a YAML directive",
+          "input": {
+            "yaml": "---\nscalar\n%YAML 1.2\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "XV9V: Spec Example 6.5. Empty Lines [1.3]",
+          "input": {
+            "yaml": "Folding:\n  \"Empty line\n\n  as a line feed\"\nChomping: |\n  Clipped empty lines\n \n\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "XW4D: Various Trailing Comments",
+          "input": {
+            "yaml": "a: \"double\n  quotes\" # lala\nb: plain\n value  # lala\nc  : #lala\n  d\n? # lala\n - seq1\n: # lala\n - #lala\n  seq2\ne:\n &node # lala\n - x: y\nblock: > # lala\n  abcde\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Y2GN: Anchor with colon in the middle",
+          "input": {
+            "yaml": "---\nkey: &an:chor value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Y79Y/000: Tabs in various contexts",
+          "input": {
+            "yaml": "foo: |\n\t\nbar: 1\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Y79Y/001: Tabs in various contexts",
+          "input": {
+            "yaml": "foo: |\n \t\nbar: 1\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Y79Y/002: Tabs in various contexts",
+          "input": {
+            "yaml": "- [\n\t\n foo\n ]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Y79Y/003: Tabs in various contexts",
+          "input": {
+            "yaml": "- [\n\tfoo,\n foo\n ]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Y79Y/004: Tabs in various contexts",
+          "input": {
+            "yaml": "-\t-\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Y79Y/005: Tabs in various contexts",
+          "input": {
+            "yaml": "- \t-\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Y79Y/006: Tabs in various contexts",
+          "input": {
+            "yaml": "?\t-\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Y79Y/007: Tabs in various contexts",
+          "input": {
+            "yaml": "? -\n:\t-\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Y79Y/008: Tabs in various contexts",
+          "input": {
+            "yaml": "?\tkey:\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Y79Y/009: Tabs in various contexts",
+          "input": {
+            "yaml": "? key:\n:\tkey:\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Y79Y/010: Tabs in various contexts",
+          "input": {
+            "yaml": "-\t-1\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "YD5X: Spec Example 2.5. Sequence of Sequences",
+          "input": {
+            "yaml": "- [name        , hr, avg  ]\n- [Mark McGwire, 65, 0.278]\n- [Sammy Sosa  , 63, 0.288]\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "YJV2: Dash in flow sequence",
+          "input": {
+            "yaml": "[-]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "Z67P: Spec Example 8.21. Block Scalar Nodes [1.3]",
+          "input": {
+            "yaml": "literal: |2\n  value\nfolded: !foo >1\n value\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "Z9M4: Spec Example 6.22. Global Tag Prefix",
+          "input": {
+            "yaml": "%TAG !e! tag:example.com,2000:app/\n---\n- !e!foo \"bar\"\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "ZCZ6: Invalid mapping in plain single line value",
+          "input": {
+            "yaml": "a: b: c: d\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "ZF4X: Spec Example 2.6. Mapping of Mappings",
+          "input": {
+            "yaml": "Mark McGwire: {hr: 65, avg: 0.278}\nSammy Sosa: {\n    hr: 63,\n    avg: 0.288\n  }\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "ZH7C: Anchors in Mapping",
+          "input": {
+            "yaml": "&a a: b\nc: &d d\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "ZK9H: Nested top level flow mapping",
+          "input": {
+            "yaml": "{ key: [[[\n  value\n ]]]\n}\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "ZL4Z: Invalid nested mapping",
+          "input": {
+            "yaml": "---\na: 'b': c\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "ZVH3: Wrong indented sequence item",
+          "input": {
+            "yaml": "- key: value\n - item1\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        },
+        {
+          "name": "ZWK4: Key with anchor after missing explicit mapping value",
+          "input": {
+            "yaml": "---\na: 1\n? b\n&anchor c: 3\n"
+          },
+          "expect": {
+            "loads": true
+          }
+        },
+        {
+          "name": "ZXT5: Implicit key followed by newline and adjacent value",
+          "input": {
+            "yaml": "[ \"key\"\n  :value ]\n"
+          },
+          "error": {
+            "kind": "invalid_yaml"
+          }
+        }
+      ]
+    }
+  }
+}

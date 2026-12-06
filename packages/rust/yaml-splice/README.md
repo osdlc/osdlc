@@ -258,10 +258,19 @@ fields and want the smallest possible diff, or output that matches JavaScript's
 | A U+FEFF never ends up at byte zero | conformance `a_key_starting_with_u_feff_is_quoted_so_it_is_not_read_as_a_bom`, `a_remove_that_would_leave_u_feff_at_byte_zero_is_refused` |
 | `edit_frontmatter` returns split form | `edit::frontmatter_tests::appending_to_an_unterminated_block_returns_split_form`, `removing_the_last_key_leaves_no_trailing_newline` |
 | New values match the npm `yaml` package | `render::tests`, expected strings captured from `yaml` 2.9.0 |
+| Every single-document case of the YAML test suite loads, or is refused, as the suite says | `yaml_test_suite`, the family's `load_accept` and `load_value` sections |
 
 The conformance cases are in `tests/fixtures/conformance.json`, a
 language-neutral file, so a binding of this crate in another language can run
 the same cases. Coverage is not measured.
+
+The crate is the reference of the `yaml-splice` conformance family,
+[`packages/conformance/yaml-splice/`](../../conformance/yaml-splice/README.md).
+Its `load_accept` and `load_value` sections are imported from the
+[YAML test suite](https://github.com/yaml/yaml-test-suite), and its
+[SPEC.md](../../conformance/yaml-splice/SPEC.md) says how the family reads
+YAML and where this crate does not yet. Regenerate them with
+`cargo run -p yaml-splice --example conformance-write`.
 
 ## Platforms
 
