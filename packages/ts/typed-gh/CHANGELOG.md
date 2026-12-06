@@ -1,5 +1,12 @@
 # @osdlc/typed-gh
 
+## 0.20.2
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+
 ## 0.20.1
 
 ### Patch Changes

@@ -66,6 +66,29 @@ gone with `tmux ls`.
 - **Inferred.** Session names should stick to `[A-Za-z0-9_-]` to avoid silent rewrites and the
   name collisions they cause.
 
+## Listing every session (added 2026-12-05)
+
+Checked on tmux 3.8 against a throwaway server (`TMUX_TMPDIR` set to a fresh directory); see
+`tests/tmux-live.test.ts`.
+
+- **Verified.** A session holds user options: `set-option -t <name> @agent-seat-session <value>`
+  stores a value, and it can be set in the same invocation as `new-session` after a `;` word.
+- **Verified.** `tmux list-sessions -F '#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{session_path}'`
+  prints one line per session on the server. An unset option prints as empty.
+- **Verified.** `session_path` is the folder the session was opened in (`-c`), as given, and
+  stays when the program changes folder or the pane is dead. `pane_current_path` is the
+  resolved current folder (`/private/tmp/x` for `/tmp/x` on macOS) and empty for a dead pane.
+- **Verified (CI, Linux).** Right after `new-session -c <dir>`, `pane_current_path` can still
+  be the server's own folder: the new process has not changed folder yet. `list` therefore
+  reads `session_path`.
+- **Verified.** Under `LANG=C` or an empty environment, tmux printed `_` for each tab of the
+  format and for each non-ASCII character of a path (`probe_0__/private/tmp/w_rk`). With `-u`
+  (`tmux -u list-sessions …`) the tabs and the path came out whole in both.
+- **Verified.** With no server, the command exits 1 and stderr says `no server running on <socket>`
+  or `error connecting to <socket> (No such file or directory)`.
+- **Inferred.** The value is stored base64url so an id with a tab, a newline or a `#` cannot break
+  the line format.
+
 ## Open questions
 
 - How to detect idle vs. busy without polling `capture-pane` on a timer.
