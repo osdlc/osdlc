@@ -52,6 +52,14 @@ of them.
   `<crate>/vX.Y.Z`, for example `etag-write/v0.1.0`, and gets a GitHub
   release. The crate name keeps one crate's tags apart from another's, so
   it must be unique across `packages/rust/`.
+- A crate takes the bare name when it is free on crates.io: `agent-install`,
+  `detect-harness`. When the bare name is taken, it takes the `osdlc-`
+  prefix and keeps the bare name as its library name with `[lib] name`, so
+  code still writes `use agent_call::…`: `osdlc-agent-call`,
+  `osdlc-cli-tool`. `osdlc-file-lock`, named before this rule, is imported
+  as `osdlc_file_lock`. The directory is the package name, as
+  [S-package-shape-rs](../docs/planning/standards/S-package-shape-rs.md)
+  requires.
 - Composite GitHub Actions live in `packages/gh-actions/<name>/`. They are
   not published to a registry: callers reference them by path and commit,
   and all of them share one version tag, `v1`.
