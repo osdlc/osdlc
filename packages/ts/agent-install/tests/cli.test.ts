@@ -52,6 +52,12 @@ describe('agent-install', () => {
     )
   })
 
+  test.runIf(posix)('downloads go under RUNNER_TEMP from the context', async () => {
+    const { ctx, calls } = context()
+    expect(await main(['claude'], ctx, '0.1.0')).toBe(0)
+    expect(calls.map((c) => c.cwd)).toEqual(Array(calls.length).fill(join(dir, 'agent-install')))
+  })
+
   test.runIf(posix)('--json prints one document with what was installed', async () => {
     const { ctx, out } = context()
     expect(await main(['claude', '--json'], ctx, '0.1.0')).toBe(0)

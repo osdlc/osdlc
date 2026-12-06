@@ -990,17 +990,26 @@ impl From<BaseDirs> for OsDefaults {
 /// would land in the working directory. An empty `HOME` is already unset in
 /// `dirs`. Unlike the TypeScript package, this does not then ask the OS
 /// account for its home, because that lookup needs `unsafe` code.
-#[cfg(not(windows))]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "this is the one place that resolves the home directory"
-)]
-fn home_dir() -> Option<PathBuf> {
+///
+/// The counterpart of `homeDir` in `@osdlc/tiered-dirs`. On Windows `dirs`
+/// reads the profile folder from the OS, not `USERPROFILE`.
+///
+/// **Stability:** stable in 0.x.
+///
+/// ```
+/// if let Some(home) = tiered_dirs::home_dir() {
+///     assert!(home.is_absolute());
+/// }
+/// ```
+pub fn home_dir() -> Option<PathBuf> {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "this is the one place that resolves the home directory"
+    )]
     absolute_home(dirs::home_dir())
 }
 
 /// `home`, unless it is relative.
-#[cfg(not(windows))]
 fn absolute_home(home: Option<PathBuf>) -> Option<PathBuf> {
     home.filter(|home| home.is_absolute())
 }

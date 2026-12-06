@@ -1,0 +1,1874 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.14.0",
+  "sections": {
+    "argv": {
+      "description": "Every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call (argv and the config it reads on stdin). A request's command line is built for this OS, so cases with a request run on POSIX only.",
+      "cases": [
+        {
+          "name": "tmuxCreateArgv",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "sd-70467eff2e0a",
+            "-c",
+            "/work/app",
+            "--",
+            "claude",
+            "--",
+            "go"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxCreateArgv with a session id",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": "pr 7"
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "sd-pr_7-4e959588",
+            "-c",
+            "/work/app",
+            "--",
+            "env",
+            "AGENT_SEAT_SESSION_ID=pr 7",
+            "claude",
+            "--",
+            "go",
+            ";",
+            "set-option",
+            "-t",
+            "sd-pr_7-4e959588",
+            "@agent-seat-session",
+            "cHIgNw"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxCreateArgv waiting",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "wait": {
+                  "runId": "run-1",
+                  "timeoutMs": 1000
+                }
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "sd-run-1",
+            "-c",
+            "/work/app",
+            "--",
+            "claude",
+            "--",
+            "go",
+            ";",
+            "set-option",
+            "-t",
+            "sd-run-1",
+            "remain-on-exit",
+            "on"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxCreateArgv waiting with an id",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": "pr 7",
+                "wait": {
+                  "runId": "run-1",
+                  "timeoutMs": 1000
+                }
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "sd-run-1-pr_7-4e959588",
+            "-c",
+            "/work/app",
+            "--",
+            "env",
+            "AGENT_SEAT_SESSION_ID=pr 7",
+            "claude",
+            "--",
+            "go",
+            ";",
+            "set-option",
+            "-t",
+            "sd-run-1-pr_7-4e959588",
+            "remain-on-exit",
+            "on",
+            ";",
+            "set-option",
+            "-t",
+            "sd-run-1-pr_7-4e959588",
+            "@agent-seat-session",
+            "cHIgNw"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxCreateArgv: an argument ending in ; goes as one shell string",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "sh",
+                  "-c",
+                  "echo a;"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "sd-70467eff2e0a",
+            "-c",
+            "/work/app",
+            "--",
+            "exec sh -c 'echo a;'"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxCreateArgv with env",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "env": {
+                  "A": "1"
+                }
+              }
+            ]
+          },
+          "expect": [
+            "new-session",
+            "-d",
+            "-s",
+            "sd-70467eff2e0a",
+            "-c",
+            "/work/app",
+            "--",
+            "env",
+            "A=1",
+            "claude",
+            "--",
+            "go"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxCreateArgv: an empty argv",
+          "input": {
+            "fn": "tmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [],
+                "title": "fix it"
+              }
+            ]
+          },
+          "error": {
+            "kind": "empty_argv",
+            "message": "empty argv"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxPaneStatusArgv",
+          "input": {
+            "fn": "tmuxPaneStatusArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "display-message",
+            "-p",
+            "-t",
+            "=sd-abc:",
+            "#{pane_dead} #{pane_dead_status}"
+          ]
+        },
+        {
+          "name": "tmuxLoadBufferArgv",
+          "input": {
+            "fn": "tmuxLoadBufferArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "load-buffer",
+            "-b",
+            "sd-abc-buf",
+            "-"
+          ]
+        },
+        {
+          "name": "tmuxPasteBufferArgv",
+          "input": {
+            "fn": "tmuxPasteBufferArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "paste-buffer",
+            "-p",
+            "-d",
+            "-b",
+            "sd-abc-buf",
+            "-t",
+            "=sd-abc:"
+          ]
+        },
+        {
+          "name": "tmuxSendEnterArgv",
+          "input": {
+            "fn": "tmuxSendEnterArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "send-keys",
+            "-t",
+            "=sd-abc:",
+            "Enter"
+          ]
+        },
+        {
+          "name": "tmuxHasSessionArgv",
+          "input": {
+            "fn": "tmuxHasSessionArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "has-session",
+            "-t",
+            "=sd-abc"
+          ]
+        },
+        {
+          "name": "tmuxAttachArgv",
+          "input": {
+            "fn": "tmuxAttachArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "attach-session",
+            "-t",
+            "=sd-abc"
+          ]
+        },
+        {
+          "name": "tmuxSwitchClientArgv",
+          "input": {
+            "fn": "tmuxSwitchClientArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "switch-client",
+            "-t",
+            "=sd-abc"
+          ]
+        },
+        {
+          "name": "tmuxCapturePaneArgv",
+          "input": {
+            "fn": "tmuxCapturePaneArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "capture-pane",
+            "-p",
+            "-t",
+            "=sd-abc:"
+          ]
+        },
+        {
+          "name": "tmuxKillSessionArgv",
+          "input": {
+            "fn": "tmuxKillSessionArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "kill-session",
+            "-t",
+            "=sd-abc"
+          ]
+        },
+        {
+          "name": "tmuxInterruptArgv",
+          "input": {
+            "fn": "tmuxInterruptArgv",
+            "args": [
+              "sd-abc"
+            ]
+          },
+          "expect": [
+            "send-keys",
+            "-t",
+            "=sd-abc:",
+            "Escape"
+          ]
+        },
+        {
+          "name": "tmuxHasSessionArgv with a dotted name",
+          "input": {
+            "fn": "tmuxHasSessionArgv",
+            "args": [
+              "sd-a.b:c"
+            ]
+          },
+          "expect": [
+            "has-session",
+            "-t",
+            "=sd-a.b:c"
+          ]
+        },
+        {
+          "name": "tmuxListSessionsArgv",
+          "input": {
+            "fn": "tmuxListSessionsArgv",
+            "args": []
+          },
+          "expect": [
+            "list-sessions",
+            "-F",
+            "#{session_name}"
+          ]
+        },
+        {
+          "name": "tmuxListAllArgv",
+          "input": {
+            "fn": "tmuxListAllArgv",
+            "args": []
+          },
+          "expect": [
+            "-u",
+            "list-sessions",
+            "-F",
+            "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
+          ]
+        },
+        {
+          "name": "weztermSpawnArgv",
+          "input": {
+            "fn": "weztermSpawnArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it"
+              },
+              false
+            ]
+          },
+          "expect": [
+            "cli",
+            "spawn",
+            "--cwd",
+            "/work/app",
+            "--",
+            "claude",
+            "--",
+            "go"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "weztermSpawnArgv in a new window with an id",
+          "input": {
+            "fn": "weztermSpawnArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": "s1"
+              },
+              true
+            ]
+          },
+          "expect": [
+            "cli",
+            "spawn",
+            "--cwd",
+            "/work/app",
+            "--new-window",
+            "--",
+            "env",
+            "AGENT_SEAT_SESSION_ID=s1",
+            "claude",
+            "--",
+            "go"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "weztermListArgv",
+          "input": {
+            "fn": "weztermListArgv",
+            "args": []
+          },
+          "expect": [
+            "cli",
+            "list",
+            "--format",
+            "json"
+          ]
+        },
+        {
+          "name": "weztermSendTextArgv pasted from stdin",
+          "input": {
+            "fn": "weztermSendTextArgv",
+            "args": [
+              3,
+              false,
+              null
+            ]
+          },
+          "expect": [
+            "cli",
+            "send-text",
+            "--pane-id",
+            "3"
+          ]
+        },
+        {
+          "name": "weztermSendTextArgv no-paste with text",
+          "input": {
+            "fn": "weztermSendTextArgv",
+            "args": [
+              3,
+              true,
+              "\r"
+            ]
+          },
+          "expect": [
+            "cli",
+            "send-text",
+            "--pane-id",
+            "3",
+            "--no-paste",
+            "\r"
+          ]
+        },
+        {
+          "name": "weztermActivateArgv",
+          "input": {
+            "fn": "weztermActivateArgv",
+            "args": [
+              12
+            ]
+          },
+          "expect": [
+            "cli",
+            "activate-pane",
+            "--pane-id",
+            "12"
+          ]
+        },
+        {
+          "name": "weztermGetTextArgv",
+          "input": {
+            "fn": "weztermGetTextArgv",
+            "args": [
+              0
+            ]
+          },
+          "expect": [
+            "cli",
+            "get-text",
+            "--pane-id",
+            "0"
+          ]
+        },
+        {
+          "name": "weztermKillPaneArgv",
+          "input": {
+            "fn": "weztermKillPaneArgv",
+            "args": [
+              7
+            ]
+          },
+          "expect": [
+            "cli",
+            "kill-pane",
+            "--pane-id",
+            "7"
+          ]
+        },
+        {
+          "name": "cmuxCreateArgv",
+          "input": {
+            "fn": "cmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "expect": [
+            "workspace",
+            "create",
+            "--name",
+            "fix it",
+            "--cwd",
+            "/work/app",
+            "--command",
+            "claude -- go",
+            "--focus",
+            "false"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "cmuxCreateArgv with a session id",
+          "input": {
+            "fn": "cmuxCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": "pr 7"
+              }
+            ]
+          },
+          "expect": [
+            "workspace",
+            "create",
+            "--name",
+            "fix it",
+            "--description",
+            "agent-seat:pr_7-4e959588",
+            "--cwd",
+            "/work/app",
+            "--command",
+            "AGENT_SEAT_SESSION_ID='pr 7' claude -- go",
+            "--focus",
+            "false"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "cmuxSessionsArgv",
+          "input": {
+            "fn": "cmuxSessionsArgv",
+            "args": [
+              "/work/app"
+            ]
+          },
+          "expect": [
+            "sessions",
+            "list",
+            "--cwd",
+            "/work/app",
+            "--json"
+          ]
+        },
+        {
+          "name": "cmuxWorkspaceListArgv",
+          "input": {
+            "fn": "cmuxWorkspaceListArgv",
+            "args": []
+          },
+          "expect": [
+            "--json",
+            "workspace",
+            "list"
+          ]
+        },
+        {
+          "name": "cmuxSendArgv with a surface",
+          "input": {
+            "fn": "cmuxSendArgv",
+            "args": [
+              "ws1/sf2",
+              "-x hello"
+            ]
+          },
+          "expect": [
+            "send",
+            "--workspace",
+            "ws1",
+            "--surface",
+            "sf2",
+            "--",
+            "-x hello"
+          ]
+        },
+        {
+          "name": "cmuxSendArgv without a surface",
+          "input": {
+            "fn": "cmuxSendArgv",
+            "args": [
+              "ws1",
+              "hello"
+            ]
+          },
+          "expect": [
+            "send",
+            "--workspace",
+            "ws1",
+            "--",
+            "hello"
+          ]
+        },
+        {
+          "name": "cmuxSendEnterArgv",
+          "input": {
+            "fn": "cmuxSendEnterArgv",
+            "args": [
+              "ws1/sf2"
+            ]
+          },
+          "expect": [
+            "send-key",
+            "--workspace",
+            "ws1",
+            "--surface",
+            "sf2",
+            "--",
+            "enter"
+          ]
+        },
+        {
+          "name": "cmuxFocusArgv",
+          "input": {
+            "fn": "cmuxFocusArgv",
+            "args": [
+              "ws1/sf2"
+            ]
+          },
+          "expect": [
+            "workspace",
+            "select",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxCloseArgv",
+          "input": {
+            "fn": "cmuxCloseArgv",
+            "args": [
+              "ws1/sf2"
+            ]
+          },
+          "expect": [
+            "workspace",
+            "close",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxReadScreenArgv",
+          "input": {
+            "fn": "cmuxReadScreenArgv",
+            "args": [
+              "ws1"
+            ]
+          },
+          "expect": [
+            "read-screen",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "cmuxReadScreenArgv with an empty surface",
+          "input": {
+            "fn": "cmuxReadScreenArgv",
+            "args": [
+              "ws1/"
+            ]
+          },
+          "expect": [
+            "read-screen",
+            "--workspace",
+            "ws1"
+          ]
+        },
+        {
+          "name": "ottyCreateArgv",
+          "input": {
+            "fn": "ottyCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "expect": [
+            "tab",
+            "new",
+            "--cwd",
+            "/work/app",
+            "--command",
+            "claude -- go",
+            "--title",
+            "fix it [sd-70467eff2e0a]",
+            "--no-focus",
+            "--json"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "ottyCreateArgv with a session id",
+          "input": {
+            "fn": "ottyCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": "pr 7"
+              }
+            ]
+          },
+          "expect": [
+            "tab",
+            "new",
+            "--cwd",
+            "/work/app",
+            "--command",
+            "AGENT_SEAT_SESSION_ID='pr 7' claude -- go",
+            "--title",
+            "fix it [sd-i-pr_7-4e959588]",
+            "--no-focus",
+            "--json"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "ottyListArgv",
+          "input": {
+            "fn": "ottyListArgv",
+            "args": []
+          },
+          "expect": [
+            "pane",
+            "list",
+            "--json"
+          ]
+        },
+        {
+          "name": "ottySendArgv",
+          "input": {
+            "fn": "ottySendArgv",
+            "args": [
+              "p1",
+              "-dash\nline"
+            ]
+          },
+          "expect": [
+            "pane",
+            "send-keys",
+            "--pane",
+            "p1",
+            "--bracketed-paste",
+            "--",
+            "-dash\nline",
+            "key:Enter"
+          ]
+        },
+        {
+          "name": "ottyFocusArgv",
+          "input": {
+            "fn": "ottyFocusArgv",
+            "args": [
+              "p1"
+            ]
+          },
+          "expect": [
+            "pane",
+            "focus",
+            "p1"
+          ]
+        },
+        {
+          "name": "ottyCaptureArgv",
+          "input": {
+            "fn": "ottyCaptureArgv",
+            "args": [
+              "p1"
+            ]
+          },
+          "expect": [
+            "pane",
+            "capture",
+            "--pane",
+            "p1"
+          ]
+        },
+        {
+          "name": "ottyCloseArgv",
+          "input": {
+            "fn": "ottyCloseArgv",
+            "args": [
+              "p1"
+            ]
+          },
+          "expect": [
+            "pane",
+            "close",
+            "--pane",
+            "p1",
+            "--yes"
+          ]
+        },
+        {
+          "name": "herdrWorkspaceCreateArgv",
+          "input": {
+            "fn": "herdrWorkspaceCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it"
+              },
+              null
+            ]
+          },
+          "expect": [
+            "workspace",
+            "create",
+            "--cwd",
+            "/work/app",
+            "--label",
+            "fix it",
+            "--no-focus"
+          ]
+        },
+        {
+          "name": "herdrWorkspaceCreateArgv in a named session",
+          "input": {
+            "fn": "herdrWorkspaceCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it"
+              },
+              "work"
+            ]
+          },
+          "expect": [
+            "--session",
+            "work",
+            "workspace",
+            "create",
+            "--cwd",
+            "/work/app",
+            "--label",
+            "fix it",
+            "--no-focus"
+          ]
+        },
+        {
+          "name": "herdrPaneRunArgv with an argv",
+          "input": {
+            "fn": "herdrPaneRunArgv",
+            "args": [
+              "w1:p1",
+              [
+                "claude",
+                "it is"
+              ],
+              null
+            ]
+          },
+          "expect": [
+            "pane",
+            "run",
+            "w1:p1",
+            "claude 'it is'"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "herdrPaneRunArgv with a line",
+          "input": {
+            "fn": "herdrPaneRunArgv",
+            "args": [
+              "w1:p1",
+              "A=1 claude 'x y'",
+              "work"
+            ]
+          },
+          "expect": [
+            "--session",
+            "work",
+            "pane",
+            "run",
+            "w1:p1",
+            "A=1 claude 'x y'"
+          ]
+        },
+        {
+          "name": "herdrPaneRunArgv with an empty argv",
+          "input": {
+            "fn": "herdrPaneRunArgv",
+            "args": [
+              "w1:p1",
+              [],
+              null
+            ]
+          },
+          "error": {
+            "kind": "empty_argv",
+            "message": "argv must not be empty"
+          }
+        },
+        {
+          "name": "herdrPaneListArgv",
+          "input": {
+            "fn": "herdrPaneListArgv",
+            "args": [
+              null
+            ]
+          },
+          "expect": [
+            "pane",
+            "list"
+          ]
+        },
+        {
+          "name": "herdrPaneListArgv in a named session",
+          "input": {
+            "fn": "herdrPaneListArgv",
+            "args": [
+              "work"
+            ]
+          },
+          "expect": [
+            "--session",
+            "work",
+            "pane",
+            "list"
+          ]
+        },
+        {
+          "name": "herdrAgentPromptArgv",
+          "input": {
+            "fn": "herdrAgentPromptArgv",
+            "args": [
+              "w1:p1",
+              "hello there",
+              null
+            ]
+          },
+          "expect": [
+            "agent",
+            "prompt",
+            "w1:p1",
+            "hello there",
+            "--wait",
+            "--until",
+            "working",
+            "--until",
+            "blocked",
+            "--timeout",
+            "30000"
+          ]
+        },
+        {
+          "name": "herdrWorkspaceFocusArgv",
+          "input": {
+            "fn": "herdrWorkspaceFocusArgv",
+            "args": [
+              "w1",
+              "work"
+            ]
+          },
+          "expect": [
+            "--session",
+            "work",
+            "workspace",
+            "focus",
+            "w1"
+          ]
+        },
+        {
+          "name": "herdrTabFocusArgv",
+          "input": {
+            "fn": "herdrTabFocusArgv",
+            "args": [
+              "w1:t1",
+              null
+            ]
+          },
+          "expect": [
+            "tab",
+            "focus",
+            "w1:t1"
+          ]
+        },
+        {
+          "name": "herdrPaneCloseArgv",
+          "input": {
+            "fn": "herdrPaneCloseArgv",
+            "args": [
+              "w1:p1",
+              null
+            ]
+          },
+          "expect": [
+            "pane",
+            "close",
+            "w1:p1"
+          ]
+        },
+        {
+          "name": "herdrPaneReadArgv",
+          "input": {
+            "fn": "herdrPaneReadArgv",
+            "args": [
+              "w1:p1",
+              "work"
+            ]
+          },
+          "expect": [
+            "--session",
+            "work",
+            "pane",
+            "read",
+            "w1:p1",
+            "--lines",
+            "200"
+          ]
+        },
+        {
+          "name": "hcRunArgv with the default space",
+          "input": {
+            "fn": "hcRunArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it"
+              },
+              null
+            ]
+          },
+          "expect": [
+            "run",
+            "--bg",
+            "--json",
+            "--no-parent",
+            "--no-notify",
+            "--cwd",
+            "/work/app",
+            "--label",
+            "herdr.space=agent-seat-70467eff2e0a",
+            "--",
+            "claude",
+            "--",
+            "go"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "hcRunArgv with a space and a session id",
+          "input": {
+            "fn": "hcRunArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": "pr 7"
+              },
+              "space-1"
+            ]
+          },
+          "expect": [
+            "run",
+            "--bg",
+            "--json",
+            "--no-parent",
+            "--no-notify",
+            "--cwd",
+            "/work/app",
+            "--label",
+            "agent-seat.session=pr 7",
+            "--label",
+            "herdr.space=space-1",
+            "--",
+            "env",
+            "AGENT_SEAT_SESSION_ID=pr 7",
+            "claude",
+            "--",
+            "go"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "hcRunArgv with an empty session id",
+          "input": {
+            "fn": "hcRunArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": ""
+              },
+              "space-1"
+            ]
+          },
+          "expect": [
+            "run",
+            "--bg",
+            "--json",
+            "--no-parent",
+            "--no-notify",
+            "--cwd",
+            "/work/app",
+            "--label",
+            "herdr.space=space-1",
+            "--",
+            "env",
+            "AGENT_SEAT_SESSION_ID=",
+            "claude",
+            "--",
+            "go"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "hcConnectArgv",
+          "input": {
+            "fn": "hcConnectArgv",
+            "args": []
+          },
+          "expect": [
+            "connect"
+          ]
+        },
+        {
+          "name": "hcListRequest",
+          "input": {
+            "fn": "hcListRequest",
+            "args": []
+          },
+          "expect": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"terminal.list\",\"params\":{}}\n"
+        },
+        {
+          "name": "hcSendArgv",
+          "input": {
+            "fn": "hcSendArgv",
+            "args": [
+              "t7",
+              "-text"
+            ]
+          },
+          "expect": [
+            "send",
+            "--json",
+            "--",
+            "t7",
+            "-text"
+          ]
+        },
+        {
+          "name": "hcReadArgv",
+          "input": {
+            "fn": "hcReadArgv",
+            "args": [
+              "t7"
+            ]
+          },
+          "expect": [
+            "read",
+            "--lines",
+            "200",
+            "--",
+            "t7"
+          ]
+        },
+        {
+          "name": "hcKillArgv",
+          "input": {
+            "fn": "hcKillArgv",
+            "args": [
+              "t7"
+            ]
+          },
+          "expect": [
+            "kill",
+            "--json",
+            "--",
+            "t7"
+          ]
+        },
+        {
+          "name": "hcRmArgv",
+          "input": {
+            "fn": "hcRmArgv",
+            "args": [
+              "t7"
+            ]
+          },
+          "expect": [
+            "rm",
+            "--json",
+            "--",
+            "t7"
+          ]
+        },
+        {
+          "name": "hcInterruptArgv",
+          "input": {
+            "fn": "hcInterruptArgv",
+            "args": [
+              "t7"
+            ]
+          },
+          "expect": [
+            "interrupt",
+            "--json",
+            "--timeout",
+            "3",
+            "--",
+            "t7"
+          ]
+        },
+        {
+          "name": "herdrAppLsArgv",
+          "input": {
+            "fn": "herdrAppLsArgv",
+            "args": []
+          },
+          "expect": [
+            "ls"
+          ]
+        },
+        {
+          "name": "herdrAppDoArgv keeps the argument order",
+          "input": {
+            "fn": "herdrAppDoArgv",
+            "args": [
+              "tab.rename",
+              [
+                [
+                  "id",
+                  "tab-1"
+                ],
+                [
+                  "name",
+                  "-fix \"it\""
+                ]
+              ]
+            ]
+          },
+          "expect": [
+            "do",
+            "tab.rename",
+            "{\"id\":\"tab-1\",\"name\":\"-fix \\\"it\\\"\"}"
+          ]
+        },
+        {
+          "name": "orcaCreateArgv",
+          "input": {
+            "fn": "orcaCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it"
+              }
+            ]
+          },
+          "expect": [
+            "terminal",
+            "create",
+            "--worktree",
+            "path:/work/app",
+            "--title",
+            "fix it",
+            "--command",
+            "claude -- go",
+            "--json"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "orcaCreateArgv with an id",
+          "input": {
+            "fn": "orcaCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": "s"
+              }
+            ]
+          },
+          "expect": [
+            "terminal",
+            "create",
+            "--worktree",
+            "path:/work/app",
+            "--title",
+            "fix it",
+            "--command",
+            "AGENT_SEAT_SESSION_ID=s claude -- go",
+            "--json"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "orcaSendArgv",
+          "input": {
+            "fn": "orcaSendArgv",
+            "args": [
+              "term_1",
+              "hi\nthere"
+            ]
+          },
+          "expect": [
+            "terminal",
+            "send",
+            "--terminal",
+            "term_1",
+            "--text",
+            "hi\nthere",
+            "--enter",
+            "--wait-submit",
+            "10",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaSwitchArgv",
+          "input": {
+            "fn": "orcaSwitchArgv",
+            "args": [
+              "term_1"
+            ]
+          },
+          "expect": [
+            "terminal",
+            "switch",
+            "--terminal",
+            "term_1",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaCloseArgv",
+          "input": {
+            "fn": "orcaCloseArgv",
+            "args": [
+              "term_1"
+            ]
+          },
+          "expect": [
+            "terminal",
+            "close",
+            "--terminal",
+            "term_1",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaInterruptArgv",
+          "input": {
+            "fn": "orcaInterruptArgv",
+            "args": [
+              "term_1"
+            ]
+          },
+          "expect": [
+            "terminal",
+            "send",
+            "--terminal",
+            "term_1",
+            "--interrupt",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaFindArgv",
+          "input": {
+            "fn": "orcaFindArgv",
+            "args": [
+              {
+                "cwd": "/work/app"
+              },
+              null
+            ]
+          },
+          "expect": [
+            "terminal",
+            "list",
+            "--worktree",
+            "path:/work/app",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaFindArgv with a limit",
+          "input": {
+            "fn": "orcaFindArgv",
+            "args": [
+              {
+                "cwd": "/work/app"
+              },
+              250
+            ]
+          },
+          "expect": [
+            "terminal",
+            "list",
+            "--worktree",
+            "path:/work/app",
+            "--limit",
+            "250",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaListArgv",
+          "input": {
+            "fn": "orcaListArgv",
+            "args": [
+              null
+            ]
+          },
+          "expect": [
+            "terminal",
+            "list",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaListArgv with a limit",
+          "input": {
+            "fn": "orcaListArgv",
+            "args": [
+              3
+            ]
+          },
+          "expect": [
+            "terminal",
+            "list",
+            "--limit",
+            "3",
+            "--json"
+          ]
+        },
+        {
+          "name": "terminalAppArgv",
+          "input": {
+            "fn": "terminalAppArgv",
+            "args": [
+              "cd /work && claude 'x'",
+              null
+            ]
+          },
+          "expect": [
+            "osascript",
+            "-e",
+            "tell application \"Terminal\"",
+            "-e",
+            "activate",
+            "-e",
+            "do script \"cd /work && claude 'x'\"",
+            "-e",
+            "end tell"
+          ]
+        },
+        {
+          "name": "terminalAppArgv quotes backslashes, quotes and newlines",
+          "input": {
+            "fn": "terminalAppArgv",
+            "args": [
+              "echo \"a\\b\"\nnext\r",
+              null
+            ]
+          },
+          "expect": [
+            "osascript",
+            "-e",
+            "tell application \"Terminal\"",
+            "-e",
+            "activate",
+            "-e",
+            "do script \"echo \\\"a\\\\b\\\"\\nnext\\r\"",
+            "-e",
+            "end tell"
+          ]
+        },
+        {
+          "name": "terminalAppArgv without focus",
+          "input": {
+            "fn": "terminalAppArgv",
+            "args": [
+              "claude",
+              false
+            ]
+          },
+          "expect": [
+            "osascript",
+            "-e",
+            "tell application \"Terminal\"",
+            "-e",
+            "do script \"claude\"",
+            "-e",
+            "end tell"
+          ]
+        },
+        {
+          "name": "windowShellCommand",
+          "input": {
+            "fn": "windowShellCommand",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "title": "fix it",
+                "sessionId": "pr 7"
+              }
+            ]
+          },
+          "expect": "cd /work/app && AGENT_SEAT_SESSION_ID='pr 7' claude -- go",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "windowShellCommand resolves a relative cwd",
+          "input": {
+            "fn": "windowShellCommand",
+            "args": [
+              {
+                "cwd": "/work/./app/../lib",
+                "argv": [
+                  "claude"
+                ],
+                "title": "t"
+              }
+            ]
+          },
+          "expect": "cd /work/lib && claude",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "windowShellCommand: a cwd starting with a dash",
+          "input": {
+            "fn": "windowShellCommand",
+            "args": [
+              {
+                "cwd": "/-x",
+                "argv": [
+                  "claude"
+                ],
+                "title": "t"
+              }
+            ]
+          },
+          "expect": "cd /-x && claude",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "curlRequest for a ping",
+          "input": {
+            "fn": "curlRequest",
+            "args": [
+              {
+                "pid": 4242,
+                "port": 63342,
+                "token": "tok\"\\en",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "/api/sdlc/ping",
+              null,
+              1.5
+            ]
+          },
+          "expect": {
+            "argv": [
+              "-q",
+              "--noproxy",
+              "*",
+              "-sS",
+              "-m",
+              "1.5",
+              "-w",
+              "\n%{http_code}",
+              "-K",
+              "-"
+            ],
+            "input": "url = \"http://127.0.0.1:63342/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok\\\"\\\\en\"\n"
+          }
+        },
+        {
+          "name": "curlRequest with a body",
+          "input": {
+            "fn": "curlRequest",
+            "args": [
+              {
+                "pid": 4242,
+                "port": 63342,
+                "token": "tok\"\\en",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "/api/sdlc/terminal/open",
+              {
+                "cwd": "/work/app",
+                "title": "t \"q\"",
+                "argv": [
+                  "claude",
+                  "--",
+                  "a\\b"
+                ]
+              },
+              null
+            ]
+          },
+          "expect": {
+            "argv": [
+              "-q",
+              "--noproxy",
+              "*",
+              "-sS",
+              "-m",
+              "10",
+              "-w",
+              "\n%{http_code}",
+              "-K",
+              "-"
+            ],
+            "input": "url = \"http://127.0.0.1:63342/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok\\\"\\\\en\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"t \\\\\\\"q\\\\\\\"\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"a\\\\\\\\b\\\"]}\"\n"
+          }
+        },
+        {
+          "name": "curlRequest with a timeout",
+          "input": {
+            "fn": "curlRequest",
+            "args": [
+              {
+                "pid": 4242,
+                "port": 63342,
+                "token": "tok\"\\en",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "/api/sdlc/project/open",
+              {
+                "path": "/work"
+              },
+              70
+            ]
+          },
+          "expect": {
+            "argv": [
+              "-q",
+              "--noproxy",
+              "*",
+              "-sS",
+              "-m",
+              "70",
+              "-w",
+              "\n%{http_code}",
+              "-K",
+              "-"
+            ],
+            "input": "url = \"http://127.0.0.1:63342/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok\\\"\\\\en\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work\\\"}\"\n"
+          }
+        }
+      ]
+    }
+  }
+}

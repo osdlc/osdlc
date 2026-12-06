@@ -1,0 +1,681 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.14.0",
+  "sections": {
+    "codex": {
+      "description": "Finding a codex session's id from its rollout files: `codexSessionsDir`, `parseRolloutMeta`, `rolloutNameTimeMs` (the name read in UTC here), `rolloutCreatedMs(path, birthtimeMs, mtimeMs)`, `newestRolloutSessionIdSince(candidates, sinceMs, cwd)`, `rolloutDayDirs` (UTC), `walkRolloutFiles` (sorted) and `findCodexSessionId(sinceMs, cwd, {codexHome, files, waitMs, pollMs})` with a fake clock. Files are created now, so their creation time is after any `sinceMs` used.",
+      "cases": [
+        {
+          "name": "codexSessionsDir under a home",
+          "input": {
+            "fn": "codexSessionsDir",
+            "args": [
+              "/x/.codex"
+            ]
+          },
+          "expect": "/x/.codex/sessions",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "codexSessionsDir by default",
+          "input": {
+            "fn": "codexSessionsDir",
+            "args": [
+              null
+            ]
+          },
+          "expect": "$HOME/.codex/sessions",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "parseRolloutMeta",
+          "input": {
+            "fn": "parseRolloutMeta",
+            "args": [
+              "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"s-1\",\"cwd\":\"/work/app\"}}"
+            ]
+          },
+          "expect": {
+            "cwd": "/work/app",
+            "sessionId": "s-1"
+          }
+        },
+        {
+          "name": "parseRolloutMeta with id",
+          "input": {
+            "fn": "parseRolloutMeta",
+            "args": [
+              "  {\"payload\":{\"id\":\"s-2\",\"cwd\":\"/w\"}}  "
+            ]
+          },
+          "expect": {
+            "cwd": "/w",
+            "sessionId": "s-2"
+          }
+        },
+        {
+          "name": "parseRolloutMeta prefers session_id",
+          "input": {
+            "fn": "parseRolloutMeta",
+            "args": [
+              "{\"payload\":{\"id\":\"x\",\"session_id\":\"y\",\"cwd\":\"/w\"}}"
+            ]
+          },
+          "expect": {
+            "cwd": "/w",
+            "sessionId": "y"
+          }
+        },
+        {
+          "name": "parseRolloutMeta without cwd",
+          "input": {
+            "fn": "parseRolloutMeta",
+            "args": [
+              "{\"payload\":{\"id\":\"x\"}}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseRolloutMeta without payload",
+          "input": {
+            "fn": "parseRolloutMeta",
+            "args": [
+              "{\"type\":\"session_meta\"}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseRolloutMeta of garbage",
+          "input": {
+            "fn": "parseRolloutMeta",
+            "args": [
+              "{\"payload\":"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "rolloutNameTimeMs",
+          "input": {
+            "fn": "rolloutNameTimeMs",
+            "args": [
+              "/a/b/rollout-2026-01-02T03-04-05-0b7c6c38.jsonl"
+            ]
+          },
+          "expect": 1767323045000
+        },
+        {
+          "name": "rolloutNameTimeMs on a leap day",
+          "input": {
+            "fn": "rolloutNameTimeMs",
+            "args": [
+              "rollout-2024-02-29T23-59-59-x.jsonl"
+            ]
+          },
+          "expect": 1709251199000
+        },
+        {
+          "name": "rolloutNameTimeMs of a day that does not exist",
+          "input": {
+            "fn": "rolloutNameTimeMs",
+            "args": [
+              "rollout-2026-02-30T00-00-00-x.jsonl"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "rolloutNameTimeMs of month 13",
+          "input": {
+            "fn": "rolloutNameTimeMs",
+            "args": [
+              "rollout-2026-13-01T00-00-00-x.jsonl"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "rolloutNameTimeMs of hour 24",
+          "input": {
+            "fn": "rolloutNameTimeMs",
+            "args": [
+              "rollout-2026-01-01T24-00-00-x.jsonl"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "rolloutNameTimeMs with no time",
+          "input": {
+            "fn": "rolloutNameTimeMs",
+            "args": [
+              "rollout-x.jsonl"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "rolloutNameTimeMs of a folder name only",
+          "input": {
+            "fn": "rolloutNameTimeMs",
+            "args": [
+              "/rollout-2026-01-02T03-04-05-x/other.jsonl"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "rolloutCreatedMs from the birthtime",
+          "input": {
+            "fn": "rolloutCreatedMs",
+            "args": [
+              "rollout-2026-01-02T03-04-05-0b7c6c38.jsonl",
+              42,
+              99
+            ]
+          },
+          "expect": 42
+        },
+        {
+          "name": "rolloutCreatedMs from the name",
+          "input": {
+            "fn": "rolloutCreatedMs",
+            "args": [
+              "rollout-2026-01-02T03-04-05-0b7c6c38.jsonl",
+              0,
+              1767323105000
+            ]
+          },
+          "expect": 1767323045000
+        },
+        {
+          "name": "rolloutCreatedMs: a name within the margin of the mtime",
+          "input": {
+            "fn": "rolloutCreatedMs",
+            "args": [
+              "rollout-2026-01-02T03-04-05-0b7c6c38.jsonl",
+              0,
+              1767323043000
+            ]
+          },
+          "expect": 1767323045000
+        },
+        {
+          "name": "rolloutCreatedMs: a name after the mtime falls to the mtime",
+          "input": {
+            "fn": "rolloutCreatedMs",
+            "args": [
+              "rollout-2026-01-02T03-04-05-0b7c6c38.jsonl",
+              0,
+              1767323042999
+            ]
+          },
+          "expect": 1767323042999
+        },
+        {
+          "name": "rolloutCreatedMs with no name time",
+          "input": {
+            "fn": "rolloutCreatedMs",
+            "args": [
+              "rollout-x.jsonl",
+              0,
+              1234
+            ]
+          },
+          "expect": 1234
+        },
+        {
+          "name": "newestRolloutSessionIdSince",
+          "input": {
+            "fn": "newestRolloutSessionIdSince",
+            "args": [
+              [
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"old\",\"cwd\":\"/work/app\"}}",
+                  "createdMs": 1767323040000
+                },
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"a\",\"cwd\":\"/work/app\"}}",
+                  "createdMs": 1767323044000
+                },
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"b\",\"cwd\":\"/work/app\"}}",
+                  "createdMs": 1767323045500
+                },
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"c\",\"cwd\":\"/work/other\"}}",
+                  "createdMs": 1767323045900
+                },
+                {
+                  "firstLine": "garbage",
+                  "createdMs": 1767323046000
+                }
+              ],
+              1767323045000,
+              "/work/app"
+            ]
+          },
+          "expect": "b"
+        },
+        {
+          "name": "newestRolloutSessionIdSince within the margin",
+          "input": {
+            "fn": "newestRolloutSessionIdSince",
+            "args": [
+              [
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"old\",\"cwd\":\"/work/app\"}}",
+                  "createdMs": 1767323040000
+                },
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"a\",\"cwd\":\"/work/app\"}}",
+                  "createdMs": 1767323044000
+                }
+              ],
+              1767323045000,
+              "/work/app"
+            ]
+          },
+          "expect": "a"
+        },
+        {
+          "name": "newestRolloutSessionIdSince of none",
+          "input": {
+            "fn": "newestRolloutSessionIdSince",
+            "args": [
+              [
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"old\",\"cwd\":\"/work/app\"}}",
+                  "createdMs": 1767323040000
+                }
+              ],
+              1767323045000,
+              "/work/app"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "newestRolloutSessionIdSince: the first of a tie",
+          "input": {
+            "fn": "newestRolloutSessionIdSince",
+            "args": [
+              [
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"a\",\"cwd\":\"/work/app\"}}",
+                  "createdMs": 1767323044000
+                },
+                {
+                  "firstLine": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"a2\",\"cwd\":\"/work/app\"}}",
+                  "createdMs": 1767323044000
+                }
+              ],
+              1767323045000,
+              "/work/app"
+            ]
+          },
+          "expect": "a"
+        },
+        {
+          "name": "rolloutDayDirs over one instant",
+          "input": {
+            "fn": "rolloutDayDirs",
+            "args": [
+              "/c/sessions",
+              1767323045000,
+              1767323045000
+            ]
+          },
+          "expect": [
+            "/c/sessions/2026/01/01",
+            "/c/sessions/2026/01/02",
+            "/c/sessions/2026/01/03"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "rolloutDayDirs across a month end",
+          "input": {
+            "fn": "rolloutDayDirs",
+            "args": [
+              "/c/sessions",
+              1769860800000,
+              1769947200000
+            ]
+          },
+          "expect": [
+            "/c/sessions/2026/01/30",
+            "/c/sessions/2026/01/31",
+            "/c/sessions/2026/02/01",
+            "/c/sessions/2026/02/02"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "rolloutDayDirs across a leap day",
+          "input": {
+            "fn": "rolloutDayDirs",
+            "args": [
+              "/c/sessions",
+              1709078400000,
+              1709251200000
+            ]
+          },
+          "expect": [
+            "/c/sessions/2024/02/26",
+            "/c/sessions/2024/02/27",
+            "/c/sessions/2024/02/28",
+            "/c/sessions/2024/02/29",
+            "/c/sessions/2024/03/01",
+            "/c/sessions/2024/03/02"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "rolloutDayDirs from the epoch",
+          "input": {
+            "fn": "rolloutDayDirs",
+            "args": [
+              "/c/sessions",
+              1000000,
+              1000000
+            ]
+          },
+          "expect": [
+            "/c/sessions/1969/12/30",
+            "/c/sessions/1969/12/31",
+            "/c/sessions/1970/01/01",
+            "/c/sessions/1970/01/02"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "walkRolloutFiles",
+          "input": {
+            "fn": "walkRolloutFiles",
+            "args": [
+              "$RUNTIME/s"
+            ],
+            "files": [
+              {
+                "path": "s/2026/01/02/rollout-a.jsonl",
+                "text": ""
+              },
+              {
+                "path": "s/2026/01/02/notes.txt",
+                "text": ""
+              },
+              {
+                "path": "s/2026/01/03/rollout-b.jsonl",
+                "text": ""
+              },
+              {
+                "path": "s/x/rollout-.jsonl",
+                "text": ""
+              },
+              {
+                "path": "s/x/rollout-c.json",
+                "text": ""
+              },
+              {
+                "path": "s/rollout-d.jsonl/inner.txt",
+                "text": ""
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              "$RUNTIME/s/2026/01/02/rollout-a.jsonl",
+              "$RUNTIME/s/2026/01/03/rollout-b.jsonl",
+              "$RUNTIME/s/x/rollout-.jsonl"
+            ],
+            "files": {
+              "s/2026/01/02/notes.txt": "",
+              "s/2026/01/02/rollout-a.jsonl": "",
+              "s/2026/01/03/rollout-b.jsonl": "",
+              "s/rollout-d.jsonl/inner.txt": "",
+              "s/x/rollout-.jsonl": "",
+              "s/x/rollout-c.json": ""
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "walkRolloutFiles of a missing folder",
+          "input": {
+            "fn": "walkRolloutFiles",
+            "args": [
+              "$RUNTIME/none"
+            ]
+          },
+          "expect": [],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "findCodexSessionId from the listed files",
+          "input": {
+            "fn": "findCodexSessionId",
+            "args": [
+              1000000,
+              "/work/app",
+              {
+                "files": [
+                  "$RUNTIME/r/rollout-a.jsonl",
+                  "$RUNTIME/r/rollout-b.jsonl",
+                  "$RUNTIME/r/missing.jsonl"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "path": "r/rollout-a.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"id-a\",\"cwd\":\"/work/other\"}}\n{\"type\":\"x\"}\n"
+              },
+              {
+                "path": "r/rollout-b.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"id-b\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": "id-b",
+            "files": {
+              "r/rollout-a.jsonl": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"id-a\",\"cwd\":\"/work/other\"}}\n{\"type\":\"x\"}\n",
+              "r/rollout-b.jsonl": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"id-b\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "findCodexSessionId rules out a file named too early",
+          "input": {
+            "fn": "findCodexSessionId",
+            "args": [
+              1767323045000,
+              "/work/app",
+              {
+                "files": [
+                  "$RUNTIME/r/rollout-2025-12-30T00-00-00-x.jsonl"
+                ]
+              }
+            ],
+            "now": 1767323045000,
+            "files": [
+              {
+                "path": "r/rollout-2025-12-30T00-00-00-x.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"old\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "r/rollout-2025-12-30T00-00-00-x.jsonl": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"old\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "findCodexSessionId keeps a name within the zone slack",
+          "input": {
+            "fn": "findCodexSessionId",
+            "args": [
+              1767323045000,
+              "/work/app",
+              {
+                "files": [
+                  "$RUNTIME/r/rollout-2026-01-01T03-04-05-x.jsonl"
+                ]
+              }
+            ],
+            "now": 1767323045000,
+            "files": [
+              {
+                "path": "r/rollout-2026-01-01T03-04-05-x.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"near\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": "near",
+            "files": {
+              "r/rollout-2026-01-01T03-04-05-x.jsonl": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"near\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "findCodexSessionId waits and polls",
+          "input": {
+            "fn": "findCodexSessionId",
+            "args": [
+              1000000,
+              "/work/app",
+              {
+                "files": [],
+                "waitMs": 600,
+                "pollMs": 250
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "sleeps": [
+              250,
+              250,
+              100
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "findCodexSessionId looks once by default",
+          "input": {
+            "fn": "findCodexSessionId",
+            "args": [
+              1000000,
+              "/work/app",
+              {
+                "files": []
+              }
+            ]
+          },
+          "expect": null,
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "findCodexSessionId under a codex home",
+          "input": {
+            "fn": "findCodexSessionId",
+            "args": [
+              1000000,
+              "/work/app",
+              {
+                "codexHome": "$RUNTIME/codex"
+              }
+            ],
+            "files": [
+              {
+                "path": "codex/sessions/1970/01/01/rollout-x.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"home-id\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+              },
+              {
+                "path": "codex/sessions/1970/01/05/rollout-late.jsonl",
+                "text": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"late\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": "home-id",
+            "files": {
+              "codex/sessions/1970/01/01/rollout-x.jsonl": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"home-id\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n",
+              "codex/sessions/1970/01/05/rollout-late.jsonl": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"late\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "findCodexSessionId with an empty first line",
+          "input": {
+            "fn": "findCodexSessionId",
+            "args": [
+              1000000,
+              "/work/app",
+              {
+                "files": [
+                  "$RUNTIME/r/rollout-e.jsonl"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "path": "r/rollout-e.jsonl",
+                "text": "\n{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"second\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "r/rollout-e.jsonl": "\n{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"second\",\"cwd\":\"/work/app\"}}\n{\"type\":\"x\"}\n"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

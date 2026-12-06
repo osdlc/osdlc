@@ -1,0 +1,886 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.17.0",
+  "sections": {
+    "session_id_from_argv": {
+      "description": "sessionIdFromArgv(tool, argv): the session id a command line opens or resumes, or null. `argv[0]` is the program. Null for a tool with no session flags, a line that names none, a fork, and a value that is not an id for that tool (a picker, a session name, a file path).",
+      "cases": [
+        {
+          "name": "claude: the planned resume",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--resume=0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "codex: the planned resume",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "exec",
+              "resume",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+              "--json",
+              "--output-last-message",
+              "__AGENT_CALL_TMP__/last-message.txt",
+              "--color",
+              "never",
+              "--skip-git-repo-check",
+              "-"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "cursor: the planned resume",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "agent",
+              "-p",
+              "--output-format",
+              "json",
+              "--resume=0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "opencode: the planned resume",
+          "input": {
+            "tool": "opencode",
+            "argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--session",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+              "x"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "pi: the planned resume",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--mode",
+              "json",
+              "--session",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: the planned session id",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "cursor: the planned session id",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "agent",
+              "-p",
+              "--output-format",
+              "json",
+              "--new-session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "pi: the planned session id",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--mode",
+              "json",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: a planned call with no session",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "json"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: a planned call with no session",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--output-last-message",
+              "__AGENT_CALL_TMP__/last-message.txt",
+              "--color",
+              "never",
+              "--skip-git-repo-check",
+              "-"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: a planned call with no session",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "agent",
+              "-p",
+              "--output-format",
+              "json"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "opencode: a planned call with no session",
+          "input": {
+            "tool": "opencode",
+            "argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "x"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: a planned call with no session",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--mode",
+              "json"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: the interactive launch with a session id",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+              "--",
+              "do it"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: the resume argv",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume=0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: the corpus's assign argv",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "opencode: the corpus's assign argv",
+          "input": {
+            "tool": "opencode",
+            "argv": [
+              "opencode",
+              "--session",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "pi: the corpus's assign argv",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: -r among other flags",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--model",
+              "x",
+              "-r",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+              "go on"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: --resume=<id>",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume=0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: --session-id=<id>",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--session-id=0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: an upper-case uuid",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume",
+              "0B9F6C1E-2A4D-4C8E-9F3A-7D5E1B2C3A4F"
+            ]
+          },
+          "expect": "0B9F6C1E-2A4D-4C8E-9F3A-7D5E1B2C3A4F"
+        },
+        {
+          "name": "claude: a uuid without hyphens",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume",
+              "0b9f6c1e2a4d4c8e9f3a7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: a uuid with a stray letter",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume",
+              "0b9g6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: --resume= with nothing after it",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume="
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: =<id> alone is not a flag",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "=0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: an unknown flag with =",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resumes=0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: a later flag when an earlier one carries no id",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "-r",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: the first id wins",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+              "--resume",
+              "11111111-2222-3333-4444-555555555555"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "claude: a flag at the end",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: no session",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: --resume opens a picker",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume",
+              "--model",
+              "x"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: a session name is not an id",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume",
+              "fix-the-build"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: a fork names the parent",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--resume",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+              "--fork-session"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: a fork flag before the id",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "claude",
+              "--fork-session",
+              "--resume",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: the program name is not read",
+          "input": {
+            "tool": "claude",
+            "argv": [
+              "--resume",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: resume <id>",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "resume",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "codex: resume after flags",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "-m",
+              "x",
+              "resume",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+              "go on"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "codex: resume --last",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "resume",
+              "--last"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: resume with a name",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "resume",
+              "my-session"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: resume=<id> is not a form",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "resume=0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: exec <id> is a prompt",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "exec",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: fork names the parent",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "codex",
+              "fork",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: the program name is not a subcommand",
+          "input": {
+            "tool": "codex",
+            "argv": [
+              "resume",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: --resume chat id",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "agent",
+              "--resume",
+              "chat_1"
+            ]
+          },
+          "expect": "chat_1"
+        },
+        {
+          "name": "cursor: --new-session-id",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "cursor-agent",
+              "--new-session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "cursor: --resume=<id>",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "agent",
+              "--resume=chat_2"
+            ]
+          },
+          "expect": "chat_2"
+        },
+        {
+          "name": "cursor: --resume with no id",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "agent",
+              "--resume"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: --resume then a flag",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "agent",
+              "--resume",
+              "--force"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: an empty value",
+          "input": {
+            "tool": "cursor",
+            "argv": [
+              "agent",
+              "--resume",
+              ""
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "opencode: -s",
+          "input": {
+            "tool": "opencode",
+            "argv": [
+              "opencode",
+              "-s",
+              "ses_1"
+            ]
+          },
+          "expect": "ses_1"
+        },
+        {
+          "name": "opencode: --session=",
+          "input": {
+            "tool": "opencode",
+            "argv": [
+              "opencode",
+              "--session=ses_2"
+            ]
+          },
+          "expect": "ses_2"
+        },
+        {
+          "name": "opencode: a fork names the parent",
+          "input": {
+            "tool": "opencode",
+            "argv": [
+              "opencode",
+              "--session",
+              "ses_1",
+              "--fork"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "opencode: run --session",
+          "input": {
+            "tool": "opencode",
+            "argv": [
+              "opencode",
+              "run",
+              "--session",
+              "ses_3",
+              "go on"
+            ]
+          },
+          "expect": "ses_3"
+        },
+        {
+          "name": "pi: --session with a name",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "work-1"
+            ]
+          },
+          "expect": "work-1"
+        },
+        {
+          "name": "pi: --session-id",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+        },
+        {
+          "name": "pi: the start of an id",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "0b9f6c"
+            ]
+          },
+          "expect": "0b9f6c"
+        },
+        {
+          "name": "pi: one character",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "a"
+            ]
+          },
+          "expect": "a"
+        },
+        {
+          "name": "pi: a dotted id",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "v1.2_x"
+            ]
+          },
+          "expect": "v1.2_x"
+        },
+        {
+          "name": "pi: a session file path",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "./sessions/a.jsonl"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: a session file name",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "chat.jsonl"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: a name ending in .jsonl.bak",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "chat.jsonl.bak"
+            ]
+          },
+          "expect": "chat.jsonl.bak"
+        },
+        {
+          "name": "pi: a trailing dot",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "work."
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: a leading underscore",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "_work"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: a space inside",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "my work"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: a non-ASCII letter",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--session",
+              "café"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: --fork names the parent",
+          "input": {
+            "tool": "pi",
+            "argv": [
+              "pi",
+              "--fork",
+              "work-1"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "antigravity: no session flags",
+          "input": {
+            "tool": "antigravity",
+            "argv": [
+              "agy",
+              "--resume",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "an unknown tool",
+          "input": {
+            "tool": "nope",
+            "argv": [
+              "nope",
+              "--session-id",
+              "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "an empty command line",
+          "input": {
+            "tool": "claude",
+            "argv": []
+          },
+          "expect": null
+        }
+      ]
+    }
+  }
+}

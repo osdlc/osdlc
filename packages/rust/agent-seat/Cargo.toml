@@ -1,0 +1,56 @@
+[package]
+name = "agent-seat"
+version = "0.14.0"
+# Held back from release-plz until its owner publishes the first release from
+# their machine and adds the crate's trusted publisher on crates.io
+# (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
+# line, and its entry in release-plz.toml, in a pull request of its own once
+# the first version is on crates.io.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+description = "Open an interactive coding-agent session (claude, codex, cursor, pi and others) where a person already works: a terminal tab, tmux, WezTerm, cmux, herdr, the Herdr app, Orca, otty, VS Code or a JetBrains IDE. One host contract in optional parts. The Rust twin of @osdlc/agent-seat."
+license.workspace = true
+repository.workspace = true
+homepage = "https://github.com/osdlc/osdlc/tree/main/packages/rust/agent-seat"
+readme = "README.md"
+keywords = ["agent", "terminal", "tmux", "session", "coding-agent"]
+categories = ["development-tools", "command-line-utilities"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[dependencies]
+# tmux keeps the caller's session id base64url-encoded in a user option.
+base64 = { workspace = true }
+command-seam = { workspace = true }
+detect-harness = { workspace = true }
+etag-write = { workspace = true }
+indexmap = { workspace = true }
+# A codex rollout file is named, and filed, by codex's local date and time.
+jiff = { workspace = true }
+osdlc-agent-call = { workspace = true }
+path-guard = { workspace = true }
+serde = { workspace = true }
+# `preserve_order` keeps object keys in the order they were written, as the
+# TypeScript twin's objects do: a request body to an IDE companion is compared
+# byte for byte by the conformance suite.
+serde_json = { workspace = true, features = ["preserve_order"] }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+typed-git = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# Whether a pid is alive, the current uid and the host name, without `unsafe`.
+rustix = { workspace = true, features = ["system"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

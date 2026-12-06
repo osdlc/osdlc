@@ -1,0 +1,567 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.14.0",
+  "sections": {
+    "registry": {
+      "description": "The host registry: `readHostRegistry(dir, {alive, uid})` (entries with a numeric pid, alive; on POSIX the folder and each file must be the user's own and not group- or world-writable, and why one was skipped is reported), `deepestContaining(cwd, candidates)`, `liveWindows(dir, {alive, uid})` and `windowForCwd(windows, cwd)`. File modes are set by the case (default 0644, folders 0755).",
+      "cases": [
+        {
+          "name": "readHostRegistry reads the live entries",
+          "input": {
+            "fn": "readHostRegistry",
+            "args": [
+              "$RUNTIME/reg",
+              {
+                "alive": [
+                  1,
+                  2
+                ]
+              }
+            ],
+            "files": [
+              {
+                "path": "reg/a.json",
+                "json": {
+                  "pid": 1,
+                  "x": "a"
+                }
+              },
+              {
+                "path": "reg/b.json",
+                "json": {
+                  "pid": 2
+                }
+              },
+              {
+                "path": "reg/c.json",
+                "json": {
+                  "pid": 3
+                }
+              },
+              {
+                "path": "reg/d.json",
+                "json": {
+                  "pid": "x"
+                }
+              },
+              {
+                "path": "reg/e.txt",
+                "json": {
+                  "pid": 1
+                }
+              },
+              {
+                "path": "reg/f.json",
+                "text": "nope"
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              {
+                "pid": 1,
+                "x": "a"
+              },
+              {
+                "pid": 2
+              }
+            ],
+            "files": {
+              "reg/a.json": {
+                "pid": 1,
+                "x": "a"
+              },
+              "reg/b.json": {
+                "pid": 2
+              },
+              "reg/c.json": {
+                "pid": 3
+              },
+              "reg/d.json": {
+                "pid": "x"
+              },
+              "reg/e.txt": {
+                "pid": 1
+              },
+              "reg/f.json": "nope"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "readHostRegistry of a missing folder",
+          "input": {
+            "fn": "readHostRegistry",
+            "args": [
+              "$RUNTIME/none",
+              null
+            ]
+          },
+          "expect": [],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "readHostRegistry skips a group-writable file",
+          "input": {
+            "fn": "readHostRegistry",
+            "args": [
+              "$RUNTIME/reg",
+              null
+            ],
+            "files": [
+              {
+                "path": "reg/a.json",
+                "json": {
+                  "pid": 1
+                },
+                "mode": "664"
+              },
+              {
+                "path": "reg/b.json",
+                "json": {
+                  "pid": 1
+                },
+                "mode": "600"
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              {
+                "pid": 1
+              }
+            ],
+            "files": {
+              "reg/a.json": {
+                "pid": 1
+              },
+              "reg/b.json": {
+                "pid": 1
+              }
+            },
+            "skipped": [
+              "registry file $RUNTIME/reg/a.json is writable by group or others"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "readHostRegistry skips a world-writable folder",
+          "input": {
+            "fn": "readHostRegistry",
+            "args": [
+              "$RUNTIME/reg",
+              null
+            ],
+            "files": [
+              {
+                "path": "reg/a.json",
+                "json": {
+                  "pid": 1
+                }
+              }
+            ],
+            "dirModes": [
+              {
+                "path": "reg",
+                "mode": "777"
+              }
+            ]
+          },
+          "expect": {
+            "value": [],
+            "files": {
+              "reg/a.json": {
+                "pid": 1
+              }
+            },
+            "skipped": [
+              "registry directory $RUNTIME/reg is writable by group or others"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "readHostRegistry skips a folder of another user",
+          "input": {
+            "fn": "readHostRegistry",
+            "args": [
+              "$RUNTIME/reg",
+              {
+                "uid": 4242424
+              }
+            ],
+            "files": [
+              {
+                "path": "reg/a.json",
+                "json": {
+                  "pid": 1
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": [],
+            "files": {
+              "reg/a.json": {
+                "pid": 1
+              }
+            },
+            "skipped": [
+              "registry directory $RUNTIME/reg is owned by uid $UID, not 4242424"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "readHostRegistry with no uid check",
+          "input": {
+            "fn": "readHostRegistry",
+            "args": [
+              "$RUNTIME/reg",
+              {
+                "uid": null
+              }
+            ],
+            "files": [
+              {
+                "path": "reg/a.json",
+                "json": {
+                  "pid": 1
+                },
+                "mode": "666"
+              }
+            ],
+            "dirModes": [
+              {
+                "path": "reg",
+                "mode": "777"
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              {
+                "pid": 1
+              }
+            ],
+            "files": {
+              "reg/a.json": {
+                "pid": 1
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "deepestContaining",
+          "input": {
+            "fn": "deepestContaining",
+            "args": [
+              "/work/app/src",
+              [
+                {
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-03-01"
+                },
+                {
+                  "folders": [
+                    "/other",
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01"
+                },
+                {
+                  "folders": [
+                    "/work/app/"
+                  ],
+                  "startedAt": "2026-02-01"
+                },
+                {
+                  "folders": [
+                    "/work/ap"
+                  ],
+                  "startedAt": "2027-01-01"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "folders": [
+              "/work/app/"
+            ],
+            "startedAt": "2026-02-01"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "deepestContaining: the first of a full tie",
+          "input": {
+            "fn": "deepestContaining",
+            "args": [
+              "/work/app",
+              [
+                {
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "x",
+                  "n": 1
+                },
+                {
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "x",
+                  "n": 2
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "folders": [
+              "/work/app"
+            ],
+            "startedAt": "x",
+            "n": 1
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "deepestContaining of none",
+          "input": {
+            "fn": "deepestContaining",
+            "args": [
+              "/work/app",
+              [
+                {
+                  "folders": [
+                    "/other"
+                  ],
+                  "startedAt": ""
+                }
+              ]
+            ]
+          },
+          "expect": null,
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "liveWindows",
+          "input": {
+            "fn": "liveWindows",
+            "args": [
+              "$RUNTIME/reg",
+              {
+                "alive": [
+                  5
+                ]
+              }
+            ],
+            "files": [
+              {
+                "path": "reg/a.json",
+                "json": {
+                  "pid": 5,
+                  "endpoint": "/s",
+                  "token": "t",
+                  "folders": [
+                    "/w"
+                  ]
+                }
+              },
+              {
+                "path": "reg/b.json",
+                "json": {
+                  "pid": 5,
+                  "app": "Cursor",
+                  "endpoint": "/s",
+                  "token": "t",
+                  "folders": [
+                    "/w"
+                  ],
+                  "startedAt": "z"
+                }
+              },
+              {
+                "path": "reg/c.json",
+                "json": {
+                  "pid": 5,
+                  "endpoint": "/s",
+                  "token": "t",
+                  "folders": [
+                    1
+                  ]
+                }
+              },
+              {
+                "path": "reg/d.json",
+                "json": {
+                  "pid": 5,
+                  "endpoint": 7,
+                  "token": "t",
+                  "folders": []
+                }
+              },
+              {
+                "path": "reg/e.json",
+                "json": {
+                  "pid": 6,
+                  "endpoint": "/s",
+                  "token": "t",
+                  "folders": []
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              {
+                "pid": 5,
+                "endpoint": "/s",
+                "token": "t",
+                "folders": [
+                  "/w"
+                ],
+                "app": "unknown",
+                "startedAt": ""
+              },
+              {
+                "pid": 5,
+                "endpoint": "/s",
+                "token": "t",
+                "folders": [
+                  "/w"
+                ],
+                "app": "Cursor",
+                "startedAt": "z"
+              }
+            ],
+            "files": {
+              "reg/a.json": {
+                "pid": 5,
+                "endpoint": "/s",
+                "token": "t",
+                "folders": [
+                  "/w"
+                ]
+              },
+              "reg/b.json": {
+                "pid": 5,
+                "app": "Cursor",
+                "endpoint": "/s",
+                "token": "t",
+                "folders": [
+                  "/w"
+                ],
+                "startedAt": "z"
+              },
+              "reg/c.json": {
+                "pid": 5,
+                "endpoint": "/s",
+                "token": "t",
+                "folders": [
+                  1
+                ]
+              },
+              "reg/d.json": {
+                "pid": 5,
+                "endpoint": 7,
+                "token": "t",
+                "folders": []
+              },
+              "reg/e.json": {
+                "pid": 6,
+                "endpoint": "/s",
+                "token": "t",
+                "folders": []
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "windowForCwd",
+          "input": {
+            "fn": "windowForCwd",
+            "args": [
+              [
+                {
+                  "pid": 1,
+                  "app": "Code",
+                  "endpoint": "/a",
+                  "token": "t",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01"
+                },
+                {
+                  "pid": 2,
+                  "app": "Code",
+                  "endpoint": "/b",
+                  "token": "t",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2025-01-01"
+                }
+              ],
+              "/work/app/x"
+            ]
+          },
+          "expect": {
+            "pid": 2,
+            "app": "Code",
+            "endpoint": "/b",
+            "token": "t",
+            "folders": [
+              "/work/app"
+            ],
+            "startedAt": "2025-01-01"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "windowForCwd of none",
+          "input": {
+            "fn": "windowForCwd",
+            "args": [
+              [],
+              "/work/app"
+            ]
+          },
+          "expect": null,
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

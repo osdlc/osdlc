@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `write_atomic_opts` with `AtomicWriteOptions::mode`: the written file gets
+  exactly the given Unix mode, new or overwritten, as the TypeScript
+  `atomicWrite`'s `mode` option gives it. `agent-observe` writes its session
+  records owner-only with it.
+
 ## [0.3.0] - Unreleased
 
 Aligned with `@osdlc/etag-write` 0.3.1. The twins share the major and minor
