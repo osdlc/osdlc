@@ -4,6 +4,8 @@
 doing, and what it did, from plain files on disk. It is not the unscoped npm
 package `agent-session`, which is an unrelated project.
 
+Its Rust twin is the `agent-observe` crate; this package takes the matching name, `@osdlc/agent-observe`, in a later release.
+
 ## The problem
 
 A tool that runs agents starts work that runs on its own: ops and CLI

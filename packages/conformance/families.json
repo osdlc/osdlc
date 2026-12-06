@@ -15,6 +15,14 @@
       { "language": "rust", "dir": "packages/rust/agent-install", "name": "agent-install" }
     ]
   },
+  "agent-observe": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/observe conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/observe", "name": "@osdlc/observe" },
+      { "language": "rust", "dir": "packages/rust/agent-observe", "name": "agent-observe" }
+    ]
+  },
   "agent-router": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/agent-router conformance:write",
