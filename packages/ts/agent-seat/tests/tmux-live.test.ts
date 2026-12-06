@@ -121,6 +121,23 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
     // The session started by the test above carried no id.
     expect(listing.sessions.some((s) => s.sessionId === null)).toBe(true)
     expect(await waitFor(join(cwd, 'id.txt'), 10_000, (t) => t === sessionId)).toBe(sessionId)
+    // The title is the window's name now: a person renames it, and find and list follow.
+    const renamed = spawnRunner('tmux').run(
+      ['rename-window', '-t', `=${mine!.handle!}:`, 'fix the build é'],
+      { cwd: root, timeoutMs: 10_000 },
+    )
+    expect(renamed.exitCode).toBe(0)
+    expect(host.find!({ cwd, sessionId })[0]?.title).toBe('fix the build é')
+    expect(host.list!().sessions.find((s) => s.sessionId === sessionId)?.title).toBe(
+      'fix the build é',
+    )
+    // Outside a tmux client there is nothing to switch, and nothing is tried.
+    expect(host.canFocus!({ cwd, sessionId })).toMatchObject({
+      ok: false,
+      error: { kind: 'unsupported' },
+    })
+    // A session that is not there has no title to read, and is not found.
+    expect(host.find!({ cwd: join(root, 'nobody-here') })).toEqual([])
     expect(host.close!({ cwd, sessionId })).toBe(true)
     expect(host.list!().sessions.some((s) => s.sessionId === sessionId)).toBe(false)
   }, 30_000)

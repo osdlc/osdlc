@@ -44,13 +44,21 @@ import {
 } from '../util.ts'
 
 import {
+  FOCUSED,
+  focusFailure,
+  focusParts,
+  focusReader,
+  noSessionToFocus,
+  notFocused,
   onPath,
+  quietRead,
   quietRun,
   supportsPlatform,
   type CommandRequest,
   type FindQuery,
   type FoundSession,
   type Host,
+  type HostRead,
   type SendReceipt,
   type SendRequest,
   type SessionListing,
@@ -250,7 +258,7 @@ interface WindowSpace {
   folder: string | null
   /** True for a space on another machine. */
   remote: boolean
-  tabs: Array<{ id: string; terminals: string[] }>
+  tabs: Array<{ id: string; name: string | null; terminals: string[] }>
 }
 
 /** Parses `herdr-app ls`: `spaces[]`, each with its `tabs[]` and their terminals' addresses. */
@@ -268,7 +276,7 @@ export function parseHerdrAppSpaces(stdout: string): WindowSpace[] | null {
       const terminals = asArray(field(tab, 'terminals')).flatMap(
         (t) => strOrNull(field(t, 'terminal')) ?? [],
       )
-      tabs.push({ id: tabId, terminals })
+      tabs.push({ id: tabId, name: nonEmptyString(field(tab, 'name')), terminals })
     }
     const machine = field(space, 'machine')
     out.push({
@@ -398,10 +406,14 @@ export function makeHerdrAppHost(
   })
 
   /** The window's spaces, or null when no window answers. Never throws. */
-  const windowSpaces = (): WindowSpace[] | null => {
-    const out = quietRun(app(), herdrAppLsArgv(), windowRun)
+  const windowSpaces = (read: HostRead = quietRead(app())): WindowSpace[] | null => {
+    const out = read(herdrAppLsArgv(), windowRun)
     return out === null ? null : parseHerdrAppSpaces(out)
   }
+
+  /** The tab of the window that holds the terminal at `address`. */
+  const tabOf = (spaces: WindowSpace[], address: string): WindowSpace['tabs'][number] | undefined =>
+    spaces.flatMap((s) => s.tabs).find((t) => t.terminals.includes(address))
 
   /** Runs one window command; false when it failed or no window answers. Never throws. */
   const windowDo = (command: string, args: Record<string, string>): boolean =>
@@ -411,8 +423,8 @@ export function makeHerdrAppHost(
    * Every live terminal on this machine, newest first, or null when the core could not be
    * read. Runs `hc`, so only for a core that is running.
    */
-  const readTerminals = (): HcTerminal[] | null => {
-    const out = quietRun(hc(), hcConnectArgv(), hcRun(10_000, hcListRequest()))
+  const readTerminals = (read: HostRead = quietRead(hc())): HcTerminal[] | null => {
+    const out = read(hcConnectArgv(), hcRun(10_000, hcListRequest()))
     // The core lists in the order it started them.
     return out === null ? null : (parseHcTerminals(out)?.reverse() ?? null)
   }
@@ -433,8 +445,10 @@ export function makeHerdrAppHost(
    * those at its cwd (as launch folder or current folder) that are not labelled for another
    * session, reporting ones first. `bound` says which of the two it was.
    */
-  const targets = (target: FindQuery): { found: HcTerminal[]; bound: boolean } => {
-    const all = terminals()
+  const targets = (
+    target: FindQuery,
+    all: HcTerminal[] = terminals(),
+  ): { found: HcTerminal[]; bound: boolean } => {
     if (target.sessionId !== undefined) {
       const own = all.filter((t) => sessionOf(t) === target.sessionId)
       if (own.length > 0) return { found: own, bound: true }
@@ -461,13 +475,29 @@ export function makeHerdrAppHost(
     return agents.length === 1 ? agents[0] : undefined
   }
 
-  const toFound = (t: HcTerminal, cwd: string): FoundSession => ({
+  /**
+   * The name of the tab each terminal is in, by address: the title the window shows. Empty
+   * when there is no terminal to name, no window answers or `herdr-app` is not installed.
+   */
+  const tabNames = (count: number): Map<string, string> => {
+    const names = new Map<string, string>()
+    if (count === 0 || !appAvailable()) return names
+    for (const space of windowSpaces() ?? []) {
+      for (const tab of space.tabs) {
+        if (tab.name !== null) for (const address of tab.terminals) names.set(address, tab.name)
+      }
+    }
+    return names
+  }
+
+  const toFound = (t: HcTerminal, cwd: string, names: Map<string, string>): FoundSession => ({
     cwd,
     harness: harnessOf(t),
     alive: reports(t) || harnessOf(t) !== null,
     lastOutputAt: null,
     handle: t.address,
     sessionId: sessionOf(t),
+    title: names.get(t.address) ?? null,
   })
 
   return {
@@ -496,7 +526,7 @@ export function makeHerdrAppHost(
       for (let look = 1; look <= ADOPT_POLLS; look++) {
         const now = windowSpaces()
         if (now === null) break
-        const tab = now.flatMap((s) => s.tabs).find((t) => t.terminals.includes(address))
+        const tab = tabOf(now, address)
         if (tab !== undefined) {
           windowDo('tab.rename', { id: tab.id, name: req.title })
           if (req.focus !== false) windowDo('agent.focus', { terminal: address })
@@ -529,7 +559,9 @@ export function makeHerdrAppHost(
       }
     },
     find(query: FindQuery): FoundSession[] {
-      return targets(query).found.map((t) => toFound(t, query.cwd))
+      const { found } = targets(query)
+      const names = tabNames(found.length)
+      return found.map((t) => toFound(t, query.cwd, names))
     },
     list(): SessionListing {
       // A core known to be stopped has no terminal, which is a complete answer. One that may
@@ -539,15 +571,58 @@ export function makeHerdrAppHost(
       if (state !== 'running') return { sessions: [], complete: state === 'stopped' }
       const all = readTerminals()
       if (all === null) return { sessions: [], complete: false }
-      return { sessions: all.map((t) => toFound(t, t.cwd)), complete: true }
+      const names = tabNames(all.length)
+      return { sessions: all.map((t) => toFound(t, t.cwd, names)), complete: true }
     },
-    focus(query: FindQuery): boolean {
-      // The window shows a terminal that has a pane or a `herdr.space` label; one started
-      // outside this host with neither is unknown to it, and the command fails.
-      if (!appAvailable()) return false
-      const target = targets(query).found[0]
-      return target !== undefined && windowDo('agent.focus', { terminal: target.address })
-    },
+    ...focusParts((query, act) => {
+      if (!appAvailable()) {
+        return notFocused('host-unavailable', 'The herdr-app command was not found.')
+      }
+      // A stopped core holds no terminal: the first session starts it, so the answer is the
+      // same as for a session that is not open.
+      const state = coreState()
+      if (state === 'stopped') return noSessionToFocus(query)
+      if (state === 'unknown') {
+        return notFocused('host-unavailable', 'No herdr-core socket was found.')
+      }
+      const core = focusReader('hc', hc())
+      const all = readTerminals(core.read)
+      if (all === null) {
+        return (
+          core.failure() ??
+          notFocused('host-unavailable', 'herdr-core answered with a list that could not be read.')
+        )
+      }
+      const target = targets(query, all).found[0]
+      if (target === undefined) return noSessionToFocus(query)
+      if (!act) {
+        // The window shows a terminal that has a pane or a `herdr.space` label. One started
+        // outside this host with neither is unknown to it: `agent.focus` then fails, and so
+        // does this check, without trying.
+        const window = focusReader('herdr-app', app())
+        const spaces = windowSpaces(window.read)
+        if (spaces === null) {
+          return (
+            window.failure() ??
+            notFocused(
+              'host-unavailable',
+              'The Herdr window answered with a list that could not be read.',
+            )
+          )
+        }
+        return tabOf(spaces, target.address) === undefined
+          ? notFocused('failed', `The Herdr window does not show terminal ${target.address}.`)
+          : FOCUSED
+      }
+      const argv = herdrAppDoArgv('agent.focus', { terminal: target.address })
+      const res = app().run(argv, windowRun)
+      // Exit 2 is "no Herdr window" (docs/planning/research/herdr-app.md); the listing above
+      // exits the same way, so both parts give the same reason.
+      return (
+        focusFailure('herdr-app', argv, res, res.exitCode === 2 ? 'host-unavailable' : 'failed') ??
+        FOCUSED
+      )
+    }),
     capture(query: FindQuery): string | null {
       const target = targets(query).found[0]
       if (target === undefined) return null

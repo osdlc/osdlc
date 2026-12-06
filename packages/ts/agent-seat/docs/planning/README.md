@@ -37,6 +37,8 @@ note is `current` until the app changes under it.
   are held.
 - [D-10](decisions/D-10-herdr-app-host.md): The Herdr desktop app is its own
   host, `herdr-app`; only a launch may start a herdr-core.
+- [D-11](decisions/D-11-focus-says-why.md): Focus says why it failed through
+  new parts, and `title` in results is what the host shows now.
 
 ## Research
 

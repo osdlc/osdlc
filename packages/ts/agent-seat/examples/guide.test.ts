@@ -13,11 +13,13 @@ import {
   HOST_NAMES,
   HostPartMissing,
   WAIT_TIMEOUT_EXIT,
+  checkFocus,
   hostCanWait,
   hostRegistry,
   makeTmuxHost,
   requirePart,
   supportsPlatform,
+  tryFocus,
   type Host,
   type HostRegistry,
 } from '@osdlc/agent-seat'
@@ -37,6 +39,7 @@ function fakeTmux(live: string[] = []) {
       if (argv[0] === 'has-session') return sessions.has(target!) ? ok() : { ...ok(), exitCode: 1 }
       if (argv[0] === 'kill-session') sessions.delete(target!)
       if (argv[0] === 'capture-pane') return ok(`screen of ${target}`)
+      if (argv.includes('display-message')) return ok('claude\n')
       return ok()
     },
   }
@@ -148,11 +151,23 @@ describe('working with open sessions', () => {
         lastOutputAt: null,
         handle: 'sd-todo-1-d7071d09',
         sessionId: 'todo-1',
+        // What the host shows for the session now: on tmux, the window's name.
+        title: 'claude',
       },
     ])
     expect(requirePart(tmux, 'capture')(query)).toBe('screen of sd-todo-1-d7071d09')
     // focus switches the current tmux client, so outside tmux there is nothing to switch.
     expect(requirePart(tmux, 'focus')(query)).toBe(false)
+    // tryFocus says why, and checkFocus asks without moving anything.
+    const why = {
+      ok: false,
+      error: {
+        kind: 'unsupported',
+        message: 'Only a program inside tmux can switch to a session.',
+      },
+    }
+    expect(tryFocus(tmux, query)).toEqual(why)
+    expect(checkFocus(tmux, query)).toEqual(why)
     // interrupt presses Escape in the pane: the agent stops its turn and the session stays open.
     expect(requirePart(tmux, 'interrupt')(query)).toBe(true)
     expect(sessions.has('sd-todo-1-d7071d09')).toBe(true)

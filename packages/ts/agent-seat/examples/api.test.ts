@@ -17,6 +17,8 @@ import {
   HostNameSchema,
   ORCA_BUNDLED_CLI,
   SESSION_ID_ENV,
+  checkFocus,
+  focusParts,
   claudeHookSettings,
   claudeResumeArgv,
   claudeSessionArgv,
@@ -33,6 +35,7 @@ import {
   harnessOrNull,
   hcCoreState,
   hcListRequest,
+  herdrAppLsArgv,
   hcSpaceId,
   hostRegistry,
   hostRegistryDir,
@@ -47,11 +50,13 @@ import {
   makeTmuxHost,
   makeWeztermHost,
   makeWindowHost,
+  notFocused,
   onPath,
   parseRolloutMeta,
   requirePart,
   terminalAppArgv,
   terminalHost,
+  tryFocus,
   walkRolloutFiles,
   windowHost,
   windowShellCommand,
@@ -61,6 +66,9 @@ import {
   type ClaudeSessionFlags,
   type CommandRequest,
   type FindQuery,
+  type FocusFailure,
+  type FocusFailureKind,
+  type FocusResult,
   type FoundSession,
   type HcCoreState,
   type Harness,
@@ -421,7 +429,22 @@ describe('herdr-app host', () => {
         status: { app: 'claude-code', state: 'idle' },
       }),
     )
-    const app = makeHerdrAppHost({ runner, coreState: () => 'running' })
+    // The window names the tab each terminal is in; `title` is that name.
+    const window = recorder(() =>
+      ok(
+        JSON.stringify({
+          spaces: [
+            { id: 's1', tabs: [{ id: 'tb1', name: 'PR 7', terminals: [{ terminal: 't7' }] }] },
+          ],
+        }),
+      ),
+    )
+    const app = makeHerdrAppHost({
+      runner,
+      appRunner: window.runner,
+      appAvailable: () => true,
+      coreState: () => 'running',
+    })
     expect(JSON.parse(hcListRequest())).toMatchObject({ method: 'terminal.list' })
     expect(requirePart(app, 'find')({ cwd: '/elsewhere', sessionId: 'pr-7' })).toEqual([
       {
@@ -431,9 +454,11 @@ describe('herdr-app host', () => {
         lastOutputAt: null,
         handle: 't7',
         sessionId: 'pr-7',
+        title: 'PR 7',
       },
     ])
     expect(calls).toEqual([['connect']])
+    expect(window.calls).toEqual([herdrAppLsArgv()])
   })
 
   test('with no herdr-core running, reading parts answer "nothing" and never start one', () => {
@@ -457,19 +482,92 @@ describe('herdr-app host', () => {
   })
 })
 
+describe('bringing a session forward', () => {
+  // A tmux that has one session, `sd-pr-7-…`, and answers every other call with success.
+  const tmuxWith = (live: boolean, inside = true) =>
+    makeTmuxHost({
+      runner: recorder((argv) => (argv[0] === 'has-session' && !live ? failed() : ok())).runner,
+      inside: () => inside,
+    })
+  const query = { cwd: '/work/repo', sessionId: 'pr-7' }
+
+  test('tryFocus brings the session forward, or says why it did not', () => {
+    const done: FocusResult = tryFocus(tmuxWith(true), query)
+    expect(done).toEqual({ ok: true })
+    // A failure has a kind to branch on and a message for the person.
+    const missing = tryFocus(tmuxWith(false), query)
+    const failure: FocusFailure | null = missing.ok ? null : missing.error
+    expect(failure).toEqual({
+      kind: 'not-found',
+      message: "No session is open at /work/repo for session 'pr-7'.",
+    })
+    // The kind tells a caller what to offer next.
+    const offer: Record<FocusFailureKind, string> = {
+      'not-found': 'Open a session',
+      'host-unavailable': 'Start the app, then retry',
+      unsupported: 'Nothing to offer here',
+      failed: 'Show what the host said',
+    }
+    expect(offer[failure!.kind]).toBe('Open a session')
+    // A host with no focus part answers too, so a caller needs no requirePart first.
+    expect(tryFocus(terminalHost, query)).toMatchObject({
+      ok: false,
+      error: { kind: 'unsupported' },
+    })
+  })
+
+  test('checkFocus answers the same question and moves nothing on screen', () => {
+    const { runner, calls } = recorder()
+    const tmux = makeTmuxHost({ runner, inside: () => true })
+    expect(checkFocus(tmux, query)).toEqual({ ok: true })
+    expect(calls.some((argv) => argv[0] === 'switch-client')).toBe(false)
+    // Outside tmux there is no client to switch: nothing to retry.
+    expect(checkFocus(tmuxWith(true, false), query)).toMatchObject({
+      error: { kind: 'unsupported' },
+    })
+  })
+
+  test('a host of your own gets all three focus parts from one function', () => {
+    const shown = new Set(['/work/repo'])
+    const raised: string[] = []
+    const mine: Host = {
+      name: 'window',
+      platforms: 'all',
+      available: () => true,
+      // `act` is false for canFocus: find the session, and stop before moving anything.
+      ...focusParts((q, act) => {
+        if (!shown.has(q.cwd)) return notFocused('not-found', `Nothing is open at ${q.cwd}.`)
+        if (act) raised.push(q.cwd)
+        return { ok: true, value: undefined }
+      }),
+    }
+    expect(checkFocus(mine, query)).toEqual({ ok: true })
+    expect(raised).toEqual([])
+    expect(tryFocus(mine, query)).toEqual({ ok: true })
+    expect(raised).toEqual(['/work/repo'])
+    // The boolean part and the reason come from the same function, so they agree.
+    expect(requirePart(mine, 'focus')({ cwd: '/elsewhere' })).toBe(false)
+    expect(tryFocus(mine, { cwd: '/elsewhere' })).toEqual({
+      ok: false,
+      error: { kind: 'not-found', message: 'Nothing is open at /elsewhere.' },
+    })
+  })
+})
+
 describe('listing sessions', () => {
   test('list returns every session a host shows, and says whether that is all of them', () => {
     const sessions = [
-      // name, pane dead, the session id (base64url), the folder it was opened in
-      `sd-pr-7-4f1c2a9e\t0\t${Buffer.from('pr-7').toString('base64url')}\t/work/repo`,
-      `scratch\t0\t\t/home/me`,
+      // name, pane dead, the session id (base64url), the window's name, the folder it was opened in
+      `sd-pr-7-4f1c2a9e\t0\t${Buffer.from('pr-7').toString('base64url')}\tfix the build\t/work/repo`,
+      `scratch\t0\t\tzsh\t/home/me`,
     ].join('\n')
     const tmux = makeTmuxHost({ runner: recorder(() => ok(sessions)).runner })
     const listing: SessionListing = requirePart(tmux, 'list')()
     expect(listing.complete).toBe(true)
-    expect(listing.sessions.map((s) => [s.handle, s.cwd, s.sessionId])).toEqual([
-      ['sd-pr-7-4f1c2a9e', '/work/repo', 'pr-7'],
-      ['scratch', '/home/me', null],
+    expect(listing.sessions.map((s) => [s.handle, s.cwd, s.sessionId, s.title])).toEqual([
+      // The title is the one shown now: the window's name, which a person can change.
+      ['sd-pr-7-4f1c2a9e', '/work/repo', 'pr-7', 'fix the build'],
+      ['scratch', '/home/me', null, 'zsh'],
     ])
   })
 

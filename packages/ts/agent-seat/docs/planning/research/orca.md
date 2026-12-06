@@ -142,6 +142,13 @@ reading Orca's GitHub repo.
   `connected: true, writable: true`. A terminal outliving its agent looks exactly as live as one
   still running it. Check `agentIdentity` (absent or `null` for a plain shell), not title or
   connectedness, to tell whether an agent is actually present.
+- **Verified** (Orca 1.4.263, 2026-12-05, 46 terminals). Each listing entry has a `title`, and
+  it is what the tab shows now. A terminal running Claude Code showed the conversation summary
+  Claude Code set (`Parley marketing site and slide deck`); one with no agent showed its folder
+  (`~/d/r/s/s/.w/s/DECISION-MAKERS`). The entry's keys were `agentIdentity`, `branch`,
+  `connected`, `executionHostId`, `handle`, `incarnationId`, `lastOutputAt`, `leafId`,
+  `orphaned`, `preview`, `ptyId`, `recordedPaneKey`, `tabId`, `title`, `worktreeId`,
+  `worktreePath`, `writable`.
 
 #### send
 
@@ -237,6 +244,18 @@ order:
   worktree, each with its own `worktreePath`. A few entries have none. The first page is capped;
   the reply then has `truncated: true` and `totalCount`, and `--limit <totalCount>` returns all of
   them. 45 terminals came back in about 0.6 s.
+
+### A folder Orca has no workspace for (added 2026-12-05)
+
+- **Verified.** `orca terminal list --worktree path:<folder> --json` for a folder with no Orca
+  workspace exits 1 and prints a JSON envelope: `"ok": false`, `error.code` and `error.message`
+  both `selector_not_found`, and `error.data` with the selector, the valid selector forms and
+  `nextSteps` text. That text says "No Orca workspace matched the worktree selector", so it
+  mentions a worktree. `focus` reads `error.code`: it means Orca is running and holds no
+  terminal for the folder.
+- **Not checked.** Whether `terminal create` on such a folder prints the same code. Its failure
+  is still matched on any mention of a worktree (`isOrcaUnknownWorktree`), where a false match
+  costs one retry.
 
 ### Remaining unknowns
 
