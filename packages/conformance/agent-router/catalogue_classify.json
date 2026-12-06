@@ -1,7 +1,7 @@
 {
   "family": "agent-router",
   "reference": "ts",
-  "referenceVersion": "0.4.7",
+  "referenceVersion": "0.4.8",
   "sections": {
     "catalogue_classify": {
       "description": "classify and parameterCount: classifier rules, policy rules first",
