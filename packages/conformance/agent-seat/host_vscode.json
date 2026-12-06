@@ -1,0 +1,2062 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.12.0",
+  "sections": {
+    "host_vscode": {
+      "description": "The VS Code host over a scripted window transport (a call is recorded as `vscode <pid> <op>` with its body): picking the window whose folder holds the cwd (deepest, then newest), `open`, `send`, `list`, `focus` and `close` requests and their replies, `available` by pinging each window, and no window for the cwd. `windows` gives the registry's live windows.",
+      "cases": [
+        {
+          "name": "terminal opens in the deepest window",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "open"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {}
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "pr 7",
+                  "env": {
+                    "A": "1"
+                  }
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "open"
+                ],
+                "body": {
+                  "op": "open",
+                  "cwd": "/work/app",
+                  "title": "fix it",
+                  "argv": [
+                    "env",
+                    "AGENT_SEAT_SESSION_ID=pr 7",
+                    "A=1",
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "sessionId": "pr 7"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal refused by the window",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "open"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "no workspace trust"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "refused",
+                  "message": "vscode window (Cursor, pid 11) refused open: no workspace trust"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "open"
+                ],
+                "body": {
+                  "op": "open",
+                  "cwd": "/work/app",
+                  "title": "fix it",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ]
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal when the window does not answer",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "refused",
+                  "message": "vscode window (Cursor, pid 11) refused open: scripted transport: no answer for: 11 open"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "open"
+                ],
+                "body": {
+                  "op": "open",
+                  "cwd": "/work/app",
+                  "title": "fix it",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ]
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with no window for the cwd",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "no_workspace",
+                  "message": "no VS Code window has /work/app open — open it, with the sdlc-host extension installed"
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "the newest window wins a tie",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 20,
+                  "app": "Code",
+                  "endpoint": "/run/vs-20.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 21,
+                  "app": "Code",
+                  "endpoint": "/run/vs-21.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-02-01T00:00:00Z"
+                },
+                {
+                  "pid": 22,
+                  "app": "Code",
+                  "endpoint": "/run/vs-22.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2025-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "21",
+                  "open"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {}
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "21",
+                  "open"
+                ],
+                "body": {
+                  "op": "open",
+                  "cwd": "/work/app",
+                  "title": "fix it",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ]
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session through the terminal",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "open"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {}
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "claude",
+                  "prompt": "fix the bug",
+                  "title": "fix it",
+                  "sessionId": "s"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "harnessSessionId": null
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "open"
+                ],
+                "body": {
+                  "op": "open",
+                  "cwd": "/work/app",
+                  "title": "fix it",
+                  "argv": [
+                    "env",
+                    "AGENT_SEAT_SESSION_ID=s",
+                    "claude",
+                    "--",
+                    "fix the bug"
+                  ],
+                  "sessionId": "s"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send accepted",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "accepted": true
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "body": {
+                  "op": "send",
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "sessionId": "pr 7"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send not accepted",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "accepted": "yes"
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "body": {
+                  "op": "send",
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send refused",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "x"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "send"
+                ],
+                "body": {
+                  "op": "send",
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with no window",
+          "input": {
+            "options": {
+              "windows": []
+            },
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find terminals within the cwd",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "terminals": [
+                      {
+                        "id": "a",
+                        "cwd": "/work/app"
+                      },
+                      {
+                        "id": "b",
+                        "cwd": "/work/app/sub",
+                        "sessionId": "pr 7"
+                      },
+                      {
+                        "id": "c",
+                        "cwd": "/work/other"
+                      },
+                      {
+                        "id": 5,
+                        "cwd": "/work/app"
+                      },
+                      "x"
+                    ]
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "a",
+                    "sessionId": null
+                  },
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "b",
+                    "sessionId": "pr 7"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by session id keeps its own terminals",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "terminals": [
+                      {
+                        "id": "a",
+                        "cwd": "/work/app"
+                      },
+                      {
+                        "id": "b",
+                        "cwd": "/work/app",
+                        "sessionId": "pr 7"
+                      },
+                      {
+                        "id": "c",
+                        "cwd": "/work/app",
+                        "sessionId": "other"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "b",
+                    "sessionId": "pr 7"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by session id with none of its own",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "terminals": [
+                      {
+                        "id": "a",
+                        "cwd": "/work/app"
+                      },
+                      {
+                        "id": "c",
+                        "cwd": "/work/app",
+                        "sessionId": "other"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "a",
+                    "sessionId": null
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find when the window refuses",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "x"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list every window",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "10",
+                  "list"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "terminals": [
+                      {
+                        "id": "a",
+                        "cwd": "/work/b"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "terminals": [
+                      {
+                        "id": "b",
+                        "cwd": "/work/app",
+                        "sessionId": "s"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "12",
+                  "list"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {}
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/b",
+                      "harness": null,
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "a",
+                      "sessionId": null
+                    },
+                    {
+                      "cwd": "/work/app",
+                      "harness": null,
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "b",
+                      "sessionId": "s"
+                    }
+                  ],
+                  "complete": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "10",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "12",
+                  "list"
+                ],
+                "body": {
+                  "op": "list"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "focused": true
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "body": {
+                  "op": "focus",
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus not done",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "focused": false
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "focus"
+                ],
+                "body": {
+                  "op": "focus",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "close"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {
+                    "closed": true
+                  }
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "close"
+                ],
+                "body": {
+                  "op": "close",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close refused",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "close"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "busy"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "close"
+                ],
+                "body": {
+                  "op": "close",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "available when a window answers the ping",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "10",
+                  "ping"
+                ],
+                "reply": {
+                  "ok": false,
+                  "error": "x"
+                }
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "ping"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {}
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "available"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "10",
+                  "ping"
+                ],
+                "body": {
+                  "op": "ping"
+                },
+                "timeoutMs": 1500
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "ping"
+                ],
+                "body": {
+                  "op": "ping"
+                },
+                "timeoutMs": 1500
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "not available when no window answers",
+          "input": {
+            "options": {
+              "windows": [
+                {
+                  "pid": 10,
+                  "app": "Code",
+                  "endpoint": "/run/vs-10.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 11,
+                  "app": "Cursor",
+                  "endpoint": "/run/vs-11.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "pid": 12,
+                  "app": "Code",
+                  "endpoint": "/run/vs-12.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/elsewhere"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "steps": [
+              {
+                "part": "available"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "10",
+                  "ping"
+                ],
+                "body": {
+                  "op": "ping"
+                },
+                "timeoutMs": 1500
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "11",
+                  "ping"
+                ],
+                "body": {
+                  "op": "ping"
+                },
+                "timeoutMs": 1500
+              },
+              {
+                "bin": "vscode",
+                "argv": [
+                  "12",
+                  "ping"
+                ],
+                "body": {
+                  "op": "ping"
+                },
+                "timeoutMs": 1500
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "windows read from the registry",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/vscode/1.json",
+                "json": {
+                  "pid": 1,
+                  "app": "Code",
+                  "endpoint": "/run/vs-1.sock",
+                  "token": "tok",
+                  "folders": [
+                    "/work/app"
+                  ],
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/vscode/bad.json",
+                "text": "nope"
+              },
+              {
+                "path": "hosts/vscode/notes.txt",
+                "text": "x"
+              }
+            ],
+            "script": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "1",
+                  "open"
+                ],
+                "reply": {
+                  "ok": true,
+                  "result": {}
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "vscode",
+                "argv": [
+                  "1",
+                  "open"
+                ],
+                "body": {
+                  "op": "open",
+                  "cwd": "/work/app",
+                  "title": "fix it",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ]
+                }
+              }
+            ],
+            "files": {
+              "hosts/vscode/1.json": {
+                "pid": 1,
+                "app": "Code",
+                "endpoint": "/run/vs-1.sock",
+                "token": "tok",
+                "folders": [
+                  "/work/app"
+                ],
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/vscode/bad.json": "nope",
+              "hosts/vscode/notes.txt": "x"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,4205 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.12.0",
+  "sections": {
+    "host_jetbrains": {
+      "description": "The JetBrains host over the IDE registry files and a scripted `curl`: reading the registry (dead pids, other protocols, stale files and failed pings skipped, with why), picking the IDE whose project holds the cwd, opening a terminal, sending (a 504 is uncertain), finding and focusing terminals, opening the workspace (the git root unless that is the home or a filesystem root; several IDEs need `settings.ide`), HTTP failures and the 5-second cache of running IDEs. A call is matched by its argv and the URL in its config.",
+      "cases": [
+        {
+          "name": "terminal opens in the IDE with the project",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/open\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"env\\\",\\\"AGENT_SEAT_SESSION_ID=pr 7\\\",\\\"claude\\\",\\\"--\\\",\\\"go\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "the deepest project wins",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/11.json",
+                "json": {
+                  "pid": 11,
+                  "port": 6002,
+                  "token": "tok11",
+                  "protocol": 2,
+                  "startedAt": "2026-02-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6002/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":11,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\",7]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6002/api/sdlc/terminal/open\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6002/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok11\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6002/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok11\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"go\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/11.json": {
+                "pid": 11,
+                "port": 6002,
+                "token": "tok11",
+                "protocol": 2,
+                "startedAt": "2026-02-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal refused by the IDE",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/open\"",
+                "stdout": "{\"ok\":false,\"error\":\"no terminal plugin\"}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "JetBrains terminal open failed for /work/app: no terminal plugin"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"go\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal refused without a reason",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/open\"",
+                "stdout": "{\"ok\":false}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "JetBrains terminal open failed for /work/app"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"go\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with a stale token",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/open\"",
+                "stdout": "\n401"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "JetBrains terminal open failed for /work/app: IDE pid 10 rejected the token (stale registry file?)"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"go\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal on an old plugin",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/open\"",
+                "stdout": "{\"error\":\"nope\"}\n404"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "JetBrains terminal open failed for /work/app: plugin endpoint /api/sdlc/terminal/open missing in IDE pid 10 (old plugin?)"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"go\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with a server error",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/open\"",
+                "stdout": "{\"error\":\"boom\"}\n500"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "JetBrains terminal open failed for /work/app: host call /api/sdlc/terminal/open failed (HTTP 500) boom"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"go\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal when curl fails",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/open\"",
+                "stdout": "",
+                "exitCode": 7
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "JetBrains terminal open failed for /work/app: IDE pid 10 did not answer on port 6001"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"go\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with no IDE holding the cwd says what was skipped",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/11.json",
+                "json": {
+                  "pid": 11,
+                  "port": 6002,
+                  "token": "tok11",
+                  "protocol": 1,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/12.json",
+                "json": {
+                  "pid": 12,
+                  "port": 6003,
+                  "token": "tok12",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/13.json",
+                "json": {
+                  "pid": 13,
+                  "port": 6004,
+                  "token": "tok13",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/14.json",
+                "json": {
+                  "pid": 14,
+                  "port": 6005,
+                  "token": "tok14",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/15.json",
+                "json": {
+                  "pid": 15,
+                  "port": 6006,
+                  "token": "tok15",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/elsewhere\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6003/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":99,\"product\":\"X\",\"projects\":[\"/work\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6004/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":3,\"pid\":13}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6005/api/sdlc/ping\"",
+                "stdout": "\"not an object\"\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6006/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "no_workspace",
+                  "message": "no running JetBrains IDE with the companion plugin has a project containing /work/app. Open that folder as a project in the IDE, or launch with workspace opening on (`ensureWorkspace`). Skipped: IDE pid 11 speaks plugin protocol 1, not 2; IDE pid 12's registry file is stale: port 6003 answered as pid 99; IDE pid 13 answered ping with protocol 3; host call /api/sdlc/ping failed (HTTP 200); IDE pid 15's registry file is stale: port 6006 answered."
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6003/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok12\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6004/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok13\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6005/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok14\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6006/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok15\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/11.json": {
+                "pid": 11,
+                "port": 6002,
+                "token": "tok11",
+                "protocol": 1,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/12.json": {
+                "pid": 12,
+                "port": 6003,
+                "token": "tok12",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/13.json": {
+                "pid": 13,
+                "port": 6004,
+                "token": "tok13",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/14.json": {
+                "pid": 14,
+                "port": 6005,
+                "token": "tok14",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/15.json": {
+                "pid": 15,
+                "port": 6006,
+                "token": "tok15",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a dead IDE is skipped",
+          "input": {
+            "options": {
+              "alive": [
+                11
+              ]
+            },
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/11.json",
+                "json": {
+                  "pid": 11,
+                  "port": 6002,
+                  "token": "tok11",
+                  "protocol": 2,
+                  "startedAt": "2026-02-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6002/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":11,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work\"]}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6002/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok11\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6002/api/sdlc/terminal/list\"\nheader = \"Authorization: Bearer tok11\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/11.json": {
+                "pid": 11,
+                "port": 6002,
+                "token": "tok11",
+                "protocol": 2,
+                "startedAt": "2026-02-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "registry entries not in the format are skipped",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/a.json",
+                "json": {
+                  "pid": 1,
+                  "port": 0,
+                  "token": "t"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/b.json",
+                "text": "{"
+              },
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "no_workspace",
+                  "message": "no running JetBrains IDE with the companion plugin has a project containing /work/app. Open that folder as a project in the IDE, or launch with workspace opening on (`ensureWorkspace`). Skipped: IDE pid 10 speaks plugin protocol none, not 2."
+                }
+              }
+            ],
+            "calls": [],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/a.json": {
+                "pid": 1,
+                "port": 0,
+                "token": "t"
+              },
+              "hosts/jetbrains/b.json": "{"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session through the terminal",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/open\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "claude",
+                  "prompt": "fix the bug",
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "harnessSessionId": null
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"title\\\":\\\"fix it\\\",\\\"argv\\\":[\\\"claude\\\",\\\"--\\\",\\\"fix the bug\\\"]}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send accepted",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/send\"",
+                "stdout": "{\"accepted\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/send\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"text\\\":\\\"hello\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send timed out is uncertain",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/send\"",
+                "stdout": "\n504"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/send\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"text\\\":\\\"hello\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send not accepted",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/send\"",
+                "stdout": "{\"accepted\":true}\n409"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/send\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\",\\\"text\\\":\\\"hello\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with no IDE",
+          "input": {
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find terminals, then focus within the cache",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/list\"",
+                "stdout": "{\"terminals\":[{\"id\":\"t1\",\"cwd\":\"/work/app\",\"alive\":true},{\"alive\":false},\"x\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/focus\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "t1"
+                  },
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": false,
+                    "lastOutputAt": null,
+                    "handle": null
+                  }
+                ]
+              },
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/list\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/focus\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "the cache of running IDEs lasts five seconds",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/focus\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              },
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/focus\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/focus\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find when the list fails",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/list\"",
+                "stdout": "{}\n500"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/list\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus refused",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work/app\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/terminal/focus\"",
+                "stdout": "{\"ok\":false}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/focus\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace with the project already open",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[\"/work\",\"/work/app\"]}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "root": "/work/app",
+                  "opened": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace opens the git root",
+          "input": {
+            "options": {
+              "gitRoot": {
+                "/work/app/sub": "/work/app"
+              }
+            },
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"PyCharm\",\"projects\":[\"/elsewhere\"]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/project/open\"",
+                "stdout": "{\"ok\":true,\"project\":\"/work/app\"}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"PyCharm\",\"projects\":[\"/elsewhere\",\"/work/app\"]}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app/sub"
+                }
+              },
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app/sub"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "root": "/work/app",
+                  "opened": true
+                }
+              },
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 75000
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "10",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/terminal/list\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"cwd\\\":\\\"/work/app/sub\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            },
+            "notices": [
+              "opening /work/app in PyCharm… (approve the trust prompt in the IDE if it asks; waiting up to a minute)"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace opens the cwd outside a repository",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/project/open\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "root": "/work/app",
+                  "opened": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            },
+            "notices": [
+              "opening /work/app in IntelliJ IDEA… (approve the trust prompt in the IDE if it asks; waiting up to a minute)"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace never opens the home folder as the root",
+          "input": {
+            "options": {
+              "gitRoot": {
+                "/work/app": "$HOME"
+              }
+            },
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/project/open\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "root": "/work/app",
+                  "opened": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            },
+            "notices": [
+              "opening /work/app in the JetBrains IDE… (approve the trust prompt in the IDE if it asks; waiting up to a minute)"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace never opens a filesystem root",
+          "input": {
+            "options": {
+              "gitRoot": {
+                "/work/app": "/"
+              }
+            },
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/project/open\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "root": "/work/app",
+                  "opened": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            },
+            "notices": [
+              "opening /work/app in IntelliJ IDEA… (approve the trust prompt in the IDE if it asks; waiting up to a minute)"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace refused",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/project/open\"",
+                "stdout": "{\"ok\":false,\"error\":\"untrusted\"}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "JetBrains could not open /work/app: untrusted"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            },
+            "notices": [
+              "opening /work/app in IntelliJ IDEA… (approve the trust prompt in the IDE if it asks; waiting up to a minute)"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace when the call fails",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"IntelliJ IDEA\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/project/open\"",
+                "stdout": "{}\n401"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "JetBrains could not open /work/app: IDE pid 10 rejected the token (stale registry file?)"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              }
+            },
+            "notices": [
+              "opening /work/app in IntelliJ IDEA… (approve the trust prompt in the IDE if it asks; waiting up to a minute)"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace with no IDE",
+          "input": {
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "no_workspace",
+                  "message": "no running JetBrains IDE with the companion plugin has a project containing /work/app. No IDE is reachable to open it in; start one with the companion plugin."
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace with several IDEs and no setting",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/11.json",
+                "json": {
+                  "pid": 11,
+                  "port": 6002,
+                  "token": "tok11",
+                  "protocol": 2,
+                  "startedAt": "2026-02-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"PyCharm\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6002/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":11,\"product\":\"\",\"projects\":[]}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "no_workspace",
+                  "message": "no running JetBrains IDE with the companion plugin has a project containing /work/app. Several IDEs are running (PyCharm (pid 10), unknown (pid 11)); set JetbrainsSettings.ide (makeJetbrainsHost's settings, hostRegistry's jetbrains option) to the product name of the one to use."
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6002/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok11\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/11.json": {
+                "pid": 11,
+                "port": 6002,
+                "token": "tok11",
+                "protocol": 2,
+                "startedAt": "2026-02-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace with the IDE set",
+          "input": {
+            "options": {
+              "settings": {
+                "ide": "pycharm"
+              }
+            },
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/11.json",
+                "json": {
+                  "pid": 11,
+                  "port": 6002,
+                  "token": "tok11",
+                  "protocol": 2,
+                  "startedAt": "2026-02-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"PyCharm\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6002/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":11,\"product\":\"GoLand\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/project/open\"",
+                "stdout": "{\"ok\":true}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "root": "/work/app",
+                  "opened": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6002/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok11\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "70",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/project/open\"\nheader = \"Authorization: Bearer tok10\"\nheader = \"Content-Type: application/json\"\ndata-binary = \"{\\\"path\\\":\\\"/work/app\\\"}\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 75000
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/11.json": {
+                "pid": 11,
+                "port": 6002,
+                "token": "tok11",
+                "protocol": 2,
+                "startedAt": "2026-02-01T00:00:00Z"
+              }
+            },
+            "notices": [
+              "opening /work/app in PyCharm… (approve the trust prompt in the IDE if it asks; waiting up to a minute)"
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace with the IDE set to none of them",
+          "input": {
+            "options": {
+              "settings": {
+                "ide": "Rider"
+              }
+            },
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/11.json",
+                "json": {
+                  "pid": 11,
+                  "port": 6002,
+                  "token": "tok11",
+                  "protocol": 2,
+                  "startedAt": "2026-02-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"PyCharm\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6002/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":11,\"product\":\"GoLand\",\"projects\":[]}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "no_workspace",
+                  "message": "no running JetBrains IDE with the companion plugin has a project containing /work/app. JetbrainsSettings.ide \"Rider\" names none of the running IDEs (PyCharm (pid 10), GoLand (pid 11)); it must equal a product name, ignoring case."
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6002/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok11\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/11.json": {
+                "pid": 11,
+                "port": 6002,
+                "token": "tok11",
+                "protocol": 2,
+                "startedAt": "2026-02-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "openWorkspace with the IDE set to two of them",
+          "input": {
+            "options": {
+              "settings": {
+                "ide": "goland"
+              }
+            },
+            "files": [
+              {
+                "path": "hosts/jetbrains/10.json",
+                "json": {
+                  "pid": 10,
+                  "port": 6001,
+                  "token": "tok10",
+                  "protocol": 2,
+                  "startedAt": "2026-01-01T00:00:00Z"
+                }
+              },
+              {
+                "path": "hosts/jetbrains/11.json",
+                "json": {
+                  "pid": 11,
+                  "port": 6002,
+                  "token": "tok11",
+                  "protocol": 2,
+                  "startedAt": "2026-02-01T00:00:00Z"
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6001/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":10,\"product\":\"GoLand\",\"projects\":[]}\n200"
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "inputIncludes": "127.0.0.1:6002/api/sdlc/ping\"",
+                "stdout": "{\"protocol\":2,\"pid\":11,\"product\":\"GoLand\",\"projects\":[]}\n200"
+              }
+            ],
+            "steps": [
+              {
+                "part": "openWorkspace",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "no_workspace",
+                  "message": "no running JetBrains IDE with the companion plugin has a project containing /work/app. JetbrainsSettings.ide \"goland\" names more than one of the running IDEs (GoLand (pid 10), GoLand (pid 11)); it must equal a product name, ignoring case."
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6001/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok10\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              },
+              {
+                "bin": "curl",
+                "argv": [
+                  "-q",
+                  "--noproxy",
+                  "*",
+                  "-sS",
+                  "-m",
+                  "1.5",
+                  "-w",
+                  "\n%{http_code}",
+                  "-K",
+                  "-"
+                ],
+                "input": "url = \"http://127.0.0.1:6002/api/sdlc/ping\"\nheader = \"Authorization: Bearer tok11\"\n",
+                "cwd": "$CWD",
+                "timeoutMs": 6500
+              }
+            ],
+            "files": {
+              "hosts/jetbrains/10.json": {
+                "pid": 10,
+                "port": 6001,
+                "token": "tok10",
+                "protocol": 2,
+                "startedAt": "2026-01-01T00:00:00Z"
+              },
+              "hosts/jetbrains/11.json": {
+                "pid": 11,
+                "port": 6002,
+                "token": "tok11",
+                "protocol": 2,
+                "startedAt": "2026-02-01T00:00:00Z"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the Rust `osdlc-agent-call`.
 - `which_absolute`, the TypeScript `which`'s `absolutePathOnly`: a bare name is
   looked up on the absolute `PATH` entries only.
+- `StreamRunner` and `SpawnStreamRunner`, the TypeScript `streamRunner`: a
+  run whose child inherits this process's stdin, stdout and stderr, for a
+  program a person must see and answer, such as the interactive session the
+  Rust `agent-seat` opens in the caller's own terminal.
+- `command_string` with `CommandShell::Posix` and `CommandShell::PowerShell`,
+  the TypeScript `commandString` without its `cmd` shell: one command line for
+  a host that hands a shell a line, optionally run from a directory.
 
 ## [0.16.0](https://github.com/osdlc/osdlc/compare/command-seam/v0.15.0...command-seam/v0.16.0) - 2026-11-30
 

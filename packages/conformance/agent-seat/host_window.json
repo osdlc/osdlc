@@ -1,0 +1,552 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.12.0",
+  "sections": {
+    "host_window": {
+      "description": "The window host over a scripted opener: Terminal.app's `osascript` (activating unless `focus: false`) or a caller's own opener (its argv, then the shell command `cd <cwd> && <command line>`), a failed open, an opener with no argv, and a session through the terminal. `available` needs the opener and a supported platform (`platforms`).",
+      "cases": [
+        {
+          "name": "Terminal.app opens a window",
+          "input": {
+            "script": [
+              {
+                "bin": "osascript",
+                "argv": [
+                  "-e",
+                  "tell application \"Terminal\"",
+                  "-e",
+                  "activate",
+                  "-e",
+                  "do script \"cd /work/app && AGENT_SEAT_SESSION_ID='pr 7' claude -- go\"",
+                  "-e",
+                  "end tell"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "osascript",
+                "argv": [
+                  "-e",
+                  "tell application \"Terminal\"",
+                  "-e",
+                  "activate",
+                  "-e",
+                  "do script \"cd /work/app && AGENT_SEAT_SESSION_ID='pr 7' claude -- go\"",
+                  "-e",
+                  "end tell"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 120000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "Terminal.app without focus",
+          "input": {
+            "script": [
+              {
+                "bin": "osascript",
+                "argv": [
+                  "-e",
+                  "tell application \"Terminal\"",
+                  "-e",
+                  "do script \"cd /work/app && claude -- go\"",
+                  "-e",
+                  "end tell"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "focus": false
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "osascript",
+                "argv": [
+                  "-e",
+                  "tell application \"Terminal\"",
+                  "-e",
+                  "do script \"cd /work/app && claude -- go\"",
+                  "-e",
+                  "end tell"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 120000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "Terminal.app that fails",
+          "input": {
+            "script": [
+              {
+                "bin": "osascript",
+                "argv": [
+                  "-e",
+                  "tell application \"Terminal\"",
+                  "-e",
+                  "activate",
+                  "-e",
+                  "do script \"cd /work/app && claude -- go\"",
+                  "-e",
+                  "end tell"
+                ],
+                "exitCode": 1,
+                "stderr": "not authorized"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "opening a window failed: not authorized"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "osascript",
+                "argv": [
+                  "-e",
+                  "tell application \"Terminal\"",
+                  "-e",
+                  "activate",
+                  "-e",
+                  "do script \"cd /work/app && claude -- go\"",
+                  "-e",
+                  "end tell"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 120000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a caller opener",
+          "input": {
+            "options": {
+              "opener": {
+                "kind": "custom",
+                "available": true,
+                "argv": [
+                  "xterm",
+                  "-e",
+                  "sh",
+                  "-c"
+                ]
+              }
+            },
+            "script": [
+              {
+                "bin": "xterm",
+                "argv": [
+                  "-e",
+                  "sh",
+                  "-c",
+                  "cd /work/app && claude -- go"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              },
+              {
+                "part": "available"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              },
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "xterm",
+                "argv": [
+                  "-e",
+                  "sh",
+                  "-c",
+                  "cd /work/app && claude -- go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 120000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a caller opener that fails",
+          "input": {
+            "options": {
+              "opener": {
+                "kind": "custom",
+                "available": true,
+                "argv": [
+                  "xterm",
+                  "-e",
+                  "sh",
+                  "-c"
+                ]
+              }
+            },
+            "script": [
+              {
+                "bin": "xterm",
+                "argv": [
+                  "-e",
+                  "sh",
+                  "-c",
+                  "cd /work/app && claude -- go"
+                ],
+                "exitCode": 1,
+                "stderr": "no display"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "opening a window failed: no display"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "xterm",
+                "argv": [
+                  "-e",
+                  "sh",
+                  "-c",
+                  "cd /work/app && claude -- go"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 120000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "an opener whose argv is only the shell command",
+          "input": {
+            "options": {
+              "opener": {
+                "kind": "custom",
+                "available": true,
+                "argv": []
+              }
+            },
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "opening a window failed: scripted runner: no answer for: osascript"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "osascript",
+                "argv": [],
+                "cwd": "$TMP",
+                "timeoutMs": 120000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "an opener not available",
+          "input": {
+            "options": {
+              "opener": {
+                "kind": "custom",
+                "available": false,
+                "argv": [
+                  "x"
+                ]
+              }
+            },
+            "steps": [
+              {
+                "part": "available"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "available on a platform listed",
+          "input": {
+            "options": {
+              "opener": {
+                "kind": "custom",
+                "available": true,
+                "argv": [
+                  "xterm",
+                  "-e",
+                  "sh",
+                  "-c"
+                ]
+              },
+              "platforms": "all"
+            },
+            "steps": [
+              {
+                "part": "available"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "Terminal.app on an unlisted platform",
+          "input": {
+            "options": {
+              "platforms": [
+                "aix"
+              ]
+            },
+            "steps": [
+              {
+                "part": "available"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session through the terminal",
+          "input": {
+            "options": {
+              "opener": {
+                "kind": "custom",
+                "available": true,
+                "argv": [
+                  "xterm",
+                  "-e",
+                  "sh",
+                  "-c"
+                ]
+              }
+            },
+            "script": [
+              {
+                "bin": "xterm",
+                "argv": [
+                  "-e",
+                  "sh",
+                  "-c",
+                  "cd /work/app && claude -- 'fix the bug'"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "claude",
+                  "prompt": "fix the bug",
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "harnessSessionId": null
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "xterm",
+                "argv": [
+                  "-e",
+                  "sh",
+                  "-c",
+                  "cd /work/app && claude -- 'fix the bug'"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 120000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

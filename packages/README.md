@@ -115,7 +115,7 @@ the standard.
   with expected values written by the reference implementation's generator.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
-  `agent-call`, `agent-install`, `agent-router`, `config-layers`,
+  `agent-call`, `agent-install`, `agent-router`, `agent-seat`, `config-layers`,
   `corpus-schema`, `detect-harness`, `etag-write`, `file-lock`,
   `frontmatter-lossless`, `gfm-table`, `harness-knowledge`, `intersect`,
   `markdown-contract`,
@@ -169,6 +169,10 @@ Developed here, in this repository:
   yet)
 - `packages/rust/agent-router` (`agent-router`, the Rust implementation of
   `@osdlc/agent-router`'s pure core; not on crates.io)
+- `packages/rust/agent-seat` (`agent-seat`, the Rust twin of
+  `@osdlc/agent-seat`: opens an interactive coding-agent session in the
+  terminal app, multiplexer or editor a person already uses, behind one host
+  contract in optional parts; not on crates.io yet)
 - `packages/rust/command-seam` (`command-seam` on crates.io, the Rust twin of
   `@osdlc/command-seam`: a seam for running child processes)
 - `packages/rust/config-layers` (`config-layers` on crates.io)
@@ -515,10 +519,10 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness` and
-     `osdlc-agent-call`, until their owner publishes each one's first release
-     from their machine (a `CARGO_REGISTRY_TOKEN` step, as above) and adds
-     its trusted publisher.
+   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+     `osdlc-agent-call` and `agent-seat`, until their owner publishes each
+     one's first release from their machine (a `CARGO_REGISTRY_TOKEN` step,
+     as above) and adds its trusted publisher.
 
 #### Versions and breaking changes
 

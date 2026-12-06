@@ -23,6 +23,14 @@
       { "language": "rust", "dir": "packages/rust/agent-router", "name": "agent-router" }
     ]
   },
+  "agent-seat": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/agent-seat conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/agent-seat", "name": "@osdlc/agent-seat" },
+      { "language": "rust", "dir": "packages/rust/agent-seat", "name": "agent-seat" }
+    ]
+  },
   "config-layers": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/config-layers conformance:write",

@@ -1,0 +1,2417 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.12.0",
+  "sections": {
+    "host_wezterm": {
+      "description": "The WezTerm host over a scripted `wezterm cli`: spawning (and remembering the spawned pane's tty, and the session's pane), sending only to a pane this host spawned and that still shows on its tty, finding and listing panes with the session id of the spawned ones, focus and capture (any pane in the cwd), close (only a spawned pane, by id only in the folder it was opened in), and pruning stale spawn records. `localHost` is `devbox` and `platform` linux unless the case says otherwise.",
+      "cases": [
+        {
+          "name": "terminal spawns, records the tty and the session pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=pr 7",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "7\n"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=pr 7",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "7",
+                "cwd": "/work/app"
+              },
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007",
+                "sessionId": "pr 7"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with a pane missing from the list records only the session",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=s",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "9\n"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "s"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "env",
+                  "AGENT_SEAT_SESSION_ID=s",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/sessions/s-043a718774c572bd8a25adbeb1bfcd5c.json": {
+                "id": "s",
+                "pane": "9",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with unparseable spawn output",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "ok\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal failure",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "exitCode": 1,
+                "stderr": "failed to connect"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "wezterm cli spawn failed (is a WezTerm window or mux server running?): failed to connect"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal prunes spawn records of panes gone long ago",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/3.json",
+                "json": {
+                  "paneId": 3,
+                  "ttyName": "/dev/ttys003"
+                },
+                "mtimeAgoMs": 600000
+              },
+              {
+                "path": "hosts/wezterm/spawned/4.json",
+                "json": {
+                  "paneId": 4,
+                  "ttyName": "/dev/ttys004"
+                },
+                "mtimeAgoMs": 0
+              },
+              {
+                "path": "hosts/wezterm/spawned/5.json",
+                "json": {
+                  "paneId": 5,
+                  "ttyName": "/dev/ttys005"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "stdout": "7\n"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"},{\"window_id\":0,\"tab_id\":5,\"pane_id\":5,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys005\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  "--",
+                  "go"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/4.json": {
+                "paneId": 4,
+                "ttyName": "/dev/ttys004"
+              },
+              "hosts/wezterm/spawned/5.json": {
+                "paneId": 5,
+                "ttyName": "/dev/ttys005"
+              },
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session opens claude through the terminal",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  "--",
+                  "fix the bug"
+                ],
+                "stdout": "2\n"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":2,\"pane_id\":2,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys002\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "claude",
+                  "prompt": "fix the bug",
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "harnessSessionId": null
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "spawn",
+                  "--cwd",
+                  "/work/app",
+                  "--",
+                  "claude",
+                  "--",
+                  "fix the bug"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/2.json": {
+                "paneId": 2,
+                "ttyName": "/dev/ttys002"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send to the spawned pane in the cwd",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ]
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7",
+                  "--no-paste",
+                  "\r"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "input": "hello",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7",
+                  "--no-paste",
+                  "\r"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send never goes to a pane it did not spawn",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send skips a spawned id now on another tty",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys099\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send by session id goes to the remembered pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007",
+                  "sessionId": "pr 7"
+                }
+              },
+              {
+                "path": "hosts/wezterm/spawned/8.json",
+                "json": {
+                  "paneId": 8,
+                  "ttyName": "/dev/ttys008"
+                }
+              },
+              {
+                "path": "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "7",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":8,\"pane_id\":8,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys008\"},{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/elsewhere\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ]
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7",
+                  "--no-paste",
+                  "\r"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7",
+                  "--no-paste",
+                  "\r"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "7",
+                "cwd": "/work/app"
+              },
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007",
+                "sessionId": "pr 7"
+              },
+              "hosts/wezterm/spawned/8.json": {
+                "paneId": 8,
+                "ttyName": "/dev/ttys008"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send by an unknown session id goes to the cwd pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/8.json",
+                "json": {
+                  "paneId": 8,
+                  "ttyName": "/dev/ttys008"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":8,\"pane_id\":8,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys008\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "8"
+                ]
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "8",
+                  "--no-paste",
+                  "\r"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "sessionId": "other"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "8"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "8",
+                  "--no-paste",
+                  "\r"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/8.json": {
+                "paneId": 8,
+                "ttyName": "/dev/ttys008"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when the text fails",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when Enter fails is uncertain",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ]
+              },
+              {
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7",
+                  "--no-paste",
+                  "\r"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7"
+                ],
+                "input": "hi",
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "send-text",
+                  "--pane-id",
+                  "7",
+                  "--no-paste",
+                  "\r"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when the list fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "exitCode": 1,
+                "stderr": "no gui"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find every pane in the cwd, spawned ones with their session id",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007",
+                  "sessionId": "pr 7"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file:///work/app\",\"tty_name\":\"/dev/ttys007\"},{\"window_id\":0,\"tab_id\":9,\"pane_id\":9,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/other\",\"tty_name\":\"/dev/ttys009\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "1",
+                    "sessionId": null
+                  },
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "7",
+                    "sessionId": "pr 7"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007",
+                "sessionId": "pr 7"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by a bound session id",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007",
+                  "sessionId": "pr 7"
+                }
+              },
+              {
+                "path": "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "7",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "7",
+                    "sessionId": "pr 7"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "7",
+                "cwd": "/work/app"
+              },
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007",
+                "sessionId": "pr 7"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by a bound session id whose pane is gone",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "7",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "7",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find with an unreadable list",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "nope"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list every pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007",
+                  "sessionId": "s"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/b/\",\"tty_name\":\"/dev/ttys007\"},{\"window_id\":0,\"tab_id\":3,\"pane_id\":3,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://far/x\",\"tty_name\":\"/dev/ttys003\"},{\"pane_id\":4,\"title\":\"x\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/app",
+                      "harness": null,
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "1",
+                      "sessionId": null
+                    },
+                    {
+                      "cwd": "/work/b",
+                      "harness": null,
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "7",
+                      "sessionId": "s"
+                    },
+                    {
+                      "cwd": "",
+                      "harness": null,
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "3",
+                      "sessionId": null
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007",
+                "sessionId": "s"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list when wezterm fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [],
+                  "complete": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus any pane in the cwd",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus prefers a spawned pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "7"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "activate-pane",
+                  "--pane-id",
+                  "7"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus with no pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "capture any pane in the cwd",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "get-text",
+                  "--pane-id",
+                  "1"
+                ],
+                "stdout": "screen\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "capture",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": "screen\n"
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "get-text",
+                  "--pane-id",
+                  "1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close only a spawned pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "kill-pane",
+                  "--pane-id",
+                  "7"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "kill-pane",
+                  "--pane-id",
+                  "7"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close leaves a pane it did not spawn",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":1,\"pane_id\":1,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id in the folder it was opened in",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007",
+                  "sessionId": "pr 7"
+                }
+              },
+              {
+                "path": "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "7",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "kill-pane",
+                  "--pane-id",
+                  "7"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "kill-pane",
+                  "--pane-id",
+                  "7"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "7",
+                "cwd": "/work/app"
+              },
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007",
+                "sessionId": "pr 7"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id when the pane moved folder",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007",
+                  "sessionId": "pr 7"
+                }
+              },
+              {
+                "path": "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "7",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/other\",\"tty_name\":\"/dev/ttys007\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "7",
+                "cwd": "/work/app"
+              },
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007",
+                "sessionId": "pr 7"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by an unknown session id",
+          "input": {
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "nope"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close when the kill fails",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/wezterm/spawned/7.json",
+                "json": {
+                  "paneId": 7,
+                  "ttyName": "/dev/ttys007"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":7,\"pane_id\":7,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys007\"}]"
+              },
+              {
+                "argv": [
+                  "cli",
+                  "kill-pane",
+                  "--pane-id",
+                  "7"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "kill-pane",
+                  "--pane-id",
+                  "7"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/wezterm/spawned/7.json": {
+                "paneId": 7,
+                "ttyName": "/dev/ttys007"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "win32 runs wezterm.exe and folds path case",
+          "input": {
+            "options": {
+              "platform": "win32"
+            },
+            "script": [
+              {
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "stdout": "[{\"window_id\":0,\"tab_id\":2,\"pane_id\":2,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file:///C:/Work/App/\",\"tty_name\":\"x\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "c:\\work\\app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "c:\\work\\app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "2",
+                    "sessionId": null
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "wezterm",
+                "argv": [
+                  "cli",
+                  "list",
+                  "--format",
+                  "json"
+                ],
+                "cwd": "c:\\work\\app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

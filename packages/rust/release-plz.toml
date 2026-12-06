@@ -73,3 +73,9 @@ release = false
 name = "osdlc-agent-call"
 publish = false
 release = false
+
+# Held back until its owner publishes the first release; see its Cargo.toml.
+[[package]]
+name = "agent-seat"
+publish = false
+release = false

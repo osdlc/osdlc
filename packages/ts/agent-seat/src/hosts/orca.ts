@@ -212,8 +212,10 @@ function parseOrcaTerminals(stdout: string, cwd: string | null): OrcaTerminal[] 
 
 function isoTimestamp(value: unknown): string | null {
   if (typeof value === 'string') return value
-  if (typeof value === 'number' && Number.isFinite(value)) return new Date(value).toISOString()
-  return null
+  if (typeof value !== 'number') return null
+  // A number past the range a `Date` holds (±8.64e15 ms) is no instant; `toISOString` would throw.
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
 /**

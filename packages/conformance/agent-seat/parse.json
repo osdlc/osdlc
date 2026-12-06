@@ -1,0 +1,1616 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.12.0",
+  "sections": {
+    "parse": {
+      "description": "Every host's parsers of its app's output: tmux's session list, WezTerm's `cli list` and spawn output and its cwd URLs, cmux's session and workspace lists, otty's pane list, herdr's panes and errors, the Herdr app's terminal list and window spaces, Orca's replies, a VS Code window's reply and a JetBrains registry entry; and the send receipts built from a command result (`{exitCode, stdout, stderr}`, or `stop` for a run that never exited). Paths are compared as real paths, so cases with paths run on POSIX only.",
+      "cases": [
+        {
+          "name": "parseTmuxSessions",
+          "input": {
+            "fn": "parseTmuxSessions",
+            "args": [
+              "sd-abc\t0\t\t/work/app\nsd-pr-7\t0\tcHIgNw\t/work/app\ndead\t1\t\t/work/other\ntabbed\t0\t\t/work/a\tb\nuni\t0\tw6ltb2ppIPCfjok\t/work/ünï"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "sd-abc",
+              "sessionId": null
+            },
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "sd-pr-7",
+              "sessionId": "pr 7"
+            },
+            {
+              "cwd": "/work/other",
+              "harness": null,
+              "alive": false,
+              "lastOutputAt": null,
+              "handle": "dead",
+              "sessionId": null
+            },
+            {
+              "cwd": "/work/a\tb",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "tabbed",
+              "sessionId": null
+            },
+            {
+              "cwd": "/work/ünï",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "uni",
+              "sessionId": "émoji 🎉"
+            }
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "parseTmuxSessions skips lines out of format",
+          "input": {
+            "fn": "parseTmuxSessions",
+            "args": [
+              "only-name\n\tx\t\t/p\nok\t0\t\t\n"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "ok",
+              "sessionId": null
+            }
+          ]
+        },
+        {
+          "name": "parseTmuxSessions of nothing",
+          "input": {
+            "fn": "parseTmuxSessions",
+            "args": [
+              ""
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "parseSpawnedPane \"3\\n\"",
+          "input": {
+            "fn": "parseSpawnedPane",
+            "args": [
+              "3\n"
+            ]
+          },
+          "expect": 3
+        },
+        {
+          "name": "parseSpawnedPane \" 0 \"",
+          "input": {
+            "fn": "parseSpawnedPane",
+            "args": [
+              " 0 "
+            ]
+          },
+          "expect": 0
+        },
+        {
+          "name": "parseSpawnedPane \"\"",
+          "input": {
+            "fn": "parseSpawnedPane",
+            "args": [
+              ""
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseSpawnedPane \"abc\"",
+          "input": {
+            "fn": "parseSpawnedPane",
+            "args": [
+              "abc"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseSpawnedPane \"-1\"",
+          "input": {
+            "fn": "parseSpawnedPane",
+            "args": [
+              "-1"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseSpawnedPane \"1.5\"",
+          "input": {
+            "fn": "parseSpawnedPane",
+            "args": [
+              "1.5"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseSpawnedPane \"0x10\"",
+          "input": {
+            "fn": "parseSpawnedPane",
+            "args": [
+              "0x10"
+            ]
+          },
+          "expect": 16
+        },
+        {
+          "name": "parseSpawnedPane \"7 8\"",
+          "input": {
+            "fn": "parseSpawnedPane",
+            "args": [
+              "7 8"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "normalizePath posix",
+          "input": {
+            "fn": "normalizePath",
+            "args": [
+              "/work/app///",
+              "linux"
+            ]
+          },
+          "expect": "/work/app"
+        },
+        {
+          "name": "normalizePath root",
+          "input": {
+            "fn": "normalizePath",
+            "args": [
+              "/",
+              "linux"
+            ]
+          },
+          "expect": "/"
+        },
+        {
+          "name": "normalizePath win32 folds case and slashes",
+          "input": {
+            "fn": "normalizePath",
+            "args": [
+              "C:\\Users\\Me\\",
+              "win32"
+            ]
+          },
+          "expect": "c:/users/me"
+        },
+        {
+          "name": "weztermCwdPath with the local host",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "file://devbox/work/app/",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": "/work/app/"
+        },
+        {
+          "name": "weztermCwdPath with a short local host",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "file://devbox/work/app",
+              "darwin",
+              "DevBox.local"
+            ]
+          },
+          "expect": "/work/app"
+        },
+        {
+          "name": "weztermCwdPath with no host",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "file:///work/my%20app",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": "/work/my app"
+        },
+        {
+          "name": "weztermCwdPath of a remote pane",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "file://elsewhere/work/app",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "weztermCwdPath with localhost",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "file://localhost/work",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": "/work"
+        },
+        {
+          "name": "weztermCwdPath of a malformed escape",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "file:///work/%zz",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "weztermCwdPath of another scheme",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "https://devbox/work",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "weztermCwdPath of no URL",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "/work/app",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "weztermCwdPath win32 drive",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "file:///C:/Users/x/",
+              "win32",
+              "devbox"
+            ]
+          },
+          "expect": "C:/Users/x/"
+        },
+        {
+          "name": "weztermCwdPath win32 UNC",
+          "input": {
+            "fn": "weztermCwdPath",
+            "args": [
+              "file://server/share/x",
+              "win32",
+              "devbox"
+            ]
+          },
+          "expect": "//server/share/x"
+        },
+        {
+          "name": "parseWeztermRows",
+          "input": {
+            "fn": "parseWeztermRows",
+            "args": [
+              "[{\"window_id\":0,\"tab_id\":0,\"pane_id\":0,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":1,\"pane_id\":3,\"title\":\"claude\",\"cwd\":\"file:///work/app\",\"tty_name\":\"\"},{\"window_id\":0,\"tab_id\":2,\"pane_id\":5,\"title\":\"remote\",\"cwd\":\"file://other-host/work/app/\"},{\"window_id\":1,\"tab_id\":3,\"pane_id\":8,\"title\":\"spaces\",\"cwd\":\"file://localhost/work/my%20app/\"},{\"window_id\":1,\"tab_id\":4,\"pane_id\":9,\"title\":\"no cwd\"},{\"pane_id\":\"10\",\"cwd\":\"file:///work/app\"},\"junk\",{\"pane_id\":11,\"cwd\":\"file:///work/bad%zzescape\"},{\"pane_id\":12,\"cwd\":\"https://example.com/work/app\"},{\"pane_id\":13,\"cwd\":\"file://DevBox.local/work/app\"}]",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": [
+            {
+              "paneId": 0,
+              "path": "/work/app/",
+              "ttyName": "/dev/ttys001"
+            },
+            {
+              "paneId": 3,
+              "path": "/work/app"
+            },
+            {
+              "paneId": 5,
+              "path": null
+            },
+            {
+              "paneId": 8,
+              "path": "/work/my app/"
+            },
+            {
+              "paneId": 11,
+              "path": null
+            },
+            {
+              "paneId": 12,
+              "path": null
+            },
+            {
+              "paneId": 13,
+              "path": null
+            }
+          ]
+        },
+        {
+          "name": "parseWeztermRows of not an array",
+          "input": {
+            "fn": "parseWeztermRows",
+            "args": [
+              "{\"a\":1}",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "parseWeztermList at a cwd",
+          "input": {
+            "fn": "parseWeztermList",
+            "args": [
+              "[{\"window_id\":0,\"tab_id\":0,\"pane_id\":0,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":1,\"pane_id\":3,\"title\":\"claude\",\"cwd\":\"file:///work/app\",\"tty_name\":\"\"},{\"window_id\":0,\"tab_id\":2,\"pane_id\":5,\"title\":\"remote\",\"cwd\":\"file://other-host/work/app/\"},{\"window_id\":1,\"tab_id\":3,\"pane_id\":8,\"title\":\"spaces\",\"cwd\":\"file://localhost/work/my%20app/\"},{\"window_id\":1,\"tab_id\":4,\"pane_id\":9,\"title\":\"no cwd\"},{\"pane_id\":\"10\",\"cwd\":\"file:///work/app\"},\"junk\",{\"pane_id\":11,\"cwd\":\"file:///work/bad%zzescape\"},{\"pane_id\":12,\"cwd\":\"https://example.com/work/app\"},{\"pane_id\":13,\"cwd\":\"file://DevBox.local/work/app\"}]",
+              "/work/app",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": [
+            {
+              "paneId": 0,
+              "cwd": "/work/app",
+              "ttyName": "/dev/ttys001"
+            },
+            {
+              "paneId": 3,
+              "cwd": "/work/app"
+            }
+          ]
+        },
+        {
+          "name": "parseWeztermList with a decoded space",
+          "input": {
+            "fn": "parseWeztermList",
+            "args": [
+              "[{\"window_id\":0,\"tab_id\":0,\"pane_id\":0,\"workspace\":\"default\",\"title\":\"zsh\",\"cwd\":\"file://devbox/work/app/\",\"tty_name\":\"/dev/ttys001\"},{\"window_id\":0,\"tab_id\":1,\"pane_id\":3,\"title\":\"claude\",\"cwd\":\"file:///work/app\",\"tty_name\":\"\"},{\"window_id\":0,\"tab_id\":2,\"pane_id\":5,\"title\":\"remote\",\"cwd\":\"file://other-host/work/app/\"},{\"window_id\":1,\"tab_id\":3,\"pane_id\":8,\"title\":\"spaces\",\"cwd\":\"file://localhost/work/my%20app/\"},{\"window_id\":1,\"tab_id\":4,\"pane_id\":9,\"title\":\"no cwd\"},{\"pane_id\":\"10\",\"cwd\":\"file:///work/app\"},\"junk\",{\"pane_id\":11,\"cwd\":\"file:///work/bad%zzescape\"},{\"pane_id\":12,\"cwd\":\"https://example.com/work/app\"},{\"pane_id\":13,\"cwd\":\"file://DevBox.local/work/app\"}]",
+              "/work/my app/",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": [
+            {
+              "paneId": 8,
+              "cwd": "/work/my app/"
+            }
+          ]
+        },
+        {
+          "name": "parseWeztermList of garbage",
+          "input": {
+            "fn": "parseWeztermList",
+            "args": [
+              "not json",
+              "/work/app",
+              "linux",
+              "devbox"
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "cmuxTextIsUnsafe \"plain text\"",
+          "input": {
+            "fn": "cmuxTextIsUnsafe",
+            "args": [
+              "plain text"
+            ]
+          },
+          "expect": false
+        },
+        {
+          "name": "cmuxTextIsUnsafe \"two\\nlines\"",
+          "input": {
+            "fn": "cmuxTextIsUnsafe",
+            "args": [
+              "two\nlines"
+            ]
+          },
+          "expect": true
+        },
+        {
+          "name": "cmuxTextIsUnsafe \"cr\\r\"",
+          "input": {
+            "fn": "cmuxTextIsUnsafe",
+            "args": [
+              "cr\r"
+            ]
+          },
+          "expect": true
+        },
+        {
+          "name": "cmuxTextIsUnsafe \"a\\\\nb\"",
+          "input": {
+            "fn": "cmuxTextIsUnsafe",
+            "args": [
+              "a\\nb"
+            ]
+          },
+          "expect": true
+        },
+        {
+          "name": "cmuxTextIsUnsafe \"a\\\\tb\"",
+          "input": {
+            "fn": "cmuxTextIsUnsafe",
+            "args": [
+              "a\\tb"
+            ]
+          },
+          "expect": true
+        },
+        {
+          "name": "cmuxTextIsUnsafe \"a\\\\rb\"",
+          "input": {
+            "fn": "cmuxTextIsUnsafe",
+            "args": [
+              "a\\rb"
+            ]
+          },
+          "expect": true
+        },
+        {
+          "name": "cmuxTextIsUnsafe \"a\\\\b\"",
+          "input": {
+            "fn": "cmuxTextIsUnsafe",
+            "args": [
+              "a\\b"
+            ]
+          },
+          "expect": false
+        },
+        {
+          "name": "cmuxTextIsUnsafe \"a\\\\\\\\n\"",
+          "input": {
+            "fn": "cmuxTextIsUnsafe",
+            "args": [
+              "a\\\\n"
+            ]
+          },
+          "expect": true
+        },
+        {
+          "name": "parseCmuxSessions",
+          "input": {
+            "fn": "parseCmuxSessions",
+            "args": [
+              "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"},{\"agent\":\"codex-cli\",\"launch_cwd\":\"/work/app\",\"workspace_id\":\"ws2\"},{\"agent\":\"unknown-tool\",\"cwd\":\"/work/app/\",\"workspace_id\":\"ws3\",\"surface_id\":\"\"},{\"agent\":\"claude\",\"cwd\":\"/work/other\",\"workspace_id\":\"ws4\"},{\"agent\":\"claude\",\"cwd\":\"/work/app\"},\"junk\"]}",
+              "/work/app"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "/work/app",
+              "harness": "claude",
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "ws1/sf1"
+            },
+            {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "ws2"
+            },
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "ws3"
+            }
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "parseCmuxSessions of no sessions key",
+          "input": {
+            "fn": "parseCmuxSessions",
+            "args": [
+              "[]",
+              "/work/app"
+            ]
+          },
+          "expect": [],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "parseCmuxWorkspaces from an array",
+          "input": {
+            "fn": "parseCmuxWorkspaces",
+            "args": [
+              "[{\"ref\":\"workspace:1\",\"id\":\"ws1\",\"cwd\":\"/work/app\",\"description\":\"agent-seat:x\"},{\"id\":\"ws2\",\"current_directory\":\"/work/app\"},{\"ref\":\"workspace:3\",\"cwd\":\"/work/other\"},{\"cwd\":\"/work/app\"}]",
+              "/work/app"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "workspace:1"
+            },
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "ws2"
+            }
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "parseCmuxWorkspaces from {workspaces}",
+          "input": {
+            "fn": "parseCmuxWorkspaces",
+            "args": [
+              "{\"workspaces\":[{\"ref\":\"workspace:1\",\"id\":\"ws1\",\"cwd\":\"/work/app\",\"description\":\"agent-seat:x\"},{\"id\":\"ws2\",\"current_directory\":\"/work/app\"},{\"ref\":\"workspace:3\",\"cwd\":\"/work/other\"},{\"cwd\":\"/work/app\"}]}",
+              "/work/app"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "workspace:1"
+            },
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "ws2"
+            }
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "parseCmuxWorkspaces of garbage",
+          "input": {
+            "fn": "parseCmuxWorkspaces",
+            "args": [
+              "nope",
+              "/work/app"
+            ]
+          },
+          "expect": [],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "parseOttyPanes by cwd",
+          "input": {
+            "fn": "parseOttyPanes",
+            "args": [
+              "{\"panes\":[{\"id\":\"p1\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"},{\"id\":2,\"cwd\":\"/work/app\",\"foreground_process\":\"zsh\"},{\"pane_id\":\"p3\",\"title\":\"fix [sd-i-pr_7-4e959588]\",\"command\":\"env A=1 /opt/bin/codex --x\"},{\"id\":\"p4\",\"working_directory\":\"/work/app\",\"agent\":\"cursor-agent\"},{\"id\":null,\"pane_id\":\"p5\",\"title\":\"x [sd-70467eff2e0a]\"},{\"title\":\"no id\"}]}",
+              "/work/app",
+              null
+            ]
+          },
+          "expect": [
+            "p1",
+            "p5",
+            "2",
+            "p4"
+          ]
+        },
+        {
+          "name": "parseOttyPanes tagged only",
+          "input": {
+            "fn": "parseOttyPanes",
+            "args": [
+              "{\"panes\":[{\"id\":\"p1\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"},{\"id\":2,\"cwd\":\"/work/app\",\"foreground_process\":\"zsh\"},{\"pane_id\":\"p3\",\"title\":\"fix [sd-i-pr_7-4e959588]\",\"command\":\"env A=1 /opt/bin/codex --x\"},{\"id\":\"p4\",\"working_directory\":\"/work/app\",\"agent\":\"cursor-agent\"},{\"id\":null,\"pane_id\":\"p5\",\"title\":\"x [sd-70467eff2e0a]\"},{\"title\":\"no id\"}]}",
+              "/work/app",
+              {
+                "taggedOnly": true
+              }
+            ]
+          },
+          "expect": [
+            "p1",
+            "p5"
+          ]
+        },
+        {
+          "name": "parseOttyPanes agents only",
+          "input": {
+            "fn": "parseOttyPanes",
+            "args": [
+              "{\"panes\":[{\"id\":\"p1\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"},{\"id\":2,\"cwd\":\"/work/app\",\"foreground_process\":\"zsh\"},{\"pane_id\":\"p3\",\"title\":\"fix [sd-i-pr_7-4e959588]\",\"command\":\"env A=1 /opt/bin/codex --x\"},{\"id\":\"p4\",\"working_directory\":\"/work/app\",\"agent\":\"cursor-agent\"},{\"id\":null,\"pane_id\":\"p5\",\"title\":\"x [sd-70467eff2e0a]\"},{\"title\":\"no id\"}]}",
+              "/work/app",
+              {
+                "agentOnly": true
+              }
+            ]
+          },
+          "expect": [
+            "p1",
+            "p4"
+          ]
+        },
+        {
+          "name": "parseOttyPanes by session id",
+          "input": {
+            "fn": "parseOttyPanes",
+            "args": [
+              "{\"panes\":[{\"id\":\"p1\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"},{\"id\":2,\"cwd\":\"/work/app\",\"foreground_process\":\"zsh\"},{\"pane_id\":\"p3\",\"title\":\"fix [sd-i-pr_7-4e959588]\",\"command\":\"env A=1 /opt/bin/codex --x\"},{\"id\":\"p4\",\"working_directory\":\"/work/app\",\"agent\":\"cursor-agent\"},{\"id\":null,\"pane_id\":\"p5\",\"title\":\"x [sd-70467eff2e0a]\"},{\"title\":\"no id\"}]}",
+              "/work/app",
+              {
+                "sessionId": "pr 7"
+              }
+            ]
+          },
+          "expect": [
+            "p3"
+          ]
+        },
+        {
+          "name": "parseOttyPanes by an id with no tab falls back to the cwd tag",
+          "input": {
+            "fn": "parseOttyPanes",
+            "args": [
+              "{\"panes\":[{\"id\":\"p1\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"},{\"id\":2,\"cwd\":\"/work/app\",\"foreground_process\":\"zsh\"},{\"pane_id\":\"p3\",\"title\":\"fix [sd-i-pr_7-4e959588]\",\"command\":\"env A=1 /opt/bin/codex --x\"},{\"id\":\"p4\",\"working_directory\":\"/work/app\",\"agent\":\"cursor-agent\"},{\"id\":null,\"pane_id\":\"p5\",\"title\":\"x [sd-70467eff2e0a]\"},{\"title\":\"no id\"}]}",
+              "/work/app",
+              {
+                "sessionId": "other"
+              }
+            ]
+          },
+          "expect": [
+            "p1",
+            "p5"
+          ]
+        },
+        {
+          "name": "parseOttyPanes by an id, id only",
+          "input": {
+            "fn": "parseOttyPanes",
+            "args": [
+              "{\"panes\":[{\"id\":\"p1\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"},{\"id\":2,\"cwd\":\"/work/app\",\"foreground_process\":\"zsh\"},{\"pane_id\":\"p3\",\"title\":\"fix [sd-i-pr_7-4e959588]\",\"command\":\"env A=1 /opt/bin/codex --x\"},{\"id\":\"p4\",\"working_directory\":\"/work/app\",\"agent\":\"cursor-agent\"},{\"id\":null,\"pane_id\":\"p5\",\"title\":\"x [sd-70467eff2e0a]\"},{\"title\":\"no id\"}]}",
+              "/work/app",
+              {
+                "sessionId": "other",
+                "idOnly": true
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "parseOttyPanes from a bare array",
+          "input": {
+            "fn": "parseOttyPanes",
+            "args": [
+              "[{\"id\":\"a\",\"cwd\":\"/x\"}]",
+              "/x",
+              null
+            ]
+          },
+          "expect": [
+            "a"
+          ]
+        },
+        {
+          "name": "parseOttyPanes of garbage",
+          "input": {
+            "fn": "parseOttyPanes",
+            "args": [
+              "{",
+              "/x",
+              null
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "parseHerdrPanes",
+          "input": {
+            "fn": "parseHerdrPanes",
+            "args": [
+              "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":null,\"agent_status\":null},{\"pane_id\":\"w1:p2\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/home/me\",\"foreground_cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"},{\"pane_id\":\"w2:p1\",\"tab_id\":\"w2:t1\",\"workspace_id\":\"w2\",\"cwd\":\"/work/other\",\"agent\":\"codex\"},{\"pane_id\":\"w3:p1\",\"tab_id\":\"w3:t1\",\"cwd\":\"/work/app\"},\"junk\"]}}"
+            ]
+          },
+          "expect": [
+            {
+              "paneId": "w1:p1",
+              "tabId": "w1:t1",
+              "workspaceId": "w1",
+              "cwd": "/work/app",
+              "foregroundCwd": "/work/app",
+              "agent": null,
+              "agentStatus": null
+            },
+            {
+              "paneId": "w1:p2",
+              "tabId": "w1:t1",
+              "workspaceId": "w1",
+              "cwd": "/home/me",
+              "foregroundCwd": "/work/app",
+              "agent": "claude",
+              "agentStatus": "idle"
+            },
+            {
+              "paneId": "w2:p1",
+              "tabId": "w2:t1",
+              "workspaceId": "w2",
+              "cwd": "/work/other",
+              "foregroundCwd": "/work/other",
+              "agent": "codex",
+              "agentStatus": null
+            }
+          ]
+        },
+        {
+          "name": "parseHerdrPanes of an error",
+          "input": {
+            "fn": "parseHerdrPanes",
+            "args": [
+              "{\"error\":{\"code\":\"x\"}}"
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "parseHerdrRootPane",
+          "input": {
+            "fn": "parseHerdrRootPane",
+            "args": [
+              "{\"result\":{\"root_pane\":{\"pane_id\":\"w9:p1\"}}}"
+            ]
+          },
+          "expect": "w9:p1"
+        },
+        {
+          "name": "parseHerdrRootPane missing",
+          "input": {
+            "fn": "parseHerdrRootPane",
+            "args": [
+              "{\"result\":{}}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "herdrPanesAt puts agents first",
+          "input": {
+            "fn": "herdrPanesAt",
+            "args": [
+              [
+                {
+                  "paneId": "w1:p1",
+                  "tabId": "w1:t1",
+                  "workspaceId": "w1",
+                  "cwd": "/work/app",
+                  "foregroundCwd": "/work/app",
+                  "agent": null,
+                  "agentStatus": null
+                },
+                {
+                  "paneId": "w1:p2",
+                  "tabId": "w1:t1",
+                  "workspaceId": "w1",
+                  "cwd": "/home/me",
+                  "foregroundCwd": "/work/app",
+                  "agent": "claude",
+                  "agentStatus": "idle"
+                },
+                {
+                  "paneId": "w2:p1",
+                  "tabId": "w2:t1",
+                  "workspaceId": "w2",
+                  "cwd": "/work/other",
+                  "foregroundCwd": "/work/other",
+                  "agent": "codex",
+                  "agentStatus": null
+                }
+              ],
+              "/work/app"
+            ]
+          },
+          "expect": [
+            {
+              "paneId": "w1:p2",
+              "tabId": "w1:t1",
+              "workspaceId": "w1",
+              "cwd": "/home/me",
+              "foregroundCwd": "/work/app",
+              "agent": "claude",
+              "agentStatus": "idle"
+            },
+            {
+              "paneId": "w1:p1",
+              "tabId": "w1:t1",
+              "workspaceId": "w1",
+              "cwd": "/work/app",
+              "foregroundCwd": "/work/app",
+              "agent": null,
+              "agentStatus": null
+            }
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "herdrErrorCode on stderr",
+          "input": {
+            "fn": "herdrErrorCode",
+            "args": [
+              "",
+              "{\"error\":{\"code\":\"server_not_running\",\"message\":\"x\"}}"
+            ]
+          },
+          "expect": "server_not_running"
+        },
+        {
+          "name": "herdrErrorCode on stdout",
+          "input": {
+            "fn": "herdrErrorCode",
+            "args": [
+              "{\"error\":{\"code\":\"timeout\"}}",
+              "plain"
+            ]
+          },
+          "expect": "timeout"
+        },
+        {
+          "name": "herdrErrorCode none",
+          "input": {
+            "fn": "herdrErrorCode",
+            "args": [
+              "",
+              "{\"error\":{\"code\":5}}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "herdrPromptReceipt exit 0",
+          "input": {
+            "fn": "herdrPromptReceipt",
+            "args": [
+              {
+                "exitCode": 0
+              }
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": true
+          }
+        },
+        {
+          "name": "herdrPromptReceipt timeout code",
+          "input": {
+            "fn": "herdrPromptReceipt",
+            "args": [
+              {
+                "exitCode": 1,
+                "stderr": "{\"error\":{\"code\":\"timeout\"}}"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": false,
+            "uncertain": true
+          }
+        },
+        {
+          "name": "herdrPromptReceipt stalled",
+          "input": {
+            "fn": "herdrPromptReceipt",
+            "args": [
+              {
+                "exitCode": 1,
+                "stdout": "{\"error\":{\"code\":\"agent_prompt_stalled\"}}"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": false,
+            "uncertain": true
+          }
+        },
+        {
+          "name": "herdrPromptReceipt blocked",
+          "input": {
+            "fn": "herdrPromptReceipt",
+            "args": [
+              {
+                "exitCode": 1,
+                "stderr": "{\"error\":{\"code\":\"agent_blocked\"}}"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": false,
+            "ack": false
+          }
+        },
+        {
+          "name": "herdrPromptReceipt never exited",
+          "input": {
+            "fn": "herdrPromptReceipt",
+            "args": [
+              {
+                "stop": "timeout"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": false,
+            "ack": false
+          }
+        },
+        {
+          "name": "parseHcRunAddress",
+          "input": {
+            "fn": "parseHcRunAddress",
+            "args": [
+              " {\"address\":\"t7\"}\n"
+            ]
+          },
+          "expect": "t7"
+        },
+        {
+          "name": "parseHcRunAddress empty",
+          "input": {
+            "fn": "parseHcRunAddress",
+            "args": [
+              "{\"address\":\"\"}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseHcTerminals",
+          "input": {
+            "fn": "parseHcTerminals",
+            "args": [
+              "{\"jsonrpc\":\"2.0\",\"method\":\"notify\",\"params\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[{\"address\":\"t1\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"cwd\":\"/work/app/src\",\"argv\":[\"/usr/bin/claude\",\"--x\"]},\"status\":{\"app\":\"claude-code\",\"state\":\"idle\"},\"labels\":{\"agent-seat.session\":\"pr 7\",\"herdr.space\":\"s1\",\"n\":5}},{\"address\":\"t2\",\"state\":\"live\",\"cwd\":\"/work/app\",\"foreground\":{\"argv\":[]}},{\"address\":\"box/t3\",\"state\":\"live\",\"cwd\":\"/work/app\"},{\"address\":\"t4\",\"state\":\"finished\",\"cwd\":\"/work/app\"},{\"address\":\"t5\",\"state\":\"live\"},{\"address\":\"t6\",\"state\":\"live\",\"cwd\":\"/work/b\",\"labels\":\"x\",\"status\":{\"state\":\"working\"}}]}}\n"
+            ]
+          },
+          "expect": [
+            {
+              "address": "t1",
+              "cwd": "/work/app",
+              "foregroundCwd": "/work/app/src",
+              "program": "/usr/bin/claude",
+              "app": "claude-code",
+              "status": "idle",
+              "labels": {
+                "agent-seat.session": "pr 7",
+                "herdr.space": "s1"
+              }
+            },
+            {
+              "address": "t2",
+              "cwd": "/work/app",
+              "foregroundCwd": "/work/app",
+              "program": null,
+              "app": null,
+              "status": null,
+              "labels": {}
+            },
+            {
+              "address": "t6",
+              "cwd": "/work/b",
+              "foregroundCwd": "/work/b",
+              "program": null,
+              "app": null,
+              "status": "working",
+              "labels": {}
+            }
+          ]
+        },
+        {
+          "name": "parseHcTerminals of an error reply",
+          "input": {
+            "fn": "parseHcTerminals",
+            "args": [
+              "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"message\":\"x\"}}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseHcTerminals of another id",
+          "input": {
+            "fn": "parseHcTerminals",
+            "args": [
+              "{\"id\":2,\"result\":{\"terminals\":[]}}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "hcSendReceipt started",
+          "input": {
+            "fn": "hcSendReceipt",
+            "args": [
+              {
+                "exitCode": 0,
+                "stdout": "{\"started\":true}\n"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": true
+          }
+        },
+        {
+          "name": "hcSendReceipt typed, no turn seen",
+          "input": {
+            "fn": "hcSendReceipt",
+            "args": [
+              {
+                "exitCode": 0,
+                "stdout": "{\"started\":false}"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": false,
+            "uncertain": true
+          }
+        },
+        {
+          "name": "hcSendReceipt never exited",
+          "input": {
+            "fn": "hcSendReceipt",
+            "args": [
+              {
+                "stop": "timeout"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": false,
+            "uncertain": true
+          }
+        },
+        {
+          "name": "hcSendReceipt blocked",
+          "input": {
+            "fn": "hcSendReceipt",
+            "args": [
+              {
+                "exitCode": 3,
+                "stderr": "blocked"
+              }
+            ]
+          },
+          "expect": {
+            "accepted": false,
+            "ack": false
+          }
+        },
+        {
+          "name": "parseHerdrAppSpaces",
+          "input": {
+            "fn": "parseHerdrAppSpaces",
+            "args": [
+              "{\"spaces\":[{\"id\":\"s1\",\"folder\":\"/work/app\",\"tabs\":[{\"id\":\"tab-1\",\"terminals\":[{\"terminal\":\"t1\"},{\"terminal\":5},{}]},{\"name\":\"no id\"}]},{\"id\":\"s2\",\"folder\":\"/work/app\",\"machine\":\"box\",\"tabs\":\"x\"},{\"id\":\"s3\",\"machine\":\"\"},{\"folder\":\"/no/id\"}]}"
+            ]
+          },
+          "expect": [
+            {
+              "id": "s1",
+              "folder": "/work/app",
+              "remote": false,
+              "tabs": [
+                {
+                  "id": "tab-1",
+                  "terminals": [
+                    "t1"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "s2",
+              "folder": "/work/app",
+              "remote": true,
+              "tabs": []
+            },
+            {
+              "id": "s3",
+              "folder": null,
+              "remote": false,
+              "tabs": []
+            }
+          ]
+        },
+        {
+          "name": "parseHerdrAppSpaces of no spaces",
+          "input": {
+            "fn": "parseHerdrAppSpaces",
+            "args": [
+              "{}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseOrcaCreatedHandle terminal.handle",
+          "input": {
+            "fn": "parseOrcaCreatedHandle",
+            "args": [
+              "{\"result\":{\"terminal\":{\"handle\":\"h1\"},\"handle\":\"h2\"}}"
+            ]
+          },
+          "expect": "h1"
+        },
+        {
+          "name": "parseOrcaCreatedHandle handle",
+          "input": {
+            "fn": "parseOrcaCreatedHandle",
+            "args": [
+              "{\"result\":{\"terminal\":{\"handle\":\"\"},\"handle\":\"h2\"}}"
+            ]
+          },
+          "expect": "h2"
+        },
+        {
+          "name": "parseOrcaCreatedHandle terminalId",
+          "input": {
+            "fn": "parseOrcaCreatedHandle",
+            "args": [
+              "{\"result\":{\"terminalId\":\"h3\"}}"
+            ]
+          },
+          "expect": "h3"
+        },
+        {
+          "name": "parseOrcaCreatedHandle none",
+          "input": {
+            "fn": "parseOrcaCreatedHandle",
+            "args": [
+              "oops"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseOrcaSendResponse acked",
+          "input": {
+            "fn": "parseOrcaSendResponse",
+            "args": [
+              "{\"ok\":true,\"result\":{\"send\":{\"accepted\":true,\"prompt\":{\"stages\":[\"written\",\"turn_started\"]}}}}"
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": true
+          }
+        },
+        {
+          "name": "parseOrcaSendResponse accepted, uncertain",
+          "input": {
+            "fn": "parseOrcaSendResponse",
+            "args": [
+              "{\"ok\":true,\"result\":{\"send\":{\"accepted\":true,\"prompt\":{\"stages\":[\"written\"]}}}}"
+            ]
+          },
+          "expect": {
+            "accepted": true,
+            "ack": false,
+            "uncertain": true
+          }
+        },
+        {
+          "name": "parseOrcaSendResponse refused",
+          "input": {
+            "fn": "parseOrcaSendResponse",
+            "args": [
+              "{\"ok\":true,\"result\":{\"send\":{\"accepted\":false}}}"
+            ]
+          },
+          "expect": {
+            "accepted": false,
+            "ack": false
+          }
+        },
+        {
+          "name": "parseOrcaSendResponse garbage",
+          "input": {
+            "fn": "parseOrcaSendResponse",
+            "args": [
+              "nope"
+            ]
+          },
+          "expect": {
+            "accepted": false,
+            "ack": false
+          }
+        },
+        {
+          "name": "isOrcaHandleStale yes",
+          "input": {
+            "fn": "isOrcaHandleStale",
+            "args": [
+              "{\"ok\":false,\"error\":{\"code\":\"terminal_handle_stale\"}}"
+            ]
+          },
+          "expect": true
+        },
+        {
+          "name": "isOrcaHandleStale no",
+          "input": {
+            "fn": "isOrcaHandleStale",
+            "args": [
+              "{\"ok\":false,\"error\":{\"code\":\"other\"}}"
+            ]
+          },
+          "expect": false
+        },
+        {
+          "name": "parseOrcaFindResponse",
+          "input": {
+            "fn": "parseOrcaFindResponse",
+            "args": [
+              "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000,\"worktreePath\":\"/work/app\"},{\"handle\":\"term_2\",\"agentIdentity\":null,\"writable\":true,\"lastOutputAt\":\"2026-01-01T00:00:00Z\"},{\"handle\":\"term_3\",\"agentIdentity\":\"mystery-agent\",\"writable\":false,\"lastOutputAt\":1.5e+300},{\"handle\":4,\"agentIdentity\":\"codex\"},\"junk\"]}}",
+              "/work/app"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "/work/app",
+              "harness": "claude",
+              "alive": true,
+              "lastOutputAt": "2026-01-01T00:00:00.000Z",
+              "handle": "term_1"
+            },
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": false,
+              "lastOutputAt": "2026-01-01T00:00:00Z",
+              "handle": "term_2"
+            },
+            {
+              "cwd": "/work/app",
+              "harness": null,
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "term_3"
+            },
+            {
+              "cwd": "/work/app",
+              "harness": "codex",
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": null
+            }
+          ]
+        },
+        {
+          "name": "parseOrcaFindResponse of a bare array",
+          "input": {
+            "fn": "parseOrcaFindResponse",
+            "args": [
+              "[{\"handle\":\"a\",\"agentIdentity\":\"pi\",\"writable\":true}]",
+              "/w"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "/w",
+              "harness": "pi",
+              "alive": true,
+              "lastOutputAt": null,
+              "handle": "a"
+            }
+          ]
+        },
+        {
+          "name": "parseOrcaFindResponse of {terminals}",
+          "input": {
+            "fn": "parseOrcaFindResponse",
+            "args": [
+              "{\"terminals\":[{\"handle\":\"b\"}]}",
+              "/w"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "/w",
+              "harness": null,
+              "alive": false,
+              "lastOutputAt": null,
+              "handle": "b"
+            }
+          ]
+        },
+        {
+          "name": "parseOrcaFindResponse of garbage",
+          "input": {
+            "fn": "parseOrcaFindResponse",
+            "args": [
+              "{\"result\":5}",
+              "/w"
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "parseOrcaFindResponse of a negative timestamp",
+          "input": {
+            "fn": "parseOrcaFindResponse",
+            "args": [
+              "[{\"handle\":\"a\",\"lastOutputAt\":-1}]",
+              "/w"
+            ]
+          },
+          "expect": [
+            {
+              "cwd": "/w",
+              "harness": null,
+              "alive": false,
+              "lastOutputAt": "1969-12-31T23:59:59.999Z",
+              "handle": "a"
+            }
+          ]
+        },
+        {
+          "name": "parseReply ok",
+          "input": {
+            "fn": "parseReply",
+            "args": [
+              "{\"ok\":true,\"result\":{\"accepted\":true}}\nmore"
+            ]
+          },
+          "expect": {
+            "ok": true,
+            "result": {
+              "accepted": true
+            }
+          }
+        },
+        {
+          "name": "parseReply error",
+          "input": {
+            "fn": "parseReply",
+            "args": [
+              "{\"ok\":false,\"error\":\"no such terminal\"}"
+            ]
+          },
+          "expect": {
+            "ok": false,
+            "error": "no such terminal"
+          }
+        },
+        {
+          "name": "parseReply ok without a result",
+          "input": {
+            "fn": "parseReply",
+            "args": [
+              "{\"ok\":true}"
+            ]
+          },
+          "expect": {
+            "ok": false,
+            "error": "request failed"
+          }
+        },
+        {
+          "name": "parseReply garbage",
+          "input": {
+            "fn": "parseReply",
+            "args": [
+              "nope"
+            ]
+          },
+          "expect": {
+            "ok": false,
+            "error": "unparseable reply"
+          }
+        },
+        {
+          "name": "parseReply with no error text",
+          "input": {
+            "fn": "parseReply",
+            "args": [
+              "{\"ok\":false,\"error\":5}"
+            ]
+          },
+          "expect": {
+            "ok": false,
+            "error": "request failed"
+          }
+        },
+        {
+          "name": "parseRegistryEntry",
+          "input": {
+            "fn": "parseRegistryEntry",
+            "args": [
+              {
+                "pid": 10,
+                "port": 63342,
+                "token": "t",
+                "protocol": 2,
+                "startedAt": "x"
+              }
+            ]
+          },
+          "expect": {
+            "pid": 10,
+            "port": 63342,
+            "token": "t",
+            "protocol": 2,
+            "startedAt": "x"
+          }
+        },
+        {
+          "name": "parseRegistryEntry without protocol or start",
+          "input": {
+            "fn": "parseRegistryEntry",
+            "args": [
+              {
+                "pid": 10,
+                "port": 1,
+                "token": "t"
+              }
+            ]
+          },
+          "expect": {
+            "pid": 10,
+            "port": 1,
+            "token": "t",
+            "protocol": null,
+            "startedAt": ""
+          }
+        },
+        {
+          "name": "parseRegistryEntry with a float protocol",
+          "input": {
+            "fn": "parseRegistryEntry",
+            "args": [
+              {
+                "pid": 10,
+                "port": 65535,
+                "token": "t",
+                "protocol": 2.5
+              }
+            ]
+          },
+          "expect": {
+            "pid": 10,
+            "port": 65535,
+            "token": "t",
+            "protocol": 2.5,
+            "startedAt": ""
+          }
+        },
+        {
+          "name": "parseRegistryEntry port out of range",
+          "input": {
+            "fn": "parseRegistryEntry",
+            "args": [
+              {
+                "pid": 10,
+                "port": 65536,
+                "token": "t"
+              }
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseRegistryEntry port zero",
+          "input": {
+            "fn": "parseRegistryEntry",
+            "args": [
+              {
+                "pid": 10,
+                "port": 0,
+                "token": "t"
+              }
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseRegistryEntry pid not an integer",
+          "input": {
+            "fn": "parseRegistryEntry",
+            "args": [
+              {
+                "pid": 1.5,
+                "port": 80,
+                "token": "t"
+              }
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseRegistryEntry empty token",
+          "input": {
+            "fn": "parseRegistryEntry",
+            "args": [
+              {
+                "pid": 1,
+                "port": 80,
+                "token": ""
+              }
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseRegistryEntry of an array",
+          "input": {
+            "fn": "parseRegistryEntry",
+            "args": [
+              [
+                1
+              ]
+            ]
+          },
+          "expect": null
+        }
+      ]
+    }
+  }
+}

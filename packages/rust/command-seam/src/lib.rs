@@ -30,6 +30,7 @@ mod quote;
 mod result;
 mod runner;
 mod signals;
+mod stream;
 pub mod testing;
 mod which;
 
@@ -38,7 +39,7 @@ pub use failure::{
 };
 pub use group::{DEFAULT_KILL_GRACE, ProcessGroups};
 pub use observe::{OutputStream, RunObserver};
-pub use quote::{shell_join, shell_quote};
+pub use quote::{CommandShell, EmptyArgv, command_string, shell_join, shell_quote};
 pub use result::{
     CommandResult, Outcome, SpawnProblem, Stop, StopReason, failure_text, failure_text_both,
     first_line, ran, run_failed, signal_name, stderr_or_error,
@@ -51,4 +52,5 @@ pub use runner::{
 #[cfg(unix)]
 pub use signal_hook::consts::SIGBUS;
 pub use signals::Forwarded;
+pub use stream::{SpawnStreamRunner, StreamRunner};
 pub use which::{which, which_absolute};
