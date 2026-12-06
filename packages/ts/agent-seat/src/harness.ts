@@ -53,6 +53,7 @@ import { isRecord, parseJsonOrNull, realResolve, sleepSync, strOrNull, which } f
 // `contract.ts` imports only types from this file (`Harness` for
 // `SessionRequest.harness`), so the value imported back here makes no runtime cycle.
 import {
+  SESSION_ID_ENV,
   hostCanWait,
   type CommandRequest,
   type HostName,
@@ -140,6 +141,13 @@ export const ClaudeSessionFlagsSchema = z.object({
    * resume, since `--settings` is not persisted with the session.
    */
   hookCommand: z.string().optional(),
+  /**
+   * Tools the session may use without asking, in every turn (`claude --allowedTools`).
+   * A headless launch of a skill sets it to the skill's own `allowed-tools`: Claude
+   * keeps a skill's grant only for the turn that started the skill, and a session
+   * nobody watches has nobody to approve its next tool call.
+   */
+  allowedTools: z.array(z.string()).optional(),
 }) satisfies z.ZodType<ClaudeSessionFlags>
 
 // Fails to compile when agent-call's ClaudeSessionFlags gains a key the stored schema does not parse.
@@ -606,16 +614,50 @@ export function envPrefixLine(
 }
 
 /**
- * `req.argv` under `req.env`: what a host runs for a {@link CommandRequest}.
+ * `req.argv` under `req.env`: what a host runs for a {@link CommandRequest}. With a
+ * `req.sessionId`, on POSIX, the env also sets {@link SESSION_ID_ENV} to it, unless `req.env`
+ * names that variable itself. Windows gets no such variable: one alone would put a command that
+ * had no env behind PowerShell (see {@link withEnv}).
  *
  * @throws Error if `req.argv` is empty, even when `req.env` is set.
  */
 export function commandArgv(
-  req: Pick<CommandRequest, 'argv' | 'env'>,
+  req: Pick<CommandRequest, 'argv' | 'env' | 'sessionId'>,
   platform: NodeJS.Platform = process.platform,
 ): string[] {
   if (req.argv.length === 0) throw new Error('empty argv')
-  return withEnv(req.argv, req.env, platform)
+  // `req.env` is spread last, so the caller's own value for the name wins.
+  return withEnv(req.argv, { ...sessionEnv(req, platform), ...req.env }, platform)
+}
+
+/** The variable that tells a session its id ({@link SESSION_ID_ENV}); none on Windows or without an id. */
+function sessionEnv(
+  req: Pick<CommandRequest, 'sessionId'>,
+  platform: NodeJS.Platform,
+): Record<string, string> {
+  return req.sessionId === undefined || platform === 'win32'
+    ? {}
+    : { [SESSION_ID_ENV]: req.sessionId }
+}
+
+/**
+ * {@link commandArgv} as one line for a host that types the command into the person's shell
+ * (Orca, cmux, otty, herdr, a new window). The session id goes in a plain `K=V` prefix
+ * ({@link envPrefixLine}), not under `env`: the shell still resolves the command itself, so a
+ * harness that is a shell alias or function runs. `req.env` stays under `env`, as before, and
+ * so wins over the prefix.
+ *
+ * @throws Error if `req.argv` is empty.
+ *
+ * @example
+ * commandLine({ argv: ['claude', 'hi'], sessionId: 'pr 7' }, 'linux') // AGENT_SEAT_SESSION_ID='pr 7' claude hi
+ */
+export function commandLine(
+  req: Pick<CommandRequest, 'argv' | 'env' | 'sessionId'>,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (req.argv.length === 0) throw new Error('empty argv')
+  return envPrefixLine(withEnv(req.argv, req.env, platform), sessionEnv(req, platform), platform)
 }
 
 /** `word` as a single-quoted PowerShell literal, each single quote (typographic ones too) doubled. */

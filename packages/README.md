@@ -222,6 +222,9 @@ Developed here, in this repository:
   contrast checks)
 - `packages/ts/agent-call` (`@osdlc/agent-call` on npm, one call spec for
   headless coding-agent CLIs)
+- `packages/ts/agent-install` (`@osdlc/agent-install` on npm, installs a
+  pinned claude, codex or cursor CLI on Linux or macOS, the cursor download
+  checked against its SHA-256; a library and an `agent-install` command for CI)
 - `packages/ts/agent-router` (`@osdlc/agent-router` on npm, picks the
   coding-agent CLI, model and effort to launch: a model catalogue, a resolver
   for references such as `claude/opus@high`, and an ordered profile walk with

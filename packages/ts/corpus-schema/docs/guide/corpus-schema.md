@@ -374,8 +374,8 @@ Each type's schema is read on its own. Two types may give their schemas the same
 another corpus arrives with all of its rules. To share types on purpose, extend a corpus that holds
 them (see the [FAQ](#how-do-i-share-types-between-corpora)).
 
-The spec adds six keywords to JSON Schema, `x-ref`, `x-ref-form`, `x-id-pattern`, `x-extends`,
-`x-identity` and `x-record-file`, and a validator must accept all six. The reference validator reports any other unknown keyword in a schema as an error, so a
+The spec adds seven keywords to JSON Schema, `x-ref`, `x-ref-form`, `x-id-pattern`, `x-extends`,
+`x-identity`, `x-record-file` and `x-files`, and a validator must accept all seven. The reference validator reports any other unknown keyword in a schema as an error, so a
 misspelled keyword is caught.
 
 ### Records
@@ -439,6 +439,60 @@ CSV results of a method the record describes.
 osdlc calls this shape a bundle: a note's folder holding `<name>/<name>.md` and the files beside it.
 Moving the folder moves the record and its files together, and their relative links keep working.
 
+### Other files
+
+A type folder holds records, and it may hold other files: the files a record folder owns, the
+files in a `_` folder, images, and a README. By default any such file is allowed. A type limits
+them with `x-files` at the root of its schema:
+
+```yaml
+# methods/methods.schema.yaml
+x-files:
+  type: ["README.md", "*.png"]
+  record: ["*.sql", "*.py", "results/*.csv"]
+```
+
+```text
+methods/
+├── methods.schema.yaml
+├── README.md                type: allowed by "README.md"
+├── diagram.png              type: allowed by "*.png"
+├── data.csv                 type: an error, no pattern matches
+├── Quick check.md           a record, so x-files does not apply
+└── Survey/
+    ├── Survey.md            the record file, so x-files does not apply
+    ├── query.sql            record: allowed by "*.sql"
+    ├── notes.txt            record: an error, no pattern matches
+    └── results/
+        └── counts.csv       record: allowed by "results/*.csv"
+```
+
+- **Two levels.** `record` covers every file under a record folder, at any depth, but its record
+  file. `type` covers every other file that is not a record: the files in a narrative folder, the
+  type folder's own file of the `x-record-file` name, and files whose extension is not `.md`,
+  `.yaml` or `.json`.
+- **Present or absent.** A list that is present allows only what it names. An empty list allows
+  no file. A list that is absent allows any file at its level, so a type can limit record folders
+  and leave the rest free.
+- **Patterns.** `*` matches any characters but `/`, and `?` matches one. `**` as a whole part
+  matches any number of folders, none included: `results/**/*.csv`. Other characters match
+  themselves, with the same case. There are no character classes, braces or escapes.
+- **Name or path.** A pattern with no `/` matches a file's name at any depth, as in a
+  `.gitignore`: `*.sql` allows `query.sql` and `old/query.sql`. A pattern with a `/` matches the
+  whole path. For `record` the path starts at the record folder, so one pattern means the same in
+  every record. For `type` it starts at the type folder.
+- **A child narrows.** A file must pass the list of every type up the chain that has one for its
+  level, each checked alone. A type that builds on another cannot allow a file its parent leaves
+  out. A folder that `uses` a parent type takes the parent's lists.
+- **It only allows.** `x-files` does not say that a file must exist.
+- A file that is already an error as a record, such as a `.yml` file in a type folder, is not
+  checked against `x-files` as well.
+
+A bad value is an error in the schema file: a value that is not a mapping, a key other than
+`type` and `record`, a list that holds anything but strings, and a pattern that is empty, starts
+with `/`, holds `\`, holds an empty part or a `.` or `..` part, or holds `**` inside a longer
+part. The files of a level whose list has an error are not checked.
+
 ### Ids
 
 A record's id comes from its name: its file name without the extension, or for a record folder's
@@ -466,7 +520,8 @@ people read, so spaces and capitals are fine.
 
 Every file that is not the root file, a schema file or a record is narrative: READMEs, guides,
 essays, daily notes, attachments. Narrative can sit anywhere in a corpus, and the validator ignores
-it, links included.
+it, links included. The one limit is a type's `x-files`, which says which files its type folder
+may hold (see [Other files](#other-files)).
 
 ### Links
 
@@ -1471,5 +1526,6 @@ quietly go stale.
 | `x-ref`         | A schema keyword that makes a field a typed link to a record of a named type, like a foreign key.                                  |
 | `x-id-pattern`  | A schema keyword with a regular expression that every id in the type must match.                                                   |
 | `x-record-file` | A schema keyword that names the record file of the type's record folders, such as `README.md`.                                     |
+| `x-files`       | A schema keyword that lists, by pattern, the files a type folder may hold besides its records.                                     |
 | `x-extends`     | A schema keyword that makes a type build on another type, local or from a parent corpus.                                           |
 | `x-identity`    | A schema keyword that states the type's unversioned identity.                                                                      |

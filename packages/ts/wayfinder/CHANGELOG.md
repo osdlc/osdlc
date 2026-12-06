@@ -1,5 +1,13 @@
 # @osdlc/wayfinder
 
+## 0.13.10
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+  - @osdlc/trust-repo@0.6.1
+
 ## 0.13.9
 
 ### Patch Changes
