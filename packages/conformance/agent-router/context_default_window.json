@@ -1,7 +1,7 @@
 {
   "family": "agent-router",
   "reference": "ts",
-  "referenceVersion": "0.4.8",
+  "referenceVersion": "0.4.9",
   "sections": {
     "context_default_window": {
       "description": "defaultWindow: the offering’s default before the model’s, never a max",
