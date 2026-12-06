@@ -33,8 +33,6 @@ fn handler(event: &str, matcher: Option<String>, hook: &Json, from: &Origin) -> 
         timeout: hook
             .get("timeout")
             .and_then(|v| match v {
-                // A match, not `Value::as_number`: that is newer than the workspace's
-                // serde_json floor (1.0.100), which the minimal-versions job builds against.
                 Value::Number(n) => Some(n),
                 _ => None,
             })
