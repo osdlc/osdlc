@@ -7,5 +7,8 @@ type: functional
 milestone: "[m-model-layer](../milestones/m-model-layer.md)"
 ---
 
-A spec for markdown-contract, with shared test cases for its TypeScript and Rust twins. Then a
-contract has a stable format that other specs can point at.
+Two specs for markdown-contract, each with shared test cases for its TypeScript and Rust twins: a
+body contract, and a document contract that adds a frontmatter schema and the config for a folder
+([D21](../decisions/D21%20markdown-contract%20splits%20into%20a%20body%20contract%20and%20a%20document%20contract.md)).
+Then the body contract has a stable format that other specs can point at. The fixtures in
+`packages/ts/markdown-contract/corpus/` are the start of the cases.

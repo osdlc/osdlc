@@ -5,6 +5,7 @@ import {
   claudeHookSettings,
   claudeResumeArgv,
   claudeSessionArgv,
+  ClaudeSessionFlagsSchema,
   harnessArgv,
 } from '../src/index.ts'
 
@@ -100,6 +101,31 @@ describe('claudeSessionArgv', () => {
   test('plugins without a disable list get a --settings of just the hooks', () => {
     const argv = claudeSessionArgv({ hookCommand: CMD, plugins: { dirs: ['/pl'], disable: [] } })
     expect(Object.keys(settingsOf(argv))).toEqual(['hooks'])
+  })
+
+  test('allowed tools go in one comma-joined --allowedTools value, before the system prompt', () => {
+    expect(
+      claudeSessionArgv({ allowedTools: ['Read', 'Bash(git add *)'], appendSystemPrompt: 'pin' }),
+    ).toEqual(['--allowedTools', 'Read,Bash(git add *)', '--append-system-prompt', 'pin'])
+  })
+
+  test('no allowed tools, or an empty list, adds no flag', () => {
+    expect(claudeSessionArgv({})).toEqual([])
+    expect(claudeSessionArgv({ allowedTools: [] })).toEqual([])
+  })
+
+  test('a resume passes the stored allowed tools again', () => {
+    expect(claudeResumeArgv('abc', { allowedTools: ['Bash'] })).toEqual([
+      '--resume=abc',
+      '--allowedTools',
+      'Bash',
+    ])
+  })
+
+  test('the stored-flags schema parses allowed tools', () => {
+    expect(ClaudeSessionFlagsSchema.parse({ allowedTools: ['Read'] })).toEqual({
+      allowedTools: ['Read'],
+    })
   })
 })
 

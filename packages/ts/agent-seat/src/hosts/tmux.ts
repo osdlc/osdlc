@@ -13,6 +13,8 @@
  * ({@link tmuxSessionName}).
  */
 
+import { tmpdir } from 'node:os'
+
 import { failureText, ran, resolveRunner, shellJoin, type CommandRunner } from '@osdlc/command-seam'
 import { safeName, sessionIdSlug, shortHash, sleepSync } from '../util.ts'
 
@@ -23,6 +25,7 @@ import type {
   Host,
   SendReceipt,
   SendRequest,
+  SessionListing,
 } from '../contract.ts'
 import { onPath, quietRun, supportsPlatform, WAIT_TIMEOUT_EXIT } from '../contract.ts'
 import { commandArgv, sessionViaTerminal } from '../harness.ts'
@@ -126,11 +129,38 @@ export function tmuxCreateArgv(req: CommandRequest): string[] {
     '--',
     ...sessionCommand(commandArgv(req)),
   ]
-  if (req.wait === undefined) return create
-  // A waiting launch keeps the dead pane so its exit status can be read. The option is set in the
-  // SAME tmux invocation (`;` chains commands), so a process that exits at once cannot take the
-  // session with it before the option lands.
-  return [...create, ';', 'set-option', '-t', requestedName(req), 'remain-on-exit', 'on']
+  // Options are set in the SAME tmux invocation (`;` chains commands), so a process that exits at
+  // once cannot take the session with it before they land. A waiting launch keeps the dead pane
+  // so its exit status can be read; a launch with a session id records the id, which the name
+  // only holds as a hash, for `list` to read back.
+  const option = (name: string, value: string): string[] => [
+    ';',
+    'set-option',
+    '-t',
+    requestedName(req),
+    name,
+    value,
+  ]
+  return [
+    ...create,
+    ...(req.wait === undefined ? [] : option('remain-on-exit', 'on')),
+    ...(req.sessionId === undefined
+      ? []
+      : option(TMUX_SESSION_ID_OPTION, encodeSessionId(req.sessionId))),
+  ]
+}
+
+/** The tmux user option on a session that holds the caller's session id, base64url-encoded. */
+export const TMUX_SESSION_ID_OPTION = '@agent-seat-session'
+
+/** A session id as text tmux stores and prints unchanged: base64url of its UTF-8 bytes. */
+function encodeSessionId(sessionId: string): string {
+  return Buffer.from(sessionId, 'utf8').toString('base64url')
+}
+
+/** The session id in a {@link TMUX_SESSION_ID_OPTION} value, or null when the value is empty. */
+function decodeSessionId(value: string): string | null {
+  return value === '' ? null : Buffer.from(value, 'base64url').toString('utf8')
 }
 
 /** Argv for the wait poll: prints `<pane_dead> <pane_dead_status>` for the session's pane. */
@@ -227,6 +257,64 @@ export function tmuxListSessionsArgv(): string[] {
   return ['list-sessions', '-F', '#{session_name}']
 }
 
+/**
+ * Argv for the `list` part: one line per session, tab-separated: its name, whether its active
+ * pane is dead, its {@link TMUX_SESSION_ID_OPTION} and the folder the session was opened in
+ * (last, since only a path may hold a tab). That folder is `session_path`, as given at launch:
+ * the pane's current path is the server's own folder for a moment after a launch, and is empty
+ * for a dead pane. `-u` makes tmux print UTF-8 whatever the locale: without it,
+ * under `LANG=C` or an empty environment (cron, launchd), tmux prints `_` for each tab and for
+ * each non-ASCII character of a path.
+ */
+export function tmuxListAllArgv(): string[] {
+  return [
+    '-u',
+    'list-sessions',
+    '-F',
+    `#{session_name}\t#{pane_dead}\t#{${TMUX_SESSION_ID_OPTION}}\t#{session_path}`,
+  ]
+}
+
+/**
+ * Parses {@link tmuxListAllArgv}'s output. A session whose pane is dead is not alive. A line
+ * that is not in the format is left out.
+ */
+export function parseTmuxSessions(stdout: string): FoundSession[] {
+  return readTmuxSessions(stdout).sessions
+}
+
+/** {@link parseTmuxSessions}, with whether every line was in the format. */
+function readTmuxSessions(stdout: string): SessionListing {
+  const found: FoundSession[] = []
+  let complete = true
+  for (const line of stdout.split('\n')) {
+    if (line === '') continue
+    const [name, dead, id, ...path] = line.split('\t')
+    if (name === undefined || name === '' || dead === undefined || id === undefined) {
+      complete = false
+      continue
+    }
+    found.push({
+      cwd: path.join('\t'),
+      harness: null,
+      alive: dead !== '1',
+      lastOutputAt: null,
+      handle: name,
+      sessionId: decodeSessionId(id),
+    })
+  }
+  return { sessions: found, complete }
+}
+
+/**
+ * Whether a failed tmux call says there is no server, so no session exists at all: the two
+ * messages tmux 3.8 printed (docs/planning/research/tmux.md). Any other connect failure is
+ * not taken for "no server".
+ */
+function noTmuxServer(stderr: string): boolean {
+  return /no server running on |error connecting to .*\(No such file or directory\)/.test(stderr)
+}
+
 /** Argv for `tmux capture-pane -p -t <name>`: prints the pane's visible text to stdout. */
 export function tmuxCapturePaneArgv(name: string): string[] {
   return ['capture-pane', '-p', '-t', paneTarget(name)]
@@ -235,6 +323,11 @@ export function tmuxCapturePaneArgv(name: string): string[] {
 /** Argv for `tmux kill-session -t <name>`: ends the session and signals what runs in it. */
 export function tmuxKillSessionArgv(name: string): string[] {
   return ['kill-session', '-t', sessionTarget(name)]
+}
+
+/** Argv for `tmux send-keys -t <name> Escape`: stops what the agent in the session is doing, leaving it open. */
+export function tmuxInterruptArgv(name: string): string[] {
+  return ['send-keys', '-t', paneTarget(name), 'Escape']
 }
 
 /** How long the wait poll pauses between looks at the pane. */
@@ -295,16 +388,27 @@ export function makeTmuxHost(opts: {
    * `cwdFallback: false` (`close`) never falls back for a request with an id: the cwd's name
    * could belong to a different session in that directory, and killing it is not undoable.
    */
-  const liveName = (target: FindQuery, cwdFallback = true): string | null => {
-    if (target.sessionId !== undefined) {
-      const idName = tmuxIdSessionName(target.sessionId)
-      if (hasSession(idName, target.cwd)) return idName
-      const runName = runSessionName(target.sessionId, target.cwd)
-      if (runName !== null) return runName
+  const liveName = (target: FindQuery, cwdFallback = true): string | null =>
+    liveSession(target, cwdFallback)?.name ?? null
+
+  /**
+   * {@link liveName} with the session id the name is bound to: the request's, or null for the
+   * cwd's name, which was opened without one.
+   */
+  const liveSession = (
+    target: FindQuery,
+    cwdFallback = true,
+  ): { name: string; sessionId: string | null } | null => {
+    const { sessionId } = target
+    if (sessionId !== undefined) {
+      const idName = tmuxIdSessionName(sessionId)
+      if (hasSession(idName, target.cwd)) return { name: idName, sessionId }
+      const runName = runSessionName(sessionId, target.cwd)
+      if (runName !== null) return { name: runName, sessionId }
       if (!cwdFallback) return null
     }
     const cwdName = tmuxSessionName(target.cwd)
-    return hasSession(cwdName, target.cwd) ? cwdName : null
+    return hasSession(cwdName, target.cwd) ? { name: cwdName, sessionId: null } : null
   }
 
   /**
@@ -413,14 +517,35 @@ export function makeTmuxHost(opts: {
       return { accepted: ran(enter), ack: false }
     },
     find(query: FindQuery): FoundSession[] {
-      const name = liveName(query)
-      if (name === null) return []
+      const live = liveSession(query)
+      if (live === null) return []
       // tmux cannot identify which harness runs inside the pane (no tagging is
       // written anywhere in this codebase today), and has no output-recency
       // signal (docs/planning/research/tmux.md: "no idle signal comparable to
       // Orca's") — both come back as the "can't tell" values. The handle is the
-      // tmux session name, which a caller can attach to.
-      return [{ cwd: query.cwd, harness: null, alive: true, lastOutputAt: null, handle: name }]
+      // tmux session name, which a caller can attach to. A session found by the
+      // cwd's name was opened without an id.
+      return [
+        {
+          cwd: query.cwd,
+          harness: null,
+          alive: true,
+          lastOutputAt: null,
+          handle: live.name,
+          sessionId: live.sessionId,
+        },
+      ]
+    },
+    list(): SessionListing {
+      // Every session on the server, the person's own included. No server means no session,
+      // which is a complete answer; any other failure may hide sessions.
+      try {
+        const res = runner().run(tmuxListAllArgv(), { cwd: tmpdir(), timeoutMs: 10_000 })
+        if (ran(res)) return readTmuxSessions(res.stdout)
+        return { sessions: [], complete: noTmuxServer(res.stderr) }
+      } catch {
+        return { sessions: [], complete: false }
+      }
     },
     capture(query: FindQuery): string | null {
       const name = liveName(query)
@@ -438,6 +563,12 @@ export function makeTmuxHost(opts: {
       const name = liveName(query, false)
       if (name === null) return false
       return ran(runner().run(tmuxKillSessionArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
+    },
+    interrupt(query: FindQuery): boolean {
+      // Like `close`: a request with an id never falls back to the cwd's session.
+      const name = liveName(query, false)
+      if (name === null) return false
+      return ran(runner().run(tmuxInterruptArgv(name), { cwd: query.cwd, timeoutMs: 10_000 }))
     },
   }
 }

@@ -68,6 +68,40 @@ A type's schema can say more about its records:
   folder: `decisions/D-0001-split/README.md` has the id `D-0001`. The type folder's own
   `README.md` documents the type.
 - A folder whose name starts with `_`, such as `_attachments/`, holds narrative, not records.
+- `x-files` says which other files the type's folder may hold, by pattern. See
+  [Other files](#other-files).
+
+### Other files
+
+By default a type folder may hold any file besides its records. `x-files` in the type's schema
+limits them, with one list for the files a record folder owns and one for the rest:
+
+```yaml
+# methods/methods.schema.yaml
+x-files:
+  type: ["README.md", "*.png"]
+  record: ["*.sql", "*.py", "results/*.csv"]
+```
+
+With this schema, `methods/Survey/query.sql` and `methods/Survey/results/counts.csv` pass, and
+`methods/Survey/notes.txt` is an error:
+
+```text
+methods/Survey/notes.txt: (file): matches no pattern in x-files.record of type methods
+```
+
+- `record` covers every file under a record folder but its record file. `type` covers the files
+  no record folder owns: those in a `_` folder, the type folder's own `x-record-file`, and files
+  that are not `.md`, `.yaml` or `.json`.
+- A list that is present allows only what it names, and `[]` allows nothing. A list that is
+  absent leaves its level free.
+- In a pattern, `*` matches any characters but `/`, `?` matches one, and `**` as a whole part
+  matches any number of folders. A pattern with no `/` matches a file name at any depth. A
+  pattern with a `/` matches a path: from the record folder for `record`, from the type folder
+  for `type`.
+- A type built on another with `x-extends` or `uses` can only narrow: a file must pass the list
+  of every type up the chain.
+- It only allows files. It does not require one to exist.
 
 ## References
 

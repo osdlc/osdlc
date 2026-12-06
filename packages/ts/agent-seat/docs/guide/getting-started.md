@@ -27,8 +27,10 @@ WezTerm; only the `harness` and `binary` fields change.
 | `terminal` | Run any command in a new visible terminal |
 | `send` | Type text into a session that is already open |
 | `find` | List the sessions open in a directory |
+| `list` | List every session the host shows, in any directory |
 | `focus` | Bring a session to the front |
 | `capture` | Read what a session's screen shows |
+| `interrupt` | Stop what a session is doing, leaving it open |
 | `close` | Close a session's pane |
 | `openWorkspace` | Open a project in the app first (JetBrains) |
 
@@ -119,8 +121,8 @@ A branch on `name === 'tmux'` breaks when the next host is added.
 
 ## Next
 
-- [Working with open sessions](./sessions.md): send, find, focus, capture and
-  close, and what a send receipt means.
+- [Working with open sessions](./sessions.md): send, find, list, focus, capture
+  and close, and what a send receipt means.
 - [Hosts](./hosts.md): what each host needs and how it behaves.
 - [Testing](./testing.md): drive a host with a fake command runner, or use a fake
   host.
