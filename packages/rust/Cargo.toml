@@ -9,7 +9,7 @@
 [workspace]
 # resolver 3 picks dependency versions that support `rust-version` (the MSRV).
 resolver = "3"
-members = ["agent-adapt", "agent-router", "command-seam", "config-layers", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice", "yaml-splice-wasm"]
+members = ["agent-adapt", "agent-router", "command-seam", "config-layers", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice"]
 
 [workspace.package]
 edition = "2024"
@@ -55,8 +55,6 @@ hyper = { version = "1.4", default-features = false }
 hyper-util = { version = "0.1.10", default-features = false, features = ["tokio"] }
 # web-access lists the host's interfaces for its Host allowlist.
 if-addrs = "0.13"
-# js-sys 0.3.103 is the release that pairs with wasm-bindgen 0.2.126.
-js-sys = "0.3.103"
 # signed-request's client: no default features, so no TLS stack is chosen for the embedder.
 reqwest = { version = "0.12", default-features = false }
 # finding-formats reads JUnit XML with quick-xml.
@@ -104,9 +102,6 @@ uuid = { version = "1.2.2", features = ["v4"] }
 # 8.0.2 is what typed-git needs; the workspace resolves one which 8.x.
 which = "8.0.2"
 walkdir = "2.5"
-# Must equal the version of the wasm-bindgen CLI that
-# yaml-splice-wasm/build.sh runs, so it is pinned exactly.
-wasm-bindgen = "=0.2.126"
 
 # Member crates, also named by version so a published manifest points at
 # crates.io. release-plz publishes a crate before the crates that depend on it.

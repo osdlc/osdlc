@@ -29,8 +29,8 @@ to the same behaviour by the same data.
   family README plus the suite. A family with a file format or an on-disk
   protocol states it in a `SPEC.md`.
 - **Binding.** A build of one implementation for another runtime, such as
-  `@osdlc/yaml-splice`, the `yaml-splice` crate built to WebAssembly. A
-  binding is not an implementation and has no suite of its own.
+  `@osdlc/tradecraft-wasm`, a crate built to WebAssembly. A binding is not an
+  implementation and has no suite of its own.
 
 ## Rule
 
@@ -223,8 +223,7 @@ migration finishes:
   family that is level now apart fails, unless the same pull request bumps
   the crate too or adds a `catchingUp` entry.
 - `unmigrated` names a library whose tests still read the other language's
-  fixtures, until its family moves here. A binding that reads the crate it
-  is built from (`@osdlc/yaml-splice`) stays on it, since it is not a family.
+  fixtures, until its family moves here.
 
 The check fails when an entry in either list is no longer needed; a
 `catchingUp` entry is stale once the versions agree, now or after the
@@ -272,9 +271,9 @@ and points here.
 | trust-repo           | TS, Rust                    | `rust/trust-repo/tests/fixtures/parity.json`                                        | TS        |
 | typed-gh             | TS, Rust                    | `rust/typed-gh/tests/fixtures/parity.json`                                          | TS        |
 | typed-git            | TS, Rust                    | `rust/typed-git/tests/fixtures/parity.json`                                         | TS        |
-| yaml-splice          | Rust                        | moved: `conformance/yaml-splice/`, one file per section, two imported               | Rust      |
+| yaml-splice          | Rust, TS                    | moved: `conformance/yaml-splice/`, one file per section, two imported               | Rust      |
 
 Paths are under `packages/`. Many of these families exist only on local
-`rust-twin/*` branches so far. The TypeScript `@osdlc/yaml-splice` is a binding of the crate until its native port joins the family.
+`rust-twin/*` branches so far.
 The `markdown-contract` corpus was the input set for both implementations and
 moved as one section of its suite.
