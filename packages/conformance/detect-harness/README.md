@@ -66,6 +66,20 @@ executable bit, and their paths are POSIX.
 `not valid JSON (…)` and `not valid TOML (…)` are written `not valid …`: the
 parser's own words differ between the languages.
 
+## Cases an implementation skips
+
+A case may set `"skip": { "rust": "<reason>" }`: the Rust runner does not run
+it, and the generator keeps the field. The skipped cases are the known
+differences the crate README lists:
+
+- `read_plugin`, `resource files: Han ideographs …`, `… Latin letters with no
+  decomposition` and `… Georgian and Armenian`: orders that ICU's collation
+  gives and the crate's ICU-free one does not.
+- `parse_frontmatter`, `leading zeros, binary and signed octal and hex`, `a
+  float too large for a double`, `collection keys` and the cases for the tags
+  `!!null ""`, `!!float 1`, `!!binary`, `!!set`/`!!omap` and `!!timestamp`:
+  YAML that `serde_yaml` reads otherwise than the `yaml` package.
+
 ## Error kinds
 
 - `needs_harness`: a template names a base with no harness given. The

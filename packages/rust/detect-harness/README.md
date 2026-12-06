@@ -202,12 +202,26 @@ counterpart. The differences:
   (`EISDIR: illegal operation on a directory, read`), as does a denied read
   (`EACCES: permission denied, open '<path>'`); rarer I/O errors use the
   OS's words.
-- Folder listings sort as JavaScript's `localeCompare` does for ASCII names
-  (punctuation, digits, letters with case ignored, lower case first). Names
-  outside ASCII compare by code point, which can order them differently.
+- Folder listings, capabilities and hooks sort as JavaScript's
+  `localeCompare` does under ICU's root collation, without ICU: accents,
+  case, `ß`/`æ`/`œ`, kana, other scripts, emoji, punctuation and currency
+  signs order as in Node. Three differences remain, each a suite case the
+  crate skips (`read_plugin`, `resource files: …`): Han ideographs that ICU
+  orders by radical and stroke go by code point here; Latin letters with no
+  decomposition (most of Latin Extended-B: `ƀ`, `ɨ`, `ƶ`, `ǥ`, `ə`) sort
+  after `z` here, next to their base letter in ICU; and scripts ICU orders
+  against code point order (Georgian before Armenian) follow code point.
+  Two names JavaScript holds equal (the same text in two Unicode normal
+  forms) keep the listing's order there and code point order here.
 - YAML front matter is read with `serde_yaml` rather than `yaml`. The suite
-  covers the forms skills and commands use; an exotic YAML feature can still
-  parse differently.
+  holds them equal on the forms skills and commands use, and on YAML 1.1
+  scalars (`yes`, `on`, `0o12`, `1_000`, timestamps, `~`), anchors, merge
+  keys, multi-document and tab cases. Where they differ, the case is
+  skipped for Rust (`parse_frontmatter`): plain `012`, `09`, `0b101`,
+  `-0o7`, `+0x10` and `1e400`, which `yaml` resolves by YAML 1.2's core
+  schema; a collection used as a key (named by its YAML text in
+  TypeScript); and the tags `!!null ""`, `!!float 1`, `!!binary`, `!!set`,
+  `!!omap` and `!!timestamp`.
 
 ## Platforms
 
