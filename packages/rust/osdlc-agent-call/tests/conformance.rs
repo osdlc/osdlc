@@ -19,12 +19,15 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::SystemTime;
 
-use agent_call::__conformance::{StreamCollector, assemble_result, detect_rule, version_line};
-use agent_call::cli::{
+use indexmap::IndexMap;
+use osdlc_agent_call::__conformance::{
+    StreamCollector, assemble_result, detect_rule, version_line,
+};
+use osdlc_agent_call::cli::{
     CliIo, InputValue, Inputs, RunFile, Unsupported, contained_path, explain_text, parse_inputs,
     parse_spec_text, resolve_call, strict_violations, substitute,
 };
-use agent_call::{
+use osdlc_agent_call::{
     AgentAdapter, AgentCallSpec, AgentName, BASELINE_ENV, BUILTIN_AGENTS, CLAUDE_HOOK_EVENTS,
     CONVERSATION_SCHEMA, CallAgentError, CallOptions, CancelToken, CapabilityNote, ClassifyOptions,
     ClaudeLaunchFlags, ClaudeSessionFlags, CommandOptions, Conversation, CursorAdapterOptions,
@@ -37,7 +40,6 @@ use agent_call::{
     map_cursor_tool, missing_path_reason, model_args, model_args_refusal, opencode_adapter,
     parse_output, template_adapter, template_refusal, tool_calls,
 };
-use indexmap::IndexMap;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -232,7 +234,7 @@ fn inputs_from(map: &Value) -> Inputs {
         .collect()
 }
 
-fn usage(e: agent_call::cli::UsageError) -> (String, String) {
+fn usage(e: osdlc_agent_call::cli::UsageError) -> (String, String) {
     ("usage_error".into(), e.message)
 }
 
@@ -586,7 +588,7 @@ fn run(section: &str, input: &Value) -> Outcome {
                 cwd: dir.to_path_buf(),
                 cancel: CancelToken::new(),
             };
-            let code = agent_call::cli::main(&args, &mut io).expect("writes");
+            let code = osdlc_agent_call::cli::main(&args, &mut io).expect("writes");
             Ok(json!({
                 "exitCode": code,
                 "stdout": String::from_utf8_lossy(&stdout),
@@ -688,7 +690,7 @@ fn first_difference(a: &Value, b: &Value, path: &str) -> String {
 /// A command-line case the parser rejects: the exit code and stdout match,
 /// and stderr is `agent-call: <the parser's message>\n<usage>\n`.
 fn same_argv_error(got: &Value, want: &Value) -> bool {
-    let usage = format!("{}\n", agent_call::cli::USAGE);
+    let usage = format!("{}\n", osdlc_agent_call::cli::USAGE);
     got["exitCode"] == want["exitCode"]
         && got["stdout"] == want["stdout"]
         && got["stderr"]

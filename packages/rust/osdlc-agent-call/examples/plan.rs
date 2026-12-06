@@ -2,7 +2,7 @@
 //! and the capability notes each would run with. Nothing is spawned. Run it
 //! with `cargo run --example plan`.
 
-use agent_call::{
+use osdlc_agent_call::{
     AgentCallSpec, BUILTIN_AGENTS, CommandOptions, Limits, PermissionMode, PermissionSpec,
     adapter_for, plan_call,
 };

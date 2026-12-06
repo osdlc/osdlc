@@ -1,13 +1,13 @@
 //! The `agent-call` binary: `agent-call run <spec> [--agent <id>] ...`.
-//! See [`agent_call::cli`].
+//! See [`osdlc_agent_call::cli`].
 
 use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
-use agent_call::CancelToken;
-use agent_call::cli::{CliIo, main as cli_main};
 use command_seam::ProcessGroups;
+use osdlc_agent_call::CancelToken;
+use osdlc_agent_call::cli::{CliIo, main as cli_main};
 
 fn main() -> ExitCode {
     let cancel = CancelToken::new();

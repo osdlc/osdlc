@@ -52,6 +52,15 @@ of them.
   `<crate>/vX.Y.Z`, for example `etag-write/v0.1.0`, and gets a GitHub
   release. The crate name keeps one crate's tags apart from another's, so
   it must be unique across `packages/rust/`.
+- A crate takes the bare name when it is free on crates.io: `agent-install`,
+  `detect-harness`. When the bare name is taken, it takes the `osdlc-`
+  prefix: `osdlc-agent-call`, `osdlc-file-lock`. The library name is the
+  package name, as Cargo makes it by default, so code writes
+  `use osdlc_agent_call::…`; a caller who wants the short name renames the
+  dependency in its own `Cargo.toml`. `osdlc-cli-tool`, named before this
+  rule, sets `[lib] name = "cli_tool"`. The directory is the package name, as
+  [S-package-shape-rs](../docs/planning/standards/S-package-shape-rs.md)
+  requires.
 - Composite GitHub Actions live in `packages/gh-actions/<name>/`. They are
   not published to a registry: callers reference them by path and commit,
   and all of them share one version tag, `v1`.
@@ -188,7 +197,7 @@ Developed here, in this repository:
 - `packages/rust/markdown-relink` (`markdown-relink` on crates.io)
 - `packages/rust/markdown-vault-fs` (`markdown-vault-fs` on crates.io, the
   vault layer over `vfs-walk`)
-- `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, imported as `agent_call`, the Rust twin
+- `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, the Rust twin
   of `@osdlc/agent-call`: one call spec for headless coding-agent CLIs, planned,
   run and normalized; not on crates.io yet)
 - `packages/rust/osdlc-cli-tool` (`osdlc-cli-tool` on crates.io, imported as `cli_tool`, the Rust twin of
