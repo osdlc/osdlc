@@ -1,0 +1,993 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.12.0",
+  "sections": {
+    "contract": {
+      "description": "The built-in hosts of `hostRegistry`: each one's name, platforms (`\"all\"` or a list of Node platform names), whether its send acks, whether it can wait, its per-platform hints and the parts it fulfils; `requirePart` for a part (true, or `host_part_missing` with the message naming the part); and `supportsPlatform`.",
+      "cases": [
+        {
+          "name": "terminal: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "terminal"
+          },
+          "expect": {
+            "name": "terminal",
+            "platforms": "all",
+            "acksSend": false,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal"
+            ]
+          }
+        },
+        {
+          "name": "orca: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "orca"
+          },
+          "expect": {
+            "name": "orca",
+            "platforms": [
+              "darwin"
+            ],
+            "acksSend": true,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "list",
+              "focus",
+              "close",
+              "interrupt"
+            ]
+          }
+        },
+        {
+          "name": "cmux: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "cmux"
+          },
+          "expect": {
+            "name": "cmux",
+            "platforms": [
+              "darwin"
+            ],
+            "acksSend": false,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "focus",
+              "capture",
+              "close"
+            ]
+          }
+        },
+        {
+          "name": "tmux: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "tmux"
+          },
+          "expect": {
+            "name": "tmux",
+            "platforms": [
+              "darwin",
+              "linux"
+            ],
+            "acksSend": false,
+            "canWait": true,
+            "platformHint": {
+              "win32": "run inside WSL"
+            },
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "list",
+              "focus",
+              "capture",
+              "close",
+              "interrupt"
+            ]
+          }
+        },
+        {
+          "name": "herdr: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "herdr"
+          },
+          "expect": {
+            "name": "herdr",
+            "platforms": [
+              "darwin",
+              "linux"
+            ],
+            "acksSend": true,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "list",
+              "focus",
+              "capture",
+              "close"
+            ]
+          }
+        },
+        {
+          "name": "herdr-app: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "herdr-app"
+          },
+          "expect": {
+            "name": "herdr-app",
+            "platforms": [
+              "darwin",
+              "linux"
+            ],
+            "acksSend": true,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "list",
+              "focus",
+              "capture",
+              "close",
+              "interrupt"
+            ]
+          }
+        },
+        {
+          "name": "otty: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "otty"
+          },
+          "expect": {
+            "name": "otty",
+            "platforms": [
+              "darwin"
+            ],
+            "acksSend": false,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "focus",
+              "capture",
+              "close"
+            ]
+          }
+        },
+        {
+          "name": "wezterm: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "wezterm"
+          },
+          "expect": {
+            "name": "wezterm",
+            "platforms": "all",
+            "acksSend": false,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "list",
+              "focus",
+              "capture",
+              "close"
+            ]
+          }
+        },
+        {
+          "name": "vscode: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "vscode"
+          },
+          "expect": {
+            "name": "vscode",
+            "platforms": "all",
+            "acksSend": false,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "list",
+              "focus",
+              "close"
+            ]
+          }
+        },
+        {
+          "name": "jetbrains: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "jetbrains"
+          },
+          "expect": {
+            "name": "jetbrains",
+            "platforms": [
+              "darwin"
+            ],
+            "acksSend": false,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal",
+              "send",
+              "find",
+              "focus",
+              "openWorkspace"
+            ]
+          }
+        },
+        {
+          "name": "window: name, platforms, ack, hint and parts",
+          "input": {
+            "host": "window"
+          },
+          "expect": {
+            "name": "window",
+            "platforms": [
+              "darwin"
+            ],
+            "acksSend": false,
+            "canWait": false,
+            "platformHint": {},
+            "parts": [
+              "session",
+              "terminal"
+            ]
+          }
+        },
+        {
+          "name": "terminal: requirePart session",
+          "input": {
+            "host": "terminal",
+            "part": "session"
+          },
+          "expect": true
+        },
+        {
+          "name": "terminal: requirePart terminal",
+          "input": {
+            "host": "terminal",
+            "part": "terminal"
+          },
+          "expect": true
+        },
+        {
+          "name": "terminal: requirePart send",
+          "input": {
+            "host": "terminal",
+            "part": "send"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot deliver a message into an already-open session"
+          }
+        },
+        {
+          "name": "terminal: requirePart find",
+          "input": {
+            "host": "terminal",
+            "part": "find"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot find live sessions at a cwd"
+          }
+        },
+        {
+          "name": "terminal: requirePart list",
+          "input": {
+            "host": "terminal",
+            "part": "list"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot list every session it shows"
+          }
+        },
+        {
+          "name": "terminal: requirePart focus",
+          "input": {
+            "host": "terminal",
+            "part": "focus"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot bring a session forward"
+          }
+        },
+        {
+          "name": "terminal: requirePart capture",
+          "input": {
+            "host": "terminal",
+            "part": "capture"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot read the recent screen text of a session"
+          }
+        },
+        {
+          "name": "terminal: requirePart close",
+          "input": {
+            "host": "terminal",
+            "part": "close"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot close the pane of a session"
+          }
+        },
+        {
+          "name": "terminal: requirePart interrupt",
+          "input": {
+            "host": "terminal",
+            "part": "interrupt"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot interrupt a session"
+          }
+        },
+        {
+          "name": "terminal: requirePart openWorkspace",
+          "input": {
+            "host": "terminal",
+            "part": "openWorkspace"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'terminal' cannot open a workspace for a directory"
+          }
+        },
+        {
+          "name": "window: requirePart session",
+          "input": {
+            "host": "window",
+            "part": "session"
+          },
+          "expect": true
+        },
+        {
+          "name": "window: requirePart terminal",
+          "input": {
+            "host": "window",
+            "part": "terminal"
+          },
+          "expect": true
+        },
+        {
+          "name": "window: requirePart send",
+          "input": {
+            "host": "window",
+            "part": "send"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'window' cannot deliver a message into an already-open session"
+          }
+        },
+        {
+          "name": "window: requirePart find",
+          "input": {
+            "host": "window",
+            "part": "find"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'window' cannot find live sessions at a cwd"
+          }
+        },
+        {
+          "name": "window: requirePart list",
+          "input": {
+            "host": "window",
+            "part": "list"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'window' cannot list every session it shows"
+          }
+        },
+        {
+          "name": "window: requirePart focus",
+          "input": {
+            "host": "window",
+            "part": "focus"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'window' cannot bring a session forward"
+          }
+        },
+        {
+          "name": "window: requirePart capture",
+          "input": {
+            "host": "window",
+            "part": "capture"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'window' cannot read the recent screen text of a session"
+          }
+        },
+        {
+          "name": "window: requirePart close",
+          "input": {
+            "host": "window",
+            "part": "close"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'window' cannot close the pane of a session"
+          }
+        },
+        {
+          "name": "window: requirePart interrupt",
+          "input": {
+            "host": "window",
+            "part": "interrupt"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'window' cannot interrupt a session"
+          }
+        },
+        {
+          "name": "window: requirePart openWorkspace",
+          "input": {
+            "host": "window",
+            "part": "openWorkspace"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'window' cannot open a workspace for a directory"
+          }
+        },
+        {
+          "name": "cmux: requirePart session",
+          "input": {
+            "host": "cmux",
+            "part": "session"
+          },
+          "expect": true
+        },
+        {
+          "name": "cmux: requirePart terminal",
+          "input": {
+            "host": "cmux",
+            "part": "terminal"
+          },
+          "expect": true
+        },
+        {
+          "name": "cmux: requirePart send",
+          "input": {
+            "host": "cmux",
+            "part": "send"
+          },
+          "expect": true
+        },
+        {
+          "name": "cmux: requirePart find",
+          "input": {
+            "host": "cmux",
+            "part": "find"
+          },
+          "expect": true
+        },
+        {
+          "name": "cmux: requirePart list",
+          "input": {
+            "host": "cmux",
+            "part": "list"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'cmux' cannot list every session it shows"
+          }
+        },
+        {
+          "name": "cmux: requirePart focus",
+          "input": {
+            "host": "cmux",
+            "part": "focus"
+          },
+          "expect": true
+        },
+        {
+          "name": "cmux: requirePart capture",
+          "input": {
+            "host": "cmux",
+            "part": "capture"
+          },
+          "expect": true
+        },
+        {
+          "name": "cmux: requirePart close",
+          "input": {
+            "host": "cmux",
+            "part": "close"
+          },
+          "expect": true
+        },
+        {
+          "name": "cmux: requirePart interrupt",
+          "input": {
+            "host": "cmux",
+            "part": "interrupt"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'cmux' cannot interrupt a session"
+          }
+        },
+        {
+          "name": "cmux: requirePart openWorkspace",
+          "input": {
+            "host": "cmux",
+            "part": "openWorkspace"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'cmux' cannot open a workspace for a directory"
+          }
+        },
+        {
+          "name": "vscode: requirePart session",
+          "input": {
+            "host": "vscode",
+            "part": "session"
+          },
+          "expect": true
+        },
+        {
+          "name": "vscode: requirePart terminal",
+          "input": {
+            "host": "vscode",
+            "part": "terminal"
+          },
+          "expect": true
+        },
+        {
+          "name": "vscode: requirePart send",
+          "input": {
+            "host": "vscode",
+            "part": "send"
+          },
+          "expect": true
+        },
+        {
+          "name": "vscode: requirePart find",
+          "input": {
+            "host": "vscode",
+            "part": "find"
+          },
+          "expect": true
+        },
+        {
+          "name": "vscode: requirePart list",
+          "input": {
+            "host": "vscode",
+            "part": "list"
+          },
+          "expect": true
+        },
+        {
+          "name": "vscode: requirePart focus",
+          "input": {
+            "host": "vscode",
+            "part": "focus"
+          },
+          "expect": true
+        },
+        {
+          "name": "vscode: requirePart capture",
+          "input": {
+            "host": "vscode",
+            "part": "capture"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'vscode' cannot read the recent screen text of a session"
+          }
+        },
+        {
+          "name": "vscode: requirePart close",
+          "input": {
+            "host": "vscode",
+            "part": "close"
+          },
+          "expect": true
+        },
+        {
+          "name": "vscode: requirePart interrupt",
+          "input": {
+            "host": "vscode",
+            "part": "interrupt"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'vscode' cannot interrupt a session"
+          }
+        },
+        {
+          "name": "vscode: requirePart openWorkspace",
+          "input": {
+            "host": "vscode",
+            "part": "openWorkspace"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'vscode' cannot open a workspace for a directory"
+          }
+        },
+        {
+          "name": "jetbrains: requirePart session",
+          "input": {
+            "host": "jetbrains",
+            "part": "session"
+          },
+          "expect": true
+        },
+        {
+          "name": "jetbrains: requirePart terminal",
+          "input": {
+            "host": "jetbrains",
+            "part": "terminal"
+          },
+          "expect": true
+        },
+        {
+          "name": "jetbrains: requirePart send",
+          "input": {
+            "host": "jetbrains",
+            "part": "send"
+          },
+          "expect": true
+        },
+        {
+          "name": "jetbrains: requirePart find",
+          "input": {
+            "host": "jetbrains",
+            "part": "find"
+          },
+          "expect": true
+        },
+        {
+          "name": "jetbrains: requirePart list",
+          "input": {
+            "host": "jetbrains",
+            "part": "list"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'jetbrains' cannot list every session it shows"
+          }
+        },
+        {
+          "name": "jetbrains: requirePart focus",
+          "input": {
+            "host": "jetbrains",
+            "part": "focus"
+          },
+          "expect": true
+        },
+        {
+          "name": "jetbrains: requirePart capture",
+          "input": {
+            "host": "jetbrains",
+            "part": "capture"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'jetbrains' cannot read the recent screen text of a session"
+          }
+        },
+        {
+          "name": "jetbrains: requirePart close",
+          "input": {
+            "host": "jetbrains",
+            "part": "close"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'jetbrains' cannot close the pane of a session"
+          }
+        },
+        {
+          "name": "jetbrains: requirePart interrupt",
+          "input": {
+            "host": "jetbrains",
+            "part": "interrupt"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'jetbrains' cannot interrupt a session"
+          }
+        },
+        {
+          "name": "jetbrains: requirePart openWorkspace",
+          "input": {
+            "host": "jetbrains",
+            "part": "openWorkspace"
+          },
+          "expect": true
+        },
+        {
+          "name": "otty: requirePart session",
+          "input": {
+            "host": "otty",
+            "part": "session"
+          },
+          "expect": true
+        },
+        {
+          "name": "otty: requirePart terminal",
+          "input": {
+            "host": "otty",
+            "part": "terminal"
+          },
+          "expect": true
+        },
+        {
+          "name": "otty: requirePart send",
+          "input": {
+            "host": "otty",
+            "part": "send"
+          },
+          "expect": true
+        },
+        {
+          "name": "otty: requirePart find",
+          "input": {
+            "host": "otty",
+            "part": "find"
+          },
+          "expect": true
+        },
+        {
+          "name": "otty: requirePart list",
+          "input": {
+            "host": "otty",
+            "part": "list"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'otty' cannot list every session it shows"
+          }
+        },
+        {
+          "name": "otty: requirePart focus",
+          "input": {
+            "host": "otty",
+            "part": "focus"
+          },
+          "expect": true
+        },
+        {
+          "name": "otty: requirePart capture",
+          "input": {
+            "host": "otty",
+            "part": "capture"
+          },
+          "expect": true
+        },
+        {
+          "name": "otty: requirePart close",
+          "input": {
+            "host": "otty",
+            "part": "close"
+          },
+          "expect": true
+        },
+        {
+          "name": "otty: requirePart interrupt",
+          "input": {
+            "host": "otty",
+            "part": "interrupt"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'otty' cannot interrupt a session"
+          }
+        },
+        {
+          "name": "otty: requirePart openWorkspace",
+          "input": {
+            "host": "otty",
+            "part": "openWorkspace"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'otty' cannot open a workspace for a directory"
+          }
+        },
+        {
+          "name": "tmux: requirePart session",
+          "input": {
+            "host": "tmux",
+            "part": "session"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart terminal",
+          "input": {
+            "host": "tmux",
+            "part": "terminal"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart send",
+          "input": {
+            "host": "tmux",
+            "part": "send"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart find",
+          "input": {
+            "host": "tmux",
+            "part": "find"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart list",
+          "input": {
+            "host": "tmux",
+            "part": "list"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart focus",
+          "input": {
+            "host": "tmux",
+            "part": "focus"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart capture",
+          "input": {
+            "host": "tmux",
+            "part": "capture"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart close",
+          "input": {
+            "host": "tmux",
+            "part": "close"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart interrupt",
+          "input": {
+            "host": "tmux",
+            "part": "interrupt"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux: requirePart openWorkspace",
+          "input": {
+            "host": "tmux",
+            "part": "openWorkspace"
+          },
+          "error": {
+            "kind": "host_part_missing",
+            "message": "host 'tmux' cannot open a workspace for a directory"
+          }
+        },
+        {
+          "name": "tmux supports win32",
+          "input": {
+            "host": "tmux",
+            "platform": "win32"
+          },
+          "expect": false
+        },
+        {
+          "name": "tmux supports linux",
+          "input": {
+            "host": "tmux",
+            "platform": "linux"
+          },
+          "expect": true
+        },
+        {
+          "name": "tmux supports darwin",
+          "input": {
+            "host": "tmux",
+            "platform": "darwin"
+          },
+          "expect": true
+        },
+        {
+          "name": "vscode supports win32",
+          "input": {
+            "host": "vscode",
+            "platform": "win32"
+          },
+          "expect": true
+        },
+        {
+          "name": "cmux supports linux",
+          "input": {
+            "host": "cmux",
+            "platform": "linux"
+          },
+          "expect": false
+        },
+        {
+          "name": "cmux supports darwin",
+          "input": {
+            "host": "cmux",
+            "platform": "darwin"
+          },
+          "expect": true
+        },
+        {
+          "name": "herdr supports win32",
+          "input": {
+            "host": "herdr",
+            "platform": "win32"
+          },
+          "expect": false
+        },
+        {
+          "name": "wezterm supports win32",
+          "input": {
+            "host": "wezterm",
+            "platform": "win32"
+          },
+          "expect": true
+        },
+        {
+          "name": "window supports linux",
+          "input": {
+            "host": "window",
+            "platform": "linux"
+          },
+          "expect": false
+        }
+      ]
+    }
+  }
+}

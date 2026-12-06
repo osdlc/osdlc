@@ -228,6 +228,12 @@ factory per host, `hostRegistry`, the harness argv builders and
 `ensureWorkspace`. Each export carries TSDoc; the [guide](#guide) shows them in
 use.
 
+The Rust twin is the `agent-seat` crate in `packages/rust/agent-seat`. This
+package is the reference for their shared conformance suite,
+`packages/conformance/agent-seat/`: after a behaviour change, run
+`pnpm --filter @osdlc/agent-seat... build` and `pnpm run conformance:write` and
+commit the suite.
+
 ## Stability
 
 The package is at 0.x: a minor release may change any item. The items below are

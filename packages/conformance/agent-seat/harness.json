@@ -1,0 +1,1325 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.12.0",
+  "sections": {
+    "harness": {
+      "description": "The harness axis: `harnessArgv(harness, binary, prompt, claudeFlags, choice, injectedArgv)`, `harnessOrNull`, `validateHarness` (the `HarnessSchema` rule), `withEnv(argv, env, platform)`, `envPrefixLine(argv, env, platform)`, `commandArgv(req, platform)`, `commandLine(req, platform)` and `sessionIdSlug(id, hashChars)`. An env value of null unsets the variable.",
+      "cases": [
+        {
+          "name": "claude, prompt behind --",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              "claude",
+              "fix the bug",
+              null,
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "claude",
+            "--",
+            "fix the bug"
+          ]
+        },
+        {
+          "name": "claude, a prompt starting with a dash",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              "claude",
+              "--help me",
+              null,
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "claude",
+            "--",
+            "--help me"
+          ]
+        },
+        {
+          "name": "claude, a prompt with quotes and newlines",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              "/usr/local/bin/claude",
+              "it's\n\"two\" lines",
+              null,
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "/usr/local/bin/claude",
+            "--",
+            "it's\n\"two\" lines"
+          ]
+        },
+        {
+          "name": "claude with session flags",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              "claude",
+              "go",
+              {
+                "appendSystemPrompt": "be brief",
+                "hookCommand": "notify --event",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git:*)"
+                ]
+              },
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "claude",
+            "--settings",
+            "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"notify --event\",\"timeout\":10}]}]}}",
+            "--allowedTools",
+            "Read,Bash(git:*)",
+            "--append-system-prompt",
+            "be brief",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "claude with a preset session id",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              "claude",
+              "go",
+              {
+                "harnessSessionId": "0b7c6c38-1e1d-4e2a-9a37-6d1d2d0c9b11"
+              },
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "claude",
+            "--session-id",
+            "0b7c6c38-1e1d-4e2a-9a37-6d1d2d0c9b11",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "claude with model and effort",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              "claude",
+              "go",
+              null,
+              {
+                "model": "opus",
+                "effort": "high"
+              },
+              null
+            ]
+          },
+          "expect": [
+            "claude",
+            "--model",
+            "opus",
+            "--effort",
+            "high",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "claude with injected argv",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              "claude",
+              "go",
+              null,
+              null,
+              [
+                "--debug"
+              ]
+            ]
+          },
+          "expect": [
+            "claude",
+            "--debug",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "codex",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "codex",
+              "codex",
+              "go",
+              null,
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "codex",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "codex with a model, effort and launch mode",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "codex",
+              "codex",
+              "go",
+              null,
+              {
+                "model": "qwen3:4b",
+                "effort": "low",
+                "via": [
+                  "--oss",
+                  "--local-provider",
+                  "ollama"
+                ]
+              },
+              null
+            ]
+          },
+          "expect": [
+            "codex",
+            "--oss",
+            "--local-provider",
+            "ollama",
+            "--model",
+            "qwen3:4b",
+            "-c",
+            "model_reasoning_effort=\"low\"",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "cursor",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "cursor",
+              "cursor-agent",
+              "go",
+              null,
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "cursor-agent",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "cursor refuses a model",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "cursor",
+              "cursor-agent",
+              "go",
+              null,
+              {
+                "model": "gpt-5"
+              },
+              null
+            ]
+          },
+          "error": {
+            "kind": "model_args_refused",
+            "message": "tool 'cursor' has no model or effort flags wired; cannot pass model 'gpt-5'"
+          }
+        },
+        {
+          "name": "pi with a model, effort and injected argv",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "pi",
+              "pi",
+              "go",
+              null,
+              {
+                "model": "ollama/qwen3:4b",
+                "effort": "medium"
+              },
+              [
+                "--session-id",
+                "x"
+              ]
+            ]
+          },
+          "expect": [
+            "pi",
+            "--model",
+            "ollama/qwen3:4b",
+            "--thinking",
+            "medium",
+            "--session-id",
+            "x",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "opencode binds the prompt with =",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "opencode",
+              "opencode",
+              "-dash prompt",
+              null,
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "opencode",
+            "--prompt=-dash prompt"
+          ]
+        },
+        {
+          "name": "a launcher prefix leads the argv",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              [
+                "npx",
+                "-y",
+                "@anthropic-ai/claude-code"
+              ],
+              "go",
+              null,
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "npx",
+            "-y",
+            "@anthropic-ai/claude-code",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "claude flags are ignored by codex",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "codex",
+              "codex",
+              "go",
+              {
+                "appendSystemPrompt": "be brief",
+                "hookCommand": "notify --event",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git:*)"
+                ]
+              },
+              null,
+              null
+            ]
+          },
+          "expect": [
+            "codex",
+            "--",
+            "go"
+          ]
+        },
+        {
+          "name": "an empty binary is refused",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              "",
+              "go",
+              null,
+              null,
+              null
+            ]
+          },
+          "error": {
+            "kind": "invalid_binary",
+            "message": "harnessArgv needs a binary: a non-empty word, or a list of non-empty words"
+          }
+        },
+        {
+          "name": "an empty launcher prefix is refused",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              [],
+              "go",
+              null,
+              null,
+              null
+            ]
+          },
+          "error": {
+            "kind": "invalid_binary",
+            "message": "harnessArgv needs a binary: a non-empty word, or a list of non-empty words"
+          }
+        },
+        {
+          "name": "a launcher prefix with an empty word is refused",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "claude",
+              [
+                "npx",
+                ""
+              ],
+              "go",
+              null,
+              null,
+              null
+            ]
+          },
+          "error": {
+            "kind": "invalid_binary",
+            "message": "harnessArgv needs a binary: a non-empty word, or a list of non-empty words"
+          }
+        },
+        {
+          "name": "a harness with no interactive launch",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "antigravity",
+              "agy",
+              "go",
+              null,
+              null,
+              null
+            ]
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'antigravity' has no interactive launch"
+          }
+        },
+        {
+          "name": "a tool of the caller own with no interactive launch",
+          "input": {
+            "fn": "harnessArgv",
+            "args": [
+              "my-tool",
+              "my-tool",
+              "go",
+              null,
+              null,
+              null
+            ]
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'my-tool' has no interactive launch"
+          }
+        },
+        {
+          "name": "harnessOrNull \"claude\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              "claude"
+            ]
+          },
+          "expect": "claude"
+        },
+        {
+          "name": "harnessOrNull \"codex\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              "codex"
+            ]
+          },
+          "expect": "codex"
+        },
+        {
+          "name": "harnessOrNull \"cursor-agent\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              "cursor-agent"
+            ]
+          },
+          "expect": "cursor"
+        },
+        {
+          "name": "harnessOrNull \"claude-code\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              "claude-code"
+            ]
+          },
+          "expect": "claude"
+        },
+        {
+          "name": "harnessOrNull \"agy\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              "agy"
+            ]
+          },
+          "expect": "antigravity"
+        },
+        {
+          "name": "harnessOrNull \"pi\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              "pi"
+            ]
+          },
+          "expect": "pi"
+        },
+        {
+          "name": "harnessOrNull \"CLAUDE\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              "CLAUDE"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "harnessOrNull \"unknown\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              "unknown"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "harnessOrNull \"\"",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              ""
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "harnessOrNull of a number",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              5
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "harnessOrNull of null",
+          "input": {
+            "fn": "harnessOrNull",
+            "args": [
+              null
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "validateHarness \"claude\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "claude"
+            ]
+          },
+          "expect": "claude"
+        },
+        {
+          "name": "validateHarness \"my-tool2\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "my-tool2"
+            ]
+          },
+          "expect": "my-tool2"
+        },
+        {
+          "name": "validateHarness \"a\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "a"
+            ]
+          },
+          "expect": "a"
+        },
+        {
+          "name": "validateHarness \"My\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "My"
+            ]
+          },
+          "error": {
+            "kind": "invalid_harness",
+            "message": "must be a tool id: lowercase letters, digits and hyphens"
+          }
+        },
+        {
+          "name": "validateHarness \"2x\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "2x"
+            ]
+          },
+          "error": {
+            "kind": "invalid_harness",
+            "message": "must be a tool id: lowercase letters, digits and hyphens"
+          }
+        },
+        {
+          "name": "validateHarness \"\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              ""
+            ]
+          },
+          "error": {
+            "kind": "invalid_harness",
+            "message": "must be a tool id: lowercase letters, digits and hyphens"
+          }
+        },
+        {
+          "name": "validateHarness \"a_b\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "a_b"
+            ]
+          },
+          "error": {
+            "kind": "invalid_harness",
+            "message": "must be a tool id: lowercase letters, digits and hyphens"
+          }
+        },
+        {
+          "name": "validateHarness \"a b\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "a b"
+            ]
+          },
+          "error": {
+            "kind": "invalid_harness",
+            "message": "must be a tool id: lowercase letters, digits and hyphens"
+          }
+        },
+        {
+          "name": "validateHarness \"-x\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "-x"
+            ]
+          },
+          "error": {
+            "kind": "invalid_harness",
+            "message": "must be a tool id: lowercase letters, digits and hyphens"
+          }
+        },
+        {
+          "name": "validateHarness \"é\"",
+          "input": {
+            "fn": "validateHarness",
+            "args": [
+              "é"
+            ]
+          },
+          "error": {
+            "kind": "invalid_harness",
+            "message": "must be a tool id: lowercase letters, digits and hyphens"
+          }
+        },
+        {
+          "name": "withEnv: no env leaves argv alone",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude",
+                "go"
+              ],
+              null,
+              "linux"
+            ]
+          },
+          "expect": [
+            "claude",
+            "go"
+          ]
+        },
+        {
+          "name": "withEnv: an empty env leaves argv alone",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude",
+                "go"
+              ],
+              {},
+              "linux"
+            ]
+          },
+          "expect": [
+            "claude",
+            "go"
+          ]
+        },
+        {
+          "name": "withEnv: sets vars under env",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude",
+                "go"
+              ],
+              {
+                "A": "1",
+                "B_2": "x y"
+              },
+              "darwin"
+            ]
+          },
+          "expect": [
+            "env",
+            "A=1",
+            "B_2=x y",
+            "claude",
+            "go"
+          ]
+        },
+        {
+          "name": "withEnv: unsets with -u before setting",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude"
+              ],
+              {
+                "A": "1",
+                "DROP": null,
+                "B": ""
+              },
+              "linux"
+            ]
+          },
+          "expect": [
+            "env",
+            "-u",
+            "DROP",
+            "A=1",
+            "B=",
+            "claude"
+          ]
+        },
+        {
+          "name": "withEnv: a bad name is refused on POSIX",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude"
+              ],
+              {
+                "A-B": "1"
+              },
+              "linux"
+            ]
+          },
+          "error": {
+            "kind": "invalid_env_name",
+            "message": "invalid environment variable name: A-B"
+          }
+        },
+        {
+          "name": "withEnv: a name with = is refused",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude"
+              ],
+              {
+                "A=B": "1"
+              },
+              "linux"
+            ]
+          },
+          "error": {
+            "kind": "invalid_env_name",
+            "message": "invalid environment variable name: A=B"
+          }
+        },
+        {
+          "name": "withEnv: win32 sets vars in powershell",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude",
+                "--",
+                "-a.b"
+              ],
+              {
+                "A": "it's",
+                "DROP": null
+              },
+              "win32"
+            ]
+          },
+          "expect": [
+            "powershell",
+            "-NoProfile",
+            "-Command",
+            "$env:A = 'it''s'; Remove-Item -ErrorAction SilentlyContinue 'Env:DROP'; & 'claude' '--' '-a.b'"
+          ]
+        },
+        {
+          "name": "withEnv: win32 quotes every word",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude",
+                "--",
+                "say ‘hi’"
+              ],
+              {
+                "K": "v"
+              },
+              "win32"
+            ]
+          },
+          "expect": [
+            "powershell",
+            "-NoProfile",
+            "-Command",
+            "$env:K = 'v'; & 'claude' '--' 'say ‘‘hi’’'"
+          ]
+        },
+        {
+          "name": "withEnv: win32 refuses a bad name",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude"
+              ],
+              {
+                "A B": "1"
+              },
+              "win32"
+            ]
+          },
+          "error": {
+            "kind": "invalid_env_name",
+            "message": "invalid environment variable name: A B"
+          }
+        },
+        {
+          "name": "withEnv: win32 with no env leaves argv alone",
+          "input": {
+            "fn": "withEnv",
+            "args": [
+              [
+                "claude",
+                "go"
+              ],
+              {},
+              "win32"
+            ]
+          },
+          "expect": [
+            "claude",
+            "go"
+          ]
+        },
+        {
+          "name": "envPrefixLine: K=V before the quoted words",
+          "input": {
+            "fn": "envPrefixLine",
+            "args": [
+              [
+                "a",
+                "x y"
+              ],
+              {
+                "K": "v w"
+              },
+              "linux"
+            ]
+          },
+          "expect": "K='v w' a 'x y'"
+        },
+        {
+          "name": "envPrefixLine: no env",
+          "input": {
+            "fn": "envPrefixLine",
+            "args": [
+              [
+                "a",
+                "it's"
+              ],
+              null,
+              "linux"
+            ]
+          },
+          "expect": "a 'it'\\''s'"
+        },
+        {
+          "name": "envPrefixLine: refuses to unset",
+          "input": {
+            "fn": "envPrefixLine",
+            "args": [
+              [
+                "a"
+              ],
+              {
+                "K": null
+              },
+              "linux"
+            ]
+          },
+          "error": {
+            "kind": "cannot_unset",
+            "message": "cannot unset K in an assignment prefix: use withEnv for `env -u`"
+          }
+        },
+        {
+          "name": "envPrefixLine: refuses a bad name",
+          "input": {
+            "fn": "envPrefixLine",
+            "args": [
+              [
+                "a"
+              ],
+              {
+                "1K": "v"
+              },
+              "linux"
+            ]
+          },
+          "error": {
+            "kind": "invalid_env_name",
+            "message": "invalid environment variable name: 1K"
+          }
+        },
+        {
+          "name": "envPrefixLine: refuses an empty argv",
+          "input": {
+            "fn": "envPrefixLine",
+            "args": [
+              [],
+              {
+                "K": "v"
+              },
+              "linux"
+            ]
+          },
+          "error": {
+            "kind": "empty_argv",
+            "message": "argv must not be empty"
+          }
+        },
+        {
+          "name": "envPrefixLine: win32 is the powershell form",
+          "input": {
+            "fn": "envPrefixLine",
+            "args": [
+              [
+                "a",
+                "x y"
+              ],
+              {
+                "K": "v"
+              },
+              "win32"
+            ]
+          },
+          "expect": "& powershell -NoProfile -Command '$env:K = ''v''; & ''a'' ''x y'''"
+        },
+        {
+          "name": "commandArgv: the session id in the env",
+          "input": {
+            "fn": "commandArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude",
+                  "go"
+                ],
+                "sessionId": "pr 7"
+              },
+              "linux"
+            ]
+          },
+          "expect": [
+            "env",
+            "AGENT_SEAT_SESSION_ID=pr 7",
+            "claude",
+            "go"
+          ]
+        },
+        {
+          "name": "commandArgv: no id and no env",
+          "input": {
+            "fn": "commandArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude",
+                  "go"
+                ]
+              },
+              "linux"
+            ]
+          },
+          "expect": [
+            "claude",
+            "go"
+          ]
+        },
+        {
+          "name": "commandArgv: the caller env wins over the id",
+          "input": {
+            "fn": "commandArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude"
+                ],
+                "sessionId": "a",
+                "env": {
+                  "AGENT_SEAT_SESSION_ID": "mine",
+                  "X": "1"
+                }
+              },
+              "linux"
+            ]
+          },
+          "expect": [
+            "env",
+            "AGENT_SEAT_SESSION_ID=mine",
+            "X=1",
+            "claude"
+          ]
+        },
+        {
+          "name": "commandArgv: win32 gets no id variable",
+          "input": {
+            "fn": "commandArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude",
+                  "go"
+                ],
+                "sessionId": "a"
+              },
+              "win32"
+            ]
+          },
+          "expect": [
+            "claude",
+            "go"
+          ]
+        },
+        {
+          "name": "commandArgv: win32 with env",
+          "input": {
+            "fn": "commandArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude"
+                ],
+                "sessionId": "a",
+                "env": {
+                  "X": "1"
+                }
+              },
+              "win32"
+            ]
+          },
+          "expect": [
+            "powershell",
+            "-NoProfile",
+            "-Command",
+            "$env:X = '1'; & 'claude'"
+          ]
+        },
+        {
+          "name": "commandArgv: an empty argv is refused even with env",
+          "input": {
+            "fn": "commandArgv",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [],
+                "env": {
+                  "X": "1"
+                }
+              },
+              "linux"
+            ]
+          },
+          "error": {
+            "kind": "empty_argv",
+            "message": "empty argv"
+          }
+        },
+        {
+          "name": "commandLine: the id as a K=V prefix",
+          "input": {
+            "fn": "commandLine",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude",
+                  "hi"
+                ],
+                "sessionId": "pr 7"
+              },
+              "linux"
+            ]
+          },
+          "expect": "AGENT_SEAT_SESSION_ID='pr 7' claude hi"
+        },
+        {
+          "name": "commandLine: env stays under env, the id before it",
+          "input": {
+            "fn": "commandLine",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude",
+                  "hi there"
+                ],
+                "sessionId": "s",
+                "env": {
+                  "X": "1",
+                  "DROP": null
+                }
+              },
+              "darwin"
+            ]
+          },
+          "expect": "AGENT_SEAT_SESSION_ID=s env -u DROP X=1 claude 'hi there'"
+        },
+        {
+          "name": "commandLine: no id",
+          "input": {
+            "fn": "commandLine",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude",
+                  ";"
+                ]
+              },
+              "linux"
+            ]
+          },
+          "expect": "claude ';'"
+        },
+        {
+          "name": "commandLine: win32",
+          "input": {
+            "fn": "commandLine",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": [
+                  "claude",
+                  "hi there"
+                ],
+                "sessionId": "s"
+              },
+              "win32"
+            ]
+          },
+          "expect": "& claude 'hi there'"
+        },
+        {
+          "name": "commandLine: an empty argv",
+          "input": {
+            "fn": "commandLine",
+            "args": [
+              {
+                "cwd": "/w",
+                "title": "t",
+                "argv": []
+              },
+              "linux"
+            ]
+          },
+          "error": {
+            "kind": "empty_argv",
+            "message": "empty argv"
+          }
+        },
+        {
+          "name": "sessionIdSlug \"abc\"",
+          "input": {
+            "fn": "sessionIdSlug",
+            "args": [
+              "abc",
+              null
+            ]
+          },
+          "expect": "abc-ba7816bf"
+        },
+        {
+          "name": "sessionIdSlug \"pr-7\"",
+          "input": {
+            "fn": "sessionIdSlug",
+            "args": [
+              "pr-7",
+              null
+            ]
+          },
+          "expect": "pr-7-c1cec5c4"
+        },
+        {
+          "name": "sessionIdSlug \"a-very-long-session-identifier-0001\"",
+          "input": {
+            "fn": "sessionIdSlug",
+            "args": [
+              "a-very-long-session-identifier-0001",
+              null
+            ]
+          },
+          "expect": "a-very-long--95d1c29a"
+        },
+        {
+          "name": "sessionIdSlug \"id with spaces/and:colons\"",
+          "input": {
+            "fn": "sessionIdSlug",
+            "args": [
+              "id with spaces/and:colons",
+              null
+            ]
+          },
+          "expect": "id_with_spac-e4bb423d"
+        },
+        {
+          "name": "sessionIdSlug \"émoji 🎉 id\"",
+          "input": {
+            "fn": "sessionIdSlug",
+            "args": [
+              "émoji 🎉 id",
+              null
+            ]
+          },
+          "expect": "_moji____id-23176445"
+        },
+        {
+          "name": "sessionIdSlug \"\"",
+          "input": {
+            "fn": "sessionIdSlug",
+            "args": [
+              "",
+              null
+            ]
+          },
+          "expect": "-e3b0c442"
+        },
+        {
+          "name": "sessionIdSlug \"0b7c6c38-1e1d-4e2a-9a37-6d1d2d0c9b11\"",
+          "input": {
+            "fn": "sessionIdSlug",
+            "args": [
+              "0b7c6c38-1e1d-4e2a-9a37-6d1d2d0c9b11",
+              null
+            ]
+          },
+          "expect": "0b7c6c38-1e1-88a95986"
+        },
+        {
+          "name": "sessionIdSlug with 32 hash digits",
+          "input": {
+            "fn": "sessionIdSlug",
+            "args": [
+              "pr 7",
+              32
+            ]
+          },
+          "expect": "pr_7-4e959588f8676a2ca0bea18423cc3018"
+        }
+      ]
+    }
+  }
+}

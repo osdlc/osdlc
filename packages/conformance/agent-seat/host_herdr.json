@@ -1,0 +1,1950 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.12.0",
+  "sections": {
+    "host_herdr": {
+      "description": "The herdr host over a scripted `herdr`: creating a workspace and running the command line in its root pane (closing the pane when the run fails, remembering the session's pane), a server that is not running, `agent prompt` sends with their receipts, finding panes by cwd or by a remembered session pane, listing, focus (workspace then tab), capture and close; and a named herdr session (`--session`).",
+      "cases": [
+        {
+          "name": "terminal creates a workspace and runs the line",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "stdout": "{\"result\":{\"workspace\":{\"workspace_id\":\"w9\"},\"root_pane\":{\"pane_id\":\"w9:p1\"}}}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "run",
+                  "w9:p1",
+                  "AGENT_SEAT_SESSION_ID='pr 7' claude -- go"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "run",
+                  "w9:p1",
+                  "AGENT_SEAT_SESSION_ID='pr 7' claude -- go"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {
+              "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "w9:p1",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal in a named session",
+          "input": {
+            "options": {
+              "session": "work"
+            },
+            "script": [
+              {
+                "argv": [
+                  "--session",
+                  "work",
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "stdout": "{\"result\":{\"workspace\":{\"workspace_id\":\"w2\"},\"root_pane\":{\"pane_id\":\"w2:p1\"}}}"
+              },
+              {
+                "argv": [
+                  "--session",
+                  "work",
+                  "pane",
+                  "run",
+                  "w2:p1",
+                  "claude -- go"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "--session",
+                  "work",
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "--session",
+                  "work",
+                  "pane",
+                  "run",
+                  "w2:p1",
+                  "claude -- go"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with the server not running",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "exitCode": 1,
+                "stderr": "{\"error\":{\"code\":\"server_not_running\",\"message\":\"no server\"}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "server_not_running",
+                  "message": "herdr server is not running — start herdr first"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal when the create fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "exitCode": 1,
+                "stderr": "bad cwd"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "herdr workspace create failed: bad cwd"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with no root pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "stdout": "{\"result\":{}}\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "unexpected_reply",
+                  "message": "herdr workspace create returned no root pane: {\"result\":{}}"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal closes the pane when the run fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "stdout": "{\"result\":{\"workspace\":{\"workspace_id\":\"w3\"},\"root_pane\":{\"pane_id\":\"w3:p1\"}}}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "run",
+                  "w3:p1",
+                  "claude -- go"
+                ],
+                "exitCode": 1,
+                "stderr": "pane gone"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "close",
+                  "w3:p1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "herdr pane run failed: pane gone"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "run",
+                  "w3:p1",
+                  "claude -- go"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "close",
+                  "w3:p1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session through the terminal",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "stdout": "{\"result\":{\"workspace\":{\"workspace_id\":\"w4\"},\"root_pane\":{\"pane_id\":\"w4:p1\"}}}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "run",
+                  "w4:p1",
+                  "claude -- 'fix the bug'"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "claude",
+                  "prompt": "fix the bug",
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "harnessSessionId": null
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--cwd",
+                  "/work/app",
+                  "--label",
+                  "fix it",
+                  "--no-focus"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "run",
+                  "w4:p1",
+                  "claude -- 'fix the bug'"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send prompts the one agent in the cwd",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":null,\"agent_status\":null},{\"pane_id\":\"w1:p2\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w1:p2",
+                  "hello",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w1:p2",
+                  "hello",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 40000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send refuses text starting with a dash",
+          "input": {
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "-x"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with two agents is not accepted",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"},{\"pane_id\":\"w2:p1\",\"tab_id\":\"w2:t1\",\"workspace_id\":\"w2\",\"cwd\":\"/work/app\",\"agent\":\"codex\",\"agent_status\":\"idle\"}]}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send picks the harness asked for",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"},{\"pane_id\":\"w2:p1\",\"tab_id\":\"w2:t1\",\"workspace_id\":\"w2\",\"cwd\":\"/work/app\",\"agent\":\"codex\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w2:p1",
+                  "hi",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "harness": "codex"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w2:p1",
+                  "hi",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 40000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send to a remembered session pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "w2:p1",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"},{\"pane_id\":\"w2:p1\",\"tab_id\":\"w2:t1\",\"workspace_id\":\"w2\",\"cwd\":\"/work/app\",\"agent\":\"codex\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w2:p1",
+                  "hi",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "sessionId": "pr 7",
+                  "harness": "claude"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w2:p1",
+                  "hi",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 40000
+              }
+            ],
+            "files": {
+              "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "w2:p1",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send to a remembered pane now in another folder",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "w2:p1",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w2:p1\",\"tab_id\":\"w2:t1\",\"workspace_id\":\"w2\",\"cwd\":\"/work/other\",\"agent\":\"codex\",\"agent_status\":\"idle\"}]}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "w2:p1",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send that times out is uncertain",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w1:p1",
+                  "hi",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ],
+                "exitCode": 1,
+                "stderr": "{\"error\":{\"code\":\"timeout\"}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w1:p1",
+                  "hi",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 40000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send to a blocked agent",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w1:p1",
+                  "hi",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ],
+                "exitCode": 1,
+                "stderr": "{\"error\":{\"code\":\"agent_blocked\"}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "agent",
+                  "prompt",
+                  "w1:p1",
+                  "hi",
+                  "--wait",
+                  "--until",
+                  "working",
+                  "--until",
+                  "blocked",
+                  "--timeout",
+                  "30000"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 40000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find panes in the cwd, agents first, with remembered session ids",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "w1:p2",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":null,\"agent_status\":null},{\"pane_id\":\"w1:p2\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/home/me\",\"agent\":\"claude\",\"agent_status\":\"idle\",\"foreground_cwd\":\"/work/app\"},{\"pane_id\":\"w5:p1\",\"tab_id\":\"w5:t1\",\"workspace_id\":\"w5\",\"cwd\":\"/work/other\",\"agent\":\"pi\",\"agent_status\":\"idle\"}]}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "claude",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "w1:p2",
+                    "sessionId": "pr 7"
+                  },
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": false,
+                    "lastOutputAt": null,
+                    "handle": "w1:p1",
+                    "sessionId": null
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "w1:p2",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by a remembered session pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "w1:p2",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"codex\",\"agent_status\":\"idle\"},{\"pane_id\":\"w1:p2\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "claude",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "w1:p2",
+                    "sessionId": "pr 7"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "w1:p2",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find when the list fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "exitCode": 1,
+                "stderr": "{\"error\":{\"code\":\"server_not_running\",\"message\":\"no server\"}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list every pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/herdr/sessions/a-ca978112ca1bbdcafac231b39a23dc4d.json",
+                "json": {
+                  "id": "a",
+                  "pane": "w1:p1",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"},{\"pane_id\":\"w2:p1\",\"tab_id\":\"w2:t1\",\"workspace_id\":\"w2\",\"cwd\":\"/work/b\",\"agent\":null,\"agent_status\":null}]}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/app",
+                      "harness": "claude",
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "w1:p1",
+                      "sessionId": "a"
+                    },
+                    {
+                      "cwd": "/work/b",
+                      "harness": null,
+                      "alive": false,
+                      "lastOutputAt": null,
+                      "handle": "w2:p1",
+                      "sessionId": null
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/herdr/sessions/a-ca978112ca1bbdcafac231b39a23dc4d.json": {
+                "id": "a",
+                "pane": "w1:p1",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list with the server not running is complete",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "exitCode": 1,
+                "stderr": "{\"error\":{\"code\":\"server_not_running\",\"message\":\"no server\"}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [],
+                  "complete": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list with another failure",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "exitCode": 1,
+                "stderr": "x"
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [],
+                  "complete": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "list with unreadable output",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "nope"
+              }
+            ],
+            "steps": [
+              {
+                "part": "list"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "sessions": [],
+                  "complete": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus the workspace, then the tab",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "focus",
+                  "w1"
+                ]
+              },
+              {
+                "argv": [
+                  "tab",
+                  "focus",
+                  "w1:t1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "workspace",
+                  "focus",
+                  "w1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "tab",
+                  "focus",
+                  "w1:t1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus when the workspace focus fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "focus",
+                  "w1"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "workspace",
+                  "focus",
+                  "w1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "capture reads the pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "read",
+                  "w1:p1",
+                  "--lines",
+                  "200"
+                ],
+                "stdout": "screen\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "capture",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": "screen\n"
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "read",
+                  "w1:p1",
+                  "--lines",
+                  "200"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close the one agent pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":null,\"agent_status\":null},{\"pane_id\":\"w1:p2\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "close",
+                  "w1:p2"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "close",
+                  "w1:p2"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close refuses two agents",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p1\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"},{\"pane_id\":\"w1:p2\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":\"claude\",\"agent_status\":\"idle\"}]}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id only its remembered pane",
+          "input": {
+            "files": [
+              {
+                "path": "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "w1:p2",
+                  "cwd": "/work/app"
+                }
+              }
+            ],
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "stdout": "{\"result\":{\"panes\":[{\"pane_id\":\"w1:p2\",\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"cwd\":\"/work/app\",\"agent\":null,\"agent_status\":null}]}}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "close",
+                  "w1:p2"
+                ],
+                "exitCode": 3
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "herdr",
+                "argv": [
+                  "pane",
+                  "close",
+                  "w1:p2"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {
+              "hosts/herdr/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "w1:p2",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by an unknown session id",
+          "input": {
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "nope"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}
