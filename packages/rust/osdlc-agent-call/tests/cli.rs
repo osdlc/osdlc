@@ -15,7 +15,10 @@ const BIN: &str = env!("CARGO_BIN_EXE_agent-call");
 fn help_prints_the_usage_and_exits_0() {
     let out = Command::new(BIN).arg("--help").output().unwrap();
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(String::from_utf8_lossy(&out.stdout), agent_call::cli::USAGE);
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        osdlc_agent_call::cli::USAGE
+    );
 }
 
 #[test]

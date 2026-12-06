@@ -10,7 +10,7 @@
 //! and every type serializes with the TypeScript field names.
 //!
 //! ```no_run
-//! use agent_call::{AgentCallSpec, AgentName, CallOptions, CommandOptions, adapter_for, call_agent};
+//! use osdlc_agent_call::{AgentCallSpec, AgentName, CallOptions, CommandOptions, adapter_for, call_agent};
 //!
 //! let adapter = adapter_for(AgentName::Claude, CommandOptions::default());
 //! let spec = AgentCallSpec {
@@ -23,7 +23,7 @@
 //! } else if let Some(error) = &result.error {
 //!     eprintln!("{error}");
 //! }
-//! # Ok::<(), agent_call::CallAgentError>(())
+//! # Ok::<(), osdlc_agent_call::CallAgentError>(())
 //! ```
 //!
 //! Modules of the TypeScript package map to these items:

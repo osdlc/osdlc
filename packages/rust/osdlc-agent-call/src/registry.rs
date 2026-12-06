@@ -166,7 +166,7 @@ fn probe_version(command: &[String]) -> Option<String> {
 /// Pass [`BUILTIN_AGENTS`] through [`adapter_for`] for the built-in set:
 ///
 /// ```no_run
-/// use agent_call::{BUILTIN_AGENTS, CommandOptions, adapter_for, detect_agents};
+/// use osdlc_agent_call::{BUILTIN_AGENTS, CommandOptions, adapter_for, detect_agents};
 /// let adapters: Vec<_> = BUILTIN_AGENTS
 ///     .iter()
 ///     .map(|name| adapter_for(*name, CommandOptions::default()))

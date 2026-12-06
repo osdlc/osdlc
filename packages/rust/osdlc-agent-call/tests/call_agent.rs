@@ -8,15 +8,15 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use agent_call::{
+use command_seam::ProcessGroups;
+use osdlc_agent_call::{
     AgentCallSpec, CallErrorReason, CallOptions, CancelToken, CodexAdapterOptions,
     CursorAdapterOptions, CustomAdapterOptions, InheritEnv, OutputFormat, OutputSpec,
     PermissionSpec, PromptVia, Stream, call_agent, codex_adapter, cursor_adapter, custom_adapter,
 };
-use command_seam::ProcessGroups;
 
 /// An adapter that runs `script` with `/bin/sh -c`, the prompt on stdin.
-fn sh(script: &str) -> agent_call::CustomAdapter {
+fn sh(script: &str) -> osdlc_agent_call::CustomAdapter {
     let mut options =
         CustomAdapterOptions::new("sh", |_spec: &AgentCallSpec, _prompt: &str| Ok(Vec::new()));
     options.command = Some(vec![
@@ -267,7 +267,10 @@ done"#;
     );
 }
 
-fn cursor_in(dir: &std::path::Path, script: &str) -> (agent_call::CursorAdapter, AgentCallSpec) {
+fn cursor_in(
+    dir: &std::path::Path,
+    script: &str,
+) -> (osdlc_agent_call::CursorAdapter, AgentCallSpec) {
     let adapter = cursor_adapter(CursorAdapterOptions {
         command: Some(vec![
             "/bin/sh".into(),
@@ -376,7 +379,7 @@ fn detect_agents_runs_each_command_with_version() {
         sh("exit 1"),
         custom_adapter(missing),
     ];
-    let found = agent_call::detect_agents(&adapters);
+    let found = osdlc_agent_call::detect_agents(&adapters);
     assert_eq!(found.len(), 3);
     assert!(found[0].available);
     assert_eq!(found[0].version.as_deref(), Some("tool 1.2.3"));
@@ -386,18 +389,21 @@ fn detect_agents_runs_each_command_with_version() {
 }
 
 /// An adapter whose plan asks for a temp file outside the temp directory.
-struct EscapingTempFile(agent_call::CustomAdapter, &'static str);
+struct EscapingTempFile(osdlc_agent_call::CustomAdapter, &'static str);
 
-impl agent_call::AgentAdapter for EscapingTempFile {
+impl osdlc_agent_call::AgentAdapter for EscapingTempFile {
     fn name(&self) -> &str {
         self.0.name()
     }
     fn binary(&self) -> &str {
         self.0.binary()
     }
-    fn plan(&self, spec: &AgentCallSpec) -> Result<agent_call::PlannedCall, agent_call::PlanError> {
+    fn plan(
+        &self,
+        spec: &AgentCallSpec,
+    ) -> Result<osdlc_agent_call::PlannedCall, osdlc_agent_call::PlanError> {
         let mut planned = self.0.plan(spec)?;
-        planned.temp_files.push(agent_call::TempFile {
+        planned.temp_files.push(osdlc_agent_call::TempFile {
             name: self.1.into(),
             content: String::new(),
             read_back: false,
@@ -406,9 +412,9 @@ impl agent_call::AgentAdapter for EscapingTempFile {
     }
     fn parse_result(
         &self,
-        planned: &agent_call::PlannedCall,
-        raw: &agent_call::RawProcessOutput,
-    ) -> Result<agent_call::ParsedOutput, agent_call::ParseError> {
+        planned: &osdlc_agent_call::PlannedCall,
+        raw: &osdlc_agent_call::RawProcessOutput,
+    ) -> Result<osdlc_agent_call::ParsedOutput, osdlc_agent_call::ParseError> {
         self.0.parse_result(planned, raw)
     }
 }
@@ -421,7 +427,7 @@ fn a_temp_file_name_that_leaves_the_temp_dir_is_refused() {
         let adapter = EscapingTempFile(sh(&format!("touch '{}'", marker.display())), name);
         let err = call_agent(&adapter, &spec(), CallOptions::default()).unwrap_err();
         assert!(
-            matches!(&err, agent_call::CallAgentError::TempFileName(n) if n == name),
+            matches!(&err, osdlc_agent_call::CallAgentError::TempFileName(n) if n == name),
             "{name:?}: {err}"
         );
     }

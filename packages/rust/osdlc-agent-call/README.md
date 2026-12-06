@@ -22,7 +22,7 @@ conformance suite checks that both give the same answers; see
 [Parity with the TypeScript package](#parity-with-the-typescript-package).
 
 The crate is published as `osdlc-agent-call` because `agent-call` belongs to
-another crate. The library is imported as `agent_call`, and the binary is
+another crate. The library is imported as `osdlc_agent_call`, and the binary is
 named `agent-call`.
 
 ## Install
@@ -36,7 +36,7 @@ The crate is not on crates.io yet; until it is, depend on it by path or git.
 ### Cargo features
 
 - `cli` (on by default): the `agent-call run` command line, as the
-  `agent-call` binary and the `agent_call::cli` module. It brings in `clap`
+  `agent-call` binary and the `osdlc_agent_call::cli` module. It brings in `clap`
   and `serde_yaml`. A library user can leave both out:
 
   ```toml
@@ -46,7 +46,7 @@ The crate is not on crates.io yet; until it is, depend on it by path or git.
 ## Quick start
 
 ```rust,no_run
-use agent_call::{AgentCallSpec, AgentName, CallOptions, CommandOptions, adapter_for, call_agent};
+use osdlc_agent_call::{AgentCallSpec, AgentName, CallOptions, CommandOptions, adapter_for, call_agent};
 
 let adapter = adapter_for(AgentName::Claude, CommandOptions::default());
 let spec = AgentCallSpec {
@@ -59,13 +59,13 @@ if result.ok {
 } else if let Some(error) = &result.error {
     eprintln!("{error}");
 }
-# Ok::<(), agent_call::CallAgentError>(())
+# Ok::<(), osdlc_agent_call::CallAgentError>(())
 ```
 
 `plan_call` gives the command line without running it:
 
 ```rust
-use agent_call::{AgentCallSpec, AgentName, CommandOptions, adapter_for, plan_call};
+use osdlc_agent_call::{AgentCallSpec, AgentName, CommandOptions, adapter_for, plan_call};
 
 let adapter = adapter_for(AgentName::Codex, CommandOptions::default());
 let planned = plan_call(adapter.as_ref(), &AgentCallSpec::new("hi"))?;
@@ -73,7 +73,7 @@ assert_eq!(planned.argv[..2], ["codex", "exec"]);
 for note in &planned.notes {
     println!("{} ({}): {}", note.field, note.support.as_str(), note.detail);
 }
-# Ok::<(), agent_call::PlanError>(())
+# Ok::<(), osdlc_agent_call::PlanError>(())
 ```
 
 `cargo run --example plan` prints the plan of one spec for every built-in
@@ -107,7 +107,7 @@ The spec file (YAML or JSON), the options (`--agent`, `--root`, `--input`,
 `--explain`, `--dry-run`), strict mode, the JSON on stdout and the exit codes
 (0 ok, 1 the agent failed, 2 a usage or spec error, 3 a strict refusal, 130
 stopped by a signal) are the TypeScript `agent-call run`'s; see its README.
-`agent_call::cli::main` runs the same command line in process, with the
+`osdlc_agent_call::cli::main` runs the same command line in process, with the
 output streams, the working directory and a cancel token passed in.
 
 ## Module map
@@ -127,9 +127,9 @@ their names.
 | `failure.ts`, `parse.ts` | `classify_failure`, `ClassifyOptions`, `FailureCause`, `parse_output`, `ParseOptions` |
 | `conversation.ts` | `Conversation`, `ConversationMessage`, `Part`, `Role`, `Usage`, `CONVERSATION_SCHEMA`, `assistant_text`, `tool_calls` |
 | `model-args.ts` | `model_args`, `model_args_refusal`, `ModelChoice` |
-| `models.ts` | `agent_call::models`: `EFFORT_LEVELS`, `EffortLevel` |
+| `models.ts` | `osdlc_agent_call::models`: `EFFORT_LEVELS`, `EffortLevel` |
 | `interactive.ts` | `interactive_argv`, `has_interactive_argv`, `claude_session_argv`, `claude_resume_argv`, `claude_hook_settings`, `CLAUDE_HOOK_EVENTS`, `claude_plugin_argv`, `claude_resume_flag` |
-| `cli/*.ts` | `agent_call::cli` (feature `cli`) and the `agent-call` binary |
+| `cli/*.ts` | `osdlc_agent_call::cli` (feature `cli`) and the `agent-call` binary |
 
 The failure reasons are `CallErrorReason`, a `#[non_exhaustive]` enum with
 the TypeScript spellings (`spawn-failed`, `timeout`, `nonzero-exit`,
@@ -208,7 +208,7 @@ change ships only in a new 0.x minor release, with a CHANGELOG entry. The
 items the TypeScript README calls experimental (`model_args`,
 `template_adapter`, `classify_failure`, `parse_output`, `interactive_argv`
 and the claude helpers) are experimental here too and may change in any
-minor release. `agent_call::__conformance` is hidden, not part of the API,
+minor release. `osdlc_agent_call::__conformance` is hidden, not part of the API,
 and may change in any release.
 
 ## Platforms

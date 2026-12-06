@@ -25,9 +25,6 @@ include = [
   "LICENSE-APACHE",
 ]
 
-[lib]
-name = "agent_call"
-
 [[bin]]
 name = "agent-call"
 path = "src/main.rs"
