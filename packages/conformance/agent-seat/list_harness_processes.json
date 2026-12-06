@@ -219,7 +219,10 @@
                 "timeoutMs": 15000
               }
             ]
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "a record older than its process is an earlier process's: the id on the command line stands",
@@ -449,7 +452,10 @@
                 "timeoutMs": 15000
               }
             ]
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "a record another pid wrote is not read",
@@ -680,7 +686,10 @@
                 "timeoutMs": 15000
               }
             ]
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "another user's process: no environment, so the record is looked for under the given home",
@@ -799,7 +808,10 @@
                 "timeoutMs": 15000
               }
             ]
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "helper processes are not harness sessions",
@@ -2701,7 +2713,10 @@
                 "timeoutMs": 15000
               }
             ]
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "linux: a command line /proc no longer has is left out",
@@ -2815,7 +2830,10 @@
                 "timeoutMs": 15000
               }
             ]
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         }
       ]
     }

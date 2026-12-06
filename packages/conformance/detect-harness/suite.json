@@ -18167,6 +18167,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18192,6 +18195,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18217,6 +18223,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18242,6 +18251,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18267,6 +18279,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18292,6 +18307,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18325,6 +18343,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18354,6 +18375,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18382,6 +18406,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18406,6 +18433,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18432,6 +18462,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18459,6 +18492,9 @@
               "projectRoot": "/p/"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18484,6 +18520,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18524,6 +18563,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18544,6 +18586,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18564,6 +18609,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18584,6 +18632,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18636,6 +18687,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18678,6 +18732,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18699,6 +18756,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18741,6 +18801,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18781,6 +18844,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18801,6 +18867,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18821,6 +18890,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18841,6 +18913,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18869,6 +18944,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18893,6 +18971,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18916,6 +18997,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18935,6 +19019,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18956,6 +19043,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -18998,6 +19088,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19048,6 +19141,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19073,6 +19169,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19098,6 +19197,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19123,6 +19225,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19156,6 +19261,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19185,6 +19293,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19213,6 +19324,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19237,6 +19351,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19263,6 +19380,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19290,6 +19410,9 @@
               "projectRoot": "/p/"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19315,6 +19438,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19355,6 +19481,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19375,6 +19504,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19395,6 +19527,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19415,6 +19550,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19467,6 +19605,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19490,6 +19631,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19509,6 +19653,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19530,6 +19677,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19552,6 +19702,9 @@
               "projectRoot": "/p/"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19572,6 +19725,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19612,6 +19768,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19632,6 +19791,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19652,6 +19814,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19672,6 +19837,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19700,6 +19868,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19724,6 +19895,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19747,6 +19921,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19766,6 +19943,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19787,6 +19967,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19809,6 +19992,9 @@
               "projectRoot": "/p/"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "name": "config",
@@ -19834,6 +20020,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "settings",
@@ -20091,6 +20280,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "settings",
@@ -20348,6 +20540,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "settings",
@@ -20613,6 +20808,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "settings",
@@ -20870,6 +21068,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21013,6 +21214,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21156,6 +21360,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21307,6 +21514,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21450,6 +21660,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21545,6 +21758,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21640,6 +21856,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21743,6 +21962,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21838,6 +22060,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21901,6 +22126,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -21964,6 +22192,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -22035,6 +22266,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "config",
@@ -22098,6 +22332,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "settings",
@@ -22174,6 +22411,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "settings",
@@ -22250,6 +22490,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "settings",
@@ -22334,6 +22577,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "settings",
@@ -22410,6 +22656,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "skills",
@@ -22457,6 +22706,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "skills",
@@ -22504,6 +22756,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "skills",
@@ -22559,6 +22814,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": [
             {
               "role": "skills",
@@ -22971,6 +23229,9 @@
               "env": {}
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/home/me/.claude/sessions/501.json"
         },
         {
@@ -22985,6 +23246,9 @@
               }
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/cfg/sessions/501.json"
         },
         {
@@ -22999,6 +23263,9 @@
               }
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/home/me/.claude/sessions/7.json"
         },
         {
@@ -23012,6 +23279,9 @@
               "platform": "darwin"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/Users/me/.claude/sessions/1.json"
         },
         {
@@ -23038,6 +23308,9 @@
               }
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/cfg/sessions/501.json"
         },
         {
@@ -23117,6 +23390,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude"
         },
         {
@@ -23145,6 +23421,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude"
         },
         {
@@ -23159,6 +23438,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude"
         },
         {
@@ -23173,6 +23455,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude"
         },
         {
@@ -23187,6 +23472,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude"
         },
         {
@@ -23227,6 +23515,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude"
         },
         {
@@ -23257,6 +23548,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude"
         },
         {
@@ -23272,6 +23566,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude"
         },
         {
@@ -23302,6 +23599,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -23330,6 +23630,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -23344,6 +23647,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -23358,6 +23664,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -23372,6 +23681,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -23412,6 +23724,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -23442,6 +23757,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -23457,6 +23775,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -23487,6 +23808,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23515,6 +23839,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23529,6 +23856,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23543,6 +23873,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23557,6 +23890,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23579,6 +23915,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23597,6 +23936,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23614,6 +23956,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23627,6 +23972,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23642,6 +23990,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.cursor"
         },
         {
@@ -23672,6 +24023,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23700,6 +24054,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23714,6 +24071,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23728,6 +24088,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23742,6 +24105,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23764,6 +24130,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/xc/opencode"
         },
         {
@@ -23782,6 +24151,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23799,6 +24171,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23812,6 +24187,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23827,6 +24205,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23843,6 +24224,9 @@
               "projectRoot": "/p/"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.config/opencode"
         },
         {
@@ -23857,6 +24241,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -23885,6 +24272,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -23899,6 +24289,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -23913,6 +24306,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -23927,6 +24323,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -23967,6 +24366,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -23984,6 +24386,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -23997,6 +24402,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -24012,6 +24420,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -24028,6 +24439,9 @@
               "projectRoot": "/p/"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent"
         },
         {
@@ -24042,6 +24456,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24070,6 +24487,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24084,6 +24504,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24098,6 +24521,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24112,6 +24538,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24134,6 +24563,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24152,6 +24584,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24169,6 +24604,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24182,6 +24620,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24197,6 +24638,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         },
         {
@@ -24213,6 +24657,9 @@
               "projectRoot": "/p/"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.gemini/antigravity-cli"
         }
       ]
@@ -24233,6 +24680,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.claude",
@@ -24252,6 +24702,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.claude",
@@ -24271,6 +24724,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "managed",
             "path": "/sys/etc/claude-code",
@@ -24290,6 +24746,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "managed",
             "path": "/sys/Library/Application Support/ClaudeCode",
@@ -24309,6 +24768,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.codex",
@@ -24328,6 +24790,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.codex",
@@ -24347,6 +24812,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "data",
             "path": "/h/.local/share/opencode",
@@ -24366,6 +24834,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "data",
             "path": "/h/.local/share/opencode",
@@ -24385,6 +24856,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.config/opencode",
@@ -24404,6 +24878,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.config/opencode",
@@ -24423,6 +24900,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.pi/agent",
@@ -24442,6 +24922,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.pi/agent",
@@ -24461,6 +24944,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.gemini/antigravity-cli",
@@ -24480,6 +24966,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.gemini/antigravity-cli",
@@ -24567,6 +25056,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.cursor",
@@ -24586,6 +25078,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": {
             "name": "config",
             "path": "/h/.cursor",
@@ -24610,6 +25105,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/x"
         },
         {
@@ -24640,6 +25138,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/x"
         },
         {
@@ -24700,6 +25201,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/p/a/b"
         },
         {
@@ -24715,6 +25219,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/p/a/b"
         },
         {
@@ -24745,6 +25252,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/sys/etc"
         },
         {
@@ -24760,6 +25270,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/sys/etc"
         },
         {
@@ -24775,6 +25288,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/sys/etc"
         },
         {
@@ -24976,6 +25492,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude/x"
         },
         {
@@ -25006,6 +25525,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.claude/x"
         },
         {
@@ -25021,6 +25543,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/sys/etc/claude-code/m.json"
         },
         {
@@ -25036,6 +25561,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/sys/etc/claude-code/m.json"
         },
         {
@@ -25051,6 +25579,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/sys/etc/claude-code/m.json"
         },
         {
@@ -25117,6 +25648,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -25147,6 +25681,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.codex"
         },
         {
@@ -25252,6 +25789,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/b"
         },
         {
@@ -25282,6 +25822,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/b"
         },
         {
@@ -25297,6 +25840,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/a"
         },
         {
@@ -25327,6 +25873,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/a"
         },
         {
@@ -25342,6 +25891,9 @@
               "projectRoot": "/p"
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent/auth.json"
         },
         {
@@ -25372,6 +25924,9 @@
               "projectRoot": null
             }
           },
+          "platforms": [
+            "unix"
+          ],
           "expect": "/h/.pi/agent/auth.json"
         },
         {

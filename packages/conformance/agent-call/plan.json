@@ -25956,7 +25956,10 @@
               },
               "cwd": "/work/repo"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "deepseek: context.text",
@@ -27436,7 +27439,10 @@
                 "--x"
               ]
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "deepseek: effort none",
@@ -38293,7 +38299,10 @@
               },
               "cwd": "/work/repo"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "claude: test spec, context (3)",
@@ -50945,7 +50954,10 @@
                 ]
               }
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "deepseek: test spec, cwd+context",
@@ -50998,7 +51010,10 @@
                 ]
               }
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "deepseek: test spec, context (5)",
@@ -51051,7 +51066,10 @@
               },
               "cwd": "/work/repo"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "deepseek: test spec, permissions+session+plugins+budgetUsd",
@@ -57038,7 +57056,10 @@
                 ]
               }
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "deepseek: test spec, session (7)",
