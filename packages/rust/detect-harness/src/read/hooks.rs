@@ -32,7 +32,12 @@ fn handler(event: &str, matcher: Option<String>, hook: &Json, from: &Origin) -> 
         command: string_of(hook.get("command")),
         timeout: hook
             .get("timeout")
-            .and_then(Value::as_number)
+            .and_then(|v| match v {
+                // A match, not `Value::as_number`: that is newer than the workspace's
+                // serde_json floor (1.0.100), which the minimal-versions job builds against.
+                Value::Number(n) => Some(n),
+                _ => None,
+            })
             .map(js_number),
         scope: from.scope,
         origin: from.origin.clone(),
