@@ -53,6 +53,8 @@ describe('public exports', () => {
         'codexHookHash',
         'snakeEvent',
         'which',
+        'HARNESS_PROCESS_NAMES',
+        'harnessOfCommand',
         // report schemas
         'ArtifactSchema',
         'AuthSchema',

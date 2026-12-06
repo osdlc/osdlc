@@ -70,6 +70,26 @@ describe('the location table and the knowledge file agree', () => {
         expect([f?.['name'], ...strings(f?.['aliases'])]).toContain(loc.binary)
       })
 
+      test('the process signs are the stated ones', () => {
+        const f = fact(harness, 'cli/process')
+        // Not stated: no running process of the harness has been looked at.
+        if (f === undefined) return expect(loc.process, 'process').toBeNull()
+        expect(loc.process?.names).toEqual(f['names'])
+        expect(loc.process?.marker).toEqual(f['marker'])
+        expect(loc.process?.helperArgs).toEqual(f['helper_args'])
+      })
+
+      test('the per-process record is the stated one', () => {
+        const f = fact(harness, 'cli/process-record')
+        const record = loc.process?.record
+        if (f === undefined || f['supported'] !== true) return expect(record).toBeUndefined()
+        const config = loc.bases['config']?.default
+        expect(record?.path.replace('{config}', typeof config === 'string' ? config : '')).toBe(
+          f['path'],
+        )
+        expect(record?.idField).toBe(f['id_field'])
+      })
+
       test('the harness-detection variables are stated ones', () => {
         const f = fact(harness, 'cli/current-env')
         if (f === undefined) return // weak or not stated: the table's constants stand

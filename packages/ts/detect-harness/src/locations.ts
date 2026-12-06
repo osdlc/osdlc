@@ -113,6 +113,33 @@ export interface LocationPath {
 }
 
 /**
+ * How a running harness shows in the machine's process table.
+ *
+ * @experimental
+ */
+export interface ProcessSigns {
+  /** The basename of the process's first argument, one per command name the harness is started by. */
+  names: readonly string[]
+  /**
+   * A part of a later argument that must also be there, for a name another program could
+   * carry (Cursor's `agent`).
+   */
+  marker?: string
+  /**
+   * First arguments, after the name, of processes that carry the name and are not a session
+   * (Codex's background `app-server`).
+   */
+  helperArgs?: readonly string[]
+  /** A file the harness keeps for each running process, naming the session it has open. */
+  record?: {
+    /** Template; see the module doc. `{pid}` is the process id. */
+    path: string
+    /** The key that holds the harness's own session id. */
+    idField: string
+  }
+}
+
+/**
  * Everything this package knows about where one harness lives.
  *
  * @experimental
@@ -121,6 +148,11 @@ export interface HarnessLocations {
   label: string
   /** The CLI binary looked for on `PATH`. */
   binary: string
+  /**
+   * How its running process is recognised, or `null` when no running process of this
+   * harness has been looked at. `harnessOfCommand` reads it.
+   */
+  process: ProcessSigns | null
   /** App bundles whose presence counts as an install (macOS). Templates. */
   appBundles: readonly string[]
   /** Environment variables whose presence says a process runs inside this harness. */
@@ -156,7 +188,7 @@ function knownAgentsSkillsDir(harness: string, fallback: string): string {
 }
 
 // knowledge: codex's `~/.agents/skills` is read from skills/user-dirs. Every other constant
-// below (binary, detection variables, config folder variables, skills folders) is asserted
+// below (binary, process signs, detection variables, config folder variables, skills folders) is asserted
 // against the file in tests/knowledge-facts.test.ts, which also pins the stated folders the
 // table leaves out (cursor and pi `~/.agents/skills`, antigravity `~/.gemini/skills`) and
 // the values the file holds only weakly or disputed.
@@ -172,6 +204,10 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   claude: {
     label: 'Claude Code',
     binary: 'claude',
+    process: {
+      names: ['claude'],
+      record: { path: '{config}/sessions/{pid}.json', idField: 'sessionId' },
+    },
     appBundles: [],
     currentEnv: ['CLAUDECODE'],
     weakEnv: [],
@@ -229,6 +265,7 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   codex: {
     label: 'Codex',
     binary: 'codex',
+    process: { names: ['codex'], helperArgs: ['app-server'] },
     appBundles: [],
     currentEnv: ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED'],
     weakEnv: [],
@@ -258,6 +295,9 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   cursor: {
     label: 'Cursor',
     binary: 'cursor-agent',
+    // Started as `agent` or `cursor-agent`; a node process whose last argument is the
+    // installed version's index.js.
+    process: { names: ['agent', 'cursor-agent'], marker: '/cursor-agent/versions/' },
     appBundles: ['{system}/Applications/Cursor.app', '~/Applications/Cursor.app'],
     currentEnv: ['CURSOR_AGENT'],
     // Also set in Cursor's editor terminal, where no agent may be running.
@@ -281,6 +321,7 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   opencode: {
     label: 'OpenCode',
     binary: 'opencode',
+    process: { names: ['opencode'] },
     appBundles: [],
     currentEnv: ['OPENCODE'],
     weakEnv: [],
@@ -306,6 +347,7 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   pi: {
     label: 'pi',
     binary: 'pi',
+    process: { names: ['pi'] },
     appBundles: [],
     currentEnv: ['PI_CODING_AGENT'],
     weakEnv: [],
@@ -325,6 +367,7 @@ export const LOCATIONS: Readonly<Record<BuiltinHarnessId, HarnessLocations>> = {
   antigravity: {
     label: 'Antigravity',
     binary: 'agy',
+    process: null,
     appBundles: ['{system}/Applications/Antigravity.app', '~/Applications/Antigravity.app'],
     currentEnv: [],
     weakEnv: [],

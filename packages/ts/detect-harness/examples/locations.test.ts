@@ -16,6 +16,7 @@ import {
   type HarnessLocations,
   type LocationContext,
   type LocationPath,
+  type ProcessSigns,
   type LocationRole,
   type PlatformTemplate,
   type ResolvedDir,
@@ -49,6 +50,10 @@ describe('locations', () => {
     const base: BaseDir = harness.bases['config']!
     const path: LocationPath = harness.paths[0]!
     const role: LocationRole = path.role
+    // How a running Claude Code shows in the process table, and the file it keeps per process.
+    const signs: ProcessSigns | null = harness.process
+    expect(signs?.names).toEqual(['claude'])
+    expect(signs?.record).toEqual({ path: '{config}/sessions/{pid}.json', idField: 'sessionId' })
     const scope: Scope = path.scope
     const override: EnvOverride | undefined = base.env?.[0]
     const template: PlatformTemplate | string = base.default

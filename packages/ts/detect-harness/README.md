@@ -256,6 +256,39 @@ It checks, in order:
 3. each harness's `weakEnv` variables: `CURSOR_TRACE_ID`, which Cursor also
    sets in its editor terminal, where no agent may be running.
 
+## Which harness is that process?
+
+`current()` reads the calling process's own environment. `harnessOfCommand`
+answers for any process, from its command line as the process table shows it:
+
+```ts
+import { harnessOfCommand } from '@osdlc/detect-harness'
+
+harnessOfCommand(['/home/me/.local/bin/claude', '--resume', id]) // 'claude'
+harnessOfCommand(['codex', 'app-server', '--listen', 'unix://']) // null: a helper, not a session
+harnessOfCommand(['zsh']) // null
+```
+
+The signs are each harness's `process` in `LOCATIONS`:
+
+| Harness | Name of the process | Also needed |
+|---|---|---|
+| `claude` | `claude` | |
+| `codex` | `codex` | the first argument is not `app-server` |
+| `cursor` | `agent` or `cursor-agent` | an argument under `/cursor-agent/versions/` |
+| `opencode` | `opencode` | |
+| `pi` | `pi` | |
+
+Antigravity has none: no running process of it has been looked at. A harness
+started through an interpreter that keeps its own name
+(`node /path/to/cli.js`) is not recognised. `HARNESS_PROCESS_NAMES` lists every
+name, for a quick filter over a whole process table. Both are experimental: the
+signs were seen on macOS only.
+
+`LOCATIONS.claude.process.record` names the file Claude Code keeps for each
+running process, `{config}/sessions/{pid}.json`, and the key in it that holds
+the session id. This package does not read it.
+
 ## Ids
 
 The ids are: `claude`, `codex`, `cursor`,
@@ -368,6 +401,7 @@ The location table and its resolvers (also on `@osdlc/detect-harness/locations`)
 - `PlatformTemplate`
 - `BaseDir`
 - `LocationPath`
+- `ProcessSigns`
 - `HarnessLocations`
 - `LocationContext`
 - `ResolvedDir`
@@ -378,6 +412,11 @@ The location table and its resolvers (also on `@osdlc/detect-harness/locations`)
 - `resolveConfigDir`
 - `resolveLocations`
 - `resolveTemplate`
+
+Recognising a running process, on the package entry only:
+
+- `harnessOfCommand`
+- `HARNESS_PROCESS_NAMES`
 
 The plugin reader, on `@osdlc/detect-harness/model` only:
 
