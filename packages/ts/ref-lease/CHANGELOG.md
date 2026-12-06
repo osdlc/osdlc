@@ -1,5 +1,12 @@
 # @osdlc/ref-lease
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+
 ## 0.4.0
 
 ### Minor Changes
