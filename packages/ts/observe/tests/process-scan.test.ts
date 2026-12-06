@@ -139,6 +139,16 @@ describe('scanTaggedProcesses', () => {
     expect(calls[1]).toEqual(['-ww', '-p', '4242', '-o', 'pid=,command='])
   })
 
+  test('macOS: a ps -p that never exited is "could not tell", not "every process exited"', () => {
+    const runner: CommandRunner = {
+      run: (argv) =>
+        argv.includes('-E')
+          ? { exitCode: 0, stdout: WITH_ENV, stderr: '' }
+          : { exitCode: 1, stdout: '', stderr: '', neverExited: true, reason: 'timeout' },
+    }
+    expect(scanTaggedProcesses(runner, { platform: 'darwin' })).toBeNull()
+  })
+
   test('macOS: any other ps -p failure is "could not tell"', () => {
     const second = (exitCode: number, stdout: string): CommandRunner => ({
       run: (argv) =>
