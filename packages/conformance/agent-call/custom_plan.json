@@ -1,0 +1,1287 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.16.0",
+  "sections": {
+    "custom_plan": {
+      "description": "customAdapter with a fixed args builder (`positional`: [prompt], `flag`: [-p, prompt], `model`: [--model, model, prompt] when there is a model, `none`: []).",
+      "cases": [
+        {
+          "name": "aider positional: prompt",
+          "input": {
+            "options": {
+              "name": "aider"
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "expect": {
+            "agent": "aider",
+            "argv": [
+              "aider",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello"
+            }
+          }
+        },
+        {
+          "name": "aider positional: model",
+          "input": {
+            "options": {
+              "name": "aider"
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "expect": {
+            "agent": "aider",
+            "argv": [
+              "aider",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          }
+        },
+        {
+          "name": "aider positional: effort",
+          "input": {
+            "options": {
+              "name": "aider"
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "agent": "aider",
+            "argv": [
+              "aider",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          }
+        },
+        {
+          "name": "aider positional: model and effort",
+          "input": {
+            "options": {
+              "name": "aider"
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "agent": "aider",
+            "argv": [
+              "aider",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          }
+        },
+        {
+          "name": "aider positional: folded fields",
+          "input": {
+            "options": {
+              "name": "aider"
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "aider",
+            "argv": [
+              "aider",
+              "<system>\ns\n</system>\n\n<instructions>\na\n</instructions>\n\n<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- f.md\n\nhello\n\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\n{\"type\":\"object\"}"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "systemPrompt",
+                "support": "emulated",
+                "detail": "no system-prompt flag; prepended to the prompt in a <system> block"
+              },
+              {
+                "field": "appendSystemPrompt",
+                "support": "emulated",
+                "detail": "no append-system-prompt flag; prepended to the prompt in an <instructions> block"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              },
+              {
+                "field": "output.schema",
+                "support": "emulated",
+                "detail": "no schema flag; appended a respond-only-with-JSON instruction to the prompt"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "aider positional: mode and tools",
+          "input": {
+            "options": {
+              "name": "aider"
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "expect": {
+            "agent": "aider",
+            "argv": [
+              "aider",
+              "hello",
+              "--x"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "dropped",
+                "detail": "custom adapter \"aider\" defines no permission mapping"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "dropped",
+                "detail": "custom adapter \"aider\" cannot limit the built-in tools"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          }
+        },
+        {
+          "name": "goose flag: prompt",
+          "input": {
+            "options": {
+              "name": "goose",
+              "binary": "/opt/goose"
+            },
+            "args": "flag",
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "expect": {
+            "agent": "goose",
+            "argv": [
+              "/opt/goose",
+              "-p",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello"
+            }
+          }
+        },
+        {
+          "name": "goose flag: model",
+          "input": {
+            "options": {
+              "name": "goose",
+              "binary": "/opt/goose"
+            },
+            "args": "flag",
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "expect": {
+            "agent": "goose",
+            "argv": [
+              "/opt/goose",
+              "-p",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          }
+        },
+        {
+          "name": "goose flag: effort",
+          "input": {
+            "options": {
+              "name": "goose",
+              "binary": "/opt/goose"
+            },
+            "args": "flag",
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "agent": "goose",
+            "argv": [
+              "/opt/goose",
+              "-p",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          }
+        },
+        {
+          "name": "goose flag: model and effort",
+          "input": {
+            "options": {
+              "name": "goose",
+              "binary": "/opt/goose"
+            },
+            "args": "flag",
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "agent": "goose",
+            "argv": [
+              "/opt/goose",
+              "-p",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          }
+        },
+        {
+          "name": "goose flag: folded fields",
+          "input": {
+            "options": {
+              "name": "goose",
+              "binary": "/opt/goose"
+            },
+            "args": "flag",
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "goose",
+            "argv": [
+              "/opt/goose",
+              "-p",
+              "<system>\ns\n</system>\n\n<instructions>\na\n</instructions>\n\n<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- f.md\n\nhello\n\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\n{\"type\":\"object\"}"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "systemPrompt",
+                "support": "emulated",
+                "detail": "no system-prompt flag; prepended to the prompt in a <system> block"
+              },
+              {
+                "field": "appendSystemPrompt",
+                "support": "emulated",
+                "detail": "no append-system-prompt flag; prepended to the prompt in an <instructions> block"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              },
+              {
+                "field": "output.schema",
+                "support": "emulated",
+                "detail": "no schema flag; appended a respond-only-with-JSON instruction to the prompt"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "goose flag: mode and tools",
+          "input": {
+            "options": {
+              "name": "goose",
+              "binary": "/opt/goose"
+            },
+            "args": "flag",
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "expect": {
+            "agent": "goose",
+            "argv": [
+              "/opt/goose",
+              "-p",
+              "hello",
+              "--x"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "dropped",
+                "detail": "custom adapter \"goose\" defines no permission mapping"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "dropped",
+                "detail": "custom adapter \"goose\" cannot limit the built-in tools"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          }
+        },
+        {
+          "name": "x model: prompt",
+          "input": {
+            "options": {
+              "name": "x",
+              "command": [
+                "npx",
+                "-y",
+                "x-cli"
+              ]
+            },
+            "args": "model",
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "expect": {
+            "agent": "x",
+            "argv": [
+              "npx",
+              "-y",
+              "x-cli",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello"
+            }
+          }
+        },
+        {
+          "name": "x model: model",
+          "input": {
+            "options": {
+              "name": "x",
+              "command": [
+                "npx",
+                "-y",
+                "x-cli"
+              ]
+            },
+            "args": "model",
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "expect": {
+            "agent": "x",
+            "argv": [
+              "npx",
+              "-y",
+              "x-cli",
+              "--model",
+              "m",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          }
+        },
+        {
+          "name": "x model: effort",
+          "input": {
+            "options": {
+              "name": "x",
+              "command": [
+                "npx",
+                "-y",
+                "x-cli"
+              ]
+            },
+            "args": "model",
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "agent": "x",
+            "argv": [
+              "npx",
+              "-y",
+              "x-cli",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          }
+        },
+        {
+          "name": "x model: model and effort",
+          "input": {
+            "options": {
+              "name": "x",
+              "command": [
+                "npx",
+                "-y",
+                "x-cli"
+              ]
+            },
+            "args": "model",
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "agent": "x",
+            "argv": [
+              "npx",
+              "-y",
+              "x-cli",
+              "--model",
+              "m",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          }
+        },
+        {
+          "name": "x model: folded fields",
+          "input": {
+            "options": {
+              "name": "x",
+              "command": [
+                "npx",
+                "-y",
+                "x-cli"
+              ]
+            },
+            "args": "model",
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "x",
+            "argv": [
+              "npx",
+              "-y",
+              "x-cli",
+              "<system>\ns\n</system>\n\n<instructions>\na\n</instructions>\n\n<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- f.md\n\nhello\n\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\n{\"type\":\"object\"}"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "systemPrompt",
+                "support": "emulated",
+                "detail": "no system-prompt flag; prepended to the prompt in a <system> block"
+              },
+              {
+                "field": "appendSystemPrompt",
+                "support": "emulated",
+                "detail": "no append-system-prompt flag; prepended to the prompt in an <instructions> block"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              },
+              {
+                "field": "output.schema",
+                "support": "emulated",
+                "detail": "no schema flag; appended a respond-only-with-JSON instruction to the prompt"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "x model: mode and tools",
+          "input": {
+            "options": {
+              "name": "x",
+              "command": [
+                "npx",
+                "-y",
+                "x-cli"
+              ]
+            },
+            "args": "model",
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "expect": {
+            "agent": "x",
+            "argv": [
+              "npx",
+              "-y",
+              "x-cli",
+              "hello",
+              "--x"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "dropped",
+                "detail": "custom adapter \"x\" defines no permission mapping"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "dropped",
+                "detail": "custom adapter \"x\" cannot limit the built-in tools"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          }
+        },
+        {
+          "name": "y none: prompt",
+          "input": {
+            "options": {
+              "name": "y",
+              "promptVia": "stdin"
+            },
+            "args": "none",
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "expect": {
+            "agent": "y",
+            "argv": [
+              "y"
+            ],
+            "stdin": "hello",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello"
+            }
+          }
+        },
+        {
+          "name": "y none: model",
+          "input": {
+            "options": {
+              "name": "y",
+              "promptVia": "stdin"
+            },
+            "args": "none",
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "expect": {
+            "agent": "y",
+            "argv": [
+              "y"
+            ],
+            "stdin": "hello",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          }
+        },
+        {
+          "name": "y none: effort",
+          "input": {
+            "options": {
+              "name": "y",
+              "promptVia": "stdin"
+            },
+            "args": "none",
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "agent": "y",
+            "argv": [
+              "y"
+            ],
+            "stdin": "hello",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          }
+        },
+        {
+          "name": "y none: model and effort",
+          "input": {
+            "options": {
+              "name": "y",
+              "promptVia": "stdin"
+            },
+            "args": "none",
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "agent": "y",
+            "argv": [
+              "y"
+            ],
+            "stdin": "hello",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          }
+        },
+        {
+          "name": "y none: folded fields",
+          "input": {
+            "options": {
+              "name": "y",
+              "promptVia": "stdin"
+            },
+            "args": "none",
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "y",
+            "argv": [
+              "y"
+            ],
+            "stdin": "<system>\ns\n</system>\n\n<instructions>\na\n</instructions>\n\n<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- f.md\n\nhello\n\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\n{\"type\":\"object\"}",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "systemPrompt",
+                "support": "emulated",
+                "detail": "no system-prompt flag; prepended to the prompt in a <system> block"
+              },
+              {
+                "field": "appendSystemPrompt",
+                "support": "emulated",
+                "detail": "no append-system-prompt flag; prepended to the prompt in an <instructions> block"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              },
+              {
+                "field": "output.schema",
+                "support": "emulated",
+                "detail": "no schema flag; appended a respond-only-with-JSON instruction to the prompt"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "y none: mode and tools",
+          "input": {
+            "options": {
+              "name": "y",
+              "promptVia": "stdin"
+            },
+            "args": "none",
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "expect": {
+            "agent": "y",
+            "argv": [
+              "y",
+              "--x"
+            ],
+            "stdin": "hello",
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "dropped",
+                "detail": "custom adapter \"y\" defines no permission mapping"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "dropped",
+                "detail": "custom adapter \"y\" cannot limit the built-in tools"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          }
+        },
+        {
+          "name": "z positional: prompt",
+          "input": {
+            "options": {
+              "name": "z",
+              "command": []
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello"
+            }
+          },
+          "expect": {
+            "agent": "z",
+            "argv": [
+              "z",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello"
+            }
+          }
+        },
+        {
+          "name": "z positional: model",
+          "input": {
+            "options": {
+              "name": "z",
+              "command": []
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          },
+          "expect": {
+            "agent": "z",
+            "argv": [
+              "z",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m"
+            }
+          }
+        },
+        {
+          "name": "z positional: effort",
+          "input": {
+            "options": {
+              "name": "z",
+              "command": []
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "agent": "z",
+            "argv": [
+              "z",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "effort": "high"
+            }
+          }
+        },
+        {
+          "name": "z positional: model and effort",
+          "input": {
+            "options": {
+              "name": "z",
+              "command": []
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "agent": "z",
+            "argv": [
+              "z",
+              "hello"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [],
+            "spec": {
+              "prompt": "hello",
+              "model": "m",
+              "effort": "low"
+            }
+          }
+        },
+        {
+          "name": "z positional: folded fields",
+          "input": {
+            "options": {
+              "name": "z",
+              "command": []
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "expect": {
+            "agent": "z",
+            "argv": [
+              "z",
+              "<system>\ns\n</system>\n\n<instructions>\na\n</instructions>\n\n<context>\nt\n</context>\n\nRelevant files (read them before answering):\n- f.md\n\nhello\n\nRespond with ONLY a JSON value (no prose, no markdown fences) that validates against this JSON Schema:\n{\"type\":\"object\"}"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "systemPrompt",
+                "support": "emulated",
+                "detail": "no system-prompt flag; prepended to the prompt in a <system> block"
+              },
+              {
+                "field": "appendSystemPrompt",
+                "support": "emulated",
+                "detail": "no append-system-prompt flag; prepended to the prompt in an <instructions> block"
+              },
+              {
+                "field": "context.files",
+                "support": "emulated",
+                "detail": "no attach flag; listed in a prompt preamble for the agent to read"
+              },
+              {
+                "field": "output.schema",
+                "support": "emulated",
+                "detail": "no schema flag; appended a respond-only-with-JSON instruction to the prompt"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "systemPrompt": "s",
+              "appendSystemPrompt": "a",
+              "context": {
+                "files": [
+                  "f.md"
+                ],
+                "text": "t"
+              },
+              "output": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "z positional: mode and tools",
+          "input": {
+            "options": {
+              "name": "z",
+              "command": []
+            },
+            "args": "positional",
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          },
+          "expect": {
+            "agent": "z",
+            "argv": [
+              "z",
+              "hello",
+              "--x"
+            ],
+            "env": {},
+            "outputFormat": "text",
+            "tempFiles": [],
+            "notes": [
+              {
+                "field": "permissions.mode",
+                "support": "dropped",
+                "detail": "custom adapter \"z\" defines no permission mapping"
+              },
+              {
+                "field": "permissions.tools",
+                "support": "dropped",
+                "detail": "custom adapter \"z\" cannot limit the built-in tools"
+              }
+            ],
+            "spec": {
+              "prompt": "hello",
+              "permissions": {
+                "mode": "read-only",
+                "tools": [
+                  "Read"
+                ]
+              },
+              "extraArgs": [
+                "--x"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

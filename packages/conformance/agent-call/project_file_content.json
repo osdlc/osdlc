@@ -1,0 +1,783 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.16.0",
+  "sections": {
+    "project_file_content": {
+      "description": "The `.cursor/cli.json` text a cursor call holds for its run, from the file's text before (`null` when it does not exist). The edit is planned from `spec`; `null` when the plan edits no file.",
+      "cases": [
+        {
+          "name": "allow and deny: original 0",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": null
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Write(**)\"\n    ]\n  }\n}\n"
+        },
+        {
+          "name": "allow and deny: original 1",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "{}"
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Write(**)\"\n    ]\n  }\n}\n"
+        },
+        {
+          "name": "allow and deny: original 2",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "{\n  \"version\": 1,\n  \"editor\": {\"vimMode\": true}\n}\n"
+          },
+          "expect": "{\n  \"version\": 1,\n  \"editor\": {\n    \"vimMode\": true\n  },\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Write(**)\"\n    ]\n  }\n}\n"
+        },
+        {
+          "name": "allow and deny: original 3",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":[\"Read(x)\"],\"deny\":[\"Shell(rm)\"]},\"z\":1,\"10\":2,\"a\":3}"
+          },
+          "expect": "{\n  \"10\": 2,\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Shell(rm)\",\n      \"Write(**)\"\n    ]\n  },\n  \"z\": 1,\n  \"a\": 3\n}\n"
+        },
+        {
+          "name": "allow and deny: original 4",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":[\"Read(**)\"]}}"
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Write(**)\"\n    ]\n  }\n}\n"
+        },
+        {
+          "name": "allow and deny: original 5",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "{\"permissions\":5}"
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Write(**)\"\n    ]\n  }\n}\n"
+        },
+        {
+          "name": "allow and deny: original 6",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":\"x\",\"deny\":null}}"
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Write(**)\"\n    ]\n  }\n}\n"
+        },
+        {
+          "name": "allow and deny: original 7",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "not json"
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow and deny: original 8",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "[]"
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow and deny: original 9",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "null"
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow and deny: original 10",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "\"text\""
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow and deny: original 11",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": ""
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow and deny: original 12",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Read",
+                  "Bash(git status)"
+                ],
+                "denyTools": [
+                  "Write"
+                ]
+              }
+            },
+            "original": "  {\"a\":1}  "
+          },
+          "expect": "{\n  \"a\": 1,\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Write(**)\"\n    ]\n  }\n}\n"
+        },
+        {
+          "name": "allow only: original 0",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": null
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Write(**)\"\n    ],\n    \"deny\": []\n  }\n}\n"
+        },
+        {
+          "name": "allow only: original 1",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "{}"
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Write(**)\"\n    ],\n    \"deny\": []\n  }\n}\n"
+        },
+        {
+          "name": "allow only: original 2",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "{\n  \"version\": 1,\n  \"editor\": {\"vimMode\": true}\n}\n"
+          },
+          "expect": "{\n  \"version\": 1,\n  \"editor\": {\n    \"vimMode\": true\n  },\n  \"permissions\": {\n    \"allow\": [\n      \"Write(**)\"\n    ],\n    \"deny\": []\n  }\n}\n"
+        },
+        {
+          "name": "allow only: original 3",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":[\"Read(x)\"],\"deny\":[\"Shell(rm)\"]},\"z\":1,\"10\":2,\"a\":3}"
+          },
+          "expect": "{\n  \"10\": 2,\n  \"permissions\": {\n    \"allow\": [\n      \"Write(**)\"\n    ],\n    \"deny\": [\n      \"Shell(rm)\"\n    ]\n  },\n  \"z\": 1,\n  \"a\": 3\n}\n"
+        },
+        {
+          "name": "allow only: original 4",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":[\"Read(**)\"]}}"
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Write(**)\"\n    ],\n    \"deny\": []\n  }\n}\n"
+        },
+        {
+          "name": "allow only: original 5",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "{\"permissions\":5}"
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Write(**)\"\n    ],\n    \"deny\": []\n  }\n}\n"
+        },
+        {
+          "name": "allow only: original 6",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":\"x\",\"deny\":null}}"
+          },
+          "expect": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Write(**)\"\n    ],\n    \"deny\": []\n  }\n}\n"
+        },
+        {
+          "name": "allow only: original 7",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "not json"
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow only: original 8",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "[]"
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow only: original 9",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "null"
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow only: original 10",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "\"text\""
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow only: original 11",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": ""
+          },
+          "error": {
+            "kind": "not_a_json_object",
+            "message": ".cursor/cli.json exists but is not a JSON object; not touching it"
+          }
+        },
+        {
+          "name": "allow only: original 12",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "allowTools": [
+                  "Edit"
+                ]
+              }
+            },
+            "original": "  {\"a\":1}  "
+          },
+          "expect": "{\n  \"a\": 1,\n  \"permissions\": {\n    \"allow\": [\n      \"Write(**)\"\n    ],\n    \"deny\": []\n  }\n}\n"
+        },
+        {
+          "name": "mode only: original 0",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": null
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 1",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "{}"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 2",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "{\n  \"version\": 1,\n  \"editor\": {\"vimMode\": true}\n}\n"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 3",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":[\"Read(x)\"],\"deny\":[\"Shell(rm)\"]},\"z\":1,\"10\":2,\"a\":3}"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 4",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":[\"Read(**)\"]}}"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 5",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "{\"permissions\":5}"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 6",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "{\"permissions\":{\"allow\":\"x\",\"deny\":null}}"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 7",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "not json"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 8",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "[]"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 9",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "null"
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 10",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "\"text\""
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 11",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": ""
+          },
+          "expect": null
+        },
+        {
+          "name": "mode only: original 12",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "permissions": {
+                "mode": "read-only"
+              }
+            },
+            "original": "  {\"a\":1}  "
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 0",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": null
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 1",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "{}"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 2",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "{\n  \"version\": 1,\n  \"editor\": {\"vimMode\": true}\n}\n"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 3",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "{\"permissions\":{\"allow\":[\"Read(x)\"],\"deny\":[\"Shell(rm)\"]},\"z\":1,\"10\":2,\"a\":3}"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 4",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "{\"permissions\":{\"allow\":[\"Read(**)\"]}}"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 5",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "{\"permissions\":5}"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 6",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "{\"permissions\":{\"allow\":\"x\",\"deny\":null}}"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 7",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "not json"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 8",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "[]"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 9",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "null"
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 10",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "\"text\""
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 11",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": ""
+          },
+          "expect": null
+        },
+        {
+          "name": "nothing: original 12",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            },
+            "original": "  {\"a\":1}  "
+          },
+          "expect": null
+        }
+      ]
+    }
+  }
+}

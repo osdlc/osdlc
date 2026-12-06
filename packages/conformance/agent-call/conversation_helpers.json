@@ -1,0 +1,291 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.16.0",
+  "sections": {
+    "conversation_helpers": {
+      "description": "assistantText and toolCalls over a conversation.",
+      "cases": [
+        {
+          "name": "empty",
+          "input": {
+            "conversation": {
+              "schema": "agent-conversation/1",
+              "agent": "claude",
+              "messages": [],
+              "raw": {
+                "format": "x",
+                "data": null
+              }
+            }
+          },
+          "expect": {
+            "assistantText": "",
+            "toolCalls": []
+          }
+        },
+        {
+          "name": "one answer",
+          "input": {
+            "conversation": {
+              "schema": "agent-conversation/1",
+              "agent": "claude",
+              "messages": [
+                {
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": "hi"
+                    }
+                  ]
+                }
+              ],
+              "raw": {
+                "format": "x",
+                "data": null
+              }
+            }
+          },
+          "expect": {
+            "assistantText": "hi",
+            "toolCalls": []
+          }
+        },
+        {
+          "name": "reasoning is not text",
+          "input": {
+            "conversation": {
+              "schema": "agent-conversation/1",
+              "agent": "claude",
+              "messages": [
+                {
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "type": "reasoning",
+                      "text": "think"
+                    },
+                    {
+                      "type": "text",
+                      "text": "answer"
+                    }
+                  ]
+                }
+              ],
+              "raw": {
+                "format": "x",
+                "data": null
+              }
+            }
+          },
+          "expect": {
+            "assistantText": "answer",
+            "toolCalls": []
+          }
+        },
+        {
+          "name": "several messages",
+          "input": {
+            "conversation": {
+              "schema": "agent-conversation/1",
+              "agent": "claude",
+              "messages": [
+                {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": "q"
+                    }
+                  ]
+                },
+                {
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": "a"
+                    },
+                    {
+                      "type": "text",
+                      "text": "b"
+                    }
+                  ]
+                },
+                {
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "type": "tool-call",
+                      "callId": "c1",
+                      "name": "Read",
+                      "input": {
+                        "path": "x"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "type": "tool-result",
+                      "callId": "c1",
+                      "output": "body"
+                    }
+                  ]
+                },
+                {
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": "c"
+                    }
+                  ]
+                }
+              ],
+              "raw": {
+                "format": "x",
+                "data": null
+              }
+            }
+          },
+          "expect": {
+            "assistantText": "a\nb\nc",
+            "toolCalls": [
+              {
+                "type": "tool-call",
+                "callId": "c1",
+                "name": "Read",
+                "input": {
+                  "path": "x"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "tool calls only",
+          "input": {
+            "conversation": {
+              "schema": "agent-conversation/1",
+              "agent": "claude",
+              "messages": [
+                {
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "type": "tool-call",
+                      "name": "Bash",
+                      "input": null
+                    },
+                    {
+                      "type": "tool-call",
+                      "name": "Edit",
+                      "input": {}
+                    }
+                  ]
+                }
+              ],
+              "raw": {
+                "format": "x",
+                "data": null
+              }
+            }
+          },
+          "expect": {
+            "assistantText": "",
+            "toolCalls": [
+              {
+                "type": "tool-call",
+                "name": "Bash",
+                "input": null
+              },
+              {
+                "type": "tool-call",
+                "name": "Edit",
+                "input": {}
+              }
+            ]
+          }
+        },
+        {
+          "name": "system and user only",
+          "input": {
+            "conversation": {
+              "schema": "agent-conversation/1",
+              "agent": "claude",
+              "messages": [
+                {
+                  "role": "system",
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": "s"
+                    }
+                  ]
+                },
+                {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": "u"
+                    }
+                  ]
+                }
+              ],
+              "raw": {
+                "format": "x",
+                "data": null
+              }
+            }
+          },
+          "expect": {
+            "assistantText": "",
+            "toolCalls": []
+          }
+        },
+        {
+          "name": "empty texts",
+          "input": {
+            "conversation": {
+              "schema": "agent-conversation/1",
+              "agent": "claude",
+              "messages": [
+                {
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": ""
+                    }
+                  ]
+                },
+                {
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "type": "text",
+                      "text": "x"
+                    }
+                  ]
+                }
+              ],
+              "raw": {
+                "format": "x",
+                "data": null
+              }
+            }
+          },
+          "expect": {
+            "assistantText": "x",
+            "toolCalls": []
+          }
+        }
+      ]
+    }
+  }
+}

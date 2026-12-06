@@ -1,0 +1,1163 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.16.0",
+  "sections": {
+    "cli_main": {
+      "description": "The agent-call command line, run in a scratch directory holding `files`, for runs that spawn no agent (--dry-run, --help, usage errors, strict refusals). The expect is the exit code, stdout and stderr; `<dir>` is the scratch directory and `<os error>` an operating-system error text. A case with `argvError` set is a command line the parser rejects: compare the exit code and stdout, and that stderr starts with `agent-call: ` and ends with the usage text, since parser messages differ.",
+      "cases": [
+        {
+          "name": "dry run, agent from setup.harness",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"json\",\"--model\",\"m-1\",\"--permission-mode\",\"plan\",\"--allowedTools\",\"Read,Grep\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated permissions.mode: read-only mapped to --permission-mode plan (analysis only, no mutations)\n  native permissions.allowTools: --allowedTools\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "explain then a strict refusal",
+          "input": {
+            "args": [
+              "run",
+              "strict.yml",
+              "--explain"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 3,
+            "stdout": "",
+            "stderr": "agent: codex\nargv: [\"codex\",\"exec\",\"--json\",\"--output-last-message\",\"__AGENT_CALL_TMP__/last-message.txt\",\"--color\",\"never\",\"--skip-git-repo-check\",\"-\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: codex emits JSONL events; aggregated into a single result\n  dropped limits.maxTurns: codex has no turn limit flag\nagent-call: strict mode refused the call:\n  approximated output.format: codex emits JSONL events; aggregated into a single result\n  dropped limits.maxTurns: codex has no turn limit flag\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "help",
+          "input": {
+            "args": [
+              "--help"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n",
+            "stderr": ""
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "short help",
+          "input": {
+            "args": [
+              "-h"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n",
+            "stderr": ""
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "help wins over a bad command",
+          "input": {
+            "args": [
+              "nope",
+              "--help"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n",
+            "stderr": ""
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "no arguments",
+          "input": {
+            "args": [],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "wrong command",
+          "input": {
+            "args": [
+              "go",
+              "spec.yml"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "too many positionals",
+          "input": {
+            "args": [
+              "run",
+              "a.yml",
+              "b.yml"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: usage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "missing spec file",
+          "input": {
+            "args": [
+              "run",
+              "missing.yml"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: cannot read spec <dir>/missing.yml: <os error>\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "bad spec",
+          "input": {
+            "args": [
+              "run",
+              "bad.yml"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: unknown run.bogus\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "no agent",
+          "input": {
+            "args": [
+              "run",
+              "noagent.yml",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: no agent: pass --agent, or set run.agent or setup.harness in the spec\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "unknown agent",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "nope"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: unknown agent \"nope\"; one of: claude, codex, antigravity, opencode, copilot, pi, qwen, droid, cursor, deepseek\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "missing placeholder input",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: text part uses {{pr}} but no --input pr=... was given\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "strict refusal",
+          "input": {
+            "args": [
+              "run",
+              "strict.yml"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 3,
+            "stdout": "",
+            "stderr": "agent-call: strict mode refused the call:\n  approximated output.format: codex emits JSONL events; aggregated into a single result\n  dropped limits.maxTurns: codex has no turn limit flag\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "strict passes on claude",
+          "input": {
+            "args": [
+              "run",
+              "turns.yml",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"json\",\"--max-turns\",\"3\"]\nenv: (none)\nprompt: stdin\nnotes:\n  native limits.maxTurns: --max-turns\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "strict refusal on cursor",
+          "input": {
+            "args": [
+              "run",
+              "strict2.yml",
+              "--agent",
+              "cursor",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 3,
+            "stdout": "",
+            "stderr": "agent: cursor\nargv: [\"agent\",\"-p\",\"--output-format\",\"json\",\"--mode\",\"ask\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated permissions.mode: read-only mapped to --mode ask (Q&A mode; the backend withholds edit tools, the CLI itself does not block writes)\n  native permissions.allowTools: .cursor/cli.json permissions.allow: Read(**)\nagent-call: strict mode refused the call:\n  approximated permissions.mode: read-only mapped to --mode ask (Q&A mode; the backend withholds edit tools, the CLI itself does not block writes)\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "json spec",
+          "input": {
+            "args": [
+              "run",
+              "spec.json",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: pi\nargv: [\"pi\",\"--mode\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: pi emits JSONL events; aggregated into a single result\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "--root",
+          "input": {
+            "args": [
+              "run",
+              "sub/spec.yml",
+              "--root",
+              "sub",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: qwen\nargv: [\"qwen\",\"--output-format\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes: (none)\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "--root=value form",
+          "input": {
+            "args": [
+              "run",
+              "sub/spec.yml",
+              "--root=sub",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: qwen\nargv: [\"qwen\",\"--output-format\",\"json\"]\nenv: (none)\nprompt: stdin\nnotes: (none)\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "root outside the file",
+          "input": {
+            "args": [
+              "run",
+              "sub/spec.yml",
+              "--dry-run"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: cannot read p.md: <os error>\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "bad input argument",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--input",
+              "oops"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: --input must look like name=value or name=@file, got \"oops\"\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "unknown option",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--bogus"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            },
+            "argvError": true
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "option missing its value",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--agent"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            },
+            "argvError": true
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: Option '--agent <value>' argument missing\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "boolean with a value",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run=yes"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            },
+            "argvError": true
+          },
+          "expect": {
+            "exitCode": 2,
+            "stdout": "",
+            "stderr": "agent-call: Option '--dry-run' does not take an argument\nusage: agent-call run <spec.yml|spec.json> [--agent <id>] [--root <dir>]\n                     [--input name=value | name=@file]... [--explain] [--dry-run]\n\nexit codes: 0 success, 1 the agent run failed, 2 usage or spec error,\n            3 strict mode refused the call (approximated or dropped fields),\n            130 interrupted by SIGINT or SIGTERM\n\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for claude",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "claude"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: claude\nargv: [\"claude\",\"-p\",\"--output-format\",\"json\",\"--model\",\"m-1\",\"--permission-mode\",\"plan\",\"--allowedTools\",\"Read,Grep\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated permissions.mode: read-only mapped to --permission-mode plan (analysis only, no mutations)\n  native permissions.allowTools: --allowedTools\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for codex",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "codex"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: codex\nargv: [\"codex\",\"exec\",\"--json\",\"--output-last-message\",\"__AGENT_CALL_TMP__/last-message.txt\",\"--color\",\"never\",\"--skip-git-repo-check\",\"--model\",\"m-1\",\"--sandbox\",\"read-only\",\"-\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: codex emits JSONL events; aggregated into a single result\n  native permissions.mode: --sandbox read-only\n  dropped permissions.allowTools: codex has no per-tool allow rules; use permissions.mode\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for antigravity",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "antigravity"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: antigravity\nargv: [\"agy\",\"--output-format\",\"json\",\"--model\",\"m-1\",\"--sandbox\",\"-p\",\"Relevant files (read them before answering):\\n@<dir>/ctx.txt\\n\\nYou answer questions.\\n\\nAbout PR 7.\\n\\nhello\"]\nenv: (none)\nprompt: argv\nnotes:\n  approximated permissions.mode: read-only mapped to --sandbox (agy documents no read-only approval mode)\n  dropped permissions.allowTools: no CLI flag; configure permissions.allow in antigravity-cli/settings.json\n  emulated context.files: no attach flag; referenced with @path syntax in the prompt\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for opencode",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "opencode"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: opencode\nargv: [\"opencode\",\"run\",\"--format\",\"json\",\"--model\",\"m-1\",\"--file\",\"<dir>/ctx.txt\",\"You answer questions.\\n\\nAbout PR 7.\\n\\nhello\"]\nenv: OPENCODE_PERMISSION\nprompt: argv\nnotes:\n  approximated output.format: opencode emits raw JSON events; aggregated into a single result\n  approximated model: opencode expects \"provider/model\"; passed through as given\n  approximated permissions.mode: mapped to OPENCODE_PERMISSION={\"edit\":\"deny\",\"bash\":\"deny\",\"webfetch\":\"allow\"} (\"ask\" would hang a headless run, so gated tools are denied)\n  dropped permissions.allowTools: no CLI flag; use permission patterns in opencode.json\n  native context.files: --file attachments\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for copilot",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "copilot"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: copilot\nargv: [\"copilot\",\"--output-format\",\"json\",\"--usage-output-file\",\"__AGENT_CALL_TMP__/usage.json\",\"--model\",\"m-1\",\"--deny-tool=write\",\"--allow-tool=Read\",\"--allow-tool=Grep\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: copilot emits JSONL events; aggregated into a single result\n  approximated permissions.mode: read-only mapped to --deny-tool=write (shell commands copilot judges read-only still run; others are denied headless)\n  native permissions.allowTools: --allow-tool\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for pi",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "pi"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: pi\nargv: [\"pi\",\"--mode\",\"json\",\"--model\",\"m-1\",\"--tools\",\"read,grep,find,ls,Read,Grep\",\"@<dir>/ctx.txt\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated output.format: pi emits JSONL events; aggregated into a single result\n  approximated permissions.mode: read-only mapped to --tools read,grep,find,ls (no bash, edit or write; MCP tools stay enabled)\n  approximated permissions.allowTools: --tools: the named pi tools are enabled, and pi runs every enabled tool without asking\n  native context.files: @path arguments\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for qwen",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "qwen"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: qwen\nargv: [\"qwen\",\"--output-format\",\"json\",\"--model\",\"m-1\",\"--approval-mode\",\"plan\",\"--allowed-tools\",\"Read\",\"--allowed-tools\",\"Grep\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated permissions.mode: read-only mapped to --approval-mode plan (analysis only, no edits or commands)\n  native permissions.allowTools: --allowed-tools\n  emulated context.files: no attach flag; referenced with @path syntax in the prompt\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for droid",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "droid"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: droid\nargv: [\"droid\",\"exec\",\"--output-format\",\"json\",\"--model\",\"m-1\",\"--add-tools\",\"Read,Grep\"]\nenv: (none)\nprompt: stdin\nnotes:\n  native permissions.mode: droid exec is read-only without --auto (file-mutating tools are withheld)\n  approximated permissions.allowTools: --add-tools (droid tool ids such as Create or MCP:<server>, not patterns; enables the tool, shell commands stay gated by --auto)\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for cursor",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "cursor"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: cursor\nargv: [\"agent\",\"-p\",\"--output-format\",\"json\",\"--model\",\"m-1\",\"--mode\",\"ask\"]\nenv: (none)\nprompt: stdin\nnotes:\n  approximated permissions.mode: read-only mapped to --mode ask (Q&A mode; the backend withholds edit tools, the CLI itself does not block writes)\n  native permissions.allowTools: .cursor/cli.json permissions.allow: Read(**)\n  approximated permissions.allowTools: .cursor/cli.json permissions.allow: Grep -> Read(**)\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dry run for deepseek",
+          "input": {
+            "args": [
+              "run",
+              "spec.yml",
+              "--dry-run",
+              "--input",
+              "pr=7",
+              "--input",
+              "request=hello",
+              "--input",
+              "pr-context=@ctx.txt",
+              "--agent",
+              "deepseek"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY",
+              "spec.yml": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  model: m-1\n  permissions: { mode: read-only, allowTools: [Read, Grep] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n",
+              "strict.yml": "run:\n  agent: codex\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "turns.yml": "run:\n  agent: claude\n  strict: true\n  maxTurns: 3\n  prompt: [{text: hi}]\n",
+              "strict2.yml": "run:\n  strict: true\n  permissions: {mode: read-only, allowTools: [Read]}\n  prompt: [{text: hi}]\n",
+              "noagent.yml": "run:\n  prompt: [{text: hi}]\n",
+              "spec.json": "{\"run\":{\"agent\":\"pi\",\"prompt\":[{\"text\":\"hi\"}]}}",
+              "bad.yml": "run:\n  bogus: 1\n",
+              "sub/spec.yml": "run:\n  agent: qwen\n  prompt: [{file: p.md}]\n",
+              "sub/p.md": "sub prompt"
+            }
+          },
+          "expect": {
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": "agent: deepseek\nargv: [\"dsh\",\"--profile\",\"headless\",\"--patch\",\"__AGENT_CALL_TMP__/dsh-patch.yml\",\"--json\",\"-\"]\nenv: DSH_PERMISSION_MODE\nprompt: stdin\nnotes:\n  approximated model: no model flag; set on the agent-default-model row of a --patch overlay (provider deepseek-official, replacing any configured provider)\n  approximated output.format: dsh --json emits NDJSON events; aggregated into a single result\n  native permissions.mode: DSH_PERMISSION_MODE=read-only (dsh ships no read-only preset: it must be configured, or the run fails)\n  dropped permissions.allowTools: dsh has no per-tool allow rules; use permissions.mode\n  emulated context.files: no attach flag; listed in a prompt preamble for the agent to read\n"
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

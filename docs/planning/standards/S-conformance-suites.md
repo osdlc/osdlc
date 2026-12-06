@@ -218,7 +218,7 @@ and points here.
 
 | Family               | Implementations             | Fixture today                                                                       | Reference |
 | -------------------- | --------------------------- | ----------------------------------------------------------------------------------- | --------- |
-| agent-call           | TS, Rust `osdlc-agent-call` | `rust/osdlc-agent-call/tests/fixtures/parity.json`                                  | TS        |
+| agent-call           | TS, Rust `osdlc-agent-call` | moved: `conformance/agent-call/`, one file per section                              | TS        |
 | agent-router         | TS, Rust                    | moved: `conformance/agent-router/`, one file per section                            | TS        |
 | cli-tool             | TS, Rust `osdlc-cli-tool`   | `rust/osdlc-cli-tool/tests/fixtures/parity.json`                                    | TS        |
 | code-host            | TS, Rust                    | `rust/code-host/tests/fixtures/parity.json`                                         | TS        |

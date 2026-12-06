@@ -1,0 +1,356 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.16.0",
+  "sections": {
+    "output_cap": {
+      "description": "One output stream decoded as it arrives, with an optional per-stream byte cap (bytes, cut back to a character boundary). Chunks are hex; all are valid UTF-8 when joined. `passed` is what each push returned; `emitted` the text handed on.",
+      "cases": [
+        {
+          "name": "ascii no cap",
+          "input": {
+            "cap": null,
+            "chunks": [
+              "68656c6c6f20",
+              "776f726c64"
+            ]
+          },
+          "expect": {
+            "text": "hello world",
+            "capped": false,
+            "emitted": [
+              "hello ",
+              "world"
+            ],
+            "passed": [
+              false,
+              false
+            ]
+          }
+        },
+        {
+          "name": "ascii under cap",
+          "input": {
+            "cap": 20,
+            "chunks": [
+              "68656c6c6f20",
+              "776f726c64"
+            ]
+          },
+          "expect": {
+            "text": "hello world",
+            "capped": false,
+            "emitted": [
+              "hello ",
+              "world"
+            ],
+            "passed": [
+              false,
+              false
+            ]
+          }
+        },
+        {
+          "name": "ascii exactly at cap",
+          "input": {
+            "cap": 11,
+            "chunks": [
+              "68656c6c6f20",
+              "776f726c64"
+            ]
+          },
+          "expect": {
+            "text": "hello world",
+            "capped": false,
+            "emitted": [
+              "hello ",
+              "world"
+            ],
+            "passed": [
+              false,
+              false
+            ]
+          }
+        },
+        {
+          "name": "ascii over cap",
+          "input": {
+            "cap": 8,
+            "chunks": [
+              "68656c6c6f20",
+              "776f726c64"
+            ]
+          },
+          "expect": {
+            "text": "hello wo",
+            "capped": true,
+            "emitted": [
+              "hello ",
+              "wo"
+            ],
+            "passed": [
+              false,
+              true
+            ]
+          }
+        },
+        {
+          "name": "cap 1",
+          "input": {
+            "cap": 1,
+            "chunks": [
+              "616263"
+            ]
+          },
+          "expect": {
+            "text": "a",
+            "capped": true,
+            "emitted": [
+              "a"
+            ],
+            "passed": [
+              true
+            ]
+          }
+        },
+        {
+          "name": "split two-byte character",
+          "input": {
+            "cap": null,
+            "chunks": [
+              "c3",
+              "a9"
+            ]
+          },
+          "expect": {
+            "text": "é",
+            "capped": false,
+            "emitted": [
+              "é"
+            ],
+            "passed": [
+              false,
+              false
+            ]
+          }
+        },
+        {
+          "name": "split four-byte character",
+          "input": {
+            "cap": null,
+            "chunks": [
+              "f0",
+              "9f98",
+              "80"
+            ]
+          },
+          "expect": {
+            "text": "😀",
+            "capped": false,
+            "emitted": [
+              "😀"
+            ],
+            "passed": [
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        {
+          "name": "cap inside a character",
+          "input": {
+            "cap": 2,
+            "chunks": [
+              "61c3a9"
+            ]
+          },
+          "expect": {
+            "text": "a",
+            "capped": true,
+            "emitted": [
+              "a"
+            ],
+            "passed": [
+              true
+            ]
+          }
+        },
+        {
+          "name": "cap inside a carried character",
+          "input": {
+            "cap": 3,
+            "chunks": [
+              "61c3",
+              "a962"
+            ]
+          },
+          "expect": {
+            "text": "aé",
+            "capped": true,
+            "emitted": [
+              "a",
+              "é"
+            ],
+            "passed": [
+              false,
+              true
+            ]
+          }
+        },
+        {
+          "name": "cap inside a four-byte character",
+          "input": {
+            "cap": 5,
+            "chunks": [
+              "61f09f988062"
+            ]
+          },
+          "expect": {
+            "text": "a😀",
+            "capped": true,
+            "emitted": [
+              "a😀"
+            ],
+            "passed": [
+              true
+            ]
+          }
+        },
+        {
+          "name": "cap at a character end",
+          "input": {
+            "cap": 3,
+            "chunks": [
+              "61c3a9",
+              "62"
+            ]
+          },
+          "expect": {
+            "text": "aé",
+            "capped": true,
+            "emitted": [
+              "aé"
+            ],
+            "passed": [
+              false,
+              true
+            ]
+          }
+        },
+        {
+          "name": "data after the cap is dropped",
+          "input": {
+            "cap": 4,
+            "chunks": [
+              "61626364",
+              "65",
+              "66"
+            ]
+          },
+          "expect": {
+            "text": "abcd",
+            "capped": true,
+            "emitted": [
+              "abcd"
+            ],
+            "passed": [
+              false,
+              true,
+              false
+            ]
+          }
+        },
+        {
+          "name": "empty chunks",
+          "input": {
+            "cap": 4,
+            "chunks": [
+              "",
+              "6162",
+              "",
+              "6364"
+            ]
+          },
+          "expect": {
+            "text": "abcd",
+            "capped": false,
+            "emitted": [
+              "ab",
+              "cd"
+            ],
+            "passed": [
+              false,
+              false,
+              false,
+              false
+            ]
+          }
+        },
+        {
+          "name": "cap on the second chunk",
+          "input": {
+            "cap": 5,
+            "chunks": [
+              "616263",
+              "64c3a966"
+            ]
+          },
+          "expect": {
+            "text": "abcd",
+            "capped": true,
+            "emitted": [
+              "abc",
+              "d"
+            ],
+            "passed": [
+              false,
+              true
+            ]
+          }
+        },
+        {
+          "name": "many characters",
+          "input": {
+            "cap": 9,
+            "chunks": [
+              "c3a9c3a9c3a9",
+              "c3a9c3a9c3a9"
+            ]
+          },
+          "expect": {
+            "text": "éééé",
+            "capped": true,
+            "emitted": [
+              "ééé",
+              "é"
+            ],
+            "passed": [
+              false,
+              true
+            ]
+          }
+        },
+        {
+          "name": "emoji stream",
+          "input": {
+            "cap": null,
+            "chunks": [
+              "f09f9880f09f9880f09f9880"
+            ]
+          },
+          "expect": {
+            "text": "😀😀😀",
+            "capped": false,
+            "emitted": [
+              "😀😀😀"
+            ],
+            "passed": [
+              false
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

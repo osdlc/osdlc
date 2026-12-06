@@ -1,4 +1,12 @@
 {
+  "agent-call": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/agent-call conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/agent-call", "name": "@osdlc/agent-call" },
+      { "language": "rust", "dir": "packages/rust/osdlc-agent-call", "name": "osdlc-agent-call" }
+    ]
+  },
   "agent-router": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/agent-router conformance:write",
