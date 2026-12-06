@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1](https://github.com/osdlc/osdlc/compare/etag-write/v0.3.0...etag-write/v0.3.1) - 2026-12-06
+
+### Other
+
+- write_atomic_opts with an exact mode
+
 ### Added
 
 - `write_atomic_opts` with `AtomicWriteOptions::mode`: the written file gets

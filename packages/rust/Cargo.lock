@@ -438,7 +438,7 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 
 [[package]]
 name = "command-seam"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "rustix",
  "signal-hook",
@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "etag-write"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -706,7 +706,7 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
 name = "finding-formats"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "quick-xml",
  "regex",
@@ -1343,7 +1343,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "markdown-contract"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "comrak",
  "globset",
@@ -1357,7 +1357,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-corpus"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "frontmatter-lossless",
  "markdown-link",
@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-relink"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "etag-write",
  "markdown-corpus",
@@ -1405,7 +1405,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-vault-fs"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "path-guard",
  "regex",
@@ -2299,7 +2299,7 @@ dependencies = [
 
 [[package]]
 name = "tiered-dirs"
-version = "0.3.8"
+version = "0.3.9"
 dependencies = [
  "dirs",
  "serde",
@@ -2497,7 +2497,7 @@ version = "0.4.1"
 
 [[package]]
 name = "trust-repo"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "etag-write",
  "path-guard",
@@ -2520,7 +2520,7 @@ checksum = "6af6ae20167a9ece4bcb41af5b80f8a1f1df981f6391189ce00fd257af04126a"
 
 [[package]]
 name = "typed-git"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "log",
  "serial_test",
