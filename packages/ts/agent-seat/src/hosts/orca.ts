@@ -16,10 +16,22 @@
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
-import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
+import {
+  failureText,
+  ran,
+  resolveRunner,
+  type CommandResult,
+  type CommandRunner,
+} from '@osdlc/command-seam'
 import { field, isRecord, nonEmptyString, parseJsonOrNull, samePath } from '../util.ts'
 
 import {
+  FOCUSED,
+  focusFailure,
+  focusMove,
+  focusParts,
+  noSessionToFocus,
+  notFocused,
   onPath,
   supportsPlatform,
   type CommandRequest,
@@ -134,9 +146,22 @@ export function parseOrcaSendResponse(stdout: string): SendReceipt {
   return accepted && !ack ? { accepted, ack, uncertain: true } : { accepted, ack }
 }
 
+/** The `error.code` of an Orca reply, or null when it carries none. */
+function orcaErrorCode(stdout: string): string | null {
+  return nonEmptyString(field(field(parseJsonOrNull(stdout), 'error'), 'code'))
+}
+
 /** True when Orca rejected a handle issued before its last restart. */
 export function isOrcaHandleStale(stdout: string): boolean {
-  return field(field(parseJsonOrNull(stdout), 'error'), 'code') === 'terminal_handle_stale'
+  return orcaErrorCode(stdout) === 'terminal_handle_stale'
+}
+
+/**
+ * True when Orca answered that no workspace matches the worktree selector: it is running and
+ * holds no terminal for that folder (`docs/planning/research/orca.md`, "find").
+ */
+function isOrcaSelectorNotFound(stdout: string): boolean {
+  return orcaErrorCode(stdout) === 'selector_not_found'
 }
 
 /**
@@ -204,6 +229,9 @@ function parseOrcaTerminals(stdout: string, cwd: string | null): OrcaTerminal[] 
       alive,
       lastOutputAt: isoTimestamp(entry['lastOutputAt']),
       handle: typeof entry['handle'] === 'string' ? entry['handle'] : null,
+      // What the tab shows now: the program in it sets it, and Orca puts the folder back
+      // when that program exits (docs/planning/research/orca.md).
+      title: nonEmptyString(entry['title']),
       writable: entry['writable'] === true,
     })
   }
@@ -241,17 +269,18 @@ function listOrcaTerminals(runner: CommandRunner, cwd: string): OrcaTerminal[] {
 
 /**
  * {@link listOrcaTerminals} for one worktree, or for every worktree when `cwd` is null, with
- * whether the listing is whole: false when it failed, or stayed truncated.
+ * whether the listing is whole: false when it failed, or stayed truncated. `failed` is the
+ * result of a first listing that failed.
  */
 function listOrca(
   runner: CommandRunner,
   cwd: string | null,
-): { terminals: OrcaTerminal[]; complete: boolean } {
+): { terminals: OrcaTerminal[]; complete: boolean; failed?: CommandResult } {
   const argv = (limit?: number): string[] =>
     cwd === null ? orcaListArgv(limit) : orcaFindArgv({ cwd }, limit)
   const opts = { cwd: cwd ?? tmpdir(), timeoutMs: 30_000 }
   let res = runner.run(argv(), opts)
-  if (!ran(res)) return { terminals: [], complete: false }
+  if (!ran(res)) return { terminals: [], complete: false, failed: res }
   let complete = orcaFindResponseArray(parseJsonOrNull(res.stdout)) !== null
   const total = orcaTruncatedTotal(res.stdout)
   if (total !== null) {
@@ -297,14 +326,29 @@ export function resolveOrcaHandle(
   bound: string | null = null,
   harness?: Harness,
 ): string | null {
-  const terminals = listOrcaTerminals(runner, cwd)
+  return pickOrcaHandle(listOrcaTerminals(runner, cwd), bound, harness).handle
+}
+
+/**
+ * {@link resolveOrcaHandle} among terminals already listed, with why none was picked: the
+ * bound terminal is gone (`bound-gone`), or `agents` terminals could take the text and that
+ * is not exactly one.
+ */
+function pickOrcaHandle(
+  terminals: OrcaTerminal[],
+  bound: string | null,
+  harness?: Harness,
+): { handle: string } | { handle: null; why: 'bound-gone' } | { handle: null; agents: number } {
   if (bound !== null) {
-    return terminals.some((t) => t.handle === bound && t.writable) ? bound : null
+    return terminals.some((t) => t.handle === bound && t.writable)
+      ? { handle: bound }
+      : { handle: null, why: 'bound-gone' }
   }
   const matches = terminals.filter(
     (t) => t.alive && t.writable && t.handle && (harness === undefined || t.harness === harness),
   )
-  return matches.length === 1 ? (matches[0]?.handle ?? null) : null
+  const only = matches.length === 1 ? matches[0]?.handle : undefined
+  return typeof only === 'string' ? { handle: only } : { handle: null, agents: matches.length }
 }
 
 /**
@@ -350,6 +394,8 @@ export function makeOrcaHost(
   return {
     name: 'orca',
     acksSend: true,
+    // Orca sets it in each terminal's shell to the handle `terminal list` reports.
+    paneEnv: 'ORCA_TERMINAL_HANDLE',
     // Observed on macOS only; a platform that was not run is left out.
     platforms: ['darwin'],
     available() {
@@ -445,14 +491,40 @@ export function makeOrcaHost(
         return { sessions: [], complete: false }
       }
     },
-    focus(query: FindQuery): boolean {
+    ...focusParts((query, act) => {
       const bin = binary()
-      if (bin === null) return false
+      if (bin === null) {
+        return notFocused('host-unavailable', 'The orca command was not found.')
+      }
       const runner = resolveRunner(bin, opts.runner)
-      const handle = resolveOrcaHandle(runner, query.cwd, boundHandle(query))
-      if (handle === null) return false
-      return ran(runner.run(orcaSwitchArgv(handle), { cwd: query.cwd, timeoutMs: 30_000 }))
-    },
+      const { terminals, failed } = listOrca(runner, query.cwd)
+      // Orca saying it knows no such worktree is an answer: no terminal is there. Any other
+      // failed listing means Orca did not answer, or answered with an error.
+      if (failed !== undefined && !isOrcaSelectorNotFound(failed.stdout)) {
+        return focusFailure('orca', orcaFindArgv(query), failed, 'host-unavailable')!
+      }
+      const picked = pickOrcaHandle(terminals, boundHandle(query))
+      if (picked.handle === null) {
+        if ('why' in picked) {
+          return noSessionToFocus(
+            query,
+            `The Orca terminal opened for session '${query.sessionId}' is no longer open.`,
+          )
+        }
+        // Several agent terminals and no binding: none is picked, as for `send`.
+        return noSessionToFocus(
+          query,
+          picked.agents > 1
+            ? `${picked.agents} agent terminals are open at ${query.cwd} and none was opened for this session.`
+            : undefined,
+        )
+      }
+      if (!act) return FOCUSED
+      return focusMove('orca', runner, orcaSwitchArgv(picked.handle), {
+        cwd: query.cwd,
+        timeoutMs: 30_000,
+      })
+    }),
     close(query: FindQuery): boolean {
       return runOnBoundTerminal(query, orcaCloseArgv)
     },
