@@ -59,6 +59,7 @@
     "format:check": "prettier --check .",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
+    "conformance:write": "node tests/conformance-write.ts",
     "check:release": "node scripts/check-release.ts"
   },
   "devDependencies": {

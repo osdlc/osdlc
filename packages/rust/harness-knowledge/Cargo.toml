@@ -1,0 +1,36 @@
+[package]
+name = "harness-knowledge"
+version = "0.3.0"
+# Held back from release-plz until its owner publishes the first release from
+# their machine and adds the crate's trusted publisher on crates.io
+# (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
+# line, and its entry in release-plz.toml, in a pull request of its own once
+# the first version is on crates.io.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+description = "Compiled, cited facts about coding-agent harnesses (binaries, flags, environment markers, config and skills folders, instruction files) with a lookup by harness, subject, version, platform and model. The Rust twin of @osdlc/harness-knowledge."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["agent", "harness", "claude-code", "codex", "knowledge"]
+categories = ["development-tools"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "data/harness-knowledge.json",
+  "data/harness-knowledge.schema.json",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[dependencies]
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

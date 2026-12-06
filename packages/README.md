@@ -106,8 +106,9 @@ the standard.
   with expected values written by the reference implementation's generator.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
-  `agent-install`, `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
-  `frontmatter-lossless`, `gfm-table`, `intersect`, `markdown-contract`,
+  `agent-install`, `agent-router`, `config-layers`, `corpus-schema`,
+  `detect-harness`, `etag-write`, `file-lock`, `frontmatter-lossless`,
+  `gfm-table`, `harness-knowledge`, `intersect`, `markdown-contract`,
   `markdown-link`, `markdown-tags`, `path-guard` and `ref-lease` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
@@ -161,6 +162,9 @@ Developed here, in this repository:
 - `packages/rust/command-seam` (`command-seam` on crates.io, the Rust twin of
   `@osdlc/command-seam`: a seam for running child processes)
 - `packages/rust/config-layers` (`config-layers` on crates.io)
+- `packages/rust/detect-harness` (`detect-harness`, the Rust twin of
+  `@osdlc/detect-harness`: finds the coding-agent harnesses on a machine and in
+  a project and reads what each has configured; not on crates.io yet)
 - `packages/rust/etag-write` (`etag-write` on crates.io)
 - `packages/rust/finding-formats` (`finding-formats` on crates.io: reads line-oriented text,
   SARIF, JUnit XML and lcov into one small findings and facts model)
@@ -170,6 +174,9 @@ Developed here, in this repository:
   crates.io yet)
 - `packages/rust/glob-intersect` (`glob-intersect`, the Rust implementation of
   `@osdlc/intersect`: do two globs share a path)
+- `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
+  `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
+  copy, and their lookup; not on crates.io yet)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
   of `@osdlc/markdown-contract`: contracts for markdown documents, checked
   against the package's corpus)
@@ -495,9 +502,10 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease` and `agent-install`, until their owner publishes each one's
-     first release from their machine (a `CARGO_REGISTRY_TOKEN` step, as
-     above) and adds its trusted publisher.
+   - `ref-lease`, `agent-install`, `harness-knowledge` and `detect-harness`,
+     until their owner publishes each one's first release from their
+     machine (a `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted
+     publisher.
 
 #### Versions and breaking changes
 
