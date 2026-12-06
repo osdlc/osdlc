@@ -63,7 +63,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
   },
   "dependencies": {
-    "@osdlc/agent-call": "workspace:>=0.12.0 <1",
+    "@osdlc/agent-call": "workspace:^",
     "@osdlc/result": "workspace:^"
   },
   "devDependencies": {
