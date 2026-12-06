@@ -162,11 +162,14 @@ import { checkFocus, tryFocus } from '@osdlc/agent-seat'
 const query = { cwd: '/work/repo', sessionId: 'todo-review' }
 const can = checkFocus(hosts.tmux, query) // nothing moves
 const result = tryFocus(hosts.tmux, query)
-if (!result.ok) console.log(result.reason, result.detail)
-// reason: 'not-found' | 'host-unavailable' | 'unsupported' | 'failed'
+if (!result.ok) console.log(result.error.kind, result.error.message)
+// kind: 'not-found' | 'host-unavailable' | 'unsupported' | 'failed'
 ```
 
-Both work on every host: one with no `focus` part answers `unsupported`. See
+A failure is the `@osdlc/result` shape: a `kind` to branch on, a `message` for
+the person and, where the host printed something, a `detail`. Both functions
+work on every host: one with no `focus` part answers `unsupported`. A host of
+your own gets the parts from one function with `focusParts`. See
 [Working with open sessions](./docs/guide/sessions.md).
 
 ### The Herdr desktop app

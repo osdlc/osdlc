@@ -267,7 +267,7 @@ describe('tmux list', () => {
   test('find reports the id for a session found by it, and null for one found by cwd', () => {
     const live = (name: string): CommandRunner => ({
       run: (argv) =>
-        argv[0] === 'has-session' && argv[2] === `=${name}` ? ok() : { ...ok(), exitCode: 1 },
+        argv.includes('has-session') && argv.includes(`=${name}`) ? ok() : { ...ok(), exitCode: 1 },
     })
     const byId = makeTmuxHost({ runner: live(tmuxIdSessionName('s-1')) })
     expect(byId.find!({ cwd: '/w', sessionId: 's-1' })[0]?.sessionId).toBe('s-1')

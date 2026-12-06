@@ -19,7 +19,7 @@
 
 import { isRecord, isWithin } from '../util.ts'
 
-import { focusParts, notFocused } from '../contract.ts'
+import { FOCUSED, focusParts, noSessionToFocus, notFocused } from '../contract.ts'
 import type {
   CommandRequest,
   FindQuery,
@@ -183,18 +183,26 @@ export function makeVscodeHost(
     ...focusParts((query, act) => {
       const w = windowForCwd(windows(), query.cwd)
       if (w === null) {
-        return notFocused('host-unavailable', `no VS Code window has ${query.cwd} open`)
+        return notFocused('host-unavailable', `No VS Code window has ${query.cwd} open.`)
       }
+      // A reply that is not ok does not say whether the window was reached or the extension
+      // refused, so both calls give it the same reason.
+      const noAnswer = (reply: { ok: false; error: string }) =>
+        notFocused('host-unavailable', 'The VS Code window did not answer the request.', {
+          detail: reply.error,
+        })
       if (!act) {
-        const terminals = listedTerminals(transport()(w, { op: 'list' }))
-        if (terminals === null) {
-          return notFocused('host-unavailable', 'the VS Code window did not answer')
-        }
-        return matching(query, terminals).length > 0 ? { ok: true } : notFocused('not-found')
+        // The terminals `find` reports, by the same rule: the extension applies its own when
+        // it brings one forward.
+        const reply = transport()(w, { op: 'list' })
+        if (!reply.ok) return noAnswer(reply)
+        return matching(query, listedTerminals(reply) ?? []).length > 0
+          ? FOCUSED
+          : noSessionToFocus(query)
       }
       const reply = transport()(w, { op: 'focus', cwd: query.cwd, ...sessionField(query) })
-      if (!reply.ok) return notFocused('failed', reply.error)
-      return reply.result['focused'] === true ? { ok: true } : notFocused('not-found')
+      if (!reply.ok) return noAnswer(reply)
+      return reply.result['focused'] === true ? FOCUSED : noSessionToFocus(query)
     }),
     close(query: FindQuery): boolean {
       const w = windowForCwd(windows(), query.cwd)

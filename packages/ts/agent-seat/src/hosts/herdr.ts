@@ -29,16 +29,20 @@ import {
 import { isRecord, parseJsonOrNull, samePath, strOrNull } from '../util.ts'
 
 import {
+  FOCUSED,
+  focusMove,
   focusParts,
-  focusRun,
-  notFocused,
+  focusReader,
+  noSessionToFocus,
   onPath,
+  quietRead,
   quietRun,
   supportsPlatform,
   type CommandRequest,
   type FindQuery,
   type FoundSession,
   type Host,
+  type HostRead,
   type SendReceipt,
   type SendRequest,
   type SessionListing,
@@ -261,11 +265,12 @@ export function makeHerdrHost(
     livePanesOrNull(target, bound) ?? []
 
   /** {@link livePanes}, with null when herdr gave no pane list (not running, or the call failed). */
-  const livePanesOrNull = (target: FindQuery, bound = recall(target)): HerdrPane[] | null => {
-    const out = quietRun(runner(), herdrPaneListArgv(opts.session), {
-      cwd: target.cwd,
-      timeoutMs: 10_000,
-    })
+  const livePanesOrNull = (
+    target: FindQuery,
+    bound = recall(target),
+    read: HostRead = quietRead(runner()),
+  ): HerdrPane[] | null => {
+    const out = read(herdrPaneListArgv(opts.session), { cwd: target.cwd, timeoutMs: 10_000 })
     if (out === null) return null
     const panes = parseHerdrPanes(out)
     return bound === null
@@ -390,17 +395,23 @@ export function makeHerdrHost(
       }
     },
     ...focusParts((query, act) => {
-      const panes = livePanesOrNull(query)
-      if (panes === null) {
-        return notFocused('host-unavailable', 'herdr is not running or did not answer')
-      }
+      // A herdr that is not running exits nonzero with `server_not_running`: `host-unavailable`,
+      // with that text as the detail.
+      const lookup = focusReader('herdr', runner())
+      const panes = livePanesOrNull(query, recall(query), lookup.read)
+      if (panes === null) return lookup.failure()!
       const target = panes[0]
-      if (target === undefined) return notFocused('not-found')
-      if (!act) return { ok: true }
+      if (target === undefined) return noSessionToFocus(query)
+      if (!act) return FOCUSED
       const run = { cwd: query.cwd, timeoutMs: 10_000 }
-      const ws = focusRun(runner(), herdrWorkspaceFocusArgv(target.workspaceId, opts.session), run)
+      const ws = focusMove(
+        'herdr',
+        runner(),
+        herdrWorkspaceFocusArgv(target.workspaceId, opts.session),
+        run,
+      )
       if (!ws.ok) return ws
-      return focusRun(runner(), herdrTabFocusArgv(target.tabId, opts.session), run)
+      return focusMove('herdr', runner(), herdrTabFocusArgv(target.tabId, opts.session), run)
     }),
     capture(query: FindQuery): string | null {
       const target = livePanes(query)[0]

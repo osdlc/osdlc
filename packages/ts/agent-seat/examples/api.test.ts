@@ -18,6 +18,7 @@ import {
   ORCA_BUNDLED_CLI,
   SESSION_ID_ENV,
   checkFocus,
+  focusParts,
   claudeHookSettings,
   claudeResumeArgv,
   claudeSessionArgv,
@@ -49,6 +50,7 @@ import {
   makeTmuxHost,
   makeWeztermHost,
   makeWindowHost,
+  notFocused,
   onPath,
   parseRolloutMeta,
   requirePart,
@@ -65,6 +67,7 @@ import {
   type CommandRequest,
   type FindQuery,
   type FocusFailure,
+  type FocusFailureKind,
   type FocusResult,
   type FoundSession,
   type HcCoreState,
@@ -491,12 +494,26 @@ describe('bringing a session forward', () => {
   test('tryFocus brings the session forward, or says why it did not', () => {
     const done: FocusResult = tryFocus(tmuxWith(true), query)
     expect(done).toEqual({ ok: true })
-    // The reason tells a caller what to offer the person next.
+    // A failure has a kind to branch on and a message for the person.
     const missing = tryFocus(tmuxWith(false), query)
-    const reason: FocusFailure | null = missing.ok ? null : missing.reason
-    expect(reason).toBe('not-found')
+    const failure: FocusFailure | null = missing.ok ? null : missing.error
+    expect(failure).toEqual({
+      kind: 'not-found',
+      message: "No session is open at /work/repo for session 'pr-7'.",
+    })
+    // The kind tells a caller what to offer next.
+    const offer: Record<FocusFailureKind, string> = {
+      'not-found': 'Open a session',
+      'host-unavailable': 'Start the app, then retry',
+      unsupported: 'Nothing to offer here',
+      failed: 'Show what the host said',
+    }
+    expect(offer[failure!.kind]).toBe('Open a session')
     // A host with no focus part answers too, so a caller needs no requirePart first.
-    expect(tryFocus(terminalHost, query)).toMatchObject({ ok: false, reason: 'unsupported' })
+    expect(tryFocus(terminalHost, query)).toMatchObject({
+      ok: false,
+      error: { kind: 'unsupported' },
+    })
   })
 
   test('checkFocus answers the same question and moves nothing on screen', () => {
@@ -505,7 +522,35 @@ describe('bringing a session forward', () => {
     expect(checkFocus(tmux, query)).toEqual({ ok: true })
     expect(calls.some((argv) => argv[0] === 'switch-client')).toBe(false)
     // Outside tmux there is no client to switch: nothing to retry.
-    expect(checkFocus(tmuxWith(true, false), query)).toMatchObject({ reason: 'unsupported' })
+    expect(checkFocus(tmuxWith(true, false), query)).toMatchObject({
+      error: { kind: 'unsupported' },
+    })
+  })
+
+  test('a host of your own gets all three focus parts from one function', () => {
+    const shown = new Set(['/work/repo'])
+    const raised: string[] = []
+    const mine: Host = {
+      name: 'window',
+      platforms: 'all',
+      available: () => true,
+      // `act` is false for canFocus: find the session, and stop before moving anything.
+      ...focusParts((q, act) => {
+        if (!shown.has(q.cwd)) return notFocused('not-found', `Nothing is open at ${q.cwd}.`)
+        if (act) raised.push(q.cwd)
+        return { ok: true, value: undefined }
+      }),
+    }
+    expect(checkFocus(mine, query)).toEqual({ ok: true })
+    expect(raised).toEqual([])
+    expect(tryFocus(mine, query)).toEqual({ ok: true })
+    expect(raised).toEqual(['/work/repo'])
+    // The boolean part and the reason come from the same function, so they agree.
+    expect(requirePart(mine, 'focus')({ cwd: '/elsewhere' })).toBe(false)
+    expect(tryFocus(mine, { cwd: '/elsewhere' })).toEqual({
+      ok: false,
+      error: { kind: 'not-found', message: 'Nothing is open at /elsewhere.' },
+    })
   })
 })
 

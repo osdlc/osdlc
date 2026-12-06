@@ -49,7 +49,9 @@ import { isRecord, isWithin, parseJsonOrNull, pidAlive, realResolve, which } fro
 import { Git } from '@osdlc/typed-git'
 
 import {
+  FOCUSED,
   focusParts,
+  noSessionToFocus,
   notFocused,
   supportsPlatform,
   type CommandRequest,
@@ -179,6 +181,13 @@ export function curlRequest(
   }
 }
 
+/** What each way an IDE call fails says about bringing a session forward. */
+const JETBRAINS_FOCUS_KIND = {
+  unreachable: 'host-unavailable',
+  'old-plugin': 'unsupported',
+  error: 'failed',
+} as const
+
 /**
  * The JetBrains host: opens terminal tabs in a running JetBrains IDE through the companion plugin,
  * reached over loopback HTTP with `curl`, which must be on PATH. darwin only; available when an IDE with the plugin is running.
@@ -226,27 +235,62 @@ export function makeJetbrainsHost(
     return { status, body: parseJsonOrNull(res.stdout.slice(0, cut)) }
   }
 
-  /** The body of a 2xx reply, or why the call failed. */
+  /**
+   * The body of a 2xx reply, or why the call failed: the IDE did not answer or refused the
+   * token (`unreachable`), its plugin has no such endpoint (`old-plugin`), or the endpoint
+   * answered with an error (`error`).
+   */
   const callChecked = (
     ide: JetbrainsEndpoint,
     path: string,
     body?: unknown,
     timeoutSec?: number,
-  ): { body: Record<string, unknown> } | { problem: string } => {
+  ):
+    | { body: Record<string, unknown> }
+    | { problem: string; why: 'unreachable' | 'old-plugin' | 'error' } => {
     const res = call(ide, path, body, timeoutSec)
-    if (res === null) return { problem: `IDE pid ${ide.pid} did not answer on port ${ide.port}` }
+    if (res === null) {
+      return {
+        problem: `IDE pid ${ide.pid} did not answer on port ${ide.port}`,
+        why: 'unreachable',
+      }
+    }
     if (res.status === 401) {
-      return { problem: `IDE pid ${ide.pid} rejected the token (stale registry file?)` }
+      return {
+        problem: `IDE pid ${ide.pid} rejected the token (stale registry file?)`,
+        why: 'unreachable',
+      }
     }
     if (res.status === 404) {
-      return { problem: `plugin endpoint ${path} missing in IDE pid ${ide.pid} (old plugin?)` }
+      return {
+        problem: `plugin endpoint ${path} missing in IDE pid ${ide.pid} (old plugin?)`,
+        why: 'old-plugin',
+      }
     }
     if (res.status < 200 || res.status >= 300 || !isRecord(res.body)) {
       const detail = isRecord(res.body) ? String(res.body['error'] ?? '') : ''
-      return { problem: `host call ${path} failed (HTTP ${res.status}) ${detail}`.trim() }
+      return {
+        problem: `host call ${path} failed (HTTP ${res.status}) ${detail}`.trim(),
+        why: 'error',
+      }
     }
     return { body: res.body }
   }
+
+  /** The terminals the IDE lists at `cwd`, or why the call failed. */
+  const listed = (
+    ide: JetbrainsEndpoint,
+    cwd: string,
+  ): Record<string, unknown>[] | Exclude<ReturnType<typeof callChecked>, { body: unknown }> => {
+    const res = callChecked(ide, '/api/sdlc/terminal/list', { cwd })
+    if ('problem' in res) return res
+    const terminals = res.body['terminals']
+    return Array.isArray(terminals) ? terminals.filter(isRecord) : []
+  }
+
+  /** What a failed IDE call says about bringing a session forward, the same for every endpoint. */
+  const notFocusedBy = (res: { problem: string; why: 'unreachable' | 'old-plugin' | 'error' }) =>
+    notFocused(JETBRAINS_FOCUS_KIND[res.why], `${res.problem}.`)
 
   /** Every registered IDE whose process is alive and which answers `ping`, and why the rest were skipped. */
   const now = opts.now ?? Date.now
@@ -438,42 +482,33 @@ export function makeJetbrainsHost(
     find(query: FindQuery): FoundSession[] {
       const { ide } = resolveIde(query.cwd)
       if (ide === null) return []
-      const res = callChecked(ide, '/api/sdlc/terminal/list', { cwd: query.cwd })
-      const terminals = 'body' in res ? res.body['terminals'] : undefined
+      const terminals = listed(ide, query.cwd)
       if (!Array.isArray(terminals)) return []
-      const found: FoundSession[] = []
-      for (const t of terminals) {
-        if (!isRecord(t)) continue
-        found.push({
-          cwd: typeof t['cwd'] === 'string' ? t['cwd'] : query.cwd,
-          harness: null,
-          alive: t['alive'] === true,
-          lastOutputAt: null,
-          handle: typeof t['id'] === 'string' ? t['id'] : null,
-        })
-      }
-      return found
+      return terminals.map((t) => ({
+        cwd: typeof t['cwd'] === 'string' ? t['cwd'] : query.cwd,
+        harness: null,
+        alive: t['alive'] === true,
+        lastOutputAt: null,
+        handle: typeof t['id'] === 'string' ? t['id'] : null,
+      }))
     },
     ...focusParts((query, act) => {
       const { ide, problems } = resolveIde(query.cwd)
       if (ide === null) {
-        const skipped = problems.length > 0 ? `; skipped: ${problems.join('; ')}` : ''
         return notFocused(
           'host-unavailable',
-          `no running JetBrains IDE has a project containing ${query.cwd}${skipped}`,
+          `No running JetBrains IDE has a project containing ${query.cwd}.`,
+          { detail: problems.join('\n') },
         )
       }
       if (!act) {
-        const res = callChecked(ide, '/api/sdlc/terminal/list', { cwd: query.cwd })
-        if ('problem' in res) return notFocused('host-unavailable', res.problem)
-        const terminals = res.body['terminals']
-        return Array.isArray(terminals) && terminals.length > 0
-          ? { ok: true }
-          : notFocused('not-found')
+        const terminals = listed(ide, query.cwd)
+        if (!Array.isArray(terminals)) return notFocusedBy(terminals)
+        return terminals.length > 0 ? FOCUSED : noSessionToFocus(query)
       }
       const res = callChecked(ide, '/api/sdlc/terminal/focus', { cwd: query.cwd })
-      if ('problem' in res) return notFocused('failed', res.problem)
-      return res.body['ok'] === true ? { ok: true } : notFocused('not-found')
+      if ('problem' in res) return notFocusedBy(res)
+      return res.body['ok'] === true ? FOCUSED : noSessionToFocus(query)
     }),
   }
 }

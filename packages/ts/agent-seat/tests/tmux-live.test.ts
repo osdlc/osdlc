@@ -132,7 +132,12 @@ describe.skipIf(!tmuxAvailable)('tmux host against a real server', () => {
       'fix the build é',
     )
     // Outside a tmux client there is nothing to switch, and nothing is tried.
-    expect(host.canFocus!({ cwd, sessionId })).toMatchObject({ ok: false, reason: 'unsupported' })
+    expect(host.canFocus!({ cwd, sessionId })).toMatchObject({
+      ok: false,
+      error: { kind: 'unsupported' },
+    })
+    // A session that is not there has no title to read, and is not found.
+    expect(host.find!({ cwd: join(root, 'nobody-here') })).toEqual([])
     expect(host.close!({ cwd, sessionId })).toBe(true)
     expect(host.list!().sessions.some((s) => s.sessionId === sessionId)).toBe(false)
   }, 30_000)

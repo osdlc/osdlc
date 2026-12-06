@@ -161,8 +161,10 @@ describe('working with open sessions', () => {
     // tryFocus says why, and checkFocus asks without moving anything.
     const why = {
       ok: false,
-      reason: 'unsupported',
-      detail: 'not inside tmux: only a tmux client can switch session',
+      error: {
+        kind: 'unsupported',
+        message: 'Only a program inside tmux can switch to a session.',
+      },
     }
     expect(tryFocus(tmux, query)).toEqual(why)
     expect(checkFocus(tmux, query)).toEqual(why)

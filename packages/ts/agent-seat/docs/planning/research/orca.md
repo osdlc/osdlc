@@ -245,6 +245,18 @@ order:
   the reply then has `truncated: true` and `totalCount`, and `--limit <totalCount>` returns all of
   them. 45 terminals came back in about 0.6 s.
 
+### A folder Orca has no workspace for (added 2026-12-05)
+
+- **Verified.** `orca terminal list --worktree path:<folder> --json` for a folder with no Orca
+  workspace exits 1 and prints a JSON envelope: `"ok": false`, `error.code` and `error.message`
+  both `selector_not_found`, and `error.data` with the selector, the valid selector forms and
+  `nextSteps` text. That text says "No Orca workspace matched the worktree selector", so it
+  mentions a worktree. `focus` reads `error.code`: it means Orca is running and holds no
+  terminal for the folder.
+- **Not checked.** Whether `terminal create` on such a folder prints the same code. Its failure
+  is still matched on any mention of a worktree (`isOrcaUnknownWorktree`), where a false match
+  costs one retry.
+
 ### Remaining unknowns
 
 - Whether `ptyId` and the handle stay stable across an Orca restart.

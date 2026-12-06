@@ -107,17 +107,33 @@ you can tell the person what to do next:
 import { tryFocus } from '@osdlc/agent-seat'
 
 const result = tryFocus(hosts.tmux, query)
-if (!result.ok) console.log(result.reason, result.detail)
+if (!result.ok) console.log(result.error.kind, result.error.message)
 ```
 
-| `reason` | Meaning | What a caller can do |
-|---|---|---|
-| `not-found` | The host shows no such session | Offer to open one |
-| `host-unavailable` | The app is not running, is not installed or did not answer | Start it, or try again |
-| `unsupported` | This host cannot bring a session forward, or cannot from where the caller runs (tmux, outside a tmux client) | Nothing to retry |
-| `failed` | The host's own command failed | Show `detail`, the host's message |
+The result is `{ ok: true }` or `{ ok: false, error }`. The error is a `Failure` from
+`@osdlc/result`:
 
-`detail` is text for a person and is not always there.
+| Field | What it holds |
+|---|---|
+| `kind` | The reason, to branch on |
+| `message` | One sentence for the person. When the host's command printed an error, this is its first line |
+| `detail` | Everything the host's command printed, when it printed something |
+| `hint` | What to do next, when known |
+
+| `kind` | Meaning | What a caller can do |
+|---|---|---|
+| `not-found` | The host answered and shows no such session | Offer to open one |
+| `host-unavailable` | The app is not running, is not installed or did not answer in time | Start it, or try again |
+| `unsupported` | This host cannot bring a session forward, or cannot from where the caller runs (tmux, outside a tmux client) | Nothing to retry |
+| `failed` | The host has the session and bringing it forward did not work | Show `message` |
+
+The reason does not depend on which of the host's commands met the problem. A command that is
+not installed or times out is `host-unavailable`, and a query folder that no longer exists is
+`not-found`, on every host.
+
+An app that is not running is `host-unavailable` where a person has to start it (Orca, cmux,
+WezTerm, otty, herdr, an editor). It is `not-found` on `tmux` and `herdr-app`: there the first
+session starts the server, so the thing to offer is a new session.
 
 `checkFocus(host, query)` answers the same question without moving anything on screen, so a
 "go to session" control can be disabled, or explain itself, before anyone clicks it. It asks
@@ -125,8 +141,34 @@ the host each time, so it costs about what `find` costs. `ok` means the host ans
 the session; the focus call itself can still fail.
 
 Both work on any host. A host with no `focus` part answers `unsupported`. The built-in hosts
-give the reason through two parts, `focusResult` and `canFocus`; a host of your own that has
-only the boolean `focus` answers `failed` with no detail.
+give the reason through two parts, `focusResult` and `canFocus`. A host that has only the
+boolean `focus` is asked through its `find`: nothing there is `not-found`, anything else
+`failed` with no detail.
+
+### In a host of your own
+
+Write one function and let `focusParts` make `focus`, `focusResult` and `canFocus` from it,
+so the boolean and the reason always agree. `act` is false for `canFocus`: find the session
+and stop before the call that moves something.
+
+```ts
+import { focusParts, notFocused, type Host } from '@osdlc/agent-seat'
+
+const mine: Host = {
+  name: 'window',
+  platforms: 'all',
+  available: () => true,
+  ...focusParts((query, act) => {
+    const pane = lookUp(query)
+    if (pane === undefined) return notFocused('not-found', `Nothing is open at ${query.cwd}.`)
+    if (act) raise(pane)
+    return { ok: true, value: undefined }
+  }),
+}
+```
+
+What the function throws becomes `failed`. A host made by spreading another and replacing
+`focus` is asked through the new `focus`, not through the reasons of the host it copied.
 
 ## List every session
 

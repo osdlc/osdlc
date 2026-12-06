@@ -12,13 +12,16 @@
  */
 
 import {
-  failureText,
+  classifyFailure,
   ran,
+  type CommandFailureKind,
+  type CommandResult,
   type CommandRunner,
   type CommandRunOptions,
   type EnvOverrides,
 } from '@osdlc/command-seam'
-import { which } from './util.ts'
+import { err, ok, type Err, type Failure, type Result } from '@osdlc/result'
+import { field, nonEmptyString, parseJsonOrNull, which } from './util.ts'
 
 import { z } from 'zod'
 
@@ -227,19 +230,29 @@ export interface FoundSession {
   title?: string | null
 }
 
-/** Why a session was not, or cannot be, brought forward ({@link FocusResult}). */
-export type FocusFailure =
+/** Why a session was not, or cannot be, brought forward: the `kind` of a {@link FocusFailure}. */
+export type FocusFailureKind =
   /** The host shows no such session. A caller can offer to open one. */
   | 'not-found'
   /** The host's app is not running, is not installed or did not answer. Start it, or retry. */
   | 'host-unavailable'
   /** This host, or this caller's place in it, cannot bring a session forward. Nothing to retry. */
   | 'unsupported'
-  /** The host's own call failed; `detail` is its message. */
+  /** The host answered and bringing the session forward did not work; `detail` is what the host printed. */
   | 'failed'
 
-/** What {@link HostParts.focusResult} and {@link HostParts.canFocus} return. `detail` is text for a person. */
-export type FocusResult = { ok: true } | { ok: false; reason: FocusFailure; detail?: string }
+/**
+ * Why a session was not brought forward, in the `@osdlc/result` shape: a `kind` to branch on,
+ * a `message` for a person, and, where the host has them, a `hint` (what to do next) and a
+ * `detail` (the host command's own output).
+ */
+export type FocusFailure = Failure<FocusFailureKind>
+
+/**
+ * What {@link HostParts.focusResult} and {@link HostParts.canFocus} return: `{ ok: true }`, or
+ * `{ ok: false, error }` with a {@link FocusFailure}.
+ */
+export type FocusResult = Result<void, FocusFailure>
 
 /** What `list` returns: every session a host shows, and whether that is all of them. */
 export interface SessionListing {
@@ -404,7 +417,7 @@ const HOST_PART_ACTION: Record<HostPart, string> = {
   find: 'find live sessions at a cwd',
   list: 'list every session it shows',
   focus: 'bring a session forward',
-  focusResult: 'bring a session forward',
+  focusResult: 'say why a session was not brought forward',
   canFocus: 'tell whether a session can be brought forward',
   capture: 'read the recent screen text of a session',
   openWorkspace: 'open a workspace for a directory',
@@ -442,54 +455,202 @@ export function requirePart<P extends HostPart>(host: Host, part: P): HostParts[
   return fn.bind(host) as HostParts[P]
 }
 
-/** A {@link FocusResult} for a session that was not brought forward. */
-export function notFocused(reason: FocusFailure, detail?: string): FocusResult {
-  return detail === undefined || detail === ''
-    ? { ok: false, reason }
-    : { ok: false, reason, detail }
+/** The {@link FocusResult} of a session that was, or can be, brought forward. */
+export const FOCUSED: FocusResult = ok(undefined)
+
+/** A failed {@link FocusResult}. */
+export function notFocused(
+  kind: FocusFailureKind,
+  message: string,
+  more: { hint?: string | undefined; detail?: string | undefined } = {},
+): Err<FocusFailure> {
+  return err({
+    kind,
+    message,
+    ...(more.hint === undefined ? {} : { hint: more.hint }),
+    ...(more.detail === undefined || more.detail === '' ? {} : { detail: more.detail }),
+  })
 }
 
-/** The {@link FocusResult} of a host command: `failed`, with the command's own message, when it exits nonzero. */
-export function focusRun(
+/** `not-found`: the host answered and shows no session for the query. */
+export function noSessionToFocus(query: FindQuery, why?: string): Err<FocusFailure> {
+  const which = query.sessionId === undefined ? '' : ` for session '${query.sessionId}'`
+  return notFocused('not-found', why ?? `No session is open at ${query.cwd}${which}.`)
+}
+
+/**
+ * Why a host command that did not succeed leaves a session where it is, or null when it
+ * succeeded. The reason comes from how the command failed, the same way for every host: a
+ * missing binary or a timeout is `host-unavailable`, a folder that no longer exists is
+ * `not-found`, and a command that ran and exited nonzero is `onExit`: `host-unavailable` for a
+ * listing (the app is not running, or said so) and `failed` for the call that moves. `binary`
+ * names the command in the message, which is the command's own when it printed one; `detail`
+ * is everything it printed.
+ */
+export function focusFailure(
+  binary: string,
+  argv: readonly string[],
+  res: CommandResult,
+  onExit: 'host-unavailable' | 'failed',
+): Err<FocusFailure> | null {
+  const failure = classifyFailure(res, { binary, argv })
+  if (failure === null) return null
+  const kind = FOCUS_KIND_OF[failure.kind] ?? (failure.kind === 'exit' ? onExit : 'failed')
+  const said = failure.kind === 'exit' ? errorEnvelopeMessage(res) : null
+  return notFocused(kind, said ?? failure.message, { hint: failure.hint, detail: failure.detail })
+}
+
+/**
+ * The message of a JSON error envelope, `{"error":{"code":…,"message":…}}`, which Orca and
+ * herdr print for a failed command: the message, else the code. Null for any other output.
+ */
+function errorEnvelopeMessage(res: Pick<CommandResult, 'stdout' | 'stderr'>): string | null {
+  for (const text of [res.stderr, res.stdout]) {
+    const error = field(parseJsonOrNull(text), 'error')
+    const said = nonEmptyString(field(error, 'message')) ?? nonEmptyString(field(error, 'code'))
+    if (said !== null) return said
+  }
+  return null
+}
+
+/** What a command failure that is not an exit code says about the host. */
+const FOCUS_KIND_OF: Partial<Record<CommandFailureKind, FocusFailureKind>> = {
+  'not-installed': 'host-unavailable',
+  'not-executable': 'host-unavailable',
+  timeout: 'host-unavailable',
+  'bad-cwd': 'not-found',
+}
+
+/** Runs one host command for a focus part: its stdout, or its {@link focusFailure}. */
+export function focusStep(
+  binary: string,
+  runner: CommandRunner,
+  argv: string[],
+  opts: CommandRunOptions,
+  onExit: 'host-unavailable' | 'failed',
+): Result<string, FocusFailure> {
+  const res = runner.run(argv, opts)
+  return focusFailure(binary, argv, res, onExit) ?? ok(res.stdout)
+}
+
+/** {@link focusStep} for the command that brings the session forward. */
+export function focusMove(
+  binary: string,
   runner: CommandRunner,
   argv: string[],
   opts: CommandRunOptions,
 ): FocusResult {
-  const res = runner.run(argv, opts)
-  return ran(res) ? { ok: true } : notFocused('failed', failureText(res))
+  const moved = focusStep(binary, runner, argv, opts, 'failed')
+  return moved.ok ? FOCUSED : moved
+}
+
+/** Runs one host command and gives its stdout, or null when it did not succeed. */
+export type HostRead = (argv: string[], opts: CommandRunOptions) => string | null
+
+/** A {@link HostRead} over {@link quietRun}: what a part that only needs the answer uses. */
+export function quietRead(runner: CommandRunner): HostRead {
+  return (argv, opts) => quietRun(runner, argv, opts)
 }
 
 /**
- * The three focus parts of a host from one function. `attempt` finds the session and, when
- * `act` is true, brings it forward; with `act` false it stops before the host call that moves
- * something. What it throws becomes `failed`.
+ * A {@link HostRead} for a focus part's lookups. It reads like {@link quietRead}, so a host's
+ * lookup code serves `find` and focus alike, and it keeps the {@link focusFailure} of the
+ * first command that did not succeed, which says whether the host answered at all. One
+ * command is run once: a repeat with the same arguments gets the first answer.
+ */
+export function focusReader(
+  binary: string,
+  runner: CommandRunner,
+): { read: HostRead; failure(): Err<FocusFailure> | undefined } {
+  let failure: Err<FocusFailure> | undefined
+  const seen = new Map<string, string | null>()
+  return {
+    read(argv, opts) {
+      const key = argv.join('\0')
+      const before = seen.get(key)
+      if (before !== undefined) return before
+      const step = focusStep(binary, runner, argv, opts, 'host-unavailable')
+      if (!step.ok) failure ??= step
+      seen.set(key, step.ok ? step.value : null)
+      return step.ok ? step.value : null
+    },
+    failure: () => failure,
+  }
+}
+
+function errorMessage(thrown: unknown): string {
+  return thrown instanceof Error ? thrown.message : String(thrown)
+}
+
+/** The `focus` part each `focusResult` and `canFocus` built by {@link focusParts} came with. */
+const BUILT_WITH = new WeakMap<object, HostParts['focus']>()
+
+/**
+ * The three focus parts of a host from one function, so the boolean and the reason cannot
+ * disagree. `attempt` finds the session and, when `act` is true, brings it forward; with `act`
+ * false it stops before the host call that moves something. `this` is the host. What it throws
+ * becomes `failed`.
  */
 export function focusParts(
-  attempt: (query: FindQuery, act: boolean) => FocusResult,
+  attempt: (this: Host, query: FindQuery, act: boolean) => FocusResult,
 ): Pick<HostParts, 'focus' | 'focusResult' | 'canFocus'> {
-  const safely = (query: FindQuery, act: boolean): FocusResult => {
+  const safely = (host: Host, query: FindQuery, act: boolean): FocusResult => {
     try {
-      return attempt(query, act)
-    } catch (err) {
-      return notFocused('failed', err instanceof Error ? err.message : String(err))
+      return attempt.call(host, query, act)
+    } catch (thrown) {
+      return notFocused('failed', errorMessage(thrown))
     }
   }
-  return {
-    focus: (query) => safely(query, true).ok,
-    focusResult: (query) => safely(query, true),
-    canFocus: (query) => safely(query, false),
+  const parts = {
+    focus(this: Host, query: FindQuery): boolean {
+      return safely(this, query, true).ok
+    },
+    focusResult(this: Host, query: FindQuery): FocusResult {
+      return safely(this, query, true)
+    },
+    canFocus(this: Host, query: FindQuery): FocusResult {
+      return safely(this, query, false)
+    },
   }
+  BUILT_WITH.set(parts.focusResult, parts.focus)
+  BUILT_WITH.set(parts.canFocus, parts.focus)
+  return parts
+}
+
+/**
+ * A reason-giving part of `host`, unless it was built together with a `focus` the host no
+ * longer has: a host made by spreading another and replacing `focus` must not be answered by
+ * the original's logic.
+ */
+function reasonPart<P extends 'focusResult' | 'canFocus'>(
+  host: Host,
+  part: P,
+): HostParts[P] | undefined {
+  const fn = host[part]
+  if (fn === undefined) return undefined
+  const builtWith = BUILT_WITH.get(fn)
+  return builtWith === undefined || builtWith === host.focus
+    ? (fn.bind(host) as HostParts[P])
+    : undefined
 }
 
 /**
  * Brings a session forward on any host and says why when it did not. A host without the
- * `focus` part answers `unsupported`; one with only the boolean `focus` answers `failed`
- * with no reason, since it gives none.
+ * `focus` part answers `unsupported`. One with only the boolean `focus` gives no reason, so
+ * its `find` is asked: nothing there is `not-found`, anything else `failed`.
  */
 export function tryFocus(host: Host, query: FindQuery): FocusResult {
-  if (host.focusResult !== undefined) return host.focusResult(query)
+  const focusResult = reasonPart(host, 'focusResult')
+  if (focusResult !== undefined) return focusResult(query)
   if (host.focus === undefined) return focusUnsupported(host)
-  return host.focus(query) ? { ok: true } : notFocused('failed')
+  if (host.focus(query)) return FOCUSED
+  return (
+    notShownByFind(host, query) ??
+    notFocused(
+      'failed',
+      `Host '${host.name}' did not bring the session forward and gave no reason.`,
+    )
+  )
 }
 
 /**
@@ -497,14 +658,21 @@ export function tryFocus(host: Host, query: FindQuery): FocusResult {
  * ({@link HostParts.canFocus}). A host with only the boolean `focus` is asked through `find`.
  */
 export function checkFocus(host: Host, query: FindQuery): FocusResult {
-  if (host.canFocus !== undefined) return host.canFocus(query)
+  const canFocus = reasonPart(host, 'canFocus')
+  if (canFocus !== undefined) return canFocus(query)
   if (host.focus === undefined) return focusUnsupported(host)
-  if (host.find === undefined) return { ok: true }
-  return host.find(query).length > 0 ? { ok: true } : notFocused('not-found')
+  return notShownByFind(host, query) ?? FOCUSED
+}
+
+/** `not-found` when the host has a `find` and it shows nothing for the query. */
+function notShownByFind(host: Host, query: FindQuery): Err<FocusFailure> | undefined {
+  return host.find !== undefined && host.find(query).length === 0
+    ? noSessionToFocus(query)
+    : undefined
 }
 
 function focusUnsupported(host: Host): FocusResult {
-  return notFocused('unsupported', `host '${host.name}' cannot ${HOST_PART_ACTION.focus}`)
+  return notFocused('unsupported', new HostPartMissing(host.name, 'focus').message)
 }
 
 /**
