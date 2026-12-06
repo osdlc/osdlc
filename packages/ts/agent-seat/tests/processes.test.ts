@@ -6,15 +6,15 @@ import { describe, expect, test } from 'vitest'
 
 import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 
-import type { Host, SessionListing } from '../src/contract.ts'
 import {
-  listHarnessProcesses,
   lsofCwdArgv,
   psDetailsArgv,
   psFirstArgArgv,
   psProcessTableArgv,
-  type ListHarnessProcessesOptions,
-} from '../src/processes.ts'
+} from '@osdlc/process-table'
+
+import type { Host, SessionListing } from '../src/contract.ts'
+import { listHarnessProcesses, type ListHarnessProcessesOptions } from '../src/processes.ts'
 
 const ok = (stdout = ''): CommandResult => ({ exitCode: 0, stdout, stderr: '' })
 const ID = '0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f'
@@ -320,6 +320,10 @@ describe('listHarnessProcesses', () => {
             '',
           ].join('\0'),
           '/proc/503/cmdline': ['/home/me/my tools/claude', ''].join('\0'),
+          // A process that is still there has a `stat`, whoever owns it.
+          '/proc/501/stat': '501 (claude) S 500',
+          '/proc/502/stat': '502 (claude) S 1',
+          '/proc/503/stat': '503 (claude) S 1',
         })[path] ?? null,
     })
     expect(calls).toEqual([psProcessTableArgv('linux')])

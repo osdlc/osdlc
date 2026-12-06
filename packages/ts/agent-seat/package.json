@@ -64,6 +64,7 @@
     "@osdlc/detect-harness": "workspace:^",
     "@osdlc/etag-write": "workspace:^",
     "@osdlc/path-guard": "workspace:^",
+    "@osdlc/process-table": "workspace:^",
     "@osdlc/result": "workspace:^",
     "@osdlc/typed-git": "workspace:^",
     "zod": "catalog:"

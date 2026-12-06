@@ -120,6 +120,9 @@ also names Cursor's install folder. A subcommand that runs no session is left ou
 background `app-server`, `claude mcp serve`, `opencode serve`, `pi install` and the like.
 The rules live in `@osdlc/detect-harness` (`harnessOfCommand`).
 
+The process table, and each process's terminal, environment and folder, are read by
+[`@osdlc/process-table`](https://www.npmjs.com/package/@osdlc/process-table).
+
 `ps` joins a command line's arguments with spaces, which hides two things. Both are settled
 by what the system knows exactly: every argument on Linux (`/proc/<pid>/cmdline`), the first
 argument alone on macOS.
@@ -161,6 +164,9 @@ program called `pi`.
   `processes` is then empty.
 - An id read from a command line is read from words. A prompt on the command line that
   holds a session flag can be taken for one. Claude Code's file is not affected.
+- A harness process that exits, or replaces itself with another program, between the read
+  of the table and the read of its details is still listed. Its `tty` and `sessionId` are
+  then null, and its `cwd` too when it has exited.
 - Reading takes a few tenths of a second on a machine with several hundred processes: one
   `ps`, then one `ps` and one `lsof` over the harness processes alone. Listing the hosts
   takes longer than that.
@@ -168,7 +174,8 @@ program called `pi`.
 ## In a test
 
 `ListHarnessProcessesOptions` lets a test replace `ps`, `lsof` and the file reads, and this
-package's own tests do. For code that calls `listHarnessProcesses`, it is simpler to take the
+package's own tests do. `@osdlc/process-table` exports the argument lists a fake `ps` is
+called with (`psProcessTableArgv` and the others). For code that calls `listHarnessProcesses`, it is simpler to take the
 function as a parameter and pass a fake that returns a listing:
 
 ```ts
