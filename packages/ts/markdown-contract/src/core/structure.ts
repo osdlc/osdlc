@@ -5,7 +5,8 @@
  * `Spec[]`, and the `children` below, and reports the `structure/*` findings:
  *
  *   - section presence         — `structure/section-missing`
- *   - order                    — `structure/section-order` (from `order`, `allowUnknown`, gaps)
+ *   - order                    — `structure/section-order` (from `order` and gaps)
+ *   - undeclared sections      — `structure/section-unknown` (under `allowUnknown: false`)
  *   - gap counts               — `structure/gap-count`
  *   - repeat counts            — `structure/repeat-count`
  *   - duplicates and aliases   — `structure/duplicate-section`
@@ -266,13 +267,13 @@ function checkOrderAndUnknowns(
   }
 }
 
-/** One `structure/section-order` per undeclared section, on a level with no gap that forbids them. */
+/** One `structure/section-unknown` per undeclared section, on a level with no gap that forbids them. */
 function emitStrayUnknowns(assigned: Assigned[], ctx: Ctx, out: Finding[]): void {
   for (const a of assigned) {
     if (a.slotIdx === null) {
       out.push(
         ctx.finding({
-          id: 'structure/section-order',
+          id: 'structure/section-unknown',
           message: `unexpected unknown section ‘${a.node.name}’; unknown sections are not permitted here`,
           pos: a.node.pos,
         }),
@@ -331,7 +332,7 @@ function checkRecognizedRelative(assigned: Assigned[], ctx: Ctx, out: Finding[])
  *     never arrives is only `structure/section-missing`.
  *   - An undeclared section skips optional and filled repeatable slots, and is counted toward a
  *     gap it reaches. Where a required slot or the end stops it, it gets
- *     `structure/section-order` under `allowUnknown: false`.
+ *     `structure/section-unknown` under `allowUnknown: false`.
  *   - A declared section for a slot that undeclared sections skipped, before any declared
  *     section fills a slot, sends the walk back to where they started. Under
  *     `allowUnknown: true` the gap count they added is taken back. Under `allowUnknown: false`
@@ -515,7 +516,7 @@ function checkStrict(
       if (!allowUnknown) {
         out.push(
           ctx.finding({
-            id: 'structure/section-order',
+            id: 'structure/section-unknown',
             message: `unexpected section ‘${node.name}’ in the strict prefix; extras are only permitted after a gap`,
             pos: node.pos,
           }),
@@ -552,7 +553,7 @@ function admitPastSequence(
   if (slotIdx === null && !lastWasGap && !allowUnknown) {
     out.push(
       ctx.finding({
-        id: 'structure/section-order',
+        id: 'structure/section-unknown',
         message: `unexpected section ‘${node.name}’ after the declared sequence`,
         pos: node.pos,
       }),

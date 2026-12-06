@@ -15,6 +15,7 @@ import type { Ctx, Finding, FindingLevel, SourcePos } from './types.js'
 export const STRUCTURE_LEVELS: Record<string, FindingLevel> = {
   'structure/section-missing': 'error',
   'structure/section-order': 'error',
+  'structure/section-unknown': 'error',
   'structure/duplicate-section': 'error',
   'structure/key-collision': 'error',
   'structure/anchor-missing': 'error',

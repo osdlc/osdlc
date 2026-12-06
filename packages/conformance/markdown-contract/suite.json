@@ -243,7 +243,7 @@
           "expect": {
             "findings": [
               {
-                "id": "structure/section-order",
+                "id": "structure/section-unknown",
                 "level": "error",
                 "line": 5
               }
@@ -269,7 +269,7 @@
           "expect": {
             "findings": [
               {
-                "id": "structure/section-order",
+                "id": "structure/section-unknown",
                 "level": "error",
                 "line": 5
               }

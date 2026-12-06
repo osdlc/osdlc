@@ -108,7 +108,9 @@ The files in [`examples/`](./examples) run as tests and use every export.
 - **body**: a grammar from `sections(levelOptions, specs)`. A spec is
   `section(name, options)`, `optional(spec)`, `oneOf(names)` or `gap()`.
   `order` is `strict`, `recognized-relative` or `none`, and `allowUnknown`
-  says whether undeclared sections may appear. `LENIENT`, `STRICT`,
+  says whether undeclared sections may appear. Where they may not, each one
+  is a `structure/section-unknown` finding. A declared section out of its
+  declared order is `structure/section-order`. `LENIENT`, `STRICT`,
   `lenientBody`, `strictBody` and `optionalSection` are shorthands.
 - **content leaves**, in a section's `content`: `table({ columns, cells,
   minRows })`, `list({ everyItem, minItems })`, `code({ lang })` and

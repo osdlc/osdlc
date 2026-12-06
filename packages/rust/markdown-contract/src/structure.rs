@@ -5,7 +5,8 @@
 //! `Spec[]`, recursing through `children`, and emits the `structure/*` findings:
 //!
 //! - section presence       — `structure/section-missing`
-//! - ordering               — `structure/section-order` (order × allowUnknown × gap)
+//! - ordering               — `structure/section-order` (order × gap)
+//! - undeclared sections    — `structure/section-unknown` (under `allowUnknown: false`)
 //! - gap windows            — `structure/gap-count`
 //! - duplicates / aliases   — `structure/duplicate-section`
 //! - camelCase collisions   — `structure/key-collision`
@@ -286,7 +287,7 @@ fn check_order_and_unknowns(
     }
 }
 
-/// One `structure/section-order` per unknown section on a gap-less, unknown-forbidding level.
+/// One `structure/section-unknown` per unknown section on a gap-less, unknown-forbidding level.
 fn emit_stray_unknowns(
     assigned: &[Assigned<'_>],
     level_hint: Option<&str>,
@@ -297,7 +298,7 @@ fn emit_stray_unknowns(
         if a.slot_idx.is_none() {
             out.push(ctx.finding(
                 FindingSpec::new(
-                    "structure/section-order",
+                    "structure/section-unknown",
                     format!(
                         "unexpected unknown section ‘{}’; unknown sections are not permitted here",
                         a.node.name
@@ -390,8 +391,8 @@ struct Detour {
 ///     the early section is out of order and gets `structure/section-order`. A passed slot
 ///     that never arrives is only `structure/section-missing`.
 ///   - An unknown section skips optional and filled repeatable slots, and is counted toward
-///     a gap it reaches. Where a required slot or the end stops it, it is reported under
-///     `allow_unknown: false`.
+///     a gap it reaches. Where a required slot or the end stops it, it gets
+///     `structure/section-unknown` under `allow_unknown: false`.
 ///   - A declared section for a slot that unknown sections skipped, before any declared
 ///     section fills a slot, sends the walk back to where they started. Under
 ///     `allow_unknown: true` the gap count they added is taken back. Under
@@ -575,7 +576,7 @@ fn check_strict(
             if !allow_unknown {
                 out.push(ctx.finding(
                     FindingSpec::new(
-                        "structure/section-order",
+                        "structure/section-unknown",
                         format!(
                             "unexpected section ‘{}’ in the strict prefix; extras are only permitted after a gap",
                             node.name
@@ -618,7 +619,7 @@ fn admit_past_sequence(
         out.push(
             ctx.finding(
                 FindingSpec::new(
-                    "structure/section-order",
+                    "structure/section-unknown",
                     format!(
                         "unexpected section ‘{}’ after the declared sequence",
                         node.name
@@ -1022,7 +1023,7 @@ mod tests {
         let fail = "## Title\n\nQ2 platform review.\n\n## Risks\n\nCapacity headroom is thin.\n\n## Overview\n\nWhere the platform stands this quarter.\n\n## Status\n\nOn track.\n\n## Appendix\n\nSource dashboards.";
         assert_eq!(
             brief(&validate(fail, &c, "status.md")),
-            vec![("structure/section-order", FindingLevel::Error, Some(5))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(5))]
         );
     }
 
@@ -1047,7 +1048,7 @@ mod tests {
         let fail = "## Title\n\nThe widget pipeline.\n\n## Risks\n\nThings that could go wrong.\n\n## Overview\n\nWhat the pipeline does and why.\n\n## Status\n\nShipped.";
         assert_eq!(
             brief(&validate(fail, &c, "docs/sample.md")),
-            vec![("structure/section-order", FindingLevel::Error, Some(5))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(5))]
         );
     }
 
@@ -1402,7 +1403,7 @@ mod tests {
         let fail = "## Overview\n\nok\n\n## Surprise\n\nnot declared\n";
         assert_eq!(
             brief(&validate(fail, &c, "note.md")),
-            vec![("structure/section-order", FindingLevel::Error, Some(5))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(5))]
         );
     }
 
@@ -1531,7 +1532,7 @@ mod tests {
         let findings = validate("## A\n\n## B\n\n## X\n\n## D\n", &c, "s.md");
         assert_eq!(
             brief(&findings),
-            vec![("structure/section-order", FindingLevel::Error, Some(5))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(5))]
         );
         assert_eq!(
             findings[0].message,
@@ -1596,7 +1597,7 @@ mod tests {
         let findings = validate("## A\n\n## X\n\n## B\n\n## C\n", &c, "s.md");
         assert_eq!(
             brief(&findings),
-            vec![("structure/section-order", FindingLevel::Error, Some(3))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(3))]
         );
         assert_eq!(
             findings[0].message,
@@ -1619,7 +1620,7 @@ mod tests {
         assert!(validate(source, &strict_open(specs()), "s.md").is_empty());
         assert_eq!(
             brief(&validate(source, &strict(specs()), "s.md")),
-            vec![("structure/section-order", FindingLevel::Error, Some(3))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(3))]
         );
     }
 }

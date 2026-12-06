@@ -17,6 +17,7 @@ use crate::finding::{Finding, FindingLevel, SourcePos};
 pub(crate) const STRUCTURE_LEVELS: &[(&str, FindingLevel)] = &[
     ("structure/section-missing", FindingLevel::Error),
     ("structure/section-order", FindingLevel::Error),
+    ("structure/section-unknown", FindingLevel::Error),
     ("structure/duplicate-section", FindingLevel::Error),
     ("structure/key-collision", FindingLevel::Error),
     ("structure/anchor-missing", FindingLevel::Error),

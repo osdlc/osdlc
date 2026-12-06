@@ -221,7 +221,7 @@ mod tests {
                 // the leaf's own description beats the section's absence
                 ("content/table/min-rows", Some("one row per touched file")),
                 // an unknown section: the body root's description
-                ("structure/section-order", Some("the standard shape")),
+                ("structure/section-unknown", Some("the standard shape")),
             ]
         );
     }
