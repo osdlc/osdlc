@@ -1,6 +1,6 @@
 # yaml-splice, version 0
 
-**Status: in force for the Rust crate from 0.5.** The rules below are what the family reads by. The
+**Status: in force for the Rust crate and the TypeScript package from 0.5.** The rules below are what the family reads by. The
 "Where the implementations stand" section says what each implementation does today. It lives
 here, beside its [conformance cases](README.md).
 
@@ -68,15 +68,13 @@ Each is deliberate and has cases:
 
 ## Where the implementations stand
 
-| Rule                                    | `yaml-splice` (Rust) 0.5 |
-| --------------------------------------- | ------------------------ |
-| Well-formed YAML 1.2                    | Yes                      |
-| Duplicate keys refused                  | Yes                      |
-| Exact integers                          | Yes, `Value::BigInt`     |
-| Alias limit                             | Yes, 10,000 nodes        |
-| Keys that are not distinct text refused | Yes                      |
-| Merge keys not applied                  | Yes                      |
+| Rule                                    | `yaml-splice` (Rust) 0.5 | `@osdlc/yaml-splice` (TypeScript) 0.5 |
+| --------------------------------------- | ------------------------ | ------------------------------------- |
+| Well-formed YAML 1.2                    | Yes                      | Yes                                   |
+| Duplicate keys refused                  | Yes                      | Yes                                   |
+| Exact integers                          | Yes, `Value::BigInt`     | Yes, `bigint`                         |
+| Alias limit                             | Yes, 10,000 nodes        | Yes, 10,000 nodes                     |
+| Keys that are not distinct text refused | Yes                      | Yes                                   |
+| Merge keys not applied                  | Yes                      | Yes                                   |
 
-The TypeScript package `@osdlc/yaml-splice` 0.4 runs the Rust crate 0.4 built to WebAssembly,
-so it reads as that crate did: duplicate keys keep the last value, integers wider than `i64`
-read as the nearest float, and collection keys read as `[…]`.
+Both pass every case of every section, with no skips.

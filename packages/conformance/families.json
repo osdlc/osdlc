@@ -116,7 +116,8 @@
     "reference": "rust",
     "generator": "cargo run -p yaml-splice --example conformance-write",
     "implementations": [
-      { "language": "rust", "dir": "packages/rust/yaml-splice", "name": "yaml-splice" }
+      { "language": "rust", "dir": "packages/rust/yaml-splice", "name": "yaml-splice" },
+      { "language": "ts", "dir": "packages/ts/yaml-splice", "name": "@osdlc/yaml-splice" }
     ]
   }
 }

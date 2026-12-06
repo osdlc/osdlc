@@ -4,12 +4,14 @@ Edit fields of a YAML mapping in place, on bytes, so every byte outside the edit
 it was. [SPEC.md](SPEC.md) states what the family reads and writes, and where it departs from
 the YAML specification.
 
-| Implementation            | Language | Directory                   |
-| ------------------------- | -------- | --------------------------- |
-| `yaml-splice` (reference) | Rust     | `packages/rust/yaml-splice` |
+| Implementation            | Language   | Directory                   |
+| ------------------------- | ---------- | --------------------------- |
+| `yaml-splice` (reference) | Rust       | `packages/rust/yaml-splice` |
+| `@osdlc/yaml-splice`      | TypeScript | `packages/ts/yaml-splice`   |
 
-The TypeScript package `@osdlc/yaml-splice` is the Rust crate built to WebAssembly, so it is a
-binding, not a second implementation, and runs no cases here yet.
+Both implementations run every section: the crate in `tests/family.rs`, the package in
+`tests/conformance.test.ts`. The TypeScript package reads with the npm `yaml` package (v2) and
+ports the crate's edit code; it is a second implementation, not a binding.
 
 ## Sections
 
