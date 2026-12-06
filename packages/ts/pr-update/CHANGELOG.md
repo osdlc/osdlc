@@ -1,5 +1,27 @@
 # @osdlc/pr-update
 
+## 0.20.4
+
+### Patch Changes
+
+- 67b86c6: Fixed: a run's cleanup of a killed run's scratch worktree judged the killed run by its pid alone,
+  so when another process had since taken that pid, the worktree stayed until a prune removed it.
+  It now judges by prune's rule: the run is over when no process has the pid, or when the process
+  with it started more than 10 minutes after the time in the worktree's `<pid>.<time>` name. A
+  scratch worktree not named `<pid>.<time>` now stays, as prune leaves it.
+- Updated dependencies [e798e91]
+- Updated dependencies [4a5a1c7]
+  - @osdlc/agent-call@0.17.0
+  - @osdlc/agent-seat@0.14.0
+  - @osdlc/config-layers@0.13.1
+
+## 0.20.3
+
+### Patch Changes
+
+- Updated dependencies [b1bc2bc]
+  - @osdlc/agent-seat@0.13.0
+
 ## 0.20.2
 
 ### Patch Changes

@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.4.1...yaml-splice/v0.5.0) - 2026-12-06
+
+### Other
+
+- fixes from the reviews of both implementations
+- the edit cases join the conformance family
+- yaml-splice 0.5: read YAML as the spec says
+- import the YAML test suite as a conformance family
+
+The reader now follows YAML 1.2.2 and its core schema, as the `yaml-splice`
+conformance family's SPEC.md states, checked against the YAML test suite.
+
+### Changed (breaking)
+
+- A mapping that repeats a key is refused by every entry point:
+  `parse`, `parse_mapping` and `parse_with_spans` return
+  `ParseError::DuplicateKey`, and an edit returns `EditError::MalformedYaml`.
+  Two keys are the same when they are equal scalars of the same type:
+  `a`/`'a'`, `~`/`null`, `1`/`0x1`, `.nan`/`.NaN`, an alias of a key.
+- A mapping with a sequence or a mapping as a key is refused,
+  `ParseError::CollectionKey`. It used to be read with the key `[…]`.
+- A mapping with two different keys that read as the same text (`1`/`'1'`,
+  `1`/`1.0`) is refused, `ParseError::KeyCollision`. The last one used to win.
+- A scalar key reads as the npm `yaml` package's `toJS` writes it: a null key
+  is `""` (was `"null"`), and `.nan`, `.inf` and `-0.0` are `NaN`,
+  `Infinity` and `0`.
+- An integer too wide for `i64` is the new `Value::BigInt`, exact, instead of
+  the nearest `Value::Float`. `Value` gains the variant, so a `match` over it
+  needs an arm. The `serde_json` bridge gives one for a `u64` above
+  `i64::MAX`.
+- `EditError::AmbiguousKey` is now only for keys equal ignoring case; a
+  literal duplicate is `MalformedYaml`.
+
+### Added
+
+- `Value::BigInt` and `BigInt` (`is_negative`, `digits`, `to_f64`, `Display`).
+- `Value::integer(text)`: a decimal integer as `Int` or `BigInt`.
+- `Value::key_text()`: the text a scalar reads as when it is a key.
+- `ParseError::CollectionKey` and `ParseError::KeyCollision`.
+
+### Fixed
+
+- Removing the only element of a flow collection followed by a comment
+  (`a: {b: 1} # note`) removed it; it was refused, or panicked when the
+  comment held a character wider than one byte.
+
+### Removed
+
+- `parse_strict`, `parse_mapping_strict` and `parse_with_spans_strict`: the
+  plain functions are strict now. Call `parse`, `parse_mapping` and
+  `parse_with_spans`.
+- `Parsed::duplicate_keys`: a document with a duplicate key no longer parses.
+
 ## [0.4.1](https://github.com/osdlc/osdlc/compare/yaml-splice/v0.4.0...yaml-splice/v0.4.1) - 2026-11-22
 
 ### Other

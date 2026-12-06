@@ -6,9 +6,7 @@
     "markdown-contract": "the Rust crate is at 0.4.3 and the TypeScript package at 0.7.8; the suite's cases pass on both, and the next Rust minor release levels them",
     "file-lock": "the TypeScript package is at 0.5 for sameProcess's toleranceMs (osdlc#1180); the Rust crate (0.4.2) has no sameProcess, and its next minor release levels them"
   },
-  "unmigrated": [
-    "packages/ts/yaml-splice"
-  ],
+  "unmigrated": [],
   "skipScan": {
     "packages/ts/conformance-suites": "the checker's own tests hold suite paths and fixture paths as test data",
     "packages/ts/package-checks": "its tests hold suite paths and fixture paths as test data"

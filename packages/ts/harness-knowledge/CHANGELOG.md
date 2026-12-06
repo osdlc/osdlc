@@ -1,5 +1,11 @@
 # @osdlc/harness-knowledge
 
+## 0.4.0
+
+### Minor Changes
+
+- c4be6e1: Two new subjects: `cli/process`, how a running harness shows in the process table (Claude Code, Codex CLI, Cursor, OpenCode, Pi), and `cli/process-record`, the file a harness keeps per running process that names its session (Claude Code).
+
 ## 0.3.0
 
 ### Minor Changes
