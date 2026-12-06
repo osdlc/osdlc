@@ -1,5 +1,4 @@
-# Checks the Cargo workspace under packages/rust/, and the wasm built from it
-# that packages/ts/yaml-splice/ commits, on
+# Checks the Cargo workspace under packages/rust/ on
 # every pull request and push to main. It also runs when the markdown-contract corpus changes,
 # because the markdown-contract crate's tests read it, and when a
 # conformance suite under packages/conformance/ changes, because the crates' tests read those. The
@@ -114,7 +113,7 @@ jobs:
               files='*'
               ;;
           esac
-          if [ "$files" = '*' ] || grep -qE '^(packages/rust/|packages/conformance/|packages/ts/conformance-suites/|packages/ts/yaml-splice/wasm/|packages/ts/markdown-contract/corpus/|\.github/workflows/(rust-ci|rust-ci-core|release-plz)\.yml$|\.github/actions/rust-|scripts/crates-io-|packages/ts/package-checks/|packages/ts/command-seam/|(package-checks\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$)' <<<"$files"; then
+          if [ "$files" = '*' ] || grep -qE '^(packages/rust/|packages/conformance/|packages/ts/conformance-suites/|packages/ts/markdown-contract/corpus/|\.github/workflows/(rust-ci|rust-ci-core|release-plz)\.yml$|\.github/actions/rust-|scripts/crates-io-|packages/ts/package-checks/|packages/ts/command-seam/|(package-checks\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$)' <<<"$files"; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
@@ -246,19 +245,9 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
-  # yaml-splice-wasm is a wasm-bindgen crate. The other jobs build it for the
-  # host target only. This job runs the whole build.sh pipeline (cargo for
-  # wasm32, wasm-bindgen, wasm-opt) and checks that the result equals the wasm
-  # committed in packages/ts/yaml-splice/wasm/, so the npm package ships what
-  # its source builds. On a difference it uploads the rebuilt files.
-  # It also builds vfs-seam, vfs-walk, markdown-vault-fs, markdown-corpus and
-  # markdown-contract for wasm32 without default features.
-  #
-  # A version bump alone changes the wasm bytes: cargo hashes each crate's
-  # version into the crate hash it gives rustc (`-C metadata`), and that hash
-  # reaches symbol hashes and code layout. The release pull request bumps
-  # versions, so the `release-pr` job in release-plz.yml rebuilds the wasm
-  # and commits it to the release branch, and this check passes there too.
+  # Builds vfs-seam, vfs-walk, markdown-vault-fs, markdown-corpus and
+  # markdown-contract for wasm32 without default features: the build a wasm
+  # host reads a vault through. The other jobs build for the host target only.
   wasm:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -277,33 +266,11 @@ jobs:
 
       - uses: ./.github/actions/rust-build-cache
 
-      # wasm-bindgen and wasm-opt at the versions build.sh requires.
-      - uses: ./.github/actions/rust-wasm-tools
-
-      - name: Build the wasm with build.sh
-        run: bash packages/rust/yaml-splice-wasm/build.sh
-
       # The crates a wasm host reads a vault through. Without `native` they do
       # no I/O of their own.
       - name: Build the vault crates for wasm32
         working-directory: packages/rust
         run: cargo build -p vfs-seam -p vfs-walk -p markdown-vault-fs -p markdown-corpus -p markdown-contract --no-default-features --target wasm32-unknown-unknown --locked
-
-      - name: The committed wasm matches the rebuild
-        run: |
-          set -euo pipefail
-          if [ -n "$(git status --porcelain -- packages/ts/yaml-splice/wasm/)" ]; then
-            git status --short -- packages/ts/yaml-splice/wasm/
-            echo "::error::packages/ts/yaml-splice/wasm/ differs from a rebuild. Run packages/rust/yaml-splice-wasm/build.sh and commit the result, or take the rebuilt files from this run's yaml-splice-wasm artifact."
-            exit 1
-          fi
-
-      - name: Upload the rebuilt wasm
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: yaml-splice-wasm
-          path: packages/ts/yaml-splice/wasm/
 
   # Runs release-plz as the release workflow does, but without publishing,
   # tagging or pushing, so a bad release-plz.toml fails here and not after

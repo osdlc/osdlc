@@ -7,6 +7,11 @@ created: 2026-10-17
 
 # D-01: Name and scope
 
+From 0.5, [D-08](D-08-native-typescript.md) replaces the last point and its
+reasons: the package is a second implementation of the `yaml-splice` family,
+held to the family's cases, not a binding to the crate. It also reads values,
+with `parseYaml`, and [D-07](D-07-nested-edits.md) added nested edits.
+
 ## Decision
 
 - The package is `@osdlc/yaml-splice`. It edits the top-level fields of one

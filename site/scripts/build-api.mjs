@@ -31,8 +31,7 @@ if (only !== 'rust') await typedoc()
 
 function rustdoc() {
   const rust = join(packages, 'rust')
-  // The wasm wrapper is not published; its page would be noise.
-  execFileSync('cargo', ['doc', '--no-deps', '--workspace', '--exclude', 'yaml-splice-wasm'], {
+  execFileSync('cargo', ['doc', '--no-deps', '--workspace'], {
     cwd: rust,
     stdio: 'inherit',
   })

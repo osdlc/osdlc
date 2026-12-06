@@ -2,9 +2,13 @@
 
 Edit fields of a YAML mapping in place, on bytes, at the top level or nested
 by path. Set, remove or rename a field, and every byte outside the edited span stays as it was:
-comments, key order, quoting, a byte-order mark and line endings. It runs the
-`yaml-splice` Rust crate as WebAssembly, so it has no runtime dependencies and
-no native code.
+comments, key order, quoting, a byte-order mark and line endings. It also
+reads a YAML document to a value, the way the editor reads it.
+
+It is native TypeScript on the [`yaml`](https://www.npmjs.com/package/yaml)
+package (v2), its one dependency. It implements the `yaml-splice` conformance
+family's spec, as the Rust crate [`yaml-splice`](https://crates.io/crates/yaml-splice)
+does, and both pass the same cases.
 
 ## Why
 
@@ -23,12 +27,9 @@ frontmatter, config files, and tools that sync metadata into notes.
 
 When not to use it:
 
-- To read values. Use a YAML parser, such as `yaml`.
-- To edit inside a sequence or a flow collection (`{a: 1}`, `[a, b]`). Paths
-  go through block mappings only for now; anything else is refused as
-  `UnsupportedPath`.
-- In a browser or through a bundler such as Vite. This release loads under
-  Node.js and Bun only (see Runtimes and platforms).
+- To build or reformat a whole document. Use `yaml`'s Document API.
+- To read YAML 1.1 values (`yes`, `0777` as octal) or tags such as
+  `!!timestamp`. The reader follows the YAML 1.2 core schema only.
 
 ## Install
 
@@ -38,7 +39,7 @@ npm install @osdlc/yaml-splice
 
 `pnpm add @osdlc/yaml-splice` and `yarn add @osdlc/yaml-splice` work too.
 
-ESM only. Node.js 22 or later, or Bun.
+ESM only. Node.js 22 or later.
 
 ## Quick start
 
@@ -58,14 +59,69 @@ assert.equal(new TextDecoder().decode(out.bytes), "name: 'Draft'  # shown in the
 assert.equal(out.changed, true)
 ```
 
-More in `examples/`: setting values, nested edits by path, removing and renaming in one batch, and
-handling refusals.
+Nested edits go by path, through mappings, sequences and flow collections:
+
+```ts
+import assert from 'node:assert/strict'
+
+import { editYaml } from '@osdlc/yaml-splice'
+
+const source = new TextEncoder().encode('server:\n  ports: [80, 443]  # public\n')
+
+const out = editYaml(source, [{ SetPath: { path: ['server', 'ports', 1], value: 8443 } }])
+
+assert.equal(new TextDecoder().decode(out.bytes), 'server:\n  ports: [80, 8443]  # public\n')
+```
+
+More in `examples/`: setting values, nested edits by path, removing and
+renaming in one batch, matching keys exactly, handling refusals, and reading a
+document.
+
+## Reading a document
+
+`parseYaml` reads one document to a value, by the same rules the editor reads
+it with:
+
+```ts
+import assert from 'node:assert/strict'
+
+import { parseYaml, YamlLoadError } from '@osdlc/yaml-splice'
+
+const value = parseYaml('title: Notes\nversion: 3\nratio: 0.5\ntags: [a, b]\n')
+
+assert.deepEqual(
+  value,
+  new Map<string, unknown>([
+    ['title', 'Notes'],
+    ['version', 3n],
+    ['ratio', 0.5],
+    ['tags', ['a', 'b']],
+  ]),
+)
+
+assert.throws(
+  () => parseYaml('a: 1\na: 2\n'),
+  (err) => err instanceof YamlLoadError && err.kind === 'duplicate_key',
+)
+```
+
+- Integers are `bigint`, exact at any size; floats are `number`.
+- A mapping is a `Map` with string keys, in source order. A scalar key reads
+  as its text: `1` as `'1'`, `true` as `'true'`, `~` as `''`.
+- An alias is a copy of what its anchor holds. An empty document is `null`.
+- Refused, with `kind`: `invalid_yaml`, `duplicate_key`, `collection_key` (a
+  sequence or a mapping as a key), `key_collision` (two keys of one mapping
+  with the same text, such as `1` and `'1'`), `multiple_documents`, and
+  `invalid_utf8` for bytes that are not UTF-8. Aliases may expand to at most
+  10,000 nodes in all; past that the document is `invalid_yaml`.
 
 ## API
 
-- `editYaml(source, edits)` takes the document as UTF-8 bytes (`Uint8Array`)
-  and a list of `FieldEdit`s, and returns an `EditOutcome`: the new `bytes` and
-  `changed`. It throws an `EditError` when it refuses.
+- `editYaml(source, edits, options?)` takes the document as UTF-8 bytes
+  (`Uint8Array`) and a list of `FieldEdit`s, and returns an `EditOutcome`:
+  the new `bytes` and `changed`. It throws an `EditError` when it refuses.
+- `EditOptions` is `{ caseSensitive?: boolean }`. Keys match ignoring case
+  unless `caseSensitive` is `true`.
 - `FieldEdit` is one edit: `{ Set: { key, value } }`,
   `{ Remove: { key } }` or `{ Rename: { from, to } }`, or the same at a path:
   `{ SetPath: { path, value } }`, `{ RemovePath: { path } }` or
@@ -73,8 +129,13 @@ handling refusals.
   `['server', 'port']`.
 - `EditPath` is a path: a list of keys (strings) and sequence positions
   (non-negative integers).
-- `EditValue` is the value a `Set` writes: any JSON-shaped value. Maps and
-  lists are written as block YAML under the key.
+- `EditValue` is the value a `Set` writes: `null`, a boolean, a number, a
+  `bigint`, a string, an array, a `Map` with string keys, or a plain object.
+  A `bigint` is an integer, written exactly; a whole `number` below 1e21 is an
+  integer too, and any other finite `number` a float. A `Map` keeps its order;
+  a plain object's keys come in JavaScript's order (integer-like keys first).
+  Maps and lists are written as block YAML under the key, or in flow style
+  inside a flow collection.
 - `EditOutcome` holds `bytes` and `changed`. When no value changed, `bytes`
   equals the input and `changed` is `false`, so a caller can skip the write.
 - `EditError` is the refusal. Its `code` (an `EditErrorCode`) says why, and
@@ -85,12 +146,17 @@ handling refusals.
   `KeyConflict`, `UnrenderableValue`, `PathNotFound`, `PathTypeMismatch`,
   `UnsupportedPath` and `InvalidResult`. A minor release may
   add a code, so give a `switch` over it a `default` branch.
-- Any other error `editYaml` throws is not a refusal and is passed through
-  as is. A `RuntimeError` from the WebAssembly module means it crashed; do
-  not keep calling it as if the edit had been refused.
-- `EditSpan` is `{ start, end }`, in bytes. `RootNotMapping`, `AmbiguousKey`
-  and `KeyConflict` always carry one; `MalformedYaml` and
-  `UnsupportedDocument` carry one when the parser knows the location.
+- `EditSpan` is `{ start, end }`, in bytes, a BOM included. `RootNotMapping`,
+  `AmbiguousKey` and `KeyConflict` carry one, and `UnsupportedDocument`
+  carries one for a directive.
+- `parseYaml(source)` reads a document (a string, or UTF-8 bytes) to a
+  `YamlValue`, or throws a `YamlLoadError`.
+- `YamlValue` is what a document reads as: `null`, a boolean, a `bigint`, a
+  `number`, a string, an array, or a `Map<string, YamlValue>`.
+- `YamlLoadError` is a document the reader refuses. Its `kind`, a
+  `LoadErrorKind`, says why.
+
+Any other error either function throws is a bug, not a refusal.
 
 Each export has TSDoc in the source. Your editor shows it.
 
@@ -98,40 +164,44 @@ Each export has TSDoc in the source. Your editor shows it.
 
 - The edits apply in order, and each one sees the result of the ones before
   it. The batch is atomic: if any edit is refused, nothing is returned.
-- Keys match case-insensitively: `Title` and `title` are the same key. Both
-  sides are lowercased and nothing else is normalized. Two existing keys that
-  differ only in case make an edit of either one `AmbiguousKey`.
+- Keys match case-insensitively by default: `Title` and `title` are the same
+  key. Both sides are lowercased and nothing else is normalized. Two existing
+  keys that differ only in case make an edit of either one `AmbiguousKey`.
 - `Set` on a missing key appends it after the last top-level entry. `Remove`
   of a missing key changes nothing. `Rename` of a missing key is
   `MissingKey`; a rename onto an existing key is `KeyConflict`.
-- A one-segment path is exactly the top-level edit. `SetPath` appends a missing
-  last key to its mapping, creates every missing level, and fills the collection below an
-  empty parent (`a:`, `a: {}`). `RemovePath` of an absent last key changes nothing; a
-  missing parent on a remove or rename is `PathNotFound`. Removing the only key of a mapping leaves
-  `{}`. A path that steps a key into a sequence, an index into a mapping, or
-  anything into a scalar is `PathTypeMismatch`. An empty path, and a path
-  across a sequence or a flow collection, is `UnsupportedPath`.
+- A one-segment path is exactly the top-level edit. `SetPath` appends a
+  missing last key to its mapping, appends an item one past the end of a
+  sequence, and fills the collection below an empty parent (`a:`, `a: {}`,
+  `a: []`). `RemovePath` of an absent last key or item changes nothing; a
+  missing parent on a remove or rename is `PathNotFound`. Removing the only
+  key of a mapping leaves `{}`, and the only item of a sequence `[]`. A path
+  that steps a key into a sequence, an index into a mapping, or anything into
+  a scalar is `PathTypeMismatch`. An empty path, a path through an alias or a
+  merge key, and an edit that would lose a comment inside a flow collection
+  are `UnsupportedPath`.
 - New lines use the document's first line ending (LF or CRLF). A BOM stays at
   byte zero.
+- The document is read as `parseYaml` reads it, so a duplicate key, a
+  collection key or two keys with the same text is `MalformedYaml`.
 - `NaN` and `±Infinity` anywhere in a `Set` value are refused as
   `UnrenderableValue` before any byte is written.
-- An edit the editor cannot read is refused as `InvalidEdit`: a `Set` with
+- An edit that is not well formed is refused as `InvalidEdit`: a `Set` with
   no `value` (or `value: undefined`), a path segment that is not a string or
-  a non-negative integer, an unknown tag, or a `Set` value
-  nested more than 124 levels deep. The last is the JSON decoder's recursion
-  limit (serde_json's 128 levels, less the levels the edit list itself
-  takes).
-- Each edit is checked against what it asked for: the addressed key must read
-  back as set, removed or renamed, and no other key may change value or
-  order. If not, the batch is refused as `InvalidResult` instead of returning
-  a damaged document.
+  a non-negative integer, an unknown tag, a string with a lone surrogate
+  (UTF-8 cannot hold one), a value that holds itself, or a `Set` value whose
+  collections nest more than 124 deep.
+- Each edit is checked against what it asked for: the edited document is read
+  again, and the addressed key must read back as set, removed or renamed with
+  every other value kept. If not, the batch is refused as `InvalidResult`
+  instead of returning a damaged document.
 
 ## How it compares
 
 - [`yaml`](https://www.npmjs.com/package/yaml) keeps comments through its Document
   API, but writes the whole document out again, so quoting, spacing and
-  line endings can change. Use it to read and to build YAML; use this package
-  to change a value in a file a person edits.
+  line endings can change. This package reads with it, and writes only the
+  bytes of the edit.
 - [`yaml-diff-patch`](https://www.npmjs.com/package/yaml-diff-patch) and
   [`yawn-yaml`](https://www.npmjs.com/package/yawn-yaml) keep comments and most
   formatting, but do not promise that the bytes outside the edit are
@@ -141,8 +211,9 @@ Each export has TSDoc in the source. Your editor shows it.
   split the note, edit the YAML bytes here, and put the note back together.
 
 The Rust crate [`yaml-splice`](https://crates.io/crates/yaml-splice) is the
-implementation. This package runs it as WebAssembly, and its tests run the
-crate's conformance corpus.
+reference implementation of the same spec. The family's cases are in
+`packages/conformance/yaml-splice/` in the repository, and this package's tests
+run every one of them.
 
 ## Stability
 
@@ -159,24 +230,24 @@ The experimental exports:
 
 | Claim | Test |
 |---|---|
-| Comments, key order and quoting outside the edit are kept | corpus fixture `a_changed_value_keeps_comments_key_order_and_quoting` |
-| A BOM is kept | corpus fixture `a_bom_is_preserved_and_outside_every_span` |
-| CRLF and mixed line endings are kept | corpus fixtures `crlf_line_endings_survive_outside_the_edited_span`, `mixed_line_endings_are_not_normalized` |
+| Every case of the `yaml-splice` family passes, on the source and on the build | `tests/conformance.test.ts`, `tests/corpus-dist.test.ts` |
+| Comments, key order and quoting outside the edit are kept | family case `a_changed_value_keeps_comments_key_order_and_quoting` |
+| A BOM is kept | family case `a_bom_is_preserved_and_outside_every_span` |
+| CRLF and mixed line endings are kept | family cases `crlf_line_endings_survive_outside_the_edited_span`, `mixed_line_endings_are_not_normalized` |
+| Some edits change one line and nothing else | `tests/index.test.ts`, "checks on the family edit cases" |
 | An edit that changes no value returns the input bytes | `tests/index.test.ts`, "a semantic no-op …" |
 | Non-finite numbers are refused before any write | `tests/index.test.ts`, "a non-finite number in a Set value" |
-| `EditErrorCode` lists every refusal the crate has | `tests/index.test.ts`, "EditErrorCode" |
-| A malformed or too-deeply nested edit is `InvalidEdit` | `tests/index.test.ts`, "an edit the editor cannot read" |
-| An error that is not a refusal is passed through | `tests/index.test.ts`, "an error that is not a refusal" |
+| `EditErrorCode` lists every refusal the Rust crate has, plus `InvalidEdit` | `tests/index.test.ts`, "EditErrorCode" |
+| A malformed or too deeply nested edit is `InvalidEdit` | `tests/index.test.ts`, "an edit the editor cannot read" |
+| Spans are in UTF-8 bytes, after a BOM | `tests/refusal-mapping.test.ts` |
 
 ## Runtimes and platforms
 
-Node.js 22 or later, and Bun. The WebAssembly glue is built for Node.js: it
-reads the `.wasm` file with `fs` from beside itself. So the package does not
-load in a browser, in Deno without Node compatibility, or through a bundler
-such as Vite. The built package is tested on Node.js 22 and 24, and the test
-suite runs on Vitest under Node. It has no native code and no platform-specific
-code, so it runs on any operating system Node.js runs on. Its tests run on
-Linux and macOS.
+Node.js 22 or later, ESM only. The built package is tested on Node.js 22 and
+24. The code is ES2022 plus `TextEncoder` and `TextDecoder`, and its one
+dependency, `yaml`, has no runtime dependencies of its own, but other
+runtimes, such as Bun, Deno or a browser, are not tested. It has no file system
+or platform code. Its tests run on Linux and macOS.
 
 ## Licence
 
