@@ -20,7 +20,9 @@ include = [
 ]
 
 [dependencies]
-log = "0.4.17"
+# 0.4.21 is the floor jiff (in osdlc-agent-call) needs: the minimal-versions job
+# resolves one log for the workspace.
+log = "0.4.21"
 thiserror = { workspace = true }
 which = "8.0.2"
 
