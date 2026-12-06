@@ -29,6 +29,7 @@ import {
   type CommandResult,
   type CommandRunner,
   type MktreeEntry,
+  type RefSets,
 } from '../src/index.ts'
 import { makeGitFixture } from '../src/testing.ts'
 
@@ -441,6 +442,44 @@ describe('Git — argv construction (fake runner)', () => {
       '--',
       '.',
     ])
+  })
+
+  // A second `--not` would flip the exclusion back, so `notRefs` and
+  // `notRefSets` must share one.
+  test('log emits notRefs and notRefSets after a single --not', () => {
+    const { runner, calls } = recorder(OK(''))
+    const git = new Git('/repo', { runner })
+    git.log({
+      rev: 'HEAD',
+      notRefs: ['main'],
+      notRefSets: { remotes: true, branches: 'feature', tags: false, glob: ['refs/notes/*'] },
+      paths: ['.'],
+    })
+    git.log({ rev: 'HEAD', notRefSets: { remotes: 'origin/*' } })
+    git.log({ rev: 'HEAD', notRefSets: {} })
+    expect(calls[0]!.argv).toEqual([
+      'log',
+      'HEAD',
+      '--not',
+      'main',
+      '--remotes',
+      '--branches=feature',
+      '--glob=refs/notes/*',
+      '--',
+      '.',
+    ])
+    expect(calls[1]!.argv).toEqual(['log', 'HEAD', '--not', '--remotes=origin/*'])
+    expect(calls[2]!.argv).toEqual(['log', 'HEAD'])
+  })
+
+  test('log refuses an empty notRefSets pattern', () => {
+    const { runner, calls } = recorder(OK(''))
+    const git = new Git('/repo', { runner })
+    expect(() => git.log({ notRefSets: { remotes: '' } })).toThrow(
+      'typed-git: log: notRefSets.remotes is empty',
+    )
+    expect(() => git.log({ notRefSets: { glob: ['refs/x/*', ''] } })).toThrow(TypeError)
+    expect(calls).toHaveLength(0)
   })
 
   test('fetchMany fetches every remote in one call, jobs at once', () => {
@@ -1912,6 +1951,32 @@ describe('Git — real repo round trips', () => {
     git.add(['docs/a.md'])
     git.commit({ message: 'c2' })
     expect(git.isDirty()).toBe(false)
+  })
+
+  test('log notRefSets lists only the commits no remote-tracking ref has', () => {
+    const fx = makeGitFixture()
+    try {
+      const pushed = fx.commit('pushed')
+      fx.git.rawChecked(['update-ref', 'refs/remotes/origin/main', pushed])
+      fx.commit('local one')
+      fx.commit('local two')
+      const subjects = (notRefSets: RefSets) =>
+        fx.git.logLines({ rev: 'HEAD', notRefSets, format: '%s' })
+      expect(subjects({ remotes: true })).toEqual(['local two', 'local one'])
+      expect(subjects({ remotes: 'origin' })).toEqual(['local two', 'local one'])
+      expect(subjects({ remotes: 'upstream' })).toEqual(['local two', 'local one', 'pushed'])
+      // With notRefs too, one `--not` covers both; a second would flip them back.
+      expect(
+        fx.git.logLines({
+          rev: 'HEAD',
+          notRefs: ['HEAD~1'],
+          notRefSets: { remotes: true },
+          format: '%s',
+        }),
+      ).toEqual(['local two'])
+    } finally {
+      fx.cleanup()
+    }
   })
 
   test('worktreeAdd / worktrees / worktreeRemove / deleteBranch', () => {

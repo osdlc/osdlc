@@ -102,6 +102,7 @@ export {
   type PushReport,
   type RebaseOptions,
   type RebaseOutcome,
+  type RefSets,
   type RemoteGetUrlOptions,
   type RemoteRef,
   type RemoteSetBranchesOptions,

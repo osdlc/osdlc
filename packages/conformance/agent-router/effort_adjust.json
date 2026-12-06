@@ -1,7 +1,7 @@
 {
   "family": "agent-router",
   "reference": "ts",
-  "referenceVersion": "0.4.7",
+  "referenceVersion": "0.4.8",
   "sections": {
     "effort_adjust": {
       "description": "adjustEffort and effortAdjustedMessage: at most one step, up first",

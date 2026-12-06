@@ -1,5 +1,12 @@
 # @osdlc/corpus-query
 
+## 0.1.10
+
+### Patch Changes
+
+- Updated dependencies [2e6ae37]
+  - @osdlc/corpus-schema@0.8.0
+
 ## 0.1.9
 
 ### Patch Changes

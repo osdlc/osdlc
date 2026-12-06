@@ -1,5 +1,13 @@
 # @osdlc/code-stats
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+  - @osdlc/typed-gh@0.20.2
+
 ## 0.3.1
 
 ### Patch Changes

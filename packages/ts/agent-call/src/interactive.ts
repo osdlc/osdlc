@@ -25,6 +25,13 @@ export interface ClaudeSessionFlags {
    * is not persisted with the session.
    */
   hookCommand?: string | undefined
+  /**
+   * Tools the session may use without asking, in every turn (`claude --allowedTools`).
+   * A headless launch of a skill sets it to the skill's own `allowed-tools`: Claude
+   * keeps a skill's grant only for the turn that started the skill, and a session
+   * nobody watches has nobody to approve its next tool call. An empty list adds no flag.
+   */
+  allowedTools?: readonly string[] | undefined
 }
 
 /**
@@ -117,6 +124,8 @@ function withHookSettings(pluginArgv: string[], command: string | undefined): st
 
 /**
  * The argv for {@link ClaudeLaunchFlags}, shared by the launches and {@link claudeResumeArgv}.
+ * `--allowedTools` is variadic, so what a caller appends after this argv must start with an
+ * option or `--`, never a bare argument Claude would read as one more tool.
  *
  * @experimental Part of the launch-argv helpers, which may change in a minor release.
  */
@@ -125,6 +134,11 @@ export function claudeSessionArgv(flags: ClaudeLaunchFlags): string[] {
   return [
     ...(flags.harnessSessionId === undefined ? [] : ['--session-id', flags.harnessSessionId]),
     ...withHookSettings(pluginArgv, flags.hookCommand),
+    // One value, comma-joined: `--allowedTools` takes several, and would take a bare
+    // argument after it as one more tool.
+    ...(flags.allowedTools === undefined || flags.allowedTools.length === 0
+      ? []
+      : ['--allowedTools', flags.allowedTools.join(',')]),
     ...(flags.appendSystemPrompt === undefined
       ? []
       : ['--append-system-prompt', flags.appendSystemPrompt]),
@@ -133,7 +147,7 @@ export function claudeSessionArgv(flags: ClaudeLaunchFlags): string[] {
 
 /**
  * `claude --resume=<id>` plus the launch's session flags, so a resumed session
- * keeps its plugins and prompt pin. Does not validate `id`; `claudeResumeFlag`
+ * keeps its plugins, hooks, allowed tools and prompt pin. Does not validate `id`; `claudeResumeFlag`
  * binds it with `=`.
  *
  * @experimental Part of the launch-argv helpers, which may change in a minor release.

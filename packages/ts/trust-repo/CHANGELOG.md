@@ -1,5 +1,12 @@
 # @osdlc/trust-repo
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+
 ## 0.6.0
 
 ### Minor Changes
