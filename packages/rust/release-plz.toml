@@ -44,13 +44,13 @@ name = "gfm-pipe-table"
 publish = false
 release = false
 
-# Held back until its first release can have a release-plz run of its own; see its Cargo.toml.
+# Held back until its owner publishes the first release; see its Cargo.toml.
 [[package]]
 name = "ref-lease"
 publish = false
 release = false
 
-# Held back until its first release can have a release-plz run of its own; see its Cargo.toml.
+# Held back until its owner publishes the first release; see its Cargo.toml.
 [[package]]
 name = "agent-install"
 publish = false
