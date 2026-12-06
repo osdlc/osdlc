@@ -106,7 +106,7 @@ the standard.
   with expected values written by the reference implementation's generator.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
-  `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
+  `agent-install`, `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
   `frontmatter-lossless`, `gfm-table`, `intersect`, `markdown-contract`,
   `markdown-link`, `markdown-tags`, `path-guard` and `ref-lease` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
@@ -152,6 +152,10 @@ Developed here, in this repository:
 - `packages/ts/command-seam` (`@osdlc/command-seam`)
 - `packages/ts/gfm-table` (`@osdlc/gfm-table`)
 - `packages/rust/agent-adapt` (`agent-adapt` on crates.io)
+- `packages/rust/agent-install` (`agent-install`, the Rust twin of
+  `@osdlc/agent-install`: installs a pinned claude, codex or cursor CLI on
+  Linux or macOS, a library and an `agent-install` command; not on crates.io
+  yet)
 - `packages/rust/agent-router` (`agent-router`, the Rust implementation of
   `@osdlc/agent-router`'s pure core; not on crates.io)
 - `packages/rust/command-seam` (`command-seam` on crates.io, the Rust twin of

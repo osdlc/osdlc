@@ -1,4 +1,12 @@
 {
+  "agent-install": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/agent-install conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/agent-install", "name": "@osdlc/agent-install" },
+      { "language": "rust", "dir": "packages/rust/agent-install", "name": "agent-install" }
+    ]
+  },
   "agent-router": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/agent-router conformance:write",
