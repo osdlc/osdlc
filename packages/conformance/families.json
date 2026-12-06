@@ -54,6 +54,14 @@
       { "language": "rust", "dir": "packages/rust/gfm-pipe-table", "name": "gfm-pipe-table" }
     ]
   },
+  "harness-knowledge": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/harness-knowledge conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/harness-knowledge", "name": "@osdlc/harness-knowledge" },
+      { "language": "rust", "dir": "packages/rust/harness-knowledge", "name": "harness-knowledge" }
+    ]
+  },
   "intersect": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/intersect conformance:write",

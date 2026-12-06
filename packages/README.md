@@ -107,8 +107,9 @@ the standard.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
   `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
-  `frontmatter-lossless`, `gfm-table`, `intersect`, `markdown-contract`,
-  `markdown-link`, `markdown-tags`, `path-guard` and `ref-lease` are there.
+  `frontmatter-lossless`, `gfm-table`, `harness-knowledge`, `intersect`,
+  `markdown-contract`, `markdown-link`, `markdown-tags`, `path-guard` and
+  `ref-lease` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
   snake_case, `Result`, traits and the standard library's words. TypeScript
@@ -166,6 +167,9 @@ Developed here, in this repository:
   crates.io yet)
 - `packages/rust/glob-intersect` (`glob-intersect`, the Rust implementation of
   `@osdlc/intersect`: do two globs share a path)
+- `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
+  `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
+  copy, and their lookup; not on crates.io yet)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
   of `@osdlc/markdown-contract`: contracts for markdown documents, checked
   against the package's corpus)

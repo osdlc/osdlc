@@ -851,6 +851,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "harness-knowledge"
+version = "0.3.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

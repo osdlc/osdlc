@@ -1,0 +1,35 @@
+[package]
+name = "harness-knowledge"
+version = "0.3.0"
+# Held back from crates.io for now: a first release needs CARGO_REGISTRY_TOKEN,
+# so it cannot share a release-plz run with crates that publish through
+# trusted publishing (packages/README.md, crates.io rules 3, 4 and 7). Remove
+# this line, and its entry in release-plz.toml, in a pull request of its own.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+description = "Compiled, cited facts about coding-agent harnesses (binaries, flags, environment markers, config and skills folders, instruction files) with a lookup by harness, subject, version, platform and model. The Rust twin of @osdlc/harness-knowledge."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["agent", "harness", "claude-code", "codex", "knowledge"]
+categories = ["development-tools"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "data/harness-knowledge.json",
+  "data/harness-knowledge.schema.json",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[dependencies]
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
