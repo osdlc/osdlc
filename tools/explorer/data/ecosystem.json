@@ -1816,7 +1816,7 @@
       "purpose": "The planned TypeScript twin of markdown-reshape-rs: move, rename, split, merge and extract over a corpus of notes.",
       "notes": [
         "The Rust crate depends on markdown-vault-fs and vfs-seam. There is no TypeScript port of either yet, so this package has no edge for them.",
-        "Two ways to provide TypeScript: port the crate, or build it to WebAssembly, as yaml-splice-wasm does for yaml-splice. Task 40 holds the open question.",
+        "Two ways to provide TypeScript: port the crate, or build it to WebAssembly, as yaml-splice did until its 0.5 TypeScript port. Task 40 holds the open question.",
         "The path follows osdlc/osdlc's `packages/ts/<name>` layout. The plan does not give one."
       ],
       "tasks": [
@@ -2468,10 +2468,10 @@
         "crates": null
       },
       "twin": null,
-      "purpose": "Edits top-level YAML fields in place and keeps every other byte, comments included. It is the Rust crate built to WebAssembly for Node.js and Bun.",
+      "purpose": "Edits YAML fields in place and keeps every other byte, comments included. From 0.5 it is native TypeScript, read through the npm `yaml` package; before that it was the Rust crate built to WebAssembly.",
       "notes": [
         "A general library, not one the plan owns: config-layers depends on it ([D-SM4K](https://github.com/osdlc/osdlc/blob/main/docs/decisions/D-SM4K-markdown-ecosystem-home.md)).",
-        "It is a binding, not a twin: one crate built for another runtime, with no tests of its own.",
+        "It is a twin of the Rust crate: both implement the yaml-splice conformance family (`packages/conformance/yaml-splice/`) and run all its cases, the YAML test suite included.",
         "It edits any YAML mapping, not only frontmatter. Frontmatter is its main use today: frontmatter-lossless splits the note, and yaml-splice edits the YAML part."
       ],
       "tasks": [],
@@ -2512,40 +2512,6 @@
       "tasks": [],
       "links": [],
       "source": "docs/planning/markdown/components/yaml-splice-rs.md"
-    },
-    {
-      "id": "yaml-splice-wasm",
-      "name": "yaml-splice-wasm",
-      "kind": "crate",
-      "language": "rust",
-      "layer": "formats",
-      "states": [
-        "present",
-        "target"
-      ],
-      "repo": {
-        "present": "osdlc/osdlc",
-        "target": "osdlc/osdlc"
-      },
-      "path": {
-        "present": "packages/rust/yaml-splice-wasm",
-        "target": "packages/rust/yaml-splice-wasm"
-      },
-      "status": "unpublished",
-      "version": null,
-      "registry": null,
-      "published": {
-        "npm": null,
-        "crates": null
-      },
-      "twin": null,
-      "purpose": "The WebAssembly wrapper that @osdlc/yaml-splice is built from.",
-      "notes": [
-        "It is publish = false."
-      ],
-      "tasks": [],
-      "links": [],
-      "source": "docs/planning/markdown/components/yaml-splice-wasm.md"
     },
     {
       "id": "etag-write",
@@ -4125,25 +4091,6 @@
     {
       "from": "markdown-tags-rs",
       "to": "markdown-link-rs",
-      "kind": "depends",
-      "states": [
-        "present",
-        "target"
-      ]
-    },
-    {
-      "from": "yaml-splice",
-      "to": "yaml-splice-wasm",
-      "kind": "depends",
-      "states": [
-        "present",
-        "target"
-      ],
-      "note": "Its build:wasm script builds the wasm crate; the package ships the result."
-    },
-    {
-      "from": "yaml-splice-wasm",
-      "to": "yaml-splice-rs",
       "kind": "depends",
       "states": [
         "present",

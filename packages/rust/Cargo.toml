@@ -9,7 +9,7 @@
 [workspace]
 # resolver 3 picks dependency versions that support `rust-version` (the MSRV).
 resolver = "3"
-members = ["agent-adapt", "agent-install", "agent-observe", "agent-router", "agent-seat", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-agent-call", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice", "yaml-splice-wasm"]
+members = ["agent-adapt", "agent-install", "agent-observe", "agent-router", "agent-seat", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-agent-call", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice"]
 
 [workspace.package]
 edition = "2024"
@@ -60,8 +60,6 @@ hyper-util = { version = "0.1.10", default-features = false, features = ["tokio"
 indexmap = { version = "2.14", features = ["serde"] }
 # web-access lists the host's interfaces for its Host allowlist.
 if-addrs = "0.13"
-# js-sys 0.3.103 is the release that pairs with wasm-bindgen 0.2.126.
-js-sys = "0.3.103"
 # osdlc-agent-call reads rate-limit reset times named in an IANA zone ("resets 3pm
 # (America/Los_Angeles)"). 0.2.15 is the last jiff that takes serde 1.0.220, this workspace's
 # floor (jiff 1 needs 1.0.221), so the minimal-versions job resolves one serde.
@@ -113,9 +111,6 @@ uuid = { version = "1.2.2", features = ["v4"] }
 # 8.0.2 is what typed-git needs; the workspace resolves one which 8.x.
 which = "8.0.2"
 walkdir = "2.5"
-# Must equal the version of the wasm-bindgen CLI that
-# yaml-splice-wasm/build.sh runs, so it is pinned exactly.
-wasm-bindgen = "=0.2.126"
 
 # Member crates, also named by version so a published manifest points at
 # crates.io. release-plz publishes a crate before the crates that depend on it.
@@ -128,9 +123,9 @@ frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.3" }
 gfm-pipe-table = { path = "gfm-pipe-table", version = "0.5.0" }
 harness-knowledge = { path = "harness-knowledge", version = "0.3.0" }
 markdown-contract = { path = "markdown-contract", version = "0.4.5", default-features = false }
-markdown-corpus = { path = "markdown-corpus", version = "0.6.0" }
-markdown-link = { path = "markdown-link", version = "0.11.2" }
-markdown-relink = { path = "markdown-relink", version = "0.5.0" }
+markdown-corpus = { path = "markdown-corpus", version = "0.7.0" }
+markdown-link = { path = "markdown-link", version = "0.12.0" }
+markdown-relink = { path = "markdown-relink", version = "0.6.0" }
 markdown-vault-fs = { path = "markdown-vault-fs", version = "0.9.0", default-features = false }
 osdlc-agent-call = { path = "osdlc-agent-call", version = "0.16.0", default-features = false }
 osdlc-cli-tool = { path = "osdlc-cli-tool", version = "0.23.0" }
@@ -144,4 +139,4 @@ tiered-dirs = { path = "tiered-dirs", version = "0.3" }
 typed-git = { path = "typed-git", version = "0.4" }
 vfs-seam = { path = "vfs-seam", version = "0.3.0", default-features = false }
 vfs-walk = { path = "vfs-walk", version = "0.3.0" }
-yaml-splice = { path = "yaml-splice", version = "0.4.1" }
+yaml-splice = { path = "yaml-splice", version = "0.5.0" }

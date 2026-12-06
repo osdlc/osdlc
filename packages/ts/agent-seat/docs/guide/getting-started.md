@@ -29,6 +29,8 @@ WezTerm; only the `harness` and `binary` fields change.
 | `find` | List the sessions open in a directory |
 | `list` | List every session the host shows, in any directory |
 | `focus` | Bring a session to the front |
+| `focusResult` | The same, with the reason when it could not (use `tryFocus`) |
+| `canFocus` | Whether a session can be brought to the front, moving nothing (use `checkFocus`) |
 | `capture` | Read what a session's screen shows |
 | `interrupt` | Stop what a session is doing, leaving it open |
 | `close` | Close a session's pane |
@@ -123,6 +125,8 @@ A branch on `name === 'tmux'` breaks when the next host is added.
 
 - [Working with open sessions](./sessions.md): send, find, list, focus, capture
   and close, and what a send receipt means.
+- [Harness processes](./processes.md): every harness running on the machine,
+  whatever started it.
 - [Hosts](./hosts.md): what each host needs and how it behaves.
 - [Testing](./testing.md): drive a host with a fake command runner, or use a fake
   host.

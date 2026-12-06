@@ -68,7 +68,15 @@ import {
 import { NO_MAINTENANCE } from '../clone-maintenance.ts'
 import { NothingDetectedError } from '../detect.ts'
 import { FOLDER_MODE } from '../folders.ts'
-import { RUN_NAME, WORK_BRANCH, holdRunTree, letGoRunTree } from '../run-trees.ts'
+import {
+  RUN_NAME,
+  WORK_BRANCH,
+  holdRunTree,
+  isRunning,
+  isScratchBranch,
+  letGoRunTree,
+  runAlive,
+} from '../run-trees.ts'
 import { keepWorktree, type KeptPlace } from './kept.ts'
 import { PRUNE_ALL, removeWorktree, type WorktreeRecords } from './registrations.ts'
 import { takeRerere, type RerereCache } from './rerere.ts'
@@ -425,6 +433,11 @@ interface UpdateOneOptions {
  * `updateOneUnscoped`, then put the repository's `submodule.*` config back. A linked worktree
  * shares the repository's config, so the URLs of a PR's `.gitmodules` that the submodule setup
  * wrote there would outlive the temporary worktree and be used by the user's own checkout.
+ *
+ * Name the folder at `opts.worktree` `${process.pid}.${Date.now()}`, as the CLI names its run
+ * folders. A tree of any other name is not a run's, so nothing cleans it up after a kill; one
+ * named for this process with a time more than 10 minutes before the process started counts as a
+ * dead run's, and a concurrent `updateAll` in this repository can remove it.
  */
 export async function updateOne(
   git: Git,
@@ -1524,6 +1537,12 @@ export async function updateAll(
   runVerb: RunVerb,
   opts: {
     apply: boolean
+    /**
+     * Where the run worktree is added. Name its folder `${process.pid}.${Date.now()}`, as the CLI
+     * does: a tree of any other name is not a run's, so nothing cleans it up after a kill, and one
+     * named for this process with a time more than 10 minutes before the process started counts
+     * as a dead run's, which a concurrent `updateAll` in this repository can remove.
+     */
     worktreeRoot: string
     onResult?: (r: UpdateResult) => void
     /**
@@ -1733,33 +1752,23 @@ export async function updateAll(
 }
 
 /**
- * Remove a worktree that a killed run left holding a {@link WORK_BRANCH} branch, and the branch
- * itself. Without this, scratch branches and worktrees pile up. A worktree whose `<pid>.` name
- * prefix is a live process is left alone, since it belongs to a run still going, and so is one
- * `records` does not count as the run's. One git will not remove (a locked one) stays, and so
- * does its branch, which it has checked out.
+ * Remove a worktree that a killed run left on a scratch branch (`isScratchBranch`: one named
+ * `<WORK_BRANCH>-<run folder>`), and the branch itself. Without this, scratch branches and
+ * worktrees pile up. Only a tree named `<pid>.<time>` is a run's, and it is removed only when that
+ * run is over by prune's rule (`isRunning` over `runAlive`): no process has the pid, or the
+ * process with it started more than `RUN_START_MARGIN_MS` after the time. A tree of any other name
+ * stays, as prune leaves it, and so does one `records` does not count as the run's. One git will
+ * not remove (a locked one) stays, and so does its branch, which it has checked out.
  */
 function releaseStaleScratch(git: Git, records: WorktreeRecords): void {
-  const stale = git
-    .worktrees()
-    .filter(
-      (w) =>
-        w.branch?.startsWith(WORK_BRANCH) === true &&
-        records.owns(w.path) &&
-        !isAlive(Number(basename(w.path).split('.')[0])),
+  const stale = git.worktrees().filter((w) => {
+    const run = RUN_NAME.exec(basename(w.path))
+    return (
+      isScratchBranch(w.branch) && records.owns(w.path) && run !== null && !isRunning(run, runAlive)
     )
+  })
   for (const w of stale) removeWorktree(git, w.path, records)
   for (const w of stale) if (w.branch) git.try.deleteBranch(w.branch, { force: true })
-}
-
-function isAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM'
-  }
 }
 
 /** Run-level totals, for the closing line of a report. */

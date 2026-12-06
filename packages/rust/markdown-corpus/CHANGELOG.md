@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- On yaml-splice 0.5 and markdown-link 0.12. A note's `frontmatter` is a
+  yaml-splice 0.5 `Mapping`, and the re-exported `BodyLink`, `LinkIndex`,
+  `RawLink` and `ResolveError` are markdown-link 0.12's.
+- Frontmatter is read as YAML 1.2.2 says. A block that repeats a key, has a
+  sequence or mapping as a key, or has two keys with the same text (`1` and
+  `'1'`) does not parse: the note's frontmatter is empty, with the reason, as
+  for any frontmatter that does not parse. Those blocks used to be read, the
+  last key winning.
+
 ## [0.6.0] - 2026-11-29
 
 ### Changed

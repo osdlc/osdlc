@@ -256,6 +256,47 @@ It checks, in order:
 3. each harness's `weakEnv` variables: `CURSOR_TRACE_ID`, which Cursor also
    sets in its editor terminal, where no agent may be running.
 
+## Which harness is that process?
+
+`current()` reads the calling process's own environment. `harnessOfCommand`
+answers for any process, from its command line as the process table shows it:
+
+```ts
+import { harnessOfCommand } from '@osdlc/detect-harness'
+
+harnessOfCommand(['/home/me/.local/bin/claude', '--resume', id]) // 'claude'
+harnessOfCommand(['codex', 'app-server', '--listen', 'unix://']) // null: a helper, not a session
+harnessOfCommand(['zsh']) // null
+```
+
+The signs are each harness's `process` in `LOCATIONS`:
+
+| Harness | Name of the process | Also needed |
+|---|---|---|
+| `claude` | `claude` | the first argument is not a subcommand (`mcp`, `update`, `doctor`, ...) |
+| `codex` | `codex` | the first argument is not `app-server` or another subcommand that runs no session |
+| `cursor` | `agent` or `cursor-agent` | an argument under `/cursor-agent/versions/` |
+| `opencode` | `opencode` | the first argument is not `serve`, `web` or another subcommand that runs no session |
+| `pi` | `pi` | the first argument is not `install`, `update` or another management subcommand |
+
+Antigravity has none: no running process of it has been looked at. A harness
+started through an interpreter that keeps its own name
+(`node /path/to/cli.js`) is not recognised, and nothing on a command line tells
+Pi from another program called `pi`.
+
+Claude Code keeps a JSON file for each running process, which names the session
+the process has open. `processRecordPath` says where; `LOCATIONS.claude.processRecord`
+names its keys. This package does not read the file:
+
+```ts
+processRecordPath('claude', 501, { home: '/home/me', env: {} }) // '/home/me/.claude/sessions/501.json'
+```
+
+Pass the process's own home and environment where you know them: the folder
+follows `CLAUDE_CONFIG_DIR`. `harnessOfCommand`, `processRecordPath`,
+`ProcessSigns` and `ProcessRecord` are experimental: the signs and the file
+were seen on macOS only.
+
 ## Ids
 
 The ids are: `claude`, `codex`, `cursor`,
@@ -368,6 +409,8 @@ The location table and its resolvers (also on `@osdlc/detect-harness/locations`)
 - `PlatformTemplate`
 - `BaseDir`
 - `LocationPath`
+- `ProcessSigns`
+- `ProcessRecord`
 - `HarnessLocations`
 - `LocationContext`
 - `ResolvedDir`
@@ -378,6 +421,11 @@ The location table and its resolvers (also on `@osdlc/detect-harness/locations`)
 - `resolveConfigDir`
 - `resolveLocations`
 - `resolveTemplate`
+
+Recognising a running process, on the package entry only:
+
+- `harnessOfCommand`
+- `processRecordPath`
 
 The plugin reader, on `@osdlc/detect-harness/model` only:
 
