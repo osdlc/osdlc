@@ -23,7 +23,7 @@ note is `current` until the app changes under it.
 - [D-02](decisions/D-02-state-under-the-callers-runtime-dir.md): State lives
   under the caller's runtime directory.
 - [D-03](decisions/D-03-one-session-id.md): `sessionId` is the caller's id on
-  every request; the harness's own id is `harnessSessionId`.
+  every request; the harness's own id has one name (`conversationId` since D-13).
 - [D-04](decisions/D-04-harness-ids-from-detect-harness.md): Harness ids come
   from `@osdlc/detect-harness`; the package keeps no table of its own.
 - [D-05](decisions/D-05-stability-tiers.md): Stability tiers for the first
@@ -41,6 +41,8 @@ note is `current` until the app changes under it.
   new parts, and `title` in results is what the host shows now.
 - [D-12](decisions/D-12-harness-processes.md): Harness processes are read from
   the process table, and joined to panes on request.
+- [D-13](decisions/D-13-conversation-id.md): The harness's own id is
+  `conversationId`, on a process, in `session`'s result and in the launch flags.
 
 ## Research
 
