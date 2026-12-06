@@ -1,5 +1,12 @@
 # @osdlc/config-layers
 
+## 0.13.1
+
+### Patch Changes
+
+- Updated dependencies [b5bc2cd]
+  - @osdlc/yaml-splice@0.5.0
+
 ## 0.13.0
 
 ### Minor Changes
