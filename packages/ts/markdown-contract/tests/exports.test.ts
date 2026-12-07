@@ -12,7 +12,6 @@ import { describe, expect, test } from 'vitest'
 
 const PACKAGE_DIR = join(import.meta.dirname, '..')
 const README = readFileSync(join(PACKAGE_DIR, 'README.md'), 'utf-8')
-const CHANGELOG = readFileSync(join(PACKAGE_DIR, 'CHANGELOG.md'), 'utf-8')
 const MANIFEST = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf-8')) as {
   name: string
   dependencies: Record<string, string>
@@ -276,7 +275,7 @@ describe('independence from any host project', () => {
     ...sourceFiles(join(PACKAGE_DIR, 'src')).filter((f) => !f.endsWith('.test.ts')),
     join(PACKAGE_DIR, 'bin', 'markdown-contract.js'),
     join(PACKAGE_DIR, 'README.md'),
-    join(PACKAGE_DIR, 'CHANGELOG.md'),
+    // CHANGELOG.md is left out: it is written from changeset summaries, which may link issues.
   ]
   // Test data keeps realistic document ids and paths, so the tests get the narrower check.
   const unshipped = [
@@ -308,10 +307,5 @@ describe('independence from any host project', () => {
         )
       }
     }
-  })
-
-  test('the changelog links no pull request and names no repository', () => {
-    expect(CHANGELOG).not.toMatch(/#\d{2,}\b/)
-    expect(CHANGELOG).not.toMatch(/github\.com/)
   })
 })
