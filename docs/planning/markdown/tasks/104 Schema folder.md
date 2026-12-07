@@ -2,7 +2,7 @@
 number: 104
 title: Schema folder
 detail: types move to _schema
-status: doing
+status: done
 type: functional
 milestone: "[m-spec](../milestones/m-spec.md)"
 prs:

@@ -1526,7 +1526,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx --yes @osdlc/corpus-schema@0.2 validate corpora/
+      - run: npx --yes @osdlc/corpus-schema@0.9 validate corpora/
 ```
 
 Version 0.4.0 is on npm, published from this repository. It adds `extends`. For

@@ -1975,7 +1975,7 @@
       "id": 104,
       "title": "Schema folder",
       "detail": "types move to _schema",
-      "status": "doing",
+      "status": "done",
       "milestone": "m-spec",
       "type": "functional",
       "after": [],
