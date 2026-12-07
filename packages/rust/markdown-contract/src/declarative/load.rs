@@ -118,8 +118,9 @@ mod tests {
         assert_eq!(
             brief(&validate(fail, &contract, "d.md")),
             vec![
+                // no `pos`, so it sorts as line 0, before every positioned finding
+                ("structure/section-missing", FindingLevel::Error, None),
                 ("frontmatter/enum", FindingLevel::Error, Some(3)),
-                ("structure/section-missing", FindingLevel::Error, Some(6)),
             ]
         );
     }
@@ -221,7 +222,7 @@ mod tests {
                 // the leaf's own description beats the section's absence
                 ("content/table/min-rows", Some("one row per touched file")),
                 // an unknown section: the body root's description
-                ("structure/section-order", Some("the standard shape")),
+                ("structure/section-unknown", Some("the standard shape")),
             ]
         );
     }

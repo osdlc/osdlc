@@ -50,12 +50,17 @@ export function loadSource(metaUrl: string, rel: string): string {
   return readFileSync(new URL(rel, metaUrl), 'utf8')
 }
 
-/** An expected finding. `id` is required. `level`, `line` and `hint` are checked only when given. */
+/**
+ * An expected finding. `id` is required. `level`, `line`, `section` and `hint` are checked only
+ * when given.
+ */
 export interface ExpectedFinding {
   id: string
   level?: Finding['level']
   /** `pos.line`. Omit it to skip the line check. */
   line?: number
+  /** The section the finding is about. Checked only when given. */
+  section?: string
   /** The hint from a `description:`. Checked only when given. */
   hint?: string
 }
@@ -151,9 +156,10 @@ function shape(f: Finding): {
   id: string
   level: Finding['level']
   line: number | undefined
+  section: string | undefined
   hint: string | undefined
 } {
-  return { id: f.id, level: f.level, line: f.pos?.line, hint: f.hint }
+  return { id: f.id, level: f.level, line: f.pos?.line, section: f.section, hint: f.hint }
 }
 
 function assertFindings(actual: Finding[], expected: ExpectedFinding[]): void {
@@ -164,6 +170,7 @@ function assertFindings(actual: Finding[], expected: ExpectedFinding[]): void {
     expect(a?.id, `finding[${i}].id`).toBe(e.id)
     if (e.level !== undefined) expect(a?.level, `finding[${i}].level`).toBe(e.level)
     if (e.line !== undefined) expect(a?.line, `finding[${i}].line`).toBe(e.line)
+    if (e.section !== undefined) expect(a?.section, `finding[${i}].section`).toBe(e.section)
     if (e.hint !== undefined) expect(a?.hint, `finding[${i}].hint`).toBe(e.hint)
   })
 }

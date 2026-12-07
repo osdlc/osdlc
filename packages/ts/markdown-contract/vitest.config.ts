@@ -10,6 +10,10 @@ export default defineConfig({
     alias: [
       { find: /^@osdlc\/markdown-contract\/core$/, replacement: src('core/index.ts') },
       {
+        find: /^@osdlc\/markdown-contract\/declarative\/compile$/,
+        replacement: src('declarative/compile.ts'),
+      },
+      {
         find: /^@osdlc\/markdown-contract\/declarative$/,
         replacement: src('declarative/index.ts'),
       },
