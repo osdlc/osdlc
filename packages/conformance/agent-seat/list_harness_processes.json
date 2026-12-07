@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.14.0",
+  "referenceVersion": "0.15.0",
   "sections": {
     "list_harness_processes": {
       "description": "`listHarnessProcesses` over a scripted `ps` (`bin: ps`) and `lsof` (`bin: lsof`). `texts` maps a path to the text a file read returns (`/proc/...` on Linux, the harness's own record), `links` a path to what a link read returns; anything else reads as missing. `hosts` are built as a host case builds them, `{name, options}`, and answer from the same script. `platform` defaults to `darwin`, `home` to `/home/me`, `env` to `{}`. The expect is `{listing, calls}`.",
@@ -2664,7 +2664,8 @@
               "/proc/501/environ": "HOME=/home/me\u0000AGENT_SEAT_SESSION_ID=seat-9\u0000EMPTY=\u0000=bad\u0000",
               "/proc/502/cmdline": "pi\u0000--session\u0000my notes.jsonl\u0000",
               "/proc/502/environ": "HOME=/home/me\u0000",
-              "/home/me/.claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200000}"
+              "/home/me/.claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200000}",
+              "/proc/502/stat": "502 (pi) S 500 502 500 34819 502 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n"
             },
             "links": {
               "/proc/501/cwd": "/work/app",
@@ -2735,7 +2736,8 @@
               }
             ],
             "texts": {
-              "/proc/601/cmdline": "claude\u0000update the notes\u0000"
+              "/proc/601/cmdline": "claude\u0000update the notes\u0000",
+              "/proc/601/stat": "601 (claude) S 1 601 1 34819 601 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n"
             }
           },
           "expect": {
@@ -2794,7 +2796,8 @@
               }
             ],
             "texts": {
-              "/etc/claude-cfg/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200800}"
+              "/etc/claude-cfg/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200800}",
+              "/proc/501/stat": "501 (claude) S 500 501 500 34819 501 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n"
             }
           },
           "expect": {
@@ -2834,6 +2837,167 @@
           "platforms": [
             "unix"
           ]
+        },
+        {
+          "name": "linux: a process that has gone by the second read keeps no terminal and no session id",
+          "input": {
+            "platform": "linux",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "  501   500 pts/3    claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f\n"
+              }
+            ],
+            "texts": {
+              "/proc/501/environ": "HOME=/home/me\u0000AGENT_SEAT_SESSION_ID=seat-9\u0000"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": null,
+                  "tty": null,
+                  "conversationId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "linux: a pid that is another program by the second read keeps no terminal and no session id",
+          "input": {
+            "platform": "linux",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "  501   500 pts/3    claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f\n"
+              }
+            ],
+            "texts": {
+              "/proc/501/stat": "501 (vim) S 500 501 500 34819 501 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n",
+              "/proc/501/cmdline": "vim\u0000notes.md\u0000",
+              "/proc/501/environ": "HOME=/home/me\u0000AGENT_SEAT_SESSION_ID=seat-9\u0000"
+            },
+            "links": {
+              "/proc/501/cwd": "/work/other"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/other",
+                  "tty": null,
+                  "conversationId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "linux: a row that needs its exact arguments, and is another program by then, is left out",
+          "input": {
+            "platform": "linux",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "  601     1 pts/2    claude update the notes\n"
+              }
+            ],
+            "texts": {
+              "/proc/601/stat": "601 (node) S 1 601 1 34819 601 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n",
+              "/proc/601/cmdline": "node\u0000server.js\u0000"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
         }
       ]
     }

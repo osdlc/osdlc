@@ -44,7 +44,7 @@ pub enum LifecycleEvent<Ho> {
         /// The host; `None` for headless.
         host: Option<Ho>,
         /// The harness's own session id, when known.
-        harness_session_id: Option<String>,
+        conversation_id: Option<String>,
         /// The process's pid, when known.
         pid: Option<i64>,
     },
@@ -216,7 +216,7 @@ where
         ports.emit(
             LifecycleEvent::HostAttached {
                 host: None,
-                harness_session_id: None,
+                conversation_id: None,
                 pid: Some(i64::from(pid)),
             },
             None,
@@ -257,7 +257,7 @@ pub struct HostOpened {
     /// The exit code.
     pub exit_code: i64,
     /// The harness's own session id when the host found one.
-    pub harness_session_id: Option<String>,
+    pub conversation_id: Option<String>,
 }
 
 /// How [`run_interactive_session`] opens a session on a host.
@@ -268,30 +268,30 @@ pub struct InteractiveRun<Ho> {
     pub host: Ho,
     /// Whether the host's open call returns only once the session is over.
     pub waits: bool,
-    /// The harness session id the launch set in advance. It wins over the host's.
-    pub preset_harness_session_id: Option<String>,
+    /// The conversation id the launch set in advance. It wins over the host's.
+    pub preset_conversation_id: Option<String>,
 }
 
 impl<Ho> InteractiveRun<Ho> {
-    /// A run on `host`, which waits or not, with no preset harness session id.
+    /// A run on `host`, which waits or not, with no preset conversation id.
     pub fn new(host: Ho, waits: bool) -> Self {
         Self {
             host,
             waits,
-            preset_harness_session_id: None,
+            preset_conversation_id: None,
         }
     }
 
-    /// With the harness session id the launch set in advance.
+    /// With the conversation id the launch set in advance.
     #[must_use]
-    pub fn preset_harness_session_id(mut self, id: impl Into<String>) -> Self {
-        self.preset_harness_session_id = Some(id.into());
+    pub fn preset_conversation_id(mut self, id: impl Into<String>) -> Self {
+        self.preset_conversation_id = Some(id.into());
         self
     }
 }
 
 /// What [`run_interactive_session`] returns: the host's result and when the
-/// session ended. A harness session id the launch set in advance wins over
+/// session ended. A conversation id the launch set in advance wins over
 /// the host's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -299,7 +299,7 @@ pub struct InteractiveResult {
     /// The exit code the host reported.
     pub exit_code: i64,
     /// The harness's own session id.
-    pub harness_session_id: Option<String>,
+    pub conversation_id: Option<String>,
     /// When the session ended, for a host that waits. `None` while it is
     /// still running.
     pub ended_at: Option<String>,
@@ -339,14 +339,14 @@ pub fn run_interactive_session<Ho: Clone, E>(
             return Err(e);
         }
     };
-    let harness_session_id = run
-        .preset_harness_session_id
+    let conversation_id = run
+        .preset_conversation_id
         .clone()
-        .or_else(|| opened.harness_session_id.clone());
+        .or_else(|| opened.conversation_id.clone());
     ports.emit(
         LifecycleEvent::HostAttached {
             host: Some(run.host.clone()),
-            harness_session_id: harness_session_id.clone(),
+            conversation_id: conversation_id.clone(),
             pid: None,
         },
         None,
@@ -366,7 +366,7 @@ pub fn run_interactive_session<Ho: Clone, E>(
         }
         return Ok(InteractiveResult {
             exit_code: opened.exit_code,
-            harness_session_id,
+            conversation_id,
             ended_at: None,
         });
     }
@@ -390,7 +390,7 @@ pub fn run_interactive_session<Ho: Clone, E>(
     );
     Ok(InteractiveResult {
         exit_code: opened.exit_code,
-        harness_session_id,
+        conversation_id,
         ended_at: Some(ended_at),
     })
 }

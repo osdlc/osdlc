@@ -1,7 +1,7 @@
 {
   "family": "agent-observe",
   "reference": "ts",
-  "referenceVersion": "0.5.1",
+  "referenceVersion": "0.6.0",
   "sections": {
     "envelope_parse": {
       "description": "A parsed JSON line checked as a log envelope: the envelope it holds and its JSON text (keys in envelope order, extra keys dropped), or invalid_envelope.",
@@ -3793,7 +3793,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -3811,7 +3811,7 @@
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"ended\"}",
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": [
@@ -3830,14 +3830,14 @@
           "name": "a full interactive life",
           "input": {
             "vocabulary": "loose",
-            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\",\"name\":\"launch-name\",\"launchFlags\":{\"model\":\"x\"},\"pin\":\"p@1\",\"capture\":\"hooks\",\"startedBy\":\"A\",\"hostname\":\"box\",\"tz\":\"UTC\",\"run\":\"r-1\",\"subject\":\"sub\",\"task\":\"task.md\",\"writer\":\"m-1\",\"parent\":{\"session\":\"p\",\"invocation\":null}}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"harnessSessionId\":null,\"pid\":10}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"running\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"harness_session_resolved\",\"harnessSessionId\":\"h-1\",\"how\":\"hook\",\"transcriptPath\":\"/t/h-1.jsonl\"}\n{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"usage_sample\",\"source\":\"interactive\",\"usage\":{\"model\":\"m\",\"inputTokens\":1,\"outputTokens\":2,\"cacheReadTokens\":null,\"cacheWriteTokens\":null,\"totalTokens\":3,\"costUsd\":0.5}}\n{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"output\",\"logPath\":\"/log\"}\n{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"pr_linked\",\"prNumber\":12}\n{\"ts\":\"2026-10-09T10:00:07.000Z\",\"kind\":\"named\",\"name\":\"harness title\",\"source\":\"harness\"}\n{\"ts\":\"2026-10-09T10:00:08.000Z\",\"kind\":\"state_changed\",\"from\":\"running\",\"to\":\"waiting_for_input\",\"cause\":\"hook: Notification\"}\n{\"ts\":\"2026-10-09T10:00:09.000Z\",\"kind\":\"state_changed\",\"from\":\"waiting_for_input\",\"to\":\"running\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:10.000Z\",\"kind\":\"done\",\"outcome\":\"ok\",\"note\":\"finished\"}\n{\"ts\":\"2026-10-09T10:00:11.000Z\",\"kind\":\"outcome\",\"outcome\":\"ok\",\"exitCode\":0}\n{\"ts\":\"2026-10-09T10:00:12.000Z\",\"kind\":\"state_changed\",\"from\":\"done\",\"to\":\"ended\",\"cause\":\"exit\"}\n{\"ts\":\"2026-10-09T10:00:13.000Z\",\"kind\":\"ended\"}\n"
+            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\",\"name\":\"launch-name\",\"launchFlags\":{\"model\":\"x\"},\"pin\":\"p@1\",\"capture\":\"hooks\",\"startedBy\":\"A\",\"hostname\":\"box\",\"tz\":\"UTC\",\"run\":\"r-1\",\"subject\":\"sub\",\"task\":\"task.md\",\"writer\":\"m-1\",\"parent\":{\"session\":\"p\",\"invocation\":null}}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"conversationId\":null,\"pid\":10}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"running\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"harness_session_resolved\",\"conversationId\":\"h-1\",\"how\":\"hook\",\"transcriptPath\":\"/t/h-1.jsonl\"}\n{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"usage_sample\",\"source\":\"interactive\",\"usage\":{\"model\":\"m\",\"inputTokens\":1,\"outputTokens\":2,\"cacheReadTokens\":null,\"cacheWriteTokens\":null,\"totalTokens\":3,\"costUsd\":0.5}}\n{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"output\",\"logPath\":\"/log\"}\n{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"pr_linked\",\"prNumber\":12}\n{\"ts\":\"2026-10-09T10:00:07.000Z\",\"kind\":\"named\",\"name\":\"harness title\",\"source\":\"harness\"}\n{\"ts\":\"2026-10-09T10:00:08.000Z\",\"kind\":\"state_changed\",\"from\":\"running\",\"to\":\"waiting_for_input\",\"cause\":\"hook: Notification\"}\n{\"ts\":\"2026-10-09T10:00:09.000Z\",\"kind\":\"state_changed\",\"from\":\"waiting_for_input\",\"to\":\"running\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:10.000Z\",\"kind\":\"done\",\"outcome\":\"ok\",\"note\":\"finished\"}\n{\"ts\":\"2026-10-09T10:00:11.000Z\",\"kind\":\"outcome\",\"outcome\":\"ok\",\"exitCode\":0}\n{\"ts\":\"2026-10-09T10:00:12.000Z\",\"kind\":\"state_changed\",\"from\":\"done\",\"to\":\"ended\",\"cause\":\"exit\"}\n{\"ts\":\"2026-10-09T10:00:13.000Z\",\"kind\":\"ended\"}\n"
           },
           "expect": {
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"name\":\"launch-name\",\"operation\":null,\"launchFlags\":{\"model\":\"x\"},\"pin\":\"p@1\",\"capture\":\"hooks\",\"machine\":\"m-1\",\"startedBy\":\"A\",\"hostname\":\"box\",\"tz\":\"UTC\",\"run\":\"r-1\",\"subject\":\"sub\",\"task\":\"task.md\",\"writer\":\"m-1\",\"parent\":{\"session\":\"p\",\"invocation\":null}}",
-              "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"harnessSessionId\":null,\"pid\":10}",
+              "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"conversationId\":null,\"pid\":10}",
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"running\",\"cause\":\"test\"}",
-              "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"harness_session_resolved\",\"harnessSessionId\":\"h-1\",\"how\":\"hook\",\"transcriptPath\":\"/t/h-1.jsonl\"}",
+              "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"harness_session_resolved\",\"conversationId\":\"h-1\",\"how\":\"hook\",\"transcriptPath\":\"/t/h-1.jsonl\"}",
               "{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"usage_sample\",\"source\":\"interactive\",\"usage\":{\"model\":\"m\",\"inputTokens\":1,\"outputTokens\":2,\"cacheReadTokens\":null,\"cacheWriteTokens\":null,\"totalTokens\":3,\"costUsd\":0.5}}",
               "{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"output\",\"logPath\":\"/log\"}",
               "{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"pr_linked\",\"prNumber\":12}",
@@ -3849,7 +3849,7 @@
               "{\"ts\":\"2026-10-09T10:00:12.000Z\",\"kind\":\"state_changed\",\"from\":\"done\",\"to\":\"ended\",\"cause\":\"exit\"}",
               "{\"ts\":\"2026-10-09T10:00:13.000Z\",\"kind\":\"ended\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": \"launch-name\",\n  \"nameSource\": \"launch\",\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:12.000Z\",\n  \"exitCode\": 0,\n  \"harnessSessionId\": \"h-1\",\n  \"logPath\": \"/log\",\n  \"branch\": null,\n  \"prNumber\": 12,\n  \"operation\": null,\n  \"pid\": 10,\n  \"machine\": \"m-1\",\n  \"startedBy\": \"A\",\n  \"hostname\": \"box\",\n  \"tz\": \"UTC\",\n  \"run\": \"r-1\",\n  \"subject\": \"sub\",\n  \"task\": \"task.md\",\n  \"parent\": {\n    \"session\": \"p\",\n    \"invocation\": null\n  },\n  \"launchFlags\": {\n    \"model\": \"x\"\n  },\n  \"pin\": \"p@1\",\n  \"capture\": \"hooks\",\n  \"transcriptPath\": \"/t/h-1.jsonl\",\n  \"done\": {\n    \"at\": \"2026-10-09T10:00:10.000Z\",\n    \"outcome\": \"ok\",\n    \"note\": \"finished\"\n  }\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": \"launch-name\",\n  \"nameSource\": \"launch\",\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:12.000Z\",\n  \"exitCode\": 0,\n  \"conversationId\": \"h-1\",\n  \"logPath\": \"/log\",\n  \"branch\": null,\n  \"prNumber\": 12,\n  \"operation\": null,\n  \"pid\": 10,\n  \"machine\": \"m-1\",\n  \"startedBy\": \"A\",\n  \"hostname\": \"box\",\n  \"tz\": \"UTC\",\n  \"run\": \"r-1\",\n  \"subject\": \"sub\",\n  \"task\": \"task.md\",\n  \"parent\": {\n    \"session\": \"p\",\n    \"invocation\": null\n  },\n  \"launchFlags\": {\n    \"model\": \"x\"\n  },\n  \"pin\": \"p@1\",\n  \"capture\": \"hooks\",\n  \"transcriptPath\": \"/t/h-1.jsonl\",\n  \"done\": {\n    \"at\": \"2026-10-09T10:00:10.000Z\",\n    \"outcome\": \"ok\",\n    \"note\": \"finished\"\n  }\n}",
             "state": "ended",
             "outcome": "ok",
             "ignored": []
@@ -3868,7 +3868,7 @@
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"starting\",\"cause\":\"test\"}",
               "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"done\",\"outcome\":\"ok\",\"note\":null}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"done\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"done\": {\n    \"at\": \"2026-10-09T10:00:03.000Z\",\n    \"outcome\": \"ok\",\n    \"note\": null\n  }\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"done\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"done\": {\n    \"at\": \"2026-10-09T10:00:03.000Z\",\n    \"outcome\": \"ok\",\n    \"note\": null\n  }\n}",
             "state": "done",
             "outcome": null,
             "ignored": [
@@ -3883,19 +3883,19 @@
           "name": "events after ended",
           "input": {
             "vocabulary": "loose",
-            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"ended\"}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"harnessSessionId\":\"h\",\"pid\":1}\n{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"pid_recorded\",\"pid\":3}\n{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"state_changed\",\"from\":\"ended\",\"to\":\"running\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"done\",\"outcome\":\"failed\",\"note\":null}\n{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"ended\"}\n"
+            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"ended\"}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"conversationId\":\"h\",\"pid\":1}\n{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"pid_recorded\",\"pid\":3}\n{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"state_changed\",\"from\":\"ended\",\"to\":\"running\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"done\",\"outcome\":\"failed\",\"note\":null}\n{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"ended\"}\n"
           },
           "expect": {
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"ended\"}",
-              "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"harnessSessionId\":\"h\",\"pid\":1}",
+              "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"conversationId\":\"h\",\"pid\":1}",
               "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"pid_recorded\",\"pid\":3}",
               "{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"state_changed\",\"from\":\"ended\",\"to\":\"running\",\"cause\":\"test\"}",
               "{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"done\",\"outcome\":\"failed\",\"note\":null}",
               "{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"ended\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:01.000Z\",\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:01.000Z\",\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "ended",
             "outcome": null,
             "ignored": [
@@ -3935,7 +3935,7 @@
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"outcome\",\"outcome\":\"failed\",\"exitCode\":1}",
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"outcome\",\"outcome\":\"ok\",\"exitCode\":0}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": \"failed\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": 1,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": \"failed\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": 1,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": "failed",
             "ignored": [
@@ -3965,7 +3965,7 @@
               "{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"running\",\"cause\":\"test\"}",
               "{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"outcome\",\"outcome\":\"failed\",\"exitCode\":2}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": null,\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"running\",\n  \"outcome\": \"failed\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": 2,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 99,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": null,\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"running\",\n  \"outcome\": \"failed\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": 2,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 99,\n  \"machine\": \"m-1\"\n}",
             "state": "running",
             "outcome": "failed",
             "ignored": []
@@ -3982,7 +3982,7 @@
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"resumed\",\"host\":\"tmux\",\"pid\":1}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": [
@@ -4005,7 +4005,7 @@
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"ended\",\"cause\":\"test\"}",
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"ended\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:01.000Z\",\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:01.000Z\",\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "ended",
             "outcome": null,
             "ignored": []
@@ -4024,7 +4024,7 @@
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"done\",\"outcome\":\"ok\",\"note\":null}",
               "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"state_changed\",\"from\":\"done\",\"to\":\"running\",\"cause\":\"test\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"running\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"running\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "running",
             "outcome": null,
             "ignored": []
@@ -4043,7 +4043,7 @@
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"done\",\"outcome\":\"failed\",\"note\":\"n\"}",
               "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"ended\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:03.000Z\",\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"done\": {\n    \"at\": \"2026-10-09T10:00:02.000Z\",\n    \"outcome\": \"failed\",\n    \"note\": \"n\"\n  }\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:03.000Z\",\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"done\": {\n    \"at\": \"2026-10-09T10:00:02.000Z\",\n    \"outcome\": \"failed\",\n    \"note\": \"n\"\n  }\n}",
             "state": "ended",
             "outcome": null,
             "ignored": []
@@ -4062,7 +4062,7 @@
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"named\",\"name\":\"P\",\"source\":\"person\"}",
               "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"named\",\"name\":\"H2\",\"source\":\"harness\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": \"P\",\n  \"nameSource\": \"person\",\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": \"P\",\n  \"nameSource\": \"person\",\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4079,7 +4079,7 @@
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"name\":\"L\",\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"named\",\"name\":\"H\",\"source\":\"harness\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": \"L\",\n  \"nameSource\": \"launch\",\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": \"L\",\n  \"nameSource\": \"launch\",\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4096,7 +4096,7 @@
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"named\",\"name\":\"H\",\"source\":\"harness\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": \"H\",\n  \"nameSource\": \"harness\",\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": \"H\",\n  \"nameSource\": \"harness\",\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4106,16 +4106,16 @@
           "name": "host_attached keeps a known harness id and pid",
           "input": {
             "vocabulary": "loose",
-            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"pid_recorded\",\"pid\":5}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"harness_session_resolved\",\"harnessSessionId\":\"h\",\"how\":\"scan\"}\n{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"host_attached\",\"host\":\"wezterm\",\"harnessSessionId\":null,\"pid\":null}\n"
+            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"pid_recorded\",\"pid\":5}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"harness_session_resolved\",\"conversationId\":\"h\",\"how\":\"scan\"}\n{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"host_attached\",\"host\":\"wezterm\",\"conversationId\":null,\"pid\":null}\n"
           },
           "expect": {
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"pid_recorded\",\"pid\":5}",
-              "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"harness_session_resolved\",\"harnessSessionId\":\"h\",\"how\":\"scan\"}",
-              "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"host_attached\",\"host\":\"wezterm\",\"harnessSessionId\":null,\"pid\":null}"
+              "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"harness_session_resolved\",\"conversationId\":\"h\",\"how\":\"scan\"}",
+              "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"host_attached\",\"host\":\"wezterm\",\"conversationId\":null,\"pid\":null}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"wezterm\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": \"h\",\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 5,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"wezterm\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": \"h\",\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 5,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4133,7 +4133,7 @@
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"interrupted\",\"cause\":\"close-out\",\"host\":null}",
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"closed\",\"cause\":\"close-out\",\"host\":\"tmux\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4150,7 +4150,7 @@
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"pid_recorded\",\"pid\":7}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 7,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 7,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4167,7 +4167,7 @@
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"via\":\"hook\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"running\",\"cause\":\"hook: Start\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"running\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"running\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "running",
             "outcome": null,
             "ignored": []
@@ -4183,7 +4183,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"launchFlags\":{\"v\":1},\"pin\":\"old@1\",\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"launchFlags\": {\n    \"v\": 1\n  },\n  \"pin\": \"old@1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"launchFlags\": {\n    \"v\": 1\n  },\n  \"pin\": \"old@1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4199,7 +4199,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"pin\":\"new@2\",\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"pin\": \"new@2\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"pin\": \"new@2\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4215,7 +4215,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\",\"startedBy\":null,\"run\":null,\"subject\":null,\"task\":null,\"parent\":null}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"startedBy\": null\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"startedBy\": null\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4231,7 +4231,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"headless\",\"origin\":{\"kind\":\"task\",\"lease\":\"l-1\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"skill\",\"name\":\"fix-tests\"},\"operation\":null,\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"headless\",\n  \"origin\": {\n    \"kind\": \"task\",\n    \"lease\": \"l-1\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"skill\",\n    \"name\": \"fix-tests\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"headless\",\n  \"origin\": {\n    \"kind\": \"task\",\n    \"lease\": \"l-1\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"skill\",\n    \"name\": \"fix-tests\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4250,7 +4250,7 @@
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"orchestrator\",\"tick\":null},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"spawned\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"pr\",\n    \"number\": 7\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"workflow\",\n    \"name\": \"review\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"pr\",\n    \"number\": 7\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"workflow\",\n    \"name\": \"review\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": [
@@ -4307,7 +4307,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"anything\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"anything\",\"requested\":\"r\",\"model\":\"m\",\"effort\":\"e\"},\"host\":\"any-host\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"anything\",\n  \"host\": \"any-host\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"anything\",\n    \"requested\": \"r\",\n    \"model\": \"m\",\n    \"effort\": \"e\"\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"anything\",\n  \"host\": \"any-host\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"anything\",\n    \"requested\": \"r\",\n    \"model\": \"m\",\n    \"effort\": \"e\"\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4337,7 +4337,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"beta\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"beta\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"wezterm\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"launchFlags\":{\"model\":\"x\",\"verbose\":true},\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"beta\",\n  \"host\": \"wezterm\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"beta\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"launchFlags\": {\n    \"model\": \"x\",\n    \"verbose\": true\n  }\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"beta\",\n  \"host\": \"wezterm\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"beta\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"launchFlags\": {\n    \"model\": \"x\",\n    \"verbose\": true\n  }\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4353,7 +4353,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4363,14 +4363,14 @@
           "name": "strict: an unknown host is not an event",
           "input": {
             "vocabulary": "strict",
-            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"screen\",\"harnessSessionId\":null,\"pid\":null}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"closed\",\"cause\":\"c\",\"host\":\"tmux\"}\n"
+            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"screen\",\"conversationId\":null,\"pid\":null}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"closed\",\"cause\":\"c\",\"host\":\"tmux\"}\n"
           },
           "expect": {
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"closed\",\"cause\":\"c\",\"host\":\"tmux\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4400,7 +4400,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"launchFlags\":{\"model\":\"m\"},\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"launchFlags\": {\n    \"model\": \"m\"\n  }\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"launchFlags\": {\n    \"model\": \"m\"\n  }\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4417,7 +4417,7 @@
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"pid_recorded\",\"pid\":3}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 3,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 3,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4433,7 +4433,7 @@
             "eventLines": [
               "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": null,
             "ignored": []
@@ -4451,9 +4451,26 @@
               "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"pr_linked\",\"prNumber\":3}",
               "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"outcome\",\"outcome\":\"ok\",\"exitCode\":1000}"
             ],
-            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": 1000,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": 3,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": 1000,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": 3,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\"\n}",
             "state": "starting",
             "outcome": "ok",
+            "ignored": []
+          }
+        },
+        {
+          "name": "a log written before 0.6: host_attached reads with no id, harness_session_resolved is skipped",
+          "input": {
+            "vocabulary": "loose",
+            "text": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"harnessSessionId\":\"h-old\",\"pid\":7}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"harness_session_resolved\",\"harnessSessionId\":\"h-old\",\"how\":\"hook\",\"transcriptPath\":\"/t/h-old.jsonl\"}\n"
+          },
+          "expect": {
+            "eventLines": [
+              "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
+              "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"conversationId\":null,\"pid\":7}"
+            ],
+            "record": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 7,\n  \"machine\": \"m-1\"\n}",
+            "state": "starting",
+            "outcome": null,
             "ignored": []
           }
         }
@@ -4521,7 +4538,7 @@
               "startedAt": "2026-10-09T10:00:00.000Z",
               "endedAt": null,
               "exitCode": null,
-              "harnessSessionId": null,
+              "conversationId": null,
               "logPath": null,
               "branch": null,
               "prNumber": null,
@@ -4563,7 +4580,7 @@
               "machine": "m-1",
               "name": "n",
               "nameSource": "person",
-              "harnessSessionId": "h",
+              "conversationId": "h",
               "transcriptPath": "/t",
               "branch": "b",
               "prNumber": 1,
@@ -4619,7 +4636,7 @@
               "startedAt": "2026-10-09T10:00:00.000Z",
               "endedAt": null,
               "exitCode": null,
-              "harnessSessionId": "h",
+              "conversationId": "h",
               "transcriptPath": "/t",
               "logPath": null,
               "branch": "b",
@@ -4712,7 +4729,7 @@
               "startedAt": "2026-10-09T10:00:00.000Z",
               "endedAt": null,
               "exitCode": null,
-              "harnessSessionId": null,
+              "conversationId": null,
               "logPath": null,
               "branch": null,
               "prNumber": null,
@@ -4938,7 +4955,7 @@
               "startedAt": "2026-10-09T10:00:00.000Z",
               "endedAt": null,
               "exitCode": null,
-              "harnessSessionId": null,
+              "conversationId": null,
               "logPath": null,
               "branch": null,
               "prNumber": null,
@@ -5080,7 +5097,77 @@
               "startedAt": "2026-10-09T10:00:00.000Z",
               "endedAt": null,
               "exitCode": null,
-              "harnessSessionId": null,
+              "conversationId": null,
+              "logPath": null,
+              "branch": null,
+              "prNumber": null,
+              "operation": null,
+              "pid": null,
+              "machine": "m-1"
+            }
+          }
+        },
+        {
+          "name": "a record written before 0.6: its harnessSessionId is not read",
+          "input": {
+            "vocabulary": "loose",
+            "record": {
+              "id": "sess-1",
+              "harness": "alpha",
+              "kind": "interactive",
+              "origin": {
+                "kind": "person"
+              },
+              "author": {
+                "tool": "alpha",
+                "requested": null,
+                "model": null,
+                "effort": null
+              },
+              "state": "running",
+              "outcome": null,
+              "host": "tmux",
+              "cwd": "/w",
+              "launched": {
+                "kind": "prompt",
+                "text": "x"
+              },
+              "startedAt": "2026-10-09T10:00:00.000Z",
+              "endedAt": null,
+              "exitCode": null,
+              "logPath": null,
+              "machine": "m-1",
+              "harnessSessionId": "h-old"
+            }
+          },
+          "expect": {
+            "record": {
+              "id": "sess-1",
+              "harness": "alpha",
+              "kind": "interactive",
+              "origin": {
+                "kind": "person"
+              },
+              "author": {
+                "tool": "alpha",
+                "requested": null,
+                "model": null,
+                "effort": null
+              },
+              "state": "running",
+              "outcome": null,
+              "host": "tmux",
+              "cwd": "/w",
+              "launched": {
+                "kind": "prompt",
+                "text": "x"
+              },
+              "name": null,
+              "nameSource": null,
+              "startedAt": "2026-10-09T10:00:00.000Z",
+              "endedAt": null,
+              "exitCode": null,
+              "conversationId": null,
               "logPath": null,
               "branch": null,
               "prNumber": null,
@@ -5138,7 +5225,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": "tmux",
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": 4
                 },
                 "ts": "2026-10-09T10:00:01.000Z"
@@ -5200,19 +5287,19 @@
               },
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 389\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 389\n}"
               },
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 492\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 490\n}"
               },
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"running\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 597\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"running\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 595\n}"
               },
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"idle\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 699\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"idle\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 697\n}"
               },
               {
                 "record": {
@@ -5241,40 +5328,40 @@
                   "startedAt": "2026-10-09T10:00:00.000Z",
                   "endedAt": null,
                   "exitCode": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "logPath": null,
                   "branch": null,
                   "prNumber": null,
                   "operation": null,
                   "pid": 4,
                   "machine": "m-1",
-                  "logBytes": 699
+                  "logBytes": 697
                 }
               },
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"idle\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": 0,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 778\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"idle\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": 0,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 776\n}"
               },
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:05.000Z\",\n  \"exitCode\": 0,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 827\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:05.000Z\",\n  \"exitCode\": 0,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 825\n}"
               },
               {
                 "applied": false,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:05.000Z\",\n  \"exitCode\": 0,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 876\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": \"ok\",\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:05.000Z\",\n  \"exitCode\": 0,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 4,\n  \"machine\": \"m-1\",\n  \"logBytes\": 874\n}"
               },
               {
                 "events": [
                   "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"pid_recorded\",\"pid\":1}",
                   "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}",
-                  "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"harnessSessionId\":null,\"pid\":4}",
+                  "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"conversationId\":null,\"pid\":4}",
                   "{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"running\",\"cause\":\"test\"}",
                   "{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"idle\",\"cause\":\"test\"}",
                   "{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"outcome\",\"outcome\":\"ok\",\"exitCode\":0}",
                   "{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"ended\"}",
                   "{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"ended\"}"
                 ],
-                "offset": 876
+                "offset": 874
               },
               {
                 "record": {
@@ -5303,18 +5390,18 @@
                   "startedAt": "2026-10-09T10:00:00.000Z",
                   "endedAt": "2026-10-09T10:00:05.000Z",
                   "exitCode": 0,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "logPath": null,
                   "branch": null,
                   "prNumber": null,
                   "operation": null,
                   "pid": 4,
                   "machine": "m-1",
-                  "logBytes": 876
+                  "logBytes": 874
                 }
               }
             ],
-            "eventsText": "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"pid_recorded\",\"pid\":1}\n{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"harnessSessionId\":null,\"pid\":4}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"running\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"idle\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"outcome\",\"outcome\":\"ok\",\"exitCode\":0}\n{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"ended\"}\n{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"ended\"}\n"
+            "eventsText": "{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"pid_recorded\",\"pid\":1}\n{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"machine\":\"m-1\"}\n{\"ts\":\"2026-10-09T10:00:01.000Z\",\"kind\":\"host_attached\",\"host\":\"tmux\",\"conversationId\":null,\"pid\":4}\n{\"ts\":\"2026-10-09T10:00:02.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"running\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:03.000Z\",\"kind\":\"state_changed\",\"from\":\"starting\",\"to\":\"idle\",\"cause\":\"test\"}\n{\"ts\":\"2026-10-09T10:00:04.000Z\",\"kind\":\"outcome\",\"outcome\":\"ok\",\"exitCode\":0}\n{\"ts\":\"2026-10-09T10:00:05.000Z\",\"kind\":\"ended\"}\n{\"ts\":\"2026-10-09T10:00:06.000Z\",\"kind\":\"ended\"}\n"
           }
         },
         {
@@ -5371,7 +5458,7 @@
             "steps": [
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 325\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 325\n}"
               },
               {
                 "error": "invalid_event"
@@ -5406,7 +5493,7 @@
                   "startedAt": "2026-10-09T10:00:00.000Z",
                   "endedAt": null,
                   "exitCode": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "logPath": null,
                   "branch": null,
                   "prNumber": null,
@@ -5468,7 +5555,7 @@
             "steps": [
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 325\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 325\n}"
               },
               {},
               {
@@ -5498,7 +5585,7 @@
                   "startedAt": "2026-10-09T10:00:00.000Z",
                   "endedAt": null,
                   "exitCode": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "logPath": null,
                   "branch": null,
                   "prNumber": null,
@@ -5572,12 +5659,12 @@
             "steps": [
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 325\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 325\n}"
               },
               {},
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:02.000Z\",\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 395\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"ended\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": \"2026-10-09T10:00:02.000Z\",\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 395\n}"
               },
               {
                 "record": {
@@ -5606,7 +5693,7 @@
                   "startedAt": "2026-10-09T10:00:00.000Z",
                   "endedAt": "2026-10-09T10:00:02.000Z",
                   "exitCode": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "logPath": null,
                   "branch": null,
                   "prNumber": null,
@@ -5687,7 +5774,7 @@
                   "startedAt": "2026-10-09T10:00:00.000Z",
                   "endedAt": null,
                   "exitCode": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "logPath": null,
                   "branch": null,
                   "prNumber": null,
@@ -5757,7 +5844,7 @@
                   "startedAt": "2026-10-09T10:00:00.000Z",
                   "endedAt": null,
                   "exitCode": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "logPath": null,
                   "branch": null,
                   "prNumber": null,
@@ -5828,11 +5915,11 @@
             "steps": [
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 325\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"logBytes\": 325\n}"
               },
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 1,\n  \"machine\": \"m-1\",\n  \"logBytes\": 389\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": 1,\n  \"machine\": \"m-1\",\n  \"logBytes\": 389\n}"
               },
               {
                 "events": [
@@ -5899,7 +5986,7 @@
             "steps": [
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"pin\": \"x@1\",\n  \"logBytes\": 337\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"pin\": \"x@1\",\n  \"logBytes\": 337\n}"
               }
             ],
             "eventsText": "{\"ts\":\"2026-10-09T10:00:00.000Z\",\"kind\":\"launched\",\"id\":\"sess-1\",\"harness\":\"alpha\",\"sessionKind\":\"interactive\",\"origin\":{\"kind\":\"person\"},\"author\":{\"tool\":\"alpha\",\"requested\":null,\"model\":null,\"effort\":null},\"host\":\"tmux\",\"cwd\":\"/work\",\"branch\":null,\"launched\":{\"kind\":\"prompt\",\"text\":\"hi\"},\"operation\":null,\"pin\":\"x@1\",\"machine\":\"m-1\"}\n"
@@ -5979,7 +6066,7 @@
               },
               {
                 "applied": true,
-                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"harnessSessionId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"launchFlags\": {\n    \"verbose\": false\n  },\n  \"logBytes\": 357\n}"
+                "recordJson": "{\n  \"id\": \"sess-1\",\n  \"harness\": \"alpha\",\n  \"host\": \"tmux\",\n  \"cwd\": \"/work\",\n  \"kind\": \"interactive\",\n  \"origin\": {\n    \"kind\": \"person\"\n  },\n  \"author\": {\n    \"tool\": \"alpha\",\n    \"requested\": null,\n    \"model\": null,\n    \"effort\": null\n  },\n  \"state\": \"starting\",\n  \"outcome\": null,\n  \"launched\": {\n    \"kind\": \"prompt\",\n    \"text\": \"hi\"\n  },\n  \"name\": null,\n  \"nameSource\": null,\n  \"startedAt\": \"2026-10-09T10:00:00.000Z\",\n  \"endedAt\": null,\n  \"exitCode\": null,\n  \"conversationId\": null,\n  \"logPath\": null,\n  \"branch\": null,\n  \"prNumber\": null,\n  \"operation\": null,\n  \"pid\": null,\n  \"machine\": \"m-1\",\n  \"launchFlags\": {\n    \"verbose\": false\n  },\n  \"logBytes\": 357\n}"
               },
               {
                 "record": {
@@ -6008,7 +6095,7 @@
                   "startedAt": "2026-10-09T10:00:00.000Z",
                   "endedAt": null,
                   "exitCode": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "logPath": null,
                   "branch": null,
                   "prNumber": null,
@@ -8625,7 +8712,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": 77
                 }
               },
@@ -8700,7 +8787,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": 77
                 }
               },
@@ -8776,7 +8863,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": 77
                 }
               },
@@ -8902,7 +8989,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": 5
                 }
               },
@@ -8972,7 +9059,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": 77
                 }
               },
@@ -9045,7 +9132,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": null,
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": 77
                 }
               },
@@ -9169,7 +9256,7 @@
               "beforeLaunch": true,
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": "h-1"
+                "conversationId": "h-1"
               }
             }
           },
@@ -9182,7 +9269,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": "tmux",
-                  "harnessSessionId": "h-1",
+                  "conversationId": "h-1",
                   "pid": null
                 }
               },
@@ -9190,7 +9277,7 @@
                 "marker": "afterAttach",
                 "opened": {
                   "exitCode": 0,
-                  "harnessSessionId": "h-1"
+                  "conversationId": "h-1"
                 }
               },
               {
@@ -9235,7 +9322,7 @@
             "returned": {
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": "h-1",
+                "conversationId": "h-1",
                 "endedAt": "2026-10-09T10:00:09.000Z"
               }
             }
@@ -9258,7 +9345,7 @@
               "beforeLaunch": true,
               "result": {
                 "exitCode": 2,
-                "harnessSessionId": null
+                "conversationId": null
               }
             }
           },
@@ -9271,7 +9358,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": "tmux",
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": null
                 }
               },
@@ -9279,7 +9366,7 @@
                 "marker": "afterAttach",
                 "opened": {
                   "exitCode": 2,
-                  "harnessSessionId": null
+                  "conversationId": null
                 }
               },
               {
@@ -9315,7 +9402,7 @@
             "returned": {
               "result": {
                 "exitCode": 2,
-                "harnessSessionId": null,
+                "conversationId": null,
                 "endedAt": "2026-10-09T10:00:09.000Z"
               }
             }
@@ -9337,7 +9424,7 @@
               "beforeLaunch": true,
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": null
+                "conversationId": null
               }
             }
           },
@@ -9350,7 +9437,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": "tmux",
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": null
                 }
               },
@@ -9358,7 +9445,7 @@
                 "marker": "afterAttach",
                 "opened": {
                   "exitCode": 0,
-                  "harnessSessionId": null
+                  "conversationId": null
                 }
               },
               {
@@ -9385,7 +9472,7 @@
             "returned": {
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": null,
+                "conversationId": null,
                 "endedAt": "2026-10-09T10:00:09.000Z"
               }
             }
@@ -9405,7 +9492,7 @@
               "beforeLaunch": true,
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": "h"
+                "conversationId": "h"
               }
             }
           },
@@ -9418,7 +9505,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": "wezterm",
-                  "harnessSessionId": "h",
+                  "conversationId": "h",
                   "pid": null
                 }
               },
@@ -9426,7 +9513,7 @@
                 "marker": "afterAttach",
                 "opened": {
                   "exitCode": 0,
-                  "harnessSessionId": "h"
+                  "conversationId": "h"
                 }
               },
               {
@@ -9442,7 +9529,7 @@
             "returned": {
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": "h",
+                "conversationId": "h",
                 "endedAt": null
               }
             }
@@ -9462,7 +9549,7 @@
               "beforeLaunch": true,
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": null
+                "conversationId": null
               }
             }
           },
@@ -9475,7 +9562,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": "wezterm",
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": null
                 }
               },
@@ -9483,7 +9570,7 @@
                 "marker": "afterAttach",
                 "opened": {
                   "exitCode": 0,
-                  "harnessSessionId": null
+                  "conversationId": null
                 }
               }
             ],
@@ -9491,7 +9578,7 @@
             "returned": {
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": null,
+                "conversationId": null,
                 "endedAt": null
               }
             }
@@ -9511,7 +9598,7 @@
               "beforeLaunch": true,
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": "host-id"
+                "conversationId": "host-id"
               }
             }
           },
@@ -9524,7 +9611,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": "tmux",
-                  "harnessSessionId": "preset-id",
+                  "conversationId": "preset-id",
                   "pid": null
                 }
               },
@@ -9532,7 +9619,7 @@
                 "marker": "afterAttach",
                 "opened": {
                   "exitCode": 0,
-                  "harnessSessionId": "host-id"
+                  "conversationId": "host-id"
                 }
               },
               {
@@ -9548,7 +9635,7 @@
             "returned": {
               "result": {
                 "exitCode": 0,
-                "harnessSessionId": "preset-id",
+                "conversationId": "preset-id",
                 "endedAt": null
               }
             }
@@ -9652,7 +9739,7 @@
               "beforeLaunch": false,
               "result": {
                 "exitCode": 1,
-                "harnessSessionId": null
+                "conversationId": null
               }
             }
           },
@@ -9662,7 +9749,7 @@
                 "event": {
                   "kind": "host_attached",
                   "host": "tmux",
-                  "harnessSessionId": null,
+                  "conversationId": null,
                   "pid": null
                 }
               },
@@ -9670,7 +9757,7 @@
                 "marker": "afterAttach",
                 "opened": {
                   "exitCode": 1,
-                  "harnessSessionId": null
+                  "conversationId": null
                 }
               },
               {
@@ -9715,7 +9802,7 @@
             "returned": {
               "result": {
                 "exitCode": 1,
-                "harnessSessionId": null,
+                "conversationId": null,
                 "endedAt": "2026-10-09T10:00:04.000Z"
               }
             }

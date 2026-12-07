@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.14.0",
+  "referenceVersion": "0.15.0",
   "sections": {
     "registry": {
       "description": "The host registry: `readHostRegistry(dir, {alive, uid})` (entries with a numeric pid, alive; on POSIX the folder and each file must be the user's own and not group- or world-writable, and why one was skipped is reported), `deepestContaining(cwd, candidates)`, `liveWindows(dir, {alive, uid})` and `windowForCwd(windows, cwd)`. File modes are set by the case (default 0644, folders 0755).",

@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "call_agent_refusal": {
       "description": "callAgent refuses a spec before it plans or spawns anything.",

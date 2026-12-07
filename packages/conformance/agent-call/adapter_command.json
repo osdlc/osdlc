@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "adapter_command": {
       "description": "Each built-in adapter's name, binary and command (null when it has no command prefix beyond the binary).",

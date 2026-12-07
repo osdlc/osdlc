@@ -14,7 +14,7 @@ also converted into one conversation model, `agent-conversation/1`.
 
 This is the Rust twin of the npm package
 [`@osdlc/agent-call`](https://github.com/osdlc/osdlc/tree/main/packages/ts/agent-call),
-numbered with it (0.17.0). Its README is the full guide to the call spec, the
+numbered with it (0.18.0). Its README is the full guide to the call spec, the
 capability map per CLI and the security rules; they hold here too. Every type
 serializes with the TypeScript field names, so a spec, a planned call, a
 result or a conversation passes between the two as JSON. A shared
@@ -40,7 +40,7 @@ The crate is not on crates.io yet; until it is, depend on it by path or git.
   and `serde_yaml`. A library user can leave both out:
 
   ```toml
-  osdlc-agent-call = { version = "0.17", default-features = false }
+  osdlc-agent-call = { version = "0.18", default-features = false }
   ```
 
 ## Quick start

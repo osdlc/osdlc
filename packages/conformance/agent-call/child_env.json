@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "child_env": {
       "description": "The child's environment from the parent's, the spec's inheritEnv and unsetEnv, and the planned env, with TMP_TOKEN replaced by `tmpDir`. `windows` folds names case-insensitively. The expect is the environment as an object.",

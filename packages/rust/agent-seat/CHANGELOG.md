@@ -30,6 +30,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   call that checks it exists.
 - `find` and `list` run `herdr-app ls` on the Herdr app when there is a
   terminal to name, and the cmux focus lists workspaces first.
+- `ListHarnessProcessesOptions::timeout_ms`: how long one `ps` or `lsof`
+  call may take. Default 15 seconds.
+
+### Changed
+
+- **Breaking:** a `session` part returns `conversation_id`, not
+  `harness_session_id`, as in `@osdlc/agent-seat` 0.15. It is the same value
+  `HarnessProcess::conversation_id` holds. The crate moves to 0.15.0 with it.
+- `list_harness_processes` reads the process table as
+  `@osdlc/process-table` does. A `ps` table cut short at the output cap is
+  "not complete", not a short table. On Linux a process that has gone by the
+  second read, or whose pid went to another program, is still listed with
+  `tty` and `session_id` `None`, and a row that needs its exact arguments is
+  left out when the pid is another program by then.
 
 - The Rust twin of `@osdlc/agent-seat` 0.12.0, numbered with it. The host
   contract in parts (`Host`, one trait per part, `require_part`,

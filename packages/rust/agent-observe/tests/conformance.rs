@@ -754,7 +754,7 @@ fn lifecycle_interactive(input: &Map<String, Value>) -> Value {
     let open = object(get(input, "open"));
     let mut run = InteractiveRun::new(text(input, "host"), flag(input, "waits"));
     if let Some(preset) = opt_text(input, "preset") {
-        run = run.preset_harness_session_id(preset);
+        run = run.preset_conversation_id(preset);
     }
     let returned = run_interactive_session(
         &ports,
@@ -767,7 +767,7 @@ fn lifecycle_interactive(input: &Map<String, Value>) -> Value {
                 Value::Null => Err("open".to_string()),
                 result => Ok(HostOpened {
                     exit_code: result["exitCode"].as_i64().expect("an exit code"),
-                    harness_session_id: result["harnessSessionId"].as_str().map(str::to_string),
+                    conversation_id: result["conversationId"].as_str().map(str::to_string),
                 }),
             }
         },
