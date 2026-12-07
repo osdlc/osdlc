@@ -8,7 +8,7 @@ use command_seam::{CommandResult, EnvMode, RunOptions, SpawnProblem, StopReason}
 use serde_json::{Value, json};
 use typed_gh::{
     Actor, Check, CommitStatusState, Gh, GhError, GhFailureKind, GraphqlVariable, NewStatus,
-    RepoSlug, Target, Verb, verbs,
+    PR_COMMITS_LIMIT, RepoSlug, Target, Verb, verbs,
 };
 
 fn repo() -> RepoSlug {
@@ -21,7 +21,7 @@ fn ok(stdout: impl Into<Vec<u8>>) -> CommandResult {
 
 /// A fake that answers `verb`'s command line with `result`.
 fn answering<T>(verb: &Verb<T>, result: CommandResult) -> FakeRunner {
-    FakeRunner::new().answer(&key_of(&verb.command()), result)
+    FakeRunner::new().answer(&key_of(&verb.command().unwrap()), result)
 }
 
 fn every_call(result: CommandResult) -> FakeRunner {
@@ -73,12 +73,9 @@ fn a_paged_rest_read_joins_the_pages_of_either_gh() {
         let bodies: Vec<&str> = comments.iter().map(|c| c.body.as_str()).collect();
         assert_eq!(bodies, ["x][y", "}{", "\"]\\"], "{stdout}");
         let bot = comments[1].author.as_ref().unwrap();
-        assert_eq!((bot.login.as_str(), bot.is_bot), ("dependabot", true));
-        assert_eq!(bot.rest_login(), "dependabot[bot]");
-        assert_eq!(
-            comments[0].author.as_ref().map(Actor::rest_login),
-            Some("a".to_owned())
-        );
+        assert_eq!((bot.login.as_str(), bot.is_bot), ("dependabot[bot]", true));
+        assert_eq!(bot.name(), "dependabot");
+        assert_eq!(comments[0].author.as_ref().map(Actor::name), Some("a"));
         assert_eq!(comments[2].author, None);
     }
 }
@@ -99,7 +96,7 @@ fn threads_page(id: &str, body: &str, next: bool) -> Value {
     json!({ "data": { "repository": { "pullRequest": { "reviewThreads": {
         "pageInfo": { "hasNextPage": next, "endCursor": "c" },
         "nodes": [{ "id": id, "isResolved": false, "path": "a.rs", "line": null,
-            "originalLine": 3, "comments": { "nodes": [
+            "originalLine": 3, "comments": { "totalCount": 2, "nodes": [
                 { "author": { "__typename": "Bot", "login": "review" }, "body": body,
                   "createdAt": "t" },
                 { "author": null, "body": "", "createdAt": "t" }] } }] } } } } })
@@ -124,7 +121,8 @@ fn review_threads_are_read_from_every_graphql_page() {
     assert_eq!(threads[0].comments[0].body, "a }{ b");
     assert_eq!(threads[1].comments[0].body, "][");
     let author = threads[0].comments[0].author.as_ref().unwrap();
-    assert_eq!(author.rest_login(), "review[bot]");
+    assert_eq!(author.login, "review[bot]");
+    assert!(!threads[0].comments_truncated);
     assert_eq!(threads[0].comments[1].author, None);
     assert_eq!((threads[0].line, threads[0].original_line), (None, Some(3)));
 
@@ -138,7 +136,7 @@ fn review_threads_are_read_from_every_graphql_page() {
 
 #[test]
 fn a_graphql_page_with_errors_or_no_data_fails_the_call() {
-    let query = "query($endCursor: String) { a }";
+    let query = PAGED;
     for second in [
         json!({ "data": {}, "errors": [{ "message": "gone" }] }),
         json!({ "data": null }),
@@ -163,6 +161,9 @@ fn a_graphql_page_with_errors_or_no_data_fails_the_call() {
     assert_eq!(error.kind(), GhFailureKind::RateLimited);
 }
 
+const PAGED: &str =
+    "query($endCursor: String) { a(after: $endCursor) { pageInfo { hasNextPage endCursor } } }";
+
 #[test]
 fn graphql_variables_follow_the_target() {
     let variables = [
@@ -172,18 +173,14 @@ fn graphql_variables_follow_the_target() {
         ("n", GraphqlVariable::Null),
         ("b", GraphqlVariable::Bool(true)),
     ];
-    let verb: Verb<Vec<Value>> = verbs::graphql_paginate(
-        &Target::default(),
-        "query($endCursor: String) { a }",
-        &variables,
-    );
+    let verb: Verb<Vec<Value>> = verbs::graphql_paginate(&Target::repo(repo()), PAGED, &variables);
     assert_eq!(
-        verb.args()[3..13],
+        verb.args().unwrap()[3..13],
         [
-            "-F",
-            "owner={owner}",
-            "-F",
-            "name={repo}",
+            "-f",
+            "owner=o",
+            "-f",
+            "name=r",
             "-f",
             "s={owner}",
             "-F",
@@ -198,31 +195,28 @@ fn graphql_variables_follow_the_target() {
 fn what_cannot_go_to_gh_is_refused_before_it_starts() {
     let runner = FakeRunner::new();
     let gh = Gh::new(&runner).with_repo(repo());
-    let status = NewStatus {
-        state: CommitStatusState::Success,
-        context: "c".to_owned(),
-        description: "d".to_owned(),
-        target_url: None,
-    };
-    let query = "query($endCursor: String) { a }";
+    let status = NewStatus::new(CommitStatusState::Success, "c", "d");
+    let sha = "a".repeat(40);
     let errors = [
-        gh.issue_comment_edit("12a", "x").map(drop),
-        gh.issue_comment_edit("1/reactions", "x").map(drop),
         gh.commit_status_create("abc/../x", &status),
+        // GitHub's statuses want the whole sha.
+        gh.commit_status_create("abcdef0", &status),
+        gh.commit_status_create(&"a".repeat(41), &status),
+        gh.commit_status_create(&sha, &NewStatus::new(CommitStatusState::Success, "", "d")),
         gh.api::<Value>("--method=DELETE").map(drop),
         gh.graphql_paginate::<Value>("mutation { x }", &[])
             .map(drop),
         gh.graphql_paginate::<Value>("query { a }", &[]).map(drop),
-        gh.graphql_paginate::<Value>(query, &[("query", GraphqlVariable::Null)])
+        // The variable, but nothing gh could page by.
+        gh.graphql_paginate::<Value>("query($endCursor: String) { a }", &[])
+            .map(drop),
+        gh.graphql_paginate::<Value>(PAGED, &[("query", GraphqlVariable::Null)])
             .map(drop),
         gh.clone()
             .with_hostname("https://x")
             .current_login()
             .map(drop),
-        gh.clone()
-            .with_deadline(Instant::now())
-            .pr_view(7)
-            .map(drop),
+        gh.open_prs_for_branch("topic", 0).map(drop),
     ];
     for result in errors {
         let error = result.unwrap_err();
@@ -233,12 +227,85 @@ fn what_cannot_go_to_gh_is_refused_before_it_starts() {
 }
 
 #[test]
+fn a_branch_that_is_no_branch_name_lists_nothing() {
+    let runner = every_call(ok("[]"));
+    let gh = Gh::new(&runner).with_repo(repo());
+    // gh takes an empty `--head` for no filter: every open pull request.
+    for bad in [
+        "", "@", "-x", "/a", "a/", "a.", "a b", "a\nb", "a..b", "a:b", "o:topic", "a*", "a[1]",
+        "a\\b", "a@{1}", "a//b", ".a", "a/.b", "a.lock",
+    ] {
+        let error = gh.open_prs_for_branch(bad, 5).unwrap_err();
+        assert_eq!(error.kind(), GhFailureKind::Refused, "{bad:?}");
+    }
+    assert!(runner.calls().is_empty(), "{:?}", lines(&runner));
+    for good in ["main", "feature/x-1", "a.b", "a@b"] {
+        assert!(gh.open_prs_for_branch(good, 5).is_ok(), "{good}");
+    }
+}
+
+#[test]
+fn a_call_about_a_repository_is_refused_without_one() {
+    let runner = FakeRunner::new();
+    // gh would fill the repository from the clone and ask its default host.
+    let gh = Gh::new(&runner).with_hostname("ghe.acme.com");
+    let status = NewStatus::new(CommitStatusState::Success, "c", "d");
+    let errors = [
+        gh.repo_owner().map(drop),
+        gh.pr_view(7).map(drop),
+        gh.pr_check_rollup(7).map(drop),
+        gh.open_prs_for_branch("topic", 5).map(drop),
+        gh.pr_commits(7).map(drop),
+        gh.pr_reviews(7).map(drop),
+        gh.pr_review_threads(7).map(drop),
+        gh.issue_comments(7).map(drop),
+        gh.issue_comment_create(7, "b").map(drop),
+        gh.issue_comment_edit(9, "b").map(drop),
+        gh.commit_status_create(&"a".repeat(40), &status),
+        gh.api::<Value>("repos/{owner}/{repo}").map(drop),
+        gh.graphql::<Value>("query { a }", &[("o", GraphqlVariable::Owner)])
+            .map(drop),
+    ];
+    for result in errors {
+        let error = result.unwrap_err();
+        assert_eq!(error.kind(), GhFailureKind::Refused, "{error}");
+        assert_eq!(error.detail(), "not run: no repository is named");
+    }
+    assert!(runner.calls().is_empty(), "{:?}", lines(&runner));
+}
+
+#[test]
+fn a_refused_verb_has_no_command_to_run() {
+    let verb: Verb<Value> = verbs::api(&Target::default(), "--method=DELETE");
+    assert_eq!(verb.command().unwrap_err().kind(), GhFailureKind::Refused);
+    assert_eq!(verb.args().unwrap_err().kind(), GhFailureKind::Refused);
+    assert!(format!("{verb:?}").contains("refusal"));
+}
+
+#[test]
+fn a_passed_deadline_is_a_timeout_and_starts_nothing() {
+    let runner = FakeRunner::new();
+    let gh = Gh::new(&runner)
+        .with_repo(repo())
+        .with_deadline(Instant::now());
+    let error = gh.pr_view(7).unwrap_err();
+    assert_eq!(error.kind(), GhFailureKind::Timeout);
+    assert_eq!(
+        error.detail(),
+        "not run: the time for its calls has run out"
+    );
+    assert!(runner.calls().is_empty());
+}
+
+#[test]
 fn every_call_starts_from_the_options_with_colour_and_prompts_off() {
     let vars = [
         ("GH_TOKEN", "t"),
         ("CLICOLOR_FORCE", "1"),
         ("GH_FORCE_TTY", "9"),
         ("NO_COLOR", "0"),
+        ("GH_DEBUG", "api"),
+        ("DEBUG", "1"),
     ];
     let runner = every_call(ok(r#"{"login":"a"}"#));
     let options = RunOptions::in_dir("/work")
@@ -255,7 +322,12 @@ fn every_call_starts_from_the_options_with_colour_and_prompts_off() {
     assert_eq!(key_of(&calls[0].args), "gh api user");
     assert_eq!(calls[0].opts.cwd.as_deref(), Some("/work".as_ref()));
     assert_eq!(calls[0].opts.timeout, Some(Duration::from_secs(60)));
-    assert!(calls[1].opts.timeout <= Some(Duration::from_secs(5)));
+    assert!(
+        calls[1]
+            .opts
+            .timeout
+            .is_some_and(|t| t <= Duration::from_secs(5))
+    );
     let EnvMode::Replace(env) = &calls[0].opts.env else {
         panic!("not replaced: {:?}", calls[0].opts.env);
     };
@@ -283,10 +355,7 @@ fn a_runner_bound_to_gh_is_given_the_arguments_alone() {
 
 #[test]
 fn a_host_goes_in_the_flag_gh_has_for_it() {
-    let host = |target: Target| Target {
-        hostname: Some("ghe.acme.com".to_owned()),
-        ..target
-    };
+    let host = |target: Target| target.with_hostname("ghe.acme.com");
     let with_repo = host(Target::repo(repo()));
     assert_eq!(
         verbs::current_login(&with_repo).command_line(),
@@ -294,15 +363,34 @@ fn a_host_goes_in_the_flag_gh_has_for_it() {
     );
     let view = verbs::pr_view(&with_repo, 7);
     assert_eq!(
-        view.args()[..4],
+        view.args().unwrap()[..4],
         ["api", "graphql", "--hostname", "ghe.acme.com"]
     );
     let open = verbs::open_prs_for_branch(&with_repo, "b", 1);
-    assert_eq!(open.args()[4..6], ["--repo", "ghe.acme.com/o/r"]);
+    assert_eq!(open.args().unwrap()[4..6], ["--repo", "ghe.acme.com/o/r"]);
     assert!(open.env().is_empty());
     assert_eq!(
-        verbs::repo_view(&host(Target::default())).env(),
-        [("GH_HOST", "ghe.acme.com".to_owned())]
+        verbs::repo_view(&with_repo).args().unwrap()[2],
+        "ghe.acme.com/o/r"
+    );
+}
+
+#[test]
+fn a_verbs_environment_reaches_gh() {
+    let runner = every_call(ok(
+        r#"{"nameWithOwner":"o/r","url":"https://ghe.acme.com/o/r"}"#,
+    ));
+    let repository = Gh::new(&runner)
+        .with_hostname("ghe.acme.com")
+        .repo_view()
+        .unwrap();
+    assert_eq!(repository.name_with_owner, repo());
+    assert_eq!(repository.hostname, "ghe.acme.com");
+    let opts = &runner.calls()[0].opts;
+    assert!(
+        format!("{:?}", opts.env).contains("GH_HOST"),
+        "{:?}",
+        opts.env
     );
 }
 
@@ -311,9 +399,16 @@ fn pr_data(pull_request: Value) -> Value {
 }
 
 fn pr_node(author: Value, draft: bool) -> Value {
-    json!({ "number": 7, "title": "t", "author": author, "isDraft": draft,
-        "labels": { "nodes": [{ "name": "b" }] }, "baseRefName": "main", "baseRefOid": "1",
-        "headRefName": "h", "headRefOid": "2", "url": "u" })
+    json!({ "number": 7, "title": "t", "author": author, "state": "MERGED", "isDraft": draft,
+        "isCrossRepository": true, "headRepository": { "name": "r" },
+        "headRepositoryOwner": { "login": "fork" },
+        "labels": { "totalCount": 1, "nodes": [{ "name": "b" }] }, "baseRefName": "main",
+        "baseRefOid": "1", "headRefName": "h", "headRefOid": "2", "url": "u" })
+}
+
+fn read_pr(node: Value) -> Result<typed_gh::PullRequest, GhError> {
+    let runner = every_call(ok(pr_data(node).to_string()));
+    Gh::new(&runner).with_repo(repo()).pr_view(7)
 }
 
 #[test]
@@ -322,21 +417,42 @@ fn a_pull_request_is_read_without_gh_pr_view() {
     let runner = every_call(ok(pr_data(pr_node(bot, true)).to_string()));
     let pr = Gh::new(&runner).with_repo(repo()).pr_view(7).unwrap();
     let author = pr.author.unwrap();
-    assert_eq!((author.login.as_str(), author.is_bot), ("dependabot", true));
+    assert_eq!(
+        (author.login.as_str(), author.is_bot),
+        ("dependabot[bot]", true)
+    );
     assert_eq!((pr.is_draft, pr.labels[0].name.as_str()), (true, "b"));
     assert_eq!(
         (pr.base_ref_oid.as_str(), pr.head_ref_oid.as_str()),
         ("1", "2")
     );
+    assert_eq!(
+        (pr.state.as_str(), pr.is_cross_repository),
+        ("MERGED", true)
+    );
+    assert_eq!(pr.head_repository.as_deref(), Some("r"));
+    assert_eq!(pr.head_repository_owner.as_deref(), Some("fork"));
     let line = &lines(&runner)[0];
     assert!(
         line.starts_with("gh api graphql -f owner=o -f name=r -F number=7 -f "),
         "{line}"
     );
+    for selected in [
+        "state",
+        "isCrossRepository",
+        "headRepositoryOwner",
+        "totalCount",
+    ] {
+        assert!(line.contains(selected), "{selected}");
+    }
 
-    // The author's account is gone.
-    let runner = every_call(ok(pr_data(pr_node(Value::Null, false)).to_string()));
-    assert_eq!(Gh::new(&runner).pr_view(7).unwrap().author, None);
+    // The author's account is gone, and so is the fork.
+    let mut node = pr_node(Value::Null, false);
+    node["headRepository"] = Value::Null;
+    node["headRepositoryOwner"] = Value::Null;
+    let pr = read_pr(node).unwrap();
+    assert_eq!((pr.author, pr.head_repository), (None, None));
+    assert_eq!(pr.head_repository_owner, None);
 
     // No such pull request, as gh ends it; and a null with no error.
     let missing = pr_data(Value::Null).to_string();
@@ -347,6 +463,52 @@ fn a_pull_request_is_read_without_gh_pr_view() {
     );
     assert_eq!(error.kind(), GhFailureKind::NotFound);
     assert_eq!(failure(ok(missing)).kind(), GhFailureKind::Unreadable);
+}
+
+#[test]
+fn labels_that_were_not_all_read_fail_the_read() {
+    let mut node = pr_node(Value::Null, false);
+    node["labels"]["totalCount"] = json!(101);
+    let error = read_pr(node).unwrap_err();
+    assert_eq!(error.kind(), GhFailureKind::Unreadable);
+    assert!(error.detail().contains("101 labels"), "{error}");
+}
+
+#[test]
+fn a_thread_with_more_comments_than_were_read_says_so() {
+    let mut page = threads_page("T", "b", false);
+    let thread = "/data/repository/pullRequest/reviewThreads/nodes/0/comments/totalCount";
+    *page.pointer_mut(thread).unwrap() = json!(101);
+    let runner = every_call(ok(page.to_string()));
+    let threads = Gh::new(&runner)
+        .with_repo(repo())
+        .pr_review_threads(7)
+        .unwrap();
+    assert!(threads[0].comments_truncated);
+    assert!(lines(&runner)[0].contains("totalCount"));
+}
+
+#[test]
+fn a_paged_read_that_stops_short_fails() {
+    let runner = every_call(ok(threads_page("T", "b", true).to_string()));
+    let error = Gh::new(&runner)
+        .with_repo(repo())
+        .pr_review_threads(7)
+        .unwrap_err();
+    assert_eq!(error.kind(), GhFailureKind::Unreadable);
+    assert!(error.detail().contains("before the last page"), "{error}");
+}
+
+#[test]
+fn an_unpaged_query_fails_on_errors_and_takes_an_empty_list_of_them() {
+    let read = |response: Value| {
+        let runner = every_call(ok(response.to_string()));
+        Gh::new(&runner).graphql::<Value>("query { a }", &[])
+    };
+    let error = read(json!({ "data": {}, "errors": [{ "message": "gone" }] })).unwrap_err();
+    assert_eq!(error.kind(), GhFailureKind::Unreadable);
+    assert!(read(json!({ "data": {}, "errors": [] })).is_ok());
+    assert!(read(json!({ "data": {}, "errors": null })).is_ok());
 }
 
 fn rollup_page(head: &str, commit: &str, rollup: Value) -> Value {
@@ -369,29 +531,32 @@ fn checks_are_read_from_every_page_of_one_head() {
         rollup_page("2", "2", contexts(run.clone())),
         rollup_page("2", "2", contexts(status)),
     ])));
-    let read = Gh::new(&runner).pr_check_rollup(7).unwrap();
+    let read = Gh::new(&runner)
+        .with_repo(repo())
+        .pr_check_rollup(7)
+        .unwrap();
     assert_eq!(read.head_ref_oid, "2");
-    assert_eq!(
-        read.checks,
-        [
-            Check::Run {
-                name: "c][".to_owned(),
-                status: "COMPLETED".to_owned(),
-                conclusion: None,
-                url: None
-            },
-            Check::Status {
-                context: "s}{".to_owned(),
-                state: "SUCCESS".to_owned(),
-                url: Some("u".to_owned())
-            }
-        ]
+    assert!(
+        matches!(&read.checks[0], Check::Run { name, conclusion: None, url: None, .. }
+            if name == "c]["),
+        "{:?}",
+        read.checks
     );
+    assert!(
+        matches!(&read.checks[1], Check::Status { context, url: Some(_), .. }
+            if context == "s}{"),
+        "{:?}",
+        read.checks
+    );
+    assert_eq!(read.checks.len(), 2);
     assert!(lines(&runner)[0].starts_with("gh api graphql --paginate "));
 
     // A commit with no checks.
     let runner = every_call(ok(rollup_page("2", "2", Value::Null).to_string()));
-    let read = Gh::new(&runner).pr_check_rollup(7).unwrap();
+    let read = Gh::new(&runner)
+        .with_repo(repo())
+        .pr_check_rollup(7)
+        .unwrap();
     assert!(read.checks.is_empty());
 
     let moved = [
@@ -403,62 +568,148 @@ fn checks_are_read_from_every_page_of_one_head() {
     ];
     for pages in moved {
         let runner = every_call(ok(printed(&pages)));
-        let error = Gh::new(&runner).pr_check_rollup(7).unwrap_err();
+        let error = Gh::new(&runner)
+            .with_repo(repo())
+            .pr_check_rollup(7)
+            .unwrap_err();
         assert_eq!(error.kind(), GhFailureKind::Unreadable);
         assert!(error.detail().contains("head commit changed"), "{error}");
+    }
+
+    // A page that names no commit says nothing about the head's checks.
+    let empty = pr_data(json!({ "headRefOid": "2", "commits": { "nodes": [] } }));
+    let runner = every_call(ok(empty.to_string()));
+    let error = Gh::new(&runner)
+        .with_repo(repo())
+        .pr_check_rollup(7)
+        .unwrap_err();
+    assert_eq!(error.kind(), GhFailureKind::Unreadable);
+}
+
+fn commit(sha: &str, message: &str) -> Value {
+    json!({ "sha": sha, "author": null, "parents": [{ "sha": "p" }],
+        "commit": { "message": message, "author": { "name": "N" },
+            "committer": { "date": "d" } } })
+}
+
+#[test]
+fn commits_and_reviews_are_read_from_every_page() {
+    let runner = every_call(ok(printed(&[
+        json!([commit("a", "m")]),
+        json!([commit("b", "]{")]),
+    ])));
+    let commits = Gh::new(&runner).with_repo(repo()).pr_commits(7).unwrap();
+    assert_eq!((commits.items.len(), commits.truncated), (2, false));
+    assert_eq!(commits.items[1].parents[0], "p");
+    assert_eq!(commits.items[1].author, None);
+    assert_eq!(
+        lines(&runner),
+        ["gh api --paginate repos/o/r/pulls/7/commits"]
+    );
+
+    let reviews = json!([{ "user": { "login": "o", "type": "User" },
+        "author_association": "OWNER", "state": "APPROVED", "commit_id": null,
+        "submitted_at": "t", "body": "" }]);
+    let runner = every_call(ok(reviews.to_string()));
+    let reviews = Gh::new(&runner).with_repo(repo()).pr_reviews(7).unwrap();
+    assert_eq!(reviews[0].state, "APPROVED");
+    assert_eq!(
+        lines(&runner),
+        ["gh api --paginate repos/o/r/pulls/7/reviews"]
+    );
+}
+
+#[test]
+fn commits_at_githubs_cap_are_said_to_be_cut() {
+    let page = |count: usize| json!(vec![commit("a", "m"); count]);
+    for (count, truncated) in [(PR_COMMITS_LIMIT - 1, false), (PR_COMMITS_LIMIT, true)] {
+        let runner = every_call(ok(page(count).to_string()));
+        let commits = Gh::new(&runner).with_repo(repo()).pr_commits(7).unwrap();
+        assert_eq!((commits.items.len(), commits.truncated), (count, truncated));
     }
 }
 
 #[test]
-fn the_other_reads_map_what_github_sends() {
-    let target = Target::repo(repo());
-    let commits = printed(&[
-        json!([{ "sha": "a", "author": { "login": "o" }, "parents": [],
-            "commit": { "message": "m", "author": { "name": "N" },
-                "committer": { "date": "d" } } }]),
-        json!([{ "sha": "b", "author": null, "parents": [{ "sha": "a" }],
-            "commit": { "message": "]{", "author": { "name": "N" },
-                "committer": { "date": "d" } } }]),
-    ]);
-    let commits = verbs::pr_commits(&target, 7)
-        .parse(commits.as_bytes())
+fn a_bot_and_a_user_of_one_name_never_share_a_login() {
+    let users = [
+        json!({ "login": "acme", "type": "User" }),
+        json!({ "login": "acme[bot]", "type": "Bot" }),
+        // Copilot's reviewer: a bot with no suffix.
+        json!({ "login": "Copilot", "type": "Bot" }),
+        json!({ "login": "ghost", "type": "User" }),
+    ];
+    let rows: Vec<Value> = users
+        .into_iter()
+        .map(|user| comment(1, user, "b"))
+        .collect();
+    let runner = every_call(ok(json!(rows).to_string()));
+    let comments = Gh::new(&runner)
+        .with_repo(repo())
+        .issue_comments(7)
         .unwrap();
-    assert_eq!((commits.len(), commits[1].parents[0].as_str()), (2, "a"));
-    assert_eq!(commits[1].author, None);
+    let read: Vec<(String, bool)> = comments
+        .into_iter()
+        .map(|c| c.author.unwrap())
+        .map(|a| (a.login, a.is_bot))
+        .collect();
+    let want = [
+        ("acme", false),
+        ("acme[bot]", true),
+        ("Copilot[bot]", true),
+        ("ghost", false),
+    ];
+    assert_eq!(read, want.map(|(login, bot)| (login.to_owned(), bot)));
+}
 
-    let reviews = json!([{ "user": { "login": "o" }, "author_association": "OWNER",
-        "state": "APPROVED", "commit_id": null, "submitted_at": "t", "body": "" }]);
-    let reviews = verbs::pr_reviews(&target, 7)
-        .parse(reviews.to_string().as_bytes())
-        .unwrap();
-    assert_eq!(reviews[0].state, "APPROVED");
-
-    let open = json!([
-        { "number": 1, "headRepository": { "name": "R" }, "headRepositoryOwner": { "login": "O" } },
-        { "number": 2, "headRepository": { "name": "r" }, "headRepositoryOwner": { "login": "f" } },
+#[test]
+fn open_pull_requests_past_the_limit_are_said_to_be_cut() {
+    let open = |number: u64, name: &str, owner: &str| {
+        json!({ "number": number, "headRepository": { "name": name },
+            "headRepositoryOwner": { "login": owner } })
+    };
+    let listed = json!([open(1, "R", "O"), open(2, "r", "f"),
         { "number": 3, "headRepository": null, "headRepositoryOwner": null }]);
-    let verb = verbs::open_prs_for_branch(&target, "feature/x", 30);
-    assert_eq!(
-        verb.command_line(),
-        "gh pr list --state open --repo o/r --head feature/x --json \
-         number,headRepository,headRepositoryOwner --limit 30"
-    );
-    let open = verb.parse(open.to_string().as_bytes()).unwrap();
-    let ours: Vec<u64> = open
+    let runner = every_call(ok(listed.to_string()));
+    let gh = Gh::new(&runner).with_repo(repo());
+    let all = gh.open_prs_for_branch("feature/x", 3).unwrap();
+    assert_eq!((all.items.len(), all.truncated), (3, false));
+    let ours: Vec<u64> = all
+        .items
         .iter()
         .filter(|pr| pr.head_is_in(&repo()))
         .map(|pr| pr.number)
         .collect();
     assert_eq!(ours, [1]);
+    let cut = gh.open_prs_for_branch("feature/x", 2).unwrap();
+    assert_eq!((cut.items.len(), cut.truncated), (2, true));
+    assert_eq!(
+        lines(&runner)[1],
+        "gh pr list --state open --repo o/r --head feature/x --json \
+         number,headRepository,headRepositoryOwner --limit 3"
+    );
+}
 
-    let owner = verbs::repo_owner(&target)
-        .parse(br#"{"owner":{"login":"acme","type":"Organization"}}"#)
-        .unwrap();
+#[test]
+fn the_repository_and_the_account_are_read() {
+    let runner = every_call(ok(r#"{"owner":{"login":"acme","type":"Organization"}}"#));
+    let owner = Gh::new(&runner).with_repo(repo()).repo_owner().unwrap();
     assert!(owner.is_organization);
-    let view = verbs::repo_view(&Target::default())
-        .parse(br#"{"nameWithOwner":"o/r"}"#)
-        .unwrap();
-    assert_eq!(view.name_with_owner, repo());
+    assert_eq!(lines(&runner), ["gh api repos/o/r"]);
+
+    let target = Target::repo(repo());
+    let empty = br#"{"owner":{"login":"","type":"User"}}"#;
+    assert!(verbs::repo_owner(&target).parse(empty).is_err());
+    assert!(
+        verbs::current_login(&target)
+            .parse(br#"{"login":""}"#)
+            .is_err()
+    );
+    let no_host = br#"{"nameWithOwner":"o/r","url":""}"#;
+    assert!(verbs::repo_view(&target).parse(no_host).is_err());
+    let error = verbs::pr_view(&target, 7)
+        .parse(br#"{"data":{"repository":{"pullRequest":{"number":"seven"}}}}"#)
+        .unwrap_err();
+    assert!(error.detail().contains("invalid type"), "{error}");
 }
 
 #[test]
@@ -466,14 +717,10 @@ fn writes_send_json_on_stdin() {
     let sha = "6b13a62d1e0f9c8b7a6d5e4f3c2b1a0e9d8c7b6a";
     let runner = every_call(ok(comment(9, Value::Null, "b").to_string()));
     let gh = Gh::new(&runner).with_repo(repo());
-    assert_eq!(gh.issue_comment_create(7, "a \"q\"\nbody").unwrap().id, 9);
-    gh.issue_comment_edit("9", "new").unwrap();
-    let status = NewStatus {
-        state: CommitStatusState::Failure,
-        context: "c".to_owned(),
-        description: "é".repeat(200),
-        target_url: None,
-    };
+    let id = gh.issue_comment_create(7, "a \"q\"\nbody").unwrap().id;
+    assert_eq!(id, 9);
+    gh.issue_comment_edit(id, "new").unwrap();
+    let status = NewStatus::new(CommitStatusState::Failure, "c", "é".repeat(200));
     gh.commit_status_create(sha, &status).unwrap();
 
     assert_eq!(
@@ -494,6 +741,20 @@ fn writes_send_json_on_stdin() {
         sent[2],
         json!({ "state": "failure", "context": "c", "description": "é".repeat(140) })
     );
+}
+
+#[test]
+fn a_write_that_answers_nothing_succeeded() {
+    for answer in ["", "\n"] {
+        let runner = every_call(ok(answer));
+        let gh = Gh::new(&runner).with_repo(repo());
+        gh.api_write::<()>("DELETE", "repos/{owner}/{repo}/x", &json!({}))
+            .unwrap();
+        let value: Value = gh
+            .api_write("DELETE", "repos/{owner}/{repo}/x", &json!({}))
+            .unwrap();
+        assert_eq!(value, Value::Null);
+    }
 }
 
 #[test]
@@ -528,6 +789,12 @@ fn failures_are_classified() {
             Kind::NotFound,
             Some(404),
         ),
+        // Not GitHub's answer: a program gh could not run.
+        (
+            exited(1, "exec: \"git\": executable file not found in $PATH"),
+            Kind::Exit,
+            None,
+        ),
         (
             exited(1, "error connecting to api.github.com"),
             Kind::Network,
@@ -558,6 +825,12 @@ fn failures_are_classified() {
         assert!(!error.is_too_old());
     }
     assert_eq!(Kind::NotAuthenticated.as_str(), "not-authenticated");
+
+    // A permission refusal is not answered with "sign in".
+    let refused = failure(exited(1, "gh: Resource not accessible (HTTP 403)"));
+    assert!(refused.hint().unwrap().contains("permission"), "{refused}");
+    let signed_out = failure(exited(4, ""));
+    assert!(signed_out.hint().unwrap().contains("gh auth login"));
 }
 
 #[test]

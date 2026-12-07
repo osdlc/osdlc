@@ -39,8 +39,12 @@ pub(crate) fn read_pages(stdout: &[u8]) -> Result<Vec<Value>, String> {
         .into_iter::<Value>()
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
-    if pages.is_empty() {
+    let Some((_, before_last)) = pages.split_last() else {
         return Err("gh printed nothing".to_owned());
+    };
+    // Two bare scalars could be one cut in two: only a last value may be one.
+    if before_last.iter().any(|v| !v.is_array() && !v.is_object()) {
+        return Err("a value that is not an object or array is followed by another".to_owned());
     }
     Ok(pages)
 }
@@ -75,6 +79,14 @@ mod tests {
                 })
                 .collect(),
         )
+    }
+
+    #[test]
+    fn a_scalar_is_only_read_as_the_last_value() {
+        for bad in ["1 2", "1[2]", r#""a""b""#, "[1] 2 [3]"] {
+            assert_eq!(parse_json_pages(bad.as_bytes()), None, "{bad}");
+        }
+        assert_eq!(parse_json_pages(b"[1] 2"), Some(vec![json!([1]), json!(2)]));
     }
 
     #[test]

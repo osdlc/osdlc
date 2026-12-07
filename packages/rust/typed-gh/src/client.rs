@@ -8,8 +8,8 @@ use serde::de::DeserializeOwned;
 
 use crate::error::{GhError, ended};
 use crate::model::{
-    CheckRollup, Comment, Commit, NewStatus, PrHead, PullRequest, RepoOwner, Repository, Review,
-    ReviewThread,
+    CheckRollup, Comment, Commit, Listing, NewStatus, PrHead, PullRequest, RepoOwner, Repository,
+    Review, ReviewThread,
 };
 use crate::repo::{RepoSlug, Target};
 use crate::verbs::{self, GraphqlVariable, Verb};
@@ -22,13 +22,28 @@ use crate::verbs::{self, GraphqlVariable, Verb};
 ///
 /// Every call has colour and prompts turned off: `NO_COLOR=1` and
 /// `GH_PROMPT_DISABLED=1` are set, and `CLICOLOR_FORCE` and `GH_FORCE_TTY`,
-/// which colour gh's JSON, are removed.
+/// which colour gh's JSON, and `GH_DEBUG` and `DEBUG` are removed.
+///
+/// A program that decides something from what it reads, such as whether to
+/// merge, names both the repository and the host: [`with_repo`](Gh::with_repo)
+/// and [`with_hostname`](Gh::with_hostname). `GH_HOST` in the environment
+/// moves every call that has no host.
 #[derive(Clone)]
 pub struct Gh<'a> {
     runner: &'a dyn CommandRunner,
     options: RunOptions,
     target: Target,
     deadline: Option<Instant>,
+}
+
+// The options are left out: they hold the environment, tokens included.
+impl std::fmt::Debug for Gh<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Gh")
+            .field("target", &self.target)
+            .field("deadline", &self.deadline)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Gh<'a> {
@@ -52,7 +67,7 @@ impl<'a> Gh<'a> {
         self
     }
 
-    /// Calls name `repo`, not the clone's repository.
+    /// Calls are about `repo`. A call about a repository is refused without one.
     #[must_use]
     pub fn with_repo(mut self, repo: RepoSlug) -> Gh<'a> {
         self.target.repo = Some(repo);
@@ -86,17 +101,12 @@ impl<'a> Gh<'a> {
     /// A [`GhError`] when the call is refused, gh does not exit 0 with all of
     /// its output, or the output cannot be read.
     pub fn run<T>(&self, verb: Verb<T>) -> Result<T, GhError> {
-        if let Some(problem) = verb.refusal() {
-            return Err(GhError::refused(verb.command_line(), problem));
-        }
+        let mut command = verb.command()?;
         let mut options = self.options.clone();
         if let Some(deadline) = self.deadline {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err(GhError::refused(
-                    verb.command_line(),
-                    "the time for its calls has run out",
-                ));
+                return Err(GhError::out_of_time(verb.command_line()));
             }
             options.timeout = Some(options.timeout.map_or(left, |t| t.min(left)));
         }
@@ -104,14 +114,17 @@ impl<'a> Gh<'a> {
             .env("NO_COLOR", "1")
             .env("GH_PROMPT_DISABLED", "1")
             .env_remove("CLICOLOR_FORCE")
-            .env_remove("GH_FORCE_TTY");
+            .env_remove("GH_FORCE_TTY")
+            // They put response bodies, which people wrote, on stderr, where
+            // failures are classified.
+            .env_remove("GH_DEBUG")
+            .env_remove("DEBUG");
         for (name, value) in verb.env() {
             options = options.env(*name, value);
         }
         if let Some(input) = verb.input() {
             options = options.input(input);
         }
-        let mut command = verb.command();
         if self.runner.binary().is_some() {
             command.remove(0);
         }
@@ -147,13 +160,13 @@ methods! {
     fn current_login() -> String;
     fn pr_view(number: u64) -> PullRequest;
     fn pr_check_rollup(number: u64) -> CheckRollup;
-    fn open_prs_for_branch(branch: &str, limit: u32) -> Vec<PrHead>;
-    fn pr_commits(number: u64) -> Vec<Commit>;
+    fn open_prs_for_branch(branch: &str, limit: u32) -> Listing<PrHead>;
+    fn pr_commits(number: u64) -> Listing<Commit>;
     fn pr_reviews(number: u64) -> Vec<Review>;
     fn pr_review_threads(number: u64) -> Vec<ReviewThread>;
     fn issue_comments(number: u64) -> Vec<Comment>;
     fn issue_comment_create(number: u64, body: &str) -> Comment;
-    fn issue_comment_edit(comment_id: &str, body: &str) -> Comment;
+    fn issue_comment_edit(comment_id: u64, body: &str) -> Comment;
     fn commit_status_create(sha: &str, status: &NewStatus) -> ();
 }
 

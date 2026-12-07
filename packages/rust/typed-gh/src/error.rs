@@ -17,7 +17,8 @@ pub enum GhFailureKind {
     NotExecutable,
     /// The working directory is missing or is not a directory.
     BadCwd,
-    /// The call passed its timeout.
+    /// The call passed its timeout, or was not started because the client's
+    /// deadline had passed.
     Timeout,
     /// gh wrote more output than the run options allow.
     OutputCap,
@@ -42,8 +43,8 @@ pub enum GhFailureKind {
     RateLimited,
     /// gh exited 0, but its output could not be read.
     Unreadable,
-    /// The call was not made: an argument cannot go to gh, or the deadline had
-    /// passed. The TypeScript twin throws `RangeError` for such arguments.
+    /// The call was not made: it cannot be given to gh as asked. The TypeScript
+    /// twin throws `RangeError` for such arguments.
     Refused,
 }
 
@@ -131,6 +132,10 @@ impl GhError {
             GhFailureKind::NotInstalled => {
                 Some("Install it from https://cli.github.com, then run `gh auth login`.")
             }
+            GhFailureKind::NotAuthenticated if self.http_status == Some(403) => Some(
+                "GitHub refused the call: check that the account or token has the permission it \
+                 needs.",
+            ),
             GhFailureKind::NotAuthenticated => Some("Run `gh auth login`, or set GH_TOKEN."),
             GhFailureKind::Network => Some("Check your network connection."),
             GhFailureKind::NotFound => {
@@ -171,6 +176,14 @@ impl GhError {
         let mut error = GhError::new(GhFailureKind::Unreadable, command, problem);
         error.exit_code = Some(0);
         error
+    }
+
+    pub(crate) fn out_of_time(command: String) -> GhError {
+        GhError::new(
+            GhFailureKind::Timeout,
+            command,
+            "not run: the time for its calls has run out".to_owned(),
+        )
     }
 
     pub(crate) fn refused(command: String, problem: &str) -> GhError {
@@ -276,12 +289,15 @@ fn classify(code: i32, stderr: &str) -> GhFailureKind {
         "connection refused",
     ]) {
         GhFailureKind::Network
-    } else if says(&[
-        "could not resolve to a",
-        "http 404",
-        "no pull requests found for branch",
-        "not found",
-    ]) {
+    // `Not Found` is GitHub's own word, matched as written: a lowercase "not
+    // found" is as often a missing program or file.
+    } else if stderr.contains("Not Found")
+        || says(&[
+            "could not resolve to a",
+            "http 404",
+            "no pull requests found for branch",
+        ])
+    {
         GhFailureKind::NotFound
     } else {
         GhFailureKind::Exit

@@ -2,13 +2,21 @@
 
 use std::fmt;
 
-/// A repository on GitHub. Its `Display` is `owner/name`.
+/// A repository on GitHub. Its `Display` is `owner/name`. Only [`parse`]
+/// makes one, so it is always safe to put in an argument or a path.
+///
+/// GitHub's names do not differ by case, but `==` does.
+///
+/// ```compile_fail,E0451
+/// // No literal: it would skip the checks.
+/// typed_gh::RepoSlug { owner: "-R".to_owned(), name: "x/../y".to_owned() };
+/// ```
+///
+/// [`parse`]: RepoSlug::parse
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoSlug {
-    /// The user or organization.
-    pub owner: String,
-    /// The repository's name.
-    pub name: String,
+    owner: String,
+    name: String,
 }
 
 impl RepoSlug {
@@ -26,12 +34,23 @@ impl RepoSlug {
         (owner.starts_with(|c: char| c.is_ascii_alphanumeric())
             && !name.is_empty()
             && !name.starts_with('-')
+            && !matches!(name, "." | "..")
             && spelled(owner)
             && spelled(name))
         .then(|| RepoSlug {
             owner: owner.to_owned(),
             name: name.to_owned(),
         })
+    }
+
+    /// The user or organization.
+    pub fn owner(&self) -> &str {
+        &self.owner
+    }
+
+    /// The repository's name.
+    pub fn name(&self) -> &str {
+        &self.name
     }
 }
 
@@ -41,10 +60,13 @@ impl fmt::Display for RepoSlug {
     }
 }
 
-/// The repository and host a call talks to. Both are optional. With no
-/// `repo`, gh uses the repository of the clone it runs in. With no
-/// `hostname`, it uses gh's default host.
+/// The repository and host a call talks to.
+///
+/// A call about a repository needs `repo`: it is refused without one, because
+/// gh would take it from the clone for some commands and not their host for
+/// others. With no `hostname`, gh asks `GH_HOST`, else its default host.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Target {
     /// The repository.
     pub repo: Option<RepoSlug>,
@@ -60,6 +82,13 @@ impl Target {
             repo: Some(repo),
             hostname: None,
         }
+    }
+
+    /// This target on `hostname`.
+    #[must_use]
+    pub fn with_hostname(mut self, hostname: impl Into<String>) -> Target {
+        self.hostname = Some(hostname.into());
+        self
     }
 
     /// Why `hostname` cannot be given to gh, if it cannot.
@@ -89,7 +118,6 @@ impl Target {
     }
 
     /// `endpoint` with `{owner}` and `{repo}` filled from the repository.
-    /// With none they are left for gh to fill from the clone.
     pub(crate) fn fill(&self, endpoint: &str) -> String {
         match &self.repo {
             Some(repo) => endpoint
@@ -119,7 +147,8 @@ mod tests {
         assert_eq!(RepoSlug::parse("o/r.git.git"), slug("o", "r.git"));
         assert_eq!(RepoSlug::parse("my_org/.github"), slug("my_org", ".github"));
         for bad in [
-            "o/.git", "o/r/x", "/r", "o/", "o", "-o/r", "o/-r", "o /r", "o/r?x",
+            "o/.git", "o/r/x", "/r", "o/", "o", "-o/r", "o/-r", "o /r", "o/r?x", "o/.", "o/..",
+            "o/...git",
         ] {
             assert_eq!(RepoSlug::parse(bad), None, "{bad}");
         }

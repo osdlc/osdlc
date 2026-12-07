@@ -33,7 +33,7 @@ fn main() -> Result<(), typed_gh::GhError> {
     // A fake gh. A real program passes `SpawnRunner::new("gh")`.
     let call = verbs::open_prs_for_branch(&Target::repo(repo.clone()), "topic", 5);
     let runner = FakeRunner::new().answer(
-        &key_of(&call.command()),
+        &key_of(&call.command()?),
         CommandResult::exited(0).stdout(
             r#"[{"number":7,"headRepository":{"name":"widgets"},
                  "headRepositoryOwner":{"login":"acme"}}]"#,
@@ -42,7 +42,7 @@ fn main() -> Result<(), typed_gh::GhError> {
 
     let gh = Gh::new(&runner).with_repo(repo.clone());
     let open = gh.open_prs_for_branch("topic", 5)?;
-    assert!(open.iter().any(|pr| pr.head_is_in(&repo)));
+    assert!(open.items.iter().any(|pr| pr.head_is_in(&repo)));
     Ok(())
 }
 ```
@@ -56,9 +56,10 @@ fn main() -> Result<(), typed_gh::GhError> {
 | --- | --- |
 | `pr_view` | A pull request, over GraphQL |
 | `pr_check_rollup` | The head commit with its check runs and statuses, over GraphQL |
-| `open_prs_for_branch` | The open pull requests with a head branch of a name |
-| `pr_commits`, `pr_reviews`, `issue_comments` | Every page of a REST list |
-| `pr_review_threads` | Every page of review threads, over GraphQL |
+| `open_prs_for_branch` | The open pull requests with a head branch of a name, up to a limit; says when there are more |
+| `pr_reviews`, `issue_comments` | Every page of a REST list |
+| `pr_commits` | The commits, of which GitHub lists the first 250; says when that many came |
+| `pr_review_threads` | Every review thread, over GraphQL, each with up to 100 comments; says when there are more |
 | `repo_view`, `repo_owner`, `current_login` | The repository, its owner, the account |
 | `issue_comment_create`, `issue_comment_edit` | Conversation comments |
 | `commit_status_create` | A commit status |
@@ -78,30 +79,52 @@ let pages = typed_gh::parse_json_pages(br#"[{"s":"]["}][{"s":"}{"}]"#).unwrap();
 assert_eq!(pages.len(), 2);
 ```
 
-Newer gh joins REST array pages into one array, so do not count the values.
+Newer gh joins REST array pages into one array, so do not count the values. It
+cannot join pages whose bodies end in a newline: such output does not parse, and
+the read fails. api.github.com's bodies do not.
 
 The typed calls in the table are written for gh 2.4.0 and later. For that,
 `pr_view` and `pr_check_rollup` run `gh api graphql` and not `gh pr view`,
-whose `--json` has no `baseRefOid` before gh 2.63.0. As every `gh api` call,
-they ask gh's default host: name another with `with_hostname` or `GH_HOST`.
+whose `--json` has no `baseRefOid` before gh 2.63.0.
 
 When gh refuses a flag, command or `--json` field it does not have, as a call
 you run through `raw` may, `GhError::is_too_old` is true and the message says
 so.
+
+## When a program decides something from a read
+
+- Name the repository and the host: `with_repo` and `with_hostname`. A call
+  about a repository is refused without `with_repo`. With no host, gh asks
+  `GH_HOST`, else its default host, whatever host the clone is on. `repo_view`
+  gives the clone's repository and its host.
+- Bind the runner to an absolute path to gh
+  (`command_seam::which_absolute`) when the working directory is a checkout of
+  content you do not trust: `SpawnRunner::new("gh")` searches `PATH` from that
+  directory, so a relative or empty entry runs its `./gh`.
+- Compare `Actor::login`, ignoring case. It ends in `[bot]` exactly for a bot,
+  a bot REST names without the suffix included, so a bot and a user never share
+  one. `Actor::name` is for showing. `Commit::author_name` is free text.
+- An author is `None` when GitHub names none. For an account that is gone, REST
+  may name the user `ghost` instead: count neither as anyone.
+- Check `truncated` and `comments_truncated`. A pull request with more labels
+  than were read, a paged query that stops early, and checks read while the
+  head moves are errors.
+- A check or status can be posted under any name by anyone who can write to the
+  repository, and a check that has not reported is not listed.
+- After a write, an error does not mean nothing was written.
 
 ## Behaviour to know
 
 - A runner bound to a binary (`SpawnRunner::new("gh")`) is given the arguments
   alone. One bound to none is given the whole command line, `gh` first.
 - `Gh::with_options` sets the directory, environment, timeout and process group
-  of every call. `Gh::with_deadline` bounds many calls together.
+  of every call. `Gh::with_deadline` bounds many calls together; a call not
+  started for lack of time is a `Timeout`.
 - Every call sets `NO_COLOR=1` and `GH_PROMPT_DISABLED=1`, and removes
-  `CLICOLOR_FORCE` and `GH_FORCE_TTY`.
-- Without `with_repo`, gh uses the repository of the clone it runs in.
-- An argument that cannot go to gh, such as a comment id that is not digits, is
-  a `Refused` error, and gh is not started.
-- A bot's login is bare in `Actor::login`; `Actor::rest_login` writes
-  `name[bot]`. `None` for an author is an account that is gone.
+  `CLICOLOR_FORCE`, `GH_FORCE_TTY`, `GH_DEBUG` and `DEBUG`.
+- An argument that cannot go to gh, such as a branch that is no branch name, is
+  a `Refused` error, and gh is not started. A verb that is refused has no
+  command line.
 - `GhError::kind` classifies a failure from the exit code and gh's English
   stderr. `GhError::http_status` is the status gh printed.
 - `graphql` and `graphql_paginate` fail on any response with `errors`, and
@@ -118,7 +141,14 @@ These are its own:
   `issue_comment_create`, `commit_status_create`, `repo_owner` and
   `current_login`.
 - `pr_view` reads a smaller model than the package, which runs `gh pr view`.
-- `issue_comment_edit` returns the comment and sends its body on stdin.
+- `issue_comment_edit` takes the id as a number, returns the comment and sends
+  its body on stdin.
+- A bot's `login` ends in `[bot]`. The package gives the bare name and
+  `is_bot`.
+- A call about a repository needs one named. The package lets gh take it from
+  the clone.
+- A failed paged read is an error. The package's `api` returns the pages it
+  read.
 - `GhFailureKind::Refused`, where the package throws `RangeError`, and
   `OutputIncomplete`.
 - A failure is classified from stderr alone. The package also reads stdout.

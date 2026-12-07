@@ -38,8 +38,8 @@ pub use client::Gh;
 pub use error::{GhError, GhFailureKind};
 pub use model::{
     Actor, Check, CheckRollup, Comment, Commit, CommitStatusState, DESCRIPTION_LIMIT, Label,
-    NewStatus, PR_COMMITS_LIMIT, PrHead, PullRequest, RepoOwner, Repository, Review, ReviewThread,
-    ThreadComment,
+    Listing, NewStatus, PR_COMMITS_LIMIT, PrHead, PullRequest, RepoOwner, Repository, Review,
+    ReviewThread, ThreadComment,
 };
 pub use pages::parse_json_pages;
 pub use repo::{RepoSlug, Target};

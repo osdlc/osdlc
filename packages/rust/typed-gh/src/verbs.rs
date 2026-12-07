@@ -3,9 +3,9 @@
 //! [`Gh::run`](crate::Gh::run) runs a [`Verb`], and a test fakes a call by its
 //! [`command`](Verb::command).
 //!
-//! A verb given an argument that cannot go to gh is not refused here: running
-//! it is a [`Refused`](crate::GhFailureKind::Refused) error, and gh is not
-//! started.
+//! A verb given an argument that cannot go to gh is refused: it has no command
+//! line to run, and running it is a [`Refused`](crate::GhFailureKind::Refused)
+//! error that starts nothing.
 
 use std::ffi::OsString;
 
@@ -16,9 +16,9 @@ use serde_json::Value;
 
 use crate::error::GhError;
 use crate::model::{
-    CheckRollup, Comment, Commit, DESCRIPTION_LIMIT, NewStatus, Nodes, PrHead, PullRequest,
-    RawCheck, RawComment, RawCommit, RawPrHead, RawPullRequest, RawReview, RawThread, RepoOwner,
-    Repository, Review, ReviewThread,
+    CheckRollup, Comment, Commit, DESCRIPTION_LIMIT, Listing, NewStatus, Nodes, PR_COMMITS_LIMIT,
+    PrHead, PullRequest, RawCheck, RawComment, RawCommit, RawPrHead, RawPullRequest, RawReview,
+    RawThread, RepoOwner, Repository, Review, ReviewThread,
 };
 use crate::pages::read_pages;
 use crate::repo::{RepoSlug, Target};
@@ -33,6 +33,15 @@ pub struct Verb<T> {
     env: Vec<(&'static str, String)>,
     refusal: Option<String>,
     parse: Parse<T>,
+}
+
+impl<T> std::fmt::Debug for Verb<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Verb")
+            .field("command", &self.command_line())
+            .field("refusal", &self.refusal)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<T> Verb<T> {
@@ -50,17 +59,27 @@ impl<T> Verb<T> {
     }
 
     /// The arguments after `gh`.
-    pub fn args(&self) -> &[String] {
-        &self.args
+    ///
+    /// # Errors
+    /// [`Refused`](crate::GhFailureKind::Refused) when the verb must not be
+    /// run.
+    pub fn args(&self) -> Result<&[String], GhError> {
+        match &self.refusal {
+            Some(problem) => Err(GhError::refused(self.command_line(), problem)),
+            None => Ok(&self.args),
+        }
     }
 
     /// The whole command line, `gh` first: what a runner that is bound to no
     /// binary is given.
-    pub fn command(&self) -> Vec<OsString> {
-        std::iter::once("gh")
-            .chain(self.args.iter().map(String::as_str))
+    ///
+    /// # Errors
+    /// As [`args`](Verb::args).
+    pub fn command(&self) -> Result<Vec<OsString>, GhError> {
+        Ok(std::iter::once("gh")
+            .chain(self.args()?.iter().map(String::as_str))
             .map(OsString::from)
-            .collect()
+            .collect())
     }
 
     /// The command line as an error shows it, a GraphQL query as `query=...`.
@@ -103,10 +122,6 @@ impl<T> Verb<T> {
         (self.parse)(stdout).map_err(|problem| GhError::unreadable(self.command_line(), problem))
     }
 
-    pub(crate) fn refusal(&self) -> Option<&str> {
-        self.refusal.as_deref()
-    }
-
     /// This verb, refused for `problem`, unless it is already refused.
     fn refuse_if(mut self, problem: Option<String>) -> Verb<T> {
         self.refusal = self.refusal.or(problem);
@@ -132,7 +147,8 @@ fn converted<R: Into<T>, T>(rows: Vec<R>) -> Vec<T> {
 
 // ── any call ────────────────────────────────────────────────────────────────
 
-/// Any `gh` call, its stdout as bytes.
+/// Any `gh` call, its stdout as bytes. It takes no target: it adds no `--repo`
+/// and no host, and nothing is refused.
 pub fn raw<I, S>(args: I) -> Verb<Vec<u8>>
 where
     I: IntoIterator<Item = S>,
@@ -161,13 +177,25 @@ fn api_call<T>(
     let flag = endpoint
         .starts_with('-')
         .then(|| format!("the endpoint must not start with '-', got '{endpoint}'"));
+    let unnamed = endpoint.contains("{owner}") || endpoint.contains("{repo}");
     Verb::new(args, parse)
         .refuse_if(target.problem())
         .refuse_if(flag)
+        .refuse_if(if unnamed { no_repository(target) } else { None })
+}
+
+/// Why a call about a repository cannot be made without one: gh would take it
+/// from the clone, but `gh api` would still ask its default host.
+fn no_repository(target: &Target) -> Option<String> {
+    target
+        .repo
+        .is_none()
+        .then(|| "no repository is named".to_owned())
 }
 
 /// `gh api <endpoint>`: a GET against the REST API, its body read as `T`.
-/// `{owner}` and `{repo}` are filled from the target's repository, or by gh.
+/// `{owner}` and `{repo}` are filled from the target's repository, and refused
+/// when it has none. A list endpoint gives its first page only.
 pub fn api<T: DeserializeOwned + 'static>(target: &Target, endpoint: &str) -> Verb<T> {
     api_call(target, &[], endpoint, &[], json)
 }
@@ -188,14 +216,23 @@ pub fn api_paginate<T: DeserializeOwned + 'static>(
 }
 
 /// `gh api --method <method> <endpoint> --input -`: a write, its body sent as
-/// JSON on stdin and the answer read as `T`.
+/// JSON on stdin and the answer read as `T`. An empty answer, as a 204 gives,
+/// is read as JSON `null`.
+///
+/// An [`Unreadable`](crate::GhFailureKind::Unreadable) error, or a stopped run,
+/// after a write does not mean nothing was written: look before trying again.
 pub fn api_write<T: DeserializeOwned + 'static>(
     target: &Target,
     method: &str,
     endpoint: &str,
     body: &impl Serialize,
 ) -> Verb<T> {
-    write(target, method, endpoint, body, json)
+    write(target, method, endpoint, body, |stdout| {
+        match stdout.trim_ascii() {
+            b"" => typed(Value::Null),
+            answer => json(answer),
+        }
+    })
 }
 
 fn write<T>(
@@ -233,9 +270,9 @@ pub enum GraphqlVariable {
     Bool(bool),
     /// `null`.
     Null,
-    /// The target repository's owner, or the clone's.
+    /// The target repository's owner. Refused when the target has none.
     Owner,
-    /// The target repository's name, or the clone's.
+    /// The target repository's name. Refused when the target has none.
     Repo,
 }
 
@@ -256,18 +293,37 @@ pub fn graphql<T: DeserializeOwned + 'static>(
 ///
 /// The query takes `$endCursor: String` and selects
 /// `pageInfo { hasNextPage endCursor }` on the one connection it pages
-/// through. Otherwise as [`graphql`].
+/// through; without them it is refused. A last page that says there is a next
+/// one fails the call. Otherwise as [`graphql`].
 pub fn graphql_paginate<T: DeserializeOwned + 'static>(
     target: &Target,
     query: &str,
     variables: &[(&str, GraphqlVariable)],
 ) -> Verb<Vec<T>> {
-    let unpaged =
-        (!query.contains("$endCursor")).then(|| "a paged query takes $endCursor".to_owned());
+    let unpaged = ["$endCursor", "pageInfo", "hasNextPage", "endCursor"]
+        .iter()
+        .find(|needed| !query.contains(*needed))
+        .map(|needed| format!("a paged query has {needed}"));
     graphql_call(target, &["--paginate"], query, variables, |stdout| {
-        read_pages(stdout)?.into_iter().map(page_data).collect()
+        let pages = read_pages(stdout)?;
+        if pages.last().is_some_and(has_next_page) {
+            return Err("gh stopped before the last page".to_owned());
+        }
+        pages.into_iter().map(page_data).collect()
     })
     .refuse_if(unpaged)
+}
+
+/// Whether any `pageInfo` in `value` says there is more to read.
+fn has_next_page(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => fields.iter().any(|(name, field)| {
+            (name == "pageInfo" && field.get("hasNextPage") == Some(&Value::Bool(true)))
+                || has_next_page(field)
+        }),
+        Value::Array(items) => items.iter().any(has_next_page),
+        _ => false,
+    }
 }
 
 fn graphql_call<T>(
@@ -293,18 +349,17 @@ fn graphql_call<T>(
             refusal.get_or_insert(format!("bad variable name '{name}'"));
         }
         let repo = target.repo.as_ref();
+        if matches!(value, GraphqlVariable::Owner | GraphqlVariable::Repo) {
+            refusal = refusal.or_else(|| no_repository(target));
+        }
         let (flag, value) = match value {
             GraphqlVariable::String(text) => ("-f", text.clone()),
             GraphqlVariable::Int(number) => ("-F", number.to_string()),
             GraphqlVariable::Bool(yes) => ("-F", yes.to_string()),
             GraphqlVariable::Null => ("-F", "null".to_owned()),
-            // `-F` lets gh fill the placeholder from the clone; `-f` never fills.
-            GraphqlVariable::Owner => {
-                repo.map_or(("-F", "{owner}".to_owned()), |r| ("-f", r.owner.clone()))
-            }
-            GraphqlVariable::Repo => {
-                repo.map_or(("-F", "{repo}".to_owned()), |r| ("-f", r.name.clone()))
-            }
+            // Empty only for a refused verb, which is never run.
+            GraphqlVariable::Owner => ("-f", repo.map_or("", |r| r.owner()).to_owned()),
+            GraphqlVariable::Repo => ("-f", repo.map_or("", |r| r.name()).to_owned()),
         };
         args.extend([flag.to_owned(), format!("{name}={value}")]);
     }
@@ -391,21 +446,35 @@ fn hosted<T>(mut verb: Verb<T>, target: &Target) -> Verb<T> {
     verb.refuse_if(target.problem())
 }
 
-/// `gh repo view`: the target repository, or the clone's.
+/// `gh repo view`: the target repository, or the clone's, with its host.
+///
+/// To read the clone's repository, name both on the client:
+/// `with_repo(r.name_with_owner).with_hostname(r.hostname)`.
 pub fn repo_view(target: &Target) -> Verb<Repository> {
     let mut args = words(&["repo", "view"]);
     args.extend(target.qualified());
-    args.extend(words(&["--json", "nameWithOwner"]));
+    args.extend(words(&["--json", "nameWithOwner,url"]));
     let verb = Verb::new(args, |stdout| {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Raw {
             name_with_owner: String,
+            url: String,
         }
         let raw: Raw = json(stdout)?;
-        RepoSlug::parse(&raw.name_with_owner)
-            .map(|name_with_owner| Repository { name_with_owner })
-            .ok_or_else(|| format!("expected owner/name, got '{}'", raw.name_with_owner))
+        let name_with_owner = RepoSlug::parse(&raw.name_with_owner)
+            .ok_or_else(|| format!("expected owner/name, got '{}'", raw.name_with_owner))?;
+        let hostname = raw
+            .url
+            .split_once("://")
+            .and_then(|(_, rest)| rest.split('/').next())
+            .filter(|host| !host.is_empty())
+            .ok_or_else(|| format!("expected the repository's URL, got '{}'", raw.url))?
+            .to_owned();
+        Ok(Repository {
+            name_with_owner,
+            hostname,
+        })
     });
     hosted(verb, target)
 }
@@ -498,21 +567,22 @@ struct PrRepository<T> {
 const PR_VIEW_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      number title isDraft url
+      number title state isDraft url
       author { __typename login }
-      labels(first: 100) { nodes { name } }
+      labels(first: 100) { totalCount nodes { name } }
+      isCrossRepository headRepository { name } headRepositoryOwner { login }
       baseRefName baseRefOid headRefName headRefOid
     }
   }
 }";
 
-/// The pull request, open, closed or merged, over GraphQL.
+/// The pull request, open, closed or merged, over GraphQL. One with more
+/// labels than the 100 read is unreadable.
 ///
-/// As every `gh api` call, it asks gh's default host unless the target or
-/// `GH_HOST` names one.
+/// It asks gh's default host unless the target or `GH_HOST` names one.
 pub fn pr_view(target: &Target, number: u64) -> Verb<PullRequest> {
     let verb = graphql::<PrData<RawPullRequest>>(target, PR_VIEW_QUERY, &pr_variables(number));
-    then(verb, |data| Ok(data.repository.pull_request.into()))
+    then(verb, |data| data.repository.pull_request.try_into())
 }
 
 const CHECK_ROLLUP_QUERY: &str =
@@ -572,6 +642,9 @@ fn check_rollup(pages: Vec<PrData<RollupPr>>) -> Result<CheckRollup, String> {
         let pr = page.repository.pull_request;
         let head = head.get_or_insert_with(|| pr.head_ref_oid.clone());
         let commits = pr.commits.nodes;
+        if commits.len() != 1 {
+            return Err("a page does not have the head commit".to_owned());
+        }
         if pr.head_ref_oid != *head || commits.iter().any(|node| node.commit.oid != *head) {
             return Err("the head commit changed while its checks were read".to_owned());
         }
@@ -593,18 +666,37 @@ fn check_rollup(pages: Vec<PrData<RollupPr>>) -> Result<CheckRollup, String> {
 /// GraphQL. The checks are that commit's: a read in which the head moves, or
 /// the last commit GitHub lists is not the head, is unreadable.
 ///
-/// As every `gh api` call, it asks gh's default host unless the target or
-/// `GH_HOST` names one.
+/// A check that has not reported, or a workflow waiting for approval, is not
+/// listed: no failing check does not mean every required check passed.
 pub fn pr_check_rollup(target: &Target, number: u64) -> Verb<CheckRollup> {
     let variables = pr_variables(number);
     let pages = graphql_paginate::<PrData<RollupPr>>(target, CHECK_ROLLUP_QUERY, &variables);
     then(pages, check_rollup)
 }
 
+/// True for a branch name git would accept that cannot read as a flag: the
+/// TypeScript twin's rule.
+fn is_branch_name(name: &str) -> bool {
+    !(name.is_empty() || name == "@")
+        && !name.starts_with(['-', '/'])
+        && !name.ends_with(['/', '.'])
+        && !name
+            .chars()
+            .any(|c| c <= ' ' || c == '\x7f' || "~^:?*[\\".contains(c))
+        && !["..", "@{", "//"].iter().any(|part| name.contains(part))
+        && name
+            .split('/')
+            .all(|part| !part.starts_with('.') && !part.ends_with(".lock"))
+}
+
 /// `gh pr list --head <branch>`: the open pull requests whose head branch has
 /// this name, at most `limit`, in GitHub's order. A fork's branch of the same
-/// name matches too: see [`PrHead::head_is_in`].
-pub fn open_prs_for_branch(target: &Target, branch: &str, limit: u32) -> Verb<Vec<PrHead>> {
+/// name matches too, and counts towards `limit`: see [`PrHead::head_is_in`].
+///
+/// `truncated` says there are more than `limit`. A `branch` that is not a
+/// branch name, an empty one included, is refused: gh would list every open
+/// pull request. So is a `limit` of 0.
+pub fn open_prs_for_branch(target: &Target, branch: &str, limit: u32) -> Verb<Listing<PrHead>> {
     let mut args = words(&["pr", "list", "--state", "open"]);
     if let Some(repo) = target.qualified() {
         args.extend(["--repo".to_owned(), repo]);
@@ -615,10 +707,20 @@ pub fn open_prs_for_branch(target: &Target, branch: &str, limit: u32) -> Verb<Ve
         "--json",
         "number,headRepository,headRepositoryOwner",
         "--limit",
-        &limit.to_string(),
+        // One more than asked for tells whether the list was cut.
+        &(u64::from(limit) + 1).to_string(),
     ]));
-    let verb = Verb::new(args, |stdout| json::<Vec<RawPrHead>>(stdout).map(converted));
+    let most = usize::try_from(limit).unwrap_or(usize::MAX);
+    let verb = Verb::new(args, move |stdout| {
+        let mut items: Vec<PrHead> = converted(json::<Vec<RawPrHead>>(stdout)?);
+        let truncated = items.len() > most;
+        items.truncate(most);
+        Ok(Listing::new(items, truncated))
+    });
     hosted(verb, target)
+        .refuse_if(no_repository(target))
+        .refuse_if((!is_branch_name(branch)).then(|| format!("not a branch name: '{branch}'")))
+        .refuse_if((limit == 0).then(|| "the limit must be at least 1".to_owned()))
 }
 
 fn rest_list<R, T>(target: &Target, path: String) -> Verb<Vec<T>>
@@ -631,9 +733,15 @@ where
 }
 
 /// A pull request's commits, oldest first. GitHub lists at most the first
-/// [`PR_COMMITS_LIMIT`](crate::PR_COMMITS_LIMIT).
-pub fn pr_commits(target: &Target, number: u64) -> Verb<Vec<Commit>> {
-    rest_list::<RawCommit, _>(target, format!("pulls/{number}/commits"))
+/// [`PR_COMMITS_LIMIT`], and `truncated` is set when
+/// that many came: the head commit may then be missing. To know the list ends
+/// at the head, compare its last sha with the head's.
+pub fn pr_commits(target: &Target, number: u64) -> Verb<Listing<Commit>> {
+    let commits = rest_list::<RawCommit, Commit>(target, format!("pulls/{number}/commits"));
+    then(commits, |items| {
+        let truncated = items.len() >= PR_COMMITS_LIMIT;
+        Ok(Listing::new(items, truncated))
+    })
 }
 
 /// A pull request's reviews, a pending one of the caller's included.
@@ -662,6 +770,7 @@ const REVIEW_THREADS_QUERY: &str =
           line
           originalLine
           comments(first: 100) {
+            totalCount
             nodes { author { __typename login } body createdAt }
           }
         }
@@ -676,7 +785,8 @@ struct ThreadsPr {
     review_threads: Nodes<RawThread>,
 }
 
-/// Every review thread of a pull request, with at most 100 comments each.
+/// Every review thread of a pull request, with at most 100 comments each; see
+/// [`ReviewThread::comments_truncated`].
 pub fn pr_review_threads(target: &Target, number: u64) -> Verb<Vec<ReviewThread>> {
     let variables = pr_variables(number);
     let pages = graphql_paginate::<PrData<ThreadsPr>>(target, REVIEW_THREADS_QUERY, &variables);
@@ -712,10 +822,9 @@ pub fn issue_comment_create(target: &Target, number: u64, body: &str) -> Verb<Co
     )
 }
 
-/// Replaces the body of a conversation comment. A `comment_id` that is not all
-/// digits is refused.
-pub fn issue_comment_edit(target: &Target, comment_id: &str, body: &str) -> Verb<Comment> {
-    let digits = !comment_id.is_empty() && comment_id.bytes().all(|b| b.is_ascii_digit());
+/// Replaces the body of a conversation comment, by [`Comment::id`]. As with
+/// every write, an error after gh ran does not mean nothing was written.
+pub fn issue_comment_edit(target: &Target, comment_id: u64, body: &str) -> Verb<Comment> {
     write(
         target,
         "PATCH",
@@ -723,11 +832,10 @@ pub fn issue_comment_edit(target: &Target, comment_id: &str, body: &str) -> Verb
         &CommentBody { body },
         comment,
     )
-    .refuse_if((!digits).then(|| format!("the comment id must be digits, got '{comment_id}'")))
 }
 
-/// Sets a commit status on `sha`. A `sha` that is not 7 to 64 hex digits is
-/// refused.
+/// Sets a commit status on `sha`. A `sha` that is not a whole one, 40 or 64
+/// hex digits, is refused, as is an empty context.
 pub fn commit_status_create(target: &Target, sha: &str, status: &NewStatus) -> Verb<()> {
     #[derive(Serialize)]
     struct Body<'a> {
@@ -737,7 +845,7 @@ pub fn commit_status_create(target: &Target, sha: &str, status: &NewStatus) -> V
         #[serde(skip_serializing_if = "Option::is_none")]
         target_url: Option<&'a str>,
     }
-    let hex = (7..=64).contains(&sha.len()) && sha.bytes().all(|b| b.is_ascii_hexdigit());
+    let hex = matches!(sha.len(), 40 | 64) && sha.bytes().all(|b| b.is_ascii_hexdigit());
     write(
         target,
         "POST",
@@ -750,7 +858,13 @@ pub fn commit_status_create(target: &Target, sha: &str, status: &NewStatus) -> V
         },
         |_| Ok(()),
     )
-    .refuse_if((!hex).then(|| format!("the commit must be 7 to 64 hex digits, got '{sha}'")))
+    .refuse_if((!hex).then(|| format!("the commit must be 40 or 64 hex digits, got '{sha}'")))
+    .refuse_if(
+        status
+            .context
+            .is_empty()
+            .then(|| "the context is empty".to_owned()),
+    )
 }
 
 #[cfg(test)]

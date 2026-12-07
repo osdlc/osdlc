@@ -11,36 +11,42 @@ pub const DESCRIPTION_LIMIT: usize = 140;
 /// The most commits GitHub lists for a pull request, its first ones.
 pub const PR_COMMITS_LIMIT: usize = 250;
 
-/// Who did something. GitHub spells one bot three ways: `name` (GraphQL),
-/// `app/name` (`gh pr view`) and `name[bot]` (REST). `login` is the bare one.
+/// Who did something.
+///
+/// [`login`](Actor::login) is the identity: it ends in `[bot]` exactly when the
+/// account is a bot, so a bot and a user with the same name never compare equal.
+/// Brackets cannot be in a user's login. GitHub's logins do not differ by case.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Actor {
-    /// The login, without `[bot]` or `app/`.
+    /// The login, as the REST API writes it for most bots: `name[bot]`. A bot
+    /// that REST names without the suffix gets it too.
     pub login: String,
-    /// Whether the payload marks it as a bot.
+    /// Whether the account is a bot.
     pub is_bot: bool,
 }
 
 impl Actor {
-    /// The login as the REST API writes it: `name[bot]` for a bot.
-    pub fn rest_login(&self) -> String {
-        if self.is_bot {
-            format!("{}[bot]", self.login)
-        } else {
-            self.login.clone()
-        }
+    /// The login without `[bot]`: what to show, not what to compare.
+    pub fn name(&self) -> &str {
+        self.login.strip_suffix("[bot]").unwrap_or(&self.login)
     }
 
-    /// `None` when nothing is left of the login: an account that is gone.
+    /// GitHub spells one bot `name` (GraphQL), `app/name` (`gh pr view`) and
+    /// `name[bot]` (REST). `None` when nothing is left of the login.
     fn from_login(raw: &str, flagged: bool) -> Option<Actor> {
-        let login = raw
+        let name = raw
             .strip_suffix("[bot]")
             .or_else(|| raw.strip_prefix("app/"))
             .unwrap_or(raw);
-        (!login.is_empty()).then(|| Actor {
-            login: login.to_owned(),
-            is_bot: flagged || login != raw,
+        let is_bot = flagged || name != raw;
+        (!name.is_empty()).then(|| Actor {
+            login: if is_bot {
+                format!("{name}[bot]")
+            } else {
+                name.to_owned()
+            },
+            is_bot,
         })
     }
 }
@@ -50,10 +56,13 @@ impl Actor {
 pub(crate) struct RawActor {
     #[serde(default)]
     login: String,
+    // Some bots, such as Copilot, have no `[bot]` in their login.
+    #[serde(default, rename = "type")]
+    kind: String,
 }
 
 fn actor(raw: Option<RawActor>) -> Option<Actor> {
-    raw.and_then(|raw| Actor::from_login(&raw.login, false))
+    raw.and_then(|raw| Actor::from_login(&raw.login, raw.kind == "Bot"))
 }
 
 /// A GraphQL `author`, whose type says whether it is a bot.
@@ -76,6 +85,23 @@ pub struct Label {
     pub name: String,
 }
 
+/// A list GitHub or the call may have cut short.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Listing<T> {
+    /// What was read.
+    pub items: Vec<T>,
+    /// A cap was reached, so there may be more than `items`. Do not take
+    /// `items` for the whole list when it is set.
+    pub truncated: bool,
+}
+
+impl<T> Listing<T> {
+    pub(crate) fn new(items: Vec<T>, truncated: bool) -> Listing<T> {
+        Listing { items, truncated }
+    }
+}
+
 /// A pull request, as `pr_view` reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -86,9 +112,17 @@ pub struct PullRequest {
     pub title: String,
     /// Who opened it; `None` when the account is gone.
     pub author: Option<Actor>,
+    /// `OPEN`, `CLOSED` or `MERGED`.
+    pub state: String,
     /// Whether it is a draft.
     pub is_draft: bool,
-    /// Its labels, at most the first 100, in GitHub's order.
+    /// Whether the head branch is in another repository, such as a fork.
+    pub is_cross_repository: bool,
+    /// The head repository's name; `None` when it is gone.
+    pub head_repository: Option<String>,
+    /// The head repository's owner; `None` when it is gone.
+    pub head_repository_owner: Option<String>,
+    /// All of its labels, in GitHub's order.
     pub labels: Vec<Label>,
     /// The base branch.
     pub base_ref_name: String,
@@ -108,8 +142,12 @@ pub(crate) struct RawPullRequest {
     number: u64,
     title: String,
     author: Option<RawGraphqlActor>,
+    state: String,
     is_draft: bool,
-    labels: Nodes<Label>,
+    is_cross_repository: bool,
+    head_repository: Option<Named>,
+    head_repository_owner: Option<Named>,
+    labels: Counted<Label>,
     base_ref_name: String,
     base_ref_oid: String,
     head_ref_name: String,
@@ -117,20 +155,33 @@ pub(crate) struct RawPullRequest {
     url: String,
 }
 
-impl From<RawPullRequest> for PullRequest {
-    fn from(raw: RawPullRequest) -> Self {
-        PullRequest {
+impl TryFrom<RawPullRequest> for PullRequest {
+    type Error = String;
+
+    fn try_from(raw: RawPullRequest) -> Result<Self, String> {
+        if raw.labels.is_cut() {
+            return Err(format!(
+                "the pull request has {} labels and only {} were read",
+                raw.labels.total_count,
+                raw.labels.nodes.len()
+            ));
+        }
+        Ok(PullRequest {
             number: raw.number,
             title: raw.title,
             author: graphql_actor(raw.author),
+            state: raw.state,
             is_draft: raw.is_draft,
+            is_cross_repository: raw.is_cross_repository,
+            head_repository: filled(raw.head_repository.map(|r| r.name)),
+            head_repository_owner: filled(raw.head_repository_owner.map(|o| o.login)),
             labels: raw.labels.nodes,
             base_ref_name: raw.base_ref_name,
             base_ref_oid: raw.base_ref_oid,
             head_ref_name: raw.head_ref_name,
             head_ref_oid: raw.head_ref_oid,
             url: raw.url,
-        }
+        })
     }
 }
 
@@ -145,9 +196,25 @@ pub struct CheckRollup {
 }
 
 /// One entry of a `statusCheckRollup`, with GitHub's own words.
+///
+/// Anyone who can write to the repository, a workflow included, can post a
+/// check or status under any name. This does not say who did.
+///
+/// A later version may say, so a match needs a wildcard and `..`:
+///
+/// ```compile_fail,E0004
+/// fn kind(check: typed_gh::Check) -> u8 {
+///     match check {
+///         typed_gh::Check::Run { .. } => 0,
+///         typed_gh::Check::Status { .. } => 1,
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Check {
     /// A check run.
+    #[non_exhaustive]
     Run {
         /// Its name.
         name: String,
@@ -159,6 +226,7 @@ pub enum Check {
         url: Option<String>,
     },
     /// A commit status.
+    #[non_exhaustive]
     Status {
         /// Its context.
         context: String,
@@ -236,7 +304,7 @@ impl PrHead {
     pub fn head_is_in(&self, repo: &RepoSlug) -> bool {
         let same =
             |a: &Option<String>, b: &str| a.as_ref().is_some_and(|a| a.eq_ignore_ascii_case(b));
-        same(&self.head_repository_owner, &repo.owner) && same(&self.head_repository, &repo.name)
+        same(&self.head_repository_owner, repo.owner()) && same(&self.head_repository, repo.name())
     }
 }
 
@@ -274,7 +342,8 @@ pub struct Commit {
     pub sha: String,
     /// The GitHub account that wrote it; `None` when GitHub knows none.
     pub author: Option<Actor>,
-    /// The author's name as git has it.
+    /// The author's name as git has it: free text, which anyone can set to any
+    /// login. Never an identity.
     pub author_name: String,
     /// The whole message.
     pub message: String,
@@ -331,7 +400,8 @@ impl From<RawCommit> for Commit {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Review {
-    /// The reviewer; `None` when the account is gone.
+    /// The reviewer; `None` when GitHub names none. An account that is gone
+    /// may instead be the user `ghost`.
     pub author: Option<Actor>,
     /// Such as `OWNER` or `MEMBER`, when GitHub gave one.
     pub author_association: Option<String>,
@@ -382,8 +452,11 @@ pub struct ReviewThread {
     pub line: Option<u32>,
     /// The line it was made on.
     pub original_line: Option<u32>,
-    /// Its comments, oldest first.
+    /// Its comments, oldest first, at most the first 100.
     pub comments: Vec<ThreadComment>,
+    /// The thread has more comments than `comments`, so its latest are
+    /// missing. `is_resolved` is the whole thread's either way.
+    pub comments_truncated: bool,
 }
 
 /// One comment of a [`ReviewThread`].
@@ -403,6 +476,20 @@ pub(crate) struct Nodes<T> {
     pub(crate) nodes: Vec<T>,
 }
 
+/// A connection read to its first page, with how much it holds.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Counted<T> {
+    total_count: u64,
+    nodes: Vec<T>,
+}
+
+impl<T> Counted<T> {
+    fn is_cut(&self) -> bool {
+        self.total_count > self.nodes.len() as u64
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RawThread {
@@ -411,7 +498,7 @@ pub(crate) struct RawThread {
     path: Option<String>,
     line: Option<u32>,
     original_line: Option<u32>,
-    comments: Nodes<RawThreadComment>,
+    comments: Counted<RawThreadComment>,
 }
 
 #[derive(Deserialize)]
@@ -430,6 +517,7 @@ impl From<RawThread> for ReviewThread {
             path: raw.path,
             line: raw.line,
             original_line: raw.original_line,
+            comments_truncated: raw.comments.is_cut(),
             comments: raw
                 .comments
                 .nodes
@@ -450,7 +538,8 @@ impl From<RawThread> for ReviewThread {
 pub struct Comment {
     /// Its REST id, which `issue_comment_edit` takes.
     pub id: u64,
-    /// Who wrote it; `None` when the account is gone.
+    /// Who wrote it; `None` when GitHub names none. An account that is gone
+    /// may instead be the user `ghost`.
     pub author: Option<Actor>,
     /// Its text.
     pub body: String,
@@ -491,6 +580,8 @@ impl From<RawComment> for Comment {
 pub struct Repository {
     /// `owner/name`.
     pub name_with_owner: RepoSlug,
+    /// The host it is on, such as `github.com`.
+    pub hostname: String,
 }
 
 /// Who owns a repository.
@@ -519,13 +610,37 @@ pub enum CommitStatusState {
 
 /// A commit status to set.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct NewStatus {
     /// Its state.
     pub state: CommitStatusState,
-    /// What the status is for.
+    /// What the status is for. An empty one is refused.
     pub context: String,
     /// Cut to [`DESCRIPTION_LIMIT`] characters when sent.
     pub description: String,
     /// A page about it.
     pub target_url: Option<String>,
+}
+
+impl NewStatus {
+    /// A status with no target page.
+    pub fn new(
+        state: CommitStatusState,
+        context: impl Into<String>,
+        description: impl Into<String>,
+    ) -> NewStatus {
+        NewStatus {
+            state,
+            context: context.into(),
+            description: description.into(),
+            target_url: None,
+        }
+    }
+
+    /// The status with this target page.
+    #[must_use]
+    pub fn with_target_url(mut self, url: impl Into<String>) -> NewStatus {
+        self.target_url = Some(url.into());
+        self
+    }
 }

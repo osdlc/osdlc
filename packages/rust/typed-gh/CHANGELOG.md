@@ -27,6 +27,11 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
   for other calls.
   Paged reads pass `gh api --paginate` and not `--slurp`, and
   `parse_json_pages` reads what gh prints.
+- Reads that may be incomplete say so or fail: `Listing::truncated`,
+  `ReviewThread::comments_truncated`, labels past 100, a paged query that stops
+  early.
+- `Actor::login` ends in `[bot]` exactly for a bot.
+- A call about a repository is refused unless the target names one.
 - `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
   old for the call.
 - The typed calls need no gh newer than 2.4.0: `pr_view` and
