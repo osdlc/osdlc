@@ -21,7 +21,7 @@ uses: [system-cleanup/*]
 ```
 
 Once it is published, install the profile and the claims profile beside your corpus. The validator finds both the way
-Node.js finds packages, and `extends` needs `@osdlc/corpus-schema` 0.4.0 or later.
+Node.js finds packages, and types in `_schema/` need `@osdlc/corpus-schema` 0.9.0 or later.
 
 ## The types
 

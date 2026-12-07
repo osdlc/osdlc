@@ -76,8 +76,8 @@ npm install --save-dev @osdlc/corpus-profile-sdlc
 Install it in the folder that holds your corpus, or in any folder above it. The validator finds the
 package the way Node.js does. The package's `"corpus"` field names its corpus folder, `corpus/`.
 
-You need a corpus-schema validator that reads `extends`, `x-ref-form` and lists in `x-ref`:
-`@osdlc/corpus-schema` 0.4.0 or later.
+You need a corpus-schema validator that reads types from `_schema/`: `@osdlc/corpus-schema` 0.9.0
+or later.
 
 ## Use it
 
