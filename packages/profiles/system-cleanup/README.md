@@ -21,7 +21,7 @@ uses: [system-cleanup/*]
 ```
 
 Once it is published, install the profile and the claims profile beside your corpus. The validator finds both the way
-Node.js finds packages, and `extends` needs `@osdlc/corpus-schema` 0.4.0 or later.
+Node.js finds packages, and types in `_schema/` need `@osdlc/corpus-schema` 0.9.0 or later.
 
 ## The types
 
@@ -34,7 +34,7 @@ Node.js finds packages, and `extends` needs `@osdlc/corpus-schema` 0.4.0 or late
 | `documents` | `claims/documents` | A page, as the claims profile has it. |
 | `methods` | `claims/methods` | A repeatable run, as the claims profile has it. |
 
-Each type's schema is in its folder, such as `corpus/stores/stores.schema.md`; its frontmatter is
+Each type's schema is in `corpus/_schema/`, such as `corpus/_schema/stores/stores.schema.md`; its frontmatter is
 the JSON Schema and its body explains the fields.
 
 The statement and study-result types follow the harness reference

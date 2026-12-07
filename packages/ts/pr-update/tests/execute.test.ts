@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os'
 import { execFileSync, spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
 
+import { processStartedAt } from '@osdlc/file-lock'
 import { Git } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
@@ -2901,15 +2902,31 @@ describe('updateAll', () => {
     git.push('origin', 'main')
     git.fetch('origin')
 
-    const run = (head: string, dir: string) =>
+    // Run names as a run makes them: this process's pid and a time after it started.
+    const now = Date.now()
+    const roots = [now, now + 1].map((t) =>
+      join(fx.worker.dir, '.pr-update', `${process.pid}.${t}`),
+    )
+    // Whether the first run's worktree was still there when the second began its PR: the second's
+    // cleanup of killed runs' worktrees must not take it.
+    const firstThere: boolean[] = []
+    const run = (head: string, root: string, prepare?: () => void) =>
       updateAll(git, [target({ head, number: head === 'first' ? 1 : 2 })], SETTINGS, recorder(), {
         apply: true,
-        worktreeRoot: join(fx.worker.dir, '.pr-update', dir),
+        worktreeRoot: root,
+        prepare: (t) => {
+          prepare?.()
+          return t
+        },
       })
-    const [a, b] = await Promise.all([run('first', '111.1'), run('second', '222.1')])
+    const [a, b] = await Promise.all([
+      run('first', roots[0]!),
+      run('second', roots[1]!, () => firstThere.push(existsSync(roots[0]!))),
+    ])
 
     expect(a.map((r) => r.outcome.status)).toEqual(['updated'])
     expect(b.map((r) => r.outcome.status)).toEqual(['updated'])
+    expect(firstThere).toEqual([true])
     expect(git.branches().filter((x) => x.startsWith(WORK_BRANCH))).toEqual([])
   })
 
@@ -2924,7 +2941,7 @@ describe('updateAll', () => {
     git.fetch('origin')
     // No process has pid 0x7ffffffe, so this worktree's run is dead.
     const stale = join(fx.worker.dir, '.pr-update', '2147483646.1')
-    git.worktreeAdd(stale, { branch: WORK_BRANCH, startPoint: 'origin/main' })
+    git.worktreeAdd(stale, { branch: scratchBranch(stale), startPoint: 'origin/main' })
 
     const results = await updateAll(git, [target({ head: 'after' })], SETTINGS, recorder(), {
       apply: true,
@@ -2932,6 +2949,79 @@ describe('updateAll', () => {
     })
     expect(results.map((r) => r.outcome.status)).toEqual(['updated'])
     expect(existsSync(stale)).toBe(false)
+  })
+
+  // The real probes: Windows, or a platform whose start times cannot be read, answers alive.
+  test.skipIf(process.platform === 'win32' || processStartedAt(process.ppid) === null)(
+    "a scratch worktree whose pid now names a later-started process is a dead run's, and is removed",
+    async () => {
+      const { git } = fx.worker
+      git.checkout('main', { branch: 'after' })
+      fx.worker.commit('work', { 'a.txt': 'a\n' })
+      git.push('origin', 'after')
+      git.checkout('main')
+      fx.worker.commit('main moves', { 'b.txt': 'b\n' })
+      git.push('origin', 'main')
+      git.fetch('origin')
+      // The parent process is alive, but it started long after this name's time: it reuses a
+      // dead run's pid.
+      const stale = join(fx.worker.dir, '.pr-update', `${process.ppid}.1`)
+      git.worktreeAdd(stale, { branch: scratchBranch(stale), startPoint: 'origin/main' })
+
+      const results = await updateAll(git, [target({ head: 'after' })], SETTINGS, recorder(), {
+        apply: true,
+        worktreeRoot: join(fx.worker.dir, '.pr-update', 'next'),
+      })
+      expect(results.map((r) => r.outcome.status)).toEqual(['updated'])
+      expect(existsSync(stale)).toBe(false)
+      expect(git.branches().filter((b) => b.startsWith(WORK_BRANCH))).toEqual([])
+    },
+  )
+
+  test("a scratch worktree named for this process is a live run's, and stays, though no run holds it", async () => {
+    const { git } = fx.worker
+    git.checkout('main', { branch: 'after' })
+    fx.worker.commit('work', { 'a.txt': 'a\n' })
+    git.push('origin', 'after')
+    git.checkout('main')
+    fx.worker.commit('main moves', { 'b.txt': 'b\n' })
+    git.push('origin', 'main')
+    git.fetch('origin')
+    // Named as a run of this process names it, with a time after the process started.
+    const live = join(fx.worker.dir, '.pr-update', `${process.pid}.${Date.now()}`)
+    git.worktreeAdd(live, { branch: scratchBranch(live), startPoint: 'origin/main' })
+
+    const results = await updateAll(git, [target({ head: 'after' })], SETTINGS, recorder(), {
+      apply: true,
+      worktreeRoot: join(fx.worker.dir, '.pr-update', 'next'),
+    })
+    expect(results.map((r) => r.outcome.status)).toEqual(['updated'])
+    expect(existsSync(live)).toBe(true)
+    expect(git.branches()).toContain(scratchBranch(live))
+    git.worktreeRemove(live, { force: true })
+    git.try.deleteBranch(scratchBranch(live), { force: true })
+  })
+
+  test("a scratch worktree not named <pid>.<time> is not a run's, and stays, as prune leaves it", async () => {
+    const { git } = fx.worker
+    git.checkout('main', { branch: 'after' })
+    fx.worker.commit('work', { 'a.txt': 'a\n' })
+    git.push('origin', 'after')
+    git.checkout('main')
+    fx.worker.commit('main moves', { 'b.txt': 'b\n' })
+    git.push('origin', 'main')
+    git.fetch('origin')
+    const other = join(fx.worker.dir, '.pr-update', 'not-a-run')
+    git.worktreeAdd(other, { branch: scratchBranch(other), startPoint: 'origin/main' })
+
+    const results = await updateAll(git, [target({ head: 'after' })], SETTINGS, recorder(), {
+      apply: true,
+      worktreeRoot: join(fx.worker.dir, '.pr-update', 'next'),
+    })
+    expect(results.map((r) => r.outcome.status)).toEqual(['updated'])
+    expect(existsSync(other)).toBe(true)
+    git.worktreeRemove(other, { force: true })
+    git.try.deleteBranch(scratchBranch(other), { force: true })
   })
 
   test("a dead run's scratch worktree git will not remove (a locked one) stays, with its branch", async () => {
@@ -2943,8 +3033,8 @@ describe('updateAll', () => {
     git.fetch('origin')
     const root = join(fx.worker.dir, '.pr-update')
     const stale = join(root, '2147483646.1')
-    git.worktreeAdd(stale, { branch: WORK_BRANCH, startPoint: 'origin/main' })
-    const tip = git.resolveRef(WORK_BRANCH)
+    git.worktreeAdd(stale, { branch: scratchBranch(stale), startPoint: 'origin/main' })
+    const tip = git.resolveRef(scratchBranch(stale))
     git.raw(['worktree', 'lock', '--reason', 'held', stale])
 
     const results = await updateAll(git, [target({ head: 'after' })], SETTINGS, recorder(), {
@@ -2954,7 +3044,7 @@ describe('updateAll', () => {
     })
     expect(results.map((r) => r.outcome.status)).toEqual(['up-to-date'])
     expect(git.worktrees().some((w) => w.path.endsWith('2147483646.1'))).toBe(true)
-    expect(git.resolveRef(WORK_BRANCH)).toBe(tip)
+    expect(git.resolveRef(scratchBranch(stale))).toBe(tip)
     expect(existsSync(stale)).toBe(true)
   })
 

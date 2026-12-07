@@ -5,6 +5,7 @@ import {
   claudeHookSettings,
   claudeResumeArgv,
   claudeSessionArgv,
+  ClaudeSessionFlagsSchema,
   harnessArgv,
 } from '../src/index.ts'
 
@@ -75,7 +76,7 @@ describe('hook events the status mapping needs', () => {
 
 describe('claudeSessionArgv', () => {
   test('a fresh launch presets --session-id and adds the hooks', () => {
-    const argv = claudeSessionArgv({ harnessSessionId: 'abc', hookCommand: CMD })
+    const argv = claudeSessionArgv({ conversationId: 'abc', hookCommand: CMD })
     expect(argv.slice(0, 2)).toEqual(['--session-id', 'abc'])
     expect(settingsOf(argv).hooks['Stop']).toBeDefined()
   })
@@ -101,12 +102,37 @@ describe('claudeSessionArgv', () => {
     const argv = claudeSessionArgv({ hookCommand: CMD, plugins: { dirs: ['/pl'], disable: [] } })
     expect(Object.keys(settingsOf(argv))).toEqual(['hooks'])
   })
+
+  test('allowed tools go in one comma-joined --allowedTools value, before the system prompt', () => {
+    expect(
+      claudeSessionArgv({ allowedTools: ['Read', 'Bash(git add *)'], appendSystemPrompt: 'pin' }),
+    ).toEqual(['--allowedTools', 'Read,Bash(git add *)', '--append-system-prompt', 'pin'])
+  })
+
+  test('no allowed tools, or an empty list, adds no flag', () => {
+    expect(claudeSessionArgv({})).toEqual([])
+    expect(claudeSessionArgv({ allowedTools: [] })).toEqual([])
+  })
+
+  test('a resume passes the stored allowed tools again', () => {
+    expect(claudeResumeArgv('abc', { allowedTools: ['Bash'] })).toEqual([
+      '--resume=abc',
+      '--allowedTools',
+      'Bash',
+    ])
+  })
+
+  test('the stored-flags schema parses allowed tools', () => {
+    expect(ClaudeSessionFlagsSchema.parse({ allowedTools: ['Read'] })).toEqual({
+      allowedTools: ['Read'],
+    })
+  })
 })
 
 describe('claude launch and resume argv', () => {
   test('interactive: claude --session-id <uuid> --settings <json> -- <prompt>', () => {
     const argv = harnessArgv('claude', 'claude', 'do it', {
-      harnessSessionId: 'abc',
+      conversationId: 'abc',
       hookCommand: CMD,
     })
     expect(argv[0]).toBe('claude')
@@ -116,14 +142,14 @@ describe('claude launch and resume argv', () => {
   })
 
   test('other harnesses are untouched', () => {
-    expect(
-      harnessArgv('codex', 'codex', 'p', { harnessSessionId: 'abc', hookCommand: CMD }),
-    ).toEqual(['codex', '--', 'p'])
+    expect(harnessArgv('codex', 'codex', 'p', { conversationId: 'abc', hookCommand: CMD })).toEqual(
+      ['codex', '--', 'p'],
+    )
   })
 
   test('a resolved choice puts the model flags before the session flags and the `--` guard', () => {
     const choice = { model: 'opus', effort: 'high' }
-    expect(harnessArgv('claude', 'claude', 'p', { harnessSessionId: 'abc' }, choice)).toEqual([
+    expect(harnessArgv('claude', 'claude', 'p', { conversationId: 'abc' }, choice)).toEqual([
       'claude',
       '--model',
       'opus',
@@ -158,8 +184,8 @@ describe('claude launch and resume argv', () => {
   })
 
   test('no choice, or an empty one, leaves the argv as it was', () => {
-    expect(harnessArgv('claude', 'claude', 'p', { harnessSessionId: 'abc' }, {})).toEqual(
-      harnessArgv('claude', 'claude', 'p', { harnessSessionId: 'abc' }),
+    expect(harnessArgv('claude', 'claude', 'p', { conversationId: 'abc' }, {})).toEqual(
+      harnessArgv('claude', 'claude', 'p', { conversationId: 'abc' }),
     )
     expect(harnessArgv('codex', 'codex', 'p', {}, { model: undefined, effort: undefined })).toEqual(
       ['codex', '--', 'p'],

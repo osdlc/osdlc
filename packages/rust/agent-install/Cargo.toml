@@ -1,0 +1,66 @@
+[package]
+name = "agent-install"
+version = "0.1.0"
+# Held back from release-plz until its owner publishes the first release from
+# their machine and adds the crate's trusted publisher on crates.io
+# (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
+# line, and its entry in release-plz.toml, in a pull request of its own once
+# the first version is on crates.io.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+description = "Install a pinned coding-agent CLI (claude, codex or cursor) on Linux or macOS, with the cursor download checked against its SHA-256: a library and an agent-install command for CI. The Rust twin of @osdlc/agent-install."
+license.workspace = true
+repository.workspace = true
+homepage = "https://github.com/osdlc/osdlc/tree/main/packages/rust/agent-install"
+readme = "README.md"
+keywords = ["claude", "codex", "cursor", "installer", "ci"]
+categories = ["command-line-utilities", "development-tools"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[features]
+default = ["cli"]
+# The `agent-install` command and the `cli` module it runs. A library caller
+# that only plans or runs installs can turn it off and skip clap.
+cli = ["dep:clap", "dep:osdlc-cli-tool", "dep:serde_json"]
+
+[[bin]]
+name = "agent-install"
+path = "src/main.rs"
+required-features = ["cli"]
+
+# The command's tests and the conformance suite (whose cli section runs the
+# command) need the `cli` feature.
+[[test]]
+name = "cli"
+required-features = ["cli"]
+
+[[test]]
+name = "conformance"
+required-features = ["cli"]
+
+[dependencies]
+clap = { workspace = true, optional = true }
+command-seam = { workspace = true }
+osdlc-cli-tool = { workspace = true, optional = true }
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+
+# tests/conformance.rs reads packages/conformance/agent-install/suite.json, the
+# suite the TypeScript package (packages/ts/agent-install) runs too.
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

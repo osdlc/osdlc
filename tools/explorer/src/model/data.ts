@@ -1,4 +1,4 @@
-import type { EcoEdge, EcoNode, Ecosystem, PerState, State } from './types'
+import type { EcoEdge, EcoNode, Ecosystem, PerState, Published, State } from './types'
 import { STATES } from './types'
 
 export type DataSource = 'ecosystem.json' | 'fixture.json'
@@ -49,6 +49,14 @@ function perState(value: unknown): PerState<string> {
   }
 }
 
+function toPublished(value: unknown): Published {
+  const source = isObject(value) ? value : {}
+  return {
+    npm: typeof source.npm === 'string' ? source.npm : null,
+    crates: typeof source.crates === 'string' ? source.crates : null,
+  }
+}
+
 function toNode(raw: Json): EcoNode {
   return {
     id: text(raw.id),
@@ -62,6 +70,7 @@ function toNode(raw: Json): EcoNode {
     status: text(raw.status, 'unpublished') as EcoNode['status'],
     version: typeof raw.version === 'string' ? raw.version : null,
     registry: typeof raw.registry === 'string' ? raw.registry : null,
+    published: toPublished(raw.published),
     twin: typeof raw.twin === 'string' ? raw.twin : null,
     purpose: text(raw.purpose),
     notes: array(raw.notes).filter((n): n is string => typeof n === 'string'),

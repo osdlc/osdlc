@@ -1,0 +1,3 @@
+x-abstract: true
+type: object
+x-extends: org/principles

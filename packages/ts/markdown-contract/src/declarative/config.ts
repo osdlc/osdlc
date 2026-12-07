@@ -12,7 +12,8 @@ import { dirname, isAbsolute, resolve } from 'node:path'
 import type { Contract } from '../core/types.js'
 import type { CorpusConfig } from '../runner/index.js'
 import { DeclarativeError } from './errors.js'
-import { compileContractObject, loadContractFile } from './load.js'
+import { compileContractObject } from './compile.js'
+import { loadContractFile } from './load.js'
 import { parseDeclarativeDoc } from './parse.js'
 
 const isMap = (v: unknown): v is Record<string, unknown> =>

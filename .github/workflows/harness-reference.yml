@@ -15,6 +15,12 @@
 # changeset naming @osdlc/harness-knowledge must be in the pull request, since
 # that is what releases the change (check:release).
 #
+# The Rust twin, packages/rust/harness-knowledge, commits a copy of the compiled
+# file. The build rewrites that copy when the compiled values differ from it, so
+# the step after the build fails until the refreshed copy is committed. The
+# conformance suite's lookups over the shipped file run in the harness-knowledge
+# tests here too; a changed value needs `conformance:write`.
+#
 # profiles.yml also validates this corpus, with every other one, and scans it
 # for private data.
 #
@@ -29,6 +35,8 @@ on:
     paths:
       - 'packages/corpora/harness-reference/**'
       - 'packages/ts/harness-knowledge/**'
+      - 'packages/rust/harness-knowledge/data/**'
+      - 'packages/conformance/harness-knowledge/**'
       - 'packages/ts/corpus-schema/**'
       - 'packages/ts/frontmatter-lossless/**'
       - 'packages/ts/markdown-link/**'
@@ -47,6 +55,8 @@ on:
     paths:
       - 'packages/corpora/harness-reference/**'
       - 'packages/ts/harness-knowledge/**'
+      - 'packages/rust/harness-knowledge/data/**'
+      - 'packages/conformance/harness-knowledge/**'
       - 'packages/ts/corpus-schema/**'
       - 'packages/ts/frontmatter-lossless/**'
       - 'packages/ts/markdown-link/**'
@@ -103,6 +113,13 @@ jobs:
       # every package that depends on harness-knowledge.
       - name: Build harness-knowledge and its dependents
         run: pnpm --filter '...@osdlc/harness-knowledge...' --if-present run build
+
+      - name: The Rust crate's copy of the compiled file is current
+        run: |
+          git diff --exit-code -- packages/rust/harness-knowledge/data/ || {
+            echo "::error::packages/rust/harness-knowledge/data/ is out of date. Run \`pnpm --filter '@osdlc/harness-knowledge' run build\` and commit the refreshed copy."
+            exit 1
+          }
 
       - name: Test harness-knowledge and its dependents
         run: pnpm --filter '...@osdlc/harness-knowledge' --no-bail --if-present run test

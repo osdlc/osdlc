@@ -23,7 +23,7 @@ note is `current` until the app changes under it.
 - [D-02](decisions/D-02-state-under-the-callers-runtime-dir.md): State lives
   under the caller's runtime directory.
 - [D-03](decisions/D-03-one-session-id.md): `sessionId` is the caller's id on
-  every request; the harness's own id is `harnessSessionId`.
+  every request; the harness's own id has one name (`conversationId` since D-13).
 - [D-04](decisions/D-04-harness-ids-from-detect-harness.md): Harness ids come
   from `@osdlc/detect-harness`; the package keeps no table of its own.
 - [D-05](decisions/D-05-stability-tiers.md): Stability tiers for the first
@@ -32,6 +32,17 @@ note is `current` until the app changes under it.
 - [D-07](decisions/D-07-first-version.md): The first public version is 0.7.1.
 - [D-08](decisions/D-08-companion-wire-names.md): The companions' wire names
   (`sdlc-host`, `/api/sdlc/`) stay as they are until the companions ship.
+- [D-09](decisions/D-09-list-part-and-session-ids-in-results.md): A `list`
+  part with a `complete` flag, and the caller's session id in results; labels
+  are held.
+- [D-10](decisions/D-10-herdr-app-host.md): The Herdr desktop app is its own
+  host, `herdr-app`; only a launch may start a herdr-core.
+- [D-11](decisions/D-11-focus-says-why.md): Focus says why it failed through
+  new parts, and `title` in results is what the host shows now.
+- [D-12](decisions/D-12-harness-processes.md): Harness processes are read from
+  the process table, and joined to panes on request.
+- [D-13](decisions/D-13-conversation-id.md): The harness's own id is
+  `conversationId`, on a process, in `session`'s result and in the launch flags.
 
 ## Research
 
@@ -49,3 +60,6 @@ which come from its documentation only (**Docs-only**).
 - [R-08](research/vscode.md): VS Code, Cursor and Windsurf, and the companion
   extension
 - [R-09](research/wezterm.md): WezTerm
+- [R-10](research/herdr-app.md): the Herdr desktop app (`hc` and `herdr-app`)
+- [R-11](research/harness-processes.md): what each harness shows in the
+  process table, and how a process is placed in a pane

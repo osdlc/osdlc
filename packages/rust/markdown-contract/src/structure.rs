@@ -5,7 +5,8 @@
 //! `Spec[]`, recursing through `children`, and emits the `structure/*` findings:
 //!
 //! - section presence       — `structure/section-missing`
-//! - ordering               — `structure/section-order` (order × allowUnknown × gap)
+//! - ordering               — `structure/section-order` (order × gap)
+//! - undeclared sections    — `structure/section-unknown` (under `allowUnknown: false`)
 //! - gap windows            — `structure/gap-count`
 //! - duplicates / aliases   — `structure/duplicate-section`
 //! - camelCase collisions   — `structure/key-collision`
@@ -63,6 +64,7 @@ fn check_duplicate_headings(
                             ),
                         )
                         .pos(node.pos)
+                        .section(&node.name)
                         .hint_opt(level_hint),
                     ),
                 );
@@ -88,6 +90,7 @@ fn check_duplicate_headings(
                         ),
                     )
                     .pos(node.pos)
+                    .section(&node.name)
                     .hint_opt(level_hint),
                 ));
             }
@@ -124,7 +127,7 @@ fn check_repeat_bounds(
             )
             .hint_opt(slot.hint(level_hint));
             if let Some(offender) = matches.get(max) {
-                spec = spec.pos(offender.pos); // the first occurrence past the bound
+                spec = spec.pos(offender.pos).section(&offender.name); // the first occurrence past the bound
             }
             out.push(ctx.finding(spec));
             continue;
@@ -142,7 +145,7 @@ fn check_repeat_bounds(
             )
             .hint_opt(slot.hint(level_hint));
             if let Some(first) = matches.first() {
-                spec = spec.pos(first.pos);
+                spec = spec.pos(first.pos).section(&first.name);
             }
             out.push(ctx.finding(spec));
         }
@@ -169,7 +172,7 @@ fn match_level(
     let assigned: Vec<Assigned<'_>> = bind_slots(nodes, &slots);
 
     check_alias_ambiguity(&assigned, &slots, level_hint, ctx, out);
-    check_missing_slots(&assigned, &slots, nodes, level_hint, ctx, out);
+    check_missing_slots(&assigned, &slots, level_hint, ctx, out);
     check_repeat_bounds(nodes, &slots, level_hint, ctx, out);
     check_order_and_unknowns(seq, nodes, &slots, &assigned, level_hint, ctx, out);
     run_present_slot_checks(&assigned, &slots, level_hint, ctx, out);
@@ -205,6 +208,7 @@ fn check_alias_ambiguity(
                         ),
                     )
                     .pos(a.node.pos)
+                    .section(&a.node.name)
                     .hint_opt(level_hint),
                 ));
             }
@@ -214,11 +218,11 @@ fn check_alias_ambiguity(
 }
 
 /// Required (non-optional) declared slots that no doc section filled →
-/// `structure/section-missing`, pinned to the first body heading when one exists.
+/// `structure/section-missing`. A missing section has no line of its own, so the finding
+/// has no `pos`. Its `section` is the slot's first declared name.
 fn check_missing_slots(
     assigned: &[Assigned<'_>],
     slots: &[Slot<'_>],
-    nodes: &[SectionNode],
     level_hint: Option<&str>,
     ctx: &Ctx,
     out: &mut Vec<Finding>,
@@ -233,10 +237,8 @@ fn check_missing_slots(
             format!("required section ‘{}’ is missing", slot.label()),
         )
         .hint_opt(slot.hint(level_hint));
-        // Absence localizes to the document: pin pos to the first body heading when one
-        // exists, else omit (an empty body has no line to point at).
-        if let Some(first) = nodes.first() {
-            spec = spec.pos(first.pos);
+        if let Some(first) = slot.names.first() {
+            spec = spec.section(first);
         }
         out.push(ctx.finding(spec));
     }
@@ -286,7 +288,7 @@ fn check_order_and_unknowns(
     }
 }
 
-/// One `structure/section-order` per unknown section on a gap-less, unknown-forbidding level.
+/// One `structure/section-unknown` per unknown section on a gap-less, unknown-forbidding level.
 fn emit_stray_unknowns(
     assigned: &[Assigned<'_>],
     level_hint: Option<&str>,
@@ -297,13 +299,14 @@ fn emit_stray_unknowns(
         if a.slot_idx.is_none() {
             out.push(ctx.finding(
                 FindingSpec::new(
-                    "structure/section-order",
+                    "structure/section-unknown",
                     format!(
                         "unexpected unknown section ‘{}’; unknown sections are not permitted here",
                         a.node.name
                     ),
                 )
                 .pos(a.node.pos)
+                .section(&a.node.name)
                 .hint_opt(level_hint),
             ));
         }
@@ -349,6 +352,7 @@ fn check_recognized_relative(
                     ),
                 )
                 .pos(a.node.pos)
+                .section(&a.node.name)
                 .hint_opt(level_hint),
             ));
         } else {
@@ -385,9 +389,13 @@ struct Detour {
 /// strict: declared sections in declared order; unknown sections go to a `gap()` when one
 /// is reachable, and are otherwise reported unless `allow_unknown`. A two-cursor walk over
 /// (declared specs × doc sections), ported line-for-line from the TS `checkStrict`:
+///   - A section that matches a later slot fills that slot. Each required slot it passes on
+///     the way is recorded against it. When a section for one of those slots arrives later,
+///     the early section is out of order and gets `structure/section-order`. A passed slot
+///     that never arrives is only `structure/section-missing`.
 ///   - An unknown section skips optional and filled repeatable slots, and is counted toward
-///     a gap it reaches. Where a required slot or the end stops it, it is reported under
-///     `allow_unknown: false`.
+///     a gap it reaches. Where a required slot or the end stops it, it gets
+///     `structure/section-unknown` under `allow_unknown: false`.
 ///   - A declared section for a slot that unknown sections skipped, before any declared
 ///     section fills a slot, sends the walk back to where they started. Under
 ///     `allow_unknown: true` the gap count they added is taken back. Under
@@ -418,6 +426,11 @@ fn check_strict(
     // The next declared section that fills a slot clears it.
     let mut detour: Option<Detour> = None;
 
+    // Required slots that a section for a later slot jumped over: slot spec index → that
+    // early section's index in `nodes`. A section that then arrives for one of these slots
+    // shows the early one was out of order.
+    let mut jumped_by: BTreeMap<usize, usize> = BTreeMap::new();
+
     let mut spec_idx = 0usize;
     let mut doc_idx = 0usize;
     while doc_idx < nodes.len() {
@@ -425,10 +438,11 @@ fn check_strict(
 
         // A declared section whose slot is already behind the walk. It is out of order
         // when its slot was an optional one skipped for a later section, or a filled
-        // repeatable slot that a later section closed. A required slot skipped that way
-        // was reported on the early section, and a second section for a filled
-        // non-repeatable slot is `structure/duplicate-section`. Either way it neither
-        // moves the walk nor counts toward a gap.
+        // repeatable slot that a later section closed. When its slot is a required one that
+        // a later section jumped over, the early section is the one out of order, and it is
+        // reported here, once. A second section for a filled non-repeatable slot is
+        // `structure/duplicate-section`. Either way it neither moves the walk nor counts
+        // toward a gap.
         let passed = slots
             .iter()
             .find(|s| s.spec_idx < spec_idx && s.admits(&node.name));
@@ -447,7 +461,24 @@ fn check_strict(
         }
         if let Some(passed) = passed {
             let fill = slot_fill.get(&passed.spec_idx).copied().unwrap_or(0);
-            if (passed.optional && fill == 0) || (passed.repeatable && fill > 0) {
+            if let Some(early_idx) = jumped_by.get(&passed.spec_idx).copied() {
+                let early = &nodes[early_idx];
+                out.push(ctx.finding(
+                    FindingSpec::new(
+                        "structure/section-order",
+                        format!(
+                            "‘{}’ appears before required section ‘{}’; strict order is violated",
+                            early.name,
+                            passed.label()
+                        ),
+                    )
+                    .pos(early.pos)
+                    .section(&early.name)
+                    .hint_opt(level_hint),
+                ));
+                // One finding per early section, however many of the slots it passed arrive.
+                jumped_by.retain(|_, n| *n != early_idx);
+            } else if (passed.optional && fill == 0) || (passed.repeatable && fill > 0) {
                 out.push(ctx.finding(
                     FindingSpec::new(
                         "structure/section-order",
@@ -457,6 +488,7 @@ fn check_strict(
                         ),
                     )
                     .pos(node.pos)
+                    .section(&node.name)
                     .hint_opt(level_hint),
                 ));
             }
@@ -513,21 +545,14 @@ fn check_strict(
             continue;
         }
 
-        // Doesn't match the cursor slot. If it matches a later slot, it jumped ahead.
+        // Doesn't match the cursor slot. If it matches a later slot, it jumps there, and
+        // each required slot it passes is recorded, so a section for it that comes later
+        // shows this one was early.
         if let Some(later) = matches_slot_from(slots, &node.name, spec_idx + 1) {
-            if !is_skippable(slot, &slot_fill) {
-                out.push(ctx.finding(
-                    FindingSpec::new(
-                        "structure/section-order",
-                        format!(
-                            "‘{}’ appears before required section ‘{}’; strict order is violated",
-                            node.name,
-                            slot.label()
-                        ),
-                    )
-                    .pos(node.pos)
-                    .hint_opt(level_hint),
-                ));
+            for s in slots {
+                if s.spec_idx >= spec_idx && s.spec_idx < later && !is_skippable(s, &slot_fill) {
+                    jumped_by.entry(s.spec_idx).or_insert(doc_idx);
+                }
             }
             // This section fills the later slot. As for the cursor slot, a repeatable one
             // stays on the cursor for the next matching section, and any other is done.
@@ -556,13 +581,14 @@ fn check_strict(
             if !allow_unknown {
                 out.push(ctx.finding(
                     FindingSpec::new(
-                        "structure/section-order",
+                        "structure/section-unknown",
                         format!(
                             "unexpected section ‘{}’ in the strict prefix; extras are only permitted after a gap",
                             node.name
                         ),
                     )
                     .pos(node.pos)
+                    .section(&node.name)
                     .hint_opt(level_hint),
                 ));
             }
@@ -599,13 +625,14 @@ fn admit_past_sequence(
         out.push(
             ctx.finding(
                 FindingSpec::new(
-                    "structure/section-order",
+                    "structure/section-unknown",
                     format!(
                         "unexpected section ‘{}’ after the declared sequence",
                         node.name
                     ),
                 )
                 .pos(node.pos)
+                .section(&node.name)
                 .hint_opt(level_hint),
             ),
         );
@@ -713,6 +740,7 @@ fn run_section_checks(
                     ),
                 )
                 .pos(node.pos)
+                .section(&node.name)
                 .hint_opt(section_hint),
             ),
         );
@@ -775,6 +803,7 @@ fn kind_gate(
             ctx.finding(
                 FindingSpec::new("structure/block-missing", message)
                     .pos(node.pos)
+                    .section(&node.name)
                     .hint_opt(leaf_hint),
             ),
         );
@@ -792,6 +821,7 @@ fn kind_gate(
                     ),
                 )
                 .pos(candidate.pos())
+                .section(&node.name)
                 .hint_opt(leaf_hint),
             ),
         );
@@ -825,7 +855,8 @@ pub fn scan_heading_depth_jumps(root: &SectionNode, ctx: &Ctx) -> Vec<Finding> {
                                 child.name, child.depth, parent.name, parent.depth
                             ),
                         )
-                        .pos(child.pos),
+                        .pos(child.pos)
+                        .section(&child.name),
                     ),
                 );
             }
@@ -881,11 +912,11 @@ mod tests {
         let fail = "## Summary\n\nThis document records the rollout plan for the cache layer. It covers scope,\nsequencing, and the rollback path in plain prose.\n";
         assert_eq!(
             brief(&validate(fail, &c, "notes/rollout.md")),
-            vec![("structure/section-missing", FindingLevel::Error, Some(1))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
-    // v01a — required section absent behind an H1 title; pos pins to the first heading.
+    // v01a — required section absent behind an H1 title; the finding has no pos.
     #[test]
     fn v01a_required_section_absent() {
         let c = body(ORDERED_OPEN, vec![section("Overview")]);
@@ -894,7 +925,7 @@ mod tests {
         let fail = "# Widget notes\n\n## Background\n\nWidgets are small. This document collects loose notes about them.";
         assert_eq!(
             brief(&validate(fail, &c, "notes/widget.md")),
-            vec![("structure/section-missing", FindingLevel::Error, Some(3))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -910,7 +941,7 @@ mod tests {
         let fail = "## Title\n\nAdopt the markdown-contract engine.\n\n## Status\n\nProposed.";
         assert_eq!(
             brief(&validate(fail, &c, "note.md")),
-            vec![("structure/section-missing", FindingLevel::Error, Some(1))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -1003,7 +1034,7 @@ mod tests {
         let fail = "## Title\n\nQ2 platform review.\n\n## Risks\n\nCapacity headroom is thin.\n\n## Overview\n\nWhere the platform stands this quarter.\n\n## Status\n\nOn track.\n\n## Appendix\n\nSource dashboards.";
         assert_eq!(
             brief(&validate(fail, &c, "status.md")),
-            vec![("structure/section-order", FindingLevel::Error, Some(5))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(5))]
         );
     }
 
@@ -1028,7 +1059,7 @@ mod tests {
         let fail = "## Title\n\nThe widget pipeline.\n\n## Risks\n\nThings that could go wrong.\n\n## Overview\n\nWhat the pipeline does and why.\n\n## Status\n\nShipped.";
         assert_eq!(
             brief(&validate(fail, &c, "docs/sample.md")),
-            vec![("structure/section-order", FindingLevel::Error, Some(5))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(5))]
         );
     }
 
@@ -1082,7 +1113,7 @@ mod tests {
         let fail = "## Aim\n\nShip the alias-set matcher so old and new headings both validate.";
         assert_eq!(
             brief(&validate(fail, &c, "docs/notes/goal.md")),
-            vec![("structure/section-missing", FindingLevel::Error, Some(1))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -1103,7 +1134,7 @@ mod tests {
         let out = validate(fail, &c, "tasks/tidy-cache.md");
         assert_eq!(
             brief(&out),
-            vec![("structure/section-missing", FindingLevel::Error, Some(3))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -1367,7 +1398,7 @@ mod tests {
                 &repeatable(Some(1), None),
                 "r.md"
             )),
-            vec![("structure/section-missing", FindingLevel::Error, Some(1))]
+            vec![("structure/section-missing", FindingLevel::Error, None)]
         );
     }
 
@@ -1383,7 +1414,7 @@ mod tests {
         let fail = "## Overview\n\nok\n\n## Surprise\n\nnot declared\n";
         assert_eq!(
             brief(&validate(fail, &c, "note.md")),
-            vec![("structure/section-order", FindingLevel::Error, Some(5))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(5))]
         );
     }
 
@@ -1512,7 +1543,7 @@ mod tests {
         let findings = validate("## A\n\n## B\n\n## X\n\n## D\n", &c, "s.md");
         assert_eq!(
             brief(&findings),
-            vec![("structure/section-order", FindingLevel::Error, Some(5))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(5))]
         );
         assert_eq!(
             findings[0].message,
@@ -1577,7 +1608,7 @@ mod tests {
         let findings = validate("## A\n\n## X\n\n## B\n\n## C\n", &c, "s.md");
         assert_eq!(
             brief(&findings),
-            vec![("structure/section-order", FindingLevel::Error, Some(3))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(3))]
         );
         assert_eq!(
             findings[0].message,
@@ -1600,7 +1631,7 @@ mod tests {
         assert!(validate(source, &strict_open(specs()), "s.md").is_empty());
         assert_eq!(
             brief(&validate(source, &strict(specs()), "s.md")),
-            vec![("structure/section-order", FindingLevel::Error, Some(3))]
+            vec![("structure/section-unknown", FindingLevel::Error, Some(3))]
         );
     }
 }

@@ -40,6 +40,7 @@ import {
   HookTimeout,
   OUTSIDE_ROOTS,
   callWithin,
+  deleteAnswer,
   errorText,
   plan,
   survey,
@@ -381,7 +382,7 @@ async function escapedDelete(
 
     let said: string
     try {
-      said = await callWithin(limitMs, s.ctx, (x) => plugin.delete!(c, x))
+      said = deleteAnswer(await callWithin(limitMs, s.ctx, (x) => plugin.delete!(c, x))).text
     } catch (err) {
       if (err instanceof HookTimeout) {
         say(

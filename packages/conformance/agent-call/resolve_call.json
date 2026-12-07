@@ -1,0 +1,328 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "resolve_call": {
+      "description": "Build the call spec from a run section, in a scratch root holding `files`, with `inputs` as `--input` arguments. Paths read `<dir>`.",
+      "cases": [
+        {
+          "name": "prompt parts joined",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "file": "prompts/p.md"
+                },
+                {
+                  "text": "n {{n}}"
+                },
+                {
+                  "input": "q"
+                }
+              ],
+              "context": []
+            },
+            "inputs": [
+              "n=1",
+              "q=question"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "expect": {
+            "spec": {
+              "prompt": "You answer questions.\n\nn 1\n\nquestion"
+            },
+            "unsupported": []
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "context and limits",
+          "input": {
+            "run": {
+              "strict": false,
+              "maxTurns": 5,
+              "model": "m",
+              "permissions": {
+                "mode": "read-only",
+                "tools": []
+              },
+              "prompt": [
+                {
+                  "text": "a"
+                }
+              ],
+              "context": [
+                {
+                  "file": "ctx.txt"
+                },
+                {
+                  "input": "c"
+                }
+              ]
+            },
+            "inputs": [
+              "c=@ctx.txt"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "expect": {
+            "spec": {
+              "prompt": "a",
+              "model": "m",
+              "permissions": {
+                "mode": "read-only",
+                "tools": []
+              },
+              "context": {
+                "files": [
+                  "<dir>/ctx.txt",
+                  "<dir>/ctx.txt"
+                ]
+              },
+              "limits": {
+                "maxTurns": 5
+              }
+            },
+            "unsupported": []
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "file outside root",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "file": "../secret"
+                }
+              ],
+              "context": []
+            },
+            "inputs": [],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "path \"../secret\" escapes --root"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "absolute file",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "file": "/etc/passwd"
+                }
+              ],
+              "context": []
+            },
+            "inputs": [],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "path \"/etc/passwd\" is absolute; spec paths must be relative to --root"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "missing file",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "file": "nope.md"
+                }
+              ],
+              "context": []
+            },
+            "inputs": [],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "cannot read nope.md: <os error>"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "missing context file",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "text": "a"
+                }
+              ],
+              "context": [
+                {
+                  "file": "nope.txt"
+                }
+              ]
+            },
+            "inputs": [],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "cannot read nope.txt: <os error>"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "missing input",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "input": "q"
+                }
+              ],
+              "context": []
+            },
+            "inputs": [],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "missing required input \"q\" (--input q=...)"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "context input not a file",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "text": "a"
+                }
+              ],
+              "context": [
+                {
+                  "input": "c"
+                }
+              ]
+            },
+            "inputs": [
+              "c=text"
+            ],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "context input \"c\" must be a file: pass --input c=@path"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "unknown placeholder",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "text": "{{x}}"
+                }
+              ],
+              "context": []
+            },
+            "inputs": [],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "text part uses {{x}} but no --input x=... was given"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "prompt errors come before context errors",
+          "input": {
+            "run": {
+              "strict": false,
+              "prompt": [
+                {
+                  "input": "q"
+                }
+              ],
+              "context": [
+                {
+                  "file": "../x"
+                }
+              ]
+            },
+            "inputs": [],
+            "files": {
+              "prompts/p.md": "You answer questions.",
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "missing required input \"q\" (--input q=...)"
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

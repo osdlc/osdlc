@@ -81,6 +81,34 @@ const START_ORCA: TodoItem = {
   flag: 'workstation-cleaner plan',
 }
 
+/** A failed `orca` call, with the `error.code` Orca gave when it printed one. */
+export class OrcaError extends Error {
+  override name = 'OrcaError'
+  readonly code: string | undefined
+  constructor(message: string, code: string | undefined) {
+    super(message)
+    this.code = code
+  }
+}
+
+/** The code Orca gives when no worktree matches the selector: it has no such record. */
+export const SELECTOR_NOT_FOUND = 'selector_not_found'
+
+const notFound = (err: unknown): boolean =>
+  err instanceof OrcaError && err.code === SELECTOR_NOT_FOUND
+
+/** The `error` of Orca's JSON answer `stdout`, as code and message; undefined when it printed none. */
+function errorOf(stdout: string): { code: string; message: string } | undefined {
+  let body: unknown
+  try {
+    body = JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
+  if (!isObject(body) || !isObject(body.error)) return undefined
+  return { code: str(body.error.code), message: str(body.error.message) }
+}
+
 /** What each of the plugin's codes, holds, notes and failures means, for a person. */
 export const ORCA_LEGEND: Legend = {
   'orca-unreachable': {
@@ -276,7 +304,12 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
       env: options.env,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
     })
-    if (r.exitCode !== 0) throw new Error(`orca ${args.join(' ')} failed: ${failureReason(r)}`)
+    if (r.exitCode !== 0) {
+      // Orca prints its error as JSON on stdout too: its code says what failed.
+      const said = errorOf(r.stdout)
+      const why = said === undefined ? failureReason(r) : said.message || said.code
+      throw new OrcaError(`orca ${args.join(' ')} failed: ${why}`, said?.code)
+    }
     let body: unknown
     try {
       body = JSON.parse(r.stdout)
@@ -284,8 +317,8 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
       throw new Error(`orca ${args.join(' ')} printed no JSON`)
     }
     if (!isObject(body) || body.ok !== true) {
-      const err = isObject(body) && isObject(body.error) ? str(body.error.message) : ''
-      throw new Error(`orca ${args.join(' ')} failed: ${err || 'not ok'}`)
+      const said = errorOf(r.stdout)
+      throw new OrcaError(`orca ${args.join(' ')} failed: ${said?.message || 'not ok'}`, said?.code)
     }
     return body.result
   }
@@ -469,16 +502,32 @@ export function orcaPlugin(options: OrcaOptions = {}): Plugin {
         const text = `${c.id} is not an Orca record`
         throw new ExplainedError(text, tell('fail:not-record', text))
       }
+      const gone = { text: `Orca no longer lists ${c.at}`, outcome: 'already-gone' as const }
       // `git` may already have had Orca forget a prunable worktree of the same path.
-      if (!records(ctx).some((r) => r.id === c.ref)) return `Orca no longer lists ${c.at}`
-      forget({ id: c.ref, path: c.at }, ctx)
-      return `orca worktree rm forgot ${c.ref}`
+      if (!records(ctx).some((r) => r.id === c.ref)) return gone
+      try {
+        forget({ id: c.ref, path: c.at }, ctx)
+      } catch (err) {
+        // Gone only when Orca, asked again, no longer lists it.
+        if (notFound(err) && !records(ctx).some((r) => r.id === c.ref)) return gone
+        throw err
+      }
+      return { text: `orca worktree rm forgot ${c.ref}`, outcome: 'removed' }
     },
     deleted(c, ctx) {
       if (!isGitWorktree(c)) return
       const r = prepared.get(c.id)
       prepared.delete(c.id)
-      if (r !== undefined) forget(r, ctx)
+      if (r === undefined) return
+      try {
+        forget(r, ctx)
+      } catch (err) {
+        // Orca had already let the record go: nothing to forget.
+        if (notFound(err)) {
+          return { outcome: 'not-tracked', text: 'Orca no longer had a record of it' }
+        }
+        throw err
+      }
     },
   })
 }

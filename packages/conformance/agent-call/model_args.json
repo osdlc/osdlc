@@ -1,0 +1,1935 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "model_args": {
+      "description": "modelArgsRefusal and modelArgs for each tool and choice: `argv` is `null` when the choice is refused.",
+      "cases": [
+        {
+          "name": "claude: nothing",
+          "input": {
+            "tool": "claude",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "claude: model",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "m-1"
+            ]
+          }
+        },
+        {
+          "name": "claude: provider model",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "ollama/qwen3:4b"
+            ]
+          }
+        },
+        {
+          "name": "claude: effort high",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              "high"
+            ]
+          }
+        },
+        {
+          "name": "claude: model and effort",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "m",
+              "--effort",
+              "medium"
+            ]
+          }
+        },
+        {
+          "name": "claude: via",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--oss",
+              "--local-provider",
+              "ollama",
+              "--model",
+              "gemma3:4b"
+            ]
+          }
+        },
+        {
+          "name": "claude: empty via",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "claude: effort none",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              "low"
+            ]
+          }
+        },
+        {
+          "name": "claude: effort minimal",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              "low"
+            ]
+          }
+        },
+        {
+          "name": "claude: effort low",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              "low"
+            ]
+          }
+        },
+        {
+          "name": "claude: effort medium",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              "medium"
+            ]
+          }
+        },
+        {
+          "name": "claude: effort xhigh",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              "xhigh"
+            ]
+          }
+        },
+        {
+          "name": "claude: effort max",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              "max"
+            ]
+          }
+        },
+        {
+          "name": "claude: effort bogus",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              "bogus"
+            ]
+          }
+        },
+        {
+          "name": "claude: effort ",
+          "input": {
+            "tool": "claude",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--effort",
+              ""
+            ]
+          }
+        },
+        {
+          "name": "codex: nothing",
+          "input": {
+            "tool": "codex",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "codex: model",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "m-1"
+            ]
+          }
+        },
+        {
+          "name": "codex: provider model",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "ollama/qwen3:4b"
+            ]
+          }
+        },
+        {
+          "name": "codex: effort high",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"high\""
+            ]
+          }
+        },
+        {
+          "name": "codex: model and effort",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "m",
+              "-c",
+              "model_reasoning_effort=\"medium\""
+            ]
+          }
+        },
+        {
+          "name": "codex: via",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--oss",
+              "--local-provider",
+              "ollama",
+              "--model",
+              "gemma3:4b"
+            ]
+          }
+        },
+        {
+          "name": "codex: empty via",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "codex: effort none",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"none\""
+            ]
+          }
+        },
+        {
+          "name": "codex: effort minimal",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"minimal\""
+            ]
+          }
+        },
+        {
+          "name": "codex: effort low",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"low\""
+            ]
+          }
+        },
+        {
+          "name": "codex: effort medium",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"medium\""
+            ]
+          }
+        },
+        {
+          "name": "codex: effort xhigh",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"xhigh\""
+            ]
+          }
+        },
+        {
+          "name": "codex: effort max",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"max\""
+            ]
+          }
+        },
+        {
+          "name": "codex: effort bogus",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"bogus\""
+            ]
+          }
+        },
+        {
+          "name": "codex: effort ",
+          "input": {
+            "tool": "codex",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "-c",
+              "model_reasoning_effort=\"\""
+            ]
+          }
+        },
+        {
+          "name": "pi: nothing",
+          "input": {
+            "tool": "pi",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "pi: model",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "m-1"
+            ]
+          }
+        },
+        {
+          "name": "pi: provider model",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "ollama/qwen3:4b"
+            ]
+          }
+        },
+        {
+          "name": "pi: effort high",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              "high"
+            ]
+          }
+        },
+        {
+          "name": "pi: model and effort",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--model",
+              "m",
+              "--thinking",
+              "medium"
+            ]
+          }
+        },
+        {
+          "name": "pi: via",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--oss",
+              "--local-provider",
+              "ollama",
+              "--model",
+              "gemma3:4b"
+            ]
+          }
+        },
+        {
+          "name": "pi: empty via",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "pi: effort none",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              "off"
+            ]
+          }
+        },
+        {
+          "name": "pi: effort minimal",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              "minimal"
+            ]
+          }
+        },
+        {
+          "name": "pi: effort low",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              "low"
+            ]
+          }
+        },
+        {
+          "name": "pi: effort medium",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              "medium"
+            ]
+          }
+        },
+        {
+          "name": "pi: effort xhigh",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              "xhigh"
+            ]
+          }
+        },
+        {
+          "name": "pi: effort max",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              "max"
+            ]
+          }
+        },
+        {
+          "name": "pi: effort bogus",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              "bogus"
+            ]
+          }
+        },
+        {
+          "name": "pi: effort ",
+          "input": {
+            "tool": "pi",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": [
+              "--thinking",
+              ""
+            ]
+          }
+        },
+        {
+          "name": "opencode: nothing",
+          "input": {
+            "tool": "opencode",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "opencode: model",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass model 'm-1'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: provider model",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass model 'ollama/qwen3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: effort high",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort 'high'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: model and effort",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass model 'm' and effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: via",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass launch mode '--oss --local-provider ollama' and model 'gemma3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: empty via",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "opencode: effort none",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort 'none'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: effort minimal",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort 'minimal'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: effort low",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort 'low'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: effort medium",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: effort xhigh",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort 'xhigh'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: effort max",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort 'max'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: effort bogus",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort 'bogus'",
+            "argv": null
+          }
+        },
+        {
+          "name": "opencode: effort ",
+          "input": {
+            "tool": "opencode",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": "tool 'opencode' has no model or effort flags wired; cannot pass effort ''",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: nothing",
+          "input": {
+            "tool": "cursor",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "cursor: model",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass model 'm-1'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: provider model",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass model 'ollama/qwen3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: effort high",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort 'high'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: model and effort",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass model 'm' and effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: via",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass launch mode '--oss --local-provider ollama' and model 'gemma3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: empty via",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "cursor: effort none",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort 'none'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: effort minimal",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort 'minimal'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: effort low",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort 'low'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: effort medium",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: effort xhigh",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort 'xhigh'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: effort max",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort 'max'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: effort bogus",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort 'bogus'",
+            "argv": null
+          }
+        },
+        {
+          "name": "cursor: effort ",
+          "input": {
+            "tool": "cursor",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": "tool 'cursor' has no model or effort flags wired; cannot pass effort ''",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: nothing",
+          "input": {
+            "tool": "aider",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "aider: model",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass model 'm-1'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: provider model",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass model 'ollama/qwen3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: effort high",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort 'high'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: model and effort",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass model 'm' and effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: via",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass launch mode '--oss --local-provider ollama' and model 'gemma3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: empty via",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "aider: effort none",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort 'none'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: effort minimal",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort 'minimal'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: effort low",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort 'low'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: effort medium",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: effort xhigh",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort 'xhigh'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: effort max",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort 'max'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: effort bogus",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort 'bogus'",
+            "argv": null
+          }
+        },
+        {
+          "name": "aider: effort ",
+          "input": {
+            "tool": "aider",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": "tool 'aider' has no model or effort flags wired; cannot pass effort ''",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): nothing",
+          "input": {
+            "tool": "",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "(empty): model",
+          "input": {
+            "tool": "",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass model 'm-1'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): provider model",
+          "input": {
+            "tool": "",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass model 'ollama/qwen3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): effort high",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort 'high'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): model and effort",
+          "input": {
+            "tool": "",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass model 'm' and effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): via",
+          "input": {
+            "tool": "",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass launch mode '--oss --local-provider ollama' and model 'gemma3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): empty via",
+          "input": {
+            "tool": "",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "(empty): effort none",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort 'none'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): effort minimal",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort 'minimal'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): effort low",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort 'low'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): effort medium",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): effort xhigh",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort 'xhigh'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): effort max",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort 'max'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): effort bogus",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort 'bogus'",
+            "argv": null
+          }
+        },
+        {
+          "name": "(empty): effort ",
+          "input": {
+            "tool": "",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": "tool '' has no model or effort flags wired; cannot pass effort ''",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: nothing",
+          "input": {
+            "tool": "constructor",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "constructor: model",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass model 'm-1'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: provider model",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass model 'ollama/qwen3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: effort high",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort 'high'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: model and effort",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass model 'm' and effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: via",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass launch mode '--oss --local-provider ollama' and model 'gemma3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: empty via",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "constructor: effort none",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort 'none'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: effort minimal",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort 'minimal'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: effort low",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort 'low'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: effort medium",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: effort xhigh",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort 'xhigh'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: effort max",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort 'max'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: effort bogus",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort 'bogus'",
+            "argv": null
+          }
+        },
+        {
+          "name": "constructor: effort ",
+          "input": {
+            "tool": "constructor",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": "tool 'constructor' has no model or effort flags wired; cannot pass effort ''",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: nothing",
+          "input": {
+            "tool": "toString",
+            "choice": {}
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "toString: model",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "model": "m-1"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass model 'm-1'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: provider model",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "model": "ollama/qwen3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass model 'ollama/qwen3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: effort high",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": "high"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort 'high'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: model and effort",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "model": "m",
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass model 'm' and effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: via",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "via": [
+                "--oss",
+                "--local-provider",
+                "ollama"
+              ],
+              "model": "gemma3:4b"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass launch mode '--oss --local-provider ollama' and model 'gemma3:4b'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: empty via",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "via": []
+            }
+          },
+          "expect": {
+            "refusal": null,
+            "argv": []
+          }
+        },
+        {
+          "name": "toString: effort none",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": "none"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort 'none'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: effort minimal",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": "minimal"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort 'minimal'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: effort low",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": "low"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort 'low'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: effort medium",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": "medium"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort 'medium'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: effort xhigh",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": "xhigh"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort 'xhigh'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: effort max",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": "max"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort 'max'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: effort bogus",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": "bogus"
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort 'bogus'",
+            "argv": null
+          }
+        },
+        {
+          "name": "toString: effort ",
+          "input": {
+            "tool": "toString",
+            "choice": {
+              "effort": ""
+            }
+          },
+          "expect": {
+            "refusal": "tool 'toString' has no model or effort flags wired; cannot pass effort ''",
+            "argv": null
+          }
+        }
+      ]
+    }
+  }
+}

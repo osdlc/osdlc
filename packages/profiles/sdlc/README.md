@@ -20,7 +20,7 @@ them:
 - `@osdlc/pack-sdlc`: tasks, milestones, backlog, roadmaps, frictions and notes. It requires the
   intent pack.
 
-model-schema's corpus emitter, `model-schema corpus`, writes one type folder per kind into
+model-schema's corpus emitter, `model-schema corpus`, writes one type per kind into
 [corpus/](corpus/). `--inline` puts the intent kinds in the same corpus, so the profile extends
 nothing and every reference between two kinds names a local type. [corpus/README.md](corpus/README.md)
 lists the types and says what each schema checks.
@@ -76,8 +76,8 @@ npm install --save-dev @osdlc/corpus-profile-sdlc
 Install it in the folder that holds your corpus, or in any folder above it. The validator finds the
 package the way Node.js does. The package's `"corpus"` field names its corpus folder, `corpus/`.
 
-You need a corpus-schema validator that reads `extends`, `x-ref-form` and lists in `x-ref`:
-`@osdlc/corpus-schema` 0.4.0 or later.
+You need a corpus-schema validator that reads types from `_schema/`: `@osdlc/corpus-schema` 0.9.0
+or later.
 
 ## Use it
 
@@ -94,8 +94,8 @@ uses: [sdlc/*]
 ```
 
 Each folder at the corpus root named after a type, such as `tasks/`, takes the profile's type as it
-is, with no schema file. To add fields to a type, leave it out of `uses`, list the others, and give
-its folder a schema file that builds on the profile's type. `tasks/tasks.schema.md`:
+is, with no type of its own. To add fields to a type, leave it out of `uses`, list the others, and
+write a schema that builds on the profile's type. `_schema/tasks/tasks.schema.md`:
 
 ```yaml
 ---

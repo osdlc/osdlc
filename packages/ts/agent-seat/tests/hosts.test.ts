@@ -42,6 +42,7 @@ import {
   parseOrcaFindResponse,
   parseOrcaSendResponse,
   orcaCloseArgv,
+  orcaInterruptArgv,
   parseOrcaCreatedHandle,
   resolveOrcaHandle,
 } from '../src/hosts/orca.ts'
@@ -52,7 +53,9 @@ import {
   tmuxCapturePaneArgv,
   tmuxCreateArgv,
   tmuxHasSessionArgv,
+  tmuxLivePaneArgv,
   tmuxIdSessionName,
+  tmuxInterruptArgv,
   tmuxKillSessionArgv,
   tmuxLoadBufferArgv,
   tmuxPasteBufferArgv,
@@ -280,12 +283,12 @@ describe('wrapperSession', () => {
     expect(withEnv(['claude'], {})).toEqual(['claude'])
   })
 
-  test('a harness with no session-id resolver (claude, cursor, pi) always reports harnessSessionId: null', () => {
+  test('a harness with no session-id resolver (claude, cursor, pi) always reports conversationId: null', () => {
     const cursorSession: SessionRequest = { ...session, harness: 'cursor', binary: 'cursor-agent' }
     const piSession: SessionRequest = { ...session, harness: 'pi', binary: 'pi' }
-    expect(wrapperSession(() => 0, session).harnessSessionId).toBeNull()
-    expect(wrapperSession(() => 0, cursorSession).harnessSessionId).toBeNull()
-    expect(wrapperSession(() => 0, piSession).harnessSessionId).toBeNull()
+    expect(wrapperSession(() => 0, session).conversationId).toBeNull()
+    expect(wrapperSession(() => 0, cursorSession).conversationId).toBeNull()
+    expect(wrapperSession(() => 0, piSession).conversationId).toBeNull()
   })
 })
 
@@ -302,7 +305,7 @@ describe('a harness can open in more than one host via the same registry (AC-1)'
     const orcaHost = makeOrcaHost({ runtimeDir: RUNTIME, binary: 'orca', runner })
     expect(wrapperSession((r) => orcaHost.terminal!(r), codexSession, { waitMs: 0 })).toEqual({
       exitCode: 0,
-      harnessSessionId: null,
+      conversationId: null,
     })
     expect(calls[0]?.[7]).toBe(shellJoin(expectedArgv))
 
@@ -313,12 +316,12 @@ describe('a harness can open in more than one host via the same registry (AC-1)'
     withFakeBinaryOnPath('codex', (cwd) => {
       expect(terminalHost.session!({ ...codexSession, cwd })).toEqual({
         exitCode: 0,
-        harnessSessionId: null,
+        conversationId: null,
       })
     })
   })
 
-  test('codex harnessSessionId resolves through wrapperSession when opened via the plain terminal host, not a bespoke codex host', () => {
+  test('codex conversationId resolves through wrapperSession when opened via the plain terminal host, not a bespoke codex host', () => {
     // The host's session part injects no `codexHome`, as a real launch does, so the
     // fixture goes under `codexSessionsDir()`: the mocked home directory above.
     expect(codexSessionsDir().startsWith(home.dir)).toBe(true)
@@ -337,7 +340,7 @@ describe('a harness can open in more than one host via the same registry (AC-1)'
         const codexSession: SessionRequest = { ...session, harness: 'codex', binary: 'codex', cwd }
         expect(terminalHost.session!(codexSession)).toEqual({
           exitCode: 0,
-          harnessSessionId: 'terminal-codex-id',
+          conversationId: 'terminal-codex-id',
         })
       })
     } finally {
@@ -452,7 +455,7 @@ describe('orca host', () => {
       { exitCode: 0, stdout: '{}', stderr: '' },
     ])
     const host = makeOrcaHost({ runtimeDir: RUNTIME, binary: 'orca', runner, repoRoot: '/repo' })
-    expect(host.session!(session)).toEqual({ exitCode: 0, harnessSessionId: null })
+    expect(host.session!(session)).toEqual({ exitCode: 0, conversationId: null })
     expect(calls.map((c) => c.slice(0, 2))).toEqual([
       ['terminal', 'create'],
       ['repo', 'add'],
@@ -738,6 +741,7 @@ describe('orca host', () => {
         alive: true,
         lastOutputAt: '2026-09-27T00:00:00Z',
         handle: 'h1',
+        title: null,
       },
     ])
   })
@@ -753,15 +757,15 @@ describe('orca host', () => {
       { handle: 'h2' },
     ])
     expect(parseOrcaFindResponse(stdout, '/w')).toEqual([
-      { cwd: '/w', harness: null, alive: false, lastOutputAt: null, handle: 'h1' },
-      { cwd: '/w', harness: null, alive: false, lastOutputAt: null, handle: 'h2' },
+      { cwd: '/w', harness: null, alive: false, lastOutputAt: null, handle: 'h1', title: null },
+      { cwd: '/w', harness: null, alive: false, lastOutputAt: null, handle: 'h2', title: null },
     ])
   })
 
   test('parseOrcaFindResponse: an unrecognized agentIdentity string is alive but harness: null', () => {
     const stdout = JSON.stringify([{ agentIdentity: 'some-other-agent' }])
     expect(parseOrcaFindResponse(stdout, '/w')).toEqual([
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: null },
+      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: null, title: null },
     ])
   })
 
@@ -774,7 +778,7 @@ describe('orca host', () => {
   test('parseOrcaFindResponse: reads handles from the bare-array and result.terminals envelopes (AC-2)', () => {
     const entry = { handle: 'h1', agentIdentity: 'claude', lastOutputAt: null }
     const expected: FoundSession[] = [
-      { cwd: '/w', harness: 'claude', alive: true, lastOutputAt: null, handle: 'h1' },
+      { cwd: '/w', harness: 'claude', alive: true, lastOutputAt: null, handle: 'h1', title: null },
     ]
     expect(parseOrcaFindResponse(JSON.stringify([entry]), '/w')).toEqual(expected)
     expect(
@@ -846,7 +850,7 @@ describe('tmux host', () => {
     expect(() => makeTmuxHost({ runner }).session!(session)).toThrow(/duplicate session/)
   })
 
-  test('a successful launch returns the {exitCode, harnessSessionId} shape, harnessSessionId null for a claude session', () => {
+  test('a successful launch returns the {exitCode, conversationId} shape, conversationId null for a claude session', () => {
     // Same AC-1-style contract-shape pin the `orca`/`cmux` describe blocks
     // apply above: tmux's own `new-session` call carries no session identity
     // back either, and claude has no session-id resolver — see
@@ -854,7 +858,7 @@ describe('tmux host', () => {
     const { runner } = recorder([{ exitCode: 0, stdout: '', stderr: '' }])
     expect(makeTmuxHost({ runner }).session!(session)).toEqual({
       exitCode: 0,
-      harnessSessionId: null,
+      conversationId: null,
     })
   })
 
@@ -955,9 +959,20 @@ describe('tmux host', () => {
     const name = tmuxSessionName('/w')
     const { runner, calls } = fakeTmux([name])
     expect(makeTmuxHost({ runner }).find!(findQuery)).toEqual([
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: name },
+      {
+        cwd: '/w',
+        harness: null,
+        alive: true,
+        lastOutputAt: null,
+        handle: name,
+        sessionId: null,
+        title: null,
+        pid: null,
+        tty: null,
+      },
     ])
-    expect(calls.map((c) => c.argv)).toEqual([tmuxHasSessionArgv(name)])
+    // One call says the session exists and gives its pane's process, terminal and window name.
+    expect(calls.map((c) => c.argv)).toEqual([tmuxLivePaneArgv(name)])
   })
 
   test('find: no session reports no matches', () => {
@@ -1084,6 +1099,17 @@ describe('tmux host', () => {
       const failing = fakeTmux([tmuxSessionName('/w')], ['kill-session'])
       expect(makeTmuxHost({ runner: failing.runner }).close!({ cwd: '/w' })).toBe(false)
     })
+
+    test('interrupt: send-keys Escape to the resolved name; false when there is none or tmux fails', () => {
+      expect(tmuxInterruptArgv('sd-x')).toEqual(['send-keys', '-t', '=sd-x:', 'Escape'])
+      const live = fakeTmux([tmuxSessionName('/w')])
+      expect(makeTmuxHost({ runner: live.runner }).interrupt!({ cwd: '/w' })).toBe(true)
+      expect(verbs(live.calls)).toContain('send-keys')
+      expect(verbs(live.calls)).not.toContain('kill-session')
+      expect(makeTmuxHost({ runner: fakeTmux([]).runner }).interrupt!({ cwd: '/w' })).toBe(false)
+      const failing = fakeTmux([tmuxSessionName('/w')], ['send-keys'])
+      expect(makeTmuxHost({ runner: failing.runner }).interrupt!({ cwd: '/w' })).toBe(false)
+    })
   })
 
   test('platforms: tmux is darwin+linux and off-platform it is unavailable', () => {
@@ -1119,6 +1145,13 @@ describe('send: AC-2 — a host with no send part is reported via requirePart, n
     expect(() => requirePart(terminalHost, 'send')).toThrow(
       /cannot deliver a message into an already-open session/,
     )
+  })
+})
+
+describe('interrupt: optional, reported via requirePart', () => {
+  test('a host without the part throws HostPartMissing naming it', () => {
+    expect(() => requirePart(terminalHost, 'interrupt')).toThrow(HostPartMissing)
+    expect(() => requirePart(terminalHost, 'interrupt')).toThrow(/cannot interrupt a session/)
   })
 })
 
@@ -1163,14 +1196,14 @@ describe('harnessNativeSend (AC-3): a harness-level native send, callable indepe
 })
 
 describe('a tmux-hosted pi session opens end to end, no real tmux/pi process started (AC-3)', () => {
-  test('composed harness argv, the exact tmux new-session invocation including the derived tag, and harnessSessionId: null (no resolver for pi)', () => {
+  test('composed harness argv, the exact tmux new-session invocation including the derived tag, and conversationId: null (no resolver for pi)', () => {
     const piSession: SessionRequest = { ...session, harness: 'pi', binary: 'pi' }
     const expectedHarnessArgv = harnessArgv('pi', 'pi', piSession.prompt)
     expect(expectedHarnessArgv).toEqual(['pi', '--', piSession.prompt])
 
     const { runner, calls } = recorder([{ exitCode: 0, stdout: '', stderr: '' }])
     const tmuxHost = makeTmuxHost({ runner })
-    expect(tmuxHost.session!(piSession)).toEqual({ exitCode: 0, harnessSessionId: null })
+    expect(tmuxHost.session!(piSession)).toEqual({ exitCode: 0, conversationId: null })
     expect(calls).toEqual([
       [
         'new-session',
@@ -1196,14 +1229,14 @@ describe('terminal host', () => {
   // of the test, ahead of any real `claude`/`codex`/`cursor-agent` install —
   // never invoking a real interactive harness.
 
-  test('session(): spawns the harness in the current terminal and returns {exitCode, harnessSessionId: null} for claude (no resolver)', () => {
+  test('session(): spawns the harness in the current terminal and returns {exitCode, conversationId: null} for claude (no resolver)', () => {
     withFakeBinaryOnPath('claude', (cwd) => {
       // `session`'s own `cwd: '/w'` is fine for the fake-runner tests above
       // (nothing ever really spawns there) but a REAL `spawnSync` needs a
       // `cwd` that actually exists on disk — the fresh temp dir stands in.
       expect(terminalHost.session!({ ...session, cwd })).toEqual({
         exitCode: 0,
-        harnessSessionId: null,
+        conversationId: null,
       })
     })
   })
@@ -1367,11 +1400,11 @@ describe('the contract', () => {
       name: 'cmux',
       platforms: 'all',
       available: () => true,
-      session: () => ({ exitCode: 4, harnessSessionId: null }),
+      session: () => ({ exitCode: 4, conversationId: null }),
     }
     expect(requirePart(sessionOnly, 'session')(session)).toEqual({
       exitCode: 4,
-      harnessSessionId: null,
+      conversationId: null,
     })
     expect(() => requirePart(sessionOnly, 'terminal')).toThrow(HostPartMissing)
     expect(() => requirePart(sessionOnly, 'terminal')).toThrow(/cannot run a command/)
@@ -1437,6 +1470,50 @@ describe('orca addressing by session id', () => {
     const close = ctx([both, { exitCode: 0, stdout: '{}', stderr: '' }])
     expect(close.host.close!({ ...findQuery, sessionId: 's-1' })).toBe(true)
     expect(close.calls[1]).toEqual(orcaCloseArgv('term_1'))
+    rmSync(registryDir, { recursive: true, force: true })
+  })
+
+  test('interrupt sends --interrupt to the remembered handle; an unbound id, a failed call or a throwing CLI is false', () => {
+    expect(orcaInterruptArgv('term_9')).toEqual([
+      'terminal',
+      'send',
+      '--terminal',
+      'term_9',
+      '--interrupt',
+      '--json',
+    ])
+    const registryDir = reg()
+    launched(registryDir)
+    const both = listReply([agent('term_1'), agent('term_2')])
+    const sent = recorder([both, { exitCode: 0, stdout: '{}', stderr: '' }])
+    const host = makeOrcaHost({ binary: 'orca', runner: sent.runner, registryDir })
+    expect(host.interrupt!({ ...findQuery, sessionId: 's-1' })).toBe(true)
+    expect(sent.calls[1]).toEqual(orcaInterruptArgv('term_1'))
+    const failed = recorder([both, { exitCode: 1, stdout: '', stderr: 'no' }])
+    expect(
+      makeOrcaHost({ binary: 'orca', runner: failed.runner, registryDir }).interrupt!({
+        ...findQuery,
+        sessionId: 's-1',
+      }),
+    ).toBe(false)
+    const unbound = recorder([both])
+    expect(
+      makeOrcaHost({ binary: 'orca', runner: unbound.runner, registryDir }).interrupt!({
+        ...findQuery,
+        sessionId: 'old',
+      }),
+    ).toBe(false)
+    expect(unbound.calls).toEqual([])
+    const throwing = makeOrcaHost({
+      binary: 'orca',
+      runner: {
+        run: () => {
+          throw new Error('cli unreadable')
+        },
+      } as unknown as CommandRunner,
+      registryDir,
+    })
+    expect(throwing.interrupt!({ ...findQuery, sessionId: 's-1' })).toBe(false)
     rmSync(registryDir, { recursive: true, force: true })
   })
 

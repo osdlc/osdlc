@@ -73,11 +73,14 @@ body:
 let document = "---\nstatus: done\n---\n\n## Context\n\nConfig is checked by hand.\n";
 let findings = validate(document, &contract, "decisions/zod.md");
 
-// `status: done` is not in the enum, and the Decision section is missing.
+// `status: done` is not in the enum, and the Decision section is missing. A missing
+// section has no line, so its finding sorts first, and names the section it is about.
 assert_eq!(findings.len(), 2);
-assert_eq!(findings[0].id, "frontmatter/enum");
-assert_eq!(findings[0].pos.map(|p| p.line), Some(2));
-assert_eq!(findings[1].id, "structure/section-missing");
+assert_eq!(findings[0].id, "structure/section-missing");
+assert_eq!(findings[0].section.as_deref(), Some("Decision"));
+assert_eq!(findings[0].pos, None);
+assert_eq!(findings[1].id, "frontmatter/enum");
+assert_eq!(findings[1].pos.map(|p| p.line), Some(2));
 assert!(findings.iter().all(|f| f.level == FindingLevel::Error));
 # Ok::<(), markdown_contract::DeclarativeError>(())
 ```

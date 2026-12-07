@@ -25,6 +25,13 @@ export interface ClaudeSessionFlags {
    * is not persisted with the session.
    */
   hookCommand?: string | undefined
+  /**
+   * Tools the session may use without asking, in every turn (`claude --allowedTools`).
+   * A headless launch of a skill sets it to the skill's own `allowed-tools`: Claude
+   * keeps a skill's grant only for the turn that started the skill, and a session
+   * nobody watches has nobody to approve its next tool call. An empty list adds no flag.
+   */
+  allowedTools?: readonly string[] | undefined
 }
 
 /**
@@ -34,7 +41,7 @@ export interface ClaudeSessionFlags {
  */
 export interface ClaudeLaunchFlags extends ClaudeSessionFlags {
   /** The session id to preset (`claude --session-id`), so the id and transcript are known at launch. Never with a resume. */
-  harnessSessionId?: string | undefined
+  conversationId?: string | undefined
 }
 
 /** How one Claude hook event is subscribed. */
@@ -117,14 +124,21 @@ function withHookSettings(pluginArgv: string[], command: string | undefined): st
 
 /**
  * The argv for {@link ClaudeLaunchFlags}, shared by the launches and {@link claudeResumeArgv}.
+ * `--allowedTools` is variadic, so what a caller appends after this argv must start with an
+ * option or `--`, never a bare argument Claude would read as one more tool.
  *
  * @experimental Part of the launch-argv helpers, which may change in a minor release.
  */
 export function claudeSessionArgv(flags: ClaudeLaunchFlags): string[] {
   const pluginArgv = flags.plugins === undefined ? [] : claudePluginArgv(flags.plugins)
   return [
-    ...(flags.harnessSessionId === undefined ? [] : ['--session-id', flags.harnessSessionId]),
+    ...(flags.conversationId === undefined ? [] : ['--session-id', flags.conversationId]),
     ...withHookSettings(pluginArgv, flags.hookCommand),
+    // One value, comma-joined: `--allowedTools` takes several, and would take a bare
+    // argument after it as one more tool.
+    ...(flags.allowedTools === undefined || flags.allowedTools.length === 0
+      ? []
+      : ['--allowedTools', flags.allowedTools.join(',')]),
     ...(flags.appendSystemPrompt === undefined
       ? []
       : ['--append-system-prompt', flags.appendSystemPrompt]),
@@ -133,7 +147,7 @@ export function claudeSessionArgv(flags: ClaudeLaunchFlags): string[] {
 
 /**
  * `claude --resume=<id>` plus the launch's session flags, so a resumed session
- * keeps its plugins and prompt pin. Does not validate `id`; `claudeResumeFlag`
+ * keeps its plugins, hooks, allowed tools and prompt pin. Does not validate `id`; `claudeResumeFlag`
  * binds it with `=`.
  *
  * @experimental Part of the launch-argv helpers, which may change in a minor release.

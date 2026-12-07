@@ -1,6 +1,7 @@
 {
-  "asOf": "2026-11-12",
+  "asOf": "2026-12-03",
   "sources": [
+    "Rechecked 2026-12-03: osdlc/osdlc main (c29d6335b) packages/ts and packages/rust manifests, with the latest npm and crates.io versions behind each record's `published`; sksizer/dev main (d57dfe3c59) packages/ts.",
     "Rechecked 2026-11-12: osdlc/osdlc main (480c02a4) packages/ts/*/package.json and packages/rust/*/Cargo.toml, with npm and crates.io versions; sksizer/dev main (0408c39271) packages/ts/*/package.json and the solutions/ontological and solutions/determined manifests, and commit 48b62783, which removed its markdown-link copy and the vendored markdown-contract; osdlc/skillwright main (b3657db) Cargo.toml files; osdlc/osdlc PRs #649, #650, #651, #728 and #730; osdlc/models #1 and #2.",
     "Rechecked 2026-11-11: sksizer/dev PRs #4069 and #4070 merged into code-intelligence-planning, which open PR #4068 takes to main; the package names and paths of @osdlc/pack-intent and @osdlc/pack-sdlc; npm versions of @osdlc/corpus-schema (0.2.1) and @osdlc/package-checks (0.2.0).",
     "Rechecked 2026-11-10: osdlc/markdown main (3c8f6fe) and open PRs #12, #15 and #16; osdlc/osdlc PRs #767, #773 and #774; npm versions of @osdlc/package-checks and @osdlc/conformance-suites. Other facts below are as of 2026-11-09.",
@@ -120,6 +121,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "The plan calls it a notes app. In dev it is many small apps and experiences over a user's vault, such as notes, graph, search and sites.",
       "notes": [
@@ -153,6 +158,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "Another project that will keep evidence, observations and test material (scripts, queries, CSV results) as records with their files.",
       "notes": [
@@ -177,16 +186,20 @@
         "target"
       ],
       "repo": {
-        "present": "osdlc/skillwright",
-        "target": "osdlc/skillwright"
+        "present": "osdlc/osdlc",
+        "target": "osdlc/osdlc"
       },
       "path": {
-        "present": "harness-reference/corpora/beta",
-        "target": "harness-reference/corpora/beta"
+        "present": "packages/corpora/harness-reference/corpus",
+        "target": "packages/corpora/harness-reference/corpus"
       },
       "status": "published",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "harness-reference's level-2 corpus: harnesses, subjects, and the claims types (documents, methods, study-results, statements) with harness fields added.",
       "notes": [
@@ -222,20 +235,24 @@
         "target"
       ],
       "repo": {
-        "present": "osdlc/skillwright",
-        "target": "osdlc/skillwright"
+        "present": "osdlc/osdlc",
+        "target": "osdlc/osdlc"
       },
       "path": {
-        "present": "harness-reference",
-        "target": "harness-reference"
+        "present": "packages/corpora/harness-reference",
+        "target": "packages/corpora/harness-reference"
       },
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "A cited record of how coding-agent harnesses differ, kept as Markdown corpora, with its validators, an importer and a compiler for a knowledge file.",
       "notes": [
-        "Private package. It validates its beta corpus with @osdlc/corpus-schema ^0.2.0 from npm (osdlc/skillwright#95, 2026-11-09).",
+        "Private package. It moved from osdlc/skillwright into osdlc/osdlc ([osdlc/osdlc#794](https://github.com/osdlc/osdlc/pull/794)) and validates its corpus with the workspace copy of @osdlc/corpus-schema.",
         "osdlc/skillwright#95 deleted skillwright's own markdown-db copy. The plan still lists that copy, and task 8 as not started.",
         "Its compiled harness-knowledge.json feeds the draft @osdlc/harness-knowledge package (osdlc/osdlc#750).",
         "Target: it uses @osdlc/corpus-profile-claims instead of copies (task 23)."
@@ -284,6 +301,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "Reads and writes typed records as Markdown notes from Rust code, keeping the frontmatter lossless.",
       "notes": [
@@ -320,6 +341,10 @@
       "status": "published",
       "version": "0.11.0",
       "registry": "https://crates.io/crates/ontogen",
+      "published": {
+        "npm": null,
+        "crates": "0.11.0"
+      },
       "twin": null,
       "purpose": "A build-time code generator: from Rust structs it generates persistence, a store, an API and clients. Its Markdown backend writes records through markdown-store.",
       "notes": [
@@ -351,6 +376,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "This plan's tasks, milestones and decisions, and the components it changes, kept as records. The explorer's data is built from it.",
       "notes": [
@@ -397,6 +426,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "The planning CLI and plugin. It keeps its planning docs as a corpus of notes with typed frontmatter.",
       "notes": [
@@ -434,8 +467,12 @@
         "target": "packages/rust/skillwright"
       },
       "status": "published",
-      "version": "0.12.0",
+      "version": "0.12.1",
       "registry": "https://crates.io/crates/skillwright",
+      "published": {
+        "npm": null,
+        "crates": "0.12.1"
+      },
       "twin": null,
       "purpose": "A CLI that publishes a vault of skill notes into the formats of coding-agent tools, checks them for drift, and edits and reorganizes the vault.",
       "notes": [
@@ -447,6 +484,41 @@
       "tasks": [],
       "links": [],
       "source": "docs/planning/markdown/components/skillwright.md"
+    },
+    {
+      "id": "corpus-site",
+      "name": "@osdlc/corpus-site",
+      "kind": "package",
+      "language": "ts",
+      "layer": "render",
+      "states": [
+        "present",
+        "target"
+      ],
+      "repo": {
+        "present": "osdlc/osdlc",
+        "target": "osdlc/osdlc"
+      },
+      "path": {
+        "present": "packages/ts/corpus-site",
+        "target": "packages/ts/corpus-site"
+      },
+      "status": "published",
+      "version": "0.1.1",
+      "registry": "https://www.npmjs.com/package/@osdlc/corpus-site",
+      "published": {
+        "npm": "0.1.1",
+        "crates": null
+      },
+      "twin": null,
+      "purpose": "An Astro integration that publishes a corpus-schema corpus as a static site: a page per type and per record, with filters and search in the browser.",
+      "notes": [
+        "Field metadata comes from a typed config, and the data is also written as static JSON for small apps.",
+        "The plan does not mention it."
+      ],
+      "tasks": [],
+      "links": [],
+      "source": "docs/planning/markdown/components/corpus-site.md"
     },
     {
       "id": "markdown-astro",
@@ -467,14 +539,18 @@
         "target": "packages/ts/markdown-vault-astro"
       },
       "status": "published",
-      "version": "0.8.0",
+      "version": "0.9.2",
       "registry": "https://www.npmjs.com/package/@osdlc/markdown-vault-astro",
+      "published": {
+        "npm": "0.9.2",
+        "crates": null
+      },
       "twin": null,
       "purpose": "Brings an Obsidian vault into Astro content collections: rewrites embeds, copies assets and resolves wikilinks at build time.",
       "notes": [
         "Renamed from @osdlc/markdown-astro. First release 0.8.0 on npm, from osdlc/osdlc (osdlc/osdlc#720; #719 merged into its branch). It ships a markdown-vault-astro command.",
         "It also depends on @osdlc/cli-tool, a general library with no record here.",
-        "sksizer/dev still has its own private copy at packages/ts/markdown-astro. Nothing moves out of dev yet (decision D19).",
+        "sksizer/dev no longer has its own copy: packages/ts/markdown-astro is gone from dev's main.",
         "Problem F1: it resolves links its own way (resolveRef takes the first match and finds embeds by file name). Task 13 switches it to the shared model and resolver."
       ],
       "tasks": [
@@ -514,6 +590,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "An Obsidian-style live-preview Markdown editor on CodeMirror 6, with a Vue 3 wrapper.",
       "notes": [
@@ -544,14 +624,18 @@
         "target": "packages/ts/markdown-render"
       },
       "status": "published",
-      "version": "0.8.0",
+      "version": "0.8.3",
       "registry": "https://www.npmjs.com/package/@osdlc/markdown-render",
+      "published": {
+        "npm": "0.8.3",
+        "crates": null
+      },
       "twin": null,
       "purpose": "Turns Markdown, including Obsidian's wikilinks, embeds, callouts and tags, into HTML. It has no framework: the Vue components are in markdown-render-vue.",
       "notes": [
         "First release 0.8.0 on npm, from osdlc/osdlc (osdlc/osdlc#720). It finds wikilinks and embeds with @osdlc/markdown-link's body scanner.",
         "The Vue components were its `./vue` entry. They are now @osdlc/markdown-render-vue.",
-        "sksizer/dev still has its own private copy at packages/ts/markdown-render, at 0.5.0. It uses dev's copy of markdown-tags and @osdlc/markdown-link from npm. Nothing moves out of dev yet (decision D19)."
+        "sksizer/dev no longer has its own copy: packages/ts/markdown-render is gone from dev's main."
       ],
       "tasks": [
         17
@@ -583,13 +667,17 @@
         "target": "packages/ts/markdown-render-vue"
       },
       "status": "published",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "registry": "https://www.npmjs.com/package/@osdlc/markdown-render-vue",
+      "published": {
+        "npm": "0.8.1",
+        "crates": null
+      },
       "twin": null,
       "purpose": "Vue 3 components over markdown-render's output: a MarkdownRender component that walks the HTML tree into VNodes, never v-html, with built-in parts for wikilinks, tags, embeds, callouts, math, diagrams, code and tables.",
       "notes": [
         "It was markdown-render's `./vue` entry. First release 0.8.0 on npm, from osdlc/osdlc (osdlc/osdlc#720).",
-        "Its package.json is at 0.8.1 after osdlc/osdlc#781, but npm's latest is still 0.8.0.",
+        "0.8.1 (osdlc/osdlc#781) is the latest on npm.",
         "vue ^3.5 is its only peer. The host injects a NoteSource that resolves links and loads embeds."
       ],
       "tasks": [
@@ -628,6 +716,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "Markdown viewing and editing chrome as a Nuxt layer: a surface that switches between reading, live editing and source.",
       "notes": [
@@ -639,6 +731,41 @@
       ],
       "links": [],
       "source": "docs/planning/markdown/components/markdown-ui.md"
+    },
+    {
+      "id": "corpus-query",
+      "name": "@osdlc/corpus-query",
+      "kind": "package",
+      "language": "ts",
+      "layer": "query",
+      "states": [
+        "present",
+        "target"
+      ],
+      "repo": {
+        "present": "osdlc/osdlc",
+        "target": "osdlc/osdlc"
+      },
+      "path": {
+        "present": "packages/ts/corpus-query",
+        "target": "packages/ts/corpus-query"
+      },
+      "status": "published",
+      "version": "0.1.7",
+      "registry": "https://www.npmjs.com/package/@osdlc/corpus-query",
+      "published": {
+        "npm": "0.1.7",
+        "crates": null
+      },
+      "twin": null,
+      "purpose": "Queries one corpus-schema corpus: describes its types, finds records by filter and full-text search, reads a record with its references and backlinks, and walks references.",
+      "notes": [
+        "One core behind a TypeScript API, a `corpus-query` command, a REST server and an MCP server.",
+        "The plan does not mention it. It stands beside the planned query layer."
+      ],
+      "tasks": [],
+      "links": [],
+      "source": "docs/planning/markdown/components/corpus-query.md"
     },
     {
       "id": "markdown-vault-query",
@@ -661,6 +788,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "Runs Obsidian Bases (.base) queries over a vault. In the target it becomes the one query layer, on top of the corpus model.",
       "notes": [
@@ -698,6 +829,10 @@
       "status": "proposal",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "A proposed profile built on claims: acceptance criteria are what statements are about, tests are methods and test runs are study results.",
       "notes": [
@@ -730,6 +865,10 @@
       "status": "published",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "A valid level-2 corpus with the claims types: documents, methods, study-results and statements. Its records check a made-up claim about a tool called fernlog.",
       "notes": [
@@ -780,8 +919,12 @@
         "target": "packages/profiles/claims"
       },
       "status": "published",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "registry": "https://www.npmjs.com/package/@osdlc/corpus-profile-claims",
+      "published": {
+        "npm": "0.2.0",
+        "crates": null
+      },
       "twin": null,
       "purpose": "The claims types published as a versioned profile, so a corpus names it under extends: and marks its types with x-extends instead of copying them.",
       "notes": [
@@ -828,6 +971,10 @@
       "status": "retiring",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "Record types for a plan: tasks, milestones and decisions. A corpus names it under extends: and builds its own types on these with x-extends.",
       "notes": [
@@ -869,6 +1016,10 @@
       "status": "published",
       "version": "0.1.0",
       "registry": "https://www.npmjs.com/package/@osdlc/corpus-profile-sdlc",
+      "published": {
+        "npm": "0.1.0",
+        "crates": null
+      },
       "twin": null,
       "purpose": "The intent and sdlc packs' kinds as one corpus profile, generated from the packs. sdlc corpora in dev, at work and in this plan validate against it, and the starter corpus extends it.",
       "notes": [
@@ -911,6 +1062,10 @@
       "status": "published",
       "version": "0.1.0",
       "registry": "https://www.npmjs.com/package/@osdlc/corpus-sdlc-starter",
+      "published": {
+        "npm": "0.1.0",
+        "crates": null
+      },
       "twin": null,
       "purpose": "A starter corpus of principles and standards that any project can reference and cite. This plan (task 53) and then a work repo name it under references: with the prefix osdlc, sync it into _references/osdlc/ and cite its records by id.",
       "notes": [
@@ -955,6 +1110,10 @@
       "status": "in-progress",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "A project corpus for a made-up tool. It extends the claims profile and references the example org principles. Its decisions and statements cite the org's principles. CI installs the claims profile, runs corpus-schema sync and validates both corpora.",
       "notes": [
@@ -994,6 +1153,10 @@
       "status": "proposal",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "A proposed shared corpus of an organization's principles. Project corpora reference it and cite its principles, and later refine some and waive others with a reason (task 28).",
       "notes": [
@@ -1029,6 +1192,10 @@
       "status": "in-progress",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "An example organisation's principles: a corpus with one type and three records. The fernlog example extends it by path.",
       "notes": [
@@ -1066,6 +1233,10 @@
       "status": "planned",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "The beeline's end state as an example: a project corpus shaped like a work repo's docs/planning. It extends the sdlc profile, references the starter corpus, and its task cites P-0002 by id. CI syncs and validates it with --strict.",
       "notes": [
@@ -1100,6 +1271,10 @@
       "status": "in-progress",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "The pack harness: loads packs (folders of YAML that declare kinds), compiles them, validates values and emits TypeScript types and JSON Schema.",
       "notes": [
@@ -1145,6 +1320,10 @@
       "status": "planned",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "The claims types written as a pack. `@osdlc/corpus-profile-claims` is generated from it.",
       "notes": [
@@ -1178,6 +1357,10 @@
       "status": "in-progress",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "The intent pack. It declares why a project exists and what it holds to: principles, standards, decisions, drivers, products, capabilities, terms and references.",
       "notes": [
@@ -1219,6 +1402,10 @@
       "status": "in-progress",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "The sdlc pack. It declares the work a project plans and tracks: work items, milestones, backlog, roadmaps, friction and notes. It builds on the intent pack.",
       "notes": [
@@ -1260,6 +1447,10 @@
       "status": "planned",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": "corpus-schema-ts",
       "purpose": "A planned Rust validator that runs the same conformance cases as the TypeScript one, built on the markdown-corpus crate.",
       "notes": [
@@ -1292,6 +1483,10 @@
       "status": "published",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "The rules for what a corpus can declare about itself: a root file, type folders, record ids, record folders, JSON Schemas per type and typed links (x-ref). Its test cases sit beside it.",
       "notes": [
@@ -1352,12 +1547,16 @@
         "target": "packages/ts/corpus-schema"
       },
       "status": "published",
-      "version": "0.4.0",
+      "version": "0.6.0",
       "registry": "https://www.npmjs.com/package/@osdlc/corpus-schema",
+      "published": {
+        "npm": "0.6.0",
+        "crates": null
+      },
       "twin": "corpus-schema-rs",
       "purpose": "The validator for the corpus-schema spec, as a library and the corpus-schema command. It checks records against their schemas, ids, links and typed references.",
       "notes": [
-        "0.2.0 is its first version on npm, and 0.4.0 the latest. 0.1.0 was cut but never published (task 3), and 0.3.0 was never published.",
+        "0.2.0 is its first version on npm, and 0.6.0 the latest. 0.1.0 was cut but never published (task 3), and 0.3.0 was never published.",
         "Today it walks the folder and checks links itself (problem F8). Task 14 makes it read the corpus model instead.",
         "It stays in osdlc/osdlc and releases from here, with the same npm publisher (decision D19). The copy that osdlc/markdown#9 and #10 set up in osdlc/markdown is retired.",
         "The work planned as 0.3.0 (extends, x-extends and sync) came here from osdlc/markdown#12 and was released from here as 0.4.0 on 2026-11-13 (task 36).",
@@ -1437,6 +1636,10 @@
       "status": "planned",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": "markdown-corpus-rs",
       "purpose": "The planned TypeScript corpus model: markdown-vault and vault-graph-core made into one package, built on markdown-link's resolver, the twin of the Rust crate.",
       "notes": [
@@ -1474,8 +1677,12 @@
         "target": "packages/rust/markdown-corpus"
       },
       "status": "published",
-      "version": "0.3.1",
+      "version": "0.6.0",
       "registry": "https://crates.io/crates/markdown-corpus",
+      "published": {
+        "npm": null,
+        "crates": "0.6.0"
+      },
       "twin": "markdown-corpus",
       "purpose": "The corpus model in Rust: every note and file in a folder, their links in both directions, tags and frontmatter, kept up to date as files change.",
       "notes": [
@@ -1511,8 +1718,12 @@
         "target": null
       },
       "status": "retiring",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "registry": "https://crates.io/crates/markdown-relink",
+      "published": {
+        "npm": null,
+        "crates": "0.5.0"
+      },
       "twin": null,
       "purpose": "Moves or renames a note and rewrites the links that point at it, as a plan you can review before it is applied.\n\nThe plan renames it markdown-reshape. This crate retires under the old name.",
       "notes": [
@@ -1552,6 +1763,10 @@
       "status": "planned",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": "markdown-reshape-ts",
       "purpose": "Changes how notes are arranged without changing what they say, as a plan you can review before it is applied. Its operations are move, rename, split, merge and extract.",
       "notes": [
@@ -1592,11 +1807,15 @@
       "status": "planned",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": "markdown-reshape-rs",
       "purpose": "The planned TypeScript twin of markdown-reshape-rs: move, rename, split, merge and extract over a corpus of notes.",
       "notes": [
         "The Rust crate depends on markdown-vault-fs and vfs-seam. There is no TypeScript port of either yet, so this package has no edge for them.",
-        "Two ways to provide TypeScript: port the crate, or build it to WebAssembly, as yaml-splice-wasm does for yaml-splice. Task 40 holds the open question.",
+        "Two ways to provide TypeScript: port the crate, or build it to WebAssembly, as yaml-splice did until its 0.5 TypeScript port. Task 40 holds the open question.",
         "The path follows osdlc/osdlc's `packages/ts/<name>` layout. The plan does not give one."
       ],
       "tasks": [
@@ -1625,6 +1844,10 @@
       "status": "retiring",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "Reads an Obsidian-style vault from disk: each note's frontmatter, tags, links, embeds and backlinks. It has its own link-resolving rule.",
       "notes": [
@@ -1660,6 +1883,10 @@
       "status": "retiring",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "Builds a graph of notes and links from note data, with no file access. Its link resolver is a copy of the Rust one.",
       "notes": [
@@ -1696,6 +1923,10 @@
       "status": "published",
       "version": "1.1.2",
       "registry": "https://www.npmjs.com/package/@osdlc/frontmatter-lossless",
+      "published": {
+        "npm": "1.1.2",
+        "crates": null
+      },
       "twin": "frontmatter-lossless-rs",
       "purpose": "Splits a note into its YAML frontmatter and body, and puts them back together byte for byte.",
       "notes": [
@@ -1727,6 +1958,10 @@
       "status": "published",
       "version": "1.1.3",
       "registry": "https://crates.io/crates/frontmatter-lossless",
+      "published": {
+        "npm": null,
+        "crates": "1.1.3"
+      },
       "twin": "frontmatter-lossless",
       "purpose": "The Rust twin of @osdlc/frontmatter-lossless. A broken frontmatter block is read as body only.",
       "notes": [
@@ -1758,6 +1993,10 @@
       "status": "unpublished",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": "gfm-table",
       "purpose": "The Rust twin of @osdlc/gfm-table.",
       "notes": [
@@ -1787,8 +2026,12 @@
         "target": "packages/ts/gfm-table"
       },
       "status": "published",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "registry": "https://www.npmjs.com/package/@osdlc/gfm-table",
+      "published": {
+        "npm": "0.5.1",
+        "crates": null
+      },
       "twin": "gfm-pipe-table",
       "purpose": "Reads, edits and renders GFM pipe tables as plain strings, and pads columns so the pipes line up.",
       "notes": [
@@ -1818,8 +2061,12 @@
         "target": "packages/ts/markdown-contract"
       },
       "status": "published",
-      "version": "0.7.7",
+      "version": "0.8.2",
       "registry": "https://www.npmjs.com/package/@osdlc/markdown-contract",
+      "published": {
+        "npm": "0.8.2",
+        "crates": null
+      },
       "twin": "markdown-contract-rs",
       "purpose": "Checks the structure of one document against a contract: its frontmatter, heading sections, tables, lists and code blocks. Then reads it as a typed model.",
       "notes": [
@@ -1828,7 +2075,8 @@
       ],
       "tasks": [
         56,
-        57
+        57,
+        105
       ],
       "links": [],
       "source": "docs/planning/markdown/components/markdown-contract.md"
@@ -1852,15 +2100,20 @@
         "target": "packages/rust/markdown-contract"
       },
       "status": "published",
-      "version": "0.4.3",
+      "version": "0.4.5",
       "registry": "https://crates.io/crates/markdown-contract",
+      "published": {
+        "npm": null,
+        "crates": "0.4.5"
+      },
       "twin": "markdown-contract",
       "purpose": "The Rust twin of @osdlc/markdown-contract.",
       "notes": [
         "Release PR osdlc/osdlc#730 took it to 0.4.3."
       ],
       "tasks": [
-        56
+        56,
+        105
       ],
       "links": [],
       "source": "docs/planning/markdown/components/markdown-contract-rs.md"
@@ -1885,6 +2138,10 @@
       "status": "retiring",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "An old markdown-contract release that the dev repo kept as a tarball. It is gone: sksizer/dev commit 48b62783 (2026-11-08) removed it, and sdlc and determined take @osdlc/markdown-contract ^0.7.6 from npm.",
       "notes": [
@@ -1914,8 +2171,12 @@
         "target": "packages/ts/markdown-link"
       },
       "status": "published",
-      "version": "0.9.0",
+      "version": "0.11.1",
       "registry": "https://www.npmjs.com/package/@osdlc/markdown-link",
+      "published": {
+        "npm": "0.11.1",
+        "crates": null
+      },
       "twin": "markdown-link-rs",
       "purpose": "Finds every wikilink, embed and relative Markdown link in a note body, and skips links inside code. Today it only finds links; it cannot say which file a link points to.",
       "notes": [
@@ -1968,6 +2229,10 @@
       "status": "retiring",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "A private copy of markdown-link that the dev repo had, at version 0.1.0. It is gone: sksizer/dev commit 48b62783 (2026-11-08) removed it, and its users take @osdlc/markdown-link ^0.8.1 from npm.",
       "notes": [
@@ -1999,8 +2264,12 @@
         "target": "packages/rust/markdown-link"
       },
       "status": "published",
-      "version": "0.9.1",
+      "version": "0.11.2",
       "registry": "https://crates.io/crates/markdown-link",
+      "published": {
+        "npm": null,
+        "crates": "0.11.2"
+      },
       "twin": "markdown-link",
       "purpose": "Finds and resolves links in notes. Its LinkIndex resolves a link target against a set of file paths.",
       "notes": [
@@ -2045,13 +2314,17 @@
         "target": "packages/ts/markdown-tags"
       },
       "status": "published",
-      "version": "0.4.1",
+      "version": "0.4.3",
       "registry": "https://www.npmjs.com/package/@osdlc/markdown-tags",
+      "published": {
+        "npm": "0.4.3",
+        "crates": null
+      },
       "twin": "markdown-tags-rs",
       "purpose": "Finds inline #tags in a note body, in three dialects: Obsidian's rule (the default), a Unicode one and an ASCII one.",
       "notes": [
         "Moved into osdlc in osdlc/osdlc#714. Shares the markdown-tags conformance family with the Rust crate.",
-        "The plan says markdown-tags is on neither registry yet. That is out of date: 0.4.1 is on npm and on crates.io."
+        "The plan said markdown-tags was on neither registry. It is on both: 0.4.3 on npm and 0.4.2 on crates.io."
       ],
       "tasks": [],
       "links": [
@@ -2082,11 +2355,15 @@
       "status": "retiring",
       "version": null,
       "registry": null,
+      "published": {
+        "npm": null,
+        "crates": null
+      },
       "twin": null,
       "purpose": "A private copy of markdown-tags that the dev repo had, at version 0.1.0. It is gone: sksizer/dev commit 41bebf68 (2026-11-13) removed it, and its users take @osdlc/markdown-tags ^0.4.3 from npm.",
       "notes": [
         "Its users were markdown-vault, markdown-render, markdown-editor and determined's notes experience.",
-        "The plan does not mention this copy. It says markdown-tags moved into osdlc in osdlc/osdlc#714. It is shown as going away because it is an @osdlc package living in dev (problem F11) and the target has none."
+        "Problem F11: an @osdlc package living in dev. The record stays so that links to it still resolve, as with the markdown-link copy."
       ],
       "tasks": [],
       "links": [
@@ -2116,8 +2393,12 @@
         "target": "packages/rust/markdown-tags"
       },
       "status": "published",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "registry": "https://crates.io/crates/markdown-tags",
+      "published": {
+        "npm": null,
+        "crates": "0.4.2"
+      },
       "twin": "markdown-tags",
       "purpose": "The Rust twin of @osdlc/markdown-tags, and the reference for their shared test cases.",
       "notes": [
@@ -2148,6 +2429,10 @@
       "status": "published",
       "version": "0.2.0",
       "registry": "https://crates.io/crates/slug-collate",
+      "published": {
+        "npm": null,
+        "crates": "0.2.0"
+      },
       "twin": null,
       "purpose": "Turns a title into a filename-safe slug, folding accents instead of dropping letters, and gives a fixed, locale-free order for strings and paths in place of localeCompare.",
       "notes": [
@@ -2178,13 +2463,17 @@
         "target": "packages/ts/yaml-splice"
       },
       "status": "published",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "registry": "https://www.npmjs.com/package/@osdlc/yaml-splice",
+      "published": {
+        "npm": "0.4.0",
+        "crates": null
+      },
       "twin": null,
-      "purpose": "Edits top-level YAML fields in place and keeps every other byte, comments included. It is the Rust crate built to WebAssembly for Node.js and Bun.",
+      "purpose": "Edits YAML fields in place and keeps every other byte, comments included. From 0.5 it is native TypeScript, read through the npm `yaml` package; before that it was the Rust crate built to WebAssembly.",
       "notes": [
         "A general library, not one the plan owns: config-layers depends on it ([D-SM4K](https://github.com/osdlc/osdlc/blob/main/docs/decisions/D-SM4K-markdown-ecosystem-home.md)).",
-        "It is a binding, not a twin: one crate built for another runtime, with no tests of its own.",
+        "It is a twin of the Rust crate: both implement the yaml-splice conformance family (`packages/conformance/yaml-splice/`) and run all its cases, the YAML test suite included.",
         "It edits any YAML mapping, not only frontmatter. Frontmatter is its main use today: frontmatter-lossless splits the note, and yaml-splice edits the YAML part."
       ],
       "tasks": [],
@@ -2210,8 +2499,12 @@
         "target": "packages/rust/yaml-splice"
       },
       "status": "published",
-      "version": "0.3.4",
+      "version": "0.4.1",
       "registry": "https://crates.io/crates/yaml-splice",
+      "published": {
+        "npm": null,
+        "crates": "0.4.1"
+      },
       "twin": null,
       "purpose": "Sets, removes and renames top-level YAML fields while every other byte stays as it was.",
       "notes": [
@@ -2221,36 +2514,6 @@
       "tasks": [],
       "links": [],
       "source": "docs/planning/markdown/components/yaml-splice-rs.md"
-    },
-    {
-      "id": "yaml-splice-wasm",
-      "name": "yaml-splice-wasm",
-      "kind": "crate",
-      "language": "rust",
-      "layer": "formats",
-      "states": [
-        "present",
-        "target"
-      ],
-      "repo": {
-        "present": "osdlc/osdlc",
-        "target": "osdlc/osdlc"
-      },
-      "path": {
-        "present": "packages/rust/yaml-splice-wasm",
-        "target": "packages/rust/yaml-splice-wasm"
-      },
-      "status": "unpublished",
-      "version": null,
-      "registry": null,
-      "twin": null,
-      "purpose": "The WebAssembly wrapper that @osdlc/yaml-splice is built from.",
-      "notes": [
-        "It is publish = false."
-      ],
-      "tasks": [],
-      "links": [],
-      "source": "docs/planning/markdown/components/yaml-splice-wasm.md"
     },
     {
       "id": "etag-write",
@@ -2273,6 +2536,10 @@
       "status": "published",
       "version": "0.3.1",
       "registry": "https://www.npmjs.com/package/@osdlc/etag-write",
+      "published": {
+        "npm": "0.3.1",
+        "crates": null
+      },
       "twin": "etag-write-rs",
       "purpose": "Writes a file atomically and refuses to overwrite it if someone else changed it since it was read. Used to save notes without losing edits.",
       "notes": [
@@ -2301,8 +2568,12 @@
         "target": "packages/rust/etag-write"
       },
       "status": "published",
-      "version": "0.2.4",
+      "version": "0.3.0",
       "registry": "https://crates.io/crates/etag-write",
+      "published": {
+        "npm": null,
+        "crates": "0.3.0"
+      },
       "twin": "etag-write",
       "purpose": "The Rust twin of @osdlc/etag-write: atomic writes with a hash check, so a stale write never replaces newer changes.",
       "notes": [],
@@ -2329,8 +2600,12 @@
         "target": "packages/rust/markdown-vault-fs"
       },
       "status": "published",
-      "version": "0.6.1",
+      "version": "0.9.0",
       "registry": "https://crates.io/crates/markdown-vault-fs",
+      "published": {
+        "npm": null,
+        "crates": "0.9.0"
+      },
       "twin": null,
       "purpose": "Walks a folder of notes: tells notes from attachments, applies the skip rules (including Obsidian's excluded files) and guards paths.",
       "notes": [
@@ -2368,6 +2643,10 @@
       "status": "published",
       "version": "0.3.1",
       "registry": "https://www.npmjs.com/package/@osdlc/path-guard",
+      "published": {
+        "npm": "0.3.1",
+        "crates": null
+      },
       "twin": "path-guard-rs",
       "purpose": "Takes a path that came from outside (a request, a config file, a link in a note), joins it onto a root folder, and refuses it if the result could end up outside that root. It catches `..`, absolute paths, `~`, Windows drives and symlinks that point out of the root, and it works for files that don't exist yet. Anything that reads or writes files under a vault or corpus root uses it.",
       "notes": [
@@ -2398,6 +2677,10 @@
       "status": "published",
       "version": "0.3.4",
       "registry": "https://crates.io/crates/path-guard",
+      "published": {
+        "npm": null,
+        "crates": "0.3.4"
+      },
       "twin": "path-guard",
       "purpose": "The Rust twin of @osdlc/path-guard: the same lexical check and symlink-aware containment proof, run against the same conformance suite. markdown-vault-fs uses it for every file it touches.",
       "notes": [
@@ -2426,8 +2709,12 @@
         "target": "packages/rust/vfs-seam"
       },
       "status": "published",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "registry": "https://crates.io/crates/vfs-seam",
+      "published": {
+        "npm": null,
+        "crates": "0.3.0"
+      },
       "twin": null,
       "purpose": "A file-access trait, so the same Rust code runs on a real disk, in memory or in a browser (WebAssembly).",
       "notes": [],
@@ -2454,8 +2741,12 @@
         "target": "packages/rust/vfs-walk"
       },
       "status": "published",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "registry": "https://crates.io/crates/vfs-walk",
+      "published": {
+        "npm": null,
+        "crates": "0.3.0"
+      },
       "twin": null,
       "purpose": "A sorted walk of a folder tree through vfs-seam, with skip lists and a symlink policy. It knows nothing about Markdown.",
       "notes": [],
@@ -2677,7 +2968,7 @@
         "present",
         "target"
       ],
-      "note": "@osdlc/corpus-schema ^0.2.0 from npm."
+      "note": "The workspace copy of @osdlc/corpus-schema."
     },
     {
       "from": "harness-reference",
@@ -2942,6 +3233,33 @@
       "note": "Through its tradecraft-core crate."
     },
     {
+      "from": "corpus-site",
+      "to": "corpus-schema-ts",
+      "kind": "depends",
+      "states": [
+        "present",
+        "target"
+      ]
+    },
+    {
+      "from": "corpus-site",
+      "to": "frontmatter-lossless",
+      "kind": "depends",
+      "states": [
+        "present",
+        "target"
+      ]
+    },
+    {
+      "from": "corpus-site",
+      "to": "markdown-render",
+      "kind": "depends",
+      "states": [
+        "present",
+        "target"
+      ]
+    },
+    {
       "from": "markdown-astro",
       "to": "frontmatter-lossless",
       "kind": "depends",
@@ -3069,6 +3387,15 @@
     {
       "from": "markdown-ui",
       "to": "markdown-render",
+      "kind": "depends",
+      "states": [
+        "present",
+        "target"
+      ]
+    },
+    {
+      "from": "corpus-query",
+      "to": "corpus-schema-ts",
       "kind": "depends",
       "states": [
         "present",
@@ -3377,7 +3704,7 @@
       "states": [
         "target"
       ],
-      "note": "Task 57: x-body checks a record's body against a contract."
+      "note": "Task 57: a type's body contract checks a record's body."
     },
     {
       "from": "corpus-schema-ts",
@@ -3766,25 +4093,6 @@
     {
       "from": "markdown-tags-rs",
       "to": "markdown-link-rs",
-      "kind": "depends",
-      "states": [
-        "present",
-        "target"
-      ]
-    },
-    {
-      "from": "yaml-splice",
-      "to": "yaml-splice-wasm",
-      "kind": "depends",
-      "states": [
-        "present",
-        "target"
-      ],
-      "note": "Its build:wasm script builds the wasm crate; the package ships the result."
-    },
-    {
-      "from": "yaml-splice-wasm",
-      "to": "yaml-splice-rs",
       "kind": "depends",
       "states": [
         "present",

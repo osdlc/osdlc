@@ -196,7 +196,7 @@ describe('herdr host', () => {
     const { runner, calls } = recorder([ok(WORKSPACE_CREATED), ok()])
     expect(makeHerdrHost({ runtimeDir: RUNTIME, runner }).session!(session)).toEqual({
       exitCode: 0,
-      harnessSessionId: null,
+      conversationId: null,
     })
     expect(calls[0]).toEqual([
       'workspace',
@@ -317,11 +317,25 @@ describe('herdr host', () => {
   test('find: harness from the agent kind, handle is the pane id, no output time', () => {
     const host = makeHerdrHost({ runtimeDir: RUNTIME, runner: recorder([ok(AGENT_LIST)]).runner })
     expect(host.find!({ cwd: CWD })).toEqual([
-      { cwd: CWD, harness: 'claude', alive: true, lastOutputAt: null, handle: 'w1:p1' },
+      {
+        cwd: CWD,
+        harness: 'claude',
+        alive: true,
+        lastOutputAt: null,
+        handle: 'w1:p1',
+        sessionId: null,
+      },
     ])
     const plain = makeHerdrHost({ runtimeDir: RUNTIME, runner: recorder([ok(PLAIN_LIST)]).runner })
     expect(plain.find!({ cwd: CWD })).toEqual([
-      { cwd: CWD, harness: null, alive: false, lastOutputAt: null, handle: 'w1:p1' },
+      {
+        cwd: CWD,
+        harness: null,
+        alive: false,
+        lastOutputAt: null,
+        handle: 'w1:p1',
+        sessionId: null,
+      },
     ])
     const unknown = makeHerdrHost({
       runtimeDir: RUNTIME,

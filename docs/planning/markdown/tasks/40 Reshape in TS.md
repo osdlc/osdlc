@@ -12,8 +12,8 @@ after:
 
 The TypeScript twin, `@osdlc/markdown-reshape`, built on markdown-corpus. After 39 and 12.
 
-Open question: a TypeScript port, or a WebAssembly build of the crate, as yaml-splice-wasm does for
-yaml-splice? A port needs TypeScript versions of markdown-vault-fs and vfs-seam, which do not exist
+Open question: a TypeScript port, or a WebAssembly build of the crate, as yaml-splice had until its
+0.5 TypeScript port? A port needs TypeScript versions of markdown-vault-fs and vfs-seam, which do not exist
 yet. A WebAssembly build avoids that.
 
 Deferred: it follows task 12, which is deferred. It is opened again with task 12.

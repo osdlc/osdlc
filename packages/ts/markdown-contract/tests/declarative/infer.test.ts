@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import type { InferredContract } from '../../src/declarative/infer.js'
 import { inferConfig } from '../../src/declarative/infer.js'
-import { compileContractObject } from '../../src/declarative/load.js'
+import { compileContractObject } from '../../src/declarative/compile.js'
 
 let root: string
 

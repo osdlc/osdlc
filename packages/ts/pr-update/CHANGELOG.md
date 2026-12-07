@@ -1,5 +1,88 @@
 # @osdlc/pr-update
 
+## 0.20.5
+
+### Patch Changes
+
+- Updated dependencies [1bc5229]
+- Updated dependencies [10486cd]
+  - @osdlc/agent-call@0.18.0
+  - @osdlc/agent-seat@0.15.0
+
+## 0.20.4
+
+### Patch Changes
+
+- 67b86c6: Fixed: a run's cleanup of a killed run's scratch worktree judged the killed run by its pid alone,
+  so when another process had since taken that pid, the worktree stayed until a prune removed it.
+  It now judges by prune's rule: the run is over when no process has the pid, or when the process
+  with it started more than 10 minutes after the time in the worktree's `<pid>.<time>` name. A
+  scratch worktree not named `<pid>.<time>` now stays, as prune leaves it.
+- Updated dependencies [e798e91]
+- Updated dependencies [4a5a1c7]
+  - @osdlc/agent-call@0.17.0
+  - @osdlc/agent-seat@0.14.0
+  - @osdlc/config-layers@0.13.1
+
+## 0.20.3
+
+### Patch Changes
+
+- Updated dependencies [b1bc2bc]
+  - @osdlc/agent-seat@0.13.0
+
+## 0.20.2
+
+### Patch Changes
+
+- Updated dependencies [90d217b]
+  - @osdlc/agent-seat@0.12.0
+
+## 0.20.1
+
+### Patch Changes
+
+- Updated dependencies [cd3c10f]
+- Updated dependencies [cd3c10f]
+- Updated dependencies [fba8690]
+  - @osdlc/agent-call@0.16.0
+  - @osdlc/agent-seat@0.11.0
+  - @osdlc/typed-git@0.24.0
+  - @osdlc/code-host@0.8.9
+  - @osdlc/ecosystem@0.1.2
+  - @osdlc/ref-lease@0.4.1
+  - @osdlc/trust-repo@0.6.1
+
+## 0.20.0
+
+### Minor Changes
+
+- b648ed0: `standaloneTargetHome(cfg, { env, git })` is the standalone run's `Ports.targetHome` on its own, for a library host: each repository's run worktrees, kept trees and attempt records go where `pr-update` itself puts them, so `pr-update kept push` finds a host's kept tree. It reads only `attempts`, `lease` and `repair.timeout_seconds` from `cfg`. `standalonePorts` builds its `targetHome` with it.
+
+### Patch Changes
+
+- 3ee0b14: The check that a run folder's run is still alive now calls file-lock's `sameProcess` with the new `toleranceMs` option set to the 10-minute margin, instead of repeating its rule. The rule is unchanged for every folder name `update` writes. A hand-made name is now read as `sameProcess` reads a number: `<pid>.0` counts as alive while the pid is, and a time below 10^11 is read as seconds.
+- Updated dependencies [8614b27]
+  - @osdlc/file-lock@0.5.0
+  - @osdlc/ecosystem@0.1.1
+
+## 0.19.0
+
+### Minor Changes
+
+- b4041bb: `update` now checks a `--repo` target's trust before it clones or fetches the target, not after. An untrusted target is no longer downloaded only to be skipped: its PRs are skipped `untrusted:` and nothing is cloned or fetched. `update --apply` in a terminal asks about an untrusted target first, before the question about cloning; a yes records the grant, as `pr-update trust` does. Without a terminal, or in a rehearsal, the target is skipped without asking. Under `checkout: local` a target with no checkout is not asked about, since it is never cloned. `--trust` answers yes for one run and saves nothing; the new `--no-trust` answers no and asks nothing. Since the check runs before PRs are selected, you may be asked about a repository that turns out to have no PR to update, and an untrusted target's kept worktrees are left alone even under `--discard-kept`.
+  
+  **Breaking for a library host that supplies its own `UpdateEnv.targetTrust`:** the gate now receives a `TrustTarget` (exported) instead of a `TargetCheckout`, and must handle a null `path` and `source`: that is a target not cloned yet, trusted by `host/owner/name`. A gate typed `(target: TargetCheckout) => …` no longer compiles. `targetTrustGate` takes a `TrustTarget` too. `TargetCheckout` now extends `TrustTarget`. `ManagedClones.provide` leaves a target that is already `unserved` as it is.
+
+### Patch Changes
+
+- e4f32ff: A target's `git-ref` record and lease run git on the target's own runner, through ref-lease's new `runner` option, so a run started from a git hook clears the hook's `GIT_DIR` and related variables there as it does for the target's other git calls. They no longer set `GIT_DIR` and `GIT_COMMON_DIR` to the target's repository instead. The exported `refAttemptStore` and `refBranchLease` take `runner` too.
+- 588ea5d: `pr-update help update --full` lists exit 1 and exit 2 once each, in `update`'s own words. Before, the shared line for 1 and `update`'s line for 1 were both shown, and 2 had only the shared line.
+- Updated dependencies [258b109]
+- Updated dependencies [6bf2bfa]
+  - @osdlc/cli-tool@0.24.0
+  - @osdlc/ref-lease@0.4.0
+
 ## 0.18.1
 
 ### Patch Changes

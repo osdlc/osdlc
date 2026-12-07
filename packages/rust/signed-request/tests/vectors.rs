@@ -101,7 +101,7 @@ fn cross_direction_is_rejected_both_ways() {
     let doc = vectors();
     let clock = Arc::new(ManualClock::new(doc["now"].as_i64().unwrap()));
     let cases = doc["cross_direction"].as_array().unwrap();
-    // One tenant-to-control and one control-to-tenant signature, each tried at the wrong listener.
+    // Each direction's signature is verified under the other direction, with either audience.
     let dirs: std::collections::HashSet<_> =
         cases.iter().map(|x| s(x, "verifier_direction")).collect();
     assert_eq!(dirs.len(), 2, "both directions are covered");

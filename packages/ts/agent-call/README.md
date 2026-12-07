@@ -393,14 +393,25 @@ The experimental exports:
 `claudeResumeFlag`, `classifyFailure`, `parseOutput`, `FailureCause`,
 `FailureOutput`, `interactiveArgv`, `hasInteractiveArgv`, `InteractiveSpec`,
 `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`,
-`CLAUDE_HOOK_EVENTS`, `ClaudeSessionFlags` and `ClaudeLaunchFlags`.
+`CLAUDE_HOOK_EVENTS`, `ClaudeSessionFlags`, `ClaudeLaunchFlags` and
+`sessionIdFromArgv`.
 
 `interactiveArgv(tool, spec)` is the interactive counterpart of the headless
 adapters: the command line of a session a person sits in, with the first
 message guarded behind `--`. It covers claude, codex, cursor, pi and opencode
 (`hasInteractiveArgv` says which). The `claude*` helpers build claude's session
-flags: a preset session id, session plugins, hook settings and a system-prompt
-pin, kept on resume.
+flags: a preset session id, session plugins, hook settings, a system-prompt pin
+and `allowedTools` (the tools the session may use in every turn without asking,
+one comma-joined `--allowedTools` value), kept on resume.
+
+`sessionIdFromArgv(tool, argv)` is the inverse of the session flags: the id a
+command line opens or resumes, or `null`. It reads `--session-id <id>` and
+`--resume=<id>` for claude, `resume <id>` for codex, `--resume` for cursor,
+`--session` for opencode and `--session-id` or `--session` for pi. A command
+line that forks a session (`--fork-session`, `--fork`) gives `null`, since the
+id on it is the parent's. `pi --session` also takes the start of an id, which
+is returned as written. Use it on the command line of a process you found
+running, to learn which session it has open.
 
 `classifyFailure` and `parseOutput` read the output of a CLI you spawned
 yourself, and `FailureCause` is also `CallError.cause`; see Failures. The
@@ -640,6 +651,11 @@ directory, `pnpm test` runs the unit tests. Parsers are tested against
 fixtures and the runner against real processes. `pnpm run typecheck` and
 `pnpm run build` (tsc to `dist/`) check the types and the emit. See
 [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+The Rust twin is the `osdlc-agent-call` crate in `packages/rust/osdlc-agent-call`.
+This package is the reference for their shared conformance suite,
+`packages/conformance/agent-call/`: after a behaviour change, run
+`pnpm run build` and `pnpm run conformance:write` and commit the suite.
 
 The live smoke tests make real, cheap agent calls against whichever CLIs are
 installed: `pnpm run test:live`. They are skipped unless `AGENT_CALL_LIVE=1`

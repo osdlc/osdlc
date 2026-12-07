@@ -13,7 +13,10 @@ import {
   type LegendRow,
   type PlanView,
   type ReceiptView,
-  type StepView,
+  type ResultCard,
+  type ResultRow,
+  type ResultSection,
+  type ResultSummary,
   type Tally,
 } from './model.ts'
 
@@ -216,7 +219,72 @@ function objectionsBlock(c: CandidateView): string {
   )
 }
 
-function candidateRow(c: CandidateView, raw: RawOptions | undefined): string {
+/** How the web view's clean takes a row; see {@link tickKinds}. */
+export type TickKind = 'group' | 'alone' | null
+
+/**
+ * Whether the web view's clean can take each row of `view`, and how, by id.
+ * `group`: it deletes by default, so a group tick takes it. `alone`: it is
+ * held for review or protested, so only its own tick takes it, and that tick
+ * allows its protests for it alone; or it waits on rows inside it that can
+ * all be ticked, so it runs only with them. Null: nothing lifts what stops
+ * it (a refusal, here or in a row it waits on), or there is nothing to delete.
+ */
+export function tickKinds(view: PlanView): Map<string, TickKind> {
+  const byId = new Map(view.groups.flatMap((g) => g.candidates).map((c) => [c.id, c]))
+  const kinds = new Map<string, TickKind>()
+  const kindOf = (id: string, seen: ReadonlySet<string>): TickKind => {
+    const known = kinds.get(id)
+    if (known !== undefined) return known
+    const c = byId.get(id)
+    let kind: TickKind = null
+    if (c?.action === 'run') kind = 'group'
+    else if (c?.action === 'review') kind = 'alone'
+    else if (c?.action === 'blocked' && !seen.has(id)) {
+      const inner = new Set([...seen, id])
+      kind = c.requires.every((r) => kindOf(r, inner) !== null) ? 'alone' : null
+    }
+    kinds.set(id, kind)
+    return kind
+  }
+  for (const id of byId.keys()) kindOf(id, new Set())
+  return kinds
+}
+
+/** The protest codes a tick on `c` allows for it alone: those the plan's `allow` does not already. */
+export const protestCodes = (c: CandidateView, allow: readonly string[] = []): string[] => [
+  ...new Set(
+    c.objections.filter((o) => o.level === 'protest' && !allow.includes(o.code)).map((o) => o.code),
+  ),
+]
+
+/** A row's tick cell: its checkbox, or a dash with why it has none. */
+function tickCell(c: CandidateView, kind: TickKind, allow: readonly string[]): string {
+  if (kind === null) {
+    const why =
+      c.action === 'blocked' ? 'a row it waits on cannot be cleaned' : ACTION_LABELS[c.action]
+    return `<td class="tick"><span class="muted" title="${h(`cannot be cleaned: ${why}`)}">-</span></td>`
+  }
+  const codes = c.action === 'review' ? protestCodes(c, allow) : []
+  const note =
+    c.action === 'review'
+      ? `<div class="tick-note">a yes for this row only${codes.length === 0 ? '' : `, allowing ${codes.map((code) => `<code>${h(code)}</code>`).join(' ')}`}</div>`
+      : c.action === 'blocked'
+        ? '<div class="tick-note">runs only with the rows it waits on</div>'
+        : ''
+  return (
+    `<td class="tick"><input type="checkbox" class="tick" data-id="${h(c.id)}" data-kind="${kind}"` +
+    ` data-bytes="${c.bytes ?? ''}" data-codes="${h(JSON.stringify(codes))}" aria-label="${h(`clean ${c.label}`)}">${note}</td>`
+  )
+}
+
+/** The web view's tick for each row, and the plan's allow; absent in a report. */
+interface Select {
+  kinds: ReadonlyMap<string, TickKind>
+  allow: readonly string[]
+}
+
+function candidateRow(c: CandidateView, raw: RawOptions | undefined, select?: Select): string {
   const kind =
     c.subkind === null ? h(c.kind) : `${h(c.kind)}<br><span class="muted">${h(c.subkind)}</span>`
   const detail =
@@ -226,6 +294,7 @@ function candidateRow(c: CandidateView, raw: RawOptions | undefined): string {
   const explained = c.explain === undefined ? '' : explainBlock(c.explain, c.explainKey)
   return (
     `<tr data-plugin="${h(c.owner)}" data-cost="${h(c.cost ?? 'not said')}" data-action="${h(c.action)}">` +
+    (select === undefined ? '' : tickCell(c, select.kinds.get(c.id) ?? null, select.allow)) +
     `<td>${badge(c.action)}${detail}</td>` +
     `<td class="path"><div title="${h(c.label)}">${h(c.where)}</div><div class="why">${h(c.why)}</div>${objectionsBlock(c)}${explained}${rawFold(c.id, raw)}</td>` +
     `<td>${kind}</td>` +
@@ -236,9 +305,10 @@ function candidateRow(c: CandidateView, raw: RawOptions | undefined): string {
   )
 }
 
-const HEAD =
-  '<colgroup><col class="c-action"><col><col class="c-kind"><col class="c-cost"><col class="c-size"><col class="c-idle"></colgroup>' +
-  '<thead><tr><th>By default</th><th>Path and why</th><th>Kind</th><th>Cost</th><th class="num">Size</th><th class="num" title="Read from the reason text">Idle</th></tr></thead>'
+/** A plan table's columns and head; `select` adds the web view's tick column first. */
+const head = (select: boolean): string =>
+  `<colgroup>${select ? '<col class="c-tick">' : ''}<col class="c-action"><col><col class="c-kind"><col class="c-cost"><col class="c-size"><col class="c-idle"></colgroup>` +
+  `<thead><tr>${select ? '<th><span class="sr">Clean</span></th>' : ''}<th>By default</th><th>Path and why</th><th>Kind</th><th>Cost</th><th class="num">Size</th><th class="num" title="Read from the reason text">Idle</th></tr></thead>`
 
 const sizeText = (t: Tally): string => (t.count - t.unsized === 0 ? '-' : formatBytes(t.bytes))
 
@@ -271,8 +341,13 @@ function wouldDeleteTable(wd: PlanView['wouldDelete']): string {
   )
 }
 
-/** The plan view's "what would clean delete" summary, its counts, its meta, and each plugin's candidates. */
-export function renderPlan(view: PlanView, raw?: RawOptions): string {
+/**
+ * The plan view's "what would clean delete" summary, its counts, its meta, and
+ * each plugin's candidates. `select` gives each row a tick for the web view's
+ * clean (see {@link tickKinds}); a report has none.
+ */
+export function renderPlan(view: PlanView, raw?: RawOptions, select = false): string {
+  const ticks = select ? { kinds: tickKinds(view), allow: view.allow } : undefined
   const wd = view.wouldDelete
   const counts = ACTIONS.filter((a) => view.byAction[a].count > 0)
     .map((a) => `<li>${badge(a)} ${h(tallyText(view.byAction[a]))}</li>`)
@@ -299,7 +374,7 @@ export function renderPlan(view: PlanView, raw?: RawOptions): string {
     .map(
       (g) =>
         `<section class="group" data-plugin="${h(g.plugin)}"><h3>${h(g.plugin)} <span class="muted">${h(tallyText(g.total))}; deletes ${h(tallyText(g.runs))}</span></h3>` +
-        `<div class="scroll"><table class="rows">${HEAD}<tbody>${g.candidates.map((c) => candidateRow(c, raw)).join('')}</tbody></table></div></section>`,
+        `<div class="scroll"><table class="rows">${head(select)}<tbody>${g.candidates.map((c) => candidateRow(c, raw, ticks)).join('')}</tbody></table></div></section>`,
     )
     .join('')
   const none =
@@ -315,88 +390,101 @@ export function renderPlan(view: PlanView, raw?: RawOptions): string {
   )
 }
 
-const RESULT_LABELS: Record<StepView['result'], string> = {
-  ok: 'deleted',
-  failed: 'failed',
-  skipped: 'skipped',
-  'would-run': 'would run',
+/** The text after a headline's label: `14 deleted, 17.4 GB freed · 10 refused`. */
+const headlineRest = (r: ResultSummary): string =>
+  r.headline.startsWith(`${r.label}: `) ? r.headline.slice(r.label.length + 2) : r.headline
+
+/** One row of a result card: its short name, size and words, and its facts in a fold. */
+function resultRow(row: ResultRow, sized: boolean, raw: RawOptions | undefined): string {
+  const size =
+    sized && row.bytes !== null && row.bytes > 0
+      ? `<span class="rr-size">${h(formatBytes(row.bytes))}</span>`
+      : ''
+  const text = row.text === null ? '' : `<span class="rr-text">${h(row.text)}</span>`
+  const facts =
+    row.details.length === 0
+      ? ''
+      : '<dl class="rr-details">' +
+        row.details
+          .map(
+            (d) =>
+              `<dt>${h(d.label)}</dt><dd>${d.label === 'Exact message' ? `<pre>${h(d.value)}</pre>` : `<code>${h(d.value)}</code>`}</dd>`,
+          )
+          .join('') +
+        '</dl>'
+  const fold = facts + rawFold(row.id, raw)
+  const line =
+    `<span class="rr-name path" title="${h(row.full)}">${h(row.name)}</span>${size}` +
+    (row.kind === '' || row.kind === 'warning'
+      ? ''
+      : `<span class="rr-kind muted">${h(row.kind)}</span>`) +
+    text
+  return fold === ''
+    ? `<li class="result-row"><div class="rr-line">${line}</div></li>`
+    : `<li class="result-row"><details><summary class="rr-line">${line}</summary>${fold}</details></li>`
 }
 
-function stepRow(s: StepView, raw: RawOptions | undefined): string {
-  const c = s.candidate
-  const said = [
-    s.sentence === null ? '' : `<div>${h(s.sentence)}</div>`,
-    s.explain !== undefined
-      ? explainBlock(s.explain, undefined, s.result === 'failed') +
-        (s.error === null
-          ? ''
-          : `<details class="exact"><summary>Exact message</summary><pre>${h(s.error)}</pre></details>`)
-      : s.error === null
-        ? ''
-        : `<div class="error">${h(s.error)}</div>`,
-    ...s.prepared.map((p) => `<div class="muted">prepared: ${h(p)}</div>`),
-    ...s.notifyErrors.map((n) => `<div class="error">${h(n.plugin)}: ${h(n.error)}</div>`),
-  ].join('')
+/** One card: the cause once (title, what it means, why, what to do), then its rows. */
+function resultCard(
+  card: ResultCard,
+  key: ResultSection['key'],
+  raw: RawOptions | undefined,
+): string {
+  const sized = key === 'deleted' || key === 'would-run'
+  const total =
+    card.bytes === undefined || card.bytes.count === card.bytes.unsized
+      ? ''
+      : ` <span class="rc-total">${h(formatBytes(card.bytes.bytes))}</span>`
   return (
-    `<tr data-result="${h(s.result)}">` +
-    `<td><span class="badge r-${h(s.result)}">${h(RESULT_LABELS[s.result])}</span></td>` +
-    `<td class="path"><div>${h(c?.where ?? s.label)}</div>${c === null ? '' : `<div class="why">${h(c.why)}</div>`}${rawFold(s.id, raw)}</td>` +
-    `<td>${h(s.owner)}</td>` +
-    `<td>${c === null ? '<span class="muted">-</span>' : costBadge(c.cost)}</td>` +
-    `<td class="num">${c?.bytes == null ? '<span class="muted">-</span>' : h(formatBytes(c.bytes))}</td>` +
-    `<td>${said}</td></tr>`
+    `<div class="result-card rc-${h(key)}">` +
+    `<div class="rc-head"><strong>${h(card.title)}</strong> <span class="muted">${card.rows.length} ${card.rows.length === 1 ? 'row' : 'rows'}</span>${total}</div>` +
+    (card.means === undefined ? '' : `<p class="means">${h(card.means)}</p>`) +
+    (card.why === undefined ? '' : `<p class="why-row">${h(card.why)}</p>`) +
+    (card.todo === undefined || card.todo.length === 0
+      ? ''
+      : `<p class="todo-head">What you can do:</p>${todoList(card.todo)}`) +
+    `<ul class="result-rows">${card.rows.map((r) => resultRow(r, sized, raw)).join('')}</ul>` +
+    '</div>'
   )
 }
 
-/** The receipt view: its status, what was freed, each step and each candidate left out. */
+/**
+ * A run's results: the outcome and its headline, then each kind of result
+ * (deleted, refused, failed, skipped, notes) with rows of one cause in one
+ * card. The web clean, History and the report all draw this.
+ */
+export function renderResults(r: ResultSummary, raw?: RawOptions): string {
+  const sections = r.sections
+    .map(
+      (s) =>
+        `<section class="result-section rs-${h(s.key)}"><h3>${h(s.title)} <span class="muted">${s.count}</span></h3>` +
+        s.cards.map((c) => resultCard(c, s.key, raw)).join('') +
+        '</section>',
+    )
+    .join('')
+  return (
+    `<div class="result-head o-${h(r.outcome)}"><span class="badge o-${h(r.outcome)}">${h(r.label)}</span>` +
+    `<span class="big">${h(headlineRest(r))}</span></div>` +
+    (sections === '' ? '<p class="muted">No rows ran.</p>' : sections)
+  )
+}
+
+/** The receipt view: its results (see {@link renderResults}), then when it ran and from what plan. */
 export function renderReceipt(view: ReceiptView, raw?: RawOptions): string {
-  const ok = view.steps.filter((s) => s.result === 'ok').length
-  const freed =
-    view.freed.count === 0
-      ? 'nothing'
-      : view.freed.count === view.freed.unsized
-        ? 'size not recorded'
-        : formatBytes(view.freed.bytes) +
-          (view.freed.unsized > 0 ? ` (+${view.freed.unsized} not sized)` : '')
-  const summary =
-    `<section class="card hero"><h2>Receipt <span class="badge s-${h(view.status)}">${h(view.status)}</span></h2>` +
-    `<p class="big">${ok} deleted, ${view.failed} failed, ${view.skipped} skipped, ${view.dropped.length} left out</p>` +
-    `<p>Freed: <strong>${h(freed)}</strong></p>` +
-    (view.planFound
-      ? ''
-      : '<p class="muted">A receipt records ids and sentences only. Its plan was not found, so sizes and reasons are not shown. Give the plan to see them.</p>') +
-    '<dl>' +
+  const meta =
+    '<details class="card receipt-meta"><summary>When it ran, and its plan</summary><dl>' +
     `<dt>Started</dt><dd>${h(when(view.startedAt))}</dd>` +
     `<dt>Finished</dt><dd>${h(when(view.finishedAt))}</dd>` +
     `<dt>Plan</dt><dd><code>${h(view.source)}</code></dd>` +
-    '</dl></section>'
-  const steps =
-    view.steps.length === 0
-      ? '<p class="card muted">No steps ran.</p>'
-      : '<section class="group"><h3>Steps, in the order they ran</h3><div class="scroll"><table class="rows">' +
-        '<colgroup><col class="c-result"><col class="c-rpath"><col class="c-plugin"><col class="c-cost"><col class="c-size"><col></colgroup>' +
-        '<thead><tr><th>Result</th><th>Path</th><th>Plugin</th><th>Cost</th><th class="num">Size</th><th>What happened</th></tr></thead><tbody>' +
-        view.steps.map((s) => stepRow(s, raw)).join('') +
-        '</tbody></table></div></section>'
-  const dropped =
-    view.dropped.length === 0
+    `<dt>Status</dt><dd><code>${h(view.status)}</code></dd>` +
+    '</dl>' +
+    (view.planFound
       ? ''
-      : '<section class="group"><h3>Left out, and why</h3><div class="scroll"><table class="rows">' +
-        '<colgroup><col class="c-result"><col class="c-rpath"><col></colgroup>' +
-        '<thead><tr><th>Reason</th><th>Id</th><th>Detail</th></tr></thead><tbody>' +
-        view.dropped
-          .map(
-            (d) =>
-              `<tr><td><span class="badge d-${h(d.reason)}">${h(d.reason)}</span></td><td class="path">${h(d.label)}</td><td>${d.explain === undefined ? h(d.detail) : explainBlock(d.explain)}</td></tr>`,
-          )
-          .join('') +
-        '</tbody></table></div></section>'
+      : '<p class="muted">Its plan was not found, so sizes the receipt did not record are not shown.</p>') +
+    '</details>'
   return (
-    summary +
-    warningsBlock(view.warnings) +
-    steps +
-    dropped +
-    legendBlock(view.legend) +
+    `<section class="card hero results">${renderResults(view.summary, raw)}</section>` +
+    meta +
     rawDoc(raw)
   )
 }
@@ -430,5 +518,8 @@ An <code>--allow</code> covers every row with that code in the plan.</li>
 belongs to something already gone), <code>re-download</code> (it can be fetched again),
 <code>rebuild</code> (it can be built again) or <code>lost</code> (gone for good).</p>
 <p>The commands: <code>status</code> looks, <code>plan -o plan.json</code> saves what it found,
-<code>clean</code> deletes after asking. This page runs the look only.</p>
+<code>clean</code> deletes after asking. This page runs the look, and cleans the rows you tick: it
+checks them again, shows what would be deleted, and deletes only when you confirm, as
+<code>clean --plan</code> runs a saved plan. Ticking a held row is a yes for that row alone, as in
+<code>clean -i</code>.</p>
 `

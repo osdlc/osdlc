@@ -7,6 +7,8 @@ states: [present, target]
 status: published
 version: "0.11.0"
 registry: "https://crates.io/crates/ontogen"
+published:
+  crates: "0.11.0"
 repo_present: "[sksizer/rust-ontogen](../repos/sksizer-rust-ontogen.md)"
 path_present: "."
 repo_target: "[sksizer/rust-ontogen](../repos/sksizer-rust-ontogen.md)"

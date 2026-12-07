@@ -1,62 +1,107 @@
 /**
- * How the wrapper maps errors thrown by the wasm glue, with the glue mocked so
- * each shape can be thrown on demand: a refusal the wrapper has no name for, a
- * refusal with a malformed span, and an error that is not a refusal.
+ * How a refusal reaches the caller: an `EditError` whose `code` is mirrored on
+ * `name`, with a `span` in UTF-8 bytes of the input (a BOM included) when the
+ * code carries one and no `span` property otherwise; and a `YamlLoadError`
+ * with its `kind` from the loader.
  */
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-import { editYaml as editYamlWasm } from '#wasm'
-import { EditError, editYaml } from '../src/index.ts'
+import { EditError, type FieldEdit, YamlLoadError, editYaml, parseYaml } from '../src/index.ts'
 
-// Hoisted above the imports, so the wrapper loads the mock.
-vi.mock('#wasm', () => ({ editYaml: vi.fn() }))
+const enc = (s: string) => new TextEncoder().encode(s)
 
-/** A bindgen-style error: `.name` is the variant, `.span` its location. */
-function wasmError(name: string, span?: unknown): Error {
-  const err = new Error(`${name} from wasm`)
-  err.name = name
-  if (span !== undefined) Object.assign(err, { span })
-  return err
-}
-
-function thrownBy(raw: Error): unknown {
-  vi.mocked(editYamlWasm).mockImplementation(() => {
-    throw raw
-  })
+function thrownBy(source: Uint8Array | string, edits: FieldEdit[]): EditError {
   try {
-    editYaml(new Uint8Array(), [])
+    editYaml(typeof source === 'string' ? enc(source) : source, edits)
   } catch (err) {
-    return err
+    expect(err).toBeInstanceOf(EditError)
+    return err as EditError
   }
   throw new Error('expected editYaml to throw')
 }
 
-describe('errors from the wasm glue', () => {
-  beforeEach(() => {
-    vi.mocked(editYamlWasm).mockReset()
+function loadError(source: Uint8Array | string): YamlLoadError {
+  try {
+    parseYaml(source)
+  } catch (err) {
+    expect(err).toBeInstanceOf(YamlLoadError)
+    return err as YamlLoadError
+  }
+  throw new Error('expected parseYaml to throw')
+}
+
+describe('an EditError', () => {
+  test('mirrors its code on name, and is an Error', () => {
+    const err = thrownBy('a: 1\n', [{ Rename: { from: 'nope', to: 'b' } }])
+    expect(err).toBeInstanceOf(Error)
+    expect(err.code).toBe('MissingKey')
+    expect(err.name).toBe('MissingKey')
   })
 
-  test('an unnamed refusal is an EditError coded InvalidResult, span kept', () => {
-    const err = thrownBy(wasmError('EditError', { start: 1, end: 3 }))
-    expect(err).toBeInstanceOf(EditError)
-    expect(err).toMatchObject({
-      code: 'InvalidResult',
-      name: 'InvalidResult',
-      message: 'EditError from wasm',
-      span: { start: 1, end: 3 },
-    })
-  })
-
-  test('a known refusal with a malformed span keeps its code and drops the span', () => {
-    const err = thrownBy(wasmError('AmbiguousKey', { start: '1', end: 2 }))
-    expect(err).toBeInstanceOf(EditError)
-    expect((err as EditError).code).toBe('AmbiguousKey')
-    expect((err as EditError).span).toBeUndefined()
+  test('has no span property when the code carries none', () => {
+    const err = thrownBy('a: 1\n', [{ Rename: { from: 'nope', to: 'b' } }])
     expect(err).not.toHaveProperty('span')
   })
 
-  test('an error that is not a refusal is rethrown as the same object', () => {
-    const raw = wasmError('RuntimeError')
-    expect(thrownBy(raw)).toBe(raw)
+  test('a span counts UTF-8 bytes, after a BOM', () => {
+    // A BOM is 3 bytes and `é` 2, so the second `é` key starts at byte 3 + 7.
+    const err = thrownBy('﻿é: 1\nÉ: 2\n', [{ Set: { key: 'é', value: 3 } }])
+    expect(err.code).toBe('AmbiguousKey')
+    expect(err.span).toEqual({ start: 3, end: 5 })
+  })
+
+  test('KeyConflict points at the key that is already there', () => {
+    const err = thrownBy('a: 1\nb: 2\n', [{ Rename: { from: 'a', to: 'b' } }])
+    expect(err.code).toBe('KeyConflict')
+    expect(err.span).toEqual({ start: 5, end: 6 })
+  })
+
+  test('RootNotMapping spans the document', () => {
+    const err = thrownBy('- 1\n', [])
+    expect(err.code).toBe('RootNotMapping')
+    expect(err.span).toEqual({ start: 0, end: 4 })
+  })
+
+  test('UnsupportedDocument spans a leading directive', () => {
+    const err = thrownBy('%YAML 1.2\n---\na: 1\n', [])
+    expect(err.code).toBe('UnsupportedDocument')
+    expect(err.span).toEqual({ start: 0, end: 9 })
+  })
+
+  test('InvalidUtf8 gives the length of the valid prefix', () => {
+    const err = thrownBy(Uint8Array.from([0x61, 0x3a, 0x20, 0xff, 0x0a]), [])
+    expect(err.code).toBe('InvalidUtf8')
+    expect(err.message).toContain('valid up to byte 3')
+  })
+})
+
+describe('a YamlLoadError', () => {
+  for (const [kind, yaml] of [
+    ['invalid_yaml', 'a: [1\n'],
+    ['duplicate_key', 'a: 1\na: 2\n'],
+    ['collection_key', '? [a]\n: 1\n'],
+    ['key_collision', "1: a\n'1': b\n"],
+    ['multiple_documents', 'a\n---\nb\n'],
+  ] as const) {
+    test(`${kind}: ${JSON.stringify(yaml)}`, () => {
+      const err = loadError(yaml)
+      expect(err.kind).toBe(kind)
+      expect(err.name).toBe('YamlLoadError')
+    })
+  }
+
+  test('invalid_utf8 for bytes that are not UTF-8', () => {
+    expect(loadError(Uint8Array.from([0xff])).kind).toBe('invalid_utf8')
+  })
+
+  test('an alias expansion past the limit is invalid_yaml', () => {
+    const lines = ['a0: &a0 [x, x, x, x, x, x, x, x, x, x]']
+    for (let i = 1; i < 6; i++)
+      lines.push(
+        `a${i}: &a${i} [${Array(10)
+          .fill(`*a${i - 1}`)
+          .join(', ')}]`,
+      )
+    expect(loadError(lines.join('\n') + '\n').kind).toBe('invalid_yaml')
   })
 })

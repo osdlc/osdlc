@@ -29,8 +29,8 @@ to the same behaviour by the same data.
   family README plus the suite. A family with a file format or an on-disk
   protocol states it in a `SPEC.md`.
 - **Binding.** A build of one implementation for another runtime, such as
-  `@osdlc/yaml-splice`, the `yaml-splice` crate built to WebAssembly. A
-  binding is not an implementation and has no suite of its own.
+  `@osdlc/tradecraft-wasm`, a crate built to WebAssembly. A binding is not an
+  implementation and has no suite of its own.
 
 ## Rule
 
@@ -93,6 +93,31 @@ to the same behaviour by the same data.
   `pnpm --filter <package> conformance:write` for a TypeScript reference,
   `cargo run -p <crate> --example conformance-write` for a Rust one.
 - Running the generator twice writes the same bytes.
+
+### Imported suites
+
+A family that implements a published specification may hold that
+specification's own test suite, so the family is checked against the
+specification and not only against its reference. `yaml-splice` imports the
+YAML test suite.
+
+- The upstream files are copied, unchanged, into
+  `packages/conformance/<family>/upstream/<name>/`, with the upstream
+  license. Copy only the files the generator reads.
+- The family README names the upstream suite, its URL, and the release and
+  commit copied, and says how to move to a newer one.
+- The reference's generator transcribes the upstream files into section
+  files, like any other section. The expected values are upstream's, not the
+  reference's: an imported case is how the reference is checked.
+- Where the family decides differently from upstream on purpose, the case is
+  a departure. `SPEC.md` states the departure and why, and the generator
+  holds the list and writes the family's answer for those cases. A departure
+  is a decision about the specification, never a way past a bug.
+- A case an implementation fails today carries a `skip` with the reason,
+  written by the generator from its list. The implementation's test fails
+  when a skipped case passes, so the skip is removed with the fix.
+- A family with an imported suite has a `SPEC.md`, which says which
+  specification it follows and which source decides what.
 
 ### Suite format
 
@@ -198,8 +223,7 @@ migration finishes:
   family that is level now apart fails, unless the same pull request bumps
   the crate too or adds a `catchingUp` entry.
 - `unmigrated` names a library whose tests still read the other language's
-  fixtures, until its family moves here. A binding that reads the crate it
-  is built from (`@osdlc/yaml-splice`) stays on it, since it is not a family.
+  fixtures, until its family moves here.
 
 The check fails when an entry in either list is no longer needed; a
 `catchingUp` entry is stale once the versions agree, now or after the
@@ -218,7 +242,8 @@ and points here.
 
 | Family               | Implementations             | Fixture today                                                                       | Reference |
 | -------------------- | --------------------------- | ----------------------------------------------------------------------------------- | --------- |
-| agent-call           | TS, Rust `osdlc-agent-call` | `rust/osdlc-agent-call/tests/fixtures/parity.json`                                  | TS        |
+| agent-call           | TS, Rust `osdlc-agent-call` | moved: `conformance/agent-call/`, one file per section                              | TS        |
+| agent-observe        | TS, Rust `agent-observe`    | moved: `conformance/agent-observe/suite.json`                                       | TS        |
 | agent-router         | TS, Rust                    | moved: `conformance/agent-router/`, one file per section                            | TS        |
 | cli-tool             | TS, Rust `osdlc-cli-tool`   | `rust/osdlc-cli-tool/tests/fixtures/parity.json`                                    | TS        |
 | code-host            | TS, Rust                    | `rust/code-host/tests/fixtures/parity.json`                                         | TS        |
@@ -226,18 +251,18 @@ and points here.
 | command-seam         | TS, Rust                    | `rust/command-seam/tests/fixtures/parity.json`                                      | TS        |
 | config-layers        | TS, Rust                    | moved: `conformance/config-layers/suite.json`                                       | TS        |
 | corpus-schema        | TS                          | moved: `conformance/corpus-schema/suite.json`                                       | TS        |
-| detect-harness       | TS, Rust                    | `rust/detect-harness/tests/fixtures/parity.json`                                    | TS        |
+| detect-harness       | TS, Rust                    | moved: `conformance/detect-harness/suite.json`                                      | TS        |
 | etag-write           | TS, Rust                    | moved: `conformance/etag-write/suite.json`                                          | TS        |
 | fenced-lock          | TS, Rust                    | `rust/fenced-lock/tests/fixtures/parity.json`                                       | TS        |
 | file-lock            | TS, Rust `osdlc-file-lock`  | moved: `conformance/file-lock/suite.json`                                           | TS        |
 | frontmatter-lossless | Rust, TS                    | moved: `conformance/frontmatter-lossless/suite.json`                                | Rust      |
 | gfm-table            | TS, Rust `gfm-pipe-table`   | moved: `conformance/gfm-table/suite.json`                                           | TS        |
+| harness-knowledge    | TS, Rust                    | moved: `conformance/harness-knowledge/suite.json`                                   | TS        |
 | intersect            | TS, Rust `glob-intersect`   | moved: `conformance/intersect/suite.json`                                           | TS        |
 | manifest-graph       | TS, Rust                    | `rust/manifest-graph/tests/fixtures/parity.json`                                    | TS        |
 | markdown-contract    | TS, Rust                    | moved: `conformance/markdown-contract/suite.json`                                   | TS        |
 | markdown-link        | Rust, TS                    | moved: `conformance/markdown-link/suite.json`                                       | Rust      |
 | markdown-tags        | Rust, TS                    | moved: `conformance/markdown-tags/suite.json`                                       | Rust      |
-| observe              | TS, Rust `osdlc-observe`    | `rust/osdlc-observe/tests/fixtures/parity.json`                                     | TS        |
 | path-guard           | TS, Rust                    | moved: `conformance/path-guard/suite.json`                                          | TS        |
 | pr-update            | TS, Rust                    | `rust/pr-update/tests/fixtures/parity.json`                                         | TS        |
 | ref-lease            | TS, Rust                    | moved: `conformance/ref-lease/suite.json`                                           | TS        |
@@ -247,8 +272,9 @@ and points here.
 | trust-repo           | TS, Rust                    | `rust/trust-repo/tests/fixtures/parity.json`                                        | TS        |
 | typed-gh             | TS, Rust                    | `rust/typed-gh/tests/fixtures/parity.json`                                          | TS        |
 | typed-git            | TS, Rust                    | `rust/typed-git/tests/fixtures/parity.json`                                         | TS        |
+| yaml-splice          | Rust, TS                    | moved: `conformance/yaml-splice/`, one file per section, two imported               | Rust      |
 
 Paths are under `packages/`. Many of these families exist only on local
-`rust-twin/*` branches so far. `yaml-splice` is a binding and is not listed.
+`rust-twin/*` branches so far.
 The `markdown-contract` corpus was the input set for both implementations and
 moved as one section of its suite.

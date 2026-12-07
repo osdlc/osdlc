@@ -13,12 +13,15 @@ import {
   type TodoItem,
 } from './explain.ts'
 import type { Plan, Receipt } from './plan.ts'
+import { summarize } from './results.ts'
 import { decidePlan } from './run.ts'
 import type { Candidate, Objection } from './types.ts'
 import {
   ACTIONS,
   type Action,
   type CandidateView,
+  type CleanRow,
+  type CleanView,
   type LegendRow,
   type PlanView,
   type ReceiptView,
@@ -26,8 +29,8 @@ import {
   type Tally,
 } from './web/model.ts'
 
-/** Writes an id with the home folder as `~`, as the text output does. Default: as it is. */
-export type Tilde = (id: string) => string
+export type { Tilde } from './web/names.ts'
+import type { Tilde } from './web/names.ts'
 
 const asIs: Tilde = (id) => id
 
@@ -480,5 +483,67 @@ export function receiptView(
     failed: steps.filter((s) => s.result === 'failed').length,
     skipped: steps.filter((s) => s.result === 'skipped').length,
     legend: legend.list(),
+    summary: summarize(receipt, { plan, tilde }),
+  }
+}
+
+/**
+ * What a clean from the web view ran, or would run, from its receipt: each
+ * step's row, sized from the survey's `plan`; each held or protested row a
+ * tick allowed, with its protests; each `lost` row; and each ticked row the
+ * re-check left out.
+ */
+export function cleanView(
+  receipt: Receipt,
+  plan: Plan,
+  opts: { clean: number; survey: number; tilde?: Tilde; receiptName?: string },
+): CleanView {
+  const tilde = opts.tilde ?? asIs
+  const byId = new Map(plan.candidates.map((c) => [c.id, c]))
+  const rowOf = (id: string, owner: string): CleanRow => {
+    const c = byId.get(id)
+    return {
+      id,
+      label: tilde(id),
+      owner: c?.owner ?? owner,
+      cost: c?.costDescription ?? null,
+      bytes: c?.bytes ?? null,
+    }
+  }
+  const run = receipt.steps.map((s) => rowOf(s.id, s.owner))
+  const total = emptyTally()
+  const byPlugin = new Map<string, Tally>()
+  for (const r of run) {
+    add(total, r.bytes)
+    if (!byPlugin.has(r.owner)) byPlugin.set(r.owner, emptyTally())
+    add(byPlugin.get(r.owner)!, r.bytes)
+  }
+  const allowed = run.flatMap((r) => {
+    const held = byId.get(r.id)?.held === true
+    const protests = plan.objections
+      .filter((o) => o.candidate === r.id && o.level === 'protest' && !plan.allow.includes(o.code))
+      .map(({ by, code, reason }) => ({ by, code, reason: tildeText(reason, tilde) }))
+    return held || protests.length > 0 ? [{ ...r, held, protests }] : []
+  })
+  return {
+    kind: 'clean',
+    clean: opts.clean,
+    survey: opts.survey,
+    dryRun: receipt.status === 'dry-run',
+    run,
+    total,
+    byPlugin: [...byPlugin].map(([plugin, t]) => ({ plugin, ...t })),
+    allowed,
+    lost: run.filter((r) => r.cost === 'lost'),
+    dropped: receipt.dropped.map((d) => ({
+      id: d.id,
+      label: tilde(d.id),
+      reason: d.reason,
+      detail: tildeText(d.detail, tilde),
+    })),
+    warnings: [...receipt.warnings],
+    ...(opts.receiptName === undefined || receipt.status === 'dry-run'
+      ? {}
+      : { receipt: { name: opts.receiptName, view: receiptView(receipt, plan, { tilde }) } }),
   }
 }

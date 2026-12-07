@@ -266,6 +266,8 @@ fn stringify(value: &Value, ctx: &Ctx) -> Result<String, RenderError> {
         Value::Null => Ok("null".to_string()),
         Value::Bool(b) => Ok(if *b { "true" } else { "false" }.to_string()),
         Value::Int(i) => Ok(i.to_string()),
+        // `yaml@2` writes a `bigint` as its decimal digits.
+        Value::BigInt(n) => Ok(n.to_string()),
         Value::Float(f) => Ok(js_float_to_string(*f)),
         Value::Str(s) => stringify_string(s, ctx),
         Value::Seq(items) => stringify_seq(items, ctx),

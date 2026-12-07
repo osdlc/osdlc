@@ -391,7 +391,7 @@ export function cleanCommand<G extends FlagSpec = Record<never, never>>(
     output: CleanOutputSchema,
     kind: 'clean',
     destructive: true,
-    exits: { 1: 'a store could not be removed' },
+    exits: { 1: 'a store could not be removed, or any other failure' },
     exposureOf: ({ flags }) => (chosenOf(flags).size > 0 ? 'cli-only' : 'all'),
     async run({ flags }, ctx: CommandContext) {
       const chosen = chosenOf(flags)

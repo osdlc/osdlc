@@ -164,9 +164,11 @@ export function scanTaggedProcesses(
       cwd: '/',
     })
     // `ps -p` exits 1 when none of the pids is left: they all exited, so none is running.
+    // A run that never exited (a timeout, a failed spawn) also reads exit code 1, as a
+    // stand-in: it tells nothing, so it is "could not tell".
     if (
-      withoutEnv.exitCode !== 0 &&
-      !(withoutEnv.exitCode === 1 && withoutEnv.stdout.trim() === '')
+      withoutEnv.neverExited === true ||
+      (withoutEnv.exitCode !== 0 && !(withoutEnv.exitCode === 1 && withoutEnv.stdout.trim() === ''))
     )
       return null
     return parsePsEnvironment(withEnv.stdout, withoutEnv.stdout)

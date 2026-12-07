@@ -1,0 +1,4 @@
+x-abstract: "yes"
+type: object
+properties:
+  title: { type: string }

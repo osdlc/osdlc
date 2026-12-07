@@ -15,6 +15,18 @@ It runs only when a person runs it: there is no scheduled or unattended run
 The design it is heading to, descriptors and loadable plugins included, is the
 [system description](../../../docs/architecture/host-cleaner-system.md).
 
+## Install
+
+```sh
+npx @osdlc/workstation-cleaner status
+# or
+npm install --global @osdlc/workstation-cleaner
+workstation-cleaner plan
+```
+
+Node 22.22.2 or later (or 24.15.0+, or 26+). `status` and `plan` delete
+nothing; `clean` asks first, and `serve` opens a local web view.
+
 ## Phases
 
 Plugins run in the order they are given. The command line runs the shipped
@@ -66,8 +78,8 @@ export default definePlugin({
 | decide | core | `refuse` blocks, `protest` needs `--allow <code>`, `note` does not gate |
 | re-check | core | discovers and objects again; a candidate now refused is `blocked`, a protest not granted `not-allowed`, a vanished one `gone`, one whose evidence moved, that its owner holds now and did not in the plan, or a `capped` one that grew, `changed`; a plan with a candidate whose owner is no known plugin throws `StalePlan` |
 | prepare | every plugin | before the delete; a throw stops only that candidate, a `FatalRun` stops the run. `ctx.run` holds the candidates the run deletes. A returned sentence is kept in the step's `prepared`, even if the candidate then fails |
-| delete | the owner | returns the receipt sentence |
-| deleted | every other plugin | after the delete; best effort, failures are in the receipt |
+| delete | the owner | returns the receipt sentence, or `{ text, outcome?, freed? }` (see [What a delete came to](#what-a-delete-came-to)) |
+| deleted | every other plugin | after the delete; best effort, failures are in the receipt. Returns `{ outcome: 'not-tracked', text? }` when it keeps no record of the candidate, which the receipt notes and is not an error |
 
 Any hook may answer straight away or return a promise. The core awaits each
 one in turn, one plugin at a time, so `survey`, `recheck` and `clean` return
@@ -211,6 +223,19 @@ candidates dropped as `gone`, so a caller that passes only some plugins passes
 ```ts
 clean(saved, [git], ctx, { known: ['git', 'cargo'] }) // cargo's candidates are `gone`
 ```
+
+`clean`'s `onProgress` option is called with each step as it happens (a
+`CleanEvent`): the re-check's survey events, then `checked` with how many run
+and how many were dropped, then each candidate's `step`, `running` and then
+its result. `recheck` takes the survey's options as a fifth argument. Its
+`signal` option stops the run between candidates once aborted: the one
+deleting finishes, and each after it is `skipped` ("the run stopped:
+interrupted"), so the receipt ends `failed`.
+
+A receipt's `status` is `failed` when any row's step failed or was skipped.
+Its `outcome` says how much was done: `done`, `partly-done`, `nothing-deleted`
+or `stopped`. Rows the re-check left out (`dropped`) count only in `outcome`,
+so `status: complete` can come with `outcome: partly-done`.
 
 What a plan runs uses repo-cleaner's words, with their meaning:
 
@@ -358,6 +383,7 @@ without it to the kit it builds; a kit no run has bound removes nothing.
 | `kit.onPath(program)` | Whether a program is on PATH. |
 | `kit.candidate({ kind, path \| ref, ... })` | A candidate with its id (`<kind>:<path>` or `<kind>:<ref>`) and the plugin as owner. |
 | `kit.run(argv, { signal, check })` | Runs a program through `@osdlc/command-seam`, with a time limit (`RUN_LIMIT_MS`, 30 seconds) and stopped when `ctx.signal` aborts; `ok` when it exited 0, a `CommandFailed` throw with `check`. |
+| `kit.removeFolder(path, ctx?)` | `kit.remove`, answered as `delete` may answer: `{ text, outcome: 'removed', freed }` with the bytes measured just before (no `freed` when they could not be read), or `{ text, outcome: 'already-gone' }`. Return it from `delete`. |
 | `kit.remove(path, ctx?)` | Removes a folder only if it is still inside the plugin's roots, is one of its self roots, or is inside a target or a linked worktree of one (as in [containment](#paths-refs-and-containment)) by its real path, as the core bound them this run; checks it is gone and returns the receipt sentence. Where something in it may not be removed, its read-only folders and files are made writable and the removal tried once more. It removes nothing in a survey's hooks before that survey binds it, in a ref candidate's `delete`, or once `clean` is over. With `ctx`, it removes nothing once `ctx.signal` has aborted, and given `delete`'s `ctx` it holds to that call's bounds even while another run binds the same plugin. |
 
 `idleHoursSetting` is the `idleHours` setting: a plugin that declares it
@@ -378,6 +404,33 @@ walk that finishes at the re-check does not read as `changed`.
 A candidate whose delete takes whatever is there by then, as a prune does, sets
 `capped: true`. The re-check drops one whose `bytes` are more than the plan
 showed as `changed`; fewer are fine.
+
+### What a delete came to
+
+`delete` may return a plain string, the receipt sentence, or an object that
+says more:
+
+```ts
+delete: (c, ctx) => ({ text: `removed ${c.path}`, outcome: 'removed', freed: 1_234_567 })
+```
+
+| Field | Meaning |
+| --- | --- |
+| `text` | The receipt sentence, as a string answer is. |
+| `outcome` | `removed`: it deleted something. `already-gone`: there was nothing left to delete. `freed-nothing`: it ran, as a prune or a cache command does, and took no space back. Leave it out when you cannot tell. |
+| `freed` | Bytes it freed, measured: a folder's size just before it went, or a cache's size before less its size after. |
+
+The receipt keeps them on the step (`outcome`, `freed`), and the results every
+view shows count on them: the headline's freed total, and the cards for
+deleted, already gone and freed nothing. `kit.removeFolder` answers this way.
+An unknown `outcome` or a `freed` that is not a count of bytes is dropped; a
+string answer is still a whole answer. `DELETE_OUTCOMES` lists the outcomes.
+
+A `deleted` hook that had nothing to do because it keeps no record of the
+candidate returns `{ outcome: 'not-tracked', text? }`, as the `orca` plugin
+does when Orca had already let the worktree go. The receipt records it beside
+the plugin (`notified[].outcome`), and the results list it as a note, not an
+error. A throw is still an error.
 
 ### Explaining states
 
@@ -1085,7 +1138,7 @@ workstation-cleaner clean [--plan plan.json] [--pick <id>] [--spare <id|name|glo
 workstation-cleaner config [--format json]   # every plugin's effective settings
 workstation-cleaner plugins [target...] [--format json]   # every plugin: where it came from, detected or why not, its roots
 workstation-cleaner report <plan.json|receipt.json> [-o out.html] [--plan plan.json] [--raw]   # one HTML file; deletes nothing
-workstation-cleaner serve [target...] [--port N] [--no-open]   # a read-only web view; deletes nothing
+workstation-cleaner serve [target...] [--port N] [--no-open]   # a local web view; cleans only the rows you tick, once you confirm
 ```
 
 `report` writes a saved plan, or a receipt, as one HTML file with its styles
@@ -1114,8 +1167,63 @@ share one survey and see the same progress. A Raw JSON button on the survey
 and on each receipt shows the plan, as `plan -o` would save it, or the
 receipt's data, re-formatted, with Copy and Download; each row's `raw` fold shows its own
 part. The data is fetched only when asked for. A library caller gets the same
-steps from `survey(plugins, ctx, { onProgress })`. It has no clean: nothing on the page deletes. It takes
+steps from `survey(plugins, ctx, { onProgress })`. It takes
 `status`'s flags for which plugins and targets it surveys.
+
+The survey deletes nothing. To clean from the page, tick rows of the last
+survey and press Clean:
+
+- Every row the clean could delete has a tick. A refused row has none, with
+  its reason shown as before, and so has a row that waits on one that cannot
+  be cleaned.
+- The group ticks take the rows of a plugin or a cost, and "All shown that
+  delete by default" takes every such row; Clear unticks all. A group tick
+  takes only the rows the filters show that delete by default, never a held
+  or protested one. The bar shows how many rows are ticked, their size, and
+  how many of them the filters hide.
+- A row held for review (by its plugin, or a `lost` cost) or protested is
+  ticked on its own. That tick is a yes for that row alone, as answering yes
+  in `clean -i` is: its protest codes are allowed for it and for no other
+  row, at delete time too. A row that waits on a row inside it (`blocked`)
+  runs only when that row is ticked too.
+- Clean first runs a dry run of the ticked rows on the server: the same
+  re-check `clean --plan` runs. A panel lists every row it would delete, with
+  its plugin, cost and size (folded past 20 rows, and marking any the filters
+  hide), then the size by plugin, each held or protested row you say yes to
+  with its protests, each `lost` row, and each ticked row the re-check left
+  out, with why. Nothing is deleted until you press Delete there.
+- Delete sends only the rows the dry run said would run; the server refuses
+  any row, or any yes, the last dry run of that survey did not show. It
+  checks them once more and deletes them as `clean --plan` does, with the
+  same re-check, fingerprints, receipt and run-log line; a row that changed
+  since is left out, never another added. The page shows each step as it
+  runs, then the receipt, with a link to it in History, and runs the survey
+  again.
+- Ctrl-C while a clean runs says so in the terminal and stops it after the
+  row it is deleting: the rest are skipped, the receipt ends `failed` with
+  its run-log line, and the server exits once the clean has stopped. During
+  the re-check it says so, and the clean stops before it deletes any row. A
+  second Ctrl-C (or SIGTERM) does not cut a delete short; a third quits at
+  once, for a delete that hangs, and leaves that clean's receipt `running`.
+
+The browser sends `POST /api/clean` the survey's number, the ticked ids and,
+per protest code, the held rows it is allowed for; never a plan. The server
+uses the plan it kept from that survey. It refuses a survey that is not the
+last to end (a survey that fails leaves none), or that a clean has run from
+since; a real clean of rows its last dry run did not show; an id that survey did not
+find, or that it refused; an allow for a row not ticked or for a code the row
+does not carry; and any request while a survey or another clean runs. The
+route takes the bearer token, JSON only, and checks Host, Origin and
+`Sec-Fetch-Site` as every route does. The receipt goes to the state folder's
+`receipts/`, as `clean`'s does. A real clean also saves the plan of the rows
+you ticked in the state folder's `plans/` as `plan-<time>.json`, once its
+first receipt is written: the survey's plan with those rows as its selection.
+The receipt names that file as `clean --plan`'s names its plan, so History
+shows a web receipt's sizes and reasons as it does a CLI one's. The file keeps
+none of the page's yeses: `clean --plan` on it runs only the ticked rows, and
+a held or protested one among them needs its yes again (`-i` or `--allow`). A
+dry run saves nothing. A library caller gets the same progress from
+`clean(plan, plugins, ctx, { onProgress })`.
 `node scripts/demo-home.mjs <folder>` in this package builds a demo home with
 repositories, worktrees, build folders and editor state to try it on.
 

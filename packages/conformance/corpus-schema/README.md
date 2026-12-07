@@ -2,8 +2,8 @@
 
 A format for what a [corpus](../../../docs/terms/corpus.md), a folder of Markdown notes and the
 files they link to, can declare about itself. A root file (`<name>.corpus-schema.md`, `.yaml` or
-`.json`) marks the folder and names the corpus. Each type is a folder at the corpus root holding
-a JSON Schema named after it, and each record is a Markdown, YAML or JSON file in that folder. Links between records are relative Markdown links.
+`.json`) marks the folder and names the corpus. Each type is a folder in `_schema/` holding a JSON Schema named after it, and each record is a
+Markdown, YAML or JSON file in the folder at the corpus root with the type's name. Links between records are relative Markdown links.
 
 The spec has levels. Level 0 is any folder of linked notes. Level 1 adds the root file, types and
 records. Level 2 gives every type a schema. [SPEC.md](SPEC.md) states the format, version 0.
@@ -46,9 +46,15 @@ those `node_modules/` folders. The `_references/` copies were written with `corp
 
 `corpora/extends-flatten*` cover how `x-extends` merges a chain's fields before a closing keyword.
 `corpora/xref-*` cover `x-ref` lists of types and the `id` and `wikilink` forms of `x-ref-form`.
-`corpora/root-*` cover the root file's name, `corpora/types-root-only` type folders below the
+`corpora/root-*` cover the root file's name, `corpora/types-root-only` a schema file below the
 root, and `corpora/wikilink-*` wikilinks that hold a path, bare names and how far a wikilink
 reaches.
+
+`corpora/schema-*` cover `_schema/`: where a type and its other files sit, a schema file left
+outside it, and `x-abstract` for a type with no type folder, in one corpus and in a parent.
+
+`corpora/files-*` cover `x-files`: the two lists and their patterns, a list that is absent or
+empty, a chain of types that each have a list, and values that are not two lists of patterns.
 
 Each root file is named after its corpus: the case's folder name, the nested folder's name, or the
 package name without its scope for a corpus that is a package.

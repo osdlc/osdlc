@@ -14,7 +14,7 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 
 import {
   EXIT,
@@ -32,6 +32,7 @@ import {
 } from '@osdlc/cli-tool'
 import { mayContribute, type ArchiveOptions, type Kind } from '@osdlc/repo-cleaner'
 import { stripControls } from '@osdlc/ux'
+import { z } from 'zod'
 
 import { DEFAULT_AGENT_FOLDERS } from './agent-folders.ts'
 import { core, shellQuote, type Explanation } from './explain.ts'
@@ -64,7 +65,7 @@ import type { VarValue, Vars } from './descriptor/vars.ts'
 import { gitDefinition, gitDefinitionWith } from './git.ts'
 import { pluginKit } from './kit.ts'
 import { parseSaved, planFor, reportHtml } from './report.ts'
-import { serve, type DataSource } from './serve/index.ts'
+import { Refused, serve, type DataSource } from './serve/index.ts'
 import {
   PackageError,
   PackageLoadError,
@@ -124,8 +125,12 @@ import {
   type PluginDefinition,
   type RunCtx,
 } from './types.ts'
-import { planView, receiptView } from './view.ts'
+import { summarize, summaryText } from './results.ts'
+import { cleanView, planView, receiptView } from './view.ts'
 import type {
+  CleanProgressEvent,
+  CleanStatus,
+  CleanView,
   HistoryView,
   LogEntry,
   ProgressEvent,
@@ -200,7 +205,7 @@ const PHASES = `phases:
   ${NAME} config   print the effective settings of every plugin
   ${NAME} plugins  list every plugin: where it came from, detected or why not, its roots
   ${NAME} report   a saved plan or receipt as one HTML file
-  ${NAME} serve    a local, read-only web view: plugins, the survey, the receipts`
+  ${NAME} serve    a local web view: plugins, the survey, the receipts; tick rows to clean`
 
 /** What the bare command prints: the phases, and that nothing ran. */
 const OVERVIEW = `${NAME} finds what on this machine can go (worktrees and branches whose
@@ -220,7 +225,7 @@ It works in phases, as repo-cleaner does. Nothing is deleted until clean.
 \`${NAME} config\` prints each plugin's settings and where each value came from.
 \`${NAME} plugins\` lists each plugin, whether it applies here and why not, and its roots.
 \`${NAME} report plan.json -o plan.html\` writes a plan or a receipt as a web page.
-\`${NAME} serve\` opens a read-only web view of all of it; it deletes nothing.
+\`${NAME} serve\` opens a web view of all of it, where ticked rows can be cleaned.
 
 Nothing ran. Name a phase; \`${NAME} <phase> --help\` shows its options.
 `
@@ -419,9 +424,11 @@ const serveCli = () =>
   defineCli({
     name: `${NAME} serve`,
     summary:
-      'Open a local, read-only web view: each plugin and its settings, the survey status runs ' +
+      'Open a local web view: each plugin and its settings, the survey status runs ' +
       '(on a button), and the receipts and run log. Serves 127.0.0.1 only, signed in by a link ' +
-      'that works once. It deletes nothing: there is no clean on the page.',
+      'that works once. The survey deletes nothing. Rows ticked on the page are cleaned as ' +
+      '`clean --plan` cleans a saved plan: checked again, shown, and deleted only once confirmed; ' +
+      'a ticked held row is a yes for that row alone, as in `clean -i`.',
     autoHelp: false,
     positionals: TARGETS,
     flags: {
@@ -475,6 +482,8 @@ export interface MainDeps {
    * when it is not known. Defaults to the password entry's.
    */
   accountHome?: string | null | undefined
+  /** Ends the process, as `serve` does on a third Ctrl-C while a clean runs. Defaults to `process.exit`. */
+  exit?: (code: number) => void
 }
 
 const PAUSE = new Int32Array(new SharedArrayBuffer(4))
@@ -1818,24 +1827,13 @@ function renderPreview(d: Decision, home: string, archived: readonly string[]): 
   return block(lines) + push + `would delete: ${d.run.length} item(s)\n`
 }
 
-/** `text` under a receipt row: every line indented, as a `CommandFailed`'s stderr runs over several. */
-const underRow = (text: string): string => `          ${text.replace(/\n/g, '\n          ')}`
-
-function renderReceipt(r: Receipt, path: string, home: string): string {
-  const lines: string[] = []
-  for (const s of r.steps) {
-    lines.push(
-      `  ${s.result === 'ok' ? 'done' : s.result.toUpperCase().padEnd(7)} ${tildeId(s.id, home)}`,
-      underRow(s.delete ?? s.error ?? ''),
-    )
-    for (const p of s.prepared ?? []) lines.push(underRow(p))
-    for (const n of s.notified)
-      if (n.error !== null) lines.push(underRow(`${n.plugin}: ${n.error}`))
-  }
-  for (const x of r.dropped) {
-    lines.push(`  skip    ${tildeId(x.id, home)}`, underRow(`${x.reason}: ${x.detail}`))
-  }
-  return block(lines) + `receipt: ${stripControls(path)} (${r.status})\n`
+/** What a clean did, as the results every view shows (see `results.ts`), then where its receipt is. */
+function renderReceipt(r: Receipt, path: string, home: string, plan?: Plan): string {
+  const summary = summarize(r, { plan, tilde: (id) => tildeId(id, home) })
+  return (
+    stripControls(summaryText(summary), { newline: true }) +
+    `receipt: ${stripControls(path)} (${r.status})\n`
+  )
 }
 
 const stamp = (d: Date): string => d.toISOString().replace(/[:.]/g, '-')
@@ -1908,6 +1906,35 @@ function refuseChangedDescriptors(plan: Plan, loaded: readonly LoadedDescriptor[
     )
   }
 }
+
+/** The context a saved plan runs in: its own targets, ignores and allows, and this run's settings. */
+function planContext(
+  plan: Plan,
+  config: Config,
+  v: SweepValues,
+  ctx: CliContext,
+  deps: MainDeps,
+): RunCtx {
+  const home = homeOf(ctx)
+  return {
+    cwd: ctx.cwd,
+    targets: plan.targets,
+    targetsGiven: plan.targetsGiven,
+    ...(home === '' ? {} : { home }),
+    ...homeGuard(v.plugin, config, deps),
+    allow: plan.allow,
+    ignore: ignoreFor(config, v.ignore, ctx),
+    agentFolders: agentFoldersFor(config, ctx),
+  }
+}
+
+/** Where a clean writes its receipt when not told: the state folder's `receipts/`. */
+const receiptIn = (dirs: HostDirs, now: Date): string =>
+  join(dirs.state, 'receipts', `receipt-${stamp(now)}.json`)
+
+/** Where the web view saves the plan a clean runs, beside `receipts/`: the state folder's `plans/`. */
+const planIn = (dirs: HostDirs, now: Date): string =>
+  join(dirs.state, 'plans', `plan-${stamp(now)}.json`)
 
 async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps): Promise<number> {
   const name = `${NAME} clean`
@@ -1984,16 +2011,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
     } else {
       plan = saved.plan
       source = saved.source
-      cctx = {
-        cwd: ctx.cwd,
-        targets: plan.targets,
-        targetsGiven: plan.targetsGiven,
-        ...(home === '' ? {} : { home }),
-        ...homeGuard(v.plugin, config, deps),
-        allow: plan.allow,
-        ignore: ignoreFor(config, v.ignore, ctx),
-        agentFolders: agentFoldersFor(config, ctx),
-      }
+      cctx = planContext(plan, config, v, ctx, deps)
       const checked = await recheck(plan, plugins, cctx, known)
       writeWarnings(ctx, name, surveyWarnings(checked.survey))
       notes = notesOf(checked.survey)
@@ -2056,10 +2074,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
     }
   }
 
-  const receiptPath =
-    v.receipt === undefined
-      ? join(dirs.state, 'receipts', `receipt-${stamp(now)}.json`)
-      : resolve(ctx.cwd, v.receipt)
+  const receiptPath = v.receipt === undefined ? receiptIn(dirs, now) : resolve(ctx.cwd, v.receipt)
   let receipt: Receipt
   try {
     mkdirSync(dirname(receiptPath), { recursive: true })
@@ -2081,7 +2096,7 @@ async function runClean(argv: readonly string[], ctx: CliContext, deps: MainDeps
   ctx.io.stdout(
     json
       ? `${JSON.stringify({ receiptPath, notes, receipt }, null, 2)}\n`
-      : renderReceipt(receipt, receiptPath, home),
+      : renderReceipt(receipt, receiptPath, home, plan),
   )
   return receipt.status === 'failed' ? EXIT_STEP_FAILED : EXIT.ok
 }
@@ -2143,13 +2158,18 @@ function receiptEntries(dir: string): ReceiptEntry[] {
     .map((n): ReceiptEntry => {
       try {
         const r = ReceiptSchema.parse(JSON.parse(readFileSync(join(dir, n), 'utf8')))
+        // With its plan, as the receipt view reads it, so both say the same sizes.
+        const summary = summarize(r, { plan: planFor(r) })
         return {
           name: n,
           startedAt: r.startedAt,
           status: r.status,
+          outcome: summary.outcome,
+          headline: summary.headline,
           source: r.plan,
           steps: r.steps.length,
-          deleted: r.steps.filter((s) => s.result === 'ok').length,
+          deleted: summary.counts.deleted,
+          notDone: r.steps.filter((s) => s.result !== 'ok').length,
           failed: r.steps.filter((s) => s.result === 'failed').length,
           error: null,
         }
@@ -2159,9 +2179,12 @@ function receiptEntries(dir: string): ReceiptEntry[] {
           name: n,
           startedAt: null,
           status: null,
+          outcome: null,
+          headline: null,
           source: null,
           steps: 0,
           deleted: 0,
+          notDone: 0,
           failed: 0,
           error,
         }
@@ -2215,18 +2238,44 @@ function receiptFile(dir: string, name: string): string | null {
   }
 }
 
+/** The body of `POST /api/clean`: `CleanRequest` in `web/model.ts`. */
+const CleanRequestSchema = z
+  .object({
+    run: z.number().int().nonnegative(),
+    ids: z.array(z.string()),
+    allow: z.record(z.string(), z.array(z.string())),
+    dryRun: z.boolean(),
+    leftOut: z.array(z.string()).optional(),
+  })
+  .strict()
+
 /**
  * What the web view reads, from the same functions as `plugins`, `config` and
- * `plan`, and the receipts and log in the state folder. Nothing here deletes:
- * the survey is `plan`'s, which stops before `clean`.
+ * `plan`, and the receipts and log in the state folder. The survey is
+ * `plan`'s, which stops before `clean`. Only `clean` deletes: it runs the
+ * ticked rows of the last survey's plan as `clean --plan` runs a saved one,
+ * with `clean -i`'s yes per row for each held row ticked.
  */
+/** {@link webData}'s answer: the routes' data, and the clean running, for a server that stops. */
+export interface WebData extends DataSource {
+  /**
+   * The clean running now: whether it is a dry run, and its rows done of
+   * rows to run, `total` null while it re-checks; null when none runs.
+   */
+  cleanRunning(): { dryRun: boolean; done: number; total: number | null } | null
+  /** Settles once no clean runs. */
+  settled(): Promise<void>
+}
+
 export function webData(
   v: SweepValues,
   positionals: readonly string[],
   ctx: CliContext,
   deps: MainDeps = {},
   dirs: HostDirs | undefined = resolveDirs(ctx),
-): DataSource {
+  /** `signal` stops a clean between rows, as Ctrl-C does. */
+  options: { signal?: AbortSignal | undefined } = {},
+): WebData {
   const home = homeOf(ctx)
   const tilde = (id: string): string => tildeId(id, home)
   const receipts = dirs === undefined ? null : join(dirs.state, 'receipts')
@@ -2247,8 +2296,36 @@ export function webData(
       }
     | undefined
   const since = (began: number): number => Math.round(performance.now() - began)
-  // The plan of the last survey to end, for its raw JSON.
-  let ended: { run: number; plan: Plan } | undefined
+  // The plan of the last survey to end, for its raw JSON and for a clean.
+  // `cleaned` once a clean has run from it: its rows are no longer what it says.
+  // `dry` is its last dry run's rows that would run and their grants: a real
+  // clean takes no row, and no yes, that a dry run did not show.
+  let ended:
+    | {
+        run: number
+        plan: Plan
+        cleaned: boolean
+        /** The last dry run: the rows it would run, each yes it showed, and the ticked rows it left out. */
+        dry?: { ids: Set<string>; granted: Map<string, Set<string>>; dropped: Dropped[] }
+      }
+    | undefined
+  // One clean at a time, and never beside a survey: a dry run checks again
+  // as a real one does. The last clean's events stay until the next starts.
+  let cleans = 0
+  let cleaning:
+    | {
+        run: number
+        survey: number
+        dryRun: boolean
+        began: number
+        startedAt: string
+        events: CleanProgressEvent[]
+        state: 'running' | 'done' | 'failed'
+        tookMs?: number
+        error?: string
+        answer: Promise<unknown>
+      }
+    | undefined
   const readReceipt = (file: string): unknown => {
     const path = receipts === null ? null : receiptFile(receipts, file)
     return path === null ? null : (JSON.parse(readFileSync(path, 'utf8')) as unknown)
@@ -2275,6 +2352,9 @@ export function webData(
       return { document: r.document, settings: r.settings, warnings: r.warnings }
     },
     survey() {
+      if (cleaning?.state === 'running') {
+        throw new Refused('a clean is running; survey again when it ends', 409)
+      }
       if (current?.state === 'running') return current.answer
       const began = performance.now()
       const number = ++runs
@@ -2292,11 +2372,13 @@ export function webData(
             plugins: s.plugins,
           })
           Object.assign(run, { state: 'done', tookMs: since(began) })
-          ended = { run: number, plan: s.plan }
+          ended = { run: number, plan: s.plan, cleaned: false }
           return { ...view, run: number }
         },
         (err: unknown) => {
           Object.assign(run, { state: 'failed', tookMs: since(began), error: errorText(err) })
+          // The last survey failed: no earlier one stands in for it.
+          ended = undefined
           throw err
         },
       )
@@ -2347,6 +2429,238 @@ export function webData(
     async receiptRaw(file: string) {
       return readReceipt(file)
     },
+    async clean(body: unknown): Promise<CleanView> {
+      const asked = CleanRequestSchema.safeParse(body)
+      if (!asked.success) {
+        throw new Refused(
+          'send {"run": <survey>, "ids": [<id>...], "allow": {"<code>": [<id>...]}, "dryRun": <bool>}',
+          400,
+        )
+      }
+      const { run: surveyed, allow, dryRun } = asked.data
+      if (current?.state === 'running') {
+        throw new Refused('a survey is running; clean when it ends', 409)
+      }
+      if (cleaning?.state === 'running') {
+        throw new Refused('another clean is running; wait for it to end', 409)
+      }
+      if (options.signal?.aborted === true) throw new Refused('the server is stopping', 409)
+      const kept = ended
+      if (kept === undefined || kept.run !== surveyed) {
+        throw new Refused(`survey ${surveyed} is not the last to end; run the survey again`, 409)
+      }
+      if (kept.cleaned) {
+        throw new Refused(`a clean has run since survey ${surveyed}; run the survey again`, 409)
+      }
+      const plan = kept.plan
+      const byId = new Map(plan.candidates.map((c) => [c.id, c]))
+      const ids = [...new Set(asked.data.ids)]
+      if (ids.length === 0) throw new Refused('tick at least one row', 400)
+      for (const id of ids) {
+        const c = byId.get(id)
+        if (c === undefined) throw new Refused(`${tilde(id)} is not in survey ${surveyed}`, 400)
+        // As `clean -i` shows a refused row but does not let it be ticked.
+        if (standing(c, plan.objections) === 'refused') {
+          throw new Refused(`${tilde(id)} is refused; it cannot be ticked`, 400)
+        }
+      }
+      // Each yes covers its own row only, as an answer in `clean -i` does.
+      const granted = new Map<string, Set<string>>()
+      for (const [code, rows] of Object.entries(allow)) {
+        for (const id of rows) {
+          if (!ids.includes(id)) {
+            throw new Refused(`the allow for ${code} names ${tilde(id)}, which is not ticked`, 400)
+          }
+          const carries = plan.objections.some(
+            (o) => o.candidate === id && o.level === 'protest' && o.code === code,
+          )
+          if (!carries) throw new Refused(`${tilde(id)} carries no protest ${code}`, 400)
+          granted.set(code, (granted.get(code) ?? new Set()).add(id))
+        }
+      }
+      if (!dryRun) {
+        // Only what the confirmation showed: the last dry run's rows, each with its own yes.
+        const shown = kept.dry
+        const unseen = ids.find((id) => shown?.ids.has(id) !== true)
+        if (unseen !== undefined) {
+          throw new Refused(
+            `${tilde(unseen)} was not in the last dry run of survey ${surveyed}; run a dry run of these rows first`,
+            409,
+          )
+        }
+        // A dry run runs a row only with a yes to each protest it carries, so this follows
+        // from the ids today; it is kept so a yes can never widen what was shown.
+        for (const [code, rows] of granted) {
+          const unshown = [...rows].find((id) => shown?.granted.get(code)?.has(id) !== true)
+          if (unshown !== undefined) {
+            throw new Refused(
+              `the yes to ${code} for ${tilde(unshown)} was not in the last dry run; run a dry run of these rows first`,
+              409,
+            )
+          }
+        }
+      }
+      // The receipt and the log need the folders; a dry run writes neither.
+      if (!dryRun && dirs === undefined) throw new Error(NO_HOME)
+      const number = ++cleans
+      const began = performance.now()
+      const run = {
+        run: number,
+        survey: surveyed,
+        dryRun,
+        began,
+        startedAt: new Date().toISOString(),
+        events: [] as CleanProgressEvent[],
+        state: 'running' as 'running' | 'done' | 'failed',
+        answer: Promise.resolve() as Promise<unknown>,
+      }
+      cleaning = run
+      const answer = (async (): Promise<CleanView> => {
+        const now = new Date()
+        if (!dryRun) refuseUnread(v, ctx, dirs)
+        const set = await setUp(v, ctx, deps, { dirs, strict: true })
+        refuseFailed(set.failed)
+        refuseChangedDescriptors(plan, set.loaded)
+        // As `clean -i` makes it: the ticked rows selected, and each code a tick allowed.
+        const codes = [...granted.keys()].filter((code) => !plan.allow.includes(code))
+        const chosen: Plan = { ...plan, select: ids, pick: [], allow: [...plan.allow, ...codes] }
+        const cctx = planContext(chosen, set.config, v, ctx, deps)
+        const receiptPath = dryRun ? undefined : receiptIn(dirs!, now)
+        // The plan of the ticked rows, saved so the receipt names a file as
+        // `clean --plan`'s does, and History can size and explain its rows. It
+        // keeps the survey's `allow`, not the ticks' yeses: run again with
+        // `clean --plan`, a held or protested row needs its yes again.
+        const planPath = dryRun ? undefined : planIn(dirs!, now)
+        const source = planPath ?? `(web view: survey ${surveyed})`
+        let planError: string | undefined
+        let planSaved = false
+        // Only once the receipt is there, so no plan is left without one.
+        const savePlan = (): void => {
+          if (planPath === undefined || planSaved) return
+          planSaved = true
+          try {
+            mkdirSync(dirname(planPath), { recursive: true })
+            writePlan(planPath, { ...plan, select: ids, pick: [] })
+          } catch (err) {
+            planError = `the plan could not be saved to ${planPath}: ${errorText(err)}; History cannot size this clean's rows`
+          }
+        }
+        let receipt: Receipt
+        try {
+          if (receiptPath !== undefined) {
+            mkdirSync(dirname(receiptPath), { recursive: true })
+            // Whatever happens now, the survey no longer says what is on disk.
+            kept.cleaned = true
+          }
+          // A row still ticked that the dry run left out is not run; the receipt still names it.
+          const named = new Set(asked.data.leftOut ?? [])
+          const leftOut = dryRun
+            ? []
+            : (kept.dry?.dropped ?? []).filter((d) => named.has(d.id) && !ids.includes(d.id))
+          receipt = await clean(chosen, set.plugins, cctx, {
+            source,
+            dryRun,
+            ...(leftOut.length === 0 ? {} : { dropped: leftOut }),
+            ...(receiptPath === undefined ? {} : { receiptPath }),
+            known: set.known,
+            // A tick on a held row covers only that row, at delete time too.
+            grantedFor: granted,
+            onProgress: (e) => {
+              // `checked` comes once the first receipt is saved.
+              if (e.type === 'checked') savePlan()
+              run.events.push({ ...e, at: since(began) })
+            },
+            signal: options.signal,
+          })
+        } catch (err) {
+          if (receiptPath !== undefined) {
+            // A receipt the run never wrote is not named.
+            const written = existsSync(receiptPath)
+            if (written) savePlan()
+            logRun(dirs!.logs, {
+              at: now.toISOString(),
+              source,
+              receipt: written ? receiptPath : null,
+              status: 'failed',
+            })
+          }
+          throw err
+        }
+        if (receiptPath !== undefined) {
+          logRun(dirs!.logs, {
+            at: now.toISOString(),
+            source,
+            receipt: receiptPath,
+            status: receipt.status,
+          })
+        }
+        const view = cleanView(receipt, plan, {
+          clean: number,
+          survey: surveyed,
+          tilde,
+          ...(receiptPath === undefined ? {} : { receiptName: basename(receiptPath) }),
+        })
+        if (planError !== undefined) view.warnings.push(planError)
+        if (dryRun) {
+          const shown = new Set(view.run.map((r) => r.id))
+          kept.dry = {
+            ids: shown,
+            dropped: receipt.dropped,
+            granted: new Map(
+              [...granted].map(([code, rows]) => [
+                code,
+                new Set([...rows].filter((id) => shown.has(id))),
+              ]),
+            ),
+          }
+        }
+        Object.assign(run, { state: 'done', tookMs: since(began) })
+        return view
+      })()
+      run.answer = answer.catch((err: unknown) => {
+        Object.assign(run, { state: 'failed', tookMs: since(began), error: errorText(err) })
+      })
+      return answer
+    },
+    cleanRunning() {
+      if (cleaning?.state !== 'running') return null
+      const checked = cleaning.events.find((e) => e.type === 'checked')
+      const done = cleaning.events.filter((e) => e.type === 'step' && e.state !== 'running').length
+      return {
+        dryRun: cleaning.dryRun,
+        done,
+        total: checked?.type === 'checked' ? checked.run : null,
+      }
+    },
+    async settled() {
+      await cleaning?.answer
+    },
+    async cleanProgress(from: number, run: number | undefined): Promise<CleanStatus> {
+      if (cleaning === undefined) {
+        return {
+          run: 0,
+          survey: 0,
+          dryRun: false,
+          state: 'idle',
+          startedAt: null,
+          elapsedMs: 0,
+          events: [],
+          next: 0,
+        }
+      }
+      const start = run === cleaning.run ? Math.max(0, from) : 0
+      return {
+        run: cleaning.run,
+        survey: cleaning.survey,
+        dryRun: cleaning.dryRun,
+        state: cleaning.state,
+        startedAt: cleaning.startedAt,
+        elapsedMs: cleaning.tookMs ?? since(cleaning.began),
+        events: cleaning.events.slice(start),
+        next: cleaning.events.length,
+        ...(cleaning.error === undefined ? {} : { error: cleaning.error }),
+      }
+    },
   }
 }
 
@@ -2366,18 +2680,65 @@ async function runServe(argv: readonly string[], ctx: CliContext, deps: MainDeps
   } catch (err) {
     return refusal(ctx, name, err)
   }
-  const data = webData(v, positionals, ctx, deps, dirs)
   const stopper = new AbortController()
-  const stop = (): void => stopper.abort()
-  process.once('SIGINT', stop)
-  process.once('SIGTERM', stop)
+  const signal =
+    ctx.signal === undefined ? stopper.signal : AbortSignal.any([ctx.signal, stopper.signal])
+  // Stopping stops a clean too, between rows: the row deleting finishes, the rest are skipped.
+  const data = webData(v, positionals, ctx, deps, dirs, { signal })
+  /** What the clean running is doing, or null when none runs. */
+  const busy = (): { text: string; deleting: boolean } | null => {
+    const c = data.cleanRunning()
+    if (c === null) return null
+    if (c.dryRun) return { text: 'a dry run is running; it deletes nothing', deleting: false }
+    if (c.total === null) {
+      return {
+        text: 'a clean is re-checking its rows; it stops before it deletes any',
+        deleting: true,
+      }
+    }
+    return {
+      text: `a clean is running (${c.done} of ${c.total} rows); it stops after the current row`,
+      deleting: true,
+    }
+  }
+  // Presses after the first: the second says so again, the third quits at once.
+  let presses = 0
+  const say = (left: number): void => {
+    const b = busy()
+    if (b === null) return
+    const more = left === 1 ? 'once more' : 'twice more'
+    ctx.io.stderr(`${NAME} serve: ${b.text}; press Ctrl-C ${more} to quit now\n`)
+  }
+  signal.addEventListener('abort', () => say(2), { once: true })
+  // Kept until a clean has stopped, so one more Ctrl-C does not kill a delete halfway.
+  const stop = (code: number) => (): void => {
+    if (!signal.aborted) {
+      stopper.abort()
+      return
+    }
+    presses += 1
+    if (presses < 2) {
+      say(1)
+      return
+    }
+    const b = busy()
+    ctx.io.stderr(
+      `${NAME} serve: quitting now` +
+        (b?.deleting === true ? "; the clean's receipt may still say running" : '') +
+        '\n',
+    )
+    ;(deps.exit ?? ((c: number) => process.exit(c)))(code)
+  }
+  const onInt = stop(130)
+  const onTerm = stop(143)
+  process.on('SIGINT', onInt)
+  process.on('SIGTERM', onTerm)
   try {
     await serve({
       data,
       port,
       open: v.open,
-      signal:
-        ctx.signal === undefined ? stopper.signal : AbortSignal.any([ctx.signal, stopper.signal]),
+      signal,
       cwd: ctx.cwd,
       stdout: (t) => ctx.io.stdout(t),
       stderr: (t) => ctx.io.stderr(t),
@@ -2385,8 +2746,9 @@ async function runServe(argv: readonly string[], ctx: CliContext, deps: MainDeps
   } catch (err) {
     return refusal(ctx, name, err)
   } finally {
-    process.off('SIGINT', stop)
-    process.off('SIGTERM', stop)
+    await data.settled()
+    process.off('SIGINT', onInt)
+    process.off('SIGTERM', onTerm)
   }
   return EXIT.ok
 }

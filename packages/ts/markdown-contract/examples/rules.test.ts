@@ -23,6 +23,7 @@ import {
   type Ctx,
   type DocRule,
   type Finding,
+  type FindingInput,
   type FindingLevel,
   type Rule,
   type TextEdit,
@@ -35,11 +36,16 @@ import {
 const ctx: ValidateCtx = { path: 'tasks/build.md' }
 
 describe('rules', () => {
-  const mentionsOwner: Rule = rule('summary/mentions-owner', (node, c: Ctx) =>
-    node.blocks.some((b) => b.kind === 'paragraph' && b.text.includes('@'))
-      ? []
-      : [c.finding({ id: 'summary/mentions-owner', message: 'name an owner', pos: node.pos })],
-  )
+  const mentionsOwner: Rule = rule('summary/mentions-owner', (node, c: Ctx) => {
+    if (node.blocks.some((b) => b.kind === 'paragraph' && b.text.includes('@'))) return []
+    const problem: FindingInput = {
+      id: 'summary/mentions-owner',
+      message: 'name an owner',
+      pos: node.pos,
+      section: node.name,
+    }
+    return [c.finding(problem)]
+  })
 
   const doneNeedsNotes: DocRule = docRule<{ status: string }>(
     'task/done-needs-notes',
@@ -66,9 +72,16 @@ describe('rules', () => {
       '---\nstatus: done\n---\n\n## Summary\n\nShip it.\n',
       ctx,
     )
-    expect(result.findings.map((f) => [f.id, f.level, f.pos?.line])).toEqual([
-      ['task/done-needs-notes', 'warn', undefined],
-      ['summary/mentions-owner', 'error', 5],
+    expect(result.findings.map((f) => [f.id, f.level, f.pos?.line, f.section])).toEqual([
+      ['task/done-needs-notes', 'warn', undefined, undefined],
+      ['summary/mentions-owner', 'error', 5, 'Summary'],
+    ])
+  })
+
+  test('a structure finding names its section', () => {
+    const missing = task.validate('---\nstatus: open\n---\n\n## Notes\n\nx\n', ctx).findings
+    expect(missing.map((f) => [f.id, f.section, f.pos])).toEqual([
+      ['structure/section-missing', 'Summary', undefined],
     ])
   })
 })

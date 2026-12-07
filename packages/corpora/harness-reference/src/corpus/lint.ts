@@ -1,6 +1,6 @@
 /**
  * `lint`: the rules that compare records, which a record's schema cannot hold. Run after
- * `corpus-schema validate`. See corpus/statements/statements.schema.md.
+ * `corpus-schema validate`. See corpus/_schema/statements/statements.schema.md.
  */
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -5,8 +5,10 @@ language: ts
 layer: "[spec](../layers/spec.md)"
 states: [present, target]
 status: published
-version: "0.4.0"
+version: "0.6.0"
 registry: "https://www.npmjs.com/package/@osdlc/corpus-schema"
+published:
+  npm: "0.6.0"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/corpus-schema
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
@@ -32,7 +34,7 @@ tasks:
   - "[44 Flatten extends](../tasks/44%20Flatten%20extends.md)"
   - "[45 Refs by id](../tasks/45%20Refs%20by%20id.md)"
   - "[46 Multi-type x-ref](../tasks/46%20Multi-type%20x-ref.md)"
-  - "[57 x-body](../tasks/57%20x-body.md)"
+  - "[57 Body contract](../tasks/57%20Body%20contract.md)"
   - "[69 Add command](../tasks/69%20Add%20command.md)"
   - "[70 References](../tasks/70%20References.md)"
   - "[71 Uses](../tasks/71%20Uses.md)"
@@ -63,7 +65,7 @@ edge_notes:
     note: "Task 14: the validator reads the corpus model instead of walking the folder."
   - edge: depends_new
     to: "[markdown-contract](markdown-contract.md)"
-    note: "Task 57: x-body checks a record's body against a contract."
+    note: "Task 57: a type's body contract checks a record's body."
   - edge: validates
     to: "[harness-beta-corpus](harness-beta-corpus.md)"
     note: "harness-reference's validate:beta script."
@@ -74,7 +76,7 @@ records against their schemas, ids, links and typed references.
 
 ## Notes
 
-- 0.2.0 is its first version on npm, and 0.4.0 the latest. 0.1.0 was cut but never published (task 3),
+- 0.2.0 is its first version on npm, and 0.6.0 the latest. 0.1.0 was cut but never published (task 3),
   and 0.3.0 was never published.
 - Today it walks the folder and checks links itself (problem F8). Task 14 makes it read the corpus
   model instead.

@@ -78,7 +78,7 @@ describe('runHeadlessSession', () => {
     expect(result.exitCode).toBe(0)
     expect(order).toEqual(['afterExit out t1'])
     expect(f.events.map((e) => e.event)).toEqual([
-      { kind: 'host_attached', host: null, harnessSessionId: null, pid: 4242 },
+      { kind: 'host_attached', host: null, conversationId: null, pid: 4242 },
       { kind: 'state_changed', from: 'starting', to: 'running', cause: 'spawn' },
       { kind: 'state_changed', from: 'running', to: 'idle', cause: 'hook' },
       { kind: 'outcome', outcome: 'ok', exitCode: 0 },
@@ -144,7 +144,7 @@ describe('runHeadlessSession', () => {
 })
 
 describe('runInteractiveSession', () => {
-  const opened = { exitCode: 0, harnessSessionId: 'host-id' }
+  const opened = { exitCode: 0, conversationId: 'host-id' }
 
   test('a waiting host ends the record with the exit code', () => {
     const f = fakePorts(null)
@@ -153,14 +153,14 @@ describe('runInteractiveSession', () => {
       waits: true,
       open: (before) => {
         before()
-        return { exitCode: 2, harnessSessionId: null }
+        return { exitCode: 2, conversationId: null }
       },
       beforeLaunch: () => f.setState('starting'),
-      presetHarnessSessionId: 'preset',
+      presetConversationId: 'preset',
     })
-    expect(r).toEqual({ exitCode: 2, harnessSessionId: 'preset', endedAt: 't1' })
+    expect(r).toEqual({ exitCode: 2, conversationId: 'preset', endedAt: 't1' })
     expect(f.events.map((e) => e.event)).toEqual([
-      { kind: 'host_attached', host: 'terminal', harnessSessionId: 'preset', pid: null },
+      { kind: 'host_attached', host: 'terminal', conversationId: 'preset', pid: null },
       { kind: 'state_changed', from: 'starting', to: 'running', cause: 'host_returned' },
       { kind: 'outcome', outcome: 'failed', exitCode: 2 },
       { kind: 'state_changed', from: 'running', to: 'ended', cause: 'exit' },
@@ -180,10 +180,10 @@ describe('runInteractiveSession', () => {
         return opened
       },
       beforeLaunch: () => f.setState('starting'),
-      presetHarnessSessionId: null,
-      afterAttach: (o) => attached.push(o.harnessSessionId!),
+      presetConversationId: null,
+      afterAttach: (o) => attached.push(o.conversationId!),
     })
-    expect(r).toEqual({ exitCode: 0, harnessSessionId: 'host-id', endedAt: null })
+    expect(r).toEqual({ exitCode: 0, conversationId: 'host-id', endedAt: null })
     expect(attached).toEqual(['host-id'])
     expect(f.kinds()).toEqual(['host_attached', 'state_changed'])
     expect(f.ends).toEqual([])
@@ -199,7 +199,7 @@ describe('runInteractiveSession', () => {
         return opened
       },
       beforeLaunch: () => f.setState('waiting_for_input'),
-      presetHarnessSessionId: null,
+      presetConversationId: null,
     })
     expect(f.kinds()).toEqual(['host_attached'])
   })
@@ -214,7 +214,7 @@ describe('runInteractiveSession', () => {
           throw new Error('host not available')
         },
         beforeLaunch: () => f.setState('starting'),
-        presetHarnessSessionId: null,
+        presetConversationId: null,
       }),
     ).toThrow('host not available')
     expect(f.events).toEqual([])
@@ -231,7 +231,7 @@ describe('runInteractiveSession', () => {
           throw new Error('pane died')
         },
         beforeLaunch: () => f.setState('starting'),
-        presetHarnessSessionId: null,
+        presetConversationId: null,
       }),
     ).toThrow('pane died')
     expect(f.kinds()).toEqual(['outcome', 'state_changed', 'ended'])

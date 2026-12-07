@@ -168,6 +168,10 @@ export function newRecord(
   options: NewRecordOptions = {},
 ): string {
   const { c, type: t } = find(root, type)
+  if (t.abstract)
+    throw new Error(
+      `${t.schemaFile}: x-abstract: type ${t.name} is abstract, so it holds no records`,
+    )
   const types = chain(t)
   const problems: string[] = []
   const bad = idProblem(id)

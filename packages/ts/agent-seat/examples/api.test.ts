@@ -12,14 +12,19 @@ import { describe, expect, test } from 'vitest'
 import {
   CLAUDE_HOOK_EVENTS,
   ClaudeSessionFlagsSchema,
+  HC_SESSION_LABEL,
   HarnessSchema,
   HostNameSchema,
   ORCA_BUNDLED_CLI,
+  SESSION_ID_ENV,
+  checkFocus,
+  focusParts,
   claudeHookSettings,
   claudeResumeArgv,
   claudeSessionArgv,
   codexSessionsDir,
   commandArgv,
+  commandLine,
   ensureWorkspace,
   envPrefixLine,
   findCodexSessionId,
@@ -28,22 +33,30 @@ import {
   harnessAvailable,
   harnessNativeSend,
   harnessOrNull,
+  hcCoreState,
+  hcListRequest,
+  herdrAppLsArgv,
+  hcSpaceId,
   hostRegistry,
   hostRegistryDir,
   tmuxRunSessionName,
   makeCmuxHost,
+  makeHerdrAppHost,
   makeHerdrHost,
   makeOrcaHost,
   makeOttyHost,
   makeTerminalAppOpener,
   makeTerminalHost,
+  makeTmuxHost,
   makeWeztermHost,
   makeWindowHost,
+  notFocused,
   onPath,
   parseRolloutMeta,
   requirePart,
   terminalAppArgv,
   terminalHost,
+  tryFocus,
   walkRolloutFiles,
   windowHost,
   windowShellCommand,
@@ -53,7 +66,11 @@ import {
   type ClaudeSessionFlags,
   type CommandRequest,
   type FindQuery,
+  type FocusFailure,
+  type FocusFailureKind,
+  type FocusResult,
   type FoundSession,
+  type HcCoreState,
   type Harness,
   type Host,
   type HostName,
@@ -66,6 +83,7 @@ import {
   type OpenWorkspaceQuery,
   type SendReceipt,
   type SendRequest,
+  type SessionListing,
   type WindowOpener,
   type SessionRequest,
   type WaitRequest,
@@ -174,6 +192,7 @@ describe('registry and state', () => {
       [
         'cmux',
         'herdr',
+        'herdr-app',
         'jetbrains',
         'orca',
         'otty',
@@ -283,7 +302,7 @@ describe('terminal host', () => {
       title: 't',
     })
     expect(result.exitCode).toBe(0)
-    expect(result.harnessSessionId).toBeNull()
+    expect(result.conversationId).toBeNull()
     expect(runs).toEqual([['node', '--', 'hello']])
   })
 
@@ -363,6 +382,215 @@ describe('herdr host', () => {
     expect(() =>
       requirePart(herdr, 'terminal')({ cwd: '/w', argv: ['claude'], title: 't' }),
     ).toThrow('herdr server is not running')
+  })
+})
+
+describe('herdr-app host', () => {
+  /** `hc connect` answers a `terminal.list` request with one JSON line. */
+  const terminals = (...list: Record<string, unknown>[]) =>
+    ok(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { terminals: list } }))
+
+  test('a launch runs the command in a herdr-core terminal, labelled with the session id', () => {
+    const { runner, calls } = recorder(() => ok('{"address":"t7","state":"live"}'))
+    const app = makeHerdrAppHost({
+      runner,
+      available: () => true,
+      // No `herdr-app` here: the terminal runs in the core and shows when a window opens.
+      appAvailable: () => false,
+    })
+    expect(app.name).toBe('herdr-app')
+    requirePart(
+      app,
+      'terminal',
+    )({ cwd: '/work/repo', argv: ['claude', 'hi'], title: 'review', sessionId: 'pr-7' })
+    expect(calls[0]?.slice(0, 11)).toEqual([
+      'run',
+      '--bg',
+      '--json',
+      '--no-parent',
+      '--no-notify',
+      '--cwd',
+      '/work/repo',
+      '--label',
+      `${HC_SESSION_LABEL}=pr-7`,
+      '--label',
+      // The window shows the terminal in a space named after the folder.
+      `herdr.space=${hcSpaceId('/work/repo')}`,
+    ])
+  })
+
+  test('find reads the terminals in one call and reports the session each was opened for', () => {
+    const { runner, calls } = recorder(() =>
+      terminals({
+        address: 't7',
+        state: 'live',
+        cwd: '/work/repo',
+        labels: { [HC_SESSION_LABEL]: 'pr-7' },
+        status: { app: 'claude-code', state: 'idle' },
+      }),
+    )
+    // The window names the tab each terminal is in; `title` is that name.
+    const window = recorder(() =>
+      ok(
+        JSON.stringify({
+          spaces: [
+            { id: 's1', tabs: [{ id: 'tb1', name: 'PR 7', terminals: [{ terminal: 't7' }] }] },
+          ],
+        }),
+      ),
+    )
+    const app = makeHerdrAppHost({
+      runner,
+      appRunner: window.runner,
+      appAvailable: () => true,
+      coreState: () => 'running',
+    })
+    expect(JSON.parse(hcListRequest())).toMatchObject({ method: 'terminal.list' })
+    expect(requirePart(app, 'find')({ cwd: '/elsewhere', sessionId: 'pr-7' })).toEqual([
+      {
+        cwd: '/elsewhere',
+        harness: 'claude',
+        alive: true,
+        lastOutputAt: null,
+        handle: 't7',
+        sessionId: 'pr-7',
+        title: 'PR 7',
+        // The core reported no foreground process for this terminal.
+        pid: null,
+      },
+    ])
+    expect(calls).toEqual([['connect']])
+    expect(window.calls).toEqual([herdrAppLsArgv()])
+  })
+
+  test('with no herdr-core running, reading parts answer "nothing" and never start one', () => {
+    // hcCoreState looks for the core's socket; any `hc` command would start a core.
+    const noCore = { HOME: tempDir('hc-home') }
+    const state: HcCoreState = hcCoreState(undefined, noCore, 'darwin')
+    expect(state).toBe('stopped')
+    const { runner, calls } = recorder()
+    const app = makeHerdrAppHost({ runner, coreState: () => state })
+    expect(requirePart(app, 'find')({ cwd: '/work/repo' })).toEqual([])
+    expect(requirePart(app, 'list')()).toEqual({ sessions: [], complete: true })
+    expect(calls).toEqual([])
+  })
+
+  test('where the socket path is not known for sure, an empty listing is not complete', () => {
+    // On Linux the paths come from the app's documentation only.
+    const state = hcCoreState(undefined, { HOME: tempDir('hc-home') }, 'linux')
+    expect(state).toBe('unknown')
+    const app = makeHerdrAppHost({ runner: recorder().runner, coreState: () => state })
+    expect(requirePart(app, 'list')()).toEqual({ sessions: [], complete: false })
+  })
+})
+
+describe('bringing a session forward', () => {
+  // A tmux that has one session, `sd-pr-7-…`, and answers every other call with success.
+  const tmuxWith = (live: boolean, inside = true) =>
+    makeTmuxHost({
+      runner: recorder((argv) => (argv[0] === 'has-session' && !live ? failed() : ok())).runner,
+      inside: () => inside,
+    })
+  const query = { cwd: '/work/repo', sessionId: 'pr-7' }
+
+  test('tryFocus brings the session forward, or says why it did not', () => {
+    const done: FocusResult = tryFocus(tmuxWith(true), query)
+    expect(done).toEqual({ ok: true })
+    // A failure has a kind to branch on and a message for the person.
+    const missing = tryFocus(tmuxWith(false), query)
+    const failure: FocusFailure | null = missing.ok ? null : missing.error
+    expect(failure).toEqual({
+      kind: 'not-found',
+      message: "No session is open at /work/repo for session 'pr-7'.",
+    })
+    // The kind tells a caller what to offer next.
+    const offer: Record<FocusFailureKind, string> = {
+      'not-found': 'Open a session',
+      'host-unavailable': 'Start the app, then retry',
+      unsupported: 'Nothing to offer here',
+      failed: 'Show what the host said',
+    }
+    expect(offer[failure!.kind]).toBe('Open a session')
+    // A host with no focus part answers too, so a caller needs no requirePart first.
+    expect(tryFocus(terminalHost, query)).toMatchObject({
+      ok: false,
+      error: { kind: 'unsupported' },
+    })
+  })
+
+  test('checkFocus answers the same question and moves nothing on screen', () => {
+    const { runner, calls } = recorder()
+    const tmux = makeTmuxHost({ runner, inside: () => true })
+    expect(checkFocus(tmux, query)).toEqual({ ok: true })
+    expect(calls.some((argv) => argv[0] === 'switch-client')).toBe(false)
+    // Outside tmux there is no client to switch: nothing to retry.
+    expect(checkFocus(tmuxWith(true, false), query)).toMatchObject({
+      error: { kind: 'unsupported' },
+    })
+  })
+
+  test('a host of your own gets all three focus parts from one function', () => {
+    const shown = new Set(['/work/repo'])
+    const raised: string[] = []
+    const mine: Host = {
+      name: 'window',
+      platforms: 'all',
+      available: () => true,
+      // `act` is false for canFocus: find the session, and stop before moving anything.
+      ...focusParts((q, act) => {
+        if (!shown.has(q.cwd)) return notFocused('not-found', `Nothing is open at ${q.cwd}.`)
+        if (act) raised.push(q.cwd)
+        return { ok: true, value: undefined }
+      }),
+    }
+    expect(checkFocus(mine, query)).toEqual({ ok: true })
+    expect(raised).toEqual([])
+    expect(tryFocus(mine, query)).toEqual({ ok: true })
+    expect(raised).toEqual(['/work/repo'])
+    // The boolean part and the reason come from the same function, so they agree.
+    expect(requirePart(mine, 'focus')({ cwd: '/elsewhere' })).toBe(false)
+    expect(tryFocus(mine, { cwd: '/elsewhere' })).toEqual({
+      ok: false,
+      error: { kind: 'not-found', message: 'Nothing is open at /elsewhere.' },
+    })
+  })
+})
+
+describe('listing sessions', () => {
+  test('list returns every session a host shows, and says whether that is all of them', () => {
+    const sessions = [
+      // name, pane dead, the session id (base64url), the pane's process and terminal, the
+      // window's name, the folder it was opened in
+      `sd-pr-7-4f1c2a9e\t0\t${Buffer.from('pr-7').toString('base64url')}\t501\t/dev/ttys001\tfix the build\t/work/repo`,
+      `scratch\t0\t\t777\t/dev/ttys002\tzsh\t/home/me`,
+    ].join('\n')
+    const tmux = makeTmuxHost({ runner: recorder(() => ok(sessions)).runner })
+    const listing: SessionListing = requirePart(tmux, 'list')()
+    expect(listing.complete).toBe(true)
+    expect(listing.sessions.map((s) => [s.handle, s.cwd, s.sessionId, s.title])).toEqual([
+      // The title is the one shown now: the window's name, which a person can change.
+      ['sd-pr-7-4f1c2a9e', '/work/repo', 'pr-7', 'fix the build'],
+      ['scratch', '/home/me', null, 'zsh'],
+    ])
+  })
+
+  test('complete is false when the host could not be read, so "none" is not concluded', () => {
+    const orca = makeOrcaHost({
+      binary: 'orca',
+      runtimeDir: tempDir('orca-list'),
+      runner: recorder(() => failed('Orca is not running')).runner,
+    })
+    expect(requirePart(orca, 'list')()).toEqual({ sessions: [], complete: false })
+  })
+
+  test('a session finds its own id in SESSION_ID_ENV', () => {
+    expect(SESSION_ID_ENV).toBe('AGENT_SEAT_SESSION_ID')
+    const req: CommandRequest = { cwd: '/w', argv: ['claude'], title: 't', sessionId: 'pr-7' }
+    // A host that runs the argv itself puts the variable under `env`.
+    expect(commandArgv(req, 'linux')).toEqual(['env', 'AGENT_SEAT_SESSION_ID=pr-7', 'claude'])
+    // A host that types a line into the person's shell uses a plain prefix, so a `claude`
+    // that is a shell alias or function still runs.
+    expect(commandLine(req, 'linux')).toBe('AGENT_SEAT_SESSION_ID=pr-7 claude')
   })
 })
 
@@ -531,7 +759,7 @@ describe('harness argv and Claude flags', () => {
 
   test('claudeSessionArgv presets the session id and pins the system prompt', () => {
     const flags: ClaudeLaunchFlags = {
-      harnessSessionId: '6f1c0000-0000-4000-8000-000000000001',
+      conversationId: '6f1c0000-0000-4000-8000-000000000001',
       appendSystemPrompt: 'Be brief.',
     }
     expect(claudeSessionArgv(flags)).toEqual([
@@ -622,7 +850,7 @@ describe('harness argv and Claude flags', () => {
       req,
       { hostWaited: true },
     )
-    expect(result).toEqual({ exitCode: 0, harnessSessionId: null })
+    expect(result).toEqual({ exitCode: 0, conversationId: null })
     expect(opened[0]!.argv).toEqual([
       'env',
       'MODE=review',
@@ -727,7 +955,7 @@ describe('receipts', () => {
   test('a Host declares whether its send confirms input', () => {
     const hosts = hostRegistry({ runtimeDir: tempDir('receipts') })
     const acking: HostName[] = (Object.keys(hosts) as HostName[]).filter((n) => hosts[n].acksSend)
-    expect(acking.sort()).toEqual(['herdr', 'orca'])
+    expect(acking.sort()).toEqual(['herdr', 'herdr-app', 'orca'])
   })
 })
 

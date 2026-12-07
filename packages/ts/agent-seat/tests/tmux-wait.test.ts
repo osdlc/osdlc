@@ -50,15 +50,21 @@ describe('tmux visible launch', () => {
     ])
   })
 
-  test('remain-on-exit is set in the same invocation as the create', () => {
+  test('remain-on-exit and the session id are set in the same invocation as the create', () => {
     const argv = tmuxCreateArgv(waiting())
-    expect(argv.slice(-6)).toEqual([
+    expect(argv.slice(-12)).toEqual([
       ';',
       'set-option',
       '-t',
       'sd-r-ABC123-0198aaaa-bbb-3b8f6a5d',
       'remain-on-exit',
       'on',
+      ';',
+      'set-option',
+      '-t',
+      'sd-r-ABC123-0198aaaa-bbb-3b8f6a5d',
+      '@agent-seat-session',
+      Buffer.from('0198aaaa-bbbb-cccc').toString('base64url'),
     ])
   })
 

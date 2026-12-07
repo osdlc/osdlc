@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/harness-knowledge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Compiled facts about coding-agent harnesses (binaries, flags, environment markers, config and skills folders, instruction files) with a lookup by harness, subject, version, platform and model. Every value links to the statement that sets it.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -59,6 +59,7 @@
     "format:check": "prettier --check .",
     "lint": "oxlint .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
+    "conformance:write": "node tests/conformance-write.ts",
     "check:release": "node scripts/check-release.ts"
   },
   "devDependencies": {

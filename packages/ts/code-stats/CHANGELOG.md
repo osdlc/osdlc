@@ -1,5 +1,26 @@
 # @osdlc/code-stats
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+  - @osdlc/typed-gh@0.20.2
+
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.3.0
+
+### Minor Changes
+
+- 3cf4455: code-stats reads git and gh only through typed-git and typed-gh verbs (task T-01): blobs through `catFileBatchChunks`, a change's diff through `diffText` and `diffAddedFile`, and a PR's base and head through `prView`. **Breaking:** `Repo` no longer has `gitBytes`; pass a bytes runner as `runners.gitBytes` to `openRepo`, which hands it to the `Git` client. `DIFF_FLAGS` stays for diffs typed-git has no verb for. Reports are unchanged.
+
 ## 0.2.2
 
 ### Patch Changes

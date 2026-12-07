@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/spec-query",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "Minimal diffs against a defaults object, and a readable query string over them: diff/merge for storing only what differs, encode/decode for putting that difference in a URL. The defaults object is the schema. No dependencies.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",

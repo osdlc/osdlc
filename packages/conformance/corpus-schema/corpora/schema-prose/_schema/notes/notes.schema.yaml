@@ -1,0 +1,5 @@
+x-abstract: true
+type: object
+description: "Notes. See [the guide](../../notes/gone.md)."
+properties:
+  ref: { type: string, pattern: "^\\[\\[[^\\]]+\\]\\]$", enum: ["[[Home]]", "[[Away]]"] }

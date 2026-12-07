@@ -1,5 +1,52 @@
 # @osdlc/workstation-cleaner
 
+## 0.9.0
+
+### Minor Changes
+
+- 26093d7: Clean results say what happened. A receipt records an `outcome` beside its `status` (`done`, `partly-done`, `nothing-deleted`, `stopped`); older receipts are read from their steps. The web result card, History, the CLI clean summary and the `report` page share one summary: a headline such as "Partly done: 14 deleted, 16 GB freed · 10 refused · 1 skipped", and rows grouped into Deleted, Refused, Failed, Skipped and Notes, with rows of the same cause on one card, short names with the full path in a fold, and sizes in a person's units.
+  
+  A plugin's `delete()` may return `{ text, outcome?, freed? }`, with `outcome` one of `removed`, `already-gone` or `freed-nothing`; a `deleted()` hook may return `{ outcome: 'not-tracked' }`. The built-in plugins and descriptors report them, `kit.removeFolder` returns one, and orca reports a record it no longer has as already gone or not tracked. The git plugin gives each of repo-cleaner's refusal codes its own explanation and fix; a prune that would drop other broken worktrees names them all and the `git -C <repo> worktree prune` that finishes the job.
+- 650aea7: Broken worktrees of one repository can be cleaned together. Each one's prune drops only its own record: the git plugin passes the repository's other worktrees in the run to repo-cleaner, which locks them for the prune and unlocks them after. So a row whose `prepare` or `delete` failed, or that is still to come, keeps its record and goes only by its own delete. A prune that would drop a worktree that is not in the run, such as one left out or dropped by the re-check, is still refused, and the explanation says to tick all of them together.
+
+### Patch Changes
+
+- c21200e: A row ticked on the web page and left out by the dry run is named in the clean's result and receipt, under Skipped or left out with its reason, instead of being missing. The docker plugin's `delete` reports what it came to: removed, already gone, or the bytes `docker builder prune` freed.
+  
+  Headlines count rows already gone and rows that freed nothing apart from rows deleted ("Done: 1 deleted, 4 KB freed · 2 already gone"), and a run whose re-check left rows out is partly done. History reads each receipt's plan, so its line says the sizes the receipt view does, and its Deleted column counts as the headline does. Result cards group rows on the explanation as written, so two places that shorten alike stay apart, and rows of one card whose short names collide are named with enough of their path. Removing only git's record of a worktree reports freed nothing. Orca reports a record as already gone only when, asked again, it no longer lists it. The git plugin explains a prune refused as `prune-unreadable` and gives the dry-run command to check. A receipt's `status` can be `complete` with `outcome: partly-done` when only the re-check left rows out; the README says so.
+- Updated dependencies [650aea7]
+- Updated dependencies [26093d7]
+- Updated dependencies [fba8690]
+  - @osdlc/repo-cleaner@0.27.0
+  - @osdlc/typed-git@0.24.0
+
+## 0.8.0
+
+### Minor Changes
+
+- 3fc86ca: `serve` can clean now. Each row the clean could delete has a tick; group ticks take a plugin's or a
+  cost's rows that the filters show and that delete by default. A held or protested row is ticked on
+  its own, and that tick is a yes for that row alone, as in `clean -i`. Clean shows a dry run of the
+  ticked rows after the re-check (every row it would delete, the size by plugin, each held or
+  protested row you say yes to with its protests, each `lost` row, and what the re-check left out),
+  and deletes only once you confirm, as `clean --plan` does: same re-check, receipt and run log. A real
+  clean saves the plan of the ticked rows (the survey's plan with them as its selection, and none of
+  the page's yeses) in the state folder's `plans/` as `plan-<time>.json`, and the receipt names that
+  file, so History sizes and explains a web clean's rows as it does a CLI one. The page shows each step as it runs, then the receipt. The server takes `POST /api/clean` with the
+  survey's number and the ticked ids, never a plan; it refuses a stale survey, an id the survey did not
+  find or refused, an allow for a code a row does not carry, a real clean of rows the last dry run did
+  not show, and any request while a survey or another clean runs. Ctrl-C during a clean stops it after
+  the current row, with a `failed` receipt, and `serve` exits once it has stopped; a third Ctrl-C quits at once. For a library
+  caller, `clean` takes `onProgress` (`CleanEvent`, with `checked` sent once the first receipt is saved) and
+  `signal`, and `recheck` takes the survey's
+  options.
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+  - @osdlc/repo-cleaner@0.26.3
+
 ## 0.7.0
 
 ### Minor Changes

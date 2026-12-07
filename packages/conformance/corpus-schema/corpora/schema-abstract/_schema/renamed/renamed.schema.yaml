@@ -1,0 +1,4 @@
+x-abstract: false
+type: object
+properties:
+  title: { type: string }

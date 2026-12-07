@@ -508,7 +508,7 @@ export function configCommands<G extends FlagSpec = Record<never, never>>(
           output: ConfigExplainSchema,
           kind: 'config-explain',
           readOnly: true,
-          exits: { 1: 'no layer sets the key' },
+          exits: { 1: 'no layer sets the key, or any other failure' },
           async run({ positionals }, ctx) {
             const key = positionals[0]!
             let found: Awaited<ReturnType<typeof explainStore>>

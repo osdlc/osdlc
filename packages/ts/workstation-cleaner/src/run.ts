@@ -41,6 +41,8 @@ import {
 import {
   CandidateSchema,
   ObjectionSchema,
+  runOutcome,
+  STOPPED_PREFIX,
   writeReceipt,
   PLAN_VERSION,
   RECEIPT_VERSION,
@@ -51,11 +53,13 @@ import {
   type Step,
 } from './plan.ts'
 import {
+  DELETE_OUTCOMES,
   FatalRun,
   isBuiltIn,
   parseVars,
   type Candidate,
   type Ctx,
+  type DeleteResult,
   type Detection,
   type Hook,
   type MaybePromise,
@@ -1382,6 +1386,7 @@ export async function recheck(
   plugins: readonly Plugin[],
   ctx: RunCtx,
   known: Iterable<string> = plugins.map((q) => q.name),
+  options: SurveyOptions = {},
 ): Promise<{ decision: Decision; survey: Survey }> {
   const strangers = unknownOwners(p, known)
   if (strangers.length > 0) {
@@ -1391,7 +1396,7 @@ export async function recheck(
   }
   const decided = decidePlan(p)
   const ignore = [...new Set([...(ctx.ignore ?? []), ...p.ignore])]
-  const fresh = await survey(plugins, { ...ctx, ignore, allow: p.allow })
+  const fresh = await survey(plugins, { ...ctx, ignore, allow: p.allow }, options)
   const planned: Decision = { ...decided, run: [], dropped: [...decided.dropped] }
   const guarded = new Set(fresh.guarded)
   const skippedNow = (name: string): string => `${name} was ${fresh.notes[name] ?? 'skipped'}`
@@ -1491,7 +1496,27 @@ export interface CleanOptions {
    * carries one of these codes and was not asked about it is dropped.
    */
   grantedFor?: GrantedFor
+  /** Called with each {@link CleanEvent}; what it throws is ignored. */
+  onProgress?: ((event: CleanEvent) => void) | undefined
+  /**
+   * Stops the run between candidates once aborted, such as on Ctrl-C: the
+   * candidate deleting goes on to its end, and each one after it is
+   * `skipped`, so the receipt ends `failed`.
+   */
+  signal?: AbortSignal | undefined
 }
+
+/**
+ * One step of a {@link clean} as it happens, for a progress display: the
+ * re-check's {@link SurveyEvent}s, then `checked` with how many run, once
+ * the receipt's first save is done, then each candidate's step, `running`
+ * and then its result.
+ */
+export type CleanEvent =
+  | SurveyEvent
+  | { type: 'checked'; run: number; dropped: number }
+  | { type: 'step'; id: string; state: 'running' }
+  | { type: 'step'; id: string; state: Step['result']; error: string | null }
 
 /** Per protest code, the ids it was allowed for. */
 export type GrantedFor = ReadonlyMap<string, ReadonlySet<string>>
@@ -1578,9 +1603,16 @@ async function cleanBound(
 ): Promise<Receipt> {
   const now = opts.now ?? (() => new Date())
   const head = { version: RECEIPT_VERSION, plan: opts.source ?? '(swept)' } as const
+  const emit = (event: CleanEvent): void => {
+    try {
+      opts.onProgress?.(event)
+    } catch {
+      // A broken display does not stop the clean.
+    }
+  }
   let checked: Awaited<ReturnType<typeof recheck>>
   try {
-    checked = await recheck(p, plugins, ctx, opts.known)
+    checked = await recheck(p, plugins, ctx, opts.known, { onProgress: opts.onProgress })
   } catch (err) {
     // A throw from the re-check still leaves a receipt saying nothing ran.
     if (opts.receiptPath !== undefined && opts.dryRun !== true) {
@@ -1619,6 +1651,8 @@ async function cleanBound(
     if (opts.receiptPath !== undefined) writeReceipt(opts.receiptPath, receipt)
   }
   save()
+  // After the first save, so a listener can count on the receipt being there.
+  emit({ type: 'checked', run: decision.run.length, dropped: decision.dropped.length })
   const byName = new Map(s.plugins.map((q) => [q.name, q]))
   const stopped = new Set<string>()
   let fatal: string | null = null
@@ -1635,10 +1669,12 @@ async function cleanBound(
         notified: [],
       }
       receipt.steps.push(step)
+      emit({ type: 'step', id: c.id, state: 'running' })
+      if (fatal === null && opts.signal?.aborted === true) fatal = 'interrupted'
       const halted = c.requires?.find((r) => stopped.has(r))
       const skip =
         fatal !== null
-          ? `the run stopped: ${fatal}`
+          ? `${STOPPED_PREFIX}${fatal}`
           : halted !== undefined
             ? `requires ${halted}, which did not complete`
             : null
@@ -1653,10 +1689,12 @@ async function cleanBound(
       }
       if (step.result === 'failed' || step.result === 'skipped') stopped.add(c.id)
       save()
+      emit({ type: 'step', id: c.id, state: step.result, error: step.error })
     }
   } catch (err) {
     // A write or a plugin escaped: leave a receipt that says the run did not finish.
     receipt.status = 'failed'
+    if (opts.dryRun !== true) receipt.outcome = 'stopped'
     receipt.finishedAt = now().toISOString()
     try {
       save()
@@ -1671,9 +1709,39 @@ async function cleanBound(
     receipt.status = receipt.steps.some((x) => x.result === 'failed' || x.result === 'skipped')
       ? 'failed'
       : 'complete'
+    receipt.outcome = runOutcome(receipt.steps, fatal !== null, receipt.dropped.length)
   }
   save()
   return receipt
+}
+
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/**
+ * A `delete`'s answer as a {@link DeleteResult}: a string is its text. An
+ * `outcome` it does not know, or `freed` that is not a count of bytes, is
+ * left out; the delete happened, so its answer is kept, not failed.
+ */
+export function deleteAnswer(answer: unknown): DeleteResult {
+  if (typeof answer === 'string') return { text: answer }
+  if (!isRecord(answer) || typeof answer['text'] !== 'string') return { text: String(answer) }
+  const outcome = answer['outcome']
+  const freed = answer['freed']
+  return {
+    text: answer['text'],
+    ...((DELETE_OUTCOMES as readonly unknown[]).includes(outcome)
+      ? { outcome: outcome as DeleteResult['outcome'] }
+      : {}),
+    ...(typeof freed === 'number' && Number.isFinite(freed) && freed >= 0 ? { freed } : {}),
+  }
+}
+
+/** A `deleted` hook's answer, as its receipt entry adds it: `not-tracked` and its text, or nothing. */
+function notTracked(told: unknown): { outcome?: 'not-tracked'; text?: string } {
+  if (!isRecord(told) || told['outcome'] !== 'not-tracked') return {}
+  const text = told['text']
+  return { outcome: 'not-tracked', ...(typeof text === 'string' ? { text } : {}) }
 }
 
 /** Prepare, delete and notify one candidate, recording on `step`. Returns the message of a {@link FatalRun}, else null. */
@@ -1737,7 +1805,7 @@ async function runOne(
   // The owner's kit removes within what was just checked; a ref delete removes no folder.
   bindKit(owner, bounds)
   try {
-    step.delete = await callHook(owner, 'delete', s.ctx, async (x) => {
+    const answer: unknown = await callHook(owner, 'delete', s.ctx, async (x) => {
       // Bound by this call's signal too, which no other run binds.
       bindKit(owner, bounds, x.signal)
       try {
@@ -1746,14 +1814,18 @@ async function runOne(
         bindKit(owner, undefined, x.signal)
       }
     })
+    const said = deleteAnswer(answer)
+    step.delete = said.text
+    if (said.outcome !== undefined) step.outcome = said.outcome
+    if (said.freed !== undefined) step.freed = said.freed
   } catch (err) {
     return fail(err)
   }
   for (const q of s.plugins) {
     if (q === owner || q.deleted === undefined) continue
     try {
-      await callHook(q, 'deleted', s.ctx, (x) => q.deleted!(c, x))
-      step.notified.push({ plugin: q.name, error: null })
+      const told: unknown = await callHook(q, 'deleted', s.ctx, (x) => q.deleted!(c, x))
+      step.notified.push({ plugin: q.name, error: null, ...notTracked(told) })
     } catch (err) {
       step.notified.push({ plugin: q.name, error: errorText(err) })
     }

@@ -1,28 +1,46 @@
 /**
- * Edit top-level fields of a YAML mapping in place, on bytes: set, remove or
- * rename a field, and every byte outside the edited span stays as it was.
+ * Edit fields of a YAML mapping in place, on bytes: set, remove or rename a
+ * field, at the top level or nested by path, and every byte outside the
+ * edited span stays as it was. Also reads one YAML document to a value, as
+ * the editor reads it.
  *
- * The editor is the `yaml-splice` Rust crate, built to WebAssembly. This file
- * is a typed wrapper over the generated glue in `wasm/` (imported as `#wasm`,
- * which package.json maps to the copy in dist/), and it is the only thing
- * callers import. It passes the edits across as JSON, copies the result
- * into a plain `EditOutcome`, and frees the wasm-side handle, so no handle
- * that points into wasm memory reaches a caller. A refused edit is thrown as
- * an {@link EditError}.
- *
- * The behaviour is the crate's, byte for byte: an edit that changes no value
- * returns the input bytes, and every byte outside an edited span is kept.
+ * Native TypeScript on the npm `yaml` package (v2). It implements the
+ * `yaml-splice` conformance family's SPEC.md, as the `yaml-splice` Rust crate
+ * does, and passes the same cases: an edit that changes no value returns the
+ * input bytes, and every byte outside an edited span is kept.
  */
-import { editYaml as editYamlWasm, type EditResult as WasmEditResult } from '#wasm'
+import { type Edit, type Segment, edit } from './edit.ts'
+import { EditError, type EditErrorCode, type EditSpan } from './errors.ts'
+import { type LoadErrorKind, YamlLoadError, readDocument } from './read.ts'
+import { hasLoneSurrogate } from './text.ts'
+import type { YamlValue } from './value.ts'
+
+export {
+  EditError,
+  type EditErrorCode,
+  type EditSpan,
+  type LoadErrorKind,
+  YamlLoadError,
+  type YamlValue,
+}
 
 /**
- * A JSON-shaped value a `Set` edit may write: the same shape a JavaScript value
- * can take, matching the crate's `From<&serde_json::Value>` bridge. Do not rely
- * on the key order of a nested object (see the crate's note on key order). The
- * top-level key being edited is addressed by `key` and is never rebuilt.
+ * A value a `Set` or `SetPath` edit writes. A `bigint` is an integer, written
+ * exactly at any size. A `number` that is a whole number below 1e21 in
+ * magnitude is an integer too; any other finite `number` is a float, and a
+ * non-finite one is refused as `UnrenderableValue`. A mapping is a `Map` with
+ * string keys, which keeps its order, or a plain object, whose keys come in
+ * JavaScript's property order (integer-like keys first).
  */
 export type EditValue =
-  null | boolean | number | string | readonly EditValue[] | { readonly [key: string]: EditValue }
+  | null
+  | boolean
+  | number
+  | bigint
+  | string
+  | readonly EditValue[]
+  | ReadonlyMap<string, EditValue>
+  | { readonly [key: string]: EditValue }
 
 /**
  * A path into the document: a string is a mapping key, a non-negative integer
@@ -31,12 +49,10 @@ export type EditValue =
 export type EditPath = readonly (string | number)[]
 
 /**
- * One field edit, externally tagged to match the crate's `FieldEdit` enum:
- * exactly one of `Set`, `Remove`, `Rename` (top-level keys) or `SetPath`,
- * `RemovePath`, `RenamePath` (nested, by {@link EditPath}). A one-segment path
- * behaves like the top-level edit. A `Remove` of a key that is not there
- * changes nothing. This release edits through block mappings; a path that
- * crosses a sequence or a flow collection is refused as `UnsupportedPath`.
+ * One field edit, externally tagged: exactly one of `Set`, `Remove`, `Rename`
+ * (top-level keys) or `SetPath`, `RemovePath`, `RenamePath` (nested, by
+ * {@link EditPath}). A one-segment path behaves like the top-level edit. A
+ * `Remove` of a key that is not there changes nothing.
  */
 export type FieldEdit =
   | { readonly Set: { readonly key: string; readonly value: EditValue } }
@@ -45,6 +61,15 @@ export type FieldEdit =
   | { readonly SetPath: { readonly path: EditPath; readonly value: EditValue } }
   | { readonly RemovePath: { readonly path: EditPath } }
   | { readonly RenamePath: { readonly path: EditPath; readonly to: string } }
+
+/** How {@link editYaml} matches keys. */
+export interface EditOptions {
+  /**
+   * Match keys exactly. The default, `false`, matches them ignoring case:
+   * both sides lowercased, nothing else normalised.
+   */
+  readonly caseSensitive?: boolean
+}
 
 /** The result of an edit batch. */
 export interface EditOutcome {
@@ -55,210 +80,178 @@ export interface EditOutcome {
 }
 
 /**
- * Why an edit was refused: one code per variant of the crate's `EditError`,
- * plus `InvalidEdit` for an edit the editor could not read: a missing `value`,
- * an unknown tag, or a path segment that is not a string or a non-negative integer, or a `Set`
- * value nested more than 124 levels deep. A minor
- * release may add a code, so a `switch` over it needs a `default` branch.
- */
-export type EditErrorCode =
-  | 'InvalidEdit'
-  | 'InvalidUtf8'
-  | 'MalformedYaml'
-  | 'UnsupportedDocument'
-  | 'RootNotMapping'
-  | 'AmbiguousKey'
-  | 'MissingKey'
-  | 'KeyConflict'
-  | 'UnrenderableValue'
-  | 'PathNotFound'
-  | 'PathTypeMismatch'
-  | 'UnsupportedPath'
-  | 'InvalidResult'
-
-/**
- * A byte span `[start, end)` into the input. `RootNotMapping`, `AmbiguousKey`
- * and `KeyConflict` always carry one; `MalformedYaml` and `UnsupportedDocument`
- * carry one when the parser knows the location.
- */
-export interface EditSpan {
-  readonly start: number
-  readonly end: number
-}
-
-/**
- * A typed refusal of an edit batch. `name`/`code` is the variant
- * and `span` carries the byte range where one is known. Thrown by
- * {@link editYaml} in place of the raw bindgen error.
- */
-export class EditError extends Error {
-  /** The refusal variant, mirrored onto `name` so `err.name` is the code. */
-  readonly code: EditErrorCode
-  /**
-   * Where the refusal happened, when the variant carries a location.
-   * `declare` emits no field: under ES2022 class fields a plain declaration
-   * would define `span` as `undefined` on every error, present but empty.
-   */
-  declare readonly span?: EditSpan
-
-  constructor(code: EditErrorCode, message: string, span?: EditSpan) {
-    super(message)
-    this.name = code
-    this.code = code
-    // Assign only when present, so `span` stays an optional property under a
-    // consumer's `exactOptionalPropertyTypes`. Assigning `undefined` would break
-    // that flag.
-    if (span !== undefined) this.span = span
-  }
-}
-
-// Every code, so the type check fails when a code is missing here.
-const ERROR_CODE_TABLE = {
-  InvalidEdit: true,
-  InvalidUtf8: true,
-  MalformedYaml: true,
-  UnsupportedDocument: true,
-  RootNotMapping: true,
-  AmbiguousKey: true,
-  MissingKey: true,
-  KeyConflict: true,
-  UnrenderableValue: true,
-  PathNotFound: true,
-  PathTypeMismatch: true,
-  UnsupportedPath: true,
-  InvalidResult: true,
-} as const satisfies Record<EditErrorCode, true>
-
-const ERROR_CODES: ReadonlySet<string> = new Set(Object.keys(ERROR_CODE_TABLE))
-
-/**
- * Edit `source` (raw UTF-8 YAML bytes) with an ordered batch of `edits`,
- * returning new bytes plus a `changed` flag, or throwing a typed
- * {@link EditError}. Byte-identical to `yaml_splice::edit_yaml`.
+ * Edit `source` (UTF-8 YAML bytes, optionally led by a BOM) with an ordered
+ * batch of `edits`, returning new bytes plus a `changed` flag, or throwing a
+ * typed {@link EditError}.
  *
  * The edits apply in order, and each sees the result of the ones before it.
  * The batch is atomic: if any edit is refused, nothing is returned and no
- * partial edit is observable. A non-finite number (`NaN`, `±Infinity`) anywhere
- * in a `Set` value is refused as `UnrenderableValue`.
+ * partial edit is observable.
  *
- * Keys match case-insensitively: `Title` and `title` are the same key. Both
- * sides are lowercased and nothing else is normalized. Two existing keys that
- * differ only in case make an edit of either one `AmbiguousKey`.
+ * Keys match case-insensitively unless `options.caseSensitive` is set:
+ * `Title` and `title` are the same key, and two existing keys that differ
+ * only in case make an edit of either one `AmbiguousKey`.
  */
-export function editYaml(source: Uint8Array, edits: readonly FieldEdit[]): EditOutcome {
-  assertValid(edits)
-  const editsJson = JSON.stringify(edits)
-
-  let result: WasmEditResult
-  try {
-    result = editYamlWasm(source, editsJson)
-  } catch (raw) {
-    throw isRefusal(raw) ? toEditError(raw) : raw
-  }
-
-  // Read both fields into a plain object, then free the handle. The glue's
-  // `bytes` getter returns an owned copy (`.slice()`), so it survives `free()`.
-  try {
-    return { bytes: result.bytes, changed: result.changed }
-  } finally {
-    result.free()
-  }
+export function editYaml(
+  source: Uint8Array,
+  edits: readonly FieldEdit[],
+  options: EditOptions = {},
+): EditOutcome {
+  if (!(source instanceof Uint8Array))
+    throw new EditError('InvalidEdit', 'source must be a Uint8Array')
+  if (!Array.isArray(edits)) throw new EditError('InvalidEdit', 'edits must be an array')
+  const checked = edits.map((e: unknown, i) => toEdit(e, i))
+  return edit(source, checked, { caseSensitive: options.caseSensitive === true })
 }
 
 /**
- * Refuse what `JSON.stringify` would change before the JSON boundary. It renders
- * `NaN` and `±Infinity` as `null`, so without the first check a `Set` would
- * silently write `null` over the field instead of refusing the value. It also
- * renders a path segment that is `NaN`, `±Infinity` or `undefined` as `null`, so
- * a segment must be a string or a safe non-negative integer.
+ * Reads one YAML document to its value, as the family's SPEC.md reads it:
+ * the YAML 1.2 core schema; integers as `bigint`, floats as `number`; a
+ * mapping as a `Map` in source order, with string keys; an empty document as
+ * `null`. Bytes are decoded as UTF-8, and a leading BOM is skipped.
+ *
+ * Throws a {@link YamlLoadError} whose `kind` says why: `invalid_yaml`,
+ * `duplicate_key`, `collection_key` (a sequence or mapping as a key),
+ * `key_collision` (two keys of one mapping with the same text, such as `1`
+ * and `'1'`), `multiple_documents`, or `invalid_utf8`.
  */
-function assertValid(edits: readonly FieldEdit[]): void {
-  for (const edit of edits) {
-    if ('Set' in edit) assertFiniteValue(edit.Set.value, edit.Set.key)
-    else if ('SetPath' in edit) assertPathEdit(edit.SetPath, true)
-    else if ('RemovePath' in edit) assertPathEdit(edit.RemovePath, false)
-    else if ('RenamePath' in edit) assertPathEdit(edit.RenamePath, false)
+export function parseYaml(source: Uint8Array | string): YamlValue {
+  let text: string
+  // `yaml` misreads a document that starts with a BOM and a block sequence,
+  // so a string's BOM is skipped here, as `TextDecoder` skips the bytes'.
+  if (typeof source === 'string') text = source.startsWith('\ufeff') ? source.slice(1) : source
+  else {
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(source)
+    } catch {
+      throw new YamlLoadError('invalid_utf8', 'the input is not valid UTF-8')
+    }
+  }
+  return readDocument(text, false).value
+}
+
+// --- checking the edits ---------------------------------------------------------------
+
+const TAGS = ['Set', 'Remove', 'Rename', 'SetPath', 'RemovePath', 'RenamePath'] as const
+
+function invalidEdit(message: string): EditError {
+  return new EditError('InvalidEdit', message)
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v)
+
+/** One caller edit in the editor's form, or `InvalidEdit`. */
+function toEdit(raw: unknown, i: number): Edit {
+  const keys = isRecord(raw) ? Object.keys(raw) : []
+  const tag = keys[0]
+  if (keys.length !== 1 || !(TAGS as readonly string[]).includes(tag as string)) {
+    throw invalidEdit(`edits[${i}] must be an object with one of the tags ${TAGS.join(', ')}`)
+  }
+  const at = `edits[${i}].${tag}`
+  const body = (raw as Record<string, unknown>)[tag as string]
+  if (!isRecord(body)) throw invalidEdit(`${at} must be an object`)
+  const text = (field: string): string => {
+    const v = body[field]
+    if (typeof v !== 'string') throw invalidEdit(`${at}.${field} must be a string`)
+    if (hasLoneSurrogate(v)) throw invalidEdit(`${at}.${field} holds a lone surrogate`)
+    return v
+  }
+  const value = (where: string): YamlValue => {
+    if (!('value' in body)) throw invalidEdit(`${at}.value is required`)
+    return toValue(body['value'], `${at}.value`, where, new Set())
+  }
+  const path = (): Segment[] => {
+    const p = body['path']
+    if (!Array.isArray(p)) throw invalidEdit(`${at}.path must be an array`)
+    return p.map((seg: unknown, n) => {
+      if (typeof seg === 'string') {
+        if (hasLoneSurrogate(seg)) throw invalidEdit(`${at}.path[${n}] holds a lone surrogate`)
+        return seg
+      }
+      if (typeof seg === 'number' && Number.isSafeInteger(seg) && seg >= 0) return seg
+      throw invalidEdit(
+        `${at}.path[${n}] must be a string or a non-negative integer, got ${String(seg)}`,
+      )
+    })
+  }
+  switch (tag) {
+    case 'Set': {
+      const key = text('key')
+      return { op: 'set', key, value: value(key) }
+    }
+    case 'Remove':
+      return { op: 'remove', key: text('key') }
+    case 'Rename':
+      return { op: 'rename', from: text('from'), to: text('to') }
+    case 'SetPath': {
+      const p = path()
+      return { op: 'setPath', path: p, value: value(pathLabel(p)) }
+    }
+    case 'RemovePath':
+      return { op: 'removePath', path: path() }
+    default:
+      return { op: 'renamePath', path: path(), to: text('to') }
   }
 }
 
-function assertPathEdit(body: { path: EditPath; value?: EditValue } | null, hasValue: boolean) {
-  if (body === null || typeof body !== 'object') {
-    throw new EditError('InvalidEdit', 'a path edit must be an object with a path')
-  }
-  assertPath(body.path)
-  if (hasValue && body.value !== undefined) assertFiniteValue(body.value, formatPath(body.path))
-}
-
-function assertPath(path: EditPath): void {
-  if (!Array.isArray(path)) throw new EditError('InvalidEdit', 'path must be an array')
-  path.forEach((segment: unknown, i) => {
-    if (typeof segment === 'string') return
-    if (typeof segment === 'number' && Number.isSafeInteger(segment) && segment >= 0) return
-    throw new EditError(
-      'InvalidEdit',
-      `path[${i}] must be a string or a non-negative integer, got ${String(segment)}`,
-    )
-  })
-}
-
-function formatPath(path: EditPath): string {
+function pathLabel(path: readonly Segment[]): string {
   return path
     .map((s) => (typeof s === 'number' ? `[${s}]` : `.${s}`))
     .join('')
     .replace(/^\./, '')
 }
 
-function assertFiniteValue(value: EditValue, key: string): void {
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) {
-      throw new EditError(
-        'UnrenderableValue',
-        `key '${key}': ${value} is not a finite number and has no YAML rendering`,
-      )
+/**
+ * How deeply a value's collections may nest: as deep as 0.4 took, and well
+ * inside what the emitter and the re-read of the result handle.
+ */
+const MAX_VALUE_DEPTH = 124
+
+/** A caller's value as a {@link YamlValue}: `where` names the edited key in messages. */
+function toValue(v: unknown, at: string, where: string, open: Set<object>): YamlValue {
+  switch (typeof v) {
+    case 'boolean':
+    case 'bigint':
+      return v
+    case 'string':
+      if (hasLoneSurrogate(v)) throw invalidEdit(`${at} holds a lone surrogate`)
+      return v
+    case 'number':
+      if (!Number.isFinite(v)) {
+        throw new EditError(
+          'UnrenderableValue',
+          `key '${where}': ${v} is not a finite number and has no YAML rendering`,
+        )
+      }
+      // Below 1e21 a whole number prints as digits, so it is the integer
+      // those digits read as: `String(v)`, not its exact binary value, which
+      // differs past 2^53 (`1152921504606847000` is 1152921504606846976).
+      // `-0` stays a float, so it is written `-0` as `yaml` writes it.
+      if (!Number.isInteger(v) || Math.abs(v) >= 1e21 || Object.is(v, -0)) return v
+      return Number.isSafeInteger(v) ? BigInt(v) : BigInt(String(v))
+    case 'object':
+      break
+    default:
+      throw invalidEdit(`${at} is a ${typeof v}, which is not a value`)
+  }
+  if (v === null) return null
+  if (open.has(v)) throw invalidEdit(`${at} holds itself`)
+  if (open.size >= MAX_VALUE_DEPTH)
+    throw invalidEdit(`${at} nests more than ${MAX_VALUE_DEPTH} collections deep`)
+  open.add(v)
+  try {
+    if (Array.isArray(v))
+      return v.map((item: unknown, n) => toValue(item, `${at}[${n}]`, where, open))
+    const out = new Map<string, YamlValue>()
+    const entries: [unknown, unknown][] = v instanceof Map ? [...v] : Object.entries(v)
+    for (const [k, item] of entries) {
+      if (typeof k !== 'string') throw invalidEdit(`${at} has a key that is not a string`)
+      if (hasLoneSurrogate(k)) throw invalidEdit(`${at} has a key with a lone surrogate`)
+      out.set(k, toValue(item, `${at}.${k}`, where, open))
     }
-    return
+    return out
+  } finally {
+    open.delete(v)
   }
-  if (Array.isArray(value)) {
-    for (const item of value) assertFiniteValue(item, key)
-    return
-  }
-  if (value !== null && typeof value === 'object') {
-    for (const item of Object.values(value)) assertFiniteValue(item, key)
-  }
-}
-
-/**
- * The `.name` the wasm gives a crate `EditError` variant it has no name for
- * (the crate's enum is `#[non_exhaustive]`). It is still a refusal, reported as
- * `InvalidResult`.
- */
-const UNNAMED_REFUSAL = 'EditError'
-
-/**
- * Whether a thrown value is one of the wasm side's refusals: an `Error` whose
- * `name` is a known code, or {@link UNNAMED_REFUSAL}. Anything else, such as a
- * Rust panic (`RuntimeError: unreachable`), is rethrown as is: it means the
- * module is broken, not that the edit was refused.
- */
-function isRefusal(raw: unknown): raw is Error {
-  return raw instanceof Error && (ERROR_CODES.has(raw.name) || raw.name === UNNAMED_REFUSAL)
-}
-
-/** Map a bindgen refusal (`.name` = code, `.span`) to `EditError`. */
-function toEditError(raw: Error): EditError {
-  const code = ERROR_CODES.has(raw.name) ? (raw.name as EditErrorCode) : 'InvalidResult'
-  return new EditError(code, raw.message, readSpan((raw as { span?: unknown }).span))
-}
-
-function readSpan(span: unknown): EditSpan | undefined {
-  if (
-    span !== null &&
-    typeof span === 'object' &&
-    typeof (span as EditSpan).start === 'number' &&
-    typeof (span as EditSpan).end === 'number'
-  ) {
-    const { start, end } = span as EditSpan
-    return { start, end }
-  }
-  return undefined
 }

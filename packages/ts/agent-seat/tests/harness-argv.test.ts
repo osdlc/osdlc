@@ -15,7 +15,7 @@ describe('harnessArgv, every harness', () => {
         '/bin/claude',
         '-x',
         {
-          harnessSessionId: 's',
+          conversationId: 's',
           appendSystemPrompt: 'pin',
           plugins: { dirs: ['/d'], disable: [] },
         },

@@ -7,7 +7,7 @@ direction: supports
 strength: weak
 hasEvidenceLines:
   - hasEvidenceItems:
-      - "[x](../study-results/study-results.schema.md)"
+      - "[x](../_schema/study-results/study-results.schema.md)"
     directionOfEvidenceProvided: supports
     strengthOfEvidenceProvided: weak
 contributions:

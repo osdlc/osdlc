@@ -98,29 +98,29 @@ describe('x-identity', () => {
   test("must be the type's unversioned identity", () => {
     put('p/package.json', '{"name":"@acme/org","version":"1.2.0"}')
     root('p')
-    put('p/principles/principles.schema.yaml', schema('pkg:npm/%40acme/org#principles'))
-    put('p/rules/rules.schema.yaml', schema('pkg:npm/%40acme/org@1.2.0#rules'))
-    put('p/notes/notes.schema.yaml', 'type: object\nproperties:\n  a: { x-identity: x }\n')
+    put('p/_schema/principles/principles.schema.yaml', schema('pkg:npm/%40acme/org#principles'))
+    put('p/_schema/rules/rules.schema.yaml', schema('pkg:npm/%40acme/org@1.2.0#rules'))
+    put('p/_schema/notes/notes.schema.yaml', 'type: object\nproperties:\n  a: { x-identity: x }\n')
     assert.deepEqual(errors('p'), [
-      'notes/notes.schema.yaml: properties.a: x-identity sits only at the schema root',
-      "rules/rules.schema.yaml: x-identity: must be pkg:npm/%40acme/org#rules, the type's identity",
+      '_schema/notes/notes.schema.yaml: properties.a: x-identity sits only at the schema root',
+      "_schema/rules/rules.schema.yaml: x-identity: must be pkg:npm/%40acme/org#rules, the type's identity",
     ])
   })
 
   test("is the folder's package name, so an npm alias gives the real name", () => {
     put('c/node_modules/foo/package.json', '{"name":"bar","version":"1.0.0"}')
     root('c/node_modules/foo')
-    put('c/node_modules/foo/tasks/tasks.schema.yaml', schema('pkg:npm/bar#tasks'))
+    put('c/node_modules/foo/_schema/tasks/tasks.schema.yaml', schema('pkg:npm/bar#tasks'))
     root('c', { extends: { f: 'foo' } })
     assert.deepEqual([errors(), warnings()], [[], []])
   })
 
   test('is not checked in a corpus with no package', () => {
     root('c')
-    put('c/principles/principles.schema.yaml', schema('pkg:npm/x#principles'))
+    put('c/_schema/principles/principles.schema.yaml', schema('pkg:npm/x#principles'))
     assert.deepEqual(errors(), [])
     assert.deepEqual(warnings(), [
-      'principles/principles.schema.yaml: x-identity: not checked, since the corpus is in no package',
+      '_schema/principles/principles.schema.yaml: x-identity: not checked, since the corpus is in no package',
     ])
   })
 })

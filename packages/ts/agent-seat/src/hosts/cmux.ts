@@ -24,27 +24,29 @@
  * null" without throwing; `find` still answers from the hook store.
  */
 
-import {
-  commandString,
-  failureText,
-  ran,
-  resolveRunner,
-  type CommandRunner,
-} from '@osdlc/command-seam'
+import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { isRecord, nonEmptyString, parseJsonOrNull, realResolve, sessionIdSlug } from '../util.ts'
 
 import {
+  FOCUSED,
+  focusMove,
+  focusParts,
+  focusReader,
+  noSessionToFocus,
+  notFocused,
   onPath,
+  quietRead,
   quietRun,
   supportsPlatform,
   type CommandRequest,
   type FindQuery,
   type FoundSession,
   type Host,
+  type HostRead,
   type SendReceipt,
   type SendRequest,
 } from '../contract.ts'
-import { commandArgv, harnessOrNull, sessionViaTerminal } from '../harness.ts'
+import { commandLine, harnessOrNull, sessionViaTerminal } from '../harness.ts'
 
 /** The text a workspace's description carries to name the caller session id it was opened for. */
 export function cmuxSessionMarker(sessionId: string): string {
@@ -62,7 +64,7 @@ export function cmuxCreateArgv(req: CommandRequest): string[] {
     '--cwd',
     req.cwd,
     '--command',
-    commandString(commandArgv(req)),
+    commandLine(req),
     // Per `cmux new-workspace --help` the default is already false; explicit so the person's view is never taken.
     '--focus',
     'false',
@@ -217,7 +219,53 @@ export function makeCmuxHost(opts: {
   available?: (() => boolean) | undefined
 }): Host {
   const bin = opts.binary === undefined ? 'cmux' : opts.binary
-  return {
+  /**
+   * The sessions at `query.cwd`, as `find` reports them: saved hook-store rows first, then the
+   * workspaces cmux lists. `read` runs the cmux commands; the workspace list needs the socket,
+   * and when that is denied the command exits nonzero and `read` gives null.
+   */
+  const locate = (query: FindQuery, read: HostRead): FoundSession[] => {
+    const run = (argv: string[]) => read(argv, { cwd: query.cwd, timeoutMs: 10_000 })
+    const stored = run(cmuxSessionsArgv(query.cwd))
+    const fromStore = stored === null ? [] : parseCmuxSessions(stored, query.cwd)
+    // The workspace list needs the socket; when it is denied the command exits nonzero and `run` returns null.
+    let listed: string | null | undefined
+    const list = () => (listed === undefined ? (listed = run(cmuxWorkspaceListArgv())) : listed)
+    let rows = fromStore
+    let others = new Set<string>()
+    if (query.sessionId !== undefined) {
+      const text = list()
+      const marked = text === null ? [] : markedWorkspaces(text, query.cwd, query.sessionId)
+      const inKeys = (f: FoundSession, own: boolean) =>
+        marked.some((m) => m.own === own && m.keys.includes(f.handle?.split('/')[0] ?? ''))
+      const own = fromStore.filter((f) => inKeys(f, true))
+      if (own.length > 0) return own
+      // A workspace opened for another session is never this one's fallback.
+      others = new Set(marked.flatMap((m) => (m.own ? [] : m.keys)))
+      rows = fromStore.filter((f) => !inKeys(f, false))
+      const bound = marked.find((m) => m.own)
+      if (bound !== undefined) {
+        return bound.keys[0] === undefined
+          ? []
+          : [
+              {
+                cwd: query.cwd,
+                harness: null,
+                alive: true,
+                lastOutputAt: null,
+                handle: bound.keys[0],
+              },
+            ]
+      }
+    }
+    if (rows.length > 0) return rows
+    const all = list()
+    return all === null
+      ? []
+      : parseCmuxWorkspaces(all, query.cwd).filter((f) => !others.has(f.handle ?? ''))
+  }
+
+  const host: Host = {
     name: 'cmux',
     platforms: ['darwin'],
     available() {
@@ -236,46 +284,7 @@ export function makeCmuxHost(opts: {
     },
     session: sessionViaTerminal,
     find(query: FindQuery): FoundSession[] {
-      if (bin === null) return []
-      const runner = resolveRunner(bin, opts.runner)
-      const run = (argv: string[]) => quietRun(runner, argv, { cwd: query.cwd, timeoutMs: 10_000 })
-      const stored = run(cmuxSessionsArgv(query.cwd))
-      const fromStore = stored === null ? [] : parseCmuxSessions(stored, query.cwd)
-      // The workspace list needs the socket; when it is denied the command exits nonzero and `run` returns null.
-      let listed: string | null | undefined
-      const list = () => (listed === undefined ? (listed = run(cmuxWorkspaceListArgv())) : listed)
-      let rows = fromStore
-      let others = new Set<string>()
-      if (query.sessionId !== undefined) {
-        const text = list()
-        const marked = text === null ? [] : markedWorkspaces(text, query.cwd, query.sessionId)
-        const inKeys = (f: FoundSession, own: boolean) =>
-          marked.some((m) => m.own === own && m.keys.includes(f.handle?.split('/')[0] ?? ''))
-        const own = fromStore.filter((f) => inKeys(f, true))
-        if (own.length > 0) return own
-        // A workspace opened for another session is never this one's fallback.
-        others = new Set(marked.flatMap((m) => (m.own ? [] : m.keys)))
-        rows = fromStore.filter((f) => !inKeys(f, false))
-        const bound = marked.find((m) => m.own)
-        if (bound !== undefined) {
-          return bound.keys[0] === undefined
-            ? []
-            : [
-                {
-                  cwd: query.cwd,
-                  harness: null,
-                  alive: true,
-                  lastOutputAt: null,
-                  handle: bound.keys[0],
-                },
-              ]
-        }
-      }
-      if (rows.length > 0) return rows
-      const all = list()
-      return all === null
-        ? []
-        : parseCmuxWorkspaces(all, query.cwd).filter((f) => !others.has(f.handle ?? ''))
+      return bin === null ? [] : locate(query, quietRead(resolveRunner(bin, opts.runner)))
     },
     send(req: SendRequest): SendReceipt {
       // No delivery confirmation exists, so ack is always false.
@@ -305,16 +314,27 @@ export function makeCmuxHost(opts: {
         return { accepted: false, ack: false }
       }
     },
-    focus(query: FindQuery): boolean {
-      try {
-        const handle = this.find!(query)[0]?.handle
-        if (handle === undefined || handle === null) return false
-        const runner = resolveRunner(bin!, opts.runner)
-        return ran(runner.run(cmuxFocusArgv(handle), { cwd: query.cwd, timeoutMs: 10_000 }))
-      } catch {
-        return false
-      }
-    },
+    ...focusParts(function (query, act) {
+      if (bin === null) return notFocused('host-unavailable', 'The cmux command was not found.')
+      const runner = resolveRunner(bin, opts.runner)
+      const run = { cwd: query.cwd, timeoutMs: 10_000 }
+      // Bringing a workspace forward needs the socket, and the workspace list is the call
+      // that shows whether it answers: a row saved in the hook store proves nothing about it.
+      const lookup = focusReader('cmux', runner)
+      if (lookup.read(cmuxWorkspaceListArgv(), run) === null) return lookup.failure()!
+      // The same lookup `find` does, reusing the list just read. A host built on this one
+      // with its own `find` is asked through that, as `send` and `capture` do. Called
+      // detached, there is no such host.
+      const self = (this as Host | undefined) ?? host
+      const found =
+        self.find === undefined || self.find === host.find
+          ? locate(query, lookup.read)
+          : self.find(query)
+      const handle = found[0]?.handle
+      if (handle === undefined || handle === null) return noSessionToFocus(query)
+      if (!act) return FOCUSED
+      return focusMove('cmux', runner, cmuxFocusArgv(handle), run)
+    }),
     capture(query: FindQuery): string | null {
       try {
         const handle = this.find!(query)[0]?.handle
@@ -348,4 +368,5 @@ export function makeCmuxHost(opts: {
       }
     },
   }
+  return host
 }

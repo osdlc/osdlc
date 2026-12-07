@@ -8,18 +8,19 @@ companion. This page lists what each needs and where it differs. The research
 behind each host, with what was run against the real app and what comes only
 from its documentation, is in [`../planning/research/`](../planning/research/).
 
-| Host | Platforms | Needs | send acks | Binds a pane to a session id |
-|---|---|---|---|---|
-| `terminal` | all | nothing | no `send` | no |
-| `tmux` | macOS, Linux | `tmux` on `PATH` | no | yes, by session name |
-| `wezterm` | all | `wezterm` on `PATH` (`wezterm.exe` on Windows) and a running WezTerm | no | yes, by pane id |
-| `cmux` | macOS | `cmux` on `PATH` | no | no |
-| `herdr` | macOS, Linux | `herdr` on `PATH` | yes | yes, by pane id |
-| `orca` | macOS | `orca` on `PATH`, or the Orca app's bundled CLI | yes | yes, by terminal handle |
-| `otty` | macOS | `otty` on `PATH` | no | yes, by a tab-title tag |
-| `vscode` | all | a VS Code, Cursor or Windsurf window with the `sdlc-host` extension | no | yes, by the extension |
-| `jetbrains` | macOS | a JetBrains IDE with the companion plugin, and `curl` | no | no |
-| `window` | macOS | Terminal.app, or your own opener | no `send` | no |
+| Host | Platforms | Needs | send acks | Binds a pane to a session id | `list` |
+|---|---|---|---|---|---|
+| `terminal` | all | nothing | no `send` | no | no |
+| `tmux` | macOS, Linux | `tmux` on `PATH` | no | yes, by session name | yes |
+| `wezterm` | all | `wezterm` on `PATH` (`wezterm.exe` on Windows) and a running WezTerm | no | yes, by pane id | yes |
+| `cmux` | macOS | `cmux` on `PATH` | no | no | no |
+| `herdr` | macOS, Linux | `herdr` on `PATH` | yes | yes, by pane id | yes |
+| `herdr-app` | macOS, Linux | `hc` on `PATH`; `herdr-app` on `PATH` to name and show the tab | yes | yes, by a terminal label | yes |
+| `orca` | macOS | `orca` on `PATH`, or the Orca app's bundled CLI | yes | yes, by terminal handle | yes |
+| `otty` | macOS | `otty` on `PATH` | no | yes, by a tab-title tag | no |
+| `vscode` | all | a VS Code, Cursor or Windsurf window with the `sdlc-host` extension | no | yes, by the extension | yes |
+| `jetbrains` | macOS | a JetBrains IDE with the companion plugin, and `curl` | no | no | no |
+| `window` | macOS | Terminal.app, or your own opener | no `send` | no | no |
 
 ## `terminal`
 
@@ -53,20 +54,28 @@ cannot wait for the window's process to exit, so `wait` is ignored and the call 
 
 Opens a detached tmux session named after the id, `sd-<first 12 characters>-<hash>` (or
 `sd-<hash of cwd>` with no id), and returns at once. `focus` switches the current tmux client to it,
-so it works only when your process runs inside tmux. `send` pastes the text through a tmux buffer
+so it works only when your process runs inside tmux; outside, `tryFocus` answers `unsupported`. `send` pastes the text through a tmux buffer
 and then presses Enter, so multi-line messages arrive whole. tmux cannot tell when an agent has read
-its input, so `ack` is always false. It is the only host that can wait for a session to exit (see
+its input, so `ack` is always false. `interrupt` presses Escape in the pane, which stops the
+agent's turn and leaves the session open. It is the only host that can wait for a session to exit (see
 [Working with open sessions](./sessions.md#wait-for-a-session-to-finish)).
+
+A launch with a session id stores the id on the tmux session as a user option
+(`@agent-seat-session`), so `list` reports it for every session on the server. With no
+tmux server running, `list` answers a complete, empty listing. `list` asks tmux for UTF-8
+output (`tmux -u`), so it reads the same under cron or launchd as in a terminal.
 
 ## `wezterm`
 
 Spawns a pane with `wezterm cli spawn` and remembers its id. `send` and `close`
 act only on a pane this host spawned and that is still live, so they never touch
-a pane the person opened.
+a pane the person opened. `list` reports every pane, with the session id only for a
+pane this host spawned for one. A pane whose folder is on another machine (an ssh session)
+is listed with an empty `cwd`.
 
 ## `herdr`, `orca`
 
-Both apps know which agent runs in which pane and confirm that the agent took a
+`herdr` here is the terminal multiplexer. Both apps know which agent runs in which pane and confirm that the agent took a
 message, so `send` can return `ack: true`. Orca can also tell harnesses apart, so
 `send` with a `harness` targets the one matching terminal.
 
@@ -75,6 +84,54 @@ adoption cannot make a create that already opened the terminal look failed. Pass
 `focus: false` on the request to leave the new terminal in the background; `host.focus`
 brings it forward later. A create whose reply holds no handle cannot be switched to, so it
 stays in the background. `find` sees every terminal, not only Orca's first page.
+`interrupt` sends Orca's interrupt-style input (`orca terminal send --interrupt`) to the
+session's terminal; like `close`, it acts only on a terminal the host remembers for the id.
+`list` reads every worktree's terminals in one call.
+
+## `herdr-app`
+
+The Herdr desktop app. It is a different program from the `herdr` multiplexer, and the two
+do not share sessions. Two CLIs come with the app:
+
+- `hc` drives herdr-core, the server that runs the terminals and keeps them when the window
+  closes. The host needs it on `PATH`.
+- `herdr-app` drives the open window. The host uses it to name the new tab after the
+  request's `title` and to bring a terminal forward. Without it on `PATH`, or with no window
+  open, the session still opens in the core and shows when a window next opens; `focus`
+  returns false.
+
+A launch runs the command with `hc run`, in the window's space on that folder when there is
+one, else in a space named after the folder. `focus: false` leaves the window's view where
+it is.
+
+Any `hc` command starts a herdr-core when none is running. A launch may do so. Every other
+part first looks for the core's socket and answers "nothing there" without running `hc`
+when it finds none: `find` returns `[]`, `send` is not accepted, `list` returns an empty
+listing. That listing is complete only where the host knows where the socket would be: on
+macOS, with the default paths, an absolute `HC_SOCKET` or a plain `socket` setting in
+herdr-core's `config.toml`. Anywhere else (Linux, a relative path, a setting the host cannot
+read) it is not complete, because a core may run where the host did not look.
+`available()` is true whenever `hc` is installed, with or without a running core.
+
+The session id is stored as a label on the terminal (`agent-seat.session`), which the core
+keeps. The host has no state file, so any process on the machine reaches a session by its
+id, with or without the same `runtimeDir`.
+
+The app knows what runs in a terminal from the status the program itself reports. `send`
+and `interrupt` act only on a terminal that reports one: a shell would run the message as a
+command, and Claude Code's folder-trust dialog, which reports nothing, would take the Enter
+as its answer. So trust the folder first, or `send` is refused until the person has
+answered the dialog. `send` returns `ack: true` when the core saw the agent start its turn.
+
+```ts
+import { makeHerdrAppHost } from '@osdlc/agent-seat'
+
+// A named core (HC_SESSION), kept apart from the person's own.
+const host = makeHerdrAppHost({ session: 'ci' })
+```
+
+Run on macOS; Linux follows the app's documentation. Research:
+[R-10](../planning/research/herdr-app.md).
 
 ## `cmux`, `otty`
 

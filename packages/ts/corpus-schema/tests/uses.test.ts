@@ -10,7 +10,7 @@ const profile = (rel = 'sdlc', types = ['tasks', 'decisions']): void => {
   root(rel)
   for (const t of types)
     put(
-      `${rel}/${t}/${t}.schema.yaml`,
+      `${rel}/_schema/${t}/${t}.schema.yaml`,
       'type: object\nrequired: [status]\nproperties:\n  status: { type: string }\n',
     )
 }
@@ -23,7 +23,7 @@ describe('uses', () => {
     put('c/tasks/T-1.md', '---\nstatus: open\n---\n')
     put('c/decisions/D-1.md', '---\n---\n')
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  task: { type: string, x-ref: sdlc/tasks }\n',
     )
     put('c/notes/N.md', '---\ntask: "[T-1](../tasks/T-1.md)"\n---\n')
@@ -40,11 +40,11 @@ describe('uses', () => {
     assert.deepEqual([...r.records.keys()].sort(), ['tasks'])
   })
 
-  test('a used folder that holds a schema file is an error', () => {
+  test('a type named after a used type is an error', () => {
     root('c', { extends: { sdlc: '../sdlc' }, uses: ['sdlc/tasks'] })
-    put('c/tasks/tasks.schema.yaml', 'x-extends: sdlc/tasks\n')
+    put('c/_schema/tasks/tasks.schema.yaml', 'x-extends: sdlc/tasks\n')
     assert.deepEqual(errors(), [
-      'tasks/tasks.schema.yaml: (schema): uses names sdlc/tasks, so the folder holds no schema; to add fields, take tasks out of uses and write x-extends here',
+      '_schema/tasks/tasks.schema.yaml: (schema): uses names sdlc/tasks, so the corpus defines no type tasks; to add fields, take tasks out of uses and write x-extends here',
     ])
   })
 
@@ -88,7 +88,7 @@ describe('uses', () => {
     const r = report()
     // A schema file does not make a deeper folder a type either.
     assert.deepEqual(r.errors, [
-      'guides/decisions: (folder): a type folder sits at the corpus root only',
+      'guides/decisions/decisions.schema.yaml: (file): a schema file sits in _schema/ at the corpus root, and so defines no type here',
     ])
     assert.deepEqual(r.warnings, [])
     assert.deepEqual([...r.records.keys()], [])

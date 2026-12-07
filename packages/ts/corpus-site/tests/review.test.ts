@@ -20,7 +20,7 @@ const file = (path: string, text: string | Buffer): void => {
 
 file('shelf.corpus-schema.md', '---\ncorpus-schema: 0\n---\n\n# Shelf\n')
 file(
-  'items/items.schema.md',
+  '_schema/items/items.schema.md',
   '---\ntype: object\nx-record-file: README.md\nproperties:\n  link: { type: string }\n  site: { type: string, format: uri }\n  lang: { type: string }\n---\n',
 )
 file(

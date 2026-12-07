@@ -7,8 +7,8 @@
 <div class="wrap">
   <header class="top">
     <h1>workstation-cleaner</h1>
-    <span class="readonly">
-      read-only: this page runs the status survey and reads receipts; it deletes nothing
+    <span class="mode">
+      the survey deletes nothing; a clean deletes only the rows you tick, after you confirm
     </span>
   </header>
   <nav class="tabs" role="tablist">
@@ -45,6 +45,25 @@
       </label>
       <span class="muted" id="f-count"></span>
     </div>
+    <section class="card select" id="select-bar" hidden>
+      <div class="toolbar">
+        <strong>Tick to clean</strong>
+        <button class="plain" id="tick-all">All shown that delete by default</button>
+        <button class="plain" id="tick-none">Clear</button>
+        <span id="tick-total" role="status">Nothing ticked.</span>
+        <button class="danger" id="clean" disabled>Clean the ticked rows...</button>
+      </div>
+      <div id="tick-groups"></div>
+      <p class="muted">
+        A group tick takes only the rows the filters show that delete by default. Tick a row held
+        for review or protested on its own: that is a yes for that row alone, as in
+        <code>clean -i</code>
+        when you answer yes. Clean checks the ticked rows again and lists every row it would delete
+        before anything is deleted.
+      </p>
+    </section>
+    <section class="card" id="clean-progress" hidden></section>
+    <div id="clean-out"></div>
     <div id="status-out"></div>
   </section>
 
@@ -60,6 +79,15 @@
   <section id="tab-how" role="tabpanel" hidden>
     <div class="card" id="how-out"></div>
   </section>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Clean these rows?</h2>
+    <div id="confirm-body"></div>
+    <div class="toolbar">
+      <button class="danger" id="confirm-yes">Delete</button>
+      <button class="plain" id="confirm-no" autofocus>Cancel</button>
+    </div>
+  </dialog>
 
   <dialog id="raw" aria-labelledby="raw-title">
     <div class="toolbar">
