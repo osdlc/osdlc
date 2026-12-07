@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.1",
   "sections": {
     "contract": {
       "description": "The built-in hosts of `hostRegistry`: each one's name, platforms (`\"all\"` or a list of Node platform names), whether its send acks, whether it can wait, its per-platform hints, the variable it sets in each pane to its handle (`paneEnv`, or null) and the parts it fulfils; `requirePart` for a part (true, or `host_part_missing` with the message naming the part); and `supportsPlatform`.",

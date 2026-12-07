@@ -1,5 +1,20 @@
 # @osdlc/markdown-contract
 
+## 0.9.0
+
+### Minor Changes
+
+- c05a550: A new entry, `@osdlc/markdown-contract/declarative/compile`, compiles a YAML contract without reading files ([#1223](https://github.com/osdlc/osdlc/issues/1223)). It exports `loadContract` (from YAML text), `compileContractObject` (from an object already parsed) and `DeclarativeError`, and imports no Node module, so a browser bundle can compile a contract it holds as data. `./declarative` still exports the same functions.
+- c05a550: `DocTree` has a new `source` field: the whole text it was parsed from, frontmatter included ([#1224](https://github.com/osdlc/osdlc/issues/1224)). Positions count lines of `source`, not of `body`, so a `docRule` that wants section lines can now call `sectionSpans(tree.root, tree.source.split('\n').length)`. Before, a rule had only `body`, whose line count is short by the frontmatter, and got spans that ended before they started. A `DocTree` built by hand needs the field.
+- c05a550: A structure finding names the section it is about in a new `section` field ([#1225](https://github.com/osdlc/osdlc/issues/1225)): the heading in the document, or for `structure/section-missing` the missing section's first declared name. A rule can set it too: `ctx.finding` takes it, and its argument type is exported as `FindingInput`.
+  
+  **Breaking:** `structure/section-missing` no longer has a `pos`. It pointed at the first heading of the level, which had nothing to do with the missing section. With no `pos` the finding sorts first, as line 0, like other findings about the whole document.
+- c05a550: **Breaking:** an undeclared section under `allowUnknown: false` (`additionalSections: false` in YAML) is now `structure/section-unknown`, not `structure/section-order` ([#1227](https://github.com/osdlc/osdlc/issues/1227)). `structure/section-order` now means only a declared section out of its declared order, so a caller can tell the two apart. A filter on `structure/section-order` that meant to catch undeclared sections must add the new id.
+
+### Patch Changes
+
+- c05a550: Strict order now reports two required sections in swapped order when an absent optional section is declared before them ([#1222](https://github.com/osdlc/osdlc/issues/1222)). A section that jumps ahead records every required section it passes, and is reported as out of order when one of them comes later. A required section that is simply absent is now only `structure/section-missing`, without an extra `structure/section-order` on the section after it.
+
 ## 0.8.3
 
 ### Patch Changes

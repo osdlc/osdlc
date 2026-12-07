@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.1",
   "sections": {
     "host_window": {
       "description": "The window host over a scripted opener: Terminal.app's `osascript` (activating unless `focus: false`) or a caller's own opener (its argv, then the shell command `cd <cwd> && <command line>`), a failed open, an opener with no argv, and a session through the terminal. `available` needs the opener and a supported platform (`platforms`).",

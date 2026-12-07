@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.1",
   "sections": {
     "open_workspace": {
       "description": "`ensureWorkspace(host, cwd, enabled, notice)`: nothing when not enabled or when the host has no `openWorkspace`; else the host opens it (JetBrains here, over the scripted `curl`), its notices passed on and its error thrown.",
