@@ -15,6 +15,18 @@ It runs only when a person runs it: there is no scheduled or unattended run
 The design it is heading to, descriptors and loadable plugins included, is the
 [system description](../../../docs/architecture/host-cleaner-system.md).
 
+## Install
+
+```sh
+npx @osdlc/workstation-cleaner status
+# or
+npm install --global @osdlc/workstation-cleaner
+workstation-cleaner plan
+```
+
+Node 22.22.2 or later (or 24.15.0+, or 26+). `status` and `plan` delete
+nothing; `clean` asks first, and `serve` opens a local web view.
+
 ## Phases
 
 Plugins run in the order they are given. The command line runs the shipped
