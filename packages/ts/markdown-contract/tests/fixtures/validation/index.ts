@@ -27,6 +27,9 @@ import v37 from './37-code-block-value.js'
 import v38 from './38-body-text-rule-hint.js'
 import v39 from './39-strict-order-unknown-sections.js'
 import v39a from './39a-strict-order-unknown-before-gap.js'
+import v40 from './40-strict-order-past-absent-optional.js'
+import v40a from './40a-strict-order-missing-not-order.js'
+import v40b from './40b-strict-order-leading-optional.js'
 
 export const validationFixtures: ValidationFixture[] = [
   v01,
@@ -51,4 +54,7 @@ export const validationFixtures: ValidationFixture[] = [
   v38,
   v39,
   v39a,
+  v40,
+  v40a,
+  v40b,
 ]

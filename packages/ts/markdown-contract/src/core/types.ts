@@ -67,7 +67,15 @@ export interface DocTree {
     /** The source line of the key at a path into `data`, such as `['tags', 0]`. */
     lineForPath(path: (string | number)[]): number | undefined
   } | null
-  /** The source after the frontmatter block, or the whole source when there is none. */
+  /**
+   * The whole source the tree was parsed from, frontmatter included. Every `pos.line` counts
+   * lines of this text, so `source.split('\n').length` is the `lineCount` `sectionSpans` takes.
+   */
+  source: string
+  /**
+   * The source after the frontmatter block, or the whole source when there is none. Positions
+   * do not count lines of `body`: they count lines of `source`.
+   */
   body: string
   /** The document root. Its name is the H1 title, or `""`; `root.sections` are the H2s. */
   root: SectionNode
@@ -174,6 +182,13 @@ export interface Finding {
   path: string
   /** Where the problem is; absent for a finding about the whole document, such as a missing section. */
   pos?: SourcePos
+  /**
+   * The section the finding is about, by name. On a structure finding about one section: the
+   * heading text of a section in the document, or, for `structure/section-missing`, the missing
+   * section's first declared name. A rule may set it too. Absent when the finding is about no one
+   * section, such as `structure/gap-count` or a frontmatter finding.
+   */
+  section?: string
   message: string
   /**
    * The nearest `description` the contract gives for the place the finding is about: the leaf,
@@ -299,7 +314,16 @@ export interface Ctx {
   /** The document's path, as given in `ValidateCtx.path`. */
   path: string
   /** Makes a finding. The path is filled in; `level` defaults to the id's registered level, else `error`. */
-  finding(f: { id: string; message: string; level?: FindingLevel; pos?: SourcePos }): Finding
+  finding(f: FindingInput): Finding
+}
+
+/** What `Ctx.finding` takes: a finding without its `path`, with `level` optional. */
+export interface FindingInput {
+  id: string
+  message: string
+  level?: FindingLevel
+  pos?: SourcePos
+  section?: string
 }
 
 /** A section rule, the value `rule()` returns. */

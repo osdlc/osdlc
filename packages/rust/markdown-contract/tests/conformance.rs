@@ -11,7 +11,7 @@
 //! input key this test does not know fails it, whether or not the case runs.
 //!
 //! A case compiles its `contract` text, validates its `source` with the path
-//! `fixture.md`, and compares every finding's `id`, `level`, `line` and `hint`,
+//! `fixture.md`, and compares every finding's `id`, `level`, `line`, `section` and `hint`,
 //! in order. Message text, columns and `fix` edits are not compared.
 //!
 //! It needs no `native` feature, so it also runs under `--no-default-features`.
@@ -89,8 +89,8 @@ impl Case {
     }
 }
 
-/// One finding as the suite spells it: `line` and `hint` are left out when the
-/// finding has none.
+/// One finding as the suite spells it: `line`, `section` and `hint` are left out
+/// when the finding has none.
 fn spell(finding: &Finding) -> Value {
     let level = match finding.level {
         FindingLevel::Error => "error",
@@ -100,6 +100,9 @@ fn spell(finding: &Finding) -> Value {
     let mut out = json!({ "id": finding.id, "level": level });
     if let Some(pos) = finding.pos {
         out["line"] = json!(pos.line);
+    }
+    if let Some(section) = &finding.section {
+        out["section"] = json!(section);
     }
     if let Some(hint) = &finding.hint {
         out["hint"] = json!(hint);

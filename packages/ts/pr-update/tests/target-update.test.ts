@@ -1250,7 +1250,8 @@ describe('a located target kept worktree, when something is off', () => {
 
   test("a record naming another run's worktree, on its scratch branch, is refused, and removes nothing (keep in place)", async () => {
     const runs = join(paths.worktrees, 'github.com', 'acme', 'api')
-    const other = join(runs, `${process.pid}.1`)
+    // Another run, still going: this process stands in for it, with a time after it started.
+    const other = join(runs, `${process.pid}.${Date.now()}`)
     mkdirSync(runs, { recursive: true })
     sh(api.worker.dir, 'worktree', 'add', '-q', '-b', 'pr-update/scratch-x', other, 'origin/main')
     mkdirSync(keptDir(), { recursive: true })

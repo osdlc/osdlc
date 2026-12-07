@@ -38,7 +38,7 @@ function fakeHost(exitCode: number, available = true) {
     available: () => available,
     session: (req: SessionRequest) => {
       sessions.push(req)
-      return { exitCode, harnessSessionId: null }
+      return { exitCode, conversationId: null }
     },
   } as unknown as Host
   return { host, sessions }

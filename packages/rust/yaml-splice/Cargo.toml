@@ -1,6 +1,6 @@
 [package]
 name = "yaml-splice"
-version = "0.4.1"
+version = "0.5.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "Edit top-level fields of a YAML mapping in place: set, remove and rename a key while every other byte, comments, key order and quoting included, stays as it was."
@@ -9,16 +9,17 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["yaml", "frontmatter", "edit", "lossless", "comments"]
 categories = ["parser-implementations", "text-processing", "encoding"]
+# The tests and the generator read the family's sections in
+# packages/conformance/, outside this package, so they are not published.
 include = [
   "src/**/*.rs",
   "examples/**/*.rs",
-  "tests/**/*.rs",
-  "tests/fixtures/*.json",
-  "tests/fixtures/real/*",
   "README.md",
   "CHANGELOG.md",
   "LICENSE-MIT",
   "LICENSE-APACHE",
+  # `README.md` above matches at any depth.
+  "!tests/**",
 ]
 
 [dependencies]
@@ -31,9 +32,23 @@ default = ["serde_json"]
 # `impl From<&serde_json::Value> for Value`. Nothing else uses serde_json.
 serde_json = ["dep:serde_json"]
 
-# Loads its JSON fixtures and builds `Set` values with the serde_json bridge.
+[dev-dependencies]
+# The family runner (tests/family.rs), its generator and the tests that read
+# the family's sections in packages/conformance/yaml-splice/. `preserve_order`
+# keeps a section's keys, and the keys of an edit's value, in the order they
+# are written.
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+# The family's generator: `cargo run -p yaml-splice --example conformance-write`
+# writes the imported sections from the pinned YAML test suite and the
+# expected values of the written ones.
+[[example]]
+name = "conformance-write"
+path = "tests/conformance_suite/write.rs"
+required-features = ["serde_json"]
+
 [[test]]
-name = "conformance"
+name = "family"
 required-features = ["serde_json"]
 
 [[test]]

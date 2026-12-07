@@ -19,11 +19,11 @@ An example project corpus for a made-up command line tool, fernlog. It names two
 
 Its own types:
 
-- [decisions](decisions/decisions.schema.md): design decisions. Each one cites the org principles
+- [decisions](_schema/decisions/decisions.schema.md): design decisions. Each one cites the org principles
   it follows, through `x-ref: org/principles`.
 - [documents](documents/) and [study-results](study-results/): the claims profile's types, used as
   they are through `uses`, with no schema files.
-- [statements](statements/statements.schema.md): the claims profile's statements, plus a `follows`
+- [statements](_schema/statements/statements.schema.md): the claims profile's statements, plus a `follows`
   link to an org principle.
 
 Start with the decision

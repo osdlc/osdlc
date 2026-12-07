@@ -28,6 +28,6 @@ corpus of notes.
 
 - The Rust crate depends on markdown-vault-fs and vfs-seam. There is no TypeScript port of either
   yet, so this package has no edge for them.
-- Two ways to provide TypeScript: port the crate, or build it to WebAssembly, as yaml-splice-wasm
-  does for yaml-splice. Task 40 holds the open question.
+- Two ways to provide TypeScript: port the crate, or build it to WebAssembly, as yaml-splice did
+  until its 0.5 TypeScript port. Task 40 holds the open question.
 - The path follows osdlc/osdlc's `packages/ts/<name>` layout. The plan does not give one.

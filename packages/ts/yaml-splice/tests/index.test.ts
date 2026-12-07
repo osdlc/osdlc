@@ -1,12 +1,9 @@
 /**
- * The shared conformance corpus, run through the wasm wrapper. It loads the
- * same `conformance.json` the Rust crate's `tests/conformance.rs` loads and
- * checks the bytes, `changed` and the error code of every fixture, so the two
- * cannot drift apart.
- *
- * Plus two round trips stated on their own: a value change that keeps
- * single-quote quoting byte for byte, and an edit that changes no value, which
- * returns the input bytes with `changed === false`.
+ * What the conformance family's JSON cannot say (tests/conformance.test.ts
+ * runs its cases): that some edits change the source within one line, the
+ * offsets refusals carry, the values a caller can pass, the checks on an edit
+ * before it runs, the loader's value model, and the error codes against the
+ * Rust crate's.
  */
 import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -18,11 +15,151 @@ import {
   type EditErrorCode,
   type EditValue,
   type FieldEdit,
+  parseYaml,
 } from '../src/index.ts'
-// The corpus is the crate's; this suite reads it in place.
-import corpus from '../../../rust/yaml-splice/tests/fixtures/conformance.json'
+import { type Json, caseEdits, caseOptions, casesOf, sourceBytes } from './family.ts'
 
 const enc = (s: string) => new TextEncoder().encode(s)
+
+describe('the values a Set writes', () => {
+  const set = (value: EditValue) =>
+    bytesToString(editYaml(enc('a: 1\n'), [{ Set: { key: 'v', value } }]).bytes)
+
+  test('a bigint is written exactly, at any size', () => {
+    expect(set(123456789012345678901234567890n)).toBe('a: 1\nv: 123456789012345678901234567890\n')
+  })
+
+  test('a whole number is an integer, and a fraction a float', () => {
+    expect(set(3)).toBe('a: 1\nv: 3\n')
+    expect(set(1.5)).toBe('a: 1\nv: 1.5\n')
+    expect(set(1e21)).toBe('a: 1\nv: 1e+21\n')
+  })
+
+  test('a whole number past 2^53 is the integer its digits read as', () => {
+    // Its exact binary value is 1152921504606846976.
+    expect(set(1152921504606847000)).toBe('a: 1\nv: 1152921504606847000\n')
+    expect(set(123456789012345680000)).toBe('a: 1\nv: 123456789012345680000\n')
+    const same = editYaml(enc('k: 1152921504606847000\n'), [
+      { Set: { key: 'k', value: 1152921504606847000 } },
+    ])
+    expect(same.changed).toBe(false)
+  })
+
+  test('-0 is written -0, as yaml writes it', () => {
+    expect(set(-0)).toBe('a: 1\nv: -0\n')
+  })
+
+  test('a number equal to the integer there is a no-op', () => {
+    const out = editYaml(enc('a: 1\n'), [{ Set: { key: 'a', value: 1 } }])
+    expect(out.changed).toBe(false)
+    expect(editYaml(enc('a: 1\n'), [{ Set: { key: 'a', value: 1n } }]).changed).toBe(false)
+  })
+
+  test('a Map keeps its order', () => {
+    expect(
+      set(
+        new Map<string, EditValue>([
+          ['z', 1],
+          ['a', [true, null]],
+        ]),
+      ),
+    ).toBe('a: 1\nv:\n  z: 1\n  a:\n    - true\n    - null\n')
+  })
+
+  test('a value that holds itself is InvalidEdit', () => {
+    const value: EditValue[] = []
+    value.push(value)
+    expect(() => set(value)).toThrow(expect.objectContaining({ code: 'InvalidEdit' }))
+  })
+})
+
+describe('case-sensitive matching', () => {
+  const source = enc('Title: x\n')
+
+  test('by default a key matches ignoring case', () => {
+    const out = editYaml(source, [{ Set: { key: 'title', value: 'y' } }])
+    expect(bytesToString(out.bytes)).toBe('Title: y\n')
+  })
+
+  test('with caseSensitive a key matches exactly', () => {
+    const out = editYaml(source, [{ Set: { key: 'title', value: 'y' } }], { caseSensitive: true })
+    expect(bytesToString(out.bytes)).toBe('Title: x\ntitle: y\n')
+  })
+})
+
+describe('parseYaml', () => {
+  test('integers are bigint, floats number, mappings Maps in source order', () => {
+    expect(parseYaml('b: 1\na: [1.5, 99999999999999999999, .nan, null, true, x]\n')).toEqual(
+      new Map<string, unknown>([
+        ['b', 1n],
+        ['a', [1.5, 99999999999999999999n, Number.NaN, null, true, 'x']],
+      ]),
+    )
+  })
+
+  test('an empty document is null', () => {
+    expect(parseYaml('# nothing\n')).toBeNull()
+  })
+
+  test('bytes are UTF-8, and a BOM is skipped', () => {
+    expect(parseYaml(Uint8Array.from([0xef, 0xbb, 0xbf, 0x61, 0x3a, 0x20, 0xc3, 0xa9]))).toEqual(
+      new Map([['a', 'é']]),
+    )
+  })
+
+  test('a string with a BOM reads like the bytes', () => {
+    expect(parseYaml('\ufeff- a\n')).toEqual(['a'])
+  })
+
+  test('a collection of 150,000 items is read and edited', () => {
+    const src = `a: [${Array(150_000).fill('0').join(', ')}]\nb: 1\n`
+    expect((parseYaml(src) as Map<string, unknown[]>).get('a')).toHaveLength(150_000)
+    const out = editYaml(enc(src), [{ Set: { key: 'b', value: 2 } }])
+    expect(bytesToString(out.bytes).endsWith('b: 2\n')).toBe(true)
+    // A spread of that many arguments overflowed the stack. Reading is linear
+    // but slow at this size: about 5 s for the two reads an edit makes.
+  }, 60_000)
+
+  test('of several problems, the first in document order is reported', () => {
+    const kind = (src: string) => {
+      try {
+        parseYaml(src)
+      } catch (e) {
+        return (e as { kind?: string }).kind
+      }
+      return 'loaded'
+    }
+    // Inside one mapping, entry by entry: the collision comes first here.
+    expect(kind('{1: a, "1": b, [x]: c}')).toBe('key_collision')
+    expect(kind('{1: a, "1": b, 1: c}')).toBe('key_collision')
+    // A nested mapping is read before the entry that holds it.
+    expect(kind('a: {1: x, "1": y}\n[b]: c\n')).toBe('key_collision')
+    expect(kind('[b]: c\na: {1: x, "1": y}\n')).toBe('collection_key')
+  })
+
+  test('an alias inside the node it names is refused, though an earlier anchor has the name', () => {
+    expect(() => parseYaml('a: &x 1\nb: &x [*x]\n')).toThrow(
+      expect.objectContaining({ kind: 'invalid_yaml' }),
+    )
+  })
+
+  test('an alias is a copy of its anchor', () => {
+    expect(parseYaml('a: &x [1]\nb: *x\n')).toEqual(
+      new Map([
+        ['a', [1n]],
+        ['b', [1n]],
+      ]),
+    )
+  })
+
+  test('a scalar key reads as its text', () => {
+    expect([...(parseYaml('1: a\ntrue: b\n~: c\n') as Map<string, unknown>).keys()]).toEqual([
+      '1',
+      'true',
+      '',
+    ])
+  })
+})
 
 describe('round trips', () => {
   const source = enc("title: 'keep me'\nstatus: draft\n")
@@ -39,8 +176,8 @@ describe('round trips', () => {
     expect(equalBytes(out.bytes, source)).toBe(true)
   })
 
-  // Not in the shared corpus: the Rust crate's own tests read JSON objects
-  // with sorted keys, and only this wrapper keeps their order.
+  // Not in the family: its cases list a mapping value's keys sorted, and
+  // this package keeps the order of the object passed in.
   test('a mapping value keeps the key order of the object passed in', () => {
     const out = editYaml(source, [{ Set: { key: 'meta', value: { zeta: 1, alpha: 2 } } }])
     expect(bytesToString(out.bytes)).toBe(
@@ -52,7 +189,7 @@ describe('round trips', () => {
 describe('a non-finite number in a Set value', () => {
   const source = enc('a: 1\n')
 
-  // Why these are refused rather than written: see assertFiniteNumbers in index.ts.
+  // YAML has `.nan` and `.inf`, but a caller's number cannot say it means them.
   for (const value of [Number.NaN, Infinity, -Infinity]) {
     test(`${value} is refused as UnrenderableValue`, () => {
       expect(() => editYaml(source, [{ Set: { key: 'a', value } }])).toThrow(
@@ -90,11 +227,11 @@ describe('an edit the editor cannot read', () => {
     return value
   }
 
-  test('a Set value nested 124 levels deep is written', () => {
+  test('a Set value 124 collections deep is written', () => {
     expect(editYaml(source, [{ Set: { key: 'a', value: nested(124) } }]).changed).toBe(true)
   })
 
-  test('a Set value nested 125 levels deep is refused as InvalidEdit', () => {
+  test('a Set value 125 collections deep is refused as InvalidEdit', () => {
     expect(() => editYaml(source, [{ Set: { key: 'a', value: nested(125) } }])).toThrow(
       expect.objectContaining({ name: 'InvalidEdit', code: 'InvalidEdit' }),
     )
@@ -105,6 +242,11 @@ describe('an edit the editor cannot read', () => {
     ['a Set with no value', { Set: { key: 'a' } }],
     ['a Set whose value is undefined', { Set: { key: 'a', value: undefined } }],
     ['an unknown tag', { Replace: { key: 'a', value: 2 } }],
+    ['two tags in one edit', { Set: { key: 'a', value: 2 }, Remove: { key: 'a' } }],
+    ['a key that is not a string', { Remove: { key: 1 } }],
+    ['a string with a lone surrogate', { Set: { key: 'a', value: '\ud800' } }],
+    ['a key with a lone surrogate', { Rename: { from: 'a', to: '\udc00' } }],
+    ['a function as a value', { Set: { key: 'a', value: () => 1 } }],
   ] as const) {
     test(`${what} is refused as InvalidEdit`, () => {
       expect(() => editYaml(source, [edit as unknown as FieldEdit])).toThrow(
@@ -114,88 +256,70 @@ describe('an edit the editor cannot read', () => {
   }
 })
 
-describe('an error that is not a refusal', () => {
-  test('is rethrown as is, not wrapped in an EditError', () => {
-    let thrown: unknown
-    try {
-      // The glue reads `source.length`, so this throws a TypeError before the
-      // wasm runs, the same path a Rust panic's `RuntimeError` takes.
-      editYaml(null as unknown as Uint8Array, [])
-    } catch (err) {
-      thrown = err
-    }
-    expect(thrown).toBeInstanceOf(TypeError)
-    expect(thrown).not.toBeInstanceOf(EditError)
+describe('a call the types rule out', () => {
+  test('a source that is not a Uint8Array is InvalidEdit', () => {
+    expect(() => editYaml('a: 1\n' as unknown as Uint8Array, [])).toThrow(
+      expect.objectContaining({ code: 'InvalidEdit' }),
+    )
+  })
+
+  test('edits that are not an array are InvalidEdit', () => {
+    expect(() => editYaml(enc('a: 1\n'), {} as unknown as FieldEdit[])).toThrow(
+      expect.objectContaining({ code: 'InvalidEdit' }),
+    )
   })
 })
 
-interface Expect {
-  changed?: boolean
-  bytes?: string
-  single_span?: boolean
-  error?: string
-  error_valid_up_to?: number
-  error_span_within_source?: boolean
-}
-interface Fixture {
-  name: string
-  source?: string
-  source_bytes?: number[]
-  edits: FieldEdit[]
-  case_sensitive?: boolean
-  expect: Expect
-}
-
-const fixtures = corpus as unknown as Fixture[]
-
-describe('shared conformance corpus', () => {
-  test('the corpus is non-empty', () => {
-    expect(fixtures.length).toBeGreaterThan(0)
-  })
-
-  for (const fx of fixtures) {
-    // The wrapper has no case-sensitivity option: keys always match
-    // case-insensitively, so the case-sensitive fixtures cannot be expressed
-    // through it. The Rust suite runs them; this one records them as skipped.
-    const runner = fx.case_sensitive ? test.skip : test
-    runner(fx.name, () => runFixture(fx))
-  }
-})
-
-function runFixture(fx: Fixture): void {
-  const source = sourceBytes(fx)
-
-  if (fx.expect.error !== undefined) {
-    let threw: unknown
+// The family's cases name these; what they check is not in its JSON.
+describe('checks on the family edit cases', () => {
+  const cases = casesOf('edit')
+  const run = (name: string) => {
+    const c = cases.find((x) => x['name'] === name)
+    if (c === undefined) throw new Error(`edit.json has no case ${name}`)
+    const input = c['input'] as Record<string, Json>
+    const source = sourceBytes(input['source'] as Json)
+    let out: { bytes: Uint8Array } | undefined
+    let err: unknown
     try {
-      editYaml(source, fx.edits)
+      out = editYaml(source, caseEdits(input['edits'] as Json), caseOptions(input))
     } catch (e) {
-      threw = e
+      err = e
     }
-    expect(threw).toBeInstanceOf(EditError)
-    const err = threw as EditError
-    expect(err.name).toBe(fx.expect.error)
-    expect(err.code as string).toBe(fx.expect.error)
-    if (fx.expect.error_span_within_source) {
-      expect(err.span).toBeDefined()
-      const span = err.span!
-      expect(span.start).toBeGreaterThanOrEqual(0)
-      expect(span.end).toBeGreaterThan(span.start)
-      expect(span.end).toBeLessThanOrEqual(source.length)
-    }
-    return
+    return { source, out, err }
   }
 
-  const out = editYaml(source, fx.edits)
-  expect(out.changed).toBe(fx.expect.changed!)
-  expect(bytesToString(out.bytes)).toBe(fx.expect.bytes!)
-  if (fx.expect.single_span) {
-    assertSingleSpan(source, out.bytes)
+  for (const name of [
+    'a_changed_value_keeps_comments_key_order_and_quoting',
+    'a_bom_is_preserved_and_outside_every_span',
+    'a_block_scalar_neighbour_is_left_byte_for_byte',
+    'an_anchor_alias_neighbour_is_preserved',
+    'unicode_keys_and_values_are_edited_without_disturbing_neighbours',
+  ]) {
+    test(`${name} changes one line`, () => {
+      const { source, out } = run(name)
+      assertSingleSpan(source, out!.bytes)
+    })
   }
-}
+
+  test('InvalidUtf8 says how many bytes are valid', () => {
+    const { err } = run('invalid_utf8_is_a_structured_refusal_with_the_offset')
+    expect(err).toBeInstanceOf(EditError)
+    expect((err as EditError).code).toBe('InvalidUtf8')
+    expect((err as EditError).message).toContain('valid up to byte 3')
+  })
+
+  test('AmbiguousKey carries a span inside the source', () => {
+    const { source, err } = run('two_keys_that_fold_to_one_identity_are_an_ambiguous_key_refusal')
+    expect(err).toBeInstanceOf(EditError)
+    const span = (err as EditError).span!
+    expect(span.start).toBeGreaterThanOrEqual(0)
+    expect(span.end).toBeGreaterThan(span.start)
+    expect(span.end).toBeLessThanOrEqual(source.length)
+  })
+})
 
 // The property assertSingleSpan enforces is only worth as much as the helper,
-// so it is exercised against pairs the corpus cannot produce.
+// so it is exercised against pairs the family's cases cannot produce.
 describe('assertSingleSpan', () => {
   test('accepts an output whose single edited line changed', () => {
     expect(() => assertSingleSpan(enc('a: 1\nb: 2\n'), enc('a: 9\nb: 2\n'))).not.toThrow()
@@ -213,12 +337,6 @@ describe('assertSingleSpan', () => {
     expect(() => assertSingleSpan(enc('a: 1\n'), enc('a: 1\n'))).toThrow()
   })
 })
-
-function sourceBytes(fx: Fixture): Uint8Array {
-  if (fx.source !== undefined) return enc(fx.source)
-  if (fx.source_bytes !== undefined) return Uint8Array.from(fx.source_bytes)
-  throw new Error(`fixture ${fx.name} has neither source nor source_bytes`)
-}
 
 function bytesToString(b: Uint8Array): string {
   return new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(b)
@@ -283,8 +401,8 @@ describe('EditErrorCode', () => {
     InvalidResult: true,
   }
 
-  // Raised by the wasm wrapper itself, for edits JSON it cannot decode.
-  const WRAPPER_CODES = ['InvalidEdit']
+  // Raised for an edit that is not well formed, which Rust's types rule out.
+  const TS_ONLY_CODES = ['InvalidEdit']
 
   test("lists exactly the variants of the crate's EditError, plus InvalidEdit", () => {
     const source = readFileSync(
@@ -295,19 +413,17 @@ describe('EditErrorCode', () => {
     expect(body).toBeDefined()
     const variants = [...body!.matchAll(/^    ([A-Z][A-Za-z0-9]*)\b/gm)].map((m) => m[1]!)
     expect(variants.length).toBeGreaterThan(0)
-    expect([...variants, ...WRAPPER_CODES].sort()).toEqual(Object.keys(CODES).sort())
-    const wrapper = readFileSync(
-      join(import.meta.dirname, '../../../rust/yaml-splice-wasm/src/lib.rs'),
-      'utf-8',
-    )
-    for (const code of WRAPPER_CODES) expect(wrapper).toContain(`"${code}"`)
-    // A variant missing from the wrapper's `variant_name` would reach JS under
-    // the catch-all name `EditError` and be reported as `InvalidResult`.
-    for (const v of variants) expect(wrapper).toContain(`EditError::${v} { .. } => "${v}"`)
+    expect([...variants, ...TS_ONLY_CODES].sort()).toEqual(Object.keys(CODES).sort())
   })
 })
 
 describe('nested path edits', () => {
+  test('removing the only element of a flow collection before a comment', () => {
+    // The crate's tests/flow_edges.rs holds the same case.
+    const out = editYaml(enc('a: {b: 1} # ü😀\n'), [{ RemovePath: { path: ['a', 'b'] } }])
+    expect(bytesToString(out.bytes)).toBe('a: {} # ü😀\n')
+  })
+
   const source = enc('# top\nserver:\n  host: a   # the host\n  port: 80\nname: x\n')
   const text = (edits: FieldEdit[], src = source) => bytesToString(editYaml(src, edits).bytes)
   const codeOf = (edits: FieldEdit[], src = source) => {

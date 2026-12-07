@@ -21,16 +21,6 @@ release_always = true
 semver_check = true
 changelog_update = true
 
-# The wasm-bindgen wrapper is built into an npm package and never released as
-# a crate. `publish = false` must match its Cargo.toml, or `release-plz
-# release` stops with an error. It also keeps the crate out of the release
-# pull request. `release = false` says the same explicitly: no version bump,
-# changelog or tag.
-[[package]]
-name = "yaml-splice-wasm"
-publish = false
-release = false
-
 # The Rust twin of @osdlc/agent-router: unreleased, its tests read the TypeScript
 # package's fixtures; see its Cargo.toml.
 [[package]]
@@ -44,8 +34,44 @@ name = "gfm-pipe-table"
 publish = false
 release = false
 
-# Held back until its first release can have a release-plz run of its own; see its Cargo.toml.
+# Held back until its owner publishes the first release; see its Cargo.toml.
 [[package]]
 name = "ref-lease"
+publish = false
+release = false
+
+# Held back until its owner publishes the first release; see its Cargo.toml.
+[[package]]
+name = "agent-install"
+publish = false
+release = false
+
+# Held back until its owner publishes the first release; see its Cargo.toml.
+[[package]]
+name = "harness-knowledge"
+publish = false
+release = false
+
+# Held back until its owner publishes the first release; see its Cargo.toml.
+[[package]]
+name = "detect-harness"
+publish = false
+release = false
+
+# Held back until its owner publishes the first release; see its Cargo.toml.
+[[package]]
+name = "osdlc-agent-call"
+publish = false
+release = false
+
+# Held back until its owner publishes the first release; see its Cargo.toml.
+[[package]]
+name = "agent-seat"
+publish = false
+release = false
+
+# Held back until its owner publishes the first release; see its Cargo.toml.
+[[package]]
+name = "agent-observe"
 publish = false
 release = false

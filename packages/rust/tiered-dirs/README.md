@@ -129,6 +129,9 @@ come from the `dirs` crate. These rules of this crate apply to every cell:
   Headless CI and sandboxes do not always have a home directory. A relative
   `HOME` counts as unset, so no path lands in the working directory. Unlike the
   TypeScript package, the crate does not then fall back to the OS account's home.
+  `home_dir()` is that home on its own, `None` when there is none: the
+  counterpart of the TypeScript `homeDir()`, for a caller that needs the home
+  folder itself.
 
 ## Choosing a convention
 
@@ -290,8 +293,8 @@ Coverage is not measured.
 The crate stays on 0.x for now. Every public item is marked "stable in 0.x"
 in its docs: `BaseDirs`, `Convention`, `Dir`, `EnvVars`, `env_vars!`,
 `Error`, `Home`, `ResolveOptions`, `Tier`, `TierKind`, `TieredDirs`,
-`assert_vendor_bundle_id`, `is_valid_segment`, `is_vendor_bundle_id` and
-`test_root`. A breaking change to one of them ships only in a new 0.x minor
+`assert_vendor_bundle_id`, `home_dir`, `is_valid_segment`,
+`is_vendor_bundle_id` and `test_root`. A breaking change to one of them ships only in a new 0.x minor
 release, with a CHANGELOG entry.
 
 - `Error`, `Convention` and `TierKind` are `#[non_exhaustive]`, so a later

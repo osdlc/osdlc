@@ -13,7 +13,7 @@ package is not published yet ([B-0001](docs/planning/backlog/B-0001-publish-the-
 ## Layout
 
 - `corpus/system-cleanup-reference.corpus-schema.md`: the root file. It extends the system cleanup
-  profile and uses all its types as they are (`uses: [system-cleanup/*]`), so no type folder holds a schema file.
+  profile and uses all its types as they are (`uses: [system-cleanup/*]`), so the corpus defines no types of its own.
 - `corpus/stores/`: one record per tool or app, named after the product as the vendor writes it,
   such as `pnpm.md` or `LM Studio.md`. A `slug` is its stable key, and `category` says which
   workstation-cleaner plugin family covers it. `system: true` marks data that needs root to clean.

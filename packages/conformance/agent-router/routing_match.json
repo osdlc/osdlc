@@ -1,7 +1,7 @@
 {
   "family": "agent-router",
   "reference": "ts",
-  "referenceVersion": "0.4.8",
+  "referenceVersion": "0.4.10",
   "sections": {
     "routing_match": {
       "description": "matchRule: the first rule whose when holds for the request; every key must hold, tags match any",

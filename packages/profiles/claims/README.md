@@ -31,7 +31,7 @@ pnpm add -D @osdlc/corpus-profile-claims
 Install it in the folder that holds your corpus, or in any folder above it. The validator finds the
 package the way Node.js does. The package's `"corpus"` field names its corpus folder, `corpus/`.
 
-You need a corpus-schema validator that reads `extends`: `@osdlc/corpus-schema` 0.6.0 or later, which allows `x-ref` inside nested objects.
+You need a corpus-schema validator that reads types from `_schema/`: `@osdlc/corpus-schema` 0.9.0 or later.
 
 ## Use it
 
@@ -55,7 +55,7 @@ uses: claims/* # or a list, such as [claims/statements, claims/study-results]
 
 The records then go straight into `statements/`, `study-results/` and the rest. To add fields to a
 type, leave it out of `uses` and write a schema that names it in `x-extends` instead.
-`statements/statements.schema.md`:
+`_schema/statements/statements.schema.md`:
 
 ```markdown
 ---
@@ -77,7 +77,7 @@ To add fields to a type, list them beside `x-extends`. See
 Validate as usual:
 
 ```sh
-npx --yes @osdlc/corpus-schema@^0.6.0 validate my-corpus
+npx --yes @osdlc/corpus-schema@^0.9.0 validate my-corpus
 ```
 
 `extends` brings in types only, so your corpus keeps no copy of the profile, and

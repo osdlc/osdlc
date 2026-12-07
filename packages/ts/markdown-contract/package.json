@@ -50,6 +50,10 @@
       "types": "./dist/declarative/index.d.ts",
       "default": "./dist/declarative/index.js"
     },
+    "./declarative/compile": {
+      "types": "./dist/declarative/compile.d.ts",
+      "default": "./dist/declarative/compile.js"
+    },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "default": "./dist/cli/index.js"

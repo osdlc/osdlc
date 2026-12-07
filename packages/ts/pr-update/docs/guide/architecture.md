@@ -85,7 +85,7 @@ lists it all. An old
 | Survey | `survey.ts:1083-1300`, `strategy.ts:107-164` |
 | Select PRs | `update.ts:165-285` |
 | Settle kept trees | `update.ts:1190-1357`, `update/kept.ts` |
-| Run worktree per repository | `update/execute.ts:1518-1589`; killed runs' scratch worktrees `releaseStaleScratch` `1722-1733`; in a clone, the rerere lock taken and `rr-cache/` emptied `1587` (`update/rerere.ts`) |
+| Run worktree per repository | `update/execute.ts:1518-1589`; killed runs' scratch worktrees `releaseStaleScratch` `1763-1772`; in a clone, the rerere lock taken and `rr-cache/` emptied `1587` (`update/rerere.ts`) |
 | Cleanup of the run worktree | `update/execute.ts:1684-1711`, `update/registrations.ts` (`removeWorktree` `123-138`: one `git worktree remove --force`; a refusal is reported, but for git's own `initializing` lock on a dead run's worktree, `addLeftLock` `105-115`) |
 | `--branch` sync | `update.ts:529-551`, `890-902` |
 | Automatic prune | `commands.ts:374-408`, `prune.ts:661-1186` |
@@ -306,16 +306,21 @@ kept.
    agent started by the run gets no forwarded Ctrl-C.
 4. What the automatic prune removes appears only as notes
    (`commands.ts:382-394`). It is in neither the JSON output nor `--report`.
-5. Two answers to "is this run alive?": the executor checks the pid alone
-   (`isAlive`, `update/execute.ts:1755-1763`) for a killed run's scratch
-   worktree; prune, kept trees and worktree removal check the pid and its
-   start time (`runAliveWith`, `run-trees.ts:82-89`, through file-lock's
-   `sameProcess`). A reused pid makes them disagree: the next run leaves a
-   killed run's scratch worktree until that process ends (prune removes it). rerere no longer asks (review round 2): it
+5. Fixed (`67b86c6ab`). There were two answers to "is this run alive?": the
+   executor checked the pid alone (`isAlive`, `update/execute.ts:1755-1763`
+   before the fix) for a killed run's scratch worktree; prune, kept trees and
+   worktree removal checked the pid and its start time (`runAliveWith`,
+   `run-trees.ts:82-89`, through file-lock's `sameProcess`). A reused pid made
+   them disagree: the next run left a killed run's scratch worktree until that
+   process ended (prune removed it). Now the executor judges by prune's own
+   rule (`isRunning` over `runAlive`), so it reads the start time and removes
+   that worktree; a folder not named `<pid>.<time>` stays, as prune leaves it.
+   rerere no longer asks (review round 2): it
    goes by the clone's rerere lock. A run worktree named for the process doing
    the check counts as live under prune's check, so a library host that runs
    `update` and `mirror prune` in one long-lived process keeps its dead run
-   worktrees until it exits; `keptTreeCheck` and a record-led removal ask
+   worktrees until it exits (the executor judges the same way, so it keeps
+   them too); `keptTreeCheck` and a record-led removal ask
    which trees this process's runs hold now instead (`runTreeLive`,
    `run-trees.ts:120-125`). The rerere ledger this item first named is gone with
    the one-run cache.

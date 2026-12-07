@@ -27,13 +27,20 @@ import { BUILTIN_HARNESSES, HARNESS_ALIASES } from '@osdlc/detect-harness'
 import { isRecord, parseJsonOrNull, sessionIdSlug, shortHash } from '../util.ts'
 
 import {
+  FOCUSED,
+  focusMove,
+  focusParts,
+  focusReader,
+  noSessionToFocus,
   onPath,
+  quietRead,
   quietRun,
   supportsPlatform,
   type CommandRequest,
   type FindQuery,
   type FoundSession,
   type Host,
+  type HostRead,
   type SendReceipt,
   type SendRequest,
 } from '../contract.ts'
@@ -173,8 +180,8 @@ export function makeOttyHost(
 ): Host {
   const runner = () => resolveRunner('otty', opts.runner)
   /** `pane list --json` output for `cwd`, or null (also when the app is not running). */
-  const listOutput = (cwd: string): string | null =>
-    quietRun(runner(), ottyListArgv(), { cwd, timeoutMs: 10_000 })
+  const listOutput = (cwd: string, read: HostRead = quietRead(runner())): string | null =>
+    read(ottyListArgv(), { cwd, timeoutMs: 10_000 })
   /** The first pane for the request (tagged ones only when `taggedOnly`), or null. */
   const resolvePane = (
     target: FindQuery,
@@ -230,11 +237,15 @@ export function makeOttyHost(
         },
       ]
     },
-    focus(query: FindQuery): boolean {
-      const pane = resolvePane(query)
-      if (pane === null) return false
-      return quietRun(runner(), ottyFocusArgv(pane), { cwd: query.cwd, timeoutMs: 10_000 }) !== null
-    },
+    ...focusParts((query, act) => {
+      const lookup = focusReader('otty', runner())
+      const out = listOutput(query.cwd, lookup.read)
+      if (out === null) return lookup.failure()!
+      const pane = parseOttyPanes(out, query.cwd, { sessionId: query.sessionId })[0]
+      if (pane === undefined) return noSessionToFocus(query)
+      if (!act) return FOCUSED
+      return focusMove('otty', runner(), ottyFocusArgv(pane), { cwd: query.cwd, timeoutMs: 10_000 })
+    }),
     capture(query: FindQuery): string | null {
       const pane = resolvePane(query)
       if (pane === null) return null

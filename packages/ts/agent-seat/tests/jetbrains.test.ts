@@ -631,3 +631,60 @@ describe('jetbrains host with a stub runner', () => {
     },
   )
 })
+
+describe('why a session was not brought forward', () => {
+  // The fake IDEs have `/other` open.
+  const query = { cwd: '/other/sub' }
+  const host = (reply: (path: string) => { status: number; body: unknown }) => {
+    const f = fakeIdes([[1, 'WebStorm']], reply)
+    return {
+      host: makeJetbrainsHost({ registryDir: f.dir, runner: f.runner, pidAlive: () => true }),
+      calls: f.calls,
+    }
+  }
+  const terminals = (...ids: string[]) => ({
+    status: 200,
+    body: { terminals: ids.map((id) => ({ id, cwd: '/other/sub', alive: true })) },
+  })
+
+  test('canFocus lists the terminals and never calls focus', () => {
+    const shown = host(() => terminals('t1'))
+    expect(shown.host.canFocus!(query)).toEqual({ ok: true })
+    expect(shown.calls.some((c) => c.path.endsWith('terminal/focus'))).toBe(false)
+    expect(host(() => terminals()).host.canFocus!(query)).toMatchObject({
+      ok: false,
+      error: { kind: 'not-found' },
+    })
+  })
+
+  test('focusResult: brought forward, or no terminal there', () => {
+    expect(host(() => ({ status: 200, body: { ok: true } })).host.focusResult!(query)).toEqual({
+      ok: true,
+    })
+    expect(
+      host(() => ({ status: 200, body: { ok: false } })).host.focusResult!(query),
+    ).toMatchObject({ ok: false, error: { kind: 'not-found' } })
+  })
+
+  test('the same failed call gives the same reason from both parts', () => {
+    const cases = [
+      // A plugin without the endpoint cannot do this at all.
+      [404, 'unsupported'],
+      // The endpoint answered with an error.
+      [500, 'failed'],
+      // A stale token: this IDE cannot be reached with the registry file there is.
+      [401, 'host-unavailable'],
+    ] as const
+    for (const [status, kind] of cases) {
+      const failing = host(() => ({ status, body: { error: 'nope' } }))
+      expect(failing.host.canFocus!(query), `canFocus on ${status}`).toMatchObject({
+        ok: false,
+        error: { kind },
+      })
+      expect(failing.host.focusResult!(query), `focusResult on ${status}`).toMatchObject({
+        ok: false,
+        error: { kind },
+      })
+    }
+  })
+})

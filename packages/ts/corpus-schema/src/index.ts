@@ -35,5 +35,6 @@ export {
 export { newRecord, type NewRecordOptions, recordSkeleton } from './skeleton.ts'
 export { generateTypes } from './types.ts'
 export { type SyncReport, syncCorpus } from './sync.ts'
+export { type MigrateReport, migrateCorpus } from './migrate.ts'
 export { encodePath, fold, markdownLink } from './links.ts'
 export { npmPackageUrl, type PackageUrl, packageUrl } from './identity.ts'

@@ -1,7 +1,7 @@
 {
   "family": "corpus-schema",
   "reference": "ts",
-  "referenceVersion": "0.8.0",
+  "referenceVersion": "0.8.1",
   "sections": {
     "validate": {
       "description": "Validate one corpus, without --fix. `input.corpus` is a corpus folder relative to this file's folder. `expect` holds the `<file>: <field>` prefix of each error and of each warning, with the file relative to the corpus root: the text of a problem line up to its second `: `. Each list is sorted by UTF-16 code unit and holds each prefix once. An implementation passes a case when its two sets of prefixes match these. Message text and order are not compared.",
@@ -61,7 +61,7 @@
           },
           "expect": {
             "errors": [
-              "notes/notes.schema.md: (schema)"
+              "_schema/notes/notes.schema.md: (schema)"
             ],
             "warnings": []
           }
@@ -190,8 +190,8 @@
           },
           "expect": {
             "errors": [
-              "decisions/D-0001/README.md: (file)",
-              "notes/notes.schema.yaml: x-record-file"
+              "_schema/notes/notes.schema.yaml: x-record-file",
+              "decisions/D-0001/README.md: (file)"
             ],
             "warnings": []
           }
@@ -235,7 +235,7 @@
           },
           "expect": {
             "errors": [
-              "notes/notes.schema.yaml: description"
+              "_schema/notes/notes.schema.yaml: description"
             ],
             "warnings": []
           }
@@ -314,8 +314,8 @@
           },
           "expect": {
             "errors": [
-              "rules/rules.schema.yaml: follows",
-              "rules/rules.schema.yaml: x-extends"
+              "_schema/rules/rules.schema.yaml: follows",
+              "_schema/rules/rules.schema.yaml: x-extends"
             ],
             "warnings": []
           }
@@ -448,10 +448,10 @@
           },
           "expect": {
             "errors": [
+              "_schema/rules/rules.schema.yaml: properties.team",
               "howtos/Extra.md: extra",
               "howtos/Gone.md: status",
-              "rules/Team Rule.md: team",
-              "rules/rules.schema.yaml: properties.team"
+              "rules/Team Rule.md: team"
             ],
             "warnings": []
           }
@@ -507,8 +507,8 @@
           },
           "expect": {
             "errors": [
-              "references-build.corpus-schema.yaml: uses",
-              "rules/rules.schema.yaml: x-extends"
+              "_schema/rules/rules.schema.yaml: x-extends",
+              "references-build.corpus-schema.yaml: uses"
             ],
             "warnings": []
           }
@@ -618,7 +618,7 @@
           },
           "expect": {
             "errors": [
-              "tasks/tasks.schema.yaml: (schema)"
+              "_schema/tasks/tasks.schema.yaml: (schema)"
             ],
             "warnings": []
           }
@@ -652,7 +652,7 @@
           },
           "expect": {
             "errors": [
-              "principles/principles.schema.yaml: x-identity"
+              "_schema/principles/principles.schema.yaml: x-identity"
             ],
             "warnings": []
           }
@@ -697,12 +697,12 @@
           "expect": {
             "errors": [
               "_references/org: (copy)",
+              "_schema/tasks/tasks.schema.yaml: properties.note",
+              "_schema/tasks/tasks.schema.yaml: see",
               "tasks/Ambiguous.md: depends_on",
               "tasks/Not A String.md: depends_on",
               "tasks/Path.md: about",
-              "tasks/Unknown.md: depends_on",
-              "tasks/tasks.schema.yaml: properties.note",
-              "tasks/tasks.schema.yaml: see"
+              "tasks/Unknown.md: depends_on"
             ],
             "warnings": []
           }
@@ -724,9 +724,9 @@
           },
           "expect": {
             "errors": [
-              "tasks/Build.md: after",
-              "tasks/tasks.schema.yaml: empty",
-              "tasks/tasks.schema.yaml: mixed"
+              "_schema/tasks/tasks.schema.yaml: empty",
+              "_schema/tasks/tasks.schema.yaml: mixed",
+              "tasks/Build.md: after"
             ],
             "warnings": []
           }
@@ -762,19 +762,19 @@
           },
           "expect": {
             "errors": [
-              "tasks/tasks.schema.yaml: properties.a.allOf.0.properties.b"
+              "_schema/tasks/tasks.schema.yaml: properties.a.allOf.0.properties.b"
             ],
             "warnings": []
           }
         },
         {
-          "name": "a type folder sits at the corpus root; a deeper one is an error",
+          "name": "a schema file below the corpus root defines no type, and is an error",
           "input": {
             "corpus": "corpora/types-root-only"
           },
           "expect": {
             "errors": [
-              "research/studies: (folder)"
+              "research/studies/studies.schema.yaml: (file)"
             ],
             "warnings": []
           }
@@ -902,18 +902,62 @@
           },
           "expect": {
             "errors": [
-              "a/a.schema.yaml: x-files",
-              "b/b.schema.yaml: x-files.other",
-              "b/b.schema.yaml: x-files.record.0",
-              "b/b.schema.yaml: x-files.record.1",
-              "b/b.schema.yaml: x-files.record.2",
-              "b/b.schema.yaml: x-files.record.3",
-              "b/b.schema.yaml: x-files.record.4",
-              "b/b.schema.yaml: x-files.record.5",
-              "b/b.schema.yaml: x-files.record.6",
-              "b/b.schema.yaml: x-files.record.7",
-              "b/b.schema.yaml: x-files.type",
-              "c/c.schema.yaml: properties.part"
+              "_schema/a/a.schema.yaml: x-files",
+              "_schema/b/b.schema.yaml: x-files.other",
+              "_schema/b/b.schema.yaml: x-files.record.0",
+              "_schema/b/b.schema.yaml: x-files.record.1",
+              "_schema/b/b.schema.yaml: x-files.record.2",
+              "_schema/b/b.schema.yaml: x-files.record.3",
+              "_schema/b/b.schema.yaml: x-files.record.4",
+              "_schema/b/b.schema.yaml: x-files.record.5",
+              "_schema/b/b.schema.yaml: x-files.record.6",
+              "_schema/b/b.schema.yaml: x-files.record.7",
+              "_schema/b/b.schema.yaml: x-files.type",
+              "_schema/c/c.schema.yaml: properties.part"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "a type sits in _schema with its other files, and a schema file anywhere else is an error",
+          "input": {
+            "corpus": "corpora/schema-folder"
+          },
+          "expect": {
+            "errors": [
+              "_schema/empty: (folder)",
+              "guide/_schema/inner/inner.schema.yaml: (file)",
+              "guide/deep/deep.schema.yaml: (file)",
+              "logs/logs.schema.yaml: (file)"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "a type with no type folder says x-abstract, and one with a type folder does not",
+          "input": {
+            "corpus": "corpora/schema-abstract"
+          },
+          "expect": {
+            "errors": [
+              "_schema/bare/bare.schema.yaml: (schema)",
+              "_schema/deep/deep.schema.yaml: properties.title",
+              "_schema/missing/missing.schema.yaml: (schema)",
+              "_schema/renamed/renamed.schema.yaml: (schema)",
+              "_schema/word/word.schema.yaml: (schema)",
+              "both: (folder)"
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "name": "a child uses and extends the abstract types of a parent",
+          "input": {
+            "corpus": "corpora/schema-abstract-parent"
+          },
+          "expect": {
+            "errors": [
+              "tasks/T-2.md: title"
             ],
             "warnings": []
           }

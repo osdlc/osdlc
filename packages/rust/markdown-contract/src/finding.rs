@@ -88,6 +88,12 @@ pub struct Finding {
     /// omitted for whole-document absence findings
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pos: Option<SourcePos>,
+    /// The section the finding is about, by name. On a structure finding about one
+    /// section: the heading text of a section in the document, or, for
+    /// `structure/section-missing`, the missing section's first declared name. A rule
+    /// may set it too. Omitted when the finding is about no one section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
     /// what is wrong, in a sentence
     pub message: String,
     /// the nearest enclosing `description:` in the contract; omitted when none is in
@@ -107,17 +113,19 @@ mod tests {
     #[test]
     fn positioned_finding_serializes_to_the_interchange_shape() {
         let f = Finding {
-            id: "structure/section-missing".into(),
+            id: "structure/section-order".into(),
             level: FindingLevel::Error,
             path: "notes/rollout.md".into(),
-            pos: Some(SourcePos::at(1, 1)),
-            message: "required section ‘Overview’ is missing".into(),
+            pos: Some(SourcePos::at(5, 1)),
+            section: Some("Overview".into()),
+            message: "‘Overview’ appears after a later declared section; strict order is violated"
+                .into(),
             hint: None,
             fix: None,
         };
         assert_eq!(
             serde_json::to_string(&f).unwrap(),
-            r#"{"id":"structure/section-missing","level":"error","path":"notes/rollout.md","pos":{"line":1,"col":1},"message":"required section ‘Overview’ is missing"}"#
+            r#"{"id":"structure/section-order","level":"error","path":"notes/rollout.md","pos":{"line":5,"col":1},"section":"Overview","message":"‘Overview’ appears after a later declared section; strict order is violated"}"#
         );
     }
 
@@ -128,12 +136,14 @@ mod tests {
             level: FindingLevel::Error,
             path: "doc.md".into(),
             pos: None,
+            section: None,
             message: "m".into(),
             hint: None,
             fix: None,
         };
         let json = serde_json::to_string(&f).unwrap();
         assert!(!json.contains("pos"));
+        assert!(!json.contains("\"section\""));
         assert!(!json.contains("hint"));
         assert!(!json.contains("fix"));
     }
@@ -146,6 +156,7 @@ mod tests {
             level: FindingLevel::Error,
             path: "doc.md".into(),
             pos: None,
+            section: None,
             message: "m".into(),
             hint: Some("One paragraph naming the outcome.".into()),
             fix: None,

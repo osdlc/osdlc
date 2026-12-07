@@ -1,7 +1,8 @@
 /**
- * `./core` must run without Node: in a browser bundle, for example. This walks the built import
- * graph of `dist/core/index.js` (built by `tests/global-setup.ts`) and checks that no module in
- * it imports a Node built-in, and that its package imports are the browser-safe parser stack.
+ * `./core` and `./declarative/compile` must run without Node: in a browser bundle, for example.
+ * This walks the built import graphs of `dist/core/index.js` and `dist/declarative/compile.js`
+ * (built by `tests/global-setup.ts`) and checks that no module in them imports a Node built-in,
+ * and that `./core`'s package imports are the browser-safe parser stack.
  */
 import { readFileSync } from 'node:fs'
 import { builtinModules } from 'node:module'
@@ -56,6 +57,12 @@ test('the built ./core graph imports no Node built-in', () => {
       'yaml',
     ].sort(),
   )
+})
+
+test('the built ./declarative/compile graph imports no Node built-in', () => {
+  const { bare } = graph(resolve(DIST, 'declarative/compile.js'))
+  const node = [...bare].filter((s) => s.startsWith('node:') || NODE_BUILTINS.has(s))
+  expect(node).toEqual([])
 })
 
 test('the built root entry imports Node for the folder runner', () => {

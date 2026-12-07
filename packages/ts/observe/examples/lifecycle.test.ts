@@ -60,14 +60,14 @@ describe('an interactive session', () => {
       beforeLaunch: () => {}, // the launcher writes `launched` here
       open: (beforeLaunch): HostOpened => {
         beforeLaunch()
-        return { exitCode: 0, harnessSessionId: 'h-1' }
+        return { exitCode: 0, conversationId: 'h-1' }
       },
-      presetHarnessSessionId: null,
+      presetConversationId: null,
     }
 
     const result: InteractiveResult = runInteractiveSession(ports, run)
 
-    expect(result.harnessSessionId).toBe('h-1')
+    expect(result.conversationId).toBe('h-1')
     expect(log.at(-1)).toBe('ended')
   })
 

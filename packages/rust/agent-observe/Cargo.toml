@@ -1,0 +1,55 @@
+[package]
+name = "agent-observe"
+version = "0.6.0"
+# Held back from release-plz until its owner publishes the first release from
+# their machine and adds the crate's trusted publisher on crates.io
+# (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
+# line, and its entry in release-plz.toml, in a pull request of its own once
+# the first version is on crates.io.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+description = "Observability for tools that run coding agents: a JSONL log envelope with correlation ids passed to child processes, a stable machine id, a crash-safe JSONL writer, agent session records with their state machine, a process scan, reconcile, hook payloads and a secret redactor. The Rust twin of @osdlc/observe."
+license.workspace = true
+repository.workspace = true
+homepage = "https://github.com/osdlc/osdlc/tree/main/packages/rust/agent-observe"
+readme = "README.md"
+keywords = ["observability", "jsonl", "agent", "session", "redaction"]
+categories = ["development-tools", "filesystem"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[dependencies]
+command-seam = { workspace = true }
+etag-write = { workspace = true }
+getrandom = { workspace = true }
+jiff = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true }
+# `preserve_order`: a hook payload, a log line and a redacted value keep their
+# keys in the order they were written, as the TypeScript twin's objects do.
+# `float_roundtrip`: a number read from a line is the double JavaScript reads,
+# so it is written back with the same digits.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tiered-dirs = { workspace = true }
+
+# The originator's hostname, read with uname(2) through rustix's safe API, as
+# Node's os.hostname() reads it, so both twins derive one machine-id cache key.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["system"] }
+
+# tests/conformance.rs reads packages/conformance/agent-observe/suite.json, the
+# suite the TypeScript package (packages/ts/observe) runs too.
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

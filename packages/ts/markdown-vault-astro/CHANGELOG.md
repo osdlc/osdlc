@@ -1,5 +1,13 @@
 # @osdlc/markdown-vault-astro
 
+## 0.9.4
+
+### Patch Changes
+
+- Updated dependencies [78c3f81]
+  - @osdlc/markdown-link@0.12.0
+  - @osdlc/markdown-render@0.8.4
+
 ## 0.9.3
 
 ### Patch Changes

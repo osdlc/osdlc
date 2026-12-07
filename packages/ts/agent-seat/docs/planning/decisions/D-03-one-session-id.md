@@ -14,7 +14,8 @@ created: 2026-11-07
   later call with the same `sessionId` reaches that pane.
 - The harness's own session id is `harnessSessionId`: the id a launch presets
   (`ClaudeLaunchFlags.harnessSessionId`, Claude's `--session-id`) and the one `session()`
-  returns.
+  returns. [D-13](D-13-conversation-id.md) renamed it `conversationId`; the rule that it has
+  one name stands.
 
 ## Why
 
