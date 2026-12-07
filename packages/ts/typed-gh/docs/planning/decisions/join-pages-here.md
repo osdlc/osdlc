@@ -28,3 +28,6 @@ created: 2026-12-07
   the pages read and the error.
 - Output cut between two pages parses. So a run flagged `outputIncomplete` is
   not read.
+- gh 2.45 and later cannot splice REST pages whose bodies end in a newline:
+  such output does not parse, so the read fails. api.github.com's bodies do
+  not.

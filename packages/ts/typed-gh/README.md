@@ -562,11 +562,13 @@ you run `gh api --paginate` yourself, `parseJsonPages` reads that output:
 
 ```ts
 const run = gh.raw(['api', '--paginate', 'repos/{owner}/{repo}/branches'])
-const items = run.exitCode === 0 ? parseJsonPages(run.stdout)?.flat() : undefined
+const whole = run.exitCode === 0 && run.outputIncomplete !== true
+const items = whole ? parseJsonPages(run.stdout)?.flat() : undefined
 ```
 
 It returns one value per response, except that gh 2.45 and later has already joined REST array pages
-into one array, so flatten and do not count the values. It is `null` when the output is empty or
+into one array, so flatten and do not count the values. They cannot join pages whose bodies end in
+a newline, so such output does not parse; api.github.com's do not. It is `null` when the output is empty or
 does not parse. When a REST call fails after some pages, those versions leave the array unfinished,
 so `api` returns `body: null` with `malformed: true`. Older versions print each response whole, and
 `body` is then the list of them, the error last.
