@@ -554,6 +554,26 @@ without one. If `gh` prints more than one header block, the last one is read. `{
 const branches = gh.api('repos/{owner}/{repo}/branches', { paginate: true }).body
 ```
 
+The `typed-gh` crate is this package's Rust twin, for part of its ground.
+
+Paging needs no recent gh. The calls pass `--paginate` and not `--slurp` (gh 2.48), and the library
+reads the pages gh prints one after another, which Debian's and Ubuntu's gh packages do too. When
+you run `gh api --paginate` yourself, `parseJsonPages` reads that output:
+
+```ts
+const run = gh.raw(['api', '--paginate', 'repos/{owner}/{repo}/branches'])
+const items = run.exitCode === 0 ? parseJsonPages(run.stdout)?.flat() : undefined
+```
+
+It returns one value per response, except that gh 2.45 and later has already joined REST array pages
+into one array, so flatten and do not count the values. It is `null` when the output is empty or
+does not parse. When a REST call fails after some pages, those versions leave the array unfinished,
+so `api` returns `body: null` with `malformed: true`. Older versions print each response whole, and
+`body` is then the list of them, the error last.
+
+A gh that lacks a flag, command or `--json` field a call needs fails as kind `exit`, with a message
+that says it may be too old.
+
 `graphql` (experimental) runs a query and returns each page's `data`. It throws when the
 call failed or any page has `errors` or no `data` (`soft.graphql` is `null`). A partial answer counts as a failure, unless you pass `partial: true` (see [Partial answers](#partial-answers)). `nodesAt` joins
 one connection's `nodes` across the pages, and is `null` when any page lacks them.
@@ -800,6 +820,7 @@ a verb before running it. Each verb takes an optional `GhTarget` last, except `r
 
 - `parsePullRequest`: reads a `gh --json` payload into a `PullRequest`, or `null`.
 - `anyCheckFailed`: true if any check in a list failed.
+- `parseJsonPages`: the JSON values `gh api --paginate` printed, or `null`.
 - `normalizeAuthorLogin`: drops a `[bot]` suffix or an `app/` prefix from a login.
 - `parseOwnerRepo`: reads a remote URL into `{ owner, repo }`, or `null`. It is
   `@osdlc/typed-git`'s `parseRemoteRepo` without the host, so any host's remote reads, not only

@@ -9,6 +9,7 @@
 import {
   classifyGhFailure,
   Gh,
+  parseJsonPages,
   parsePrUrl as ghParsePrUrl,
   PR_LIST_FIELDS,
   PR_REF_FIELDS,
@@ -373,33 +374,26 @@ export class GithubCodeHost implements CodeHost {
     const argv = [
       'api',
       '--paginate',
-      '--slurp',
       `repos/{owner}/{repo}/issues/${number}/comments?per_page=100`,
     ]
     const res = this.gh.raw(argv)
     // `gh api` through `raw`, not `gh.api`: the failure needs the whole run to be classified.
-    // `--slurp` prints every page as one array of pages, flattened below. It is
-    // the same flag `Gh.api`'s `paginate` passes, and needs gh 2.48 or later.
+    // gh prints the pages one after another (`parseJsonPages`), flattened below.
     if (classifyFailure(res, { binary: 'gh', argv }) !== null) {
       return {
         ok: false,
         error: fromGhFailure(classifyGhFailure(new CommandFailed(argv, res, 'gh'))),
       }
     }
-    let body: unknown
-    try {
-      body = JSON.parse(res.stdout)
-    } catch {
-      body = null
-    }
-    if (!Array.isArray(body) || !body.every(Array.isArray)) {
+    const pages = parseJsonPages(res.stdout)
+    if (pages === null || !pages.every(Array.isArray)) {
       return err({
         kind: 'unreadable',
         message: 'GitHub answered, but its comment list could not be read.',
         host: 'github',
       })
     }
-    const rows = (body as unknown[][]).flat() as {
+    const rows = pages.flat() as {
       id?: unknown
       body?: unknown
       created_at?: unknown
