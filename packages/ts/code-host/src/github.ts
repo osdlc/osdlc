@@ -385,7 +385,8 @@ export class GithubCodeHost implements CodeHost {
         error: fromGhFailure(classifyGhFailure(new CommandFailed(argv, res, 'gh'))),
       }
     }
-    const pages = parseJsonPages(res.stdout)
+    // A run cut between two pages parses, as if the list ended there.
+    const pages = res.outputIncomplete === true ? null : parseJsonPages(res.stdout)
     if (pages === null || !pages.every(Array.isArray)) {
       return err({
         kind: 'unreadable',

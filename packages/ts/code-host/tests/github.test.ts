@@ -719,6 +719,14 @@ describe('GithubCodeHost.listComments', () => {
     return new GithubCodeHost('/repo', { runner }).listComments(42)
   }
 
+  test('output cut short is unreadable, though what came of it parses', () => {
+    // Cut between two pages: the first reads as a whole list.
+    const cut = { ...ok('[{"id":1,"body":"a","created_at":"t"}]'), outputIncomplete: true }
+    const { runner } = fakeGh({ restResponses: [cut] })
+    const read = new GithubCodeHost('/repo', { runner }).listComments(42)
+    expect(read.ok ? null : read.error.kind).toBe('unreadable')
+  })
+
   test('maps every page, coercing ids to strings and dropping rows with no id', () => {
     // As gh before the pages were spliced prints them: one array after another.
     const pages = [
