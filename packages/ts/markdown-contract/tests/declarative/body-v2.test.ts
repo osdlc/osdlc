@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { SectionSpec } from '../../src/core/types.js'
 import { compileBodyV2 } from '../../src/declarative/body-v2.js'
 import { DeclarativeError } from '../../src/declarative/errors.js'
-import { compileContractObject } from '../../src/declarative/load.js'
+import { compileContractObject } from '../../src/declarative/compile.js'
 
 const ctx = { path: 'fixture.md' }
 
@@ -22,7 +22,7 @@ describe('compileBodyV2 — the v2 level vocabulary', () => {
       sections: [{ section: 'Summary' }],
     })
     const ids = c.validate('## Summary\n\nx\n\n## Stray\n\ny\n', ctx).findings.map((f) => f.id)
-    expect(ids).toContain('structure/section-order')
+    expect(ids).toContain('structure/section-unknown')
   })
 
   it('additionalSections: true admits unknown sections', () => {

@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "resolve_call": {
       "description": "Build the call spec from a run section, in a scratch root holding `files`, with `inputs` as `--input` arguments. Paths read `<dir>`.",

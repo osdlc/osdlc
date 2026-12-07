@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.14.0",
+  "referenceVersion": "0.15.0",
   "sections": {
     "wrapper_session": {
       "description": "`wrapperSession(terminal, req, opts)` with a recording terminal: the harness argv (behind `wrap`, carrying `env`) handed to the terminal with the request's title, session id, wait and focus; the terminal's exit code; and for codex the session id read from the rollout files under the runtime's `codex/` (looked for up to `waitMs`, default 3 s, once when the host waited or the launch failed). The clock is fake and starts at `now`.",
@@ -22,7 +22,7 @@
           "expect": {
             "result": {
               "exitCode": 0,
-              "harnessSessionId": null
+              "conversationId": null
             },
             "terminal": [
               {
@@ -66,7 +66,7 @@
           "expect": {
             "result": {
               "exitCode": 0,
-              "harnessSessionId": null
+              "conversationId": null
             },
             "terminal": [
               {
@@ -110,7 +110,7 @@
           "expect": {
             "result": {
               "exitCode": 4,
-              "harnessSessionId": null
+              "conversationId": null
             },
             "terminal": [
               {
@@ -179,7 +179,7 @@
           "expect": {
             "result": {
               "exitCode": 0,
-              "harnessSessionId": "sess-1"
+              "conversationId": "sess-1"
             },
             "terminal": [
               {
@@ -218,7 +218,7 @@
           "expect": {
             "result": {
               "exitCode": 0,
-              "harnessSessionId": null
+              "conversationId": null
             },
             "terminal": [
               {
@@ -255,7 +255,7 @@
           "expect": {
             "result": {
               "exitCode": 0,
-              "harnessSessionId": null
+              "conversationId": null
             },
             "terminal": [
               {
@@ -302,7 +302,7 @@
           "expect": {
             "result": {
               "exitCode": 0,
-              "harnessSessionId": null
+              "conversationId": null
             },
             "terminal": [
               {
@@ -335,7 +335,7 @@
           "expect": {
             "result": {
               "exitCode": 1,
-              "harnessSessionId": null
+              "conversationId": null
             },
             "terminal": [
               {
@@ -373,7 +373,7 @@
           "expect": {
             "result": {
               "exitCode": 0,
-              "harnessSessionId": "sess-2"
+              "conversationId": "sess-2"
             },
             "terminal": [
               {
@@ -412,7 +412,7 @@
           "expect": {
             "result": {
               "exitCode": 0,
-              "harnessSessionId": null
+              "conversationId": null
             },
             "terminal": [
               {

@@ -3,9 +3,7 @@ import type { ValidationFixture } from '../../harness.js'
 import { loadCorpusSource, loadExpected } from '../../harness.js'
 
 // order: "strict" + allowUnknown: false + gap(): a locked prefix then an open tail.
-// The finding id for an unknown inside the strict prefix is hedged (reuse
-// section-order or mint a new id?), so only `id` is pinned. The FAIL doc is
-// described, not given verbatim.
+// An unknown section inside the strict prefix is `structure/section-unknown`.
 const v05: ValidationFixture = {
   id: 'v05',
   title: 'Strict order + gap window',

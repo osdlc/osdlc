@@ -492,9 +492,12 @@ pub enum SessionEventBody<V: SessionVocabulary> {
         /// The host.
         #[serde(deserialize_with = "js::de::required")]
         host: Option<V::Host>,
-        /// The harness's own session id, when known.
-        #[serde(deserialize_with = "js::de::required")]
-        harness_session_id: Option<String>,
+        /// The harness's own id for its conversation, when the host knew it.
+        /// Absent in a log written before 0.6, which called it
+        /// `harnessSessionId`: the event still reads, with its host and pid,
+        /// and the id is not carried over.
+        #[serde(default)]
+        conversation_id: Option<String>,
         /// The harness process's pid, when known.
         #[serde(deserialize_with = "js::de::int_required")]
         pid: Option<i64>,
@@ -516,7 +519,7 @@ pub enum SessionEventBody<V: SessionVocabulary> {
     /// The harness's own session id became known.
     HarnessSessionResolved {
         /// The id.
-        harness_session_id: String,
+        conversation_id: String,
         /// How it was found.
         how: String,
         /// Where the harness keeps its transcript, when it reported one.
@@ -763,7 +766,7 @@ pub(crate) fn with_current_keys(value: &Value) -> Value {
 /// It serialises in the order the TypeScript twin's reducer builds it, the
 /// order `record.json` holds, so a record written by either twin is the same
 /// bytes. Reading accepts any key order and fills the fields `name`,
-/// `nameSource`, `harnessSessionId`, `branch`, `prNumber`, `operation` and
+/// `nameSource`, `conversationId`, `branch`, `prNumber`, `operation` and
 /// `pid` with `None` when absent.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", bound = "")]
@@ -810,7 +813,7 @@ pub struct SessionRecord<V: SessionVocabulary> {
     pub exit_code: Option<i64>,
     /// The harness's own id for the session, once known.
     #[serde(default)]
-    pub harness_session_id: Option<String>,
+    pub conversation_id: Option<String>,
     /// Where the harness keeps its transcript, once a hook reported it.
     #[serde(default, deserialize_with = "js::de::some")]
     pub transcript_path: Option<String>,
@@ -903,7 +906,7 @@ impl<V: SessionVocabulary> SessionRecord<V> {
             started_at: ts.to_string(),
             ended_at: None,
             exit_code: None,
-            harness_session_id: None,
+            conversation_id: None,
             transcript_path: None,
             log_path: None,
             branch: event.branch.clone(),
@@ -961,7 +964,7 @@ impl<V: SessionVocabulary> Serialize for SessionRecord<V> {
         m.serialize_entry("startedAt", &self.started_at)?;
         m.serialize_entry("endedAt", &self.ended_at)?;
         m.serialize_entry("exitCode", &self.exit_code)?;
-        m.serialize_entry("harnessSessionId", &self.harness_session_id)?;
+        m.serialize_entry("conversationId", &self.conversation_id)?;
         m.serialize_entry("logPath", &self.log_path)?;
         m.serialize_entry("branch", &self.branch)?;
         m.serialize_entry("prNumber", &self.pr_number)?;
@@ -1096,7 +1099,7 @@ pub fn reduce_session_events<V: SessionVocabulary>(
             E::Launched(_) => {}
             E::HostAttached {
                 host,
-                harness_session_id,
+                conversation_id,
                 pid,
             } => {
                 if current == S::Ended {
@@ -1105,8 +1108,8 @@ pub fn reduce_session_events<V: SessionVocabulary>(
                 }
                 rec.host.clone_from(host);
                 // A resolved harness id is not erased by a later attach that has none.
-                if harness_session_id.is_some() {
-                    rec.harness_session_id.clone_from(harness_session_id);
+                if conversation_id.is_some() {
+                    rec.conversation_id.clone_from(conversation_id);
                 }
                 // A wrapper process may have recorded the pid before the launcher attaches.
                 if pid.is_some() {
@@ -1139,11 +1142,11 @@ pub fn reduce_session_events<V: SessionVocabulary>(
                 });
             }
             E::HarnessSessionResolved {
-                harness_session_id,
+                conversation_id,
                 transcript_path,
                 ..
             } => {
-                rec.harness_session_id = Some(harness_session_id.clone());
+                rec.conversation_id = Some(conversation_id.clone());
                 if let Some(path) = transcript_path {
                     if rec.transcript_path.is_none() {
                         rec.order = DoneFirst(rec.done.is_some());

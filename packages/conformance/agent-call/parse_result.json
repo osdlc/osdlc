@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "parse_result": {
       "description": "Read a run's output with each adapter's parser: the output the TypeScript tests feed the parsers, plus empty and malformed output in each format. The call is planned from `spec` first.",

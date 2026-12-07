@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use command_seam::CommandRunner;
+use command_seam::{CommandRunner, run_failed};
 use detect_harness::{
     BuiltinHarness, LocationContext, harness_of_command, locations, process_record_path,
 };
@@ -28,9 +28,7 @@ use serde_json::Value;
 use crate::contract::{
     FoundSession, HarnessProcess, Host, HostName, Platform, SESSION_ID_ENV, SessionListing,
 };
-use crate::hosts::{
-    Runner, never_exited, opts as run_opts, quiet_run, resolve_runner, run, stdout,
-};
+use crate::hosts::{Runner, never_exited, opts as run_opts, resolve_runner, run, stdout};
 use crate::util::{home_dir, non_empty, parse_json, tmpdir};
 
 /// What [`list_harness_processes`] returns.
@@ -63,6 +61,9 @@ pub type ReadPath = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 /// only, and the file Claude Code keeps per process is not documented.
 #[derive(Clone, Default)]
 pub struct ListHarnessProcessesOptions {
+    /// How long one `ps` or `lsof` call may take, in milliseconds. Default
+    /// 15 seconds.
+    pub timeout_ms: Option<u64>,
     /// Default [`Platform::current`].
     pub platform: Option<Platform>,
     /// Runs `ps`.
@@ -485,7 +486,7 @@ impl<'a> ProcessReader<'a> {
         };
         ProcessReader {
             ps: resolve_runner("ps", opts.ps.as_ref()),
-            run: run_opts(tmpdir(), 15_000)
+            run: run_opts(tmpdir(), opts.timeout_ms.unwrap_or(15_000))
                 .env("LC_ALL", locale)
                 .env("TZ", "UTC"),
             platform,
@@ -508,10 +509,11 @@ impl<'a> ProcessReader<'a> {
     }
 
     /// Stdout of a command that may exit nonzero and still print (one pid
-    /// of several has gone).
+    /// of several has gone). Output that was cut short is not read: its
+    /// last line is part of a line.
     fn lenient(&self, runner: &dyn CommandRunner, argv: &[String]) -> String {
         let res = run(runner, argv, &self.run);
-        if never_exited(&res) {
+        if never_exited(&res) || res.output_incomplete {
             String::new()
         } else {
             stdout(&res)
@@ -520,12 +522,17 @@ impl<'a> ProcessReader<'a> {
 
     /// Every process, or `None` when the table could not be read.
     fn table(&self) -> Option<Table> {
-        let out = quiet_run(&*self.ps, &ps_process_table_argv(&self.platform), &self.run)?;
-        Some(parse_process_table(&out, &self.platform))
+        let res = run(&*self.ps, &ps_process_table_argv(&self.platform), &self.run);
+        // A table cut short at the runner's cap is not the table.
+        if run_failed(&res, |_| false) {
+            return None;
+        }
+        Some(parse_process_table(&stdout(&res), &self.platform))
     }
 
     /// What is known exactly about the command line of each process. One
-    /// that has gone is left out.
+    /// that has gone, or is no longer the program its row shows, is left
+    /// out.
     fn exact(&self, pids: &[u32], table: &Table) -> HashMap<u32, Exact> {
         let mut exact = HashMap::new();
         if self.platform == Platform::Linux {
@@ -537,7 +544,7 @@ impl<'a> ProcessReader<'a> {
                 let text = text.strip_suffix('\0').unwrap_or(&text);
                 let argv: Vec<String> = text.split('\0').map(String::from).collect();
                 let first = argv[0].clone();
-                if first.is_empty() {
+                if first.is_empty() || !same_program(table, pid, &first) {
                     continue;
                 }
                 let tty = table.get(&pid).and_then(|r| r.tty.clone());
@@ -554,7 +561,9 @@ impl<'a> ProcessReader<'a> {
         }
         let out = self.lenient(&*self.ps, &ps_first_arg_argv(pids));
         for (pid, rest) in pid_lines(&out) {
-            if let Some((tty, first)) = word_and_rest(rest.trim_start_matches(is_space)) {
+            if let Some((tty, first)) = word_and_rest(rest.trim_start_matches(is_space))
+                && same_program(table, pid, first)
+            {
                 exact.insert(
                     pid,
                     Exact {
@@ -599,12 +608,24 @@ impl<'a> ProcessReader<'a> {
                 // The 22nd field is the start, in clock ticks (a hundredth of
                 // a second) since boot. The second is the program's name in
                 // brackets, and can hold a space or a bracket.
-                let ticks = self
-                    .read_text(&format!("/proc/{pid}/stat"))
-                    .and_then(|stat| {
-                        let after = stat.rfind(')').map_or(0, |i| i + 1);
-                        stat[after..].split(' ').nth(20).map(String::from)
-                    })
+                // Any user can read it while the process is there.
+                let Some(stat) = self.read_text(&format!("/proc/{pid}/stat")) else {
+                    continue;
+                };
+                // A program that is not the row's is another process: nothing
+                // on it is trusted.
+                let cmdline = self.read_text(&format!("/proc/{pid}/cmdline"));
+                let first = cmdline
+                    .as_deref()
+                    .and_then(|text| text.split('\0').next())
+                    .unwrap_or("");
+                if !same_program(table, pid, first) {
+                    continue;
+                }
+                let after = stat.rfind(')').map_or(0, |i| i + 1);
+                let ticks = stat[after..]
+                    .split(' ')
+                    .nth(20)
                     .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()));
                 let started_ms = match (boot, ticks) {
                     (Some(boot), Some(ticks)) => ticks
@@ -661,6 +682,16 @@ impl<'a> ProcessReader<'a> {
         }
         details
     }
+}
+
+/// Whether a process whose first argument is now `first` can still be the
+/// one the table showed for `pid`. A row that does not start with the
+/// program is a process that replaced itself, or another one that got the
+/// pid.
+fn same_program(table: &Table, pid: u32, first: &str) -> bool {
+    table
+        .get(&pid)
+        .is_some_and(|row| row.command.starts_with(first))
 }
 
 /// The most words of a command line tried as a program path that holds

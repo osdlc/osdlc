@@ -25,7 +25,7 @@ part when it is missing, never a silent fallback to another host.
 
 This is the Rust twin of the npm package
 [`@osdlc/agent-seat`](https://github.com/osdlc/osdlc/tree/main/packages/ts/agent-seat),
-numbered with it (0.14.0). Its README and guide describe each host, the
+numbered with it (0.15.0). Its README and guide describe each host, the
 session ids and the send receipts; they hold here too. A shared conformance
 suite checks that both give the same answers; see
 [Parity with the TypeScript package](#parity-with-the-typescript-package).
@@ -152,6 +152,11 @@ listed session has the `processes` in its pane. A process with no `host` is
 one no host shows. It only reads (`ps`, and `lsof` on macOS): nothing here
 sends to or closes a process. macOS and Linux; experimental. The TypeScript
 guide's "Harness processes" page describes how a process is placed in a pane.
+
+The table and the details are two reads. A process that exits between them,
+or whose pid goes to another program, is still listed, with `tty` and
+`session_id` `None`. `ListHarnessProcessesOptions::timeout_ms` is how long
+one `ps` or `lsof` call may take (15 seconds by default).
 
 ### Testing
 

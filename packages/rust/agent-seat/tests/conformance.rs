@@ -1625,6 +1625,7 @@ fn harness_processes(input: &Value) -> Outcome {
     let listing = list_harness_processes(
         &refs,
         &ListHarnessProcessesOptions {
+            timeout_ms: None,
             platform: Some(Platform::from_name(
                 ex.get("platform")
                     .and_then(Value::as_str)

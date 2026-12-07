@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.17.0",
+  "referenceVersion": "0.18.0",
   "sections": {
     "parse_output": {
       "description": "parseOutput for a caller that spawned the CLI itself: stdout, the format, and optionally stderr, the exit code and the schema. Never fails.",

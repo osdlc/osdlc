@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.14.0",
+  "referenceVersion": "0.15.0",
   "sections": {
     "harness": {
       "description": "The harness axis: `harnessArgv(harness, binary, prompt, claudeFlags, choice, injectedArgv)`, `harnessOrNull`, `validateHarness` (the `HarnessSchema` rule), `withEnv(argv, env, platform)`, `envPrefixLine(argv, env, platform)`, `commandArgv(req, platform)`, `commandLine(req, platform)` and `sessionIdSlug(id, hashChars)`. An env value of null unsets the variable.",
@@ -104,7 +104,7 @@
               "claude",
               "go",
               {
-                "harnessSessionId": "0b7c6c38-1e1d-4e2a-9a37-6d1d2d0c9b11"
+                "conversationId": "0b7c6c38-1e1d-4e2a-9a37-6d1d2d0c9b11"
               },
               null,
               null

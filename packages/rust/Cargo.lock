@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "agent-observe"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "command-seam",
  "etag-write",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "agent-seat"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "base64 0.22.1",
  "command-seam",
@@ -1343,7 +1343,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "markdown-contract"
-version = "0.4.6"
+version = "0.5.0"
 dependencies = [
  "comrak",
  "globset",
@@ -1396,7 +1396,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-tags"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "criterion",
  "markdown-link",
@@ -1554,7 +1554,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "osdlc-agent-call"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64 0.22.1",
  "clap",

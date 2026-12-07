@@ -703,7 +703,7 @@ pub struct SessionLaunch {
     /// that hands the work to another app.
     pub exit_code: i32,
     /// The harness's session id, or `None`.
-    pub harness_session_id: Option<String>,
+    pub conversation_id: Option<String>,
 }
 
 /// The name of one operation a host may fulfil.
