@@ -109,7 +109,7 @@ function readCorpus(corpus, root) {
  * checked the chain. A thrown error's `file` is the schema whose `x-extends` failed.
  */
 function schemaChain(corpus, type) {
-  let at = join(corpus, type, `${type}.schema.md`) // the schema being followed
+  let at = join(corpus, '_schema', type, `${type}.schema.md`) // the schema being followed
   // The first of `names` in `dir`, as data: a Markdown file's frontmatter, or YAML or JSON.
   const data = (dir, names) => {
     for (const name of names) {
@@ -125,7 +125,7 @@ function schemaChain(corpus, type) {
   }
   const chain = []
   for (let dir = corpus, name = type; name !== undefined; ) {
-    const { file, value: schema } = data(join(dir, name), ['.md', '.yaml', '.json'].map((ext) => `${name}.schema${ext}`))
+    const { file, value: schema } = data(join(dir, '_schema', name), ['.md', '.yaml', '.json'].map((ext) => `${name}.schema${ext}`))
     at = file
     chain.push(schema)
     const [prefix, base] = (schema['x-extends'] ?? '').split('/', 2)

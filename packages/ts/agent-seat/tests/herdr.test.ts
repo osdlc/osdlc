@@ -196,7 +196,7 @@ describe('herdr host', () => {
     const { runner, calls } = recorder([ok(WORKSPACE_CREATED), ok()])
     expect(makeHerdrHost({ runtimeDir: RUNTIME, runner }).session!(session)).toEqual({
       exitCode: 0,
-      harnessSessionId: null,
+      conversationId: null,
     })
     expect(calls[0]).toEqual([
       'workspace',

@@ -15,6 +15,7 @@ use std::thread;
 use std::time::Instant;
 
 use crate::group::ProcessGroups;
+use crate::observe::{OutputStream, RunObserver};
 use crate::runner::{
     DEFAULT_OUTPUT_CAP, Drained, Killed, MAX_POLL, MIN_POLL, PIPE_GRACE, READ_CHUNK, RunOptions,
     stop,
@@ -26,28 +27,40 @@ pub(crate) fn drain(
     input: Option<Vec<u8>>,
     deadline: Option<Instant>,
     opts: &RunOptions,
+    observer: &mut dyn RunObserver,
 ) -> Drained {
     let cap = opts.max_output_bytes.unwrap_or(DEFAULT_OUTPUT_CAP);
     let exceeded = Arc::new(AtomicBool::new(false));
     let (done_tx, done_rx) = mpsc::channel();
     let out = capture(child.stdout.take(), cap, &exceeded, done_tx.clone());
     let err = capture(child.stderr.take(), cap, &exceeded, done_tx);
+    let (written_tx, written_rx) = mpsc::channel();
     if let (Some(mut stdin), Some(input)) = (child.stdin.take(), input) {
         // A child that exits without reading its stdin closes the pipe; that
-        // is a result, not an error, so the write error is dropped.
+        // is a result, not an error, so the write error goes to the observer.
         thread::spawn(move || {
-            let _ = stdin.write_all(&input);
+            let _ = written_tx.send(stdin.write_all(&input));
         });
     }
 
-    let (status, killed) = wait_for_exit(child, opts, deadline, &exceeded, &done_rx);
+    let (status, killed) = wait_for_exit(child, opts, deadline, &exceeded, &done_rx, observer);
     let reaped_at = Instant::now();
+    if let Ok(Err(e)) = written_rx.try_recv() {
+        observer.input_failed(&e);
+    }
 
     // One deadline for both pipes, so a grandchild holding both costs the
     // grace once; the timeout limits only the child.
     let drain_until = reaped_at + PIPE_GRACE;
     let (stdout, out_ok) = collect(&out, drain_until);
     let (stderr, err_ok) = collect(&err, drain_until);
+    // This form hands each stream over once, at the end.
+    if !stdout.is_empty() {
+        observer.output(OutputStream::Stdout, &stdout);
+    }
+    if !stderr.is_empty() {
+        observer.output(OutputStream::Stderr, &stderr);
+    }
     Drained {
         status,
         killed,
@@ -73,6 +86,7 @@ fn wait_for_exit(
     deadline: Option<Instant>,
     exceeded: &AtomicBool,
     done: &Receiver<()>,
+    observer: &mut dyn RunObserver,
 ) -> (Option<ExitStatus>, Option<Killed>) {
     let mut pause = MIN_POLL;
     loop {
@@ -91,6 +105,10 @@ fn wait_for_exit(
         {
             let (status, signal) = stop(child, opts);
             return (status, Some(Killed::Abort(signal)));
+        }
+        if observer.should_stop() {
+            let (status, signal) = stop(child, opts);
+            return (status, Some(Killed::Observer(signal)));
         }
         if exceeded.load(Ordering::SeqCst) {
             let (status, signal) = stop(child, opts);

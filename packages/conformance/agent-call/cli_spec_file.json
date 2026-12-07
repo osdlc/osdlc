@@ -1,0 +1,630 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "cli_spec_file": {
+      "description": "Parse and validate a spec file's text (JSON when `ext` is `.json`, else YAML). Errors are usage_error; a text the parser cannot read compares the kind only, since the parser's message differs.",
+      "cases": [
+        {
+          "name": "yaml minimal",
+          "input": {
+            "text": "run:\n  prompt:\n    - text: hi\n",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "hi"
+              }
+            ],
+            "context": []
+          }
+        },
+        {
+          "name": "json minimal",
+          "input": {
+            "text": "{\"run\":{\"prompt\":[{\"text\":\"hi\"}]}}",
+            "ext": ".json"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "hi"
+              }
+            ],
+            "context": []
+          }
+        },
+        {
+          "name": "JSON upper-case ext is YAML here",
+          "input": {
+            "text": "{\"run\":{\"prompt\":[{\"text\":\"hi\"}]}}",
+            "ext": ".JSON"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "hi"
+              }
+            ],
+            "context": []
+          }
+        },
+        {
+          "name": "full",
+          "input": {
+            "text": "setup: { harness: claude, plugins: [craft@osdlc] }\nrun:\n  agent: codex\n  model: m-1\n  maxTurns: 3\n  strict: true\n  permissions: { mode: read-only, allowTools: [Read, Grep], denyTools: [Bash], tools: [] }\n  prompt:\n    - file: prompts/p.md\n    - text: \"About PR {{pr}}.\"\n    - input: request\n  context:\n    - input: pr-context\n    - file: ctx.txt\n",
+            "ext": ".yaml"
+          },
+          "expect": {
+            "strict": true,
+            "prompt": [
+              {
+                "file": "prompts/p.md"
+              },
+              {
+                "text": "About PR {{pr}}."
+              },
+              {
+                "input": "request"
+              }
+            ],
+            "context": [
+              {
+                "input": "pr-context"
+              },
+              {
+                "file": "ctx.txt"
+              }
+            ],
+            "setupHarness": "claude",
+            "agent": "codex",
+            "model": "m-1",
+            "maxTurns": 3,
+            "permissions": {
+              "mode": "read-only",
+              "allowTools": [
+                "Read",
+                "Grep"
+              ],
+              "denyTools": [
+                "Bash"
+              ],
+              "tools": []
+            }
+          }
+        },
+        {
+          "name": "no run",
+          "input": {
+            "text": "setup: {}",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "spec has no run: section"
+          }
+        },
+        {
+          "name": "run not a mapping",
+          "input": {
+            "text": "run: [1]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "spec has no run: section"
+          }
+        },
+        {
+          "name": "doc a list",
+          "input": {
+            "text": "- a\n- b\n",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "spec must be a mapping"
+          }
+        },
+        {
+          "name": "doc empty",
+          "input": {
+            "text": "",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "spec must be a mapping"
+          }
+        },
+        {
+          "name": "doc comments only",
+          "input": {
+            "text": "# nothing here\n\n  # indented\n",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "spec must be a mapping"
+          }
+        },
+        {
+          "name": "doc a document marker",
+          "input": {
+            "text": "---\n",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "spec must be a mapping"
+          }
+        },
+        {
+          "name": "doc a scalar",
+          "input": {
+            "text": "\"x\"",
+            "ext": ".json"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "spec must be a mapping"
+          }
+        },
+        {
+          "name": "unknown run key",
+          "input": {
+            "text": "run:\n  bogus: 1\n  prompt: []",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "unknown run.bogus"
+          }
+        },
+        {
+          "name": "unknown key order",
+          "input": {
+            "text": "{\"run\":{\"zz\":1,\"10\":2,\"prompt\":[]}}",
+            "ext": ".json"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "unknown run.10"
+          }
+        },
+        {
+          "name": "two keys in a part",
+          "input": {
+            "text": "run:\n  prompt:\n    - {text: a, file: b}",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.prompt[0] must have exactly one key of: file, text, input"
+          }
+        },
+        {
+          "name": "unknown part key",
+          "input": {
+            "text": "run:\n  prompt:\n    - {url: a}",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.prompt[0] must have exactly one key of: file, text, input"
+          }
+        },
+        {
+          "name": "part not a mapping",
+          "input": {
+            "text": "run:\n  prompt:\n    - hello",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.prompt[0] must be a mapping"
+          }
+        },
+        {
+          "name": "part value not a string",
+          "input": {
+            "text": "run:\n  prompt:\n    - text: 5",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.prompt[0].text must be a string"
+          }
+        },
+        {
+          "name": "part value null",
+          "input": {
+            "text": "run:\n  prompt:\n    - text:",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.prompt[0].text must be a string"
+          }
+        },
+        {
+          "name": "empty prompt",
+          "input": {
+            "text": "run:\n  prompt: []",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.prompt needs at least one part"
+          }
+        },
+        {
+          "name": "no prompt",
+          "input": {
+            "text": "run:\n  model: m",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.prompt must be a list"
+          }
+        },
+        {
+          "name": "prompt not a list",
+          "input": {
+            "text": "run:\n  prompt: hi",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.prompt must be a list"
+          }
+        },
+        {
+          "name": "bad mode",
+          "input": {
+            "text": "run:\n  permissions: {mode: nope}\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.permissions.mode must be one of: read-only, default, edits, full-auto, bypass"
+          }
+        },
+        {
+          "name": "mode not a string",
+          "input": {
+            "text": "run:\n  permissions: {mode: 3}\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.permissions.mode must be one of: read-only, default, edits, full-auto, bypass"
+          }
+        },
+        {
+          "name": "tools a string",
+          "input": {
+            "text": "run:\n  permissions: {tools: Read}\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.permissions.tools must be a list of strings"
+          }
+        },
+        {
+          "name": "tools with a number",
+          "input": {
+            "text": "run:\n  permissions: {tools: [Read, 3]}\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.permissions.tools must be a list of strings"
+          }
+        },
+        {
+          "name": "empty tools",
+          "input": {
+            "text": "run:\n  permissions: {tools: []}\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "a"
+              }
+            ],
+            "context": [],
+            "permissions": {
+              "tools": []
+            }
+          }
+        },
+        {
+          "name": "unknown permission key",
+          "input": {
+            "text": "run:\n  permissions: {mode: edits, ask: [x]}\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "unknown run.permissions.ask"
+          }
+        },
+        {
+          "name": "permissions a list",
+          "input": {
+            "text": "run:\n  permissions: [x]\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.permissions must be a mapping"
+          }
+        },
+        {
+          "name": "empty permissions",
+          "input": {
+            "text": "run:\n  permissions: {}\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "a"
+              }
+            ],
+            "context": [],
+            "permissions": {}
+          }
+        },
+        {
+          "name": "agent a number",
+          "input": {
+            "text": "run:\n  agent: 5\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.agent must be a string"
+          }
+        },
+        {
+          "name": "agent null",
+          "input": {
+            "text": "run:\n  agent: null\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.agent must be a string"
+          }
+        },
+        {
+          "name": "model a list",
+          "input": {
+            "text": "run:\n  model: [a]\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.model must be a string"
+          }
+        },
+        {
+          "name": "maxTurns zero",
+          "input": {
+            "text": "run:\n  maxTurns: 0\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.maxTurns must be a positive integer"
+          }
+        },
+        {
+          "name": "maxTurns fraction",
+          "input": {
+            "text": "run:\n  maxTurns: 1.5\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.maxTurns must be a positive integer"
+          }
+        },
+        {
+          "name": "maxTurns float whole",
+          "input": {
+            "text": "{\"run\":{\"maxTurns\":2.0,\"prompt\":[{\"text\":\"a\"}]}}",
+            "ext": ".json"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "a"
+              }
+            ],
+            "context": [],
+            "maxTurns": 2
+          }
+        },
+        {
+          "name": "maxTurns a string",
+          "input": {
+            "text": "run:\n  maxTurns: \"3\"\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.maxTurns must be a positive integer"
+          }
+        },
+        {
+          "name": "strict yes is a string",
+          "input": {
+            "text": "run:\n  strict: yes\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.strict must be true or false"
+          }
+        },
+        {
+          "name": "strict false",
+          "input": {
+            "text": "run:\n  strict: false\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "a"
+              }
+            ],
+            "context": []
+          }
+        },
+        {
+          "name": "setup harness not a string",
+          "input": {
+            "text": "setup: {harness: 3}\nrun:\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "a"
+              }
+            ],
+            "context": []
+          }
+        },
+        {
+          "name": "setup a list",
+          "input": {
+            "text": "setup: [x]\nrun:\n  prompt: [{text: a}]",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "a"
+              }
+            ],
+            "context": []
+          }
+        },
+        {
+          "name": "context not a list",
+          "input": {
+            "text": "run:\n  prompt: [{text: a}]\n  context: {file: x}",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.context must be a list"
+          }
+        },
+        {
+          "name": "context text part",
+          "input": {
+            "text": "run:\n  prompt: [{text: a}]\n  context: [{text: x}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.context[0] must have exactly one key of: file, input"
+          }
+        },
+        {
+          "name": "context null",
+          "input": {
+            "text": "run:\n  prompt: [{text: a}]\n  context:",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "run.context must be a list"
+          }
+        },
+        {
+          "name": "yaml syntax error",
+          "input": {
+            "text": "run: [unclosed",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error"
+          }
+        },
+        {
+          "name": "json syntax error",
+          "input": {
+            "text": "{\"run\":",
+            "ext": ".json"
+          },
+          "error": {
+            "kind": "usage_error"
+          }
+        },
+        {
+          "name": "duplicate yaml key",
+          "input": {
+            "text": "run:\n  prompt: [{text: a}]\n  prompt: [{text: b}]",
+            "ext": ".yml"
+          },
+          "error": {
+            "kind": "usage_error"
+          }
+        },
+        {
+          "name": "duplicate json key: the last wins",
+          "input": {
+            "text": "{\"run\":{\"prompt\":[{\"text\":\"a\"}],\"prompt\":[{\"text\":\"b\"}]}}",
+            "ext": ".json"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "b"
+              }
+            ],
+            "context": []
+          }
+        },
+        {
+          "name": "multi-line text",
+          "input": {
+            "text": "run:\n  prompt:\n    - text: |\n        line one\n        line two\n",
+            "ext": ".yml"
+          },
+          "expect": {
+            "strict": false,
+            "prompt": [
+              {
+                "text": "line one\nline two\n"
+              }
+            ],
+            "context": []
+          }
+        }
+      ]
+    }
+  }
+}

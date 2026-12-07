@@ -277,11 +277,83 @@ pub fn write_atomic(path: &Path, content: &[u8]) -> Result<(), WriteError> {
     write_atomic_with(path, content, temp_name, |from, to| fs::rename(from, to))
 }
 
+/// How [`write_atomic_opts`] writes a file. The default is [`write_atomic`]'s
+/// behaviour.
+///
+/// **Stability:** stable in 0.x. New fields may be added, so build it with
+/// [`AtomicWriteOptions::default`] and the setters.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AtomicWriteOptions {
+    /// Exact Unix permission bits (`0o777` at most) of the written file,
+    /// applied whatever the umask and whatever the old file's mode. `None`
+    /// keeps the old file's bits, or gives a new file `0o666` less the umask.
+    /// Ignored off Unix.
+    pub mode: Option<u32>,
+}
+
+impl AtomicWriteOptions {
+    /// Sets [`mode`](Self::mode).
+    #[must_use]
+    pub fn mode(mut self, mode: u32) -> Self {
+        self.mode = Some(mode);
+        self
+    }
+}
+
+/// [`write_atomic`] with options: with [`AtomicWriteOptions::mode`] set, the
+/// file gets exactly that mode, as the TypeScript `atomicWrite`'s `mode`
+/// option gives it. The temp file is created with that mode, so the new
+/// content is never more widely readable than the mode allows.
+///
+/// **Stability:** stable in 0.x.
+///
+/// # Errors
+///
+/// As [`write_atomic`].
+///
+/// # Examples
+///
+/// ```
+/// use etag_write::{AtomicWriteOptions, write_atomic_opts};
+///
+/// let dir = tempfile::tempdir()?;
+/// let path = dir.path().join("record.json");
+/// write_atomic_opts(&path, b"{}", &AtomicWriteOptions::default().mode(0o600))?;
+/// # #[cfg(unix)]
+/// # {
+/// use std::os::unix::fs::PermissionsExt;
+/// assert_eq!(std::fs::metadata(&path)?.permissions().mode() & 0o777, 0o600);
+/// # }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn write_atomic_opts(
+    path: &Path,
+    content: &[u8],
+    opts: &AtomicWriteOptions,
+) -> Result<(), WriteError> {
+    write_atomic_steps(path, content, opts.mode, temp_name, |from, to| {
+        fs::rename(from, to)
+    })
+}
+
 /// [`write_atomic`] with the temp-name and rename steps passed in, so a test
 /// can force a taken name, fail the rename or look at the files just before it.
 fn write_atomic_with(
     path: &Path,
     content: &[u8],
+    name_for: impl FnMut(&Path) -> OsString,
+    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> Result<(), WriteError> {
+    write_atomic_steps(path, content, None, name_for, rename)
+}
+
+/// The write itself: `mode`, when set, replaces the permissions kept from
+/// the old file.
+fn write_atomic_steps(
+    path: &Path,
+    content: &[u8],
+    mode: Option<u32>,
     mut name_for: impl FnMut(&Path) -> OsString,
     rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), WriteError> {
@@ -294,11 +366,13 @@ fn write_atomic_with(
     fs::create_dir_all(dir).map_err(io)?;
 
     // The rename puts the temp file's permissions on the target, so the
-    // temp file takes the old file's before the rename.
-    let keep = fs::metadata(path)
-        .ok()
-        .filter(fs::Metadata::is_file)
-        .map(|m| kept_permissions(&m));
+    // temp file takes the old file's (or the given mode) before the rename.
+    let keep = given_permissions(mode).or_else(|| {
+        fs::metadata(path)
+            .ok()
+            .filter(fs::Metadata::is_file)
+            .map(|m| kept_permissions(&m))
+    });
 
     // Same directory, so the rename below cannot cross a filesystem
     // boundary. `create_new` (O_EXCL) fails on a taken name, so two
@@ -355,6 +429,21 @@ fn parent_dir(path: &Path) -> &Path {
     path.parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."))
+}
+
+/// The permissions an explicit `mode` gives the file: on Unix its `0o777`
+/// bits, elsewhere none (the mode is ignored).
+fn given_permissions(mode: Option<u32>) -> Option<fs::Permissions> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        mode.map(|m| fs::Permissions::from_mode(m & 0o777))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = mode;
+        None
+    }
 }
 
 /// The permissions the replacement takes from the file it replaces.
@@ -529,6 +618,24 @@ mod tests {
             assert_eq!(mode_of(&p), want, "write_cas");
             assert_eq!(fs::read(&p).unwrap(), b"newer");
         }
+    }
+
+    /// An explicit mode wins over the old file's and over the umask, on a
+    /// new file and on an overwrite.
+    #[cfg(unix)]
+    #[test]
+    fn a_given_mode_is_the_exact_mode_new_or_overwritten() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("owner-only");
+        let opts = AtomicWriteOptions::default().mode(0o600);
+        write_atomic_opts(&p, b"one", &opts).unwrap();
+        assert_eq!(mode_of(&p), 0o600, "new file");
+        set_mode(&p, 0o644);
+        write_atomic_opts(&p, b"two", &opts).unwrap();
+        assert_eq!(mode_of(&p), 0o600, "overwrite");
+        assert_eq!(fs::read(&p).unwrap(), b"two");
+        write_atomic_opts(&p, b"three", &AtomicWriteOptions::default()).unwrap();
+        assert_eq!(mode_of(&p), 0o600, "no mode keeps the old one");
     }
 
     /// The new file has a new owner, so setuid must not carry over.

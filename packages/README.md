@@ -52,6 +52,15 @@ of them.
   `<crate>/vX.Y.Z`, for example `etag-write/v0.1.0`, and gets a GitHub
   release. The crate name keeps one crate's tags apart from another's, so
   it must be unique across `packages/rust/`.
+- A crate takes the bare name when it is free on crates.io: `agent-install`,
+  `detect-harness`. When the bare name is taken, it takes the `osdlc-`
+  prefix: `osdlc-agent-call`, `osdlc-file-lock`. The library name is the
+  package name, as Cargo makes it by default, so code writes
+  `use osdlc_agent_call::…`; a caller who wants the short name renames the
+  dependency in its own `Cargo.toml`. `osdlc-cli-tool`, named before this
+  rule, sets `[lib] name = "cli_tool"`. The directory is the package name, as
+  [S-package-shape-rs](../docs/planning/standards/S-package-shape-rs.md)
+  requires.
 - Composite GitHub Actions live in `packages/gh-actions/<name>/`. They are
   not published to a registry: callers reference them by path and commit,
   and all of them share one version tag, `v1`.
@@ -106,10 +115,11 @@ the standard.
   with expected values written by the reference implementation's generator.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
-  `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
-  `frontmatter-lossless`, `gfm-table`, `intersect`, `markdown-contract`,
-  `markdown-link`, `markdown-tags`, `path-guard`, `ref-lease` and `yaml-splice`
-  are there.
+  `agent-call`, `agent-install`, `agent-observe`, `agent-router`,
+  `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
+  `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
+  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-link`,
+  `markdown-tags`, `path-guard`, `ref-lease` and `yaml-splice` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
   snake_case, `Result`, traits and the standard library's words. TypeScript
@@ -153,11 +163,27 @@ Developed here, in this repository:
 - `packages/ts/command-seam` (`@osdlc/command-seam`)
 - `packages/ts/gfm-table` (`@osdlc/gfm-table`)
 - `packages/rust/agent-adapt` (`agent-adapt` on crates.io)
+- `packages/rust/agent-install` (`agent-install`, the Rust twin of
+  `@osdlc/agent-install`: installs a pinned claude, codex or cursor CLI on
+  Linux or macOS, a library and an `agent-install` command; not on crates.io
+  yet)
+- `packages/rust/agent-observe` (`agent-observe`, the Rust twin of
+  `@osdlc/observe`: a JSONL log envelope with correlation ids, a stable
+  machine id, a crash-safe JSONL writer, hook payloads, agent session records,
+  a process scan, reconcile and a secret redactor with no rule set yet; not on
+  crates.io yet)
 - `packages/rust/agent-router` (`agent-router`, the Rust implementation of
   `@osdlc/agent-router`'s pure core; not on crates.io)
+- `packages/rust/agent-seat` (`agent-seat`, the Rust twin of
+  `@osdlc/agent-seat`: opens an interactive coding-agent session in the
+  terminal app, multiplexer or editor a person already uses, behind one host
+  contract in optional parts; not on crates.io yet)
 - `packages/rust/command-seam` (`command-seam` on crates.io, the Rust twin of
   `@osdlc/command-seam`: a seam for running child processes)
 - `packages/rust/config-layers` (`config-layers` on crates.io)
+- `packages/rust/detect-harness` (`detect-harness`, the Rust twin of
+  `@osdlc/detect-harness`: finds the coding-agent harnesses on a machine and in
+  a project and reads what each has configured; not on crates.io yet)
 - `packages/rust/etag-write` (`etag-write` on crates.io)
 - `packages/rust/finding-formats` (`finding-formats` on crates.io: reads line-oriented text,
   SARIF, JUnit XML and lcov into one small findings and facts model)
@@ -167,6 +193,9 @@ Developed here, in this repository:
   crates.io yet)
 - `packages/rust/glob-intersect` (`glob-intersect`, the Rust implementation of
   `@osdlc/intersect`: do two globs share a path)
+- `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
+  `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
+  copy, and their lookup; not on crates.io yet)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
   of `@osdlc/markdown-contract`: contracts for markdown documents, checked
   against the package's corpus)
@@ -177,6 +206,9 @@ Developed here, in this repository:
 - `packages/rust/markdown-relink` (`markdown-relink` on crates.io)
 - `packages/rust/markdown-vault-fs` (`markdown-vault-fs` on crates.io, the
   vault layer over `vfs-walk`)
+- `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, the Rust twin
+  of `@osdlc/agent-call`: one call spec for headless coding-agent CLIs, planned,
+  run and normalized; not on crates.io yet)
 - `packages/rust/osdlc-cli-tool` (`osdlc-cli-tool` on crates.io, imported as `cli_tool`, the Rust twin of
   `@osdlc/cli-tool`: the groundwork a standalone CLI needs over clap)
 - `packages/rust/osdlc-file-lock` (`osdlc-file-lock` on crates.io, the Rust
@@ -231,6 +263,10 @@ Developed here, in this repository:
 - `packages/ts/agent-seat` (`@osdlc/agent-seat` on npm, opens an interactive
   coding-agent session in the terminal app, multiplexer or editor a person
   already uses, behind one host contract in optional parts)
+- `packages/ts/process-table` (`@osdlc/process-table` on npm, reads the
+  process table on macOS and Linux: every process with its parent and command
+  line, and per process the terminal, start time, environment, working folder
+  and exact arguments; read-only, used by `agent-seat`)
 - `packages/ts/observe` (`@osdlc/observe` on npm, a JSONL log envelope with
   correlation ids, a secret redactor in front of the writer, one envelope for
   agent hook payloads, agent session records, a process scan and reconcile)
@@ -490,9 +526,10 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease`, for the same reason.
-   - `signed-request`, until its owner publishes the first release (a
-     `CARGO_REGISTRY_TOKEN` step, as above).
+   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+     `osdlc-agent-call`, `agent-seat` and `agent-observe`, until their owner
+     publishes each one's first release from their machine (a
+     `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted publisher.
 
 #### Versions and breaking changes
 

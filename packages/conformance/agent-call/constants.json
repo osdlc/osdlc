@@ -1,0 +1,138 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "constants": {
+      "description": "The exported constants.",
+      "cases": [
+        {
+          "name": "BUILTIN_AGENTS",
+          "input": {
+            "name": "BUILTIN_AGENTS"
+          },
+          "expect": [
+            "claude",
+            "codex",
+            "antigravity",
+            "opencode",
+            "copilot",
+            "pi",
+            "qwen",
+            "droid",
+            "cursor",
+            "deepseek"
+          ]
+        },
+        {
+          "name": "EFFORT_LEVELS",
+          "input": {
+            "name": "EFFORT_LEVELS"
+          },
+          "expect": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "name": "BASELINE_ENV",
+          "input": {
+            "name": "BASELINE_ENV"
+          },
+          "expect": [
+            "PATH",
+            "HOME",
+            "USER",
+            "LOGNAME",
+            "SHELL",
+            "LANG",
+            "LANGUAGE",
+            "LC_ALL",
+            "LC_CTYPE",
+            "TERM",
+            "TZ",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "USERPROFILE",
+            "SYSTEMROOT",
+            "COMSPEC",
+            "PATHEXT",
+            "APPDATA",
+            "LOCALAPPDATA"
+          ]
+        },
+        {
+          "name": "TMP_TOKEN",
+          "input": {
+            "name": "TMP_TOKEN"
+          },
+          "expect": "__AGENT_CALL_TMP__"
+        },
+        {
+          "name": "CONVERSATION_SCHEMA",
+          "input": {
+            "name": "CONVERSATION_SCHEMA"
+          },
+          "expect": "agent-conversation/1"
+        },
+        {
+          "name": "CLAUDE_HOOK_EVENTS",
+          "input": {
+            "name": "CLAUDE_HOOK_EVENTS"
+          },
+          "expect": {
+            "SessionStart": {
+              "async": true
+            },
+            "UserPromptSubmit": {
+              "async": true
+            },
+            "PreToolUse": {
+              "async": true,
+              "matcher": "AskUserQuestion"
+            },
+            "PermissionRequest": {
+              "async": true
+            },
+            "PostToolUse": {
+              "async": true
+            },
+            "PostToolUseFailure": {
+              "async": true
+            },
+            "Stop": {
+              "async": true
+            },
+            "StopFailure": {
+              "async": true
+            },
+            "SubagentStart": {
+              "async": true
+            },
+            "SubagentStop": {
+              "async": true
+            },
+            "Notification": {
+              "async": true
+            },
+            "PreCompact": {
+              "async": true
+            },
+            "PostModelSwitch": {
+              "async": true
+            },
+            "SessionEnd": {
+              "async": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

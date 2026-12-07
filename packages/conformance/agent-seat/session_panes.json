@@ -1,0 +1,432 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.15.0",
+  "sections": {
+    "session_panes": {
+      "description": "The remembered session panes under a host's state folder (`sessions/<slug of the id, 32 hash digits>.json`, `{id, pane, cwd}`): `recallSessionPane`, `rememberedSessionPanes` (newest first), `rememberSessionPane` (shown by the files it writes), `boundPane(dir, sessionId)` and `sessionOfPane(dir, pane, cwd)`.",
+      "cases": [
+        {
+          "name": "recallSessionPane",
+          "input": {
+            "fn": "recallSessionPane",
+            "args": [
+              "$RUNTIME/d",
+              "pr 7"
+            ],
+            "files": [
+              {
+                "path": "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "p1",
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": {
+              "pane": "p1",
+              "cwd": "/work/app"
+            },
+            "files": {
+              "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "p1",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "recallSessionPane of a file for another id",
+          "input": {
+            "fn": "recallSessionPane",
+            "args": [
+              "$RUNTIME/d",
+              "pr 7"
+            ],
+            "files": [
+              {
+                "path": "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "other",
+                  "pane": "p1",
+                  "cwd": "/w"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "other",
+                "pane": "p1",
+                "cwd": "/w"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "recallSessionPane with a pane not a string",
+          "input": {
+            "fn": "recallSessionPane",
+            "args": [
+              "$RUNTIME/d",
+              "pr 7"
+            ],
+            "files": [
+              {
+                "path": "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": 7,
+                  "cwd": "/w"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": 7,
+                "cwd": "/w"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "recallSessionPane of none",
+          "input": {
+            "fn": "recallSessionPane",
+            "args": [
+              "$RUNTIME/d",
+              "pr 7"
+            ]
+          },
+          "expect": null,
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "rememberedSessionPanes newest first",
+          "input": {
+            "fn": "rememberedSessionPanes",
+            "args": [
+              "$RUNTIME/d"
+            ],
+            "files": [
+              {
+                "path": "d/sessions/a-ca978112ca1bbdcafac231b39a23dc4d.json",
+                "json": {
+                  "id": "a",
+                  "pane": "p1",
+                  "cwd": "/w"
+                },
+                "mtimeAgoMs": 60000
+              },
+              {
+                "path": "d/sessions/b-3e23e8160039594a33894f6564e1b134.json",
+                "json": {
+                  "id": "b",
+                  "pane": "p2",
+                  "cwd": "/w"
+                },
+                "mtimeAgoMs": 1000
+              },
+              {
+                "path": "d/sessions/c-2e7d2c03a9507ae265ecf5b5356885a5.json",
+                "json": {
+                  "id": "c",
+                  "pane": "p3"
+                },
+                "mtimeAgoMs": 0
+              },
+              {
+                "path": "d/sessions/x.txt",
+                "json": {
+                  "id": "x",
+                  "pane": "p",
+                  "cwd": "/"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": [
+              {
+                "sessionId": "b",
+                "pane": "p2",
+                "cwd": "/w"
+              },
+              {
+                "sessionId": "a",
+                "pane": "p1",
+                "cwd": "/w"
+              }
+            ],
+            "files": {
+              "d/sessions/a-ca978112ca1bbdcafac231b39a23dc4d.json": {
+                "id": "a",
+                "pane": "p1",
+                "cwd": "/w"
+              },
+              "d/sessions/b-3e23e8160039594a33894f6564e1b134.json": {
+                "id": "b",
+                "pane": "p2",
+                "cwd": "/w"
+              },
+              "d/sessions/c-2e7d2c03a9507ae265ecf5b5356885a5.json": {
+                "id": "c",
+                "pane": "p3"
+              },
+              "d/sessions/x.txt": {
+                "id": "x",
+                "pane": "p",
+                "cwd": "/"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "rememberedSessionPanes of none",
+          "input": {
+            "fn": "rememberedSessionPanes",
+            "args": [
+              "$RUNTIME/d"
+            ]
+          },
+          "expect": [],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "rememberSessionPane writes the file",
+          "input": {
+            "fn": "rememberSessionPane",
+            "args": [
+              "$RUNTIME/d",
+              "pr 7",
+              "w1:p2",
+              "/work/app"
+            ],
+            "showFiles": true
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "w1:p2",
+                "cwd": "/work/app"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "rememberSessionPane replaces the file",
+          "input": {
+            "fn": "rememberSessionPane",
+            "args": [
+              "$RUNTIME/d",
+              "pr 7",
+              "p9",
+              "/work/b"
+            ],
+            "files": [
+              {
+                "path": "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "p1",
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "p9",
+                "cwd": "/work/b"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "boundPane",
+          "input": {
+            "fn": "boundPane",
+            "args": [
+              "$RUNTIME/d",
+              "pr 7"
+            ],
+            "files": [
+              {
+                "path": "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "p1",
+                  "cwd": "/w"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": "p1",
+            "files": {
+              "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "p1",
+                "cwd": "/w"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "boundPane with no session id",
+          "input": {
+            "fn": "boundPane",
+            "args": [
+              "$RUNTIME/d",
+              null
+            ],
+            "files": [
+              {
+                "path": "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json",
+                "json": {
+                  "id": "pr 7",
+                  "pane": "p1",
+                  "cwd": "/w"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "d/sessions/pr_7-4e959588f8676a2ca0bea18423cc3018.json": {
+                "id": "pr 7",
+                "pane": "p1",
+                "cwd": "/w"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "sessionOfPane",
+          "input": {
+            "fn": "sessionOfPane",
+            "args": [
+              "$RUNTIME/d",
+              "p1",
+              "/w"
+            ],
+            "files": [
+              {
+                "path": "d/sessions/a-ca978112ca1bbdcafac231b39a23dc4d.json",
+                "json": {
+                  "id": "a",
+                  "pane": "p1",
+                  "cwd": "/x"
+                }
+              },
+              {
+                "path": "d/sessions/b-3e23e8160039594a33894f6564e1b134.json",
+                "json": {
+                  "id": "b",
+                  "pane": "p1",
+                  "cwd": "/w"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": "b",
+            "files": {
+              "d/sessions/a-ca978112ca1bbdcafac231b39a23dc4d.json": {
+                "id": "a",
+                "pane": "p1",
+                "cwd": "/x"
+              },
+              "d/sessions/b-3e23e8160039594a33894f6564e1b134.json": {
+                "id": "b",
+                "pane": "p1",
+                "cwd": "/w"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "sessionOfPane of none",
+          "input": {
+            "fn": "sessionOfPane",
+            "args": [
+              "$RUNTIME/d",
+              "p2",
+              "/w"
+            ],
+            "files": [
+              {
+                "path": "d/sessions/a-ca978112ca1bbdcafac231b39a23dc4d.json",
+                "json": {
+                  "id": "a",
+                  "pane": "p1",
+                  "cwd": "/w"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "value": null,
+            "files": {
+              "d/sessions/a-ca978112ca1bbdcafac231b39a23dc4d.json": {
+                "id": "a",
+                "pane": "p1",
+                "cwd": "/w"
+              }
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

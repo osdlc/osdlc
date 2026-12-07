@@ -122,13 +122,12 @@ describe('build-data', () => {
 
   it('builds a corpus whose milestones have no phase, with no phase labels', () => {
     const data = buildAfter(({ root }) => {
-      const dir = join(root, 'docs/planning/markdown/milestones')
-      for (const file of readdirSync(dir)) {
-        const path = join(dir, file)
-        const text = readFileSync(path, 'utf8')
-        writeFileSync(path, file === 'milestones.schema.md'
-          ? text.replace('required: [phase]\n', '').replace(/\n  phase:\n[\s\S]*?(?=\n  beeline:)/, '')
-          : text.replace(/^phase: .*\n/m, ''))
+      const corpus = join(root, 'docs/planning/markdown')
+      const schema = join(corpus, '_schema/milestones/milestones.schema.md')
+      writeFileSync(schema, readFileSync(schema, 'utf8').replace('required: [phase]\n', '').replace(/\n  phase:\n[\s\S]*?(?=\n  beeline:)/, ''))
+      for (const file of readdirSync(join(corpus, 'milestones'))) {
+        const path = join(corpus, 'milestones', file)
+        writeFileSync(path, readFileSync(path, 'utf8').replace(/^phase: .*\n/m, ''))
       }
     })
     expect(data.problems).toEqual([])
@@ -138,7 +137,7 @@ describe('build-data', () => {
   it('reads the status labels from a profile schema in YAML', () => {
     const { plan } = buildData(planning, repo)
     const data = buildAfter(({ root }) => {
-      const dir = join(root, 'docs/planning/markdown/profile/tasks')
+      const dir = join(root, 'docs/planning/markdown/profile/_schema/tasks')
       const text = readFileSync(join(dir, 'tasks.schema.md'), 'utf8')
       writeFileSync(join(dir, 'tasks.schema.yaml'), text.split('---\n')[1])
       rmSync(join(dir, 'tasks.schema.md'))
@@ -153,7 +152,7 @@ describe('build-data', () => {
       edit(rootFile, 'plan: ./profile', 'plan: "@osdlc/corpus-profile-planning"')
     })
     expect(problems).toEqual([
-      'docs/planning/markdown/tasks/tasks.schema.md: x-extends: build-data reads a parent by path only, not @osdlc/corpus-profile-planning',
+      'docs/planning/markdown/_schema/tasks/tasks.schema.md: x-extends: build-data reads a parent by path only, not @osdlc/corpus-profile-planning',
     ])
   })
 
@@ -161,12 +160,12 @@ describe('build-data', () => {
     const problems = problemsAfter(({ edit, root }) => {
       cpSync(join(root, 'docs/planning/markdown/profile'), join(root, 'node_modules/@osdlc/corpus-profile-planning'), { recursive: true })
       edit(rootFile, 'plan: ./profile', 'plan: "@osdlc/corpus-profile-planning"')
-      const dir = join(root, 'docs/planning/markdown/tasks')
+      const dir = join(root, 'docs/planning/markdown/_schema/tasks')
       writeFileSync(join(dir, 'tasks.schema.yaml'), readFileSync(join(dir, 'tasks.schema.md'), 'utf8').split('---\n')[1])
       rmSync(join(dir, 'tasks.schema.md'))
     })
     expect(problems).toEqual([
-      'docs/planning/markdown/tasks/tasks.schema.yaml: x-extends: build-data reads a parent by path only, not @osdlc/corpus-profile-planning',
+      'docs/planning/markdown/_schema/tasks/tasks.schema.yaml: x-extends: build-data reads a parent by path only, not @osdlc/corpus-profile-planning',
     ])
   })
 

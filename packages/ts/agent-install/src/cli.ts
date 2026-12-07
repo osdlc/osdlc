@@ -8,6 +8,8 @@
  */
 
 import { appendFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import type { AsyncCommandRunner } from '@osdlc/command-seam'
@@ -125,6 +127,8 @@ export async function main(
       version: wanted,
       sha256: values.sha256,
       home: ctx.home,
+      // RUNNER_TEMP comes from the context, as everything else the command reads does.
+      workDir: join(ctx.env['RUNNER_TEMP'] || tmpdir(), 'agent-install'),
     })
     if (values['dry-run']) {
       if (json) {

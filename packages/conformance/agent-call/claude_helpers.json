@@ -1,0 +1,1109 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "claude_helpers": {
+      "description": "The claude launch helpers: session argv, resume argv, hook settings, plugin argv and the resume flag.",
+      "cases": [
+        {
+          "name": "sessionArgv: none",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {}
+          },
+          "expect": []
+        },
+        {
+          "name": "sessionArgv with session id: none",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555"
+          ]
+        },
+        {
+          "name": "resumeArgv: none",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {}
+          },
+          "expect": [
+            "--resume=sess-1"
+          ]
+        },
+        {
+          "name": "sessionArgv: append",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "appendSystemPrompt": "x"
+            }
+          },
+          "expect": [
+            "--append-system-prompt",
+            "x"
+          ]
+        },
+        {
+          "name": "sessionArgv with session id: append",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "appendSystemPrompt": "x",
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555",
+            "--append-system-prompt",
+            "x"
+          ]
+        },
+        {
+          "name": "resumeArgv: append",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {
+              "appendSystemPrompt": "x"
+            }
+          },
+          "expect": [
+            "--resume=sess-1",
+            "--append-system-prompt",
+            "x"
+          ]
+        },
+        {
+          "name": "sessionArgv: plugins",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "plugins": {
+                "dirs": [
+                  "a",
+                  "b"
+                ],
+                "disable": []
+              }
+            }
+          },
+          "expect": [
+            "--plugin-dir",
+            "a",
+            "--plugin-dir",
+            "b"
+          ]
+        },
+        {
+          "name": "sessionArgv with session id: plugins",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "plugins": {
+                "dirs": [
+                  "a",
+                  "b"
+                ],
+                "disable": []
+              },
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555",
+            "--plugin-dir",
+            "a",
+            "--plugin-dir",
+            "b"
+          ]
+        },
+        {
+          "name": "resumeArgv: plugins",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {
+              "plugins": {
+                "dirs": [
+                  "a",
+                  "b"
+                ],
+                "disable": []
+              }
+            }
+          },
+          "expect": [
+            "--resume=sess-1",
+            "--plugin-dir",
+            "a",
+            "--plugin-dir",
+            "b"
+          ]
+        },
+        {
+          "name": "sessionArgv: disable only",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "plugins": {
+                "dirs": [],
+                "disable": [
+                  "p@m",
+                  "q@m"
+                ]
+              }
+            }
+          },
+          "expect": [
+            "--settings",
+            "{\"enabledPlugins\":{\"p@m\":false,\"q@m\":false}}"
+          ]
+        },
+        {
+          "name": "sessionArgv with session id: disable only",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "plugins": {
+                "dirs": [],
+                "disable": [
+                  "p@m",
+                  "q@m"
+                ]
+              },
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555",
+            "--settings",
+            "{\"enabledPlugins\":{\"p@m\":false,\"q@m\":false}}"
+          ]
+        },
+        {
+          "name": "resumeArgv: disable only",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {
+              "plugins": {
+                "dirs": [],
+                "disable": [
+                  "p@m",
+                  "q@m"
+                ]
+              }
+            }
+          },
+          "expect": [
+            "--resume=sess-1",
+            "--settings",
+            "{\"enabledPlugins\":{\"p@m\":false,\"q@m\":false}}"
+          ]
+        },
+        {
+          "name": "sessionArgv: hook",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "hookCommand": "node hook.js"
+            }
+          },
+          "expect": [
+            "--settings",
+            "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"timeout\":10}]}]}}"
+          ]
+        },
+        {
+          "name": "sessionArgv with session id: hook",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "hookCommand": "node hook.js",
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555",
+            "--settings",
+            "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"timeout\":10}]}]}}"
+          ]
+        },
+        {
+          "name": "resumeArgv: hook",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {
+              "hookCommand": "node hook.js"
+            }
+          },
+          "expect": [
+            "--resume=sess-1",
+            "--settings",
+            "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"node hook.js\",\"timeout\":10}]}]}}"
+          ]
+        },
+        {
+          "name": "sessionArgv: hook and plugins",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "hookCommand": "h",
+              "plugins": {
+                "dirs": [],
+                "disable": [
+                  "x@y"
+                ]
+              }
+            }
+          },
+          "expect": [
+            "--settings",
+            "{\"enabledPlugins\":{\"x@y\":false},\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"timeout\":10}]}]}}"
+          ]
+        },
+        {
+          "name": "sessionArgv with session id: hook and plugins",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "hookCommand": "h",
+              "plugins": {
+                "dirs": [],
+                "disable": [
+                  "x@y"
+                ]
+              },
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555",
+            "--settings",
+            "{\"enabledPlugins\":{\"x@y\":false},\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"timeout\":10}]}]}}"
+          ]
+        },
+        {
+          "name": "resumeArgv: hook and plugins",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {
+              "hookCommand": "h",
+              "plugins": {
+                "dirs": [],
+                "disable": [
+                  "x@y"
+                ]
+              }
+            }
+          },
+          "expect": [
+            "--resume=sess-1",
+            "--settings",
+            "{\"enabledPlugins\":{\"x@y\":false},\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"timeout\":10}]}]}}"
+          ]
+        },
+        {
+          "name": "sessionArgv: allowed tools",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "allowedTools": [
+                "Read",
+                "Edit"
+              ]
+            }
+          },
+          "expect": [
+            "--allowedTools",
+            "Read,Edit"
+          ]
+        },
+        {
+          "name": "sessionArgv with session id: allowed tools",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "allowedTools": [
+                "Read",
+                "Edit"
+              ],
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555",
+            "--allowedTools",
+            "Read,Edit"
+          ]
+        },
+        {
+          "name": "resumeArgv: allowed tools",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {
+              "allowedTools": [
+                "Read",
+                "Edit"
+              ]
+            }
+          },
+          "expect": [
+            "--resume=sess-1",
+            "--allowedTools",
+            "Read,Edit"
+          ]
+        },
+        {
+          "name": "sessionArgv: empty allowed tools",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "allowedTools": []
+            }
+          },
+          "expect": []
+        },
+        {
+          "name": "sessionArgv with session id: empty allowed tools",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "allowedTools": [],
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555"
+          ]
+        },
+        {
+          "name": "resumeArgv: empty allowed tools",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {
+              "allowedTools": []
+            }
+          },
+          "expect": [
+            "--resume=sess-1"
+          ]
+        },
+        {
+          "name": "sessionArgv: everything",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "appendSystemPrompt": "x",
+              "plugins": {
+                "dirs": [
+                  "d"
+                ],
+                "disable": [
+                  "e@f"
+                ]
+              },
+              "hookCommand": "h",
+              "allowedTools": [
+                "Read"
+              ]
+            }
+          },
+          "expect": [
+            "--plugin-dir",
+            "d",
+            "--settings",
+            "{\"enabledPlugins\":{\"e@f\":false},\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"timeout\":10}]}]}}",
+            "--allowedTools",
+            "Read",
+            "--append-system-prompt",
+            "x"
+          ]
+        },
+        {
+          "name": "sessionArgv with session id: everything",
+          "input": {
+            "op": "sessionArgv",
+            "flags": {
+              "appendSystemPrompt": "x",
+              "plugins": {
+                "dirs": [
+                  "d"
+                ],
+                "disable": [
+                  "e@f"
+                ]
+              },
+              "hookCommand": "h",
+              "allowedTools": [
+                "Read"
+              ],
+              "conversationId": "11111111-2222-3333-4444-555555555555"
+            }
+          },
+          "expect": [
+            "--session-id",
+            "11111111-2222-3333-4444-555555555555",
+            "--plugin-dir",
+            "d",
+            "--settings",
+            "{\"enabledPlugins\":{\"e@f\":false},\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"timeout\":10}]}]}}",
+            "--allowedTools",
+            "Read",
+            "--append-system-prompt",
+            "x"
+          ]
+        },
+        {
+          "name": "resumeArgv: everything",
+          "input": {
+            "op": "resumeArgv",
+            "id": "sess-1",
+            "flags": {
+              "appendSystemPrompt": "x",
+              "plugins": {
+                "dirs": [
+                  "d"
+                ],
+                "disable": [
+                  "e@f"
+                ]
+              },
+              "hookCommand": "h",
+              "allowedTools": [
+                "Read"
+              ]
+            }
+          },
+          "expect": [
+            "--resume=sess-1",
+            "--plugin-dir",
+            "d",
+            "--settings",
+            "{\"enabledPlugins\":{\"e@f\":false},\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"h\",\"timeout\":10}]}]}}",
+            "--allowedTools",
+            "Read",
+            "--append-system-prompt",
+            "x"
+          ]
+        },
+        {
+          "name": "hookSettings: 'agent-seat hook'",
+          "input": {
+            "op": "hookSettings",
+            "command": "agent-seat hook"
+          },
+          "expect": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "matcher": "AskUserQuestion",
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "agent-seat hook",
+                      "timeout": 10
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "hookSettings: \"sh -c 'echo $1'\"",
+          "input": {
+            "op": "hookSettings",
+            "command": "sh -c 'echo $1'"
+          },
+          "expect": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "matcher": "AskUserQuestion",
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "sh -c 'echo $1'",
+                      "timeout": 10
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "hookSettings: ''",
+          "input": {
+            "op": "hookSettings",
+            "command": ""
+          },
+          "expect": {
+            "hooks": {
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PreToolUse": [
+                {
+                  "matcher": "AskUserQuestion",
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PermissionRequest": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostToolUse": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostToolUseFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "StopFailure": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SubagentStart": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SubagentStop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "Notification": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "PostModelSwitch": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "async": true
+                    }
+                  ]
+                }
+              ],
+              "SessionEnd": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "",
+                      "timeout": 10
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "pluginArgv: {\"dirs\": [], \"disable\": []}",
+          "input": {
+            "op": "pluginArgv",
+            "plugins": {
+              "dirs": [],
+              "disable": []
+            }
+          },
+          "expect": []
+        },
+        {
+          "name": "pluginArgv: {\"dirs\": [\"a\"], \"disable\": []}",
+          "input": {
+            "op": "pluginArgv",
+            "plugins": {
+              "dirs": [
+                "a"
+              ],
+              "disable": []
+            }
+          },
+          "expect": [
+            "--plugin-dir",
+            "a"
+          ]
+        },
+        {
+          "name": "pluginArgv: {\"dirs\": [], \"disable\": [\"x@y\"]}",
+          "input": {
+            "op": "pluginArgv",
+            "plugins": {
+              "dirs": [],
+              "disable": [
+                "x@y"
+              ]
+            }
+          },
+          "expect": [
+            "--settings",
+            "{\"enabledPlugins\":{\"x@y\":false}}"
+          ]
+        },
+        {
+          "name": "pluginArgv: {\"dirs\": [\"a\", \"b\"], \"disable\": [\"x@y\", \"z@w\"]}",
+          "input": {
+            "op": "pluginArgv",
+            "plugins": {
+              "dirs": [
+                "a",
+                "b"
+              ],
+              "disable": [
+                "x@y",
+                "z@w"
+              ]
+            }
+          },
+          "expect": [
+            "--plugin-dir",
+            "a",
+            "--plugin-dir",
+            "b",
+            "--settings",
+            "{\"enabledPlugins\":{\"x@y\":false,\"z@w\":false}}"
+          ]
+        },
+        {
+          "name": "resumeFlag: 'abc'",
+          "input": {
+            "op": "resumeFlag",
+            "id": "abc"
+          },
+          "expect": "--resume=abc"
+        },
+        {
+          "name": "resumeFlag: '-dash'",
+          "input": {
+            "op": "resumeFlag",
+            "id": "-dash"
+          },
+          "expect": "--resume=-dash"
+        },
+        {
+          "name": "resumeFlag: 'with space'",
+          "input": {
+            "op": "resumeFlag",
+            "id": "with space"
+          },
+          "expect": "--resume=with space"
+        },
+        {
+          "name": "resumeFlag: ''",
+          "input": {
+            "op": "resumeFlag",
+            "id": ""
+          },
+          "expect": "--resume="
+        }
+      ]
+    }
+  }
+}

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.4](https://github.com/osdlc/osdlc/compare/typed-git/v0.4.3...typed-git/v0.4.4) - 2026-12-06
+
+### Other
+
+- raise the log floor to 0.4.21
+
 ## [0.4.3](https://github.com/osdlc/osdlc/compare/typed-git/v0.4.2...typed-git/v0.4.3) - 2026-11-24
 
 ### Other

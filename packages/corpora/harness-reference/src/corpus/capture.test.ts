@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -55,7 +55,7 @@ beforeEach(() => {
   // Statements cite study results, so both start empty.
   for (const type of ['study-results', 'statements']) {
     rmSync(join(dir, type), { recursive: true })
-    cpSync(join(corpus, type, `${type}.schema.md`), join(dir, type, `${type}.schema.md`))
+    mkdirSync(join(dir, type))
   }
   fetched = []
   signals = []
@@ -280,7 +280,7 @@ contributions:
     )
     assert.ok(!existsSync(join(dir, 'documents/New Pub')))
     assert.ok(!existsSync(join(dir, 'study-results/Claude Code')))
-    assert.ok(existsSync(join(dir, 'study-results/study-results.schema.md')))
+    assert.ok(existsSync(join(dir, '_schema/study-results/study-results.schema.md')))
     assert.deepEqual(validateCorpus(dir).errors, [])
   })
 

@@ -630,5 +630,5 @@ export function parse(markdown: string, opts?: ParseOptions): DocTree {
   const { docRoot, title } = buildTree(mdast, markdown)
   docRoot.name = title ?? ''
 
-  return { frontmatter, body, root: docRoot, mdast }
+  return { frontmatter, source: markdown, body, root: docRoot, mdast }
 }

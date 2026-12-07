@@ -511,7 +511,7 @@ type SessionIdResolver = (sinceMs: number, cwd: string, wait: SessionIdWaitOptio
 
 /**
  * Only `codex` has a resolver. `claude` needs none: a caller presets the
- * session id with `claude --session-id` (`ClaudeLaunchFlags.harnessSessionId`)
+ * session id with `claude --session-id` (`ClaudeLaunchFlags.conversationId`)
  * and so knows it already. `cursor` has no local session index or rollout file
  * to look an id up in.
  */
@@ -681,7 +681,7 @@ export function wrapperSession(
   terminal: (req: CommandRequest) => number,
   req: SessionRequest,
   opts: SessionIdWaitOptions & { hostWaited?: boolean | undefined } = {},
-): { exitCode: number; harnessSessionId: string | null } {
+): { exitCode: number; conversationId: string | null } {
   const sinceMs = (opts.now ?? Date.now)()
   const argv = [
     ...(req.wrap ?? []),
@@ -698,11 +698,11 @@ export function wrapperSession(
   const resolver = Object.hasOwn(SESSION_ID_RESOLVERS, req.harness)
     ? SESSION_ID_RESOLVERS[req.harness]
     : undefined
-  if (resolver === undefined) return { exitCode, harnessSessionId: null }
+  if (resolver === undefined) return { exitCode, conversationId: null }
   // A failed launch started no agent, and a held one has written its file: look once.
   const waitMs =
     exitCode !== 0 || opts.hostWaited === true ? 0 : (opts.waitMs ?? SESSION_ID_WAIT_MS)
-  return { exitCode, harnessSessionId: resolver(sinceMs, req.cwd, { ...opts, waitMs }) }
+  return { exitCode, conversationId: resolver(sinceMs, req.cwd, { ...opts, waitMs }) }
 }
 
 /**
@@ -715,7 +715,7 @@ export function wrapperSession(
 export function sessionViaTerminal(
   this: { name?: HostName; terminal?: (req: CommandRequest) => number },
   req: SessionRequest,
-): { exitCode: number; harnessSessionId: string | null } {
+): { exitCode: number; conversationId: string | null } {
   const terminal = this.terminal
   if (terminal === undefined) throw new Error('host has no terminal part to open a session with')
   const hostWaited = req.wait !== undefined && this.name !== undefined && hostCanWait(this.name)

@@ -10,6 +10,11 @@
  * `fixtures/legacy-session/` is the same session as written before 0.3.3, with
  * the old keys `engine`, `claudeFlags` and `sdlcPin`, and the record the writer
  * of that time projected. It must load as the current format.
+ *
+ * It also holds `harnessSessionId`, the name of `conversationId` before 0.6.
+ * That key is not read (D-12): the id is not carried over, and the
+ * `harness_session_resolved` line that held it is skipped, with the transcript
+ * path it reported. A `host_attached` line still reads, with its host and pid.
  */
 
 import { cpSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
@@ -77,13 +82,22 @@ describe('on-disk compatibility', () => {
       outcome: r.outcome,
       ignored: r.ignored.map((i) => ({ index: i.index, reason: i.reason })),
     })
-    for (const log of [read('session/events.jsonl'), read('legacy-session/events.jsonl')]) {
+    // The legacy log's `harness_session_resolved` line is skipped, so what follows it is one
+    // place earlier.
+    const earlier = {
+      ...verdict(expected as never),
+      ignored: verdict(expected as never).ignored.map((i) => ({ ...i, index: i.index - 1 })),
+    }
+    for (const [log, want] of [
+      [read('session/events.jsonl'), expected],
+      [read('legacy-session/events.jsonl'), earlier],
+    ] as const) {
       const strict = model.reduceSessionEvents(model.parseSessionEvents(log + later))
       const loose = looseSessionModel.reduceSessionEvents(
         looseSessionModel.parseSessionEvents(log + later),
       )
-      expect(verdict(strict)).toEqual(expected)
-      expect(verdict(loose)).toEqual(expected)
+      expect(verdict(strict)).toEqual(want)
+      expect(verdict(loose)).toEqual(want)
     }
   })
 
@@ -98,14 +112,21 @@ describe('on-disk compatibility', () => {
 describe('a store written before 0.3.3', () => {
   const current = JSON.parse(read('session/record.json.golden')) as Record<string, unknown>
   const { logBytes: _bytes, ...currentRecord } = current
+  /** The current record as an old `record.json` reads: everything but the id under its old key. */
+  const fromOldRecord: Record<string, unknown> = { ...currentRecord, conversationId: null }
+  /** And as an old log reduces: the line that resolved the id is skipped, transcript path and all. */
+  const { transcriptPath: _path, ...fromOldLog } = fromOldRecord
 
   test('its events reduce to the current record, with the renamed keys', () => {
     const r = model.reduceSessionEvents(
       model.parseSessionEvents(read('legacy-session/events.jsonl')),
     )
-    expect(r.record).toEqual(currentRecord)
+    expect(r.record).toEqual(fromOldLog)
     expect(r.record).toMatchObject({
       harness: 'aider',
+      // From the `host_attached` line, which had the old key too.
+      host: 'tmux',
+      pid: 4242,
       launchFlags: { verbose: true },
       pin: 'agent-tool@1.2.0',
     })
@@ -119,7 +140,7 @@ describe('a store written before 0.3.3', () => {
     )
     const { logBytes, ...parsed } = model.SessionRecordSchema.parse(legacy)
     expect(logBytes).toBe(legacy['logBytes'])
-    expect(parsed).toEqual(currentRecord)
+    expect(parsed).toEqual(fromOldRecord)
   })
 
   test('readSessionRecordIn reads its directory, by the projection and by the log', () => {
@@ -127,7 +148,7 @@ describe('a store written before 0.3.3', () => {
       cpSync(join(fixtures, 'legacy-session', 'events.jsonl'), join(dir, 'events.jsonl'))
       cpSync(join(fixtures, 'legacy-session', 'record.json.golden'), join(dir, 'record.json'))
       // The projection covers the whole log, so it is read as it stands.
-      expect(model.readSessionRecordIn(dir)).toMatchObject({ ...currentRecord, harness: 'aider' })
+      expect(model.readSessionRecordIn(dir)).toMatchObject({ ...fromOldRecord, harness: 'aider' })
       expect(looseSessionModel.readSessionRecordIn(dir)).toMatchObject({ pin: 'agent-tool@1.2.0' })
     })
   })

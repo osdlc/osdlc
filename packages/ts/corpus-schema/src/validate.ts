@@ -26,6 +26,7 @@ import {
   entries,
   hasRootFile,
   REFERENCES,
+  SCHEMA,
   listFiles,
   oneLine,
   type PackageId,
@@ -93,8 +94,12 @@ export interface Type {
   name: string
   /** The corpus that holds the type. */
   corpus: Corpus
+  /** The folder of the type's records: the folder at the corpus root with the type's name. */
   dir: string
+  /** The schema file, under `_schema/<name>/`. For a type `uses` gives, the folder `dir`. */
   schemaFile: string
+  /** The schema's `x-abstract`: the corpus holds no folder of records for the type. */
+  abstract: boolean
   /** The schema as written, or undefined when it does not parse. */
   schema: Data | undefined
   validate: ValidateFunction | undefined
@@ -828,9 +833,10 @@ function lookupType(
 }
 
 /**
- * Find the types: folders at the corpus root holding `<their name>.schema.{md,yaml,json}`, and
- * folders at the corpus root with no schema file named after a type `uses` names. Returns every
- * schema file, those below the root included.
+ * Find the types: folders in `_schema/` holding `<their name>.schema.{md,yaml,json}`, and folders
+ * at the corpus root with no type of their name that are named after a type `uses` names. A
+ * type's records sit in the folder at the corpus root with its name. Returns every schema file,
+ * those left outside `_schema/` included.
  */
 function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<string> {
   // strictSchema only: a misspelled keyword is an error. The other strict options reject valid
@@ -847,6 +853,7 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
   addFormats(ajv)
   for (const keyword of ['x-id-pattern', 'x-extends', 'x-identity', 'x-record-file'])
     ajv.addKeyword({ keyword, schemaType: 'string' })
+  ajv.addKeyword({ keyword: 'x-abstract', schemaType: 'boolean' })
   // readTypes checks these values itself, for clearer messages.
   for (const keyword of ['x-ref', 'x-ref-form', 'x-files']) ajv.addKeyword({ keyword })
   const schemaFiles = new Set<string>()
@@ -854,48 +861,72 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
   const holdsRecords = new Set(
     [...c.files].filter((f) => RECORD_EXTENSIONS.includes(extname(f))).map((f) => posix.dirname(f)),
   )
+  const schemasIn = (dir: string, name: string): string[] =>
+    RECORD_EXTENSIONS.map((ext) => `${dir}/${name}.schema${ext}`).filter((f) => c.files.has(f))
+  // A schema file named after its folder, outside _schema/, defines no type: it is where a type's
+  // schema sat before. It is still read, so its links are checked.
+  const misplaced = new Set<string>()
   for (const dir of dirs) {
+    if (dir === SCHEMA || dir.startsWith(`${SCHEMA}/`)) continue
     const name = basename(dir)
-    const found = RECORD_EXTENSIONS.map((ext) => `${dir}/${name}.schema${ext}`).filter((f) =>
-      c.files.has(f),
-    )
+    for (const f of schemasIn(dir, name)) {
+      schemaFiles.add(f)
+      misplaced.add(dir)
+      c.errors.push(
+        dir.includes('/')
+          ? `${f}: (file): a schema file sits in ${SCHEMA}/ at the corpus root, and so defines no type here`
+          : `${f}: (file): a schema file sits in ${SCHEMA}/${name}/; corpus-schema migrate moves it there`,
+      )
+      readChecked(c, f)
+    }
+  }
+  const folders = new Set(dirs.filter((d) => d !== SCHEMA && !d.includes('/')))
+  const defined = new Set(
+    dirs
+      .filter((d) => d.startsWith(`${SCHEMA}/`) && !d.slice(SCHEMA.length + 1).includes('/'))
+      .map((d) => basename(d)),
+  )
+  // By name, so the types come in the order of their names whichever way each one is given.
+  for (const name of [...new Set([...folders, ...defined])].sort()) {
+    const dir = name
+    const schemaDir = `${SCHEMA}/${name}`
+    const found = defined.has(name) ? schemasIn(schemaDir, name) : []
     const schemaFile = found[0]
-    // Type folders, and the folders `uses` gives a type, sit at the corpus root only.
-    const atRoot = !dir.includes('/')
-    const use = atRoot ? used.get(name) : undefined
+    const use = used.get(name)
     if (schemaFile === undefined) {
+      if (defined.has(name))
+        c.errors.push(
+          `${schemaDir}: (folder): holds no schema file named ${name}.schema.md, .yaml or .json`,
+        )
+      if (!folders.has(name) || defined.has(name)) continue
       if (use !== undefined) useType(c, dir, use, typeDirs)
-      else if (atRoot && holdsRecords.has(dir)) warnLikeParentType(c, dir)
+      else if (holdsRecords.has(dir) && !misplaced.has(dir)) warnLikeParentType(c, dir)
       continue
     }
     if (use !== undefined)
       c.errors.push(
-        `${schemaFile}: (schema): uses names ${use.entry}, so the folder holds no schema; to add fields, take ${name} out of uses and write x-extends here`,
+        `${schemaFile}: (schema): uses names ${use.entry}, so the corpus defines no type ${name}; to add fields, take ${name} out of uses and write x-extends here`,
       )
     for (const f of found) schemaFiles.add(f)
     for (const f of found.slice(1))
       c.errors.push(`${f}: (file): a type holds one schema file, and ${schemaFile} is one`)
-    // A rejected type's schema is still read, so its links are checked.
-    if (!atRoot) {
-      c.errors.push(`${dir}: (folder): a type folder sits at the corpus root only`)
-      readChecked(c, schemaFile)
-      continue
-    }
     const clash = typeDirs.get(fold(name))
     if (clash !== undefined) {
-      c.errors.push(`${dir}: (folder): type name is also used by ${clash}`)
+      c.errors.push(`${schemaDir}: (folder): type name is also used by ${clash}`)
+      // A rejected type's schema is still read, so its links are checked.
       readChecked(c, schemaFile)
       continue
     }
-    typeDirs.set(fold(name), dir)
+    typeDirs.set(fold(name), schemaDir)
     const nameProblem = idProblem(name)
-    if (nameProblem !== undefined) c.errors.push(`${dir}: (folder): type name ${nameProblem}`)
+    if (nameProblem !== undefined) c.errors.push(`${schemaDir}: (folder): type name ${nameProblem}`)
 
     const type: Type = {
       name,
       corpus: c,
       dir,
       schemaFile,
+      abstract: false,
       schema: undefined,
       validate: undefined,
       idPattern: undefined,
@@ -912,8 +943,21 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
     const schema = readChecked(c, schemaFile)
     if (schema === undefined) continue
     type.schema = schema
-    if (c.level === 2 && Object.keys(schema).length === 0)
+    if (c.level === 2 && Object.keys(schema).every((k) => k === 'x-abstract'))
       c.errors.push(`${schemaFile}: (schema): empty, but a level 2 corpus gives each type a schema`)
+    for (const place of places('x-abstract', schema))
+      if (place.length > 0)
+        c.errors.push(`${schemaFile}: ${place.join('.')}: x-abstract sits only at the schema root`)
+    type.abstract = schema['x-abstract'] === true
+    // A type and its records are joined by name alone, so a type says when it has no records.
+    if (type.abstract && folders.has(name))
+      c.errors.push(
+        `${dir}: (folder): type ${name} is x-abstract, so it has no folder of records; take x-abstract out of ${schemaFile}`,
+      )
+    if (!type.abstract && !folders.has(name))
+      c.errors.push(
+        `${schemaFile}: (schema): type ${name} has no folder ${name}/ for its records; add the folder, or write x-abstract: true for a type with no records`,
+      )
     const pattern = schema['x-id-pattern']
     if (typeof pattern === 'string')
       try {
@@ -1003,6 +1047,8 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
     }
   }
   for (const n of c.nested) {
+    if (n === SCHEMA || n.startsWith(`${SCHEMA}/`))
+      c.errors.push(`${n}: (folder): a corpus must not sit inside ${SCHEMA}/`)
     const inType = [...c.types.values()].find((t) => n.startsWith(`${t.dir}/`))
     if (inType !== undefined)
       c.errors.push(`${n}: (folder): a corpus must not sit inside type folder ${inType.dir}`)
@@ -1028,7 +1074,7 @@ function checkIdentity(c: Corpus, schemaFile: string, name: string, value: unkno
 
 /** Make `dir` a type that uses a parent's type as it is, as `uses` names it. */
 function useType(c: Corpus, dir: string, use: Used, typeDirs: Map<string, string>): void {
-  const name = basename(dir)
+  const name = dir
   const clash = typeDirs.get(fold(name))
   if (clash !== undefined) {
     c.errors.push(`${dir}: (folder): type name is also used by ${clash}`)
@@ -1040,6 +1086,7 @@ function useType(c: Corpus, dir: string, use: Used, typeDirs: Map<string, string
     corpus: c,
     dir,
     schemaFile: dir,
+    abstract: false,
     schema: undefined,
     validate: undefined,
     idPattern: undefined,

@@ -232,6 +232,7 @@ describe('table typed cells', () => {
   test('a hand-built table block validates without any writer methods', () => {
     const tree: DocTree = {
       frontmatter: null,
+      source: '',
       body: '',
       mdast: { type: 'root', children: [] },
       root: {
