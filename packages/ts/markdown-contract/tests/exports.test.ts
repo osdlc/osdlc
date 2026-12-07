@@ -30,6 +30,7 @@ const ENTRIES: Record<string, string> = {
   [PACKAGE_NAME]: 'src/index.ts',
   [`${PACKAGE_NAME}/core`]: 'src/core/index.ts',
   [`${PACKAGE_NAME}/declarative`]: 'src/declarative/index.ts',
+  [`${PACKAGE_NAME}/declarative/compile`]: 'src/declarative/compile.ts',
   [`${PACKAGE_NAME}/cli`]: 'src/cli/index.ts',
 }
 
@@ -95,9 +96,10 @@ const EXAMPLE_FILES = readdirSync(join(PACKAGE_DIR, 'examples'))
 test('the entries export the names this test lists', () => {
   const sizes = Object.fromEntries([...BY_ENTRY].map(([spec, m]) => [spec, m.size]))
   expect(sizes).toEqual({
-    [PACKAGE_NAME]: 89,
-    [`${PACKAGE_NAME}/core`]: 85,
+    [PACKAGE_NAME]: 90,
+    [`${PACKAGE_NAME}/core`]: 86,
     [`${PACKAGE_NAME}/declarative`]: 11,
+    [`${PACKAGE_NAME}/declarative/compile`]: 3,
     [`${PACKAGE_NAME}/cli`]: 2,
   })
 })
@@ -216,7 +218,13 @@ test('the README imports the package by its published name', () => {
 
 describe('the manifest', () => {
   test('every entry points at built JavaScript and declarations, with no source condition', () => {
-    expect(Object.keys(MANIFEST.exports).sort()).toEqual(['.', './cli', './core', './declarative'])
+    expect(Object.keys(MANIFEST.exports).sort()).toEqual([
+      '.',
+      './cli',
+      './core',
+      './declarative',
+      './declarative/compile',
+    ])
     for (const conditions of Object.values(MANIFEST.exports)) {
       expect(Object.keys(conditions)).toEqual(['types', 'default'])
       expect(conditions.types).toMatch(/^\.\/dist\/.*\.d\.ts$/)

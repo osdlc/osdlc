@@ -17,7 +17,7 @@ import {
 } from 'yaml'
 
 import { loadConfig } from './config.js'
-import { compileContractObject } from './load.js'
+import { compileContractObject } from './compile.js'
 import { parseDeclarativeDoc } from './parse.js'
 
 const LEAF_KEYS = new Set(['table', 'list', 'code', 'maxWords'])

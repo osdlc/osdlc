@@ -88,7 +88,7 @@ export interface SessionRequest extends ClaudeLaunchFlags {
    * The caller's id for this session. A host binds the pane it opens to it, so a
    * later `send`/`find`/`focus`/`capture`/`close` with the same `sessionId` finds
    * THIS pane even when another session shares the working directory. The
-   * harness's own id is {@link ClaudeLaunchFlags.harnessSessionId}.
+   * harness's own id is {@link ClaudeLaunchFlags.conversationId}.
    */
   sessionId?: string | undefined
   /** The resolved model passed as the harness's model flag (claude, codex, pi; another harness refuses one). */
@@ -273,7 +273,7 @@ export interface HarnessProcess {
    * the file the harness keeps for the process (Claude Code), else from an id on its command
    * line. Null otherwise. A harness can start another conversation inside one process
    * (`/clear`); only an id read from the harness's own file follows that. It is the value a
-   * `session` part returns as `harnessSessionId`.
+   * `session` part returns under the same name.
    */
   conversationId: string | null
   /**
@@ -365,7 +365,7 @@ export interface SendReceipt {
  * The parts a host may fulfil. `terminal` returns the exit code to report:
  * the process's own for a host that waits on it, 0 for one that hands the
  * work to another app. `session` returns that same exit code alongside
- * `harnessSessionId`, the harness's own id for the session it just started
+ * `conversationId`, the harness's own id for the session it just started
  * when one can be found (`wrapperSession` resolves codex's), so a caller can
  * look a launch back up by it; `null` when there is no such id or a
  * best-effort lookup came up empty. `send`
@@ -382,7 +382,7 @@ export interface SendReceipt {
  * reconciling stale state, not exceptional ones.
  */
 export interface HostParts {
-  session(req: SessionRequest): { exitCode: number; harnessSessionId: string | null }
+  session(req: SessionRequest): { exitCode: number; conversationId: string | null }
   terminal(req: CommandRequest): number
   send(req: SendRequest): SendReceipt
   find(query: FindQuery): FoundSession[]

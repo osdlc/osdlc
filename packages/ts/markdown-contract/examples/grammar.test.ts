@@ -69,7 +69,7 @@ describe('sections and their order', () => {
     const doc = '## Summary\n\nx\n\n## Other\n\nx\n'
     expect(ids(lenient, doc)).toEqual([])
     // In strict order, an undeclared section may sit only where a gap() is.
-    expect(ids(strict, doc)).toEqual(['structure/section-order'])
+    expect(ids(strict, doc)).toEqual(['structure/section-unknown'])
   })
 })
 

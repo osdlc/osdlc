@@ -5,7 +5,8 @@
  * `Spec[]`, and the `children` below, and reports the `structure/*` findings:
  *
  *   - section presence         — `structure/section-missing`
- *   - order                    — `structure/section-order` (from `order`, `allowUnknown`, gaps)
+ *   - order                    — `structure/section-order` (from `order` and gaps)
+ *   - undeclared sections      — `structure/section-unknown` (under `allowUnknown: false`)
  *   - gap counts               — `structure/gap-count`
  *   - repeat counts            — `structure/repeat-count`
  *   - duplicates and aliases   — `structure/duplicate-section`
@@ -77,6 +78,7 @@ function checkDuplicateHeadings(
         out.push(
           ctx.finding({
             id: 'structure/duplicate-section',
+            section: node.name,
             message: `duplicate section ‘${node.name}’; a heading must not repeat at one level`,
             pos: node.pos,
           }),
@@ -94,6 +96,7 @@ function checkDuplicateHeadings(
       out.push(
         ctx.finding({
           id: 'structure/key-collision',
+          section: node.name,
           message: `‘${node.name}’ and ‘${firstHeading}’ collapse to the same key ‘${key}’; headings must yield distinct keys at one level`,
           pos: node.pos,
         }),
@@ -133,7 +136,7 @@ function emitRepeatBound(slot: Slot, nodes: SectionNode[], ctx: Ctx, out: Findin
       ctx.finding({
         id: 'structure/repeat-count',
         message: `repeatable section ‘${label}’ occurs ${count} times; expected at most ${slot.max}`,
-        ...(offender ? { pos: offender.pos } : {}),
+        ...(offender ? { section: offender.name, pos: offender.pos } : {}),
       }),
     )
   } else if (slot.min !== undefined && count > 0 && count < slot.min) {
@@ -142,7 +145,7 @@ function emitRepeatBound(slot: Slot, nodes: SectionNode[], ctx: Ctx, out: Findin
       ctx.finding({
         id: 'structure/repeat-count',
         message: `repeatable section ‘${label}’ occurs ${count} times; expected at least ${slot.min}`,
-        ...(first ? { pos: first.pos } : {}),
+        ...(first ? { section: first.name, pos: first.pos } : {}),
       }),
     )
   }
@@ -174,7 +177,7 @@ function matchLevel(
   const assigned: Assigned[] = bindSlots(nodes, slots)
 
   checkAliasAmbiguity(assigned, slots, lctx, out)
-  checkMissingSlots(assigned, slots, nodes, ctx, out, levelHint)
+  checkMissingSlots(assigned, slots, ctx, out, levelHint)
   checkRepeatBounds(nodes, slots, ctx, out, levelHint)
   checkOrderAndUnknowns(order, allowUnknown, nodes, specs, slots, assigned, lctx, out)
   runPresentSlotChecks(assigned, slots, ctx, out, levelHint)
@@ -198,6 +201,7 @@ function checkAliasAmbiguity(assigned: Assigned[], slots: Slot[], ctx: Ctx, out:
       out.push(
         ctx.finding({
           id: 'structure/duplicate-section',
+          section: a.node.name,
           message: `‘${a.node.name}’ is a second spelling of an alias set already filled by ‘${boundHeading}’; supply exactly one`,
           pos: a.node.pos,
         }),
@@ -206,11 +210,14 @@ function checkAliasAmbiguity(assigned: Assigned[], slots: Slot[], ctx: Ctx, out:
   }
 }
 
-/** Reports each required slot that no section filled (`structure/section-missing`). */
+/**
+ * Reports each required slot that no section filled (`structure/section-missing`). A missing
+ * section has no line of its own, so the finding has no `pos`. Its `section` is the slot's first
+ * declared name.
+ */
 function checkMissingSlots(
   assigned: Assigned[],
   slots: Slot[],
-  nodes: SectionNode[],
   ctx: Ctx,
   out: Finding[],
   levelHint: string | undefined,
@@ -220,14 +227,11 @@ function checkMissingSlots(
   slots.forEach((slot, slotIdx) => {
     if (slot.optional) return
     if (filledSlots.has(slotIdx)) return
-    // A missing section has no line of its own. Use the first body heading, or no `pos` when
-    // the body has no headings.
-    const firstHeading = nodes[0]
     out.push(
       withHint(ctx, slot.opts?.description ?? levelHint).finding({
         id: 'structure/section-missing',
+        ...(slot.names[0] === undefined ? {} : { section: slot.names[0] }),
         message: `required section ‘${slot.names.join('’ / ‘')}’ is missing`,
-        ...(firstHeading ? { pos: firstHeading.pos } : {}),
       }),
     )
   })
@@ -266,13 +270,14 @@ function checkOrderAndUnknowns(
   }
 }
 
-/** One `structure/section-order` per undeclared section, on a level with no gap that forbids them. */
+/** One `structure/section-unknown` per undeclared section, on a level with no gap that forbids them. */
 function emitStrayUnknowns(assigned: Assigned[], ctx: Ctx, out: Finding[]): void {
   for (const a of assigned) {
     if (a.slotIdx === null) {
       out.push(
         ctx.finding({
-          id: 'structure/section-order',
+          id: 'structure/section-unknown',
+          section: a.node.name,
           message: `unexpected unknown section ‘${a.node.name}’; unknown sections are not permitted here`,
           pos: a.node.pos,
         }),
@@ -310,6 +315,7 @@ function checkRecognizedRelative(assigned: Assigned[], ctx: Ctx, out: Finding[])
       out.push(
         ctx.finding({
           id: 'structure/section-order',
+          section: a.node.name,
           message: `‘${a.node.name}’ appears after a later-declared section; recognized sections must keep declared order`,
           pos: a.node.pos,
         }),
@@ -325,11 +331,13 @@ function checkRecognizedRelative(assigned: Assigned[], ctx: Ctx, out: Finding[])
  * reachable, and are otherwise reported unless `allowUnknown`. It walks the document sections
  * and the specs together:
  *   - A section that matches the current slot fills it.
- *   - A section that matches a later slot while a required slot is still unfilled is out of
- *     order. It gets `structure/section-order` and fills the later slot.
+ *   - A section that matches a later slot fills that slot. Each required slot it passes on the
+ *     way is recorded against it. When a section for one of those slots arrives later, the
+ *     early section is out of order and gets `structure/section-order`. A passed slot that
+ *     never arrives is only `structure/section-missing`.
  *   - An undeclared section skips optional and filled repeatable slots, and is counted toward a
  *     gap it reaches. Where a required slot or the end stops it, it gets
- *     `structure/section-order` under `allowUnknown: false`.
+ *     `structure/section-unknown` under `allowUnknown: false`.
  *   - A declared section for a slot that undeclared sections skipped, before any declared
  *     section fills a slot, sends the walk back to where they started. Under
  *     `allowUnknown: true` the gap count they added is taken back. Under `allowUnknown: false`
@@ -385,6 +393,11 @@ function checkStrict(
   // section that fills a slot clears it.
   let detour: { from: number; gap: number | null; taken: number } | null = null
 
+  // Required slots that a section for a later slot jumped over: slot specIdx → that early
+  // section. A section that then arrives for one of these slots shows the early one was out of
+  // order.
+  const jumpedBy = new Map<number, SectionNode>()
+
   let specIdx = 0
   let docIdx = 0
   while (docIdx < nodes.length) {
@@ -392,9 +405,10 @@ function checkStrict(
 
     // A declared section whose slot is already behind the walk. It is out of order when its slot
     // was an optional one skipped for a later section, or a filled repeatable slot that a later
-    // section closed. A required slot skipped that way was reported on the early section, and a
-    // second section for a filled non-repeatable slot is `structure/duplicate-section`. Either
-    // way it neither moves the walk nor counts toward a gap.
+    // section closed. When its slot is a required one that a later section jumped over, the
+    // early section is the one out of order, and it is reported here, once. A second section for
+    // a filled non-repeatable slot is `structure/duplicate-section`. Either way it neither moves
+    // the walk nor counts toward a gap.
     const passed = passedSlot(node.name, specIdx)
     if (
       passed !== undefined &&
@@ -413,10 +427,23 @@ function checkStrict(
     }
     if (passed !== undefined) {
       const fill = slotFill.get(passed.specIdx) ?? 0
-      if ((passed.optional && fill === 0) || (passed.repeatable && fill > 0)) {
+      const early = jumpedBy.get(passed.specIdx)
+      if (early !== undefined) {
         out.push(
           ctx.finding({
             id: 'structure/section-order',
+            section: early.name,
+            message: `‘${early.name}’ appears before required section ‘${passed.names.join('’ / ‘')}’; strict order is violated`,
+            pos: early.pos,
+          }),
+        )
+        // One finding per early section, however many of the slots it passed arrive.
+        for (const [idx, n] of jumpedBy) if (n === early) jumpedBy.delete(idx)
+      } else if ((passed.optional && fill === 0) || (passed.repeatable && fill > 0)) {
+        out.push(
+          ctx.finding({
+            id: 'structure/section-order',
+            section: node.name,
             message: `‘${node.name}’ appears after a later declared section; strict order is violated`,
             pos: node.pos,
           }),
@@ -463,17 +490,15 @@ function checkStrict(
       continue
     }
 
-    // The section does not match the current slot. If it matches a later one, it came early.
+    // The section does not match the current slot. If it matches a later one, it jumps there,
+    // and each required slot it passes is recorded, so a section for it that comes later shows
+    // this one was early.
     const later = matchesSlotFrom(node.name, specIdx + 1)
     if (later !== null) {
-      if (!isSkippable(slot)) {
-        out.push(
-          ctx.finding({
-            id: 'structure/section-order',
-            message: `‘${node.name}’ appears before required section ‘${slot.names.join('’ / ‘')}’; strict order is violated`,
-            pos: node.pos,
-          }),
-        )
+      for (const s of slots) {
+        if (s.specIdx >= specIdx && s.specIdx < later && !isSkippable(s)) {
+          if (!jumpedBy.has(s.specIdx)) jumpedBy.set(s.specIdx, node)
+        }
       }
       // This section fills the later slot. As for the current slot, a repeatable one stays
       // current for the next matching section, and any other is done.
@@ -498,7 +523,8 @@ function checkStrict(
       if (!allowUnknown) {
         out.push(
           ctx.finding({
-            id: 'structure/section-order',
+            id: 'structure/section-unknown',
+            section: node.name,
             message: `unexpected section ‘${node.name}’ in the strict prefix; extras are only permitted after a gap`,
             pos: node.pos,
           }),
@@ -535,7 +561,8 @@ function admitPastSequence(
   if (slotIdx === null && !lastWasGap && !allowUnknown) {
     out.push(
       ctx.finding({
-        id: 'structure/section-order',
+        id: 'structure/section-unknown',
+        section: node.name,
         message: `unexpected section ‘${node.name}’ after the declared sequence`,
         pos: node.pos,
       }),
@@ -632,6 +659,7 @@ function runSectionChecks(
       out.push(
         sctx.finding({
           id: 'structure/anchor-missing',
+          section: node.name,
           message: `section ‘${node.name}’ is missing required block-id ^${opts.anchor}`,
           pos: node.pos,
         }),
@@ -701,6 +729,7 @@ function kindGate(
     out.push(
       ctx.finding({
         id: 'structure/block-missing',
+        section: node.name,
         message: anchor
           ? `section ‘${node.name}’ is missing a ${expected} block at ^${anchor}`
           : `section ‘${node.name}’ is missing a ${expected} block`,
@@ -713,6 +742,7 @@ function kindGate(
     out.push(
       ctx.finding({
         id: 'structure/block-kind',
+        section: node.name,
         message: `block in section ‘${node.name}’ is a ${candidate.kind}; expected a ${expected}`,
         pos: candidate.pos,
       }),
@@ -756,6 +786,7 @@ export function scanHeadingDepthJumps(root: SectionNode, ctx: Ctx): Finding[] {
         out.push(
           ctx.finding({
             id: 'structure/heading-depth-jump',
+            section: child.name,
             message: `heading ‘${child.name}’ (H${child.depth}) skips a level under ‘${parent.name}’ (H${parent.depth})`,
             pos: child.pos,
           }),

@@ -10,8 +10,9 @@ edit them as plain notes (in Obsidian, on GitHub, in an editor) and want CI to c
 format is the [corpus-schema spec](https://github.com/osdlc/osdlc/blob/main/packages/conformance/corpus-schema/SPEC.md),
 version 0. A corpus, a folder of notes and the files they link to, declares what it holds in a
 root file, `<name>.corpus-schema.md` (or `.yaml`, `.json`), whose `<name>` is the corpus's name.
-Each type folder sits at the corpus root and holds the type's JSON Schema. Every rule this
-package checks comes from that spec or from the corpus's own files.
+Each type has a folder in `_schema/` that holds its JSON Schema, and its records sit in the folder
+at the corpus root with the type's name. Every rule this package checks comes from that spec or
+from the corpus's own files.
 
 The spec has levels. Level 0 is any folder of linked notes, and this package does not check it.
 Level 1 adds the root file, type folders and records, with schemas optional. Level 2 gives every
@@ -37,19 +38,32 @@ ESM only. Node.js 22 or later.
 ```text
 evidence/
 ├── evidence.corpus-schema.md       the root file: `corpus-schema: 0`
-├── harnesses/
-│   ├── harnesses.schema.md         the type "harnesses" and its JSON Schema
+├── _schema/
+│   ├── harnesses/
+│   │   └── harnesses.schema.md     the type "harnesses" and its JSON Schema
+│   └── methods/
+│       └── methods.schema.yaml
+├── harnesses/                      the records of "harnesses": the folder has the type's name
 │   ├── Claude Code.md              a record, id "Claude Code"
 │   └── google/
 │       └── Gemini CLI.md           records may sit at any depth in a type folder
 └── methods/
-    ├── methods.schema.yaml
     └── Survey/                     a record folder
         ├── Survey.md               the record, id "Survey"
         ├── count.py                these belong to the record
         ├── query.sql
         └── results/counts.csv
 ```
+
+A type's schema sits in `_schema/<type>/<type>.schema.md` (or `.yaml`, `.json`). That folder may
+hold other files about the type, and none of them is a record. The type folder is the folder at
+the corpus root with the type's name: it holds the records.
+
+A type whose corpus holds no records of it, such as a type others extend, has no type folder and
+says so with `x-abstract: true` at the root of its schema. Any other type with no type folder is
+an error, and so is a type folder beside `x-abstract: true`. That way a type folder that is
+renamed does not quietly stop being checked. Git does not keep an empty folder, so a type that has
+no records yet takes `x-abstract: true` until its first record.
 
 A record folder is a folder in a type folder that holds a record named after it, such as
 `methods/Survey/Survey.md`. It lets a record keep its own files beside it: here, the script, the
@@ -77,7 +91,7 @@ By default a type folder may hold any file besides its records. `x-files` in the
 limits them, with one list for the files a record folder owns and one for the rest:
 
 ```yaml
-# methods/methods.schema.yaml
+# _schema/methods/methods.schema.yaml
 x-files:
   type: ["README.md", "*.png"]
   record: ["*.sql", "*.py", "results/*.csv"]
@@ -183,18 +197,18 @@ add fields and tighten rules but not loosen them. A field the child declares aga
 the parent's rules for it, and a parent with `additionalProperties: false` admits no new ones:
 
 ```yaml
-# rules/rules.schema.yaml
+# _schema/rules/rules.schema.yaml
 x-extends: sdlc/principles
 additionalProperties: false # admits the parent's fields and team
 properties:
   team: { type: string }
 ```
 
-A folder at the corpus root named after a type in `uses`, with no schema file, holds records of
-that type as it is: `tasks/T-0001.md` is an `sdlc/tasks` record. A deeper folder, such as
-`notes/tasks/`, gets no type from `uses`. Such a folder must hold no schema file; to add fields,
-take the type out of `uses` and write `x-extends`. A folder with no schema file that is not in
-`uses` is plain narrative. At the root, it warns when it holds notes and its name is one or two
+A folder at the corpus root named after a type in `uses` holds records of that type as it is:
+`tasks/T-0001.md` is an `sdlc/tasks` record. A deeper folder, such as `notes/tasks/`, gets no
+type from `uses`. The corpus must define no type of that name in `_schema/`; to add fields, take
+the type out of `uses` and write `x-extends`. A folder named after no type, and not in `uses`, is
+plain narrative. At the root, it warns when it holds notes and its name is one or two
 letters from a parent's type, such as `task/` for `sdlc/tasks`.
 
 `x-ref: sdlc/tasks` matches records of local types that extend or use `sdlc/tasks`, and records of
@@ -231,6 +245,7 @@ may state its type's identity in `x-identity`, and then it must match.
 ```sh
 corpus-schema validate [--fix] [--strict] <folder>...
 corpus-schema sync [<folder>...]
+corpus-schema migrate [<folder>...]
 corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>
 corpus-schema types [--out <file>] <folder>
 ```
@@ -247,6 +262,15 @@ errors, so CI can hold a corpus to no warnings.
 corpus syncs after the corpora it extends or references, so a chain of corpora in one repository
 syncs in one run. It prints `wrote:` and `removed:` for each file it changes, and `synced: <name>: <counts>`.
 Run it again and it changes nothing.
+
+`migrate` moves a corpus written for an earlier layout, where a type's schema file sat in the
+folder of its records, to `_schema/`: `tasks/tasks.schema.md` becomes
+`_schema/tasks/tasks.schema.md`. It runs on every corpus at or below each folder, by default `.`.
+Relative links keep naming the same files: those a moved schema file holds, and those any `.md`,
+`.yaml` or `.json` file of the corpus holds to a moved file. A type whose folder held only its
+schema file loses the folder and gets `x-abstract: true`. It prints `moved:`, `relinked:` and
+`abstract:` for each file, and `migrated: <name>: <counts>`. It does not touch `_references/`:
+migrate the corpora a corpus references, then run `sync`. Run it again and it changes nothing.
 
 `types` writes TypeScript types for one corpus's records, to stdout or to `--out`: an interface
 per type, with the fields of its whole `x-extends` chain (required ones not optional), a `Ref<T>`
@@ -309,6 +333,10 @@ Use them to build an `add` command of your own.
 `name`, `written` and `removed` (corpus-relative paths) and `errors`. It writes nothing when the
 root file has an error, or a corpus it names does not resolve or has errors of its own.
 
+`migrateCorpus(root)` moves one corpus's schema files into `_schema/`, as `migrate` does, and
+returns a `MigrateReport`: `root`, `name`, `moved` (each `from` and `to`), `rewritten` and
+`abstract` (corpus-relative paths) and `errors`.
+
 Writers of records can use the same rules the validator reads with:
 
 | Export                     | Use                                                        |
@@ -365,6 +393,7 @@ CorpusModel
   errors, warnings      the lines validateCorpus reports
   types[]               CorpusType, by name
     name, dir, origin   origin: 'local', 'extends' (x-extends) or 'uses'
+    abstract            whether the schema says x-abstract: true
     schemaFile, schema  the type's own schema, as written
     flattened           the spec's flattened schema
     title, description, identity, recordFile

@@ -1,0 +1,53 @@
+[package]
+name = "detect-harness"
+version = "0.8.0"
+# Held back from release-plz until its owner publishes the first release from
+# their machine and adds the crate's trusted publisher on crates.io
+# (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
+# line, and its entry in release-plz.toml, in a pull request of its own once
+# the first version is on crates.io.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+description = "Find the coding-agent harnesses (Claude Code, Codex, Cursor, opencode, pi, Antigravity) on a machine and in a project, and read what each has configured: plugins, skills, hooks, MCP servers with secrets redacted, permissions, instructions and sign-in evidence. Read-only. The Rust twin of @osdlc/detect-harness."
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["agent", "harness", "claude-code", "mcp", "detect"]
+categories = ["development-tools"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+
+[dependencies]
+command-seam = { workspace = true }
+frontmatter-lossless = { workspace = true }
+harness-knowledge = { workspace = true }
+indexmap = { workspace = true }
+path-guard = { workspace = true }
+regex = { workspace = true }
+serde = { workspace = true }
+# Object keys keep the order a config file writes them in: a report lists MCP
+# servers, hooks and plugins in that order, as the TypeScript package does.
+serde_json = { workspace = true, features = ["preserve_order"] }
+serde_yaml = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tiered-dirs = { workspace = true }
+# Folder listings sort as JavaScript's `localeCompare` does: accents and
+# compatibility forms are read through their decompositions.
+unicode-normalization = { workspace = true }
+# `preserve_order`: Codex's `[mcp_servers]` tables are reported in file order.
+toml = { workspace = true, features = ["preserve_order"] }
+
+# tests/conformance.rs writes each case's files to a temporary folder.
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -246,7 +246,7 @@ describe('launch-argv helpers (experimental)', () => {
   })
 
   test('claude session flags: preset id, hooks in one --settings, and a resume that keeps them', () => {
-    const flags: ClaudeLaunchFlags = { harnessSessionId: 'abc', hookCommand: 'run-hook' }
+    const flags: ClaudeLaunchFlags = { conversationId: 'abc', hookCommand: 'run-hook' }
     const argv = interactiveArgv('claude', { binary: 'claude', prompt: 'p', claude: flags })
     expect(argv.slice(0, 3)).toEqual(['claude', '--session-id', 'abc'])
     expect(argv.slice(-2)).toEqual(['--', 'p'])

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.1](https://github.com/osdlc/osdlc/compare/trust-repo/v0.6.0...trust-repo/v0.6.1) - 2026-12-06
+
+### Other
+
+- updated the following local packages: etag-write
+
 ## [0.6.0](https://github.com/osdlc/osdlc/compare/trust-repo/v0.5.0...trust-repo/v0.6.0) - 2026-11-30
 
 ### Other

@@ -37,7 +37,7 @@ import type { SessionOutcome, SessionParent, SessionRunState } from './model.ts'
  * @experimental
  */
 export type LifecycleEvent<Ho extends string> =
-  | { kind: 'host_attached'; host: Ho | null; harnessSessionId: string | null; pid: number | null }
+  | { kind: 'host_attached'; host: Ho | null; conversationId: string | null; pid: number | null }
   | { kind: 'state_changed'; from: SessionRunState | null; to: SessionRunState; cause: string }
   | { kind: 'outcome'; outcome: SessionOutcome; exitCode: number | null }
   | { kind: 'ended' }
@@ -128,7 +128,7 @@ export async function runHeadlessSession<
   let result: R
   try {
     result = await spawn((pid) => {
-      ports.emit({ kind: 'host_attached', host: null, harnessSessionId: null, pid })
+      ports.emit({ kind: 'host_attached', host: null, conversationId: null, pid })
       ports.emit({ kind: 'state_changed', from: 'starting', to: 'running', cause: 'spawn' })
       state = 'running'
     })
@@ -158,7 +158,7 @@ export async function runHeadlessSession<
 export interface HostOpened {
   exitCode: number
   /** The harness's own session id when the host found one. */
-  harnessSessionId: string | null
+  conversationId: string | null
 }
 
 /**
@@ -179,15 +179,15 @@ export interface InteractiveRun<Ho extends string> {
   open: (beforeLaunch: () => void) => HostOpened
   /** Writes the `launched` event (and anything else known up front). */
   beforeLaunch: () => void
-  /** The harness session id the launch set in advance. It wins over the host's. */
-  presetHarnessSessionId: string | null
+  /** The conversation id the launch set in advance. It wins over the host's. */
+  presetConversationId: string | null
   /** Appends what the host's result adds right after `host_attached`. */
   afterAttach?: ((opened: HostOpened) => void) | undefined
 }
 
 /**
  * What {@link runInteractiveSession} returns: the host's result and when the
- * session ended. A harness session id the launch set in advance wins over the
+ * session ended. A conversation id the launch set in advance wins over the
  * host's.
  *
  * @experimental
@@ -220,15 +220,15 @@ export function runInteractiveSession<Ho extends string>(
     if (ports.state() !== null) endFailed(ports, 'starting')
     throw err
   }
-  const harnessSessionId = run.presetHarnessSessionId ?? opened.harnessSessionId
-  ports.emit({ kind: 'host_attached', host: run.host, harnessSessionId, pid: null })
+  const conversationId = run.presetConversationId ?? opened.conversationId
+  ports.emit({ kind: 'host_attached', host: run.host, conversationId, pid: null })
   run.afterAttach?.(opened)
   const stateNow = (): SessionRunState => ports.state() ?? 'starting'
   if (!run.waits) {
     if (stateNow() === 'starting') {
       ports.emit({ kind: 'state_changed', from: 'starting', to: 'running', cause: 'host_attached' })
     }
-    return { exitCode: opened.exitCode, harnessSessionId, endedAt: null }
+    return { exitCode: opened.exitCode, conversationId, endedAt: null }
   }
   const endedAt = ports.now()
   if (stateNow() === 'starting') {
@@ -238,7 +238,7 @@ export function runInteractiveSession<Ho extends string>(
     )
   }
   endExited(ports, 'starting', opened.exitCode, endedAt)
-  return { exitCode: opened.exitCode, harnessSessionId, endedAt }
+  return { exitCode: opened.exitCode, conversationId, endedAt }
 }
 
 /**

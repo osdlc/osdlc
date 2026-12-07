@@ -19,7 +19,7 @@ const file = (path: string, text: string): void => {
 }
 file('lab.corpus-schema.md', '---\ncorpus-schema: 0\n---\n\n# Lab\n')
 file(
-  'pages/pages.schema.md',
+  '_schema/pages/pages.schema.md',
   '---\ntype: object\nrequired: [urls]\nproperties:\n  urls: { type: array, items: { type: string, format: uri } }\n  by: { type: string }\n  state: { enum: [live, dead] }\n  home: { type: string }\n---\n',
 )
 file(
@@ -31,7 +31,7 @@ file(
   '---\nurls: ["https://old.example.com/a", "https://old.example.com/b"]\nstate: dead\n---\n',
 )
 file(
-  'results/results.schema.md',
+  '_schema/results/results.schema.md',
   '---\ntype: object\nrequired: [kind, seen]\nproperties:\n  kind: { enum: [docs, run] }\n  seen: { type: string, format: date }\n  readFrom: { type: array, items: { type: string, x-ref: pages } }\n---\n',
 )
 file(
@@ -40,7 +40,7 @@ file(
 )
 file('results/A run.md', '---\nkind: run\nseen: 2026-02-03\n---\n')
 file(
-  'claims/claims.schema.md',
+  '_schema/claims/claims.schema.md',
   '---\ntype: object\nproperties:\n  page: { type: string, x-ref: pages }\n  lines: { type: array, items: { type: object, properties: { items: { type: array, items: { type: string } }, note: { type: string } } } }\n---\n',
 )
 file(

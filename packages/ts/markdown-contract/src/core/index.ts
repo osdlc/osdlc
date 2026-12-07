@@ -61,6 +61,7 @@ export type {
   DocRule,
   DocTree,
   Finding,
+  FindingInput,
   FindingLevel,
   GapSpec,
   Infer,

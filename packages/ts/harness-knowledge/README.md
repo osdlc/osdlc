@@ -114,6 +114,18 @@ pnpm --filter @osdlc/harness-knowledge run check:release
 version on npm, a changeset naming `@osdlc/harness-knowledge` must be in the pull request, since
 that is what releases the change. A test checks the data file against the schema.
 
+## Rust twin
+
+The [`harness-knowledge`](../../rust/harness-knowledge/README.md) crate is the Rust twin: the same
+data and lookup. Both run the conformance suite in
+[`packages/conformance/harness-knowledge/`](../../conformance/harness-knowledge/README.md);
+`pnpm run conformance:write` writes its expected values from this package's build.
+
+A published crate cannot read outside its folder, so the crate commits a copy of the compiled file
+in `packages/rust/harness-knowledge/data/`. `build:data` rewrites that copy when the compiled values
+differ from it (the commit in the links aside), so commit the refreshed copy with a corpus change.
+The `harness-reference` workflow fails while the copy is stale.
+
 ## Licence
 
 `MIT OR Apache-2.0`. See [LICENSE-MIT](./LICENSE-MIT) and [LICENSE-APACHE](./LICENSE-APACHE).

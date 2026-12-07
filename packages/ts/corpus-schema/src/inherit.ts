@@ -9,6 +9,8 @@ import { dirname, join, resolve } from 'node:path'
 
 /** The folder at a corpus's root that holds the copies of the corpora it references. */
 export const REFERENCES = '_references'
+/** The folder at a corpus's root that holds its types: `_schema/<type>/<type>.schema.md`. */
+export const SCHEMA = '_schema'
 /** A prefix in `extends` or `references`: lowercase letters, digits and `-`. */
 export const PREFIX = /^[a-z0-9-]+$/
 /** What ends a root file's name: `<name>.corpus-schema.md`, `.yaml` or `.json`. */

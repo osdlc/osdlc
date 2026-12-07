@@ -63,7 +63,7 @@ export default defineCorpusSite({
         status: {
           note: 'Start with Current. Superseded claims are kept for history.',
           info: 'One statement is current for each harness, subject and scope. A later statement supersedes it and links back to it.',
-          link: { href: `${SPEC}/corpus/statements/statements.schema.md`, label: 'The statement schema' },
+          link: { href: `${SPEC}/corpus/_schema/statements/statements.schema.md`, label: 'The statement schema' },
           values: {
             current: { label: 'Current', color: 'green', description: 'Holds now.' },
             superseded: { label: 'Superseded', color: 'neutral', description: 'A later statement replaced it.' },

@@ -13,6 +13,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::{Errno, ioctl_fionbio};
 
 use crate::group::ProcessGroups;
+use crate::observe::{OutputStream, RunObserver};
 use crate::runner::{
     DEFAULT_OUTPUT_CAP, Drained, Killed, MAX_POLL, MIN_POLL, PIPE_GRACE, READ_CHUNK, RunOptions,
     stop,
@@ -34,8 +35,16 @@ impl<R: Read> Sink<R> {
     }
 
     /// One read of what is there. Returns whether anything happened: bytes
-    /// read, or the pipe closed. Sets `capped` when the cap is passed.
-    fn pump(&mut self, chunk: &mut [u8], cap: usize, capped: &mut bool) -> bool {
+    /// read, or the pipe closed. Sets `capped` when the cap is passed. Hands
+    /// the bytes it keeps to `observer`.
+    fn pump(
+        &mut self,
+        chunk: &mut [u8],
+        cap: usize,
+        capped: &mut bool,
+        stream: OutputStream,
+        observer: &mut dyn RunObserver,
+    ) -> bool {
         let Some(pipe) = &mut self.pipe else {
             return false;
         };
@@ -43,7 +52,11 @@ impl<R: Read> Sink<R> {
             Ok(0) => {}
             Ok(n) => {
                 let room = cap - self.bytes.len();
-                self.bytes.extend_from_slice(&chunk[..n.min(room)]);
+                let kept = &chunk[..n.min(room)];
+                self.bytes.extend_from_slice(kept);
+                if !kept.is_empty() {
+                    observer.output(stream, kept);
+                }
                 if n <= room {
                     return true;
                 }
@@ -85,8 +98,9 @@ impl Feed {
     }
 
     /// One write of the input that is left. Returns whether anything
-    /// happened: bytes written, or stdin closed.
-    fn pump(&mut self) -> bool {
+    /// happened: bytes written, or stdin closed. A failed write is told to
+    /// `observer`.
+    fn pump(&mut self, observer: &mut dyn RunObserver) -> bool {
         let Some(pipe) = &mut self.pipe else {
             return false;
         };
@@ -101,10 +115,19 @@ impl Feed {
                 return false;
             }
             // The child closed its stdin, which is a result, not a failure.
-            Ok(_) | Err(_) => {}
+            Ok(_) => observer.input_failed(&std::io::Error::from(ErrorKind::WriteZero)),
+            Err(e) => observer.input_failed(&e),
         }
         self.pipe = None;
         true
+    }
+
+    /// Closes stdin because the child ended or was stopped; input still
+    /// unwritten is told to `observer`.
+    fn close(&mut self, observer: &mut dyn RunObserver) {
+        if self.pipe.take().is_some() && self.written < self.input.len() {
+            observer.input_failed(&unread_input());
+        }
     }
 }
 
@@ -114,6 +137,7 @@ pub(crate) fn drain(
     input: Option<Vec<u8>>,
     deadline: Option<Instant>,
     opts: &RunOptions,
+    observer: &mut dyn RunObserver,
 ) -> Drained {
     let cap = opts.max_output_bytes.unwrap_or(DEFAULT_OUTPUT_CAP);
     let mut out = Sink::<ChildStdout>::new(child.stdout.take());
@@ -138,7 +162,7 @@ pub(crate) fn drain(
                 Ok(Some(s)) => {
                     status = Some(s);
                     reaped_at = Some(Instant::now());
-                    feed.pipe = None;
+                    feed.close(observer);
                 }
                 Ok(None) => {}
                 Err(e) => {
@@ -146,7 +170,7 @@ pub(crate) fn drain(
                     status = s;
                     killed = Some(Killed::Failed(signal, format!("wait: {e}")));
                     reaped_at = Some(Instant::now());
-                    feed.pipe = None;
+                    feed.close(observer);
                 }
             }
         }
@@ -184,17 +208,18 @@ pub(crate) fn drain(
                     capped,
                 };
             }
-        } else if let Some(why) = stop_reason(opts, deadline, capped) {
+        } else if let Some(why) = stop_reason(opts, deadline, capped, observer) {
             // The pipes are not read while the group winds down.
             let (s, signal) = stop(child, opts);
             status = s;
             killed = Some(match why {
                 Why::Abort => Killed::Abort(signal),
+                Why::Observer => Killed::Observer(signal),
                 Why::Output => Killed::Output(signal),
                 Why::Timeout => Killed::Timeout(signal),
             });
             reaped_at = Some(Instant::now());
-            feed.pipe = None;
+            feed.close(observer);
             continue;
         }
 
@@ -212,13 +237,13 @@ pub(crate) fn drain(
         // `HUP` and `ERR` count as ready: the read or write shows the end.
         let mut progress = false;
         if ready[0] {
-            progress |= out.pump(&mut chunk, cap, &mut capped);
+            progress |= out.pump(&mut chunk, cap, &mut capped, OutputStream::Stdout, observer);
         }
         if ready[1] {
-            progress |= err.pump(&mut chunk, cap, &mut capped);
+            progress |= err.pump(&mut chunk, cap, &mut capped, OutputStream::Stderr, observer);
         }
         if ready[2] {
-            progress |= feed.pump();
+            progress |= feed.pump(observer);
         }
         quiet_since_reaped = reaped_at.is_some() && looked.is_some_and(|r| !r.contains(&true));
         pause = if progress {
@@ -231,6 +256,7 @@ pub(crate) fn drain(
 
 enum Why {
     Abort,
+    Observer,
     Output,
     Timeout,
 }
@@ -241,9 +267,16 @@ fn group_stopped(opts: &RunOptions) -> bool {
         .is_some_and(ProcessGroups::is_stopped)
 }
 
-fn stop_reason(opts: &RunOptions, deadline: Option<Instant>, capped: bool) -> Option<Why> {
+fn stop_reason(
+    opts: &RunOptions,
+    deadline: Option<Instant>,
+    capped: bool,
+    observer: &mut dyn RunObserver,
+) -> Option<Why> {
     if group_stopped(opts) {
         Some(Why::Abort)
+    } else if observer.should_stop() {
+        Some(Why::Observer)
     } else if capped {
         Some(Why::Output)
     } else if deadline.is_some_and(|d| Instant::now() >= d) {
@@ -291,4 +324,13 @@ fn poll_ready(
         Err(_) => std::thread::sleep(timeout.saturating_sub(started.elapsed())),
     }
     Some(ready)
+}
+
+/// The error `input_failed` gets when the child ended before it read all
+/// its input.
+fn unread_input() -> std::io::Error {
+    std::io::Error::new(
+        ErrorKind::BrokenPipe,
+        "the child ended before it read all of its input",
+    )
 }

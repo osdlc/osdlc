@@ -60,6 +60,8 @@ test('the entry point exports these names', () => {
       'LoadedCorpus',
       'LoadOptions',
       'markdownLink',
+      'migrateCorpus',
+      'MigrateReport',
       'newRecord',
       'NewRecordOptions',
       'npmPackageUrl',

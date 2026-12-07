@@ -227,7 +227,7 @@ export interface SessionRecordOf<H extends string, Ho extends string, F> {
   /** `null` while the child is still running. */
   exitCode: number | null
   /** The harness's own id for the session, once known. */
-  harnessSessionId: string | null
+  conversationId: string | null
   /** Where the harness keeps its transcript, once a hook reported it. */
   transcriptPath?: string | undefined
   /** Where a headless run's captured output was written. `null` for an interactive run. */
@@ -454,7 +454,12 @@ export function defineSessionModel<H extends string, Ho extends string, F>(
         via,
         kind: z.literal('host_attached'),
         host: v.host.nullable(),
-        harnessSessionId: z.string().nullable(),
+        /**
+         * The harness's own id for its conversation, when the host knew it. Absent in a log
+         * written before 0.6, which called it `harnessSessionId`: the event still reads, with
+         * its host and pid, and the id is not carried over.
+         */
+        conversationId: z.string().nullable().default(null),
         pid: z.number().int().nullable(),
       }),
       z.object({
@@ -475,7 +480,7 @@ export function defineSessionModel<H extends string, Ho extends string, F>(
         ts,
         via,
         kind: z.literal('harness_session_resolved'),
-        harnessSessionId: z.string(),
+        conversationId: z.string(),
         how: z.string(),
         /** Where the harness keeps its transcript, when it reported one. */
         transcriptPath: z.string().optional(),
@@ -546,7 +551,7 @@ export function defineSessionModel<H extends string, Ho extends string, F>(
 
   /**
    * Runtime shape check for a `record.json`, field for field with the record.
-   * `harnessSessionId`/`name`/`nameSource`/`branch`/`prNumber`/`operation`/`pid` default to `null`
+   * `conversationId`/`name`/`nameSource`/`branch`/`prNumber`/`operation`/`pid` default to `null`
    * when absent. Any other mismatch fails the parse, which a reader treats as
    * unreadable, not a crash. A record written before 0.3.3 reads with its keys
    * renamed.
@@ -569,7 +574,7 @@ export function defineSessionModel<H extends string, Ho extends string, F>(
       startedAt: z.string(),
       endedAt: z.string().nullable(),
       exitCode: z.number().int().nullable(),
-      harnessSessionId: z.string().nullable().default(null),
+      conversationId: z.string().nullable().default(null),
       transcriptPath: z.string().optional(),
       logPath: z.string().nullable(),
       branch: z.string().nullable().default(null),
@@ -630,7 +635,7 @@ export function defineSessionModel<H extends string, Ho extends string, F>(
           startedAt: event.ts,
           endedAt: null,
           exitCode: null,
-          harnessSessionId: null,
+          conversationId: null,
           logPath: null,
           branch: event.branch,
           prNumber: null,
@@ -662,7 +667,7 @@ export function defineSessionModel<H extends string, Ho extends string, F>(
             ...current,
             host: event.host,
             // A resolved harness id is not erased by a later attach that has none.
-            harnessSessionId: event.harnessSessionId ?? current.harnessSessionId,
+            conversationId: event.conversationId ?? current.conversationId,
             // A wrapper process may have recorded the pid before the launcher
             // attaches. For a host that does not wait, the launcher knows no pid.
             pid: event.pid ?? current.pid,
@@ -686,7 +691,7 @@ export function defineSessionModel<H extends string, Ho extends string, F>(
         case 'harness_session_resolved':
           record = {
             ...current,
-            harnessSessionId: event.harnessSessionId,
+            conversationId: event.conversationId,
             ...(event.transcriptPath !== undefined ? { transcriptPath: event.transcriptPath } : {}),
           }
           return

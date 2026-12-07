@@ -41,7 +41,7 @@ export interface ClaudeSessionFlags {
  */
 export interface ClaudeLaunchFlags extends ClaudeSessionFlags {
   /** The session id to preset (`claude --session-id`), so the id and transcript are known at launch. Never with a resume. */
-  harnessSessionId?: string | undefined
+  conversationId?: string | undefined
 }
 
 /** How one Claude hook event is subscribed. */
@@ -132,7 +132,7 @@ function withHookSettings(pluginArgv: string[], command: string | undefined): st
 export function claudeSessionArgv(flags: ClaudeLaunchFlags): string[] {
   const pluginArgv = flags.plugins === undefined ? [] : claudePluginArgv(flags.plugins)
   return [
-    ...(flags.harnessSessionId === undefined ? [] : ['--session-id', flags.harnessSessionId]),
+    ...(flags.conversationId === undefined ? [] : ['--session-id', flags.conversationId]),
     ...withHookSettings(pluginArgv, flags.hookCommand),
     // One value, comma-joined: `--allowedTools` takes several, and would take a bare
     // argument after it as one more tool.

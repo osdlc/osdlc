@@ -75,7 +75,7 @@ Every note in a corpus at once.
 
 The spec, and the validator that checks a corpus against it.
 
-- It owns: the root file `<name>.corpus-schema.md` (or `.yaml` or `.json`) that marks a corpus, type folders,
+- It owns: the root file `<name>.corpus-schema.md` (or `.yaml` or `.json`) that marks a corpus, the `_schema/` folder that holds its types, type folders,
   record ids, record folders, JSON Schemas for types, links between types (`x-ref`), other corpora
   (`extends`, `uses` and `references` in the root file, `x-extends` on a type), identity, and the
   `validate`, `validate --fix` and `sync` commands. These came in release 0.4.0 (the

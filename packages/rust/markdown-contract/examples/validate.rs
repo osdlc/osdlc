@@ -34,8 +34,11 @@ fn main() {
     let findings = validate(DOCUMENT, &contract, "decisions/zod.md");
 
     for f in &findings {
-        let line = f.pos.map_or(0, |p| p.line);
-        println!("{}:{line} {:?} {}: {}", f.path, f.level, f.id, f.message);
+        // A finding about something missing has no line: print the path alone.
+        let at = f
+            .pos
+            .map_or(f.path.clone(), |p| format!("{}:{}", f.path, p.line));
+        println!("{at} {:?} {}: {}", f.level, f.id, f.message);
     }
 
     // `status: done` is not in the enum and the Decision section is missing.

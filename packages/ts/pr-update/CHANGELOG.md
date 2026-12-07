@@ -1,5 +1,14 @@
 # @osdlc/pr-update
 
+## 0.20.5
+
+### Patch Changes
+
+- Updated dependencies [1bc5229]
+- Updated dependencies [10486cd]
+  - @osdlc/agent-call@0.18.0
+  - @osdlc/agent-seat@0.15.0
+
 ## 0.20.4
 
 ### Patch Changes

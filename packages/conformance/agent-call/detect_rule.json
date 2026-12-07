@@ -1,0 +1,1771 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "detect_rule": {
+      "description": "What detectAgents reports from the `--version` stdout of the adapter's command (`own`, `null` when the probe failed) and of `cursor-agent` (`fallback`, asked only for the default cursor adapter). A cursor version counts only when it is date-stamped.",
+      "cases": [
+        {
+          "name": "claude: answers",
+          "input": {
+            "agent": "claude",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "claude",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "claude: fails",
+          "input": {
+            "agent": "claude",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "claude",
+            "available": false
+          }
+        },
+        {
+          "name": "claude: multi-line",
+          "input": {
+            "agent": "claude",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "claude",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "claude: short date stamp",
+          "input": {
+            "agent": "claude",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "claude",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "claude: not a date stamp, fallback fails",
+          "input": {
+            "agent": "claude",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "claude",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "claude: date stamp then word",
+          "input": {
+            "agent": "claude",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "claude",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "claude: date stamp then dot",
+          "input": {
+            "agent": "claude",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "claude",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "claude: empty output",
+          "input": {
+            "agent": "claude",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "claude",
+            "available": true,
+            "version": "",
+            "command": [
+              "claude"
+            ]
+          }
+        },
+        {
+          "name": "codex: answers",
+          "input": {
+            "agent": "codex",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "codex",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "codex: fails",
+          "input": {
+            "agent": "codex",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "codex",
+            "available": false
+          }
+        },
+        {
+          "name": "codex: multi-line",
+          "input": {
+            "agent": "codex",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "codex",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "codex: short date stamp",
+          "input": {
+            "agent": "codex",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "codex",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "codex: not a date stamp, fallback fails",
+          "input": {
+            "agent": "codex",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "codex",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "codex: date stamp then word",
+          "input": {
+            "agent": "codex",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "codex",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "codex: date stamp then dot",
+          "input": {
+            "agent": "codex",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "codex",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "codex: empty output",
+          "input": {
+            "agent": "codex",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "codex",
+            "available": true,
+            "version": "",
+            "command": [
+              "codex"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: answers",
+          "input": {
+            "agent": "antigravity",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "antigravity",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: fails",
+          "input": {
+            "agent": "antigravity",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "antigravity",
+            "available": false
+          }
+        },
+        {
+          "name": "antigravity: multi-line",
+          "input": {
+            "agent": "antigravity",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "antigravity",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: short date stamp",
+          "input": {
+            "agent": "antigravity",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "antigravity",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: not a date stamp, fallback fails",
+          "input": {
+            "agent": "antigravity",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "antigravity",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: date stamp then word",
+          "input": {
+            "agent": "antigravity",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "antigravity",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: date stamp then dot",
+          "input": {
+            "agent": "antigravity",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "antigravity",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: empty output",
+          "input": {
+            "agent": "antigravity",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "antigravity",
+            "available": true,
+            "version": "",
+            "command": [
+              "agy"
+            ]
+          }
+        },
+        {
+          "name": "opencode: answers",
+          "input": {
+            "agent": "opencode",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "opencode",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "opencode: fails",
+          "input": {
+            "agent": "opencode",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "opencode",
+            "available": false
+          }
+        },
+        {
+          "name": "opencode: multi-line",
+          "input": {
+            "agent": "opencode",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "opencode",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "opencode: short date stamp",
+          "input": {
+            "agent": "opencode",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "opencode",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "opencode: not a date stamp, fallback fails",
+          "input": {
+            "agent": "opencode",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "opencode",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "opencode: date stamp then word",
+          "input": {
+            "agent": "opencode",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "opencode",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "opencode: date stamp then dot",
+          "input": {
+            "agent": "opencode",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "opencode",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "opencode: empty output",
+          "input": {
+            "agent": "opencode",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "opencode",
+            "available": true,
+            "version": "",
+            "command": [
+              "opencode"
+            ]
+          }
+        },
+        {
+          "name": "copilot: answers",
+          "input": {
+            "agent": "copilot",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "copilot",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "copilot: fails",
+          "input": {
+            "agent": "copilot",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "copilot",
+            "available": false
+          }
+        },
+        {
+          "name": "copilot: multi-line",
+          "input": {
+            "agent": "copilot",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "copilot",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "copilot: short date stamp",
+          "input": {
+            "agent": "copilot",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "copilot",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "copilot: not a date stamp, fallback fails",
+          "input": {
+            "agent": "copilot",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "copilot",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "copilot: date stamp then word",
+          "input": {
+            "agent": "copilot",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "copilot",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "copilot: date stamp then dot",
+          "input": {
+            "agent": "copilot",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "copilot",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "copilot: empty output",
+          "input": {
+            "agent": "copilot",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "copilot",
+            "available": true,
+            "version": "",
+            "command": [
+              "copilot"
+            ]
+          }
+        },
+        {
+          "name": "pi: answers",
+          "input": {
+            "agent": "pi",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "pi",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "pi: fails",
+          "input": {
+            "agent": "pi",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "pi",
+            "available": false
+          }
+        },
+        {
+          "name": "pi: multi-line",
+          "input": {
+            "agent": "pi",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "pi",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "pi: short date stamp",
+          "input": {
+            "agent": "pi",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "pi",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "pi: not a date stamp, fallback fails",
+          "input": {
+            "agent": "pi",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "pi",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "pi: date stamp then word",
+          "input": {
+            "agent": "pi",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "pi",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "pi: date stamp then dot",
+          "input": {
+            "agent": "pi",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "pi",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "pi: empty output",
+          "input": {
+            "agent": "pi",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "pi",
+            "available": true,
+            "version": "",
+            "command": [
+              "pi"
+            ]
+          }
+        },
+        {
+          "name": "qwen: answers",
+          "input": {
+            "agent": "qwen",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "qwen",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "qwen: fails",
+          "input": {
+            "agent": "qwen",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "qwen",
+            "available": false
+          }
+        },
+        {
+          "name": "qwen: multi-line",
+          "input": {
+            "agent": "qwen",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "qwen",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "qwen: short date stamp",
+          "input": {
+            "agent": "qwen",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "qwen",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "qwen: not a date stamp, fallback fails",
+          "input": {
+            "agent": "qwen",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "qwen",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "qwen: date stamp then word",
+          "input": {
+            "agent": "qwen",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "qwen",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "qwen: date stamp then dot",
+          "input": {
+            "agent": "qwen",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "qwen",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "qwen: empty output",
+          "input": {
+            "agent": "qwen",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "qwen",
+            "available": true,
+            "version": "",
+            "command": [
+              "qwen"
+            ]
+          }
+        },
+        {
+          "name": "droid: answers",
+          "input": {
+            "agent": "droid",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "droid",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "droid: fails",
+          "input": {
+            "agent": "droid",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "droid",
+            "available": false
+          }
+        },
+        {
+          "name": "droid: multi-line",
+          "input": {
+            "agent": "droid",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "droid",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "droid: short date stamp",
+          "input": {
+            "agent": "droid",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "droid",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "droid: not a date stamp, fallback fails",
+          "input": {
+            "agent": "droid",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "droid",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "droid: date stamp then word",
+          "input": {
+            "agent": "droid",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "droid",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "droid: date stamp then dot",
+          "input": {
+            "agent": "droid",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "droid",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "droid: empty output",
+          "input": {
+            "agent": "droid",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "droid",
+            "available": true,
+            "version": "",
+            "command": [
+              "droid"
+            ]
+          }
+        },
+        {
+          "name": "cursor: answers",
+          "input": {
+            "agent": "cursor",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor: fails",
+          "input": {
+            "agent": "cursor",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor: multi-line",
+          "input": {
+            "agent": "cursor",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor: date stamp",
+          "input": {
+            "agent": "cursor",
+            "own": "2026.10.01-abc123\n",
+            "fallback": "2026.1.1-x"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01-abc123",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: short date stamp",
+          "input": {
+            "agent": "cursor",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: not a date stamp, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "own": "1.0.0\n",
+            "fallback": "2026.09.30-f00\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.09.30-f00",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: not a date stamp, fallback fails",
+          "input": {
+            "agent": "cursor",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor: fails, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "own": null,
+            "fallback": "cursor-agent 1\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "cursor-agent 1",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: date stamp prefix",
+          "input": {
+            "agent": "cursor",
+            "own": "v2026.10.01\n",
+            "fallback": "2026.10.01\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: date stamp then word",
+          "input": {
+            "agent": "cursor",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor: date stamp then dot",
+          "input": {
+            "agent": "cursor",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor: empty output",
+          "input": {
+            "agent": "cursor",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "deepseek: answers",
+          "input": {
+            "agent": "deepseek",
+            "own": "1.2.3\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "deepseek",
+            "available": true,
+            "version": "1.2.3",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: fails",
+          "input": {
+            "agent": "deepseek",
+            "own": null,
+            "fallback": null
+          },
+          "expect": {
+            "name": "deepseek",
+            "available": false
+          }
+        },
+        {
+          "name": "deepseek: multi-line",
+          "input": {
+            "agent": "deepseek",
+            "own": "  tool v2\nbuild 7\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "deepseek",
+            "available": true,
+            "version": "tool v2",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: short date stamp",
+          "input": {
+            "agent": "deepseek",
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "deepseek",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: not a date stamp, fallback fails",
+          "input": {
+            "agent": "deepseek",
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "deepseek",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: date stamp then word",
+          "input": {
+            "agent": "deepseek",
+            "own": "2026.10.01x\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "deepseek",
+            "available": true,
+            "version": "2026.10.01x",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: date stamp then dot",
+          "input": {
+            "agent": "deepseek",
+            "own": "2026.10.01.5\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "deepseek",
+            "available": true,
+            "version": "2026.10.01.5",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "deepseek: empty output",
+          "input": {
+            "agent": "deepseek",
+            "own": "",
+            "fallback": null
+          },
+          "expect": {
+            "name": "deepseek",
+            "available": true,
+            "version": "",
+            "command": [
+              "dsh"
+            ]
+          }
+        },
+        {
+          "name": "cursor binary agent: date stamp",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "agent"
+            },
+            "own": "2026.10.01-abc123\n",
+            "fallback": "2026.1.1-x"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01-abc123",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor binary agent: short date stamp",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "agent"
+            },
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor binary agent: not a date stamp, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "agent"
+            },
+            "own": "1.0.0\n",
+            "fallback": "2026.09.30-f00\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.09.30-f00",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor binary agent: not a date stamp, fallback fails",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "agent"
+            },
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor binary agent: fails, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "agent"
+            },
+            "own": null,
+            "fallback": "cursor-agent 1\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "cursor-agent 1",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor binary agent: date stamp prefix",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "agent"
+            },
+            "own": "v2026.10.01\n",
+            "fallback": "2026.10.01\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor command agent: date stamp",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent"
+              ]
+            },
+            "own": "2026.10.01-abc123\n",
+            "fallback": "2026.1.1-x"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01-abc123",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor command agent: short date stamp",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent"
+              ]
+            },
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor command agent: not a date stamp, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent"
+              ]
+            },
+            "own": "1.0.0\n",
+            "fallback": "2026.09.30-f00\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.09.30-f00",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor command agent: not a date stamp, fallback fails",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent"
+              ]
+            },
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor command agent: fails, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent"
+              ]
+            },
+            "own": null,
+            "fallback": "cursor-agent 1\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "cursor-agent 1",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor command agent: date stamp prefix",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent"
+              ]
+            },
+            "own": "v2026.10.01\n",
+            "fallback": "2026.10.01\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor other binary: date stamp",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "cursor-agent"
+            },
+            "own": "2026.10.01-abc123\n",
+            "fallback": "2026.1.1-x"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01-abc123",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor other binary: short date stamp",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "cursor-agent"
+            },
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor other binary: not a date stamp, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "cursor-agent"
+            },
+            "own": "1.0.0\n",
+            "fallback": "2026.09.30-f00\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor other binary: not a date stamp, fallback fails",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "cursor-agent"
+            },
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor other binary: fails, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "cursor-agent"
+            },
+            "own": null,
+            "fallback": "cursor-agent 1\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor other binary: date stamp prefix",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "binary": "cursor-agent"
+            },
+            "own": "v2026.10.01\n",
+            "fallback": "2026.10.01\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "v2026.10.01",
+            "command": [
+              "cursor-agent"
+            ]
+          }
+        },
+        {
+          "name": "cursor longer command: date stamp",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent",
+                "--x"
+              ]
+            },
+            "own": "2026.10.01-abc123\n",
+            "fallback": "2026.1.1-x"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.10.01-abc123",
+            "command": [
+              "agent",
+              "--x"
+            ]
+          }
+        },
+        {
+          "name": "cursor longer command: short date stamp",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent",
+                "--x"
+              ]
+            },
+            "own": "2026.1.2\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "2026.1.2",
+            "command": [
+              "agent",
+              "--x"
+            ]
+          }
+        },
+        {
+          "name": "cursor longer command: not a date stamp, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent",
+                "--x"
+              ]
+            },
+            "own": "1.0.0\n",
+            "fallback": "2026.09.30-f00\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "agent",
+              "--x"
+            ]
+          }
+        },
+        {
+          "name": "cursor longer command: not a date stamp, fallback fails",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent",
+                "--x"
+              ]
+            },
+            "own": "1.0.0\n",
+            "fallback": null
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "1.0.0",
+            "command": [
+              "agent",
+              "--x"
+            ]
+          }
+        },
+        {
+          "name": "cursor longer command: fails, fallback answers",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent",
+                "--x"
+              ]
+            },
+            "own": null,
+            "fallback": "cursor-agent 1\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": false
+          }
+        },
+        {
+          "name": "cursor longer command: date stamp prefix",
+          "input": {
+            "agent": "cursor",
+            "options": {
+              "command": [
+                "agent",
+                "--x"
+              ]
+            },
+            "own": "v2026.10.01\n",
+            "fallback": "2026.10.01\n"
+          },
+          "expect": {
+            "name": "cursor",
+            "available": true,
+            "version": "v2026.10.01",
+            "command": [
+              "agent",
+              "--x"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

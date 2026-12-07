@@ -1,0 +1,4189 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "classify_failure": {
+      "description": "Why a provider refused a run, from its output alone. Reset times are read at 2026-10-07T12:00:00Z (or the case's own `now`), in UTC. `null` when there is no cause.",
+      "cases": [
+        {
+          "name": "cursor: failure text from the tests",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "",
+              "exitCode": 3
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"usage limit reached|1791374400\"}",
+              "stderr": "",
+              "exitCode": 0
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (2)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Claude AI usage limit reached|1791374400\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T12:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (3)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"5-hour limit reached ∙ resets 3pm (America/Los_Angeles)\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T22:00:00.000Z",
+            "limit": "5-hour limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (4)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"You've hit your limit\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (5)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Number of request tokens has exceeded your per-minute rate limit\"}}",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "rate limited (429)"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (6)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Invalid API key · Please run /login\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (7)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"API Error: 401 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"authentication_error\\\"}}\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (8)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"OAuth token has expired\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (9)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"x\",\"api_error_status\":401,\"num_turns\":1}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (10)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Your credit balance is too low to access the API\",\"api_error_status\":402,\"num_turns\":1}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (11)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"x\",\"api_error_status\":402}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (12)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"billing_error: add credit\",\"num_turns\":1}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (13)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"insufficient credit\",\"num_turns\":1}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (14)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"You have reached your specified API usage limits\",\"api_error_status\":429}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (15)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Reached the monthly limit for this workspace\",\"api_error_status\":429}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (16)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 402 credit balance is too low",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (17)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 429 Claude AI usage limit reached|1791374400",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T12:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (18)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"You've hit your usage limit ∙ resets 7pm\",\"api_error_status\":429}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T19:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (19)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"credit balance is too low; invalid api key\"}]}}\n{\"type\":\"result\",\"is_error\":false,\"result\":\"credit balance is too low\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (20)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Request rejected\",\"api_error_status\":429}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "rate limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (21)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"\",\"num_turns\":5}",
+              "stderr": "OAuth token has expired",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (22)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"invalid api key\",\"num_turns\":5}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (23)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"rate_limit_error: exceeded your per-minute rate limit\",\"api_error_status\":429,\"num_turns\":1}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "rate limited (429)"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (24)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"the credit balance is too low (quoted from a file)\",\"num_turns\":5}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (25)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"the upstream returned API Error: 401 and the client retried on 429 too many requests\",\"num_turns\":5}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (26)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Request rejected\",\"num_turns\":5,\"api_error_status\":429}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "rate limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (27)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Error: tool crashed\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (28)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "spawn claude ENOENT",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (29)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"I added retry logic for rate_limit_error and 429 responses.\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (30)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"I added retry logic for rate_limit_error and 429 responses.\"}",
+              "stderr": "usage limit reached",
+              "exitCode": 0
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (31)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "Claude AI usage limit reached|1791374400\n",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T12:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (32)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "[{\"type\":\"system\"},{\"type\":\"result\",\"is_error\":true,\"result\":\"5-hour limit reached ∙ resets 3pm (UTC)\"}]",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T15:00:00.000Z",
+            "limit": "5-hour limit"
+          }
+        },
+        {
+          "name": "claude: failure text from the tests (33)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit reached. Try again in 2 hours 13 minutes.",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T14:13:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit",
+              "exitCode": 0
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: failure text from the tests (2)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"t\"}\n{\"type\":\"turn.failed\",\"error\":{\"message\":\"You've hit your usage limit. Upgrade to Pro or try again in 2 hours 13 minutes.\"}}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T14:13:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (3)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "ERROR: You've hit your usage limit. Try again at 3:45 PM.",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T15:45:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (4)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"error\",\"message\":\"stream error: exceeded retry limit, last status: 429 Too Many Requests\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "rate limited (429)"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (5)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "ERROR: 401 Unauthorized: invalid token",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (6)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "Not logged in. Run codex login.",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (7)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"turn.failed\",\"error\":{\"message\":\"unexpected status 401 Unauthorized: Incorrect API key provided\"}}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (8)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"turn.failed\",\"error\":{\"message\":\"You exceeded your current quota, please check your plan and billing details.\"}}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (9)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"turn.failed\",\"error\":{\"message\":\"insufficient_quota\"}}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (10)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"turn.failed\",\"error\":{\"message\":\"Billing hard limit has been reached\"}}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (11)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"turn.failed\",\"error\":{\"message\":\"unexpected status 402 Payment Required\"}}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (12)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"turn.failed\",\"error\":{\"message\":\"429 Too Many Requests: insufficient_quota\"}}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "codex: failure text from the tests (13)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Handled the 429 Too Many Requests and insufficient_quota case.\"}}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: failure text from the tests (14)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"err",
+              "stderr": "boom",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: failure text from the tests (15)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"error\",\"message\":\"429 Too Many Requests\"}\n{\"type\":\"turn.completed\"}",
+              "stderr": "",
+              "exitCode": 0
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: failure text from the tests (2)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "The API key is invalid",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "cursor: failure text from the tests (3)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "Authentication required. Run agent login.",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "cursor: failure text from the tests (4)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Not logged in\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "cursor: failure text from the tests (5)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "You are out of credits",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: failure text from the tests (6)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"usage limit reached\"}",
+              "stderr": "",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: failure text from the tests (7)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "quota",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: failure text from the tests (8)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit exceeded for this per-minute quota",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: failure text from the tests (9)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Quota exceeded",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: failure text from the tests (10)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"quota is a word\"}",
+              "stderr": "",
+              "exitCode": 0
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: failure text from the tests (11)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "boom",
+              "exitCode": 1
+            },
+            "now": "2026-10-07T12:00:00.000Z"
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: failure text from the tests (34)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": 1,
+              "stderr": 2,
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: failure text from the tests (16)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit. try again in 1 hour",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T13:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "cursor: run output from the tests",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Shell(*)\"\n    ]\n  }\n}\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (2)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\n  \"editor\": {\n    \"vimMode\": true\n  },\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Shell(*)\"\n    ]\n  }\n}\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (3)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (4)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\n  \"keep\": 1,\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Shell(*)\"\n    ]\n  }\n}\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (5)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Read(**)\"\n    ],\n    \"deny\": [\n      \"Shell(rm)\",\n      \"Shell(*)\"\n    ]\n  }\n}\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"sess-abc\",\"total_cost_usd\":0.05,\"result\":\"hi\",\"usage\":{\"input_tokens\":100,\"output_tokens\":50,\"cache_read_input_tokens\":10,\"cache_creation_input_tokens\":4},\"modelUsage\":{\"claude-haiku-5\":{\"inputTokens\":20,\"outputTokens\":10},\"claude-sonnet-5\":{\"inputTokens\":100,\"outputTokens\":50,\"cacheReadInputTokens\":10,\"cacheCreationInputTokens\":4}}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (2)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "\n  {\"result\":\"x\",\"session_id\":\"s\",\"model\":\"ignored\"}  \n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (3)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"result\":\"{\\\"a\\\":1}\",\"is_error\":false}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"t-1\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"done\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":200,\"output_tokens\":80,\"cached_input_tokens\":30}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (2)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"trunc\n{\"msg\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":5,\"output_tokens\":6,\"cached_input_tokens\":1}}}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (6)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"is_error\":false,\"result\":\"ok\",\"session_id\":\"c-1\",\"usage\":{\"inputTokens\":7,\"outputTokens\":8,\"cacheReadTokens\":9,\"cacheWriteTokens\":10}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (4)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": " hello \n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (5)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"system\",\"model\":\"claude-sonnet-5\"}\n{\"type\":\"result\",\"is_error\":false,\"result\":\"fin\",\"session_id\":\"s\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (6)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (7)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "not json at all",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (8)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"trunc",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (9)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "[1,",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (10)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "null",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (11)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "42",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (3)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (4)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "not json at all",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (5)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"trunc",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (6)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "[1,",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (7)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "null",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (8)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "42",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (7)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "not json at all",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (8)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"trunc",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (9)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "[1,",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (10)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "null",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (11)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "42",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "{\"type\":\"session\",\"version\":3,\"id\":\"01a14dce-5fdd-74c9-8f43-7b0b34f0b33e\",\"timestamp\":\"2026-10-18T06:58:53.022Z\",\"cwd\":\"/w\"}\n{\"type\":\"agent_start\"}\n{\"type\":\"turn_start\"}\n{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"say hi\"}],\"timestamp\":1792306733118}}\n{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"pong\"}],\"api\":\"openai-completions\",\"provider\":\"mock\",\"model\":\"mock-model\",\"usage\":{\"input\":11,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":14,\"cost\":{\"input\":0.000033,\"output\":0.000045,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.000078}},\"stopReason\":\"stop\",\"timestamp\":1792306733151,\"responseId\":\"chatcmpl-mock\",\"rawStopReason\":\"stop\",\"durationMs\":57,\"thinkingLevel\":\"medium\"}}\n{\"type\":\"agent_settled\",\"aborted\":false}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (2)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "{\"type\":\"session\",\"version\":3,\"id\":\"01a14dcb-1cd5-7380-8d0d-0af3d525733c\",\"timestamp\":\"2026-10-18T06:55:19.254Z\",\"cwd\":\"/w\"}\n{\"type\":\"agent_start\"}\n{\"type\":\"turn_start\"}\n{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"run echo\"}],\"timestamp\":1792306519336}}\n{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"call_1\",\"name\":\"bash\",\"arguments\":{\"command\":\"echo hi-from-tool\"}}],\"api\":\"openai-completions\",\"provider\":\"mock\",\"model\":\"mock-model\",\"usage\":{\"input\":11,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":14,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"toolUse\",\"timestamp\":1792306519359,\"responseId\":\"chatcmpl-mock\",\"rawStopReason\":\"tool_calls\",\"durationMs\":47,\"thinkingLevel\":\"medium\"}}\n{\"type\":\"tool_execution_start\",\"toolCallId\":\"call_1\",\"toolName\":\"bash\",\"args\":{\"command\":\"echo hi-from-tool\"}}\n{\"type\":\"tool_execution_end\",\"toolCallId\":\"call_1\",\"toolName\":\"bash\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"hi-from-tool\\n\"}],\"structuredContent\":{\"output\":\"hi-from-tool\\n\",\"truncated\":false,\"exit_code\":0,\"wall_time_seconds\":0}},\"isError\":false,\"durationMs\":11}\n{\"type\":\"message_end\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"call_1\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"hi-from-tool\\n\"}],\"isError\":false,\"durationMs\":11,\"timestamp\":1792306519422}}\n{\"type\":\"turn_start\"}\n{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"api\":\"openai-completions\",\"provider\":\"mock\",\"model\":\"mock-model\",\"usage\":{\"input\":11,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":14,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"stop\",\"timestamp\":1792306519425,\"responseId\":\"chatcmpl-mock\",\"rawStopReason\":\"stop\",\"durationMs\":7,\"thinkingLevel\":\"medium\"}}\n{\"type\":\"agent_settled\",\"aborted\":false}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (3)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "{\"type\":\"session\",\"version\":3,\"id\":\"01a14dcb-86f8-7440-9d71-0a41092489e5\",\"timestamp\":\"2026-10-18T06:55:46.425Z\",\"cwd\":\"/w\"}\n{\"type\":\"agent_start\"}\n{\"type\":\"turn_start\"}\n{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}],\"timestamp\":1792306546489}}\n{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"broken\",\"model\":\"mock-model\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"error\",\"timestamp\":1792306546509,\"errorMessage\":\"Connection error.\",\"durationMs\":2,\"thinkingLevel\":\"off\"}}\n{\"type\":\"auto_retry_start\",\"attempt\":1,\"maxAttempts\":3,\"delayMs\":2000,\"errorMessage\":\"Connection error.\"}\n{\"type\":\"agent_start\"}\n{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"broken\",\"model\":\"mock-model\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"error\",\"timestamp\":1792306548533,\"errorMessage\":\"Connection error.\",\"durationMs\":2,\"thinkingLevel\":\"off\"}}\n{\"type\":\"agent_end\",\"messages\":[],\"willRetry\":false}\n{\"type\":\"auto_retry_end\",\"success\":false,\"attempt\":3,\"finalError\":\"Connection error.\"}\n{\"type\":\"agent_settled\",\"aborted\":false}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (4)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "",
+              "stderr": "Error: Model \"nosuch/zzz\" not found. Use --list-models to see available models.\n",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (5)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "{\"type\":\"session\",\"version\":3,\"id\":\"01a14dce-5fdd-74c9-8f43-7b0b34f0b33e\",\"timestamp\":\"2026-10-18T06:58:53.022Z\",\"cwd\":\"/w\"}\n{\"type\":\"agent_start\"}\n{\"type\":\"turn_start\"}\n{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"say hi\"}],\"timestamp\":1792306733118}}\n{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"pong\"}],\"api\":\"openai-completions\",\"provider\":\"mock\",\"model\":\"mock-model\",\"usage\":{\"input\":11,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":14,\"cost\":{\"input\":0.000033,\"output\":0.000045,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.000078}},\"stopReason\":\"stop\",\"timestamp\":1792306733151,\"responseId\":\"chatcmpl-mock\",\"rawStopReason\":\"stop\",\"durationMs\":57,\"thinkingLevel\":\"medium\"}}\n{\"type\":\"agent_settled\",\"aborted\":true}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (6)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "pong\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (7)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "{\"type\":\"session\",\"version\":3,\"id\":\"01a14dce-5fdd-74c9-8f43-7b0b34f0b33e\",\"timestamp\":\"2026-10-18T06:58:53.022Z\",\"cwd\":\"/w\"}\n{\"type\":\"agent_start\"}\n{\"type\":\"turn_start\"}\n{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"say hi\"}],\"timestamp\":1792306733118}}\n{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"a\\\":1}\"}],\"api\":\"openai-completions\",\"provider\":\"mock\",\"model\":\"mock-model\",\"usage\":{\"input\":11,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"reasoning\":0,\"totalTokens\":14,\"cost\":{\"input\":0.000033,\"output\":0.000045,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.000078}},\"stopReason\":\"stop\",\"timestamp\":1792306733151,\"responseId\":\"chatcmpl-mock\",\"rawStopReason\":\"stop\",\"durationMs\":57,\"thinkingLevel\":\"medium\"}}\n{\"type\":\"agent_settled\",\"aborted\":false}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (8)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "{\"type\":\"message_end\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"call_1\",\"toolName\":\"bash\",\"content\":[{\"type\":\"text\",\"text\":\"Tool bash not found\"}],\"details\":{},\"isError\":true,\"timestamp\":1792306526767}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (9)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"plan it\"},{\"type\":\"text\",\"text\":\"ok\"}],\"model\":\"m\",\"usage\":{\"input\":1,\"output\":1,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":2,\"cost\":{\"total\":0}},\"stopReason\":\"stop\",\"timestamp\":1}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (9)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"th_1\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"i1\",\"type\":\"reasoning\",\"text\":\"thinking...\"}}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"i2\",\"type\":\"command_execution\",\"command\":\"ls\",\"aggregated_output\":\"a.ts\",\"exit_code\":0}}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"i3\",\"type\":\"agent_message\",\"text\":\"all done\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":100,\"cached_input_tokens\":40,\"output_tokens\":25}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (10)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "progress noise",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (11)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"id\":\"0\",\"msg\":{\"type\":\"agent_message\",\"message\":\"legacy answer\"}}\n{\"id\":\"1\",\"msg\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":7,\"output_tokens\":3}}}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (12)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"th_2\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"i0\",\"type\":\"error\",\"message\":\"`[features].codex_hooks` is deprecated.\"}}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"i1\",\"type\":\"agent_message\",\"text\":\"pong\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (13)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"thread.started\",\"thread_id\":\"th_3\"}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"i0\",\"type\":\"error\",\"message\":\"auth expired\"}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (14)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"item.completed\",\"item\":{\"id\":\"c1\",\"type\":\"command_execution\",\"command\":\"false\",\"aggregated_output\":\"\",\"exit_code\":1}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (15)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"item.completed\",\"item\":{\"id\":\"f1\",\"type\":\"file_change\",\"changes\":[{\"path\":\"a.ts\",\"kind\":\"update\"}]}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (16)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"item.completed\",\"item\":{\"id\":\"m1\",\"type\":\"mcp_tool_call\",\"tool\":\"search\",\"arguments\":{\"q\":\"x\"}}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (17)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"item.completed\",\"item\":{\"id\":\"m2\",\"type\":\"mcp_tool_call\",\"arguments\":{}}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (18)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"item.completed\",\"item\":{\"id\":\"w1\",\"type\":\"web_search\",\"query\":\"bun test\"}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (19)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"item.completed\",\"item\":{\"id\":\"x\",\"type\":\"something_new\"}}\n{\"type\":\"turn.started\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (20)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "noise",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (21)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"turn.failed\",\"error\":{\"message\":\"rate limited\"}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (22)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"error\",\"message\":\"boom\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (23)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"error\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (24)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"turn.failed\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (25)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"id\":\"0\",\"msg\":{\"type\":\"error\",\"message\":\"legacy failure\"}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (26)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"item.completed\",\"item\":{\"id\":\"a\",\"type\":\"agent_message\",\"text\":\"{\\\"ok\\\":true}\"}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (12)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"hello there\",\"session_id\":\"abc-123\",\"total_cost_usd\":0.0042,\"num_turns\":1,\"duration_ms\":2000,\"usage\":{\"input_tokens\":10,\"output_tokens\":20,\"cache_read_input_tokens\":5,\"cache_creation_input_tokens\":2}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (13)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"error_during_execution\",\"is_error\":true,\"result\":\"boom\",\"session_id\":\"s\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (14)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"result\":\"{}\",\"structured_output\":{\"a\":1}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (15)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"result\":\"```json\\n{\\\"b\\\":2}\\n```\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (16)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"partial\"}]}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (17)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"main\"}]}}\n{\"type\":\"user\",\"parent_tool_use_id\":\"call_1\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"SUBAGENT PROMPT\"}]}}\n{\"type\":\"assistant\",\"parent_tool_use_id\":\"call_1\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"sub answer\"}]}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"main\",\"session_id\":\"s\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (18)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\",\"model\":\"claude-fable-5\"}\n{\"type\":\"assistant\",\"message\":{\"model\":\"claude-fable-5\",\"content\":[{\"type\":\"text\",\"text\":\"let me check\"},{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Read\",\"input\":{\"file\":\"a.ts\"}}]}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"file body\",\"is_error\":false}]}}\n{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"session_id\":\"s1\",\"total_cost_usd\":0.01,\"usage\":{\"input_tokens\":1,\"output_tokens\":2}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (19)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "\"text\"",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (12)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"duration_ms\":89,\"duration_api_ms\":89,\"result\":\"hello from cursor\",\"session_id\":\"a92469e7-e533-4af3-8cc5-c6ca2c87a0ea\",\"request_id\":\"12e23c54-e856-4242-b01d-d166f1a09a43\",\"usage\":{\"inputTokens\":15,\"outputTokens\":7,\"cacheReadTokens\":100,\"cacheWriteTokens\":5}}\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (13)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"duration_ms\":89,\"duration_api_ms\":89,\"result\":\"hello from cursor\",\"session_id\":\"a92469e7-e533-4af3-8cc5-c6ca2c87a0ea\",\"request_id\":\"12e23c54-e856-4242-b01d-d166f1a09a43\",\"usage\":{\"inputTokens\":15,\"outputTokens\":7,\"cacheReadTokens\":100,\"cacheWriteTokens\":5}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (14)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"{\\\"a\\\":1}\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (15)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "It printed hi.\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (16)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"system\",\"subtype\":\"init\",\"apiKeySource\":\"env\",\"cwd\":\"/tmp/ws\",\"session_id\":\"44d49da4-4b70-497c-8159-9c23e68f5d9c\",\"model\":\"Mock Model\",\"permissionMode\":\"default\"}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"run echo hi\"}]},\"session_id\":\"44d49da4-4b70-497c-8159-9c23e68f5d9c\"}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Running it.\"}]},\"session_id\":\"44d49da4-4b70-497c-8159-9c23e68f5d9c\",\"model_call_id\":\"mc_1\",\"timestamp_ms\":1792307171653}\n{\"type\":\"tool_call\",\"subtype\":\"started\",\"call_id\":\"tool_1\",\"tool_call\":{\"shellToolCall\":{\"args\":{\"command\":\"echo hi\",\"workingDirectory\":\"/tmp\",\"timeout\":30000}},\"hookAdditionalContexts\":[]},\"model_call_id\":\"mc_1\",\"session_id\":\"44d49da4-4b70-497c-8159-9c23e68f5d9c\",\"timestamp_ms\":1792307171654}\n{\"type\":\"tool_call\",\"subtype\":\"completed\",\"call_id\":\"tool_1\",\"tool_call\":{\"shellToolCall\":{\"args\":{\"command\":\"echo hi\",\"workingDirectory\":\"/tmp\",\"timeout\":30000},\"result\":{\"success\":{\"command\":\"echo hi\",\"workingDirectory\":\"/tmp\",\"exitCode\":0,\"signal\":\"\",\"stdout\":\"hi\\n\",\"stderr\":\"\",\"executionTime\":81},\"sandboxPolicy\":{\"type\":\"TYPE_INSECURE_NONE\"}}},\"hookAdditionalContexts\":[]},\"model_call_id\":\"mc_1\",\"session_id\":\"44d49da4-4b70-497c-8159-9c23e68f5d9c\",\"timestamp_ms\":1792307171722}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"It printed hi.\"}]},\"session_id\":\"44d49da4-4b70-497c-8159-9c23e68f5d9c\"}\n{\"type\":\"result\",\"subtype\":\"success\",\"duration_ms\":123,\"duration_api_ms\":123,\"is_error\":false,\"result\":\"Running it.It printed hi.\",\"session_id\":\"44d49da4-4b70-497c-8159-9c23e68f5d9c\",\"request_id\":\"2c07b9be-a26f-461d-8610-1fab766e5870\",\"usage\":{\"inputTokens\":15,\"outputTokens\":7,\"cacheReadTokens\":100,\"cacheWriteTokens\":5}}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (17)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"tool_call\",\"subtype\":\"completed\",\"call_id\":\"tool_1\",\"tool_call\":{\"shellToolCall\":{\"args\":{\"command\":\"echo hi\"},\"result\":{\"rejected\":{\"command\":\"echo hi\",\"workingDirectory\":\"/w\",\"reason\":\"\",\"isReadonly\":false}}}}}\n{\"type\":\"tool_call\",\"subtype\":\"completed\",\"call_id\":\"tool_2\",\"tool_call\":{\"shellToolCall\":{\"args\":{\"command\":\"echo hi\"},\"result\":{\"spawnError\":{\"command\":\"echo hi\",\"workingDirectory\":\"/w\",\"error\":\"spawn /bin/bash ENOENT\"}}}}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"done\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (18)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"thinking\",\"subtype\":\"delta\",\"text\":\"let me \"}\n{\"type\":\"thinking\",\"subtype\":\"delta\",\"text\":\"think\"}\n{\"type\":\"thinking\",\"subtype\":\"completed\"}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"ok\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (19)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Connection lost, reconnecting to http://127.0.0.1:8805 (attempt 1)...\nRetry attempt 1...\nRetriableError: [resource_exhausted] mock: usage limit reached\n",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: run output from the tests (20)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Cannot use this model: nope-model. Available models: mock-model\n",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (21)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"system\",\"subtype\":\"init\",\"apiKeySource\":\"env\",\"cwd\":\"/tmp/ws\",\"session_id\":\"eb6e80e0-c391-45f8-9fe1-c280c84c7e11\",\"model\":\"Mock Model\",\"permissionMode\":\"default\"}\n{\"type\":\"connection\",\"subtype\":\"reconnecting\",\"session_id\":\"eb6e80e0-c391-45f8-9fe1-c280c84c7e11\",\"timestamp_ms\":1792306967837,\"attempt\":1,\"endpoint_url\":\"http://127.0.0.1:8805\"}\n{\"type\":\"retry\",\"subtype\":\"starting\",\"session_id\":\"eb6e80e0-c391-45f8-9fe1-c280c84c7e11\",\"timestamp_ms\":1792306969967,\"attempt\":1,\"is_resume\":false}",
+              "stderr": "RetriableError: [resource_exhausted] mock: usage limit reached\n",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: run output from the tests (22)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"system\",\"subtype\":\"init\",\"apiKeySource\":\"env\",\"cwd\":\"/tmp/ws\",\"session_id\":\"eb6e80e0-c391-45f8-9fe1-c280c84c7e11\",\"model\":\"Mock Model\",\"permissionMode\":\"default\"}\n{\"type\":\"connection\",\"subtype\":\"reconnecting\",\"session_id\":\"eb6e80e0-c391-45f8-9fe1-c280c84c7e11\",\"timestamp_ms\":1792306967837,\"attempt\":1,\"endpoint_url\":\"http://127.0.0.1:8805\"}\n{\"type\":\"retry\",\"subtype\":\"starting\",\"session_id\":\"eb6e80e0-c391-45f8-9fe1-c280c84c7e11\",\"timestamp_ms\":1792306969967,\"attempt\":1,\"is_resume\":false}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (23)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "\n⚠ Workspace Trust Required\n\n  Do you trust the contents of this directory?\n\n  To proceed, you can either:\n    • Pass --trust, --yolo, or -f if you trust this directory\n",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (24)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "\"text\"",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (25)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "true",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (26)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "not json",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (20)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "not json at all\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (21)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "[1,2]",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (22)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"resu",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: run output from the tests (23)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "\n\n  \n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (27)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "not json at all\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (28)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "[1,2]",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (29)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"resu",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: run output from the tests (30)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "\n\n  \n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (10)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (11)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "not json at all\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (12)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "[1,2]",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (13)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "null",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (14)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"resu",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi: run output from the tests (15)",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "\n\n  \n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (27)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "not json at all\n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (28)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "[1,2]",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (29)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\":\"result\",\"resu",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: run output from the tests (30)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "\n\n  \n",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr You've hit your usage limit · resets 3pm (America/",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "You've hit your usage limit · resets 3pm (America/Los_Angeles)",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T22:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: json result You've hit your usage limit · resets 3pm (America/",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"You've hit your usage limit \\u00b7 resets 3pm (America/Los_Angeles)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T22:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: stderr You've hit your usage limit · resets 3pm (America/",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "You've hit your usage limit · resets 3pm (America/Los_Angeles)",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T22:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result You've hit your usage limit · resets 3pm (America/",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"You've hit your usage limit \\u00b7 resets 3pm (America/Los_Angeles)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr You've hit your usage limit · resets 3pm (America/",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "You've hit your usage limit · resets 3pm (America/Los_Angeles)",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result You've hit your usage limit · resets 3pm (America/",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"You've hit your usage limit \\u00b7 resets 3pm (America/Los_Angeles)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr You've hit your limit · resets 3pm",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "You've hit your limit · resets 3pm",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T15:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: json result You've hit your limit · resets 3pm",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"You've hit your limit \\u00b7 resets 3pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T15:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: stderr You've hit your limit · resets 3pm",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "You've hit your limit · resets 3pm",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result You've hit your limit · resets 3pm",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"You've hit your limit \\u00b7 resets 3pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr You've hit your limit · resets 3pm",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "You've hit your limit · resets 3pm",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result You've hit your limit · resets 3pm",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"You've hit your limit \\u00b7 resets 3pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr Claude AI usage limit reached|1791380000",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "Claude AI usage limit reached|1791380000",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T13:33:20.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: json result Claude AI usage limit reached|1791380000",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Claude AI usage limit reached|1791380000\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T13:33:20.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: stderr Claude AI usage limit reached|1791380000",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "Claude AI usage limit reached|1791380000",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T13:33:20.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result Claude AI usage limit reached|1791380000",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Claude AI usage limit reached|1791380000\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr Claude AI usage limit reached|1791380000",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Claude AI usage limit reached|1791380000",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result Claude AI usage limit reached|1791380000",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Claude AI usage limit reached|1791380000\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr usage limit reached|abc",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit reached|abc",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "claude: json result usage limit reached|abc",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit reached|abc\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: stderr usage limit reached|abc",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit reached|abc",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result usage limit reached|abc",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit reached|abc\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr usage limit reached|abc",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit reached|abc",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result usage limit reached|abc",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit reached|abc\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr Weekly limit reached ∙ resets Oct 20, 5:30am (Euro",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "Weekly limit reached ∙ resets Oct 20, 5:30am (Europe/Paris)",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-20T03:30:00.000Z",
+            "limit": "weekly limit"
+          }
+        },
+        {
+          "name": "claude: json result Weekly limit reached ∙ resets Oct 20, 5:30am (Euro",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Weekly limit reached \\u2219 resets Oct 20, 5:30am (Europe/Paris)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-20T03:30:00.000Z",
+            "limit": "weekly limit"
+          }
+        },
+        {
+          "name": "codex: stderr Weekly limit reached ∙ resets Oct 20, 5:30am (Euro",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "Weekly limit reached ∙ resets Oct 20, 5:30am (Europe/Paris)",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result Weekly limit reached ∙ resets Oct 20, 5:30am (Euro",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Weekly limit reached \\u2219 resets Oct 20, 5:30am (Europe/Paris)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr Weekly limit reached ∙ resets Oct 20, 5:30am (Euro",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Weekly limit reached ∙ resets Oct 20, 5:30am (Europe/Paris)",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result Weekly limit reached ∙ resets Oct 20, 5:30am (Euro",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Weekly limit reached \\u2219 resets Oct 20, 5:30am (Europe/Paris)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr rate limit: try again in 2 hours 13 minutes",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 2 hours 13 minutes",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result rate limit: try again in 2 hours 13 minutes",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 2 hours 13 minutes\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr rate limit: try again in 2 hours 13 minutes",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 2 hours 13 minutes",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result rate limit: try again in 2 hours 13 minutes",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 2 hours 13 minutes\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr rate limit: try again in 2 hours 13 minutes",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 2 hours 13 minutes",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result rate limit: try again in 2 hours 13 minutes",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 2 hours 13 minutes\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr rate limit: try again in 45s",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 45s",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result rate limit: try again in 45s",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 45s\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr rate limit: try again in 45s",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 45s",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result rate limit: try again in 45s",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 45s\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr rate limit: try again in 45s",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 45s",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result rate limit: try again in 45s",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 45s\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr rate limit: try again in 1.5 hours",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 1.5 hours",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result rate limit: try again in 1.5 hours",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 1.5 hours\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr rate limit: try again in 1.5 hours",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 1.5 hours",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result rate limit: try again in 1.5 hours",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 1.5 hours\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr rate limit: try again in 1.5 hours",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit: try again in 1.5 hours",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result rate limit: try again in 1.5 hours",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit: try again in 1.5 hours\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr rate limit exceeded, try again at Oct 20th, 2026 3",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit exceeded, try again at Oct 20th, 2026 3:15 PM",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result rate limit exceeded, try again at Oct 20th, 2026 3",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit exceeded, try again at Oct 20th, 2026 3:15 PM\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr rate limit exceeded, try again at Oct 20th, 2026 3",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit exceeded, try again at Oct 20th, 2026 3:15 PM",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-20T15:15:00.000Z",
+            "limit": "rate limit"
+          }
+        },
+        {
+          "name": "codex: json result rate limit exceeded, try again at Oct 20th, 2026 3",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit exceeded, try again at Oct 20th, 2026 3:15 PM\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr rate limit exceeded, try again at Oct 20th, 2026 3",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit exceeded, try again at Oct 20th, 2026 3:15 PM",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result rate limit exceeded, try again at Oct 20th, 2026 3",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit exceeded, try again at Oct 20th, 2026 3:15 PM\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr rate limit exceeded, try again at 11:59 PM",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit exceeded, try again at 11:59 PM",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result rate limit exceeded, try again at 11:59 PM",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit exceeded, try again at 11:59 PM\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr rate limit exceeded, try again at 11:59 PM",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit exceeded, try again at 11:59 PM",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T23:59:00.000Z",
+            "limit": "rate limit"
+          }
+        },
+        {
+          "name": "codex: json result rate limit exceeded, try again at 11:59 PM",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit exceeded, try again at 11:59 PM\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr rate limit exceeded, try again at 11:59 PM",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "rate limit exceeded, try again at 11:59 PM",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result rate limit exceeded, try again at 11:59 PM",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"rate limit exceeded, try again at 11:59 PM\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr usage limit hit; resets 12am",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 12am",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result usage limit hit; resets 12am",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 12am\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr usage limit hit; resets 12am",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 12am",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-08T00:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result usage limit hit; resets 12am",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 12am\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr usage limit hit; resets 12am",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 12am",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result usage limit hit; resets 12am",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 12am\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr usage limit hit; resets 12pm",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 12pm",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result usage limit hit; resets 12pm",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 12pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr usage limit hit; resets 12pm",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 12pm",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-08T12:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result usage limit hit; resets 12pm",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 12pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr usage limit hit; resets 12pm",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 12pm",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result usage limit hit; resets 12pm",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 12pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr usage limit hit; resets 0:30",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 0:30",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result usage limit hit; resets 0:30",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 0:30\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr usage limit hit; resets 0:30",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 0:30",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result usage limit hit; resets 0:30",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 0:30\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr usage limit hit; resets 0:30",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 0:30",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result usage limit hit; resets 0:30",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 0:30\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr usage limit hit; resets 25:00",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 25:00",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result usage limit hit; resets 25:00",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 25:00\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr usage limit hit; resets 25:00",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 25:00",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result usage limit hit; resets 25:00",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 25:00\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr usage limit hit; resets 25:00",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets 25:00",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result usage limit hit; resets 25:00",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets 25:00\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr usage limit hit; resets Feb 30 3pm",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets Feb 30 3pm",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result usage limit hit; resets Feb 30 3pm",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets Feb 30 3pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr usage limit hit; resets Feb 30 3pm",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets Feb 30 3pm",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2027-03-02T15:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result usage limit hit; resets Feb 30 3pm",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets Feb 30 3pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr usage limit hit; resets Feb 30 3pm",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets Feb 30 3pm",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result usage limit hit; resets Feb 30 3pm",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets Feb 30 3pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr usage limit hit; resets Jan 1, 0099 1am",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets Jan 1, 0099 1am",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result usage limit hit; resets Jan 1, 0099 1am",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets Jan 1, 0099 1am\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr usage limit hit; resets Jan 1, 0099 1am",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets Jan 1, 0099 1am",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "1999-01-01T01:00:00.000Z",
+            "limit": "usage limit"
+          }
+        },
+        {
+          "name": "codex: json result usage limit hit; resets Jan 1, 0099 1am",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets Jan 1, 0099 1am\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr usage limit hit; resets Jan 1, 0099 1am",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "usage limit hit; resets Jan 1, 0099 1am",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "cursor: json result usage limit hit; resets Jan 1, 0099 1am",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"usage limit hit; resets Jan 1, 0099 1am\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: stderr Your session limit resets 9am (Mars/Olympus)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "Your session limit resets 9am (Mars/Olympus)",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result Your session limit resets 9am (Mars/Olympus)",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Your session limit resets 9am (Mars/Olympus)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr Your session limit resets 9am (Mars/Olympus)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "Your session limit resets 9am (Mars/Olympus)",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result Your session limit resets 9am (Mars/Olympus)",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Your session limit resets 9am (Mars/Olympus)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr Your session limit resets 9am (Mars/Olympus)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Your session limit resets 9am (Mars/Olympus)",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result Your session limit resets 9am (Mars/Olympus)",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Your session limit resets 9am (Mars/Olympus)\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr 5-hour limit reached · resets 2:45pm",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "5-hour limit reached · resets 2:45pm",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T14:45:00.000Z",
+            "limit": "5-hour limit"
+          }
+        },
+        {
+          "name": "claude: json result 5-hour limit reached · resets 2:45pm",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"5-hour limit reached \\u00b7 resets 2:45pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2026-10-07T14:45:00.000Z",
+            "limit": "5-hour limit"
+          }
+        },
+        {
+          "name": "codex: stderr 5-hour limit reached · resets 2:45pm",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "5-hour limit reached · resets 2:45pm",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result 5-hour limit reached · resets 2:45pm",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"5-hour limit reached \\u00b7 resets 2:45pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr 5-hour limit reached · resets 2:45pm",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "5-hour limit reached · resets 2:45pm",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result 5-hour limit reached · resets 2:45pm",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"5-hour limit reached \\u00b7 resets 2:45pm\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr Opus weekly limit reached",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "Opus weekly limit reached",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "weekly limit"
+          }
+        },
+        {
+          "name": "claude: json result Opus weekly limit reached",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Opus weekly limit reached\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "weekly limit"
+          }
+        },
+        {
+          "name": "codex: stderr Opus weekly limit reached",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "Opus weekly limit reached",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result Opus weekly limit reached",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Opus weekly limit reached\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr Opus weekly limit reached",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Opus weekly limit reached",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result Opus weekly limit reached",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Opus weekly limit reached\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr Invalid API key · Please run /login",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "Invalid API key · Please run /login",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: json result Invalid API key · Please run /login",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Invalid API key \\u00b7 Please run /login\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "codex: stderr Invalid API key · Please run /login",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "Invalid API key · Please run /login",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "codex: json result Invalid API key · Please run /login",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Invalid API key \\u00b7 Please run /login\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr Invalid API key · Please run /login",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Invalid API key · Please run /login",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "cursor: json result Invalid API key · Please run /login",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Invalid API key \\u00b7 Please run /login\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: stderr OAuth token has expired. Please obtain a new token",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "OAuth token has expired. Please obtain a new token or refresh your existing token.",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: json result OAuth token has expired. Please obtain a new token",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"OAuth token has expired. Please obtain a new token or refresh your existing token.\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "codex: stderr OAuth token has expired. Please obtain a new token",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "OAuth token has expired. Please obtain a new token or refresh your existing token.",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result OAuth token has expired. Please obtain a new token",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"OAuth token has expired. Please obtain a new token or refresh your existing token.\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr OAuth token has expired. Please obtain a new token",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "OAuth token has expired. Please obtain a new token or refresh your existing token.",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result OAuth token has expired. Please obtain a new token",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"OAuth token has expired. Please obtain a new token or refresh your existing token.\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr Credit balance is too low",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "Credit balance is too low",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "claude: json result Credit balance is too low",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Credit balance is too low\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "quota"
+          }
+        },
+        {
+          "name": "codex: stderr Credit balance is too low",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "Credit balance is too low",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result Credit balance is too low",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Credit balance is too low\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr Credit balance is too low",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "Credit balance is too low",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result Credit balance is too low",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"Credit balance is too low\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"ra",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Number of requests has exceeded your rate limit\"}}",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "rate limited (429)"
+          }
+        },
+        {
+          "name": "claude: json result API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"ra",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 429 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"rate_limit_error\\\",\\\"message\\\":\\\"Number of requests has exceeded your rate limit\\\"}}\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": null,
+            "limit": "rate limited (429)"
+          }
+        },
+        {
+          "name": "codex: stderr API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"ra",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Number of requests has exceeded your rate limit\"}}",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"ra",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 429 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"rate_limit_error\\\",\\\"message\\\":\\\"Number of requests has exceeded your rate limit\\\"}}\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"ra",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Number of requests has exceeded your rate limit\"}}",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"ra",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 429 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"rate_limit_error\\\",\\\"message\\\":\\\"Number of requests has exceeded your rate limit\\\"}}\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"au",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "claude: json result API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"au",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 401 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"authentication_error\\\",\\\"message\\\":\\\"invalid x-api-key\\\"}}\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "auth"
+          }
+        },
+        {
+          "name": "codex: stderr API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"au",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"au",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 401 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"authentication_error\\\",\\\"message\\\":\\\"invalid x-api-key\\\"}}\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"au",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"au",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 401 {\\\"type\\\":\\\"error\\\",\\\"error\\\":{\\\"type\\\":\\\"authentication_error\\\",\\\"message\\\":\\\"invalid x-api-key\\\"}}\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr API Error: 529 Overloaded",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 529 Overloaded",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result API Error: 529 Overloaded",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 529 Overloaded\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr API Error: 529 Overloaded",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 529 Overloaded",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result API Error: 529 Overloaded",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 529 Overloaded\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr API Error: 529 Overloaded",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "API Error: 529 Overloaded",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result API Error: 529 Overloaded",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"API Error: 529 Overloaded\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: stderr nothing to see here",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "nothing to see here",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: json result nothing to see here",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"nothing to see here\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: stderr nothing to see here",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "",
+              "stderr": "nothing to see here",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "codex: json result nothing to see here",
+          "input": {
+            "agent": "codex",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"nothing to see here\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: stderr nothing to see here",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "",
+              "stderr": "nothing to see here",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "cursor: json result nothing to see here",
+          "input": {
+            "agent": "cursor",
+            "output": {
+              "stdout": "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": true, \"result\": \"nothing to see here\"}",
+              "stderr": "",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: exit 0 is no failure",
+          "input": {
+            "agent": "claude",
+            "output": {
+              "stdout": "",
+              "stderr": "Invalid API key",
+              "exitCode": 0
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "unknown agent",
+          "input": {
+            "agent": "aider",
+            "output": {
+              "stdout": "",
+              "stderr": "Invalid API key",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "pi classifies nothing",
+          "input": {
+            "agent": "pi",
+            "output": {
+              "stdout": "",
+              "stderr": "Invalid API key",
+              "exitCode": 1
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: reset read at another now",
+          "input": {
+            "agent": "claude",
+            "now": "2026-12-31T23:30:00.000Z",
+            "output": {
+              "stdout": "",
+              "stderr": "You've hit your limit · resets 1am",
+              "exitCode": 1
+            }
+          },
+          "expect": {
+            "kind": "rate-limit",
+            "resetAt": "2027-01-01T01:00:00.000Z",
+            "limit": "usage limit"
+          }
+        }
+      ]
+    }
+  }
+}
