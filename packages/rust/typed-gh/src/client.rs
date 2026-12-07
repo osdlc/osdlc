@@ -202,6 +202,18 @@ impl Gh<'_> {
         self.run(verbs::api_write(&self.target, method, endpoint, body))
     }
 
+    /// Runs [`verbs::graphql`].
+    ///
+    /// # Errors
+    /// As [`Gh::run`].
+    pub fn graphql<T: DeserializeOwned + 'static>(
+        &self,
+        query: &str,
+        variables: &[(&str, GraphqlVariable)],
+    ) -> Result<T, GhError> {
+        self.run(verbs::graphql(&self.target, query, variables))
+    }
+
     /// Runs [`verbs::graphql_paginate`].
     ///
     /// # Errors

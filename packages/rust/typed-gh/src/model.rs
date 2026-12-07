@@ -45,17 +45,27 @@ impl Actor {
     }
 }
 
-/// A REST `user`, or `gh pr view`'s `author`.
+/// A REST `user`.
 #[derive(Deserialize)]
 pub(crate) struct RawActor {
     #[serde(default)]
     login: String,
-    #[serde(default)]
-    is_bot: bool,
 }
 
 fn actor(raw: Option<RawActor>) -> Option<Actor> {
-    raw.and_then(|raw| Actor::from_login(&raw.login, raw.is_bot))
+    raw.and_then(|raw| Actor::from_login(&raw.login, false))
+}
+
+/// A GraphQL `author`, whose type says whether it is a bot.
+#[derive(Deserialize)]
+struct RawGraphqlActor {
+    #[serde(rename = "__typename")]
+    typename: String,
+    login: String,
+}
+
+fn graphql_actor(raw: Option<RawGraphqlActor>) -> Option<Actor> {
+    raw.and_then(|raw| Actor::from_login(&raw.login, raw.typename == "Bot"))
 }
 
 /// A label on a pull request.
@@ -78,13 +88,13 @@ pub struct PullRequest {
     pub author: Option<Actor>,
     /// Whether it is a draft.
     pub is_draft: bool,
-    /// Its labels, in gh's order.
+    /// Its labels, at most the first 100, in GitHub's order.
     pub labels: Vec<Label>,
     /// The base branch.
     pub base_ref_name: String,
     /// The base commit.
     pub base_ref_oid: String,
-    /// The head branch.
+    /// The head branch's name, without a fork's owner.
     pub head_ref_name: String,
     /// The head commit.
     pub head_ref_oid: String,
@@ -97,9 +107,9 @@ pub struct PullRequest {
 pub(crate) struct RawPullRequest {
     number: u64,
     title: String,
-    author: RawActor,
+    author: Option<RawGraphqlActor>,
     is_draft: bool,
-    labels: Vec<Label>,
+    labels: Nodes<Label>,
     base_ref_name: String,
     base_ref_oid: String,
     head_ref_name: String,
@@ -112,9 +122,9 @@ impl From<RawPullRequest> for PullRequest {
         PullRequest {
             number: raw.number,
             title: raw.title,
-            author: actor(Some(raw.author)),
+            author: graphql_actor(raw.author),
             is_draft: raw.is_draft,
-            labels: raw.labels,
+            labels: raw.labels.nodes,
             base_ref_name: raw.base_ref_name,
             base_ref_oid: raw.base_ref_oid,
             head_ref_name: raw.head_ref_name,
@@ -124,13 +134,13 @@ impl From<RawPullRequest> for PullRequest {
     }
 }
 
-/// A pull request's head commit with that commit's checks, read in one call.
+/// A pull request's head commit with that commit's checks, read together.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct CheckRollup {
     /// The head commit the checks belong to.
     pub head_ref_oid: String,
-    /// The check runs and commit statuses, in gh's order.
+    /// The check runs and commit statuses, in GitHub's order.
     pub checks: Vec<Check>,
 }
 
@@ -181,44 +191,29 @@ pub(crate) enum RawCheck {
     },
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct RawRollup {
-    head_ref_oid: String,
-    #[serde(default)]
-    status_check_rollup: Option<Vec<RawCheck>>,
-}
-
-impl From<RawRollup> for CheckRollup {
-    fn from(raw: RawRollup) -> Self {
-        let checks = raw.status_check_rollup.unwrap_or_default();
-        CheckRollup {
-            head_ref_oid: raw.head_ref_oid,
-            checks: checks
-                .into_iter()
-                .map(|check| match check {
-                    RawCheck::CheckRun {
-                        name,
-                        status,
-                        conclusion,
-                        details_url,
-                    } => Check::Run {
-                        name,
-                        status,
-                        conclusion: filled(conclusion),
-                        url: filled(details_url),
-                    },
-                    RawCheck::StatusContext {
-                        context,
-                        state,
-                        target_url,
-                    } => Check::Status {
-                        context,
-                        state,
-                        url: filled(target_url),
-                    },
-                })
-                .collect(),
+impl From<RawCheck> for Check {
+    fn from(raw: RawCheck) -> Self {
+        match raw {
+            RawCheck::CheckRun {
+                name,
+                status,
+                conclusion,
+                details_url,
+            } => Check::Run {
+                name,
+                status,
+                conclusion: filled(conclusion),
+                url: filled(details_url),
+            },
+            RawCheck::StatusContext {
+                context,
+                state,
+                target_url,
+            } => Check::Status {
+                context,
+                state,
+                url: filled(target_url),
+            },
         }
     }
 }
@@ -427,13 +422,6 @@ struct RawThreadComment {
     created_at: String,
 }
 
-#[derive(Deserialize)]
-struct RawGraphqlActor {
-    #[serde(rename = "__typename")]
-    typename: String,
-    login: String,
-}
-
 impl From<RawThread> for ReviewThread {
     fn from(raw: RawThread) -> Self {
         ReviewThread {
@@ -447,9 +435,7 @@ impl From<RawThread> for ReviewThread {
                 .nodes
                 .into_iter()
                 .map(|c| ThreadComment {
-                    author: c
-                        .author
-                        .and_then(|a| Actor::from_login(&a.login, a.typename == "Bot")),
+                    author: graphql_actor(c.author),
                     body: c.body,
                     created_at: c.created_at,
                 })

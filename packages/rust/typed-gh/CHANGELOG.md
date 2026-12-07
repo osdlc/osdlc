@@ -23,8 +23,11 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
   `repo_owner` and `current_login`.
 - Writes: `issue_comment_create`, `issue_comment_edit` and
   `commit_status_create`.
-- `api`, `api_paginate`, `graphql_paginate` and `raw` for other calls.
+- `api`, `api_paginate`, `api_write`, `graphql`, `graphql_paginate` and `raw`
+  for other calls.
   Paged reads pass `gh api --paginate` and not `--slurp`, and
   `parse_json_pages` reads what gh prints.
 - `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
   old for the call.
+- The typed calls need no gh newer than 2.4.0: `pr_view` and
+  `pr_check_rollup` read over `gh api graphql`.

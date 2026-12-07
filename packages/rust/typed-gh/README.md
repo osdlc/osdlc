@@ -54,15 +54,15 @@ fn main() -> Result<(), typed_gh::GhError> {
 
 | Method | Reads or writes |
 | --- | --- |
-| `pr_view` | A pull request (needs gh 2.63.0, for `baseRefOid`) |
-| `pr_check_rollup` | The head commit with its check runs and statuses |
+| `pr_view` | A pull request, over GraphQL |
+| `pr_check_rollup` | The head commit with its check runs and statuses, over GraphQL |
 | `open_prs_for_branch` | The open pull requests with a head branch of a name |
 | `pr_commits`, `pr_reviews`, `issue_comments` | Every page of a REST list |
 | `pr_review_threads` | Every page of review threads, over GraphQL |
 | `repo_view`, `repo_owner`, `current_login` | The repository, its owner, the account |
 | `issue_comment_create`, `issue_comment_edit` | Conversation comments |
 | `commit_status_create` | A commit status |
-| `api`, `api_paginate`, `api_write`, `graphql_paginate`, `raw` | Any other call |
+| `api`, `api_paginate`, `api_write`, `graphql`, `graphql_paginate`, `raw` | Any other call |
 
 Each method is a function in `verbs` too, which returns the call as data: its
 command line and the reading of its output.
@@ -80,10 +80,14 @@ assert_eq!(pages.len(), 2);
 
 Newer gh joins REST array pages into one array, so do not count the values.
 
-When gh refuses a flag, command or `--json` field it does not have,
-`GhError::is_too_old` is true and the message says so. Paging works on old
-versions; not every other call does. `pr_view` asks for `baseRefOid`, new in
-gh 2.63.0, and gh 2.4.0 does not know `headRefOid`.
+The typed calls in the table are written for gh 2.4.0 and later. For that,
+`pr_view` and `pr_check_rollup` run `gh api graphql` and not `gh pr view`,
+whose `--json` has no `baseRefOid` before gh 2.63.0. As every `gh api` call,
+they ask gh's default host: name another with `with_hostname` or `GH_HOST`.
+
+When gh refuses a flag, command or `--json` field it does not have, as a call
+you run through `raw` may, `GhError::is_too_old` is true and the message says
+so.
 
 ## Behaviour to know
 
@@ -100,8 +104,8 @@ gh 2.63.0, and gh 2.4.0 does not know `headRefOid`.
   `name[bot]`. `None` for an author is an account that is gone.
 - `GhError::kind` classifies a failure from the exit code and gh's English
   stderr. `GhError::http_status` is the status gh printed.
-- `graphql_paginate` fails on any page with `errors`. It refuses a mutation or
-  subscription.
+- `graphql` and `graphql_paginate` fail on any response with `errors`, and
+  refuse a mutation or subscription.
 
 ## Compared with the TypeScript package
 
@@ -113,6 +117,7 @@ These are its own:
 - `pr_check_rollup`, `pr_commits`, `pr_reviews`, `issue_comments`,
   `issue_comment_create`, `commit_status_create`, `repo_owner` and
   `current_login`.
+- `pr_view` reads a smaller model than the package, which runs `gh pr view`.
 - `issue_comment_edit` returns the comment and sends its body on stdin.
 - `GhFailureKind::Refused`, where the package throws `RangeError`, and
   `OutputIncomplete`.

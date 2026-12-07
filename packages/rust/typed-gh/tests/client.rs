@@ -293,56 +293,120 @@ fn a_host_goes_in_the_flag_gh_has_for_it() {
         "gh api --hostname ghe.acme.com user"
     );
     let view = verbs::pr_view(&with_repo, 7);
-    assert_eq!(view.args()[3..5], ["--repo", "ghe.acme.com/o/r"]);
-    assert!(view.env().is_empty());
+    assert_eq!(
+        view.args()[..4],
+        ["api", "graphql", "--hostname", "ghe.acme.com"]
+    );
+    let open = verbs::open_prs_for_branch(&with_repo, "b", 1);
+    assert_eq!(open.args()[4..6], ["--repo", "ghe.acme.com/o/r"]);
+    assert!(open.env().is_empty());
     assert_eq!(
         verbs::repo_view(&host(Target::default())).env(),
         [("GH_HOST", "ghe.acme.com".to_owned())]
     );
 }
 
+fn pr_data(pull_request: Value) -> Value {
+    json!({ "data": { "repository": { "pullRequest": pull_request } } })
+}
+
+fn pr_node(author: Value, draft: bool) -> Value {
+    json!({ "number": 7, "title": "t", "author": author, "isDraft": draft,
+        "labels": { "nodes": [{ "name": "b" }] }, "baseRefName": "main", "baseRefOid": "1",
+        "headRefName": "h", "headRefOid": "2", "url": "u" })
+}
+
 #[test]
-fn a_pull_request_and_its_checks_are_read() {
-    let view = json!({ "number": 7, "title": "t", "author": { "is_bot": true, "login": "app/" },
-        "isDraft": true, "labels": [{ "name": "b", "color": "x" }], "baseRefName": "main",
-        "baseRefOid": "1", "headRefName": "h", "headRefOid": "2", "url": "u" });
-    let target = Target::repo(repo());
-    let verb = verbs::pr_view(&target, 7);
-    let runner = answering(&verb, ok(view.to_string()));
-    let pr = Gh::new(&runner).run(verb).unwrap();
+fn a_pull_request_is_read_without_gh_pr_view() {
+    let bot = json!({ "__typename": "Bot", "login": "dependabot" });
+    let runner = every_call(ok(pr_data(pr_node(bot, true)).to_string()));
+    let pr = Gh::new(&runner).with_repo(repo()).pr_view(7).unwrap();
+    let author = pr.author.unwrap();
+    assert_eq!((author.login.as_str(), author.is_bot), ("dependabot", true));
+    assert_eq!((pr.is_draft, pr.labels[0].name.as_str()), (true, "b"));
     assert_eq!(
-        (pr.author, pr.is_draft, pr.labels[0].name.as_str()),
-        (None, true, "b")
+        (pr.base_ref_oid.as_str(), pr.head_ref_oid.as_str()),
+        ("1", "2")
+    );
+    let line = &lines(&runner)[0];
+    assert!(
+        line.starts_with("gh api graphql -f owner=o -f name=r -F number=7 -f "),
+        "{line}"
     );
 
-    let rollup = json!({ "headRefOid": "2", "statusCheckRollup": [
-        { "__typename": "CheckRun", "name": "c", "status": "COMPLETED", "conclusion": "",
-          "detailsUrl": "" },
-        { "__typename": "StatusContext", "context": "s", "state": "SUCCESS", "targetUrl": "u" }] });
-    let verb = verbs::pr_check_rollup(&target, 7);
-    let runner = answering(&verb, ok(rollup.to_string()));
-    let read = Gh::new(&runner).run(verb).unwrap();
+    // The author's account is gone.
+    let runner = every_call(ok(pr_data(pr_node(Value::Null, false)).to_string()));
+    assert_eq!(Gh::new(&runner).pr_view(7).unwrap().author, None);
+
+    // No such pull request, as gh ends it; and a null with no error.
+    let missing = pr_data(Value::Null).to_string();
+    let error = failure(
+        CommandResult::exited(1)
+            .stdout(missing.as_str())
+            .stderr("gh: Could not resolve to a PullRequest with the number of 7.\n"),
+    );
+    assert_eq!(error.kind(), GhFailureKind::NotFound);
+    assert_eq!(failure(ok(missing)).kind(), GhFailureKind::Unreadable);
+}
+
+fn rollup_page(head: &str, commit: &str, rollup: Value) -> Value {
+    pr_data(json!({ "headRefOid": head, "commits": { "nodes": [
+        { "commit": { "oid": commit, "statusCheckRollup": rollup } }] } }))
+}
+
+fn contexts(nodes: Value) -> Value {
+    json!({ "contexts": { "pageInfo": { "hasNextPage": false, "endCursor": "c" },
+        "nodes": nodes } })
+}
+
+#[test]
+fn checks_are_read_from_every_page_of_one_head() {
+    let run = json!([{ "__typename": "CheckRun", "name": "c][", "status": "COMPLETED",
+        "conclusion": "", "detailsUrl": "" }]);
+    let status = json!([{ "__typename": "StatusContext", "context": "s}{",
+        "state": "SUCCESS", "targetUrl": "u" }]);
+    let runner = every_call(ok(printed(&[
+        rollup_page("2", "2", contexts(run.clone())),
+        rollup_page("2", "2", contexts(status)),
+    ])));
+    let read = Gh::new(&runner).pr_check_rollup(7).unwrap();
+    assert_eq!(read.head_ref_oid, "2");
     assert_eq!(
         read.checks,
         [
             Check::Run {
-                name: "c".to_owned(),
+                name: "c][".to_owned(),
                 status: "COMPLETED".to_owned(),
                 conclusion: None,
                 url: None
             },
             Check::Status {
-                context: "s".to_owned(),
+                context: "s}{".to_owned(),
                 state: "SUCCESS".to_owned(),
                 url: Some("u".to_owned())
             }
         ]
     );
+    assert!(lines(&runner)[0].starts_with("gh api graphql --paginate "));
 
-    let error = verbs::pr_view(&target, 7)
-        .parse(br#"{"number":"seven"}"#)
-        .unwrap_err();
-    assert!(error.detail().contains("invalid type"), "{error}");
+    // A commit with no checks.
+    let runner = every_call(ok(rollup_page("2", "2", Value::Null).to_string()));
+    let read = Gh::new(&runner).pr_check_rollup(7).unwrap();
+    assert!(read.checks.is_empty());
+
+    let moved = [
+        vec![rollup_page("2", "3", contexts(run.clone()))],
+        vec![
+            rollup_page("2", "2", contexts(run.clone())),
+            rollup_page("3", "3", contexts(run)),
+        ],
+    ];
+    for pages in moved {
+        let runner = every_call(ok(printed(&pages)));
+        let error = Gh::new(&runner).pr_check_rollup(7).unwrap_err();
+        assert_eq!(error.kind(), GhFailureKind::Unreadable);
+        assert!(error.detail().contains("head commit changed"), "{error}");
+    }
 }
 
 #[test]

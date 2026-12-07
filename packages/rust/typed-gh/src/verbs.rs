@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::error::GhError;
 use crate::model::{
     CheckRollup, Comment, Commit, DESCRIPTION_LIMIT, NewStatus, Nodes, PrHead, PullRequest,
-    RawComment, RawCommit, RawPrHead, RawPullRequest, RawReview, RawRollup, RawThread, RepoOwner,
+    RawCheck, RawComment, RawCommit, RawPrHead, RawPullRequest, RawReview, RawThread, RepoOwner,
     Repository, Review, ReviewThread,
 };
 use crate::pages::read_pages;
@@ -239,28 +239,52 @@ pub enum GraphqlVariable {
     Repo,
 }
 
+/// `gh api graphql`: the response's `data`, read as `T`. A response with
+/// `errors` or no `data` object fails the call. A document with a mutation or
+/// subscription is refused, as is a variable named `query` or `operationName`.
+pub fn graphql<T: DeserializeOwned + 'static>(
+    target: &Target,
+    query: &str,
+    variables: &[(&str, GraphqlVariable)],
+) -> Verb<T> {
+    graphql_call(target, &[], query, variables, |stdout| {
+        page_data(json(stdout)?)
+    })
+}
+
 /// `gh api graphql --paginate`: each page's `data`, read as `T`.
 ///
 /// The query takes `$endCursor: String` and selects
 /// `pageInfo { hasNextPage endCursor }` on the one connection it pages
-/// through. A page with `errors` or no `data` object fails the call. A
-/// document with a mutation or subscription is refused, as is a variable named
-/// `query` or `operationName`.
+/// through. Otherwise as [`graphql`].
 pub fn graphql_paginate<T: DeserializeOwned + 'static>(
     target: &Target,
     query: &str,
     variables: &[(&str, GraphqlVariable)],
 ) -> Verb<Vec<T>> {
+    let unpaged =
+        (!query.contains("$endCursor")).then(|| "a paged query takes $endCursor".to_owned());
+    graphql_call(target, &["--paginate"], query, variables, |stdout| {
+        read_pages(stdout)?.into_iter().map(page_data).collect()
+    })
+    .refuse_if(unpaged)
+}
+
+fn graphql_call<T>(
+    target: &Target,
+    flags: &[&str],
+    query: &str,
+    variables: &[(&str, GraphqlVariable)],
+    parse: impl Fn(&[u8]) -> Result<T, String> + Send + Sync + 'static,
+) -> Verb<T> {
     let mut args = words(&["api", "graphql"]);
     if let Some(host) = &target.hostname {
         args.extend(words(&["--hostname", host]));
     }
-    args.push("--paginate".to_owned());
+    args.extend(words(flags));
     let mut refusal = target.problem();
     if writes_or_streams(query) {
         refusal.get_or_insert("only queries are allowed".to_owned());
-    } else if !query.contains("$endCursor") {
-        refusal.get_or_insert("a paged query takes $endCursor".to_owned());
     }
     for (name, value) in variables {
         // gh lifts `query` and `operationName` out of the variables into the
@@ -285,10 +309,7 @@ pub fn graphql_paginate<T: DeserializeOwned + 'static>(
         args.extend([flag.to_owned(), format!("{name}={value}")]);
     }
     args.extend(["-f".to_owned(), format!("query={query}")]);
-    Verb::new(args, |stdout| {
-        read_pages(stdout)?.into_iter().map(page_data).collect()
-    })
-    .refuse_if(refusal)
+    Verb::new(args, parse).refuse_if(refusal)
 }
 
 fn page_data<T: DeserializeOwned>(mut page: Value) -> Result<T, String> {
@@ -361,7 +382,7 @@ fn writes_or_streams(document: &str) -> bool {
 
 // ── repositories and accounts ───────────────────────────────────────────────
 
-/// `pr`, `repo` and `label` commands name a host in `--repo`. With no
+/// `pr` and `repo` commands name a host in `--repo`. With no
 /// repository to carry it, `GH_HOST` does.
 fn hosted<T>(mut verb: Verb<T>, target: &Target) -> Verb<T> {
     if let (None, Some(host)) = (&target.repo, &target.hostname) {
@@ -430,40 +451,154 @@ pub fn current_login(target: &Target) -> Verb<String> {
 
 // ── pull requests ───────────────────────────────────────────────────────────
 
-fn pr_view_call<T>(
-    target: &Target,
-    number: u64,
-    fields: &str,
-    parse: impl Fn(&[u8]) -> Result<T, String> + Send + Sync + 'static,
+// `gh pr view` reads the same GraphQL object as the queries here. They are sent
+// through `gh api` because gh before 2.63.0 has no `--json baseRefOid`, and
+// gh 2.4.0 no `headRefOid`.
+
+/// A verb that reads what `inner` prints and makes `T` of it.
+fn then<R: 'static, T>(
+    inner: Verb<R>,
+    make: impl Fn(R) -> Result<T, String> + Send + Sync + 'static,
 ) -> Verb<T> {
-    let mut args = words(&["pr", "view", &number.to_string()]);
-    if let Some(repo) = target.qualified() {
-        args.extend(["--repo".to_owned(), repo]);
+    let parse = inner.parse;
+    Verb {
+        args: inner.args,
+        input: inner.input,
+        env: inner.env,
+        refusal: inner.refusal,
+        parse: Box::new(move |stdout| make(parse(stdout)?)),
     }
-    args.extend(words(&["--json", fields]));
-    hosted(Verb::new(args, parse), target)
 }
 
-/// `gh pr view <n>`: the pull request.
+/// The variables every query about one pull request takes.
+fn pr_variables(number: u64) -> [(&'static str, GraphqlVariable); 3] {
+    [
+        ("owner", GraphqlVariable::Owner),
+        ("name", GraphqlVariable::Repo),
+        // A number past i64 is no pull request: GitHub refuses it.
+        (
+            "number",
+            GraphqlVariable::Int(i64::try_from(number).unwrap_or(i64::MAX)),
+        ),
+    ]
+}
+
+/// The `data` of a query about one pull request; `T` is what it selects.
+#[derive(Deserialize)]
+struct PrData<T> {
+    repository: PrRepository<T>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrRepository<T> {
+    pull_request: T,
+}
+
+const PR_VIEW_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      number title isDraft url
+      author { __typename login }
+      labels(first: 100) { nodes { name } }
+      baseRefName baseRefOid headRefName headRefOid
+    }
+  }
+}";
+
+/// The pull request, open, closed or merged, over GraphQL.
 ///
-/// It asks for `baseRefOid`, which gh knows only from 2.63.0. An older gh
-/// fails, and [`is_too_old`](crate::GhError::is_too_old) says why.
+/// As every `gh api` call, it asks gh's default host unless the target or
+/// `GH_HOST` names one.
 pub fn pr_view(target: &Target, number: u64) -> Verb<PullRequest> {
-    pr_view_call(
-        target,
-        number,
-        "number,title,author,isDraft,labels,baseRefName,baseRefOid,headRefName,headRefOid,url",
-        |stdout| json::<RawPullRequest>(stdout).map(Into::into),
-    )
+    let verb = graphql::<PrData<RawPullRequest>>(target, PR_VIEW_QUERY, &pr_variables(number));
+    then(verb, |data| Ok(data.repository.pull_request.into()))
 }
 
-/// `gh pr view <n>`: the head commit with its check runs and statuses, in one
-/// call, so the checks are known to be that commit's. gh knows `headRefOid`
-/// from a version after 2.4.0.
-pub fn pr_check_rollup(target: &Target, number: u64) -> Verb<CheckRollup> {
-    pr_view_call(target, number, "headRefOid,statusCheckRollup", |stdout| {
-        json::<RawRollup>(stdout).map(Into::into)
+const CHECK_ROLLUP_QUERY: &str =
+    "query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      headRefOid
+      commits(last: 1) {
+        nodes {
+          commit {
+            oid
+            statusCheckRollup {
+              contexts(first: 100, after: $endCursor) {
+                pageInfo { hasNextPage endCursor }
+                nodes {
+                  __typename
+                  ... on CheckRun { name status conclusion detailsUrl }
+                  ... on StatusContext { context state targetUrl }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RollupPr {
+    head_ref_oid: String,
+    commits: Nodes<RollupNode>,
+}
+
+#[derive(Deserialize)]
+struct RollupNode {
+    commit: RollupCommit,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RollupCommit {
+    oid: String,
+    status_check_rollup: Option<Rollup>,
+}
+
+#[derive(Deserialize)]
+struct Rollup {
+    contexts: Nodes<RawCheck>,
+}
+
+fn check_rollup(pages: Vec<PrData<RollupPr>>) -> Result<CheckRollup, String> {
+    let mut head: Option<String> = None;
+    let mut checks = Vec::new();
+    for page in pages {
+        let pr = page.repository.pull_request;
+        let head = head.get_or_insert_with(|| pr.head_ref_oid.clone());
+        let commits = pr.commits.nodes;
+        if pr.head_ref_oid != *head || commits.iter().any(|node| node.commit.oid != *head) {
+            return Err("the head commit changed while its checks were read".to_owned());
+        }
+        checks.extend(
+            commits
+                .into_iter()
+                .filter_map(|node| node.commit.status_check_rollup)
+                .flat_map(|rollup| rollup.contexts.nodes)
+                .map(Into::into),
+        );
+    }
+    Ok(CheckRollup {
+        head_ref_oid: head.ok_or("gh printed no page")?,
+        checks,
     })
+}
+
+/// The head commit with every one of its check runs and statuses, over
+/// GraphQL. The checks are that commit's: a read in which the head moves, or
+/// the last commit GitHub lists is not the head, is unreadable.
+///
+/// As every `gh api` call, it asks gh's default host unless the target or
+/// `GH_HOST` names one.
+pub fn pr_check_rollup(target: &Target, number: u64) -> Verb<CheckRollup> {
+    let variables = pr_variables(number);
+    let pages = graphql_paginate::<PrData<RollupPr>>(target, CHECK_ROLLUP_QUERY, &variables);
+    then(pages, check_rollup)
 }
 
 /// `gh pr list --head <branch>`: the open pull requests whose head branch has
@@ -492,14 +627,7 @@ where
     T: 'static,
 {
     let pages = api_paginate::<R>(target, &format!("repos/{{owner}}/{{repo}}/{path}"));
-    let parse = pages.parse;
-    Verb {
-        args: pages.args,
-        input: pages.input,
-        env: pages.env,
-        refusal: pages.refusal,
-        parse: Box::new(move |stdout| parse(stdout).map(converted)),
-    }
+    then(pages, |rows| Ok(converted(rows)))
 }
 
 /// A pull request's commits, oldest first. GitHub lists at most the first
@@ -543,51 +671,22 @@ const REVIEW_THREADS_QUERY: &str =
 }";
 
 #[derive(Deserialize)]
-struct ThreadsData {
-    repository: ThreadsRepository,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ThreadsRepository {
-    pull_request: ThreadsPullRequest,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ThreadsPullRequest {
+struct ThreadsPr {
     review_threads: Nodes<RawThread>,
 }
 
 /// Every review thread of a pull request, with at most 100 comments each.
 pub fn pr_review_threads(target: &Target, number: u64) -> Verb<Vec<ReviewThread>> {
-    let pages = graphql_paginate::<ThreadsData>(
-        target,
-        REVIEW_THREADS_QUERY,
-        &[
-            ("owner", GraphqlVariable::Owner),
-            ("name", GraphqlVariable::Repo),
-            // A number past i64 is no pull request: GitHub refuses it.
-            (
-                "number",
-                GraphqlVariable::Int(i64::try_from(number).unwrap_or(i64::MAX)),
-            ),
-        ],
-    );
-    let parse = pages.parse;
-    Verb {
-        args: pages.args,
-        input: pages.input,
-        env: pages.env,
-        refusal: pages.refusal,
-        parse: Box::new(move |stdout| {
-            Ok(parse(stdout)?
-                .into_iter()
-                .flat_map(|data| data.repository.pull_request.review_threads.nodes)
-                .map(Into::into)
-                .collect())
-        }),
-    }
+    let variables = pr_variables(number);
+    let pages = graphql_paginate::<PrData<ThreadsPr>>(target, REVIEW_THREADS_QUERY, &variables);
+    then(pages, |pages| {
+        Ok(pages
+            .into_iter()
+            .flat_map(|data| data.repository.pull_request.review_threads.nodes)
+            .map(Into::into)
+            .collect())
+    })
 }
 
 // ── writes ──────────────────────────────────────────────────────────────────
