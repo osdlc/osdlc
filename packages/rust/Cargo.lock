@@ -2519,6 +2519,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6af6ae20167a9ece4bcb41af5b80f8a1f1df981f6391189ce00fd257af04126a"
 
 [[package]]
+name = "typed-gh"
+version = "0.21.0"
+dependencies = [
+ "command-seam",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "typed-git"
 version = "0.4.4"
 dependencies = [

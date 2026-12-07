@@ -1,0 +1,545 @@
+//! What the typed calls return, and the shapes of gh's JSON they are read
+//! from. Values GitHub may add to, such as a review's state, stay text.
+
+use serde::{Deserialize, Serialize};
+
+use crate::repo::RepoSlug;
+
+/// The longest description GitHub keeps on a commit status, in characters.
+pub const DESCRIPTION_LIMIT: usize = 140;
+
+/// The most commits GitHub lists for a pull request, its first ones.
+pub const PR_COMMITS_LIMIT: usize = 250;
+
+/// Who did something. GitHub spells one bot three ways: `name` (GraphQL),
+/// `app/name` (`gh pr view`) and `name[bot]` (REST). `login` is the bare one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Actor {
+    /// The login, without `[bot]` or `app/`.
+    pub login: String,
+    /// Whether the payload marks it as a bot.
+    pub is_bot: bool,
+}
+
+impl Actor {
+    /// The login as the REST API writes it: `name[bot]` for a bot.
+    pub fn rest_login(&self) -> String {
+        if self.is_bot {
+            format!("{}[bot]", self.login)
+        } else {
+            self.login.clone()
+        }
+    }
+
+    /// `None` when nothing is left of the login: an account that is gone.
+    fn from_login(raw: &str, flagged: bool) -> Option<Actor> {
+        let login = raw
+            .strip_suffix("[bot]")
+            .or_else(|| raw.strip_prefix("app/"))
+            .unwrap_or(raw);
+        (!login.is_empty()).then(|| Actor {
+            login: login.to_owned(),
+            is_bot: flagged || login != raw,
+        })
+    }
+}
+
+/// A REST `user`, or `gh pr view`'s `author`.
+#[derive(Deserialize)]
+pub(crate) struct RawActor {
+    #[serde(default)]
+    login: String,
+    #[serde(default)]
+    is_bot: bool,
+}
+
+fn actor(raw: Option<RawActor>) -> Option<Actor> {
+    raw.and_then(|raw| Actor::from_login(&raw.login, raw.is_bot))
+}
+
+/// A label on a pull request.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub struct Label {
+    /// Its name.
+    pub name: String,
+}
+
+/// A pull request, as `pr_view` reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PullRequest {
+    /// Its number.
+    pub number: u64,
+    /// Its title.
+    pub title: String,
+    /// Who opened it; `None` when the account is gone.
+    pub author: Option<Actor>,
+    /// Whether it is a draft.
+    pub is_draft: bool,
+    /// Its labels, in gh's order.
+    pub labels: Vec<Label>,
+    /// The base branch.
+    pub base_ref_name: String,
+    /// The base commit.
+    pub base_ref_oid: String,
+    /// The head branch.
+    pub head_ref_name: String,
+    /// The head commit.
+    pub head_ref_oid: String,
+    /// Its page.
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawPullRequest {
+    number: u64,
+    title: String,
+    author: RawActor,
+    is_draft: bool,
+    labels: Vec<Label>,
+    base_ref_name: String,
+    base_ref_oid: String,
+    head_ref_name: String,
+    head_ref_oid: String,
+    url: String,
+}
+
+impl From<RawPullRequest> for PullRequest {
+    fn from(raw: RawPullRequest) -> Self {
+        PullRequest {
+            number: raw.number,
+            title: raw.title,
+            author: actor(Some(raw.author)),
+            is_draft: raw.is_draft,
+            labels: raw.labels,
+            base_ref_name: raw.base_ref_name,
+            base_ref_oid: raw.base_ref_oid,
+            head_ref_name: raw.head_ref_name,
+            head_ref_oid: raw.head_ref_oid,
+            url: raw.url,
+        }
+    }
+}
+
+/// A pull request's head commit with that commit's checks, read in one call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CheckRollup {
+    /// The head commit the checks belong to.
+    pub head_ref_oid: String,
+    /// The check runs and commit statuses, in gh's order.
+    pub checks: Vec<Check>,
+}
+
+/// One entry of a `statusCheckRollup`, with GitHub's own words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Check {
+    /// A check run.
+    Run {
+        /// Its name.
+        name: String,
+        /// Such as `COMPLETED` or `IN_PROGRESS`.
+        status: String,
+        /// Such as `SUCCESS`; `None` until there is one.
+        conclusion: Option<String>,
+        /// Its details page.
+        url: Option<String>,
+    },
+    /// A commit status.
+    Status {
+        /// Its context.
+        context: String,
+        /// Such as `SUCCESS` or `PENDING`.
+        state: String,
+        /// Its target page.
+        url: Option<String>,
+    },
+}
+
+fn filled(text: Option<String>) -> Option<String> {
+    text.filter(|text| !text.is_empty())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "__typename")]
+pub(crate) enum RawCheck {
+    #[serde(rename_all = "camelCase")]
+    CheckRun {
+        name: String,
+        status: String,
+        conclusion: Option<String>,
+        details_url: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    StatusContext {
+        context: String,
+        state: String,
+        target_url: Option<String>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawRollup {
+    head_ref_oid: String,
+    #[serde(default)]
+    status_check_rollup: Option<Vec<RawCheck>>,
+}
+
+impl From<RawRollup> for CheckRollup {
+    fn from(raw: RawRollup) -> Self {
+        let checks = raw.status_check_rollup.unwrap_or_default();
+        CheckRollup {
+            head_ref_oid: raw.head_ref_oid,
+            checks: checks
+                .into_iter()
+                .map(|check| match check {
+                    RawCheck::CheckRun {
+                        name,
+                        status,
+                        conclusion,
+                        details_url,
+                    } => Check::Run {
+                        name,
+                        status,
+                        conclusion: filled(conclusion),
+                        url: filled(details_url),
+                    },
+                    RawCheck::StatusContext {
+                        context,
+                        state,
+                        target_url,
+                    } => Check::Status {
+                        context,
+                        state,
+                        url: filled(target_url),
+                    },
+                })
+                .collect(),
+        }
+    }
+}
+
+/// An open pull request and where its head branch lives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PrHead {
+    /// Its number.
+    pub number: u64,
+    /// The head repository's name; `None` when it is gone.
+    pub head_repository: Option<String>,
+    /// The head repository's owner; `None` when it is gone.
+    pub head_repository_owner: Option<String>,
+}
+
+impl PrHead {
+    /// Whether the head branch is in `repo`, and not in a fork. GitHub's
+    /// names do not differ by case.
+    pub fn head_is_in(&self, repo: &RepoSlug) -> bool {
+        let same =
+            |a: &Option<String>, b: &str| a.as_ref().is_some_and(|a| a.eq_ignore_ascii_case(b));
+        same(&self.head_repository_owner, &repo.owner) && same(&self.head_repository, &repo.name)
+    }
+}
+
+#[derive(Deserialize)]
+struct Named {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    login: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawPrHead {
+    number: u64,
+    head_repository: Option<Named>,
+    head_repository_owner: Option<Named>,
+}
+
+impl From<RawPrHead> for PrHead {
+    fn from(raw: RawPrHead) -> Self {
+        PrHead {
+            number: raw.number,
+            head_repository: filled(raw.head_repository.map(|r| r.name)),
+            head_repository_owner: filled(raw.head_repository_owner.map(|o| o.login)),
+        }
+    }
+}
+
+/// A commit of a pull request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Commit {
+    /// Its sha.
+    pub sha: String,
+    /// The GitHub account that wrote it; `None` when GitHub knows none.
+    pub author: Option<Actor>,
+    /// The author's name as git has it.
+    pub author_name: String,
+    /// The whole message.
+    pub message: String,
+    /// The committer's date, as GitHub writes it.
+    pub committed_at: String,
+    /// Its parents' shas, in order.
+    pub parents: Vec<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RawCommit {
+    sha: String,
+    author: Option<RawActor>,
+    commit: RawCommitDetail,
+    parents: Vec<RawParent>,
+}
+
+#[derive(Deserialize)]
+struct RawCommitDetail {
+    message: String,
+    author: RawGitAuthor,
+    committer: RawGitCommitter,
+}
+
+#[derive(Deserialize)]
+struct RawGitAuthor {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct RawGitCommitter {
+    date: String,
+}
+
+#[derive(Deserialize)]
+struct RawParent {
+    sha: String,
+}
+
+impl From<RawCommit> for Commit {
+    fn from(raw: RawCommit) -> Self {
+        Commit {
+            sha: raw.sha,
+            author: actor(raw.author),
+            author_name: raw.commit.author.name,
+            message: raw.commit.message,
+            committed_at: raw.commit.committer.date,
+            parents: raw.parents.into_iter().map(|p| p.sha).collect(),
+        }
+    }
+}
+
+/// A review of a pull request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Review {
+    /// The reviewer; `None` when the account is gone.
+    pub author: Option<Actor>,
+    /// Such as `OWNER` or `MEMBER`, when GitHub gave one.
+    pub author_association: Option<String>,
+    /// `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED` or `PENDING`.
+    pub state: String,
+    /// The commit reviewed; `None` when GitHub no longer has it.
+    pub commit_id: Option<String>,
+    /// When it was submitted; `None` for a pending one.
+    pub submitted_at: Option<String>,
+    /// Its text, which may be empty.
+    pub body: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RawReview {
+    user: Option<RawActor>,
+    author_association: Option<String>,
+    state: String,
+    commit_id: Option<String>,
+    submitted_at: Option<String>,
+    body: Option<String>,
+}
+
+impl From<RawReview> for Review {
+    fn from(raw: RawReview) -> Self {
+        Review {
+            author: actor(raw.user),
+            author_association: raw.author_association,
+            state: raw.state,
+            commit_id: raw.commit_id,
+            submitted_at: raw.submitted_at,
+            body: raw.body,
+        }
+    }
+}
+
+/// A review thread, with at most its first 100 comments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ReviewThread {
+    /// Its node id.
+    pub id: String,
+    /// Whether it is resolved.
+    pub is_resolved: bool,
+    /// The file it is on.
+    pub path: Option<String>,
+    /// The line it is on now; `None` when outdated.
+    pub line: Option<u32>,
+    /// The line it was made on.
+    pub original_line: Option<u32>,
+    /// Its comments, oldest first.
+    pub comments: Vec<ThreadComment>,
+}
+
+/// One comment of a [`ReviewThread`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ThreadComment {
+    /// Who wrote it; `None` when the account is gone.
+    pub author: Option<Actor>,
+    /// Its text.
+    pub body: String,
+    /// When it was written.
+    pub created_at: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Nodes<T> {
+    pub(crate) nodes: Vec<T>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RawThread {
+    id: String,
+    is_resolved: bool,
+    path: Option<String>,
+    line: Option<u32>,
+    original_line: Option<u32>,
+    comments: Nodes<RawThreadComment>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawThreadComment {
+    author: Option<RawGraphqlActor>,
+    body: String,
+    created_at: String,
+}
+
+#[derive(Deserialize)]
+struct RawGraphqlActor {
+    #[serde(rename = "__typename")]
+    typename: String,
+    login: String,
+}
+
+impl From<RawThread> for ReviewThread {
+    fn from(raw: RawThread) -> Self {
+        ReviewThread {
+            id: raw.id,
+            is_resolved: raw.is_resolved,
+            path: raw.path,
+            line: raw.line,
+            original_line: raw.original_line,
+            comments: raw
+                .comments
+                .nodes
+                .into_iter()
+                .map(|c| ThreadComment {
+                    author: c
+                        .author
+                        .and_then(|a| Actor::from_login(&a.login, a.typename == "Bot")),
+                    body: c.body,
+                    created_at: c.created_at,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A conversation comment of an issue or pull request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Comment {
+    /// Its REST id, which `issue_comment_edit` takes.
+    pub id: u64,
+    /// Who wrote it; `None` when the account is gone.
+    pub author: Option<Actor>,
+    /// Its text.
+    pub body: String,
+    /// When it was written.
+    pub created_at: String,
+    /// When it was last changed.
+    pub updated_at: String,
+    /// Its page.
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RawComment {
+    id: u64,
+    user: Option<RawActor>,
+    body: String,
+    created_at: String,
+    updated_at: String,
+    html_url: String,
+}
+
+impl From<RawComment> for Comment {
+    fn from(raw: RawComment) -> Self {
+        Comment {
+            id: raw.id,
+            author: actor(raw.user),
+            body: raw.body,
+            created_at: raw.created_at,
+            updated_at: raw.updated_at,
+            url: raw.html_url,
+        }
+    }
+}
+
+/// A repository, as `repo_view` reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Repository {
+    /// `owner/name`.
+    pub name_with_owner: RepoSlug,
+}
+
+/// Who owns a repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RepoOwner {
+    /// The owner's login.
+    pub login: String,
+    /// Whether the owner is an organization.
+    pub is_organization: bool,
+}
+
+/// The states a commit status can be set to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CommitStatusState {
+    /// `success`
+    Success,
+    /// `failure`
+    Failure,
+    /// `pending`
+    Pending,
+    /// `error`
+    Error,
+}
+
+/// A commit status to set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewStatus {
+    /// Its state.
+    pub state: CommitStatusState,
+    /// What the status is for.
+    pub context: String,
+    /// Cut to [`DESCRIPTION_LIMIT`] characters when sent.
+    pub description: String,
+    /// A page about it.
+    pub target_url: Option<String>,
+}

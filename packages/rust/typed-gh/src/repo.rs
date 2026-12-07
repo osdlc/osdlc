@@ -1,0 +1,141 @@
+//! The repository and host a call talks to.
+
+use std::fmt;
+
+/// A repository on GitHub. Its `Display` is `owner/name`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoSlug {
+    /// The user or organization.
+    pub owner: String,
+    /// The repository's name.
+    pub name: String,
+}
+
+impl RepoSlug {
+    /// `owner/name` as GitHub spells it, once surrounding space and one
+    /// trailing `.git` are dropped; `None` for anything else. The owner starts
+    /// with a letter or digit, so neither part can read as a flag.
+    pub fn parse(text: &str) -> Option<RepoSlug> {
+        let text = text.trim();
+        let text = text.strip_suffix(".git").unwrap_or(text);
+        let (owner, name) = text.split_once('/')?;
+        let spelled = |part: &str| {
+            part.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        };
+        (owner.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && !name.is_empty()
+            && !name.starts_with('-')
+            && spelled(owner)
+            && spelled(name))
+        .then(|| RepoSlug {
+            owner: owner.to_owned(),
+            name: name.to_owned(),
+        })
+    }
+}
+
+impl fmt::Display for RepoSlug {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.owner, self.name)
+    }
+}
+
+/// The repository and host a call talks to. Both are optional. With no
+/// `repo`, gh uses the repository of the clone it runs in. With no
+/// `hostname`, it uses gh's default host.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Target {
+    /// The repository.
+    pub repo: Option<RepoSlug>,
+    /// A GitHub host, such as `github.acme.com`. A call with one that is not
+    /// a bare host is refused.
+    pub hostname: Option<String>,
+}
+
+impl Target {
+    /// The target for `repo` on gh's default host.
+    pub fn repo(repo: RepoSlug) -> Target {
+        Target {
+            repo: Some(repo),
+            hostname: None,
+        }
+    }
+
+    /// Why `hostname` cannot be given to gh, if it cannot.
+    pub(crate) fn problem(&self) -> Option<String> {
+        let host = self.hostname.as_deref()?;
+        let (name, port) = match host.split_once(':') {
+            Some((name, port)) => (name, Some(port)),
+            None => (host, None),
+        };
+        let ends = |c: char| c.is_ascii_alphanumeric();
+        let bare = name.starts_with(ends)
+            && name.ends_with(ends)
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+            && port.is_none_or(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+        (!bare).then(|| format!("hostname must be a bare host, got '{host}'"))
+    }
+
+    /// `[host/]owner/name`, the form `--repo` takes.
+    pub(crate) fn qualified(&self) -> Option<String> {
+        let repo = self.repo.as_ref()?;
+        Some(match &self.hostname {
+            Some(host) => format!("{host}/{repo}"),
+            None => repo.to_string(),
+        })
+    }
+
+    /// `endpoint` with `{owner}` and `{repo}` filled from the repository.
+    /// With none they are left for gh to fill from the clone.
+    pub(crate) fn fill(&self, endpoint: &str) -> String {
+        match &self.repo {
+            Some(repo) => endpoint
+                .replace("{owner}", &repo.owner)
+                .replace("{repo}", &repo.name),
+            None => endpoint.to_owned(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slug(owner: &str, name: &str) -> Option<RepoSlug> {
+        Some(RepoSlug {
+            owner: owner.to_owned(),
+            name: name.to_owned(),
+        })
+    }
+
+    #[test]
+    fn a_slug_is_trimmed_and_loses_one_dot_git() {
+        assert_eq!(RepoSlug::parse(" o/r "), slug("o", "r"));
+        assert_eq!(RepoSlug::parse("o/r\n"), slug("o", "r"));
+        assert_eq!(RepoSlug::parse("o/r.git"), slug("o", "r"));
+        assert_eq!(RepoSlug::parse("o/r.git.git"), slug("o", "r.git"));
+        assert_eq!(RepoSlug::parse("my_org/.github"), slug("my_org", ".github"));
+        for bad in [
+            "o/.git", "o/r/x", "/r", "o/", "o", "-o/r", "o/-r", "o /r", "o/r?x",
+        ] {
+            assert_eq!(RepoSlug::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_a_bare_host_passes() {
+        let at = |host: &str| Target {
+            repo: None,
+            hostname: Some(host.to_owned()),
+        };
+        for good in ["github.com", "ghe.acme.com", "localhost:8080"] {
+            assert_eq!(at(good).problem(), None, "{good}");
+        }
+        for bad in ["", "-x", "https://x", "a/b", "x:", "x:y", "a b"] {
+            assert!(at(bad).problem().is_some(), "{bad}");
+        }
+    }
+}

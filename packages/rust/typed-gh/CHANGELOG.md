@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.21.0]
+
+First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
+
+### Added
+
+- `Gh`, a client that runs `gh` through a `command_seam::CommandRunner`, with a
+  target repository and host, a deadline over many calls, and colour and
+  prompts turned off.
+- `verbs`: each call as data, with its command line and the reading of its
+  output.
+- Reads: `pr_view`, `pr_check_rollup`, `open_prs_for_branch`, `pr_commits`,
+  `pr_reviews`, `pr_review_threads`, `issue_comments`, `repo_view`,
+  `repo_owner` and `current_login`.
+- Writes: `issue_comment_create`, `issue_comment_edit` and
+  `commit_status_create`.
+- `api`, `api_paginate`, `graphql_paginate` and `raw` for other calls.
+  Paged reads pass `gh api --paginate` and not `--slurp`, and
+  `parse_json_pages` reads what gh prints.
+- `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
+  old for the call.
