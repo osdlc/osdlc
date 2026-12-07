@@ -140,7 +140,9 @@ ref-lease = { path = "ref-lease", version = "0.1.0" }
 slug-collate = { path = "slug-collate", version = "0.2.0" }
 signed-request = { path = "signed-request", version = "0.1.1" }
 system-model = { path = "system-model", version = "0.10.0" }
-tiered-dirs = { path = "tiered-dirs", version = "0.3" }
+# 0.3.9 is the first tiered-dirs with a public `home_dir`, which detect-harness
+# and agent-observe call.
+tiered-dirs = { path = "tiered-dirs", version = "0.3.9" }
 typed-git = { path = "typed-git", version = "0.4" }
 vfs-seam = { path = "vfs-seam", version = "0.3.0", default-features = false }
 vfs-walk = { path = "vfs-walk", version = "0.3.0" }
