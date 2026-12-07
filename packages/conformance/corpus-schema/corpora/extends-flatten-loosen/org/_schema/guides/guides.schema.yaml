@@ -1,0 +1,4 @@
+x-abstract: true
+type: object
+properties:
+  status: { enum: [draft, kept] }

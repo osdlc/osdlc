@@ -2,7 +2,7 @@ import { contract, gap, optional, section, sections } from '../../../src/index.j
 import type { ValidationFixture } from '../../harness.js'
 import { loadCorpusSource, loadExpected } from '../../harness.js'
 
-// An unknown section inside the strict prefix → structure/section-order.
+// An unknown section inside the strict prefix → structure/section-unknown.
 // Gaps & questions: None; the FAIL sample is verbatim with Risks on line 5.
 const v05a: ValidationFixture = {
   id: 'v05a',

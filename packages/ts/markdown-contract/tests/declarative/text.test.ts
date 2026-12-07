@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Finding } from '../../src/core/types.js'
 import { DeclarativeError } from '../../src/declarative/errors.js'
-import { loadContract } from '../../src/declarative/load.js'
+import { loadContract } from '../../src/declarative/compile.js'
 
 // `requires:` / `forbids:` in YAML are the data form of the `requires(...)` / `forbids(...)` TS
 // builders: a list of match specs over a scope's text. Each example below is a whole contract and a

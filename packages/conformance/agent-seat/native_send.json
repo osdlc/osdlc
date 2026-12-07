@@ -1,0 +1,115 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.15.0",
+  "sections": {
+    "native_send": {
+      "description": "`harnessNativeSend(harness, sessionId, text, {runner})`: codex queues the message with `codex queue` (accepted when it exits 0, never acked); a harness with no native send gives null.",
+      "cases": [
+        {
+          "name": "codex queues the message",
+          "input": {
+            "harness": "codex",
+            "sessionId": "abc",
+            "text": "hello",
+            "script": [
+              {
+                "argv": [
+                  "queue",
+                  "--thread",
+                  "abc",
+                  "--message",
+                  "hello"
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "accepted": true,
+              "ack": false
+            },
+            "calls": [
+              {
+                "bin": "codex",
+                "argv": [
+                  "queue",
+                  "--thread",
+                  "abc",
+                  "--message",
+                  "hello"
+                ],
+                "cwd": "$CWD",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "codex when the queue fails",
+          "input": {
+            "harness": "codex",
+            "sessionId": "abc",
+            "text": "-x",
+            "script": [
+              {
+                "argv": [
+                  "queue",
+                  "--thread",
+                  "abc",
+                  "--message",
+                  "-x"
+                ],
+                "exitCode": 1
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "accepted": false,
+              "ack": false
+            },
+            "calls": [
+              {
+                "bin": "codex",
+                "argv": [
+                  "queue",
+                  "--thread",
+                  "abc",
+                  "--message",
+                  "-x"
+                ],
+                "cwd": "$CWD",
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        },
+        {
+          "name": "claude has none",
+          "input": {
+            "harness": "claude",
+            "sessionId": "abc",
+            "text": "hi"
+          },
+          "expect": {
+            "result": null,
+            "calls": []
+          }
+        },
+        {
+          "name": "an inherited property name is no harness",
+          "input": {
+            "harness": "toString",
+            "sessionId": "abc",
+            "text": "hi"
+          },
+          "expect": {
+            "result": null,
+            "calls": []
+          }
+        }
+      ]
+    }
+  }
+}

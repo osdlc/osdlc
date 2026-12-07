@@ -95,7 +95,7 @@ describe('read helpers', () => {
     expect(sectionsAt(root, 2)).toHaveLength(2)
     expect(sectionForLine(root, 14)?.name).toBe('Commands')
 
-    const spans: SectionSpan[] = sectionSpans(root, source.split('\n').length)
+    const spans: SectionSpan[] = sectionSpans(root, tree.source.split('\n').length)
     expect(spans.map((s) => [s.section.name, s.start, s.end])).toEqual([
       ['Commands', 8, 16],
       ['Notes', 18, 20],

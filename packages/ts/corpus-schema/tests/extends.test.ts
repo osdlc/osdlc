@@ -11,7 +11,7 @@ describe('extends', () => {
   test('a relative path resolves from the corpus root, and the parent passes', () => {
     org()
     root('c', { extends: { org: '../org' } })
-    put('c/rules/rules.schema.yaml', 'x-extends: org/principles\n')
+    put('c/_schema/rules/rules.schema.yaml', 'x-extends: org/principles\n')
     put('c/rules/Review.md', '---\nstatement: Review with care.\n---\n')
     const r = report()
     assert.deepEqual(r.errors, [])
@@ -22,7 +22,7 @@ describe('extends', () => {
     put('node_modules/acme-org/package.json', '{"name":"acme-org","corpus":"data"}')
     org('node_modules/acme-org/data')
     root('work/c', { extends: { org: 'acme-org' } })
-    put('work/c/rules/rules.schema.yaml', 'x-extends: org/principles\n')
+    put('work/c/_schema/rules/rules.schema.yaml', 'x-extends: org/principles\n')
     put('work/c/rules/Review.md', '---\nstatement: Review.\n---\n')
     assert.deepEqual(errors('work/c'), [])
   })
@@ -31,7 +31,7 @@ describe('extends', () => {
     put('c/node_modules/@acme/org/package.json', '{"name":"@acme/org"}')
     org('c/node_modules/@acme/org')
     root('c', { extends: { org: '@acme/org' } })
-    put('c/rules/rules.schema.yaml', 'x-extends: org/principles\n')
+    put('c/_schema/rules/rules.schema.yaml', 'x-extends: org/principles\n')
     assert.deepEqual(errors(), [])
   })
 
@@ -73,7 +73,7 @@ describe('extends', () => {
     assert.ok(has(errors(), 'extends.a: must be a package name or a ./ or ../ path'))
     org()
     root('c', { level: null, extends: { org: '../org' } })
-    put('c/rules/rules.schema.yaml', 'type: object\nx-extends: org/principles\n')
+    put('c/_schema/rules/rules.schema.yaml', 'type: object\nx-extends: org/principles\n')
     assert.deepEqual(errors(), ['c.corpus-schema.yaml: extends: needs level: 2 in the root file'])
   })
 
@@ -107,13 +107,13 @@ describe('extends', () => {
 
   test('a corpus reached twice is loaded once, so its types are one type', () => {
     root('a')
-    put('a/statements/statements.schema.yaml', 'type: object\n')
+    put('a/_schema/statements/statements.schema.yaml', 'type: object\n')
     root('b', { extends: { a: '../a' } })
-    put('b/principles/principles.schema.yaml', 'x-extends: a/statements\n')
+    put('b/_schema/principles/principles.schema.yaml', 'x-extends: a/statements\n')
     put('b/principles/P.md', '---\n---\n')
     root('c', { extends: { a: '../a' }, references: { b: '../b' } })
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  cites: { type: string, x-ref: a/statements }\n',
     )
     put('c/notes/N.md', '---\ncites: "[P](../_references/b/principles/P.md)"\n---\n')
@@ -126,7 +126,7 @@ describe('extends gives types only', () => {
   test('a link into a parent is an error, and sync copies no parent', () => {
     org()
     root('c', { extends: { org: '../org' } })
-    put('c/notes/notes.schema.yaml', 'type: object\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
     put('c/notes/N.md', 'See [it](../_references/org/principles/Be%20Kind.md).\n')
     assert.deepEqual(syncCorpus(at('c')).written, [])
     assert.equal(existsSync(at('c/_references')), false)
@@ -138,10 +138,10 @@ describe('extends gives types only', () => {
   test("an x-ref to a parent's type finds no parent record by id", () => {
     org()
     root('c', { extends: { org: '../org' } })
-    put('c/rules/rules.schema.yaml', 'x-extends: org/principles\n')
+    put('c/_schema/rules/rules.schema.yaml', 'x-extends: org/principles\n')
     put('c/rules/Local.md', '---\nstatement: s\n---\n')
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  see: { type: string, x-ref: org/principles, x-ref-form: id }\n',
     )
     put('c/notes/A.md', '---\nsee: Local\n---\n')
@@ -154,7 +154,7 @@ describe('extends gives types only', () => {
   test("a local record may share an id with a parent's record", () => {
     org()
     root('c', { extends: { org: '../org' } })
-    put('c/rules/rules.schema.yaml', 'x-extends: org/principles\n')
+    put('c/_schema/rules/rules.schema.yaml', 'x-extends: org/principles\n')
     put('c/rules/Be Kind.md', '---\nstatement: s\n---\n')
     assert.deepEqual(errors(), [])
   })
@@ -168,10 +168,10 @@ describe('x-extends', () => {
 
   test('a record must pass every schema up the chain', () => {
     put(
-      'c/rules/rules.schema.yaml',
+      'c/_schema/rules/rules.schema.yaml',
       'x-extends: org/principles\nrequired: [team]\nproperties:\n  team: { type: string }\n',
     )
-    put('c/team/team.schema.yaml', 'x-extends: rules\n')
+    put('c/_schema/team/team.schema.yaml', 'x-extends: rules\n')
     put('c/team/T.md', '---\nteam: a\n---\n')
     put('c/rules/R.md', '---\nstatement: s\n---\n')
     assert.deepEqual(errors().sort(), [
@@ -182,14 +182,14 @@ describe('x-extends', () => {
 
   test('a parent type adds its x-id-pattern and its x-ref fields', () => {
     put(
-      'org/principles/principles.schema.yaml',
+      'org/_schema/principles/principles.schema.yaml',
       'type: object\nx-id-pattern: "^[A-Z]"\nproperties:\n  see: { type: string, x-ref: principles }\n',
     )
-    put('c/rules/rules.schema.yaml', 'x-extends: org/principles\n')
+    put('c/_schema/rules/rules.schema.yaml', 'x-extends: org/principles\n')
     put('c/rules/lower.md', '---\n---\n')
     // A local rules record is an org/principles record.
     put('c/rules/Good.md', '---\nsee: "[Good](Good.md)"\n---\n')
-    put('c/notes/notes.schema.yaml', 'type: object\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
     put('c/notes/Other.md', '---\n---\n')
     put('c/rules/Bad.md', '---\nsee: "[Other](../notes/Other.md)"\n---\n')
     assert.deepEqual(errors().sort(), [
@@ -199,30 +199,30 @@ describe('x-extends', () => {
   })
 
   test('each bad x-extends is an error at the schema file', () => {
-    put('c/a/a.schema.yaml', 'x-extends: b\n')
-    put('c/b/b.schema.yaml', 'x-extends: a\n')
-    put('c/d/d.schema.yaml', 'x-extends: missing\n')
-    put('c/e/e.schema.yaml', 'x-extends: org/missing\n')
-    put('c/f/f.schema.yaml', 'x-extends: nope/principles\n')
-    put('c/g/g.schema.yaml', 'type: object\nproperties:\n  x: { x-extends: a }\n')
-    put('c/h/h.schema.yaml', 'x-extends: [a]\n')
+    put('c/_schema/a/a.schema.yaml', 'x-extends: b\n')
+    put('c/_schema/b/b.schema.yaml', 'x-extends: a\n')
+    put('c/_schema/d/d.schema.yaml', 'x-extends: missing\n')
+    put('c/_schema/e/e.schema.yaml', 'x-extends: org/missing\n')
+    put('c/_schema/f/f.schema.yaml', 'x-extends: nope/principles\n')
+    put('c/_schema/g/g.schema.yaml', 'type: object\nproperties:\n  x: { x-extends: a }\n')
+    put('c/_schema/h/h.schema.yaml', 'x-extends: [a]\n')
     const e = errors()
     for (const part of [
-      'a/a.schema.yaml: x-extends: cycle: a → b → a',
-      'b/b.schema.yaml: x-extends: cycle: b → a → b',
-      'd/d.schema.yaml: x-extends: names unknown type "missing"',
-      'e/e.schema.yaml: x-extends: names "org/missing", but org has no such type',
-      'f/f.schema.yaml: x-extends: names unknown prefix "nope"',
-      'g/g.schema.yaml: properties.x: x-extends sits only at the schema root',
-      'h/h.schema.yaml: (schema)',
+      '_schema/a/a.schema.yaml: x-extends: cycle: a → b → a',
+      '_schema/b/b.schema.yaml: x-extends: cycle: b → a → b',
+      '_schema/d/d.schema.yaml: x-extends: names unknown type "missing"',
+      '_schema/e/e.schema.yaml: x-extends: names "org/missing", but org has no such type',
+      '_schema/f/f.schema.yaml: x-extends: names unknown prefix "nope"',
+      '_schema/g/g.schema.yaml: properties.x: x-extends sits only at the schema root',
+      '_schema/h/h.schema.yaml: (schema)',
     ])
       assert.ok(has(e, part), `${part}\n${e.join('\n')}`)
   })
 
   test('a local type may extend a local type, without extends', () => {
     put('d/d.corpus-schema.yaml', 'corpus-schema: 0\n')
-    put('d/base/base.schema.yaml', 'type: object\nrequired: [n]\n')
-    put('d/sub/sub.schema.yaml', 'x-extends: base\n')
+    put('d/_schema/base/base.schema.yaml', 'type: object\nrequired: [n]\n')
+    put('d/_schema/sub/sub.schema.yaml', 'x-extends: base\n')
     put('d/sub/S.md', '---\n---\n')
     assert.deepEqual(errors('d'), ['sub/S.md: n: required'])
   })
@@ -237,11 +237,11 @@ describe('flattened x-extends', () => {
   test('a closed child admits the fields of every type up its chain', () => {
     for (const closing of ['additionalProperties', 'unevaluatedProperties']) {
       put(
-        'c/rules/rules.schema.yaml',
+        'c/_schema/rules/rules.schema.yaml',
         `x-extends: org/principles\nproperties:\n  team: { type: string }\n`,
       )
       put(
-        'c/team/team.schema.yaml',
+        'c/_schema/team/team.schema.yaml',
         `x-extends: rules\n${closing}: false\nproperties:\n  lead: { type: string }\n`,
       )
       put('c/team/T.md', '---\nstatement: s\nteam: a\nlead: b\n---\n')
@@ -254,10 +254,13 @@ describe('flattened x-extends', () => {
 
   test("a closed child admits a parent's patternProperties", () => {
     put(
-      'org/principles/principles.schema.yaml',
+      'org/_schema/principles/principles.schema.yaml',
       'type: object\nproperties:\n  statement: { type: string }\npatternProperties:\n  "^x-": { type: string }\n',
     )
-    put('c/rules/rules.schema.yaml', 'x-extends: org/principles\nadditionalProperties: false\n')
+    put(
+      'c/_schema/rules/rules.schema.yaml',
+      'x-extends: org/principles\nadditionalProperties: false\n',
+    )
     put('c/rules/R.md', '---\nstatement: s\nx-note: n\n---\n')
     assert.deepEqual(errors(), [])
     put('c/rules/R.md', '---\nstatement: s\nx-note: 3\n---\n')
@@ -266,11 +269,11 @@ describe('flattened x-extends', () => {
 
   test("a field declared again must still pass the parent's schema for it", () => {
     put(
-      'org/principles/principles.schema.yaml',
+      'org/_schema/principles/principles.schema.yaml',
       'type: object\nproperties:\n  statement: { type: string }\n  status: { enum: [draft, kept] }\n',
     )
     put(
-      'c/rules/rules.schema.yaml',
+      'c/_schema/rules/rules.schema.yaml',
       'x-extends: org/principles\nadditionalProperties: false\nproperties:\n  status: { type: string, enum: [kept, gone] }\n',
     )
     put('c/rules/Kept.md', '---\nstatement: s\nstatus: kept\n---\n')
@@ -284,28 +287,28 @@ describe('flattened x-extends', () => {
 
   test('a closed parent admits no new field: the field is a schema error, and a record with it fails', () => {
     put(
-      'org/principles/principles.schema.yaml',
+      'org/_schema/principles/principles.schema.yaml',
       'type: object\nadditionalProperties: false\nproperties:\n  statement: { type: string }\n',
     )
     put(
-      'c/rules/rules.schema.yaml',
+      'c/_schema/rules/rules.schema.yaml',
       'x-extends: org/principles\nproperties:\n  statement: { minLength: 1 }\n  team: { type: string }\n',
     )
     put('c/rules/R.md', '---\nstatement: s\n---\n')
     put('c/rules/T.md', '---\nstatement: s\nteam: a\n---\n')
     assert.deepEqual(errors().sort(), [
+      '_schema/rules/rules.schema.yaml: properties.team: org/principles closes its fields, so no record can hold this one',
       'rules/T.md: team: unknown field',
-      'rules/rules.schema.yaml: properties.team: org/principles closes its fields, so no record can hold this one',
     ])
   })
 
   test('a parent closed with unevaluatedProperties gets no schema error for a field it evaluates elsewhere', () => {
     put(
-      'org/principles/principles.schema.yaml',
+      'org/_schema/principles/principles.schema.yaml',
       'type: object\nunevaluatedProperties: false\nproperties:\n  statement: { type: string }\nallOf:\n  - properties:\n      status: { enum: [draft, kept] }\n',
     )
     put(
-      'c/rules/rules.schema.yaml',
+      'c/_schema/rules/rules.schema.yaml',
       'x-extends: org/principles\nproperties:\n  status: { enum: [kept] }\n  team: { type: string }\n',
     )
     put('c/rules/Kept.md', '---\nstatement: s\nstatus: kept\n---\n')
@@ -315,9 +318,12 @@ describe('flattened x-extends', () => {
   })
 
   test('a local chain flattens the same way', () => {
-    put('c/base/base.schema.yaml', 'type: object\nproperties:\n  a: { type: string }\n')
-    put('c/mid/mid.schema.yaml', 'x-extends: base\nproperties:\n  b: { type: string }\n')
-    put('c/leaf/leaf.schema.yaml', 'x-extends: mid\nadditionalProperties: false\nrequired: [a]\n')
+    put('c/_schema/base/base.schema.yaml', 'type: object\nproperties:\n  a: { type: string }\n')
+    put('c/_schema/mid/mid.schema.yaml', 'x-extends: base\nproperties:\n  b: { type: string }\n')
+    put(
+      'c/_schema/leaf/leaf.schema.yaml',
+      'x-extends: mid\nadditionalProperties: false\nrequired: [a]\n',
+    )
     put('c/leaf/L.md', '---\na: x\nb: y\n---\n')
     assert.deepEqual(errors(), [])
     put('c/leaf/L.md', '---\na: 1\nb: y\nc: z\n---\n')

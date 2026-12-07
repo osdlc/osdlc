@@ -97,7 +97,7 @@ describe('shared helpers', () => {
 })
 
 describe('documents.schema.md doi', () => {
-  const schema = readFileSync(join(corpus, 'documents/documents.schema.md'), 'utf8')
+  const schema = readFileSync(join(corpus, '_schema/documents/documents.schema.md'), 'utf8')
   const pattern = new RegExp(
     String(parse(/^---\n([\s\S]*?)\n---/u.exec(schema)?.[1] ?? '').properties.doi.pattern),
     'u',

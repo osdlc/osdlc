@@ -1,0 +1,3005 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.15.0",
+  "sections": {
+    "list_harness_processes": {
+      "description": "`listHarnessProcesses` over a scripted `ps` (`bin: ps`) and `lsof` (`bin: lsof`). `texts` maps a path to the text a file read returns (`/proc/...` on Linux, the harness's own record), `links` a path to what a link read returns; anything else reads as missing. `hosts` are built as a host case builds them, `{name, options}`, and answer from the same script. `platform` defaults to `darwin`, `home` to `/home/me`, `env` to `{}`. The expect is `{listing, calls}`.",
+      "cases": [
+        {
+          "name": "windows lists no process and is not complete",
+          "input": {
+            "platform": "win32"
+          },
+          "expect": {
+            "listing": {
+              "processes": [],
+              "complete": false,
+              "hosts": {}
+            },
+            "calls": []
+          }
+        },
+        {
+          "name": "a failed ps is not complete",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "",
+                "exitCode": 1,
+                "stderr": "ps: permission denied"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [],
+              "complete": false,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a table with no harness is complete and empty",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "    1     0 /sbin/launchd\n  500     1 -zsh\n  510   500 vim notes.md\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a claude in a plain terminal: its record, session id and folder",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "    1     0 /sbin/launchd\n  500     1 -zsh\n  501   500 claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f HOME=/Users/me AGENT_SEAT_SESSION_ID=seat-1 TERM=xterm-256color\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "p501\nfcwd\nn/work/app\n"
+              }
+            ],
+            "texts": {
+              "/Users/me/.claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200800}"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/app",
+                  "tty": "/dev/ttys012",
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": "seat-1"
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a record older than its process is an earlier process's: the id on the command line stands",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "p501\nn/work/app\n"
+              }
+            ],
+            "texts": {
+              "/Users/me/.claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560140000}"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/app",
+                  "tty": "/dev/ttys012",
+                  "conversationId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a record a few seconds older than the read start still counts",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "p501\nn/work/app\n"
+              }
+            ],
+            "texts": {
+              "/Users/me/.claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560197000}"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/app",
+                  "tty": "/dev/ttys012",
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a record another pid wrote is not read",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "p501\nn/work/app\n"
+              }
+            ],
+            "texts": {
+              "/Users/me/.claude/sessions/501.json": "{\"pid\": 999, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200800}"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/app",
+                  "tty": "/dev/ttys012",
+                  "conversationId": null,
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "CLAUDE_CONFIG_DIR in the process's environment moves its record",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me CLAUDE_CONFIG_DIR=/cfg/claude\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "p501\nn/work/app\n"
+              }
+            ],
+            "texts": {
+              "/cfg/claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200800}",
+              "/Users/me/.claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200800}"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/app",
+                  "tty": "/dev/ttys012",
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "another user's process: no environment, so the record is looked for under the given home",
+          "input": {
+            "platform": "darwin",
+            "home": "/Users/other",
+            "env": {
+              "HOME": "/Users/other"
+            },
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     claude\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": ""
+              }
+            ],
+            "texts": {
+              "/Users/other/.claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200800}"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": null,
+                  "tty": "/dev/ttys012",
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "helper processes are not harness sessions",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  600     1 codex app-server --listen unix://\n  601     1 claude mcp serve\n  602     1 opencode serve --port 4096\n  603   500 codex resume 0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,comm=",
+                  "-p",
+                  "600,601,602"
+                ],
+                "stdout": "  600 ??       codex\n  601 ??       claude\n  602 ??       opencode\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "603"
+                ],
+                "stdout": "  603 ttys004  Sun Dec  6 12:30:00 2026     codex resume 0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "603",
+                  "-Fpn"
+                ],
+                "stdout": "p603\nn/work/codex\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "codex",
+                  "pid": 603,
+                  "ppid": 500,
+                  "cwd": "/work/codex",
+                  "tty": "/dev/ttys004",
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,comm=",
+                  "-p",
+                  "600,601,602"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "603"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "603",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a prompt that starts with a subcommand's name, on a terminal, is a session",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  700   500 claude update the changelog\n  701     1 claude update --yes now\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,comm=",
+                  "-p",
+                  "700,701"
+                ],
+                "stdout": "  700 ttys005  claude\n  701 ttys006  claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "700"
+                ],
+                "stdout": "  700 ttys005  Sun Dec  6 12:30:00 2026     claude update the changelog HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "700",
+                  "-Fpn"
+                ],
+                "stdout": "p700\nn/work/app\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 700,
+                  "ppid": 500,
+                  "cwd": "/work/app",
+                  "tty": "/dev/ttys005",
+                  "conversationId": null,
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,comm=",
+                  "-p",
+                  "700,701"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "700"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "700",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a program path that holds a space is read whole",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  800   500 /Users/me/Library/Application Support/bin/claude --session-id 0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\n  801     1 /Applications/Some App.app/Contents/MacOS/Some App --flag\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,comm=",
+                  "-p",
+                  "800"
+                ],
+                "stdout": "  800 ttys007  /Users/me/Library/Application Support/bin/claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "800"
+                ],
+                "stdout": "  800 ttys007  Sun Dec  6 12:30:00 2026     /Users/me/Library/Application Support/bin/claude --session-id 0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "800",
+                  "-Fpn"
+                ],
+                "stdout": "p800\nn/Users/me/My Project\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 800,
+                  "ppid": 500,
+                  "cwd": "/Users/me/My Project",
+                  "tty": "/dev/ttys007",
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,comm=",
+                  "-p",
+                  "800"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "800"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "800",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a process that replaced itself between the two reads keeps no details",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 claude --resume 0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     zsh HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "p501\nn/work/app\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/app",
+                  "tty": null,
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "lsof that does not start leaves every folder unread",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": "",
+                "stop": "spawn",
+                "error": "spawn lsof ENOENT"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": null,
+                  "tty": "/dev/ttys012",
+                  "conversationId": null,
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a value that holds a space is read to the next name",
+          "input": {
+            "platform": "darwin",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  501   500 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "stdout": "  501 ttys012  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me AGENT_SEAT_SESSION_ID=a b c TERM=xterm\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": null,
+                  "tty": "/dev/ttys012",
+                  "conversationId": null,
+                  "sessionId": "a b c"
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "501"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "501",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a process on a tmux pane's terminal is in that pane",
+          "input": {
+            "platform": "darwin",
+            "hosts": [
+              {
+                "name": "tmux",
+                "options": {
+                  "available": true
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
+                ],
+                "stdout": "seat-app\t0\t\t700\t/dev/ttys020\tclaude\t/work/app\nseat-docs\t0\t\t710\t/dev/ttys021\tzsh\t/work/docs\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  700     1 -zsh\n  701   700 claude\n  710     1 -zsh\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "701"
+                ],
+                "stdout": "  701 ttys020  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "701",
+                  "-Fpn"
+                ],
+                "stdout": "p701\nn/work/app\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 701,
+                  "ppid": 700,
+                  "cwd": "/work/app",
+                  "tty": "/dev/ttys020",
+                  "conversationId": null,
+                  "sessionId": null,
+                  "host": "tmux",
+                  "handle": "seat-app"
+                }
+              ],
+              "complete": true,
+              "hosts": {
+                "tmux": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/app",
+                      "harness": null,
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "seat-app",
+                      "sessionId": null,
+                      "pid": 700,
+                      "tty": "/dev/ttys020",
+                      "title": "claude",
+                      "processes": [
+                        {
+                          "harness": "claude",
+                          "pid": 701,
+                          "ppid": 700,
+                          "cwd": "/work/app",
+                          "tty": "/dev/ttys020",
+                          "conversationId": null,
+                          "sessionId": null,
+                          "host": "tmux",
+                          "handle": "seat-app"
+                        }
+                      ]
+                    },
+                    {
+                      "cwd": "/work/docs",
+                      "harness": null,
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "seat-docs",
+                      "sessionId": null,
+                      "pid": 710,
+                      "tty": "/dev/ttys021",
+                      "title": "zsh",
+                      "processes": []
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            },
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "701"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "701",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a process under a tmux pane's shell whose terminal is unread is in that pane",
+          "input": {
+            "platform": "darwin",
+            "hosts": [
+              {
+                "name": "tmux",
+                "options": {
+                  "available": true
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
+                ],
+                "stdout": "seat-app\t0\t\t700\t/dev/ttys020\tclaude\t/work/app\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  700     1 -zsh\n  701   700 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "701"
+                ],
+                "stdout": ""
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "701",
+                  "-Fpn"
+                ],
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 701,
+                  "ppid": 700,
+                  "cwd": null,
+                  "tty": null,
+                  "conversationId": null,
+                  "sessionId": null,
+                  "host": "tmux",
+                  "handle": "seat-app"
+                }
+              ],
+              "complete": true,
+              "hosts": {
+                "tmux": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/app",
+                      "harness": null,
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "seat-app",
+                      "sessionId": null,
+                      "pid": 700,
+                      "tty": "/dev/ttys020",
+                      "title": "claude",
+                      "processes": [
+                        {
+                          "harness": "claude",
+                          "pid": 701,
+                          "ppid": 700,
+                          "cwd": null,
+                          "tty": null,
+                          "conversationId": null,
+                          "sessionId": null,
+                          "host": "tmux",
+                          "handle": "seat-app"
+                        }
+                      ]
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            },
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "701"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "701",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a dead tmux pane holds no process",
+          "input": {
+            "platform": "darwin",
+            "hosts": [
+              {
+                "name": "tmux",
+                "options": {
+                  "available": true
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
+                ],
+                "stdout": "seat-app\t1\t\t700\t/dev/ttys020\tclaude\t/work/app\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  701   700 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "701"
+                ],
+                "stdout": "  701 ttys020  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "701",
+                  "-Fpn"
+                ],
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 701,
+                  "ppid": 700,
+                  "cwd": null,
+                  "tty": "/dev/ttys020",
+                  "conversationId": null,
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {
+                "tmux": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/app",
+                      "harness": null,
+                      "alive": false,
+                      "lastOutputAt": null,
+                      "handle": "seat-app",
+                      "sessionId": null,
+                      "pid": 700,
+                      "tty": "/dev/ttys020",
+                      "title": "claude",
+                      "processes": []
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            },
+            "calls": [
+              {
+                "bin": "tmux",
+                "argv": [
+                  "-u",
+                  "list-sessions",
+                  "-F",
+                  "#{session_name}\t#{pane_dead}\t#{@agent-seat-session}\t#{pane_pid}\t#{pane_tty}\t#{window_name}\t#{session_path}"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "701"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "701",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "a tmux host that is not available is not listed",
+          "input": {
+            "platform": "darwin",
+            "hosts": [
+              {
+                "name": "tmux",
+                "options": {
+                  "available": false
+                }
+              }
+            ],
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  600     1 -zsh\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "Orca's handle in the environment, followed up to the pane's shell, places the process",
+          "input": {
+            "platform": "darwin",
+            "hosts": [
+              {
+                "name": "orca",
+                "options": {}
+              }
+            ],
+            "script": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"result\": {\"terminals\": [{\"handle\": \"term-1\", \"worktreePath\": \"/work/orca\", \"agentIdentity\": \"claude\", \"writable\": true, \"title\": \"claude\"}, {\"handle\": \"term-2\", \"worktreePath\": \"/work/orca\", \"agentIdentity\": null, \"writable\": true}]}}"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "    1     0 /sbin/launchd\n  400     1 /Applications/Orca.app/Contents/MacOS/Orca\n  900   400 -zsh\n  901   900 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "901,900,400"
+                ],
+                "stdout": "  901 ttys030  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me ORCA_TERMINAL_HANDLE=term-1\n  900 ttys030  Sun Dec  6 12:30:00 2026     -zsh HOME=/Users/me ORCA_TERMINAL_HANDLE=term-1\n  400 ??       Sun Dec  6 12:30:00 2026     /Applications/Orca.app/Contents/MacOS/Orca HOME=/Users/me\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "901",
+                  "-Fpn"
+                ],
+                "stdout": "p901\nn/work/orca\n"
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 901,
+                  "ppid": 900,
+                  "cwd": "/work/orca",
+                  "tty": "/dev/ttys030",
+                  "conversationId": null,
+                  "sessionId": null,
+                  "host": "orca",
+                  "handle": "term-1"
+                }
+              ],
+              "complete": true,
+              "hosts": {
+                "orca": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/orca",
+                      "harness": "claude",
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "term-1",
+                      "title": "claude",
+                      "sessionId": null,
+                      "processes": [
+                        {
+                          "harness": "claude",
+                          "pid": 901,
+                          "ppid": 900,
+                          "cwd": "/work/orca",
+                          "tty": "/dev/ttys030",
+                          "conversationId": null,
+                          "sessionId": null,
+                          "host": "orca",
+                          "handle": "term-1"
+                        }
+                      ]
+                    },
+                    {
+                      "cwd": "/work/orca",
+                      "harness": null,
+                      "alive": false,
+                      "lastOutputAt": null,
+                      "handle": "term-2",
+                      "title": null,
+                      "sessionId": null,
+                      "processes": []
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            },
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "901,900,400"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "901",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "Orca's handle on a process on another terminal than the pane's does not place it",
+          "input": {
+            "platform": "darwin",
+            "hosts": [
+              {
+                "name": "orca",
+                "options": {}
+              }
+            ],
+            "script": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"result\": {\"terminals\": [{\"handle\": \"term-1\", \"worktreePath\": \"/work/orca\", \"agentIdentity\": \"claude\", \"writable\": true, \"title\": \"claude\"}, {\"handle\": \"term-2\", \"worktreePath\": \"/work/orca\", \"agentIdentity\": null, \"writable\": true}]}}"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  900   400 -zsh\n  901   900 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "901,900,400"
+                ],
+                "stdout": "  901 ttys031  Sun Dec  6 12:30:00 2026     claude HOME=/Users/me ORCA_TERMINAL_HANDLE=term-1\n  900 ttys030  Sun Dec  6 12:30:00 2026     -zsh HOME=/Users/me ORCA_TERMINAL_HANDLE=term-1\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "901",
+                  "-Fpn"
+                ],
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 901,
+                  "ppid": 900,
+                  "cwd": null,
+                  "tty": "/dev/ttys031",
+                  "conversationId": null,
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {
+                "orca": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/orca",
+                      "harness": "claude",
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "term-1",
+                      "title": "claude",
+                      "sessionId": null,
+                      "processes": []
+                    },
+                    {
+                      "cwd": "/work/orca",
+                      "harness": null,
+                      "alive": false,
+                      "lastOutputAt": null,
+                      "handle": "term-2",
+                      "title": null,
+                      "sessionId": null,
+                      "processes": []
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            },
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "901,900,400"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "901",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "with an environment unread, Orca's panes are not said to be empty",
+          "input": {
+            "platform": "darwin",
+            "hosts": [
+              {
+                "name": "orca",
+                "options": {}
+              }
+            ],
+            "script": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"result\": {\"terminals\": [{\"handle\": \"term-1\", \"worktreePath\": \"/work/orca\", \"agentIdentity\": \"claude\", \"writable\": true, \"title\": \"claude\"}, {\"handle\": \"term-2\", \"worktreePath\": \"/work/orca\", \"agentIdentity\": null, \"writable\": true}]}}"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "stdout": "  900   400 -zsh\n  901   900 claude\n"
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "901,900,400"
+                ],
+                "stdout": "  901 ttys031  Sun Dec  6 12:30:00 2026     claude\n"
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "901",
+                  "-Fpn"
+                ],
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 901,
+                  "ppid": 900,
+                  "cwd": null,
+                  "tty": "/dev/ttys031",
+                  "conversationId": null,
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {
+                "orca": {
+                  "sessions": [
+                    {
+                      "cwd": "/work/orca",
+                      "harness": "claude",
+                      "alive": true,
+                      "lastOutputAt": null,
+                      "handle": "term-1",
+                      "title": "claude",
+                      "sessionId": null
+                    },
+                    {
+                      "cwd": "/work/orca",
+                      "harness": null,
+                      "alive": false,
+                      "lastOutputAt": null,
+                      "handle": "term-2",
+                      "title": null,
+                      "sessionId": null
+                    }
+                  ],
+                  "complete": true
+                }
+              }
+            },
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "$TMP",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,args="
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "ps",
+                "argv": [
+                  "-x",
+                  "-E",
+                  "-ww",
+                  "-o",
+                  "pid=,tty=,lstart=,args=",
+                  "-p",
+                  "901,900,400"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "lsof",
+                "argv": [
+                  "-a",
+                  "-d",
+                  "cwd",
+                  "-p",
+                  "901",
+                  "-Fpn"
+                ],
+                "env": {
+                  "LC_ALL": "en_US.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "linux: the arguments, environment, start and folder come from /proc",
+          "input": {
+            "platform": "linux",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "    1     0 ?        /sbin/init\n  500     1 pts/3    -bash\n  501   500 pts/3    claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f\n  502   500 pts/3    pi --session my notes.jsonl\n"
+              }
+            ],
+            "texts": {
+              "/proc/stat": "cpu  1 2 3\nbtime 1796560000\nprocesses 9\n",
+              "/proc/501/stat": "501 (claude (x)) S 500 501 500 34819 501 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n",
+              "/proc/501/environ": "HOME=/home/me\u0000AGENT_SEAT_SESSION_ID=seat-9\u0000EMPTY=\u0000=bad\u0000",
+              "/proc/502/cmdline": "pi\u0000--session\u0000my notes.jsonl\u0000",
+              "/proc/502/environ": "HOME=/home/me\u0000",
+              "/home/me/.claude/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200000}",
+              "/proc/502/stat": "502 (pi) S 500 502 500 34819 502 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n"
+            },
+            "links": {
+              "/proc/501/cwd": "/work/app",
+              "/proc/502/cwd": "/work/pi"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/app",
+                  "tty": "/dev/pts/3",
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": "seat-9"
+                },
+                {
+                  "harness": "pi",
+                  "pid": 502,
+                  "ppid": 500,
+                  "cwd": "/work/pi",
+                  "tty": "/dev/pts/3",
+                  "conversationId": "my",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "linux: a command line /proc no longer has is left out",
+          "input": {
+            "platform": "linux",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "  600     1 pts/1    claude mcp serve\n  601     1 pts/2    claude update the notes\n"
+              }
+            ],
+            "texts": {
+              "/proc/601/cmdline": "claude\u0000update the notes\u0000",
+              "/proc/601/stat": "601 (claude) S 1 601 1 34819 601 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 601,
+                  "ppid": 1,
+                  "cwd": null,
+                  "tty": "/dev/pts/2",
+                  "conversationId": null,
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "linux: a process whose environment cannot be read has no session id",
+          "input": {
+            "platform": "linux",
+            "home": "/home/fallback",
+            "env": {
+              "CLAUDE_CONFIG_DIR": "/etc/claude-cfg"
+            },
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "  501   500 ?        claude\n"
+              }
+            ],
+            "texts": {
+              "/etc/claude-cfg/sessions/501.json": "{\"pid\": 501, \"sessionId\": \"0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f\", \"cwd\": \"/work/app\", \"startedAt\": 1796560200800}",
+              "/proc/501/stat": "501 (claude) S 500 501 500 34819 501 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": null,
+                  "tty": null,
+                  "conversationId": "0b9f6c1e-2a4d-4c8e-9f3a-7d5e1b2c3a4f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "linux: a process that has gone by the second read keeps no terminal and no session id",
+          "input": {
+            "platform": "linux",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "  501   500 pts/3    claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f\n"
+              }
+            ],
+            "texts": {
+              "/proc/501/environ": "HOME=/home/me\u0000AGENT_SEAT_SESSION_ID=seat-9\u0000"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": null,
+                  "tty": null,
+                  "conversationId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "linux: a pid that is another program by the second read keeps no terminal and no session id",
+          "input": {
+            "platform": "linux",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "  501   500 pts/3    claude --resume 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f\n"
+              }
+            ],
+            "texts": {
+              "/proc/501/stat": "501 (vim) S 500 501 500 34819 501 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n",
+              "/proc/501/cmdline": "vim\u0000notes.md\u0000",
+              "/proc/501/environ": "HOME=/home/me\u0000AGENT_SEAT_SESSION_ID=seat-9\u0000"
+            },
+            "links": {
+              "/proc/501/cwd": "/work/other"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [
+                {
+                  "harness": "claude",
+                  "pid": 501,
+                  "ppid": 500,
+                  "cwd": "/work/other",
+                  "tty": null,
+                  "conversationId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+                  "sessionId": null
+                }
+              ],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        },
+        {
+          "name": "linux: a row that needs its exact arguments, and is another program by then, is left out",
+          "input": {
+            "platform": "linux",
+            "script": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "stdout": "  601     1 pts/2    claude update the notes\n"
+              }
+            ],
+            "texts": {
+              "/proc/601/stat": "601 (node) S 1 601 1 34819 601 4194560 1 0 0 0 0 0 0 0 20 0 1 0 20000 1000 100\n",
+              "/proc/601/cmdline": "node\u0000server.js\u0000"
+            }
+          },
+          "expect": {
+            "listing": {
+              "processes": [],
+              "complete": true,
+              "hosts": {}
+            },
+            "calls": [
+              {
+                "bin": "ps",
+                "argv": [
+                  "-A",
+                  "-ww",
+                  "-o",
+                  "pid=,ppid=,tty=,args="
+                ],
+                "env": {
+                  "LC_ALL": "C.UTF-8",
+                  "TZ": "UTC"
+                },
+                "cwd": "$TMP",
+                "timeoutMs": 15000
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

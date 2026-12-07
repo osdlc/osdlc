@@ -93,6 +93,14 @@ describe("sectionSpans — each section's body extent", () => {
       { name: 'Notes', start: 10, end: 15 }, // Notes heading @9, EOF @15
     ])
   })
+
+  test('with frontmatter, the source line count gives each span its lines', () => {
+    const tree = parse('---\na: 1\n---\n\n## A\n\nx')
+    const spans = sectionSpans(tree.root, tree.source.split('\n').length)
+    expect(spans.map((s) => [s.section.name, s.section.pos.line, s.start, s.end])).toEqual([
+      ['A', 5, 6, 7],
+    ])
+  })
 })
 
 describe('blocksOfKind — narrowed block accessor', () => {

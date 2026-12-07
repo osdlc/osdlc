@@ -31,7 +31,8 @@ pub enum StopReason {
     Timeout,
     /// Something stopped the run on purpose. [`crate::SpawnRunner`] reports it
     /// for [`crate::ProcessGroups::stop_all`], including a run that never
-    /// started and one whose leader had exited while a pipe was still held.
+    /// started and one whose leader had exited while a pipe was still held,
+    /// and for a [`crate::RunObserver`] whose `should_stop` said so.
     Abort,
     /// A signal not sent by the runner ended the child.
     Signal,

@@ -37,7 +37,7 @@ describe('sessionIdFromArgv', () => {
     const launch = interactiveArgv('claude', {
       binary: 'claude',
       prompt: 'do it',
-      claude: { harnessSessionId: ID },
+      claude: { conversationId: ID },
     })
     expect(sessionIdFromArgv('claude', launch)).toBe(ID)
     expect(sessionIdFromArgv('claude', ['claude', ...claudeResumeArgv(ID)])).toBe(ID)

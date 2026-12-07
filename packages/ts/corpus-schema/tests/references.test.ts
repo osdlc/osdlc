@@ -16,7 +16,7 @@ describe('references', () => {
     org()
     for (const level of [null, 1, 2] as const) {
       root('c', { level, references: { org: '../org' } })
-      put('c/notes/notes.schema.yaml', 'type: object\n')
+      put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
       put(
         'c/notes/N.md',
         `See [it](../_references/org/${KIND}), [[../_references/org/principles/Be Kind]] and [[Be Kind]].\n`,
@@ -33,16 +33,16 @@ describe('references', () => {
   test("a referenced corpus's types are x-ref targets, but not for x-extends or uses", () => {
     org()
     root('c', { references: { org: '../org' }, uses: 'org/principles' })
-    put('c/rules/rules.schema.yaml', 'x-extends: org/principles\n')
+    put('c/_schema/rules/rules.schema.yaml', 'x-extends: org/principles\n')
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  see: { type: string, x-ref: org/principles }\n',
     )
     const why =
       'names "org", which is in references; references give no types to build on or use, so name the corpus in extends'
     assert.deepEqual(errors().sort(), [
+      `_schema/rules/rules.schema.yaml: x-extends: ${why}`,
       `c.corpus-schema.yaml: uses: "org/principles" ${why}`,
-      `rules/rules.schema.yaml: x-extends: ${why}`,
     ])
   })
 
@@ -51,7 +51,7 @@ describe('references', () => {
     root('p', { references: { g: '../g' } })
     root('c', { references: { p: '../p' } })
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  see: { type: string, x-ref: p/g/principles, x-ref-form: id }\n  about: { type: string, x-ref: p/g/principles, x-ref-form: wikilink }\n',
     )
     put('c/notes/N.md', '---\nsee: Be Kind\nabout: "[[Be Kind]]"\n---\n\nSee [[Be Kind]].\n')
@@ -78,16 +78,16 @@ describe('references', () => {
     root('p', { references: { g: '../g' } })
     root('c', { references: { p: '../p' } })
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  see: { type: string, x-ref: p/g/principles, x-ref-form: id }\n  bad: { type: string, x-ref: p/x/principles }\n',
     )
     put('c/notes/N.md', '---\nsee: Be Kind\n---\n')
     assert.deepEqual(errors(), [
-      'notes/notes.schema.yaml: bad: x-ref names "p/x/principles", but p references no corpus as x',
+      '_schema/notes/notes.schema.yaml: bad: x-ref names "p/x/principles", but p references no corpus as x',
     ])
-    put('c/notes/notes.schema.yaml', 'x-extends: p/g/principles\n')
+    put('c/_schema/notes/notes.schema.yaml', 'x-extends: p/g/principles\n')
     assert.deepEqual(errors(), [
-      'notes/notes.schema.yaml: x-extends: names "p/g/principles", a type through references; x-extends and uses take a type of a corpus in extends',
+      '_schema/notes/notes.schema.yaml: x-extends: names "p/g/principles", a type through references; x-extends and uses take a type of a corpus in extends',
     ])
   })
 
@@ -100,7 +100,7 @@ describe('references', () => {
   test('a prefix that neither key declares names no corpus', () => {
     root('c')
     put('c/notes/N.md', 'See [X](../_references/nope/X.md).\n')
-    put('c/notes/notes.schema.yaml', 'type: object\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
     assert.deepEqual(errors(), [
       'notes/N.md: body: ../_references/nope/X.md: _references/nope is not a reference; references declares no nope',
     ])
@@ -112,14 +112,14 @@ describe('x-ref across corpora', () => {
     org()
     // One corpus under two prefixes is one corpus, so base/principles is org/principles.
     root('c', { extends: { base: '../org' }, references: { org: '../org' } })
-    put('c/rules/rules.schema.yaml', 'x-extends: base/principles\n')
+    put('c/_schema/rules/rules.schema.yaml', 'x-extends: base/principles\n')
     put('c/rules/Local.md', '---\nstatement: s\n---\n')
     put(
-      'c/guides/guides.schema.yaml',
+      'c/_schema/guides/guides.schema.yaml',
       'type: object\nproperties:\n  follows: { type: string, x-ref: org/principles }\n  rule: { type: string, x-ref: principles-local }\n',
     )
-    put('c/principles-local/principles-local.schema.yaml', 'type: object\n')
-    put('c/sub/sub.schema.yaml', 'x-extends: principles-local\n')
+    put('c/_schema/principles-local/principles-local.schema.yaml', 'type: object\n')
+    put('c/_schema/sub/sub.schema.yaml', 'x-extends: principles-local\n')
     put('c/sub/S.md', '---\n---\n')
   })
 
@@ -164,12 +164,12 @@ describe('identity', () => {
   const pkg = (rel: string, name: string, version: string): void => {
     put(`${rel}/package.json`, JSON.stringify({ name, version }))
     root(rel, { level: 1 })
-    put(`${rel}/tasks/tasks.schema.yaml`, '')
+    put(`${rel}/_schema/tasks/tasks.schema.yaml`, '')
     put(`${rel}/tasks/T-1.md`, '---\n---\n')
   }
   const notes = (ref: string): void => {
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       `type: object\nproperties:\n  see: { type: string, x-ref: ${ref}, x-ref-form: id }\n`,
     )
     put('c/notes/N.md', '---\nsee: T-1\n---\n')
@@ -189,17 +189,20 @@ describe('identity', () => {
     const profile = (rel: string): void => {
       put(`${rel}/package.json`, '{"name":"profile","version":"1.0.0"}')
       root(rel)
-      put(`${rel}/principles/principles.schema.yaml`, 'type: object\n')
+      put(`${rel}/_schema/principles/principles.schema.yaml`, 'type: object\n')
     }
     profile('c/node_modules/profile')
     profile('c/node_modules/starter/node_modules/profile')
     root('c/node_modules/starter', { extends: { p: 'profile' } })
     put('c/node_modules/starter/package.json', '{"name":"starter","version":"1.0.0"}')
-    put('c/node_modules/starter/principles/principles.schema.yaml', 'x-extends: p/principles\n')
+    put(
+      'c/node_modules/starter/_schema/principles/principles.schema.yaml',
+      'x-extends: p/principles\n',
+    )
     put('c/node_modules/starter/principles/P-1.md', '---\n---\n')
     root('c', { extends: { p: 'profile' }, references: { st: 'starter' } })
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  cites: { type: string, x-ref: p/principles, x-ref-form: id }\n',
     )
     put('c/notes/N.md', '---\ncites: P-1\n---\n')
@@ -241,7 +244,7 @@ describe('the copy check', () => {
   beforeEach(() => {
     org()
     root('c', { references: { org: '../org' } })
-    put('c/notes/notes.schema.yaml', 'type: object\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
   })
 
   test('a corpus that never links into a referenced corpus needs no copy', () => {
@@ -281,7 +284,7 @@ describe('the copy check', () => {
 
   test('a link two levels into _references/ needs the middle corpus to hold its copy', () => {
     root('g', { level: 1 })
-    put('g/things/things.schema.yaml', '')
+    put('g/_schema/things/things.schema.yaml', '')
     put('g/things/X.md', '---\n---\n')
     root('p', { level: 1, references: { g: '../g' } })
     root('c', { references: { p: '../p' } })
@@ -298,7 +301,7 @@ describe('the copy check', () => {
   test('an x-ref into a corpus that did not load adds no second error', () => {
     root('c', { references: { gone: '../gone' } })
     put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'type: object\nproperties:\n  see: { type: string, x-ref: gone/things }\n',
     )
     put('c/notes/N.md', '---\nsee: "[X](../_references/gone/things/X.md)"\n---\n')
@@ -309,21 +312,21 @@ describe('the copy check', () => {
 describe('syncCorpus', () => {
   test('writes each referenced corpus, with its own _references/, and a second run changes nothing', () => {
     root('a', { level: 1 })
-    put('a/statements/statements.schema.yaml', '')
+    put('a/_schema/statements/statements.schema.yaml', '')
     root('b', { level: 1, references: { a: '../a' } })
     put('b/README.md', 'Narrative is copied too.\n')
     put('b/.hidden', 'left out')
     assert.deepEqual(sync('b').written, [
+      '_references/a/_schema/statements/statements.schema.yaml',
       '_references/a/a.corpus-schema.yaml',
-      '_references/a/statements/statements.schema.yaml',
     ])
     root('c', { level: 1, references: { b: '../b' } })
     const first = sync()
     assert.deepEqual(first.errors, [])
     assert.deepEqual(first.written, [
       '_references/b/README.md',
+      '_references/b/_references/a/_schema/statements/statements.schema.yaml',
       '_references/b/_references/a/a.corpus-schema.yaml',
-      '_references/b/_references/a/statements/statements.schema.yaml',
       '_references/b/b.corpus-schema.yaml',
     ])
     assert.equal(read('c/_references/b/README.md'), 'Narrative is copied too.\n')
@@ -403,7 +406,7 @@ describe('syncCorpus', () => {
     put('c/node_modules/acme-org/package.json', '{"name":"acme-org"}')
     org('c/node_modules/acme-org')
     root('c', { references: { org: 'acme-org' } })
-    put('c/notes/notes.schema.yaml', 'type: object\n')
+    put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
     put('c/notes/N.md', `See [it](../_references/org/${KIND}).\n`)
     const cwd = process.cwd()
     process.chdir(at())

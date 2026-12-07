@@ -36,5 +36,5 @@ It leaves out what corpus-schema does not check: defaults, descriptions, relatio
 ## Use it
 
 1. In your corpus's root file, set `level: 2`, extend this profile and use its types: `extends: { sdlc: '@osdlc/corpus-profile-sdlc' }` and `uses: [sdlc/*]`.
-2. Keep each type's records in a folder named after it, such as `principles/`, with no schema file. To add fields to a type, leave it out of `uses` and give its folder a schema file that builds on it: `principles/principles.schema.yaml` holding `x-extends: sdlc/principles`.
+2. Keep each type's records in a folder named after it, such as `principles/`, with no type of its own. To add fields to a type, leave it out of `uses` and write a schema that builds on it: `_schema/principles/principles.schema.yaml` holding `x-extends: sdlc/principles`.
 3. Validate: `corpus-schema validate <corpus>`, with corpus-schema 0.3 or later.

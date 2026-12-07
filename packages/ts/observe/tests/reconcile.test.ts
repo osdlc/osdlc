@@ -115,7 +115,7 @@ function record(over: Partial<SessionRecord> = {}): SessionRecord {
     startedAt: '2026-10-09T09:00:00Z',
     endedAt: null,
     exitCode: null,
-    harnessSessionId: null,
+    conversationId: null,
     logPath: null,
     branch: null,
     prNumber: null,

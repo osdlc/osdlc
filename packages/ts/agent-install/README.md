@@ -125,6 +125,12 @@ HTTPS only, with TLS 1.2 or later. The cursor tarball is checked against its
 SHA-256 before it is unpacked; claude's installer and npm check their own
 downloads.
 
+## Rust
+
+The [`agent-install`](../../rust/agent-install/) crate is the Rust twin: the
+same plans, steps and command, held to this package's behaviour by the shared
+suite in [`packages/conformance/agent-install/`](../../conformance/agent-install/).
+
 ## Stability
 
 0.x. A release that moves a default version or adds a cursor checksum is a

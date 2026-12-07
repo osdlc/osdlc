@@ -25,7 +25,7 @@
   "startedAt": "2026-10-09T10:00:00.000Z",
   "endedAt": "2026-10-09T10:09:00.000Z",
   "exitCode": 0,
-  "harnessSessionId": "abc-123",
+  "conversationId": "abc-123",
   "logPath": null,
   "branch": "feature/login",
   "prNumber": 17,
@@ -44,5 +44,5 @@
   "pin": "agent-tool@1.2.0",
   "capture": "hooks",
   "transcriptPath": "/tmp/transcripts/abc-123.jsonl",
-  "logBytes": 1839
+  "logBytes": 1835
 }

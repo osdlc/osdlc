@@ -6,7 +6,7 @@ level: 2
 # Org principles
 
 An example of an organisation's principles, kept as a corpus. Each
-[principle](principles/principles.schema.md) is one record. Project corpora name this corpus
+[principle](_schema/principles/principles.schema.md) is one record. Project corpora name this corpus
 under `references` and cite its principles from their own records.
 
 The principles:

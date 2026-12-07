@@ -444,7 +444,7 @@ describe('herdr-app host: launch', () => {
 
   test('no window: hc run alone, from the temp dir, and the session still opens', () => {
     const { host, core, window } = hostOn({ run: ok(RUN_REPLY) }, { ls: NO_WINDOW })
-    expect(host.session!(session)).toEqual({ exitCode: 0, harnessSessionId: null })
+    expect(host.session!(session)).toEqual({ exitCode: 0, conversationId: null })
     const run = core.calls[0]!
     expect(run.argv.slice(0, 11)).toEqual([
       'run',
