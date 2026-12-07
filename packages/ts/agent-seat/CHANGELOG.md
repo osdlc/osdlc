@@ -1,5 +1,18 @@
 # @osdlc/agent-seat
 
+## 0.15.0
+
+### Minor Changes
+
+- 10486cd: **Breaking:** a `session` part returns `conversationId`, not `harnessSessionId`.
+  
+  `session(req)` now returns `{ exitCode, conversationId }`, the same name a `HarnessProcess` from `listHarnessProcesses` has for the same value: the harness's own id for the conversation, the one its resume flag takes. The re-exported `ClaudeLaunchFlags` renames its field the same way. There is no alias; the type checker reports each place.
+
+### Patch Changes
+
+- Updated dependencies [1bc5229]
+  - @osdlc/agent-call@0.18.0
+
 ## 0.14.0
 
 ### Minor Changes

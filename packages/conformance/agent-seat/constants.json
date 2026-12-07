@@ -1,0 +1,101 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.15.0",
+  "sections": {
+    "constants": {
+      "description": "The exported constants.",
+      "cases": [
+        {
+          "name": "HOST_NAMES",
+          "input": {
+            "name": "HOST_NAMES"
+          },
+          "expect": [
+            "terminal",
+            "orca",
+            "cmux",
+            "tmux",
+            "herdr",
+            "herdr-app",
+            "otty",
+            "wezterm",
+            "vscode",
+            "jetbrains",
+            "window"
+          ]
+        },
+        {
+          "name": "SESSION_ID_ENV",
+          "input": {
+            "name": "SESSION_ID_ENV"
+          },
+          "expect": "AGENT_SEAT_SESSION_ID"
+        },
+        {
+          "name": "WAIT_TIMEOUT_EXIT",
+          "input": {
+            "name": "WAIT_TIMEOUT_EXIT"
+          },
+          "expect": 124
+        },
+        {
+          "name": "HC_SESSION_LABEL",
+          "input": {
+            "name": "HC_SESSION_LABEL"
+          },
+          "expect": "agent-seat.session"
+        },
+        {
+          "name": "JETBRAINS_PROTOCOL",
+          "input": {
+            "name": "JETBRAINS_PROTOCOL"
+          },
+          "expect": 2
+        },
+        {
+          "name": "ORCA_BUNDLED_CLI",
+          "input": {
+            "name": "ORCA_BUNDLED_CLI"
+          },
+          "expect": "/Applications/Orca.app/Contents/Resources/bin/orca"
+        },
+        {
+          "name": "TERMINAL_APP_PATH",
+          "input": {
+            "name": "TERMINAL_APP_PATH"
+          },
+          "expect": "/System/Applications/Utilities/Terminal.app"
+        },
+        {
+          "name": "TMUX_SESSION_ID_OPTION",
+          "input": {
+            "name": "TMUX_SESSION_ID_OPTION"
+          },
+          "expect": "@agent-seat-session"
+        },
+        {
+          "name": "ROLLOUT_CREATED_MARGIN_MS",
+          "input": {
+            "name": "ROLLOUT_CREATED_MARGIN_MS"
+          },
+          "expect": 2000
+        },
+        {
+          "name": "SESSION_ID_WAIT_MS",
+          "input": {
+            "name": "SESSION_ID_WAIT_MS"
+          },
+          "expect": 3000
+        },
+        {
+          "name": "PING_TIMEOUT_MS",
+          "input": {
+            "name": "PING_TIMEOUT_MS"
+          },
+          "expect": 1500
+        }
+      ]
+    }
+  }
+}

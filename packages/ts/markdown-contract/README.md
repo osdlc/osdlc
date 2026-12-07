@@ -108,7 +108,9 @@ The files in [`examples/`](./examples) run as tests and use every export.
 - **body**: a grammar from `sections(levelOptions, specs)`. A spec is
   `section(name, options)`, `optional(spec)`, `oneOf(names)` or `gap()`.
   `order` is `strict`, `recognized-relative` or `none`, and `allowUnknown`
-  says whether undeclared sections may appear. `LENIENT`, `STRICT`,
+  says whether undeclared sections may appear. Where they may not, each one
+  is a `structure/section-unknown` finding. A declared section out of its
+  declared order is `structure/section-order`. `LENIENT`, `STRICT`,
   `lenientBody`, `strictBody` and `optionalSection` are shorthands.
 - **content leaves**, in a section's `content`: `table({ columns, cells,
   minRows })`, `list({ everyItem, minItems })`, `code({ lang })` and
@@ -123,9 +125,12 @@ The files in [`examples/`](./examples) run as tests and use every export.
 - **description**: guidance for authors. A finding carries the nearest
   `description` as its `hint`.
 
-A finding is `{ id, level, path, pos?, message, hint?, fix? }`. Its `level`
-comes from the contract: `error`, `warn` or `report`. Only `error` fails a
-document.
+A finding is `{ id, level, path, pos?, section?, message, hint?, fix? }`. Its
+`level` comes from the contract: `error`, `warn` or `report`. Only `error`
+fails a document. `section` names the section a structure finding is about:
+the heading in the document, or for `structure/section-missing` the missing
+section's first declared name. A finding about something missing has no
+`pos`.
 
 Frontmatter that is not valid YAML, such as a duplicate key or a broken
 alias, gives a `frontmatter/yaml` finding. The frontmatter schema is not run
@@ -219,11 +224,13 @@ command in process and returns `{ code, stdout, stderr }` as a `CliResult`.
 typed model and the read helpers. It imports no Node module, so it can go in
 a browser bundle. `@osdlc/markdown-contract` is `./core` plus the folder
 runner. `./declarative` reads YAML and `./cli` runs the command. Both need
-Node.
+Node. `./declarative/compile` compiles a YAML contract without reading
+files, and needs no Node.
 
 - Parse: `parse(source, options)` returns a `DocTree` of `SectionNode`s and
   `BlockNode`s (`BlockKind`), with `SourcePos` positions, `InlineSpan`s and
-  the `Mdast` tree. `ParseOptions` takes `MicromarkExtension`s.
+  the `Mdast` tree. Positions count lines of `tree.source`, frontmatter
+  included, not of `tree.body`. `ParseOptions` takes `MicromarkExtension`s.
   `splitFrontmatter` returns a `FrontmatterSplit` without a full parse.
 - Build a contract: `contract`, `ContractDef`, `Contract`, `sections`,
   `section`, `optional`, `oneOf`, `gap`, `ContractBuildError` (thrown for a
@@ -233,7 +240,7 @@ Node.
 - Content leaves: `table`, `list`, `code`, `maxWords`, `LeafSpec` and
   `RowOf`.
 - Rules and text checks: `rule`, `docRule`, `Rule`, `DocRule`, `Ctx`,
-  `requires`, `forbids`, `textRule`, `TextRuleSpec` and `TextMatchSpec`.
+  `FindingInput` (what `ctx.finding` takes), `requires`, `forbids`, `textRule`, `TextRuleSpec` and `TextMatchSpec`.
 - Validate: `ValidateCtx`, `ValidationResult`, `Finding`, `FindingLevel`,
   `TextEdit`, `ContractError`, and the finding helpers `countByLevel`,
   `filterFindings`, `findingLocation`, `formatFinding` and `hasErrors`.
@@ -253,6 +260,10 @@ Node.
   `compileContractObject`, `loadConfig`, `loadConfigFile`,
   `DeclarativeError`, and config inference with `inferConfig`,
   `InferOptions`, `InferResult`, `InferredContract` and `InferredFile`.
+- YAML without file access, from `./declarative/compile`: `loadContract`
+  (from YAML text), `compileContractObject` (from an object already parsed)
+  and `DeclarativeError`. It imports no Node module, so it can go in a
+  browser bundle.
 - The command, from `./cli`: `runCli` and `CliResult`.
 
 Each export has TSDoc, including `@throws` where it can throw. Your editor
@@ -276,8 +287,9 @@ formats are experimental in the same way.
 
 ## Runtimes and platforms
 
-- **Runtimes:** Node.js 22 or later. ESM only. `./core` has no Node imports.
-  A test checks its built import graph. No test runs it in a browser.
+- **Runtimes:** Node.js 22 or later. ESM only. `./core` and
+  `./declarative/compile` have no Node imports. A test checks their built
+  import graphs. No test runs them in a browser.
 - **Platforms:** Linux and macOS are supported and tested in CI. Windows is
   expected to work but is untested. Support for it is planned.
 

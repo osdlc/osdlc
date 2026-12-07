@@ -302,7 +302,7 @@ describe('terminal host', () => {
       title: 't',
     })
     expect(result.exitCode).toBe(0)
-    expect(result.harnessSessionId).toBeNull()
+    expect(result.conversationId).toBeNull()
     expect(runs).toEqual([['node', '--', 'hello']])
   })
 
@@ -759,7 +759,7 @@ describe('harness argv and Claude flags', () => {
 
   test('claudeSessionArgv presets the session id and pins the system prompt', () => {
     const flags: ClaudeLaunchFlags = {
-      harnessSessionId: '6f1c0000-0000-4000-8000-000000000001',
+      conversationId: '6f1c0000-0000-4000-8000-000000000001',
       appendSystemPrompt: 'Be brief.',
     }
     expect(claudeSessionArgv(flags)).toEqual([
@@ -850,7 +850,7 @@ describe('harness argv and Claude flags', () => {
       req,
       { hostWaited: true },
     )
-    expect(result).toEqual({ exitCode: 0, harnessSessionId: null })
+    expect(result).toEqual({ exitCode: 0, conversationId: null })
     expect(opened[0]!.argv).toEqual([
       'env',
       'MODE=review',

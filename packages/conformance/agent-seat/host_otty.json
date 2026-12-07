@@ -1,0 +1,1425 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.15.0",
+  "sections": {
+    "host_otty": {
+      "description": "The otty host over a scripted `otty`: opening a tab titled with the cwd's (or session's) tag, sending only to a tagged agent pane, finding (an agent pane, else any pane in the cwd), focus, capture, and close (only a tagged pane; by id only that session's own tab). The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
+      "cases": [
+        {
+          "name": "terminal opens a tagged tab",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "tab",
+                  "new",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "AGENT_SEAT_SESSION_ID='pr 7' claude -- go",
+                  "--title",
+                  "fix it [sd-i-pr_7-4e959588]",
+                  "--no-focus",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "tab",
+                  "new",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "AGENT_SEAT_SESSION_ID='pr 7' claude -- go",
+                  "--title",
+                  "fix it [sd-i-pr_7-4e959588]",
+                  "--no-focus",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal failure",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "tab",
+                  "new",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "claude -- go",
+                  "--title",
+                  "fix it [sd-70467eff2e0a]",
+                  "--no-focus",
+                  "--json"
+                ],
+                "exitCode": 1,
+                "stderr": "not running"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "otty tab new failed: not running"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "tab",
+                  "new",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "claude -- go",
+                  "--title",
+                  "fix it [sd-70467eff2e0a]",
+                  "--no-focus",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session through the terminal",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "tab",
+                  "new",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "claude -- 'fix the bug'",
+                  "--title",
+                  "fix it [sd-70467eff2e0a]",
+                  "--no-focus",
+                  "--json"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "claude",
+                  "prompt": "fix the bug",
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "conversationId": null
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "tab",
+                  "new",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "claude -- 'fix the bug'",
+                  "--title",
+                  "fix it [sd-70467eff2e0a]",
+                  "--no-focus",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send to the tagged agent pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"cwd\":\"/work/app\",\"foreground_process\":\"zsh\"},{\"id\":\"p2\",\"title\":\"fix [sd-70467eff2e0a]\",\"foreground_process\":\"claude\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hello",
+                  "key:Enter"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hello",
+                  "key:Enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send never to an untagged pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"cwd\":\"/work/app\",\"foreground_process\":\"claude\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send never to a tagged shell",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\",\"foreground_process\":\"zsh\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send by session id",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\",\"foreground_process\":\"claude\"},{\"id\":\"p2\",\"title\":\"[sd-i-pr_7-4e959588]\",\"command\":\"codex\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hi",
+                  "key:Enter"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hi",
+                  "key:Enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send that fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p2\",\"title\":\"[sd-70467eff2e0a]\",\"agent\":\"claude\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hi",
+                  "key:Enter"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "send-keys",
+                  "--pane",
+                  "p2",
+                  "--bracketed-paste",
+                  "--",
+                  "hi",
+                  "key:Enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when the list fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find an agent pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"cwd\":\"/work/app\"},{\"id\":\"p2\",\"cwd\":\"/work/app\",\"foreground_process\":\"claude\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "p2"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find a shell pane when no agent runs",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":7,\"cwd\":\"/work/app\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": false,
+                    "lastOutputAt": null,
+                    "handle": "7"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find nothing",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"cwd\":\"/elsewhere\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "capture",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"cwd\":\"/work/app\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "capture",
+                  "--pane",
+                  "p1"
+                ],
+                "stdout": "text\n"
+              }
+            ],
+            "steps": [
+              {
+                "part": "capture",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": "text\n"
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "capture",
+                  "--pane",
+                  "p1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close the one tagged pane",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"},{\"id\":\"p2\",\"cwd\":\"/work/app\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "close",
+                  "--pane",
+                  "p1",
+                  "--yes"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "close",
+                  "--pane",
+                  "p1",
+                  "--yes"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close refuses two tagged panes",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"},{\"id\":\"p2\",\"title\":\"[sd-70467eff2e0a]\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id only its own tab",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"},{\"id\":\"p2\",\"title\":\"[sd-i-pr_7-4e959588]\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "close",
+                  "--pane",
+                  "p2",
+                  "--yes"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "close",
+                  "--pane",
+                  "p2",
+                  "--yes"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close by session id never the cwd tab",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "canFocus finds the pane, focusResult focuses it",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when otty is not installed is host-unavailable",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stop": "spawn",
+                "error": "spawn otty ENOENT"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`otty` is not installed or not on PATH.",
+                    "detail": "spawn otty ENOENT"
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`otty` is not installed or not on PATH.",
+                    "detail": "spawn otty ENOENT"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no pane is not-found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when the focus fails is failed",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "stdout": "{\"panes\":[{\"id\":\"p1\",\"title\":\"[sd-70467eff2e0a]\"}]}"
+              },
+              {
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ],
+                "exitCode": 3,
+                "stderr": "pane p1 is closed"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "pane p1 is closed",
+                    "detail": "pane p1 is closed"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "list",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "otty",
+                "argv": [
+                  "pane",
+                  "focus",
+                  "p1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        }
+      ]
+    }
+  }
+}

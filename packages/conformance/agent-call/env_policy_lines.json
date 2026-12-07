@@ -1,0 +1,154 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "env_policy_lines": {
+      "description": "The plan lines naming the environment policy, names only.",
+      "cases": [
+        {
+          "name": "all",
+          "input": {
+            "spec": {
+              "prompt": "p"
+            }
+          },
+          "expect": []
+        },
+        {
+          "name": "all named",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            }
+          },
+          "expect": []
+        },
+        {
+          "name": "only PATH and HOME",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            }
+          },
+          "expect": [
+            "inheritEnv: only HOME, PATH"
+          ]
+        },
+        {
+          "name": "only nothing",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            }
+          },
+          "expect": [
+            "inheritEnv: only (nothing)"
+          ]
+        },
+        {
+          "name": "only lowercase path",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            }
+          },
+          "expect": [
+            "inheritEnv: only LANG, path"
+          ]
+        },
+        {
+          "name": "unset GH_TOKEN",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            }
+          },
+          "expect": [
+            "unsetEnv: GH_TOKEN"
+          ]
+        },
+        {
+          "name": "unset path lowercase",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            }
+          },
+          "expect": [
+            "unsetEnv: path"
+          ]
+        },
+        {
+          "name": "only and unset",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            }
+          },
+          "expect": [
+            "inheritEnv: only GH_TOKEN, PATH",
+            "unsetEnv: GH_TOKEN"
+          ]
+        },
+        {
+          "name": "sorted by UTF-16",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "b",
+                "B",
+                "_",
+                "a",
+                "Ä"
+              ],
+              "unsetEnv": [
+                "z",
+                "A",
+                ""
+              ]
+            }
+          },
+          "expect": [
+            "inheritEnv: only B, _, a, b, Ä",
+            "unsetEnv: , A, z"
+          ]
+        },
+        {
+          "name": "empty unset",
+          "input": {
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": []
+            }
+          },
+          "expect": []
+        }
+      ]
+    }
+  }
+}

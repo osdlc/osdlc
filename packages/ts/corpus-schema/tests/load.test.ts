@@ -20,7 +20,7 @@ const s = scratch('load')
 function corpora(): void {
   s.root('profile')
   s.put(
-    'profile/principles/principles.schema.yaml',
+    'profile/_schema/principles/principles.schema.yaml',
     'title: Principle\ndescription: A rule of conduct.\ntype: object\nrequired: [statement]\nproperties:\n  statement: { type: string }\n',
   )
   s.root('org', { extends: { p: '../profile' }, uses: 'p/principles' })
@@ -33,15 +33,18 @@ function corpora(): void {
     uses: ['p/principles'],
   })
   s.put('c/principles/Be Brief.md', '---\nstatement: Say less.\n---\n')
-  s.put('c/people/people.schema.yaml', 'type: object\nproperties:\n  title: { type: string }\n')
+  s.put(
+    'c/_schema/people/people.schema.yaml',
+    'type: object\nproperties:\n  title: { type: string }\n',
+  )
   s.put('c/people/Ada.yaml', 'title: Ada Lovelace\n')
   s.put('c/people/Bob.json', '{}')
-  s.put('c/methods/methods.schema.yaml', 'type: object\n')
+  s.put('c/_schema/methods/methods.schema.yaml', 'type: object\n')
   s.put('c/methods/Survey/Survey.md', 'See [the counts](results/counts.csv).\n')
   s.put('c/methods/Survey/count.py', '')
   s.put('c/methods/Survey/results/counts.csv', '')
   s.put(
-    'c/rules/rules.schema.yaml',
+    'c/_schema/rules/rules.schema.yaml',
     [
       'x-extends: p/principles',
       'required: [owner]',
@@ -126,10 +129,10 @@ describe('types', () => {
     corpora()
     const c = loadCorpus(s.at('c'))
     expect(c.types.map((t) => [t.name, t.origin, t.dir, t.schemaFile])).toEqual([
-      ['methods', 'local', 'methods', 'methods/methods.schema.yaml'],
-      ['people', 'local', 'people', 'people/people.schema.yaml'],
+      ['methods', 'local', 'methods', '_schema/methods/methods.schema.yaml'],
+      ['people', 'local', 'people', '_schema/people/people.schema.yaml'],
       ['principles', 'uses', 'principles', null],
-      ['rules', 'extends', 'rules', 'rules/rules.schema.yaml'],
+      ['rules', 'extends', 'rules', '_schema/rules/rules.schema.yaml'],
     ])
     const principle = { corpus: 'p', type: 'principles', name: 'p/principles' }
     expect(getType(c, 'rules')?.chain).toEqual([
@@ -211,16 +214,16 @@ describe('types', () => {
 
   test('a type that repeats an inherited x-ref gives one reference and one backlink per value', () => {
     s.root('profile')
-    s.put('profile/people/people.schema.yaml', 'type: object\n')
+    s.put('profile/_schema/people/people.schema.yaml', 'type: object\n')
     s.put(
-      'profile/tasks/tasks.schema.yaml',
+      'profile/_schema/tasks/tasks.schema.yaml',
       'type: object\nproperties:\n  owner: { x-ref: people, x-ref-form: id }\n  helpers: { type: array, items: { x-ref: people, x-ref-form: id } }\n',
     )
     s.root('c', { extends: { p: '../profile' }, uses: 'p/people' })
     s.put('c/people/Ada.md', '')
     s.put('c/people/Bob.md', '')
     s.put(
-      'c/tasks/tasks.schema.yaml',
+      'c/_schema/tasks/tasks.schema.yaml',
       'x-extends: p/tasks\nproperties:\n  owner: { x-ref: people, x-ref-form: id }\n  helpers: { type: array, items: { x-ref: people, x-ref-form: id } }\n',
     )
     s.put('c/tasks/T1.md', '---\nowner: Ada\nhelpers: [Bob, Ada]\n---\n')
@@ -240,7 +243,10 @@ describe('types', () => {
 
   test('an x-ref that names no type has null targets, and its values are unresolved', () => {
     s.root('c')
-    s.put('c/notes/notes.schema.yaml', 'properties:\n  about: { x-ref: nope, x-ref-form: id }\n')
+    s.put(
+      'c/_schema/notes/notes.schema.yaml',
+      'properties:\n  about: { x-ref: nope, x-ref-form: id }\n',
+    )
     s.put('c/notes/A.md', '---\nabout: B\n---\n')
     const c = loadCorpus(s.at('c'))
     expect(getType(c, 'notes')?.fields[0]?.ref?.targets).toBeNull()
@@ -258,8 +264,8 @@ describe('types', () => {
 
   test('x-record-file is the one in force up the chain', () => {
     s.root('c')
-    s.put('c/decisions/decisions.schema.yaml', 'x-record-file: README.md\n')
-    s.put('c/adrs/adrs.schema.yaml', 'x-extends: decisions\n')
+    s.put('c/_schema/decisions/decisions.schema.yaml', 'x-record-file: README.md\n')
+    s.put('c/_schema/adrs/adrs.schema.yaml', 'x-extends: decisions\n')
     s.put('c/adrs/D-1/README.md', '')
     s.put('c/adrs/D-1/notes.txt', '')
     const c = loadCorpus(s.at('c'))
@@ -312,7 +318,7 @@ describe('records', () => {
 
   test('the id is cut by x-id-pattern, and the name is the file stem', () => {
     s.root('c')
-    s.put('c/tasks/tasks.schema.yaml', 'x-id-pattern: "^T-[0-9]+$"\n')
+    s.put('c/_schema/tasks/tasks.schema.yaml', 'x-id-pattern: "^T-[0-9]+$"\n')
     s.put('c/tasks/T-12-write-it.md', '')
     expect(loadCorpus(s.at('c')).records.map((r) => [r.id, r.name, r.title])).toEqual([
       ['T-12', 'T-12-write-it', 'T-12-write-it'],
@@ -389,7 +395,7 @@ describe('references', () => {
 
   test('a broken link in a link field is unresolved, with the link check as the reason', () => {
     s.root('c')
-    s.put('c/notes/notes.schema.yaml', 'properties:\n  about: { x-ref: notes }\n')
+    s.put('c/_schema/notes/notes.schema.yaml', 'properties:\n  about: { x-ref: notes }\n')
     s.put('c/notes/A.md', '---\nabout: "[B](B.md)"\n---\n')
     s.put('c/notes/C.md', '---\nabout: null\n---\n')
     const c = loadCorpus(s.at('c'))
@@ -403,7 +409,10 @@ describe('references', () => {
 
   test('a field name is escaped in its JSON Pointer', () => {
     s.root('c')
-    s.put('c/notes/notes.schema.yaml', 'properties:\n  "a/b~c": { x-ref: notes, x-ref-form: id }\n')
+    s.put(
+      'c/_schema/notes/notes.schema.yaml',
+      'properties:\n  "a/b~c": { x-ref: notes, x-ref-form: id }\n',
+    )
     s.put('c/notes/A.md', '---\n"a/b~c": A\n---\n')
     expect(loadCorpus(s.at('c')).records[0]?.references[0]?.pointer).toBe('/a~1b~0c')
   })
@@ -461,7 +470,7 @@ describe('body links and backlinks', () => {
 describe('order and JSON', () => {
   test('types sort by name, records by type, id and path', () => {
     s.root('c')
-    for (const type of ['b', 'a', 'C']) s.put(`c/${type}/${type}.schema.yaml`, '')
+    for (const type of ['b', 'a', 'C']) s.put(`c/_schema/${type}/${type}.schema.yaml`, '')
     for (const file of ['b/z.md', 'b/sub/Y.md', 'a/2.md', 'a/10.md', 'C/x.md'])
       s.put(`c/${file}`, '')
     const c = loadCorpus(s.at('c'))
@@ -531,7 +540,7 @@ describe('a corpus with errors', () => {
 
   test('records with errors are loaded, marked not valid', () => {
     s.root('c')
-    s.put('c/notes/notes.schema.yaml', 'required: [status]\nproperties:\n  status: {}\n')
+    s.put('c/_schema/notes/notes.schema.yaml', 'required: [status]\nproperties:\n  status: {}\n')
     s.put('c/notes/Good.md', '---\nstatus: ok\n---\nSee [Bad](Bad.md) and [Broken](Broken.md).\n')
     s.put('c/notes/Bad.md', '---\ntitle: Bad\n---\nBody.\n')
     s.put('c/notes/Broken.md', '---\nstatus: [\n---\nStill here.\n')
@@ -548,7 +557,10 @@ describe('a corpus with errors', () => {
 
   test('two files with one id: both load, and the first by path is the record', () => {
     s.root('c')
-    s.put('c/notes/notes.schema.yaml', 'properties:\n  about: { x-ref: notes, x-ref-form: id }\n')
+    s.put(
+      'c/_schema/notes/notes.schema.yaml',
+      'properties:\n  about: { x-ref: notes, x-ref-form: id }\n',
+    )
     s.put('c/notes/z/a.md', '')
     s.put('c/notes/b/A.md', '')
     s.put('c/notes/Ref.md', '---\nabout: a\n---\n')
@@ -565,7 +577,7 @@ describe('a corpus with errors', () => {
   test('a reference of a record that is not valid still resolves, and adds no error', () => {
     s.root('c')
     s.put(
-      'c/notes/notes.schema.yaml',
+      'c/_schema/notes/notes.schema.yaml',
       'required: [status]\nproperties:\n  status: {}\n  about: { x-ref: notes, x-ref-form: id }\n',
     )
     s.put('c/notes/A.md', '---\nabout: B\n---\n')
@@ -581,7 +593,7 @@ describe('a corpus with errors', () => {
 
   test('a named corpus that does not resolve is absent, and the rest loads', () => {
     s.root('c', { references: { org: '../missing' } })
-    s.put('c/notes/notes.schema.yaml', 'type: object\n')
+    s.put('c/_schema/notes/notes.schema.yaml', 'type: object\n')
     s.put('c/notes/A.md', '')
     const c = loadCorpus(s.at('c'))
     expect(c.errors).toHaveLength(1)
@@ -591,7 +603,7 @@ describe('a corpus with errors', () => {
 
   test('a type whose schema does not parse keeps its records, unchecked', () => {
     s.root('c')
-    s.put('c/notes/notes.schema.yaml', 'type: [\n')
+    s.put('c/_schema/notes/notes.schema.yaml', 'type: [\n')
     s.put('c/notes/A.md', '')
     const c = loadCorpus(s.at('c'))
     expect(getType(c, 'notes')).toMatchObject({ schema: null, flattened: null, fields: [] })

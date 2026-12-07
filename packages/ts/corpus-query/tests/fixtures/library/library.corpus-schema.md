@@ -6,5 +6,5 @@ formats: [md, yaml]
 
 # library
 
-A small corpus for the corpus-query tests: [books](books/books.schema.yaml) and their
-[authors](authors/authors.schema.yaml).
+A small corpus for the corpus-query tests: [books](_schema/books/books.schema.yaml) and their
+[authors](_schema/authors/authors.schema.yaml).

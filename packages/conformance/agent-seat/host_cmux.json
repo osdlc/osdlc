@@ -1,0 +1,2306 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.15.0",
+  "sections": {
+    "host_cmux": {
+      "description": "The cmux host over a scripted `cmux`: creating a workspace (with the session's marker in its description), finding agents from the hook store (`sessions list`) and falling back to the workspace list, a session id picking its own marked workspace and skipping other sessions' ones, sending only to the one agent found (and refusing text cmux would read as an escape), focus, capture and close; and a host with no binary configured. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
+      "cases": [
+        {
+          "name": "terminal creates a workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--name",
+                  "fix it",
+                  "--description",
+                  "agent-seat:pr_7-4e959588",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "AGENT_SEAT_SESSION_ID='pr 7' claude -- go",
+                  "--focus",
+                  "false"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": 0
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--name",
+                  "fix it",
+                  "--description",
+                  "agent-seat:pr_7-4e959588",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "AGENT_SEAT_SESSION_ID='pr 7' claude -- go",
+                  "--focus",
+                  "false"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal failure",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--name",
+                  "fix it",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "claude -- go",
+                  "--focus",
+                  "false"
+                ],
+                "exitCode": 2,
+                "stderr": "socket refused"
+              }
+            ],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "launch_failed",
+                  "message": "cmux workspace create failed: socket refused"
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--name",
+                  "fix it",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "claude -- go",
+                  "--focus",
+                  "false"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal with no binary",
+          "input": {
+            "options": {
+              "binary": null
+            },
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [
+                    "claude",
+                    "--",
+                    "go"
+                  ],
+                  "title": "fix it"
+                }
+              },
+              {
+                "part": "available"
+              },
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "not_installed",
+                  "message": "cmux binary is not configured"
+                }
+              },
+              {
+                "value": false
+              },
+              {
+                "value": []
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "available with a binary set",
+          "input": {
+            "options": {
+              "binary": "/opt/cmux"
+            },
+            "steps": [
+              {
+                "part": "available"
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "session through the terminal",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--name",
+                  "fix it",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "claude -- 'fix the bug'",
+                  "--focus",
+                  "false"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "session",
+                "args": {
+                  "cwd": "/work/app",
+                  "harness": "claude",
+                  "binary": "claude",
+                  "prompt": "fix the bug",
+                  "title": "fix it"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "exitCode": 0,
+                  "conversationId": null
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "workspace",
+                  "create",
+                  "--name",
+                  "fix it",
+                  "--cwd",
+                  "/work/app",
+                  "--command",
+                  "claude -- 'fix the bug'",
+                  "--focus",
+                  "false"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 60000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find agents from the hook store",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"},{\"agent\":\"codex\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws2\"},{\"agent\":\"claude\",\"cwd\":\"/work/other\",\"workspace_id\":\"ws9\",\"surface_id\":\"x\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "claude",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "ws1/sf1"
+                  },
+                  {
+                    "cwd": "/work/app",
+                    "harness": "codex",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "ws2"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find falls back to the workspace list",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"ref\":\"workspace:1\",\"cwd\":\"/work/app\"},{\"id\":\"ws2\",\"current_directory\":\"/work/other\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "workspace:1"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find with no store and no list",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "exitCode": 1
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": []
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by session id keeps its own marked workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"},{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws2\",\"surface_id\":\"sf2\"}]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\",\"description\":\"agent-seat:pr_7-4e959588\"},{\"id\":\"ws2\",\"cwd\":\"/work/app\",\"description\":\"agent-seat:other-d9298a10\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "claude",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "ws1/sf1"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by session id skips other sessions and keeps unmarked agents",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"},{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws3\",\"surface_id\":\"sf3\"}]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\",\"name\":\"x agent-seat:other-d9298a10\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "claude",
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "ws3/sf3"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by session id returns its marked workspace with no agent yet",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"ref\":\"workspace:4\",\"id\":\"ws4\",\"cwd\":\"/work/app\",\"title\":\"agent-seat:pr_7-4e959588\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "workspace:4"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find by session id falls back to unmarked workspaces",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws5\",\"cwd\":\"/work/app\",\"description\":\"agent-seat:other-d9298a10\"},{\"id\":\"ws6\",\"cwd\":\"/work/app\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": null,
+                    "alive": true,
+                    "lastOutputAt": null,
+                    "handle": "ws6"
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send types the text and presses Enter",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"}]}"
+              },
+              {
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws1",
+                  "--surface",
+                  "sf1",
+                  "--",
+                  "hello"
+                ]
+              },
+              {
+                "argv": [
+                  "send-key",
+                  "--workspace",
+                  "ws1",
+                  "--surface",
+                  "sf1",
+                  "--",
+                  "enter"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hello"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws1",
+                  "--surface",
+                  "sf1",
+                  "--",
+                  "hello"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "send-key",
+                  "--workspace",
+                  "ws1",
+                  "--surface",
+                  "sf1",
+                  "--",
+                  "enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send refuses text with a newline",
+          "input": {
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "two\nlines"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send refuses text cmux reads as an escape",
+          "input": {
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "a\\nb"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with two agents is not accepted",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"},{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws2\",\"surface_id\":\"sf2\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send picks the agent of the harness asked for",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"},{\"agent\":\"codex\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws2\",\"surface_id\":\"sf2\"}]}"
+              },
+              {
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws2",
+                  "--surface",
+                  "sf2",
+                  "--",
+                  "hi"
+                ]
+              },
+              {
+                "argv": [
+                  "send-key",
+                  "--workspace",
+                  "ws2",
+                  "--surface",
+                  "sf2",
+                  "--",
+                  "enter"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi",
+                  "harness": "codex"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws2",
+                  "--surface",
+                  "sf2",
+                  "--",
+                  "hi"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "send-key",
+                  "--workspace",
+                  "ws2",
+                  "--surface",
+                  "sf2",
+                  "--",
+                  "enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send with no agent, only a workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when typing fails",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\"}]}"
+              },
+              {
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws1",
+                  "--",
+                  "hi"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": false,
+                  "ack": false
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws1",
+                  "--",
+                  "hi"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "send when Enter fails is uncertain",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\"}]}"
+              },
+              {
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws1",
+                  "--",
+                  "hi"
+                ]
+              },
+              {
+                "argv": [
+                  "send-key",
+                  "--workspace",
+                  "ws1",
+                  "--",
+                  "enter"
+                ],
+                "exitCode": 1
+              }
+            ],
+            "steps": [
+              {
+                "part": "send",
+                "args": {
+                  "cwd": "/work/app",
+                  "text": "hi"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "accepted": true,
+                  "ack": false,
+                  "uncertain": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "send",
+                  "--workspace",
+                  "ws1",
+                  "--",
+                  "hi"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "send-key",
+                  "--workspace",
+                  "ws1",
+                  "--",
+                  "enter"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 15000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus the first found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\"}]"
+              },
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"}]}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "focus with nothing found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "capture reads the screen",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"}]}"
+              },
+              {
+                "argv": [
+                  "read-screen",
+                  "--workspace",
+                  "ws1",
+                  "--surface",
+                  "sf1"
+                ],
+                "stdout": "screen"
+              }
+            ],
+            "steps": [
+              {
+                "part": "capture",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": "screen"
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "read-screen",
+                  "--workspace",
+                  "ws1",
+                  "--surface",
+                  "sf1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close the one agent workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"},{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf2\"}]}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "close",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": true
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "workspace",
+                  "close",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close refuses two workspaces",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"},{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws2\",\"surface_id\":\"sf2\"}]}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "close refuses a workspace with no agent",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[]}"
+              },
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\"}]"
+              }
+            ],
+            "steps": [
+              {
+                "part": "close",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": false
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "canFocus finds the session, focusResult selects its workspace",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\"}]"
+              },
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"}]}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": true
+                }
+              },
+              {
+                "value": {
+                  "ok": true
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with no cmux binary is host-unavailable",
+          "input": {
+            "options": {
+              "binary": null
+            },
+            "script": [],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "The cmux command was not found."
+                  }
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when cmux is not installed is host-unavailable",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stop": "spawn",
+                "error": "spawn cmux ENOENT"
+              },
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"}]}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`cmux` is not installed or not on PATH.",
+                    "detail": "spawn cmux ENOENT"
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "`cmux` is not installed or not on PATH.",
+                    "detail": "spawn cmux ENOENT"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when cmux does not answer is host-unavailable",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "exitCode": 1,
+                "stderr": "Error: socket not found"
+              },
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"}]}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "host-unavailable",
+                    "message": "Error: socket not found",
+                    "detail": "Error: socket not found"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult with nothing found is not-found",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[]"
+              },
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[]}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "part": "canFocus",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              },
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              },
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "not-found",
+                    "message": "No session is open at /work/app."
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        },
+        {
+          "name": "focusResult when the select fails is failed",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "stdout": "[{\"id\":\"ws1\",\"cwd\":\"/work/app\"}]"
+              },
+              {
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"sessions\":[{\"agent\":\"claude\",\"cwd\":\"/work/app\",\"workspace_id\":\"ws1\",\"surface_id\":\"sf1\"}]}"
+              },
+              {
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ],
+                "exitCode": 1,
+                "stderr": "Error: workspace not found"
+              }
+            ],
+            "steps": [
+              {
+                "part": "focusResult",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": {
+                  "ok": false,
+                  "error": {
+                    "kind": "failed",
+                    "message": "Error: workspace not found",
+                    "detail": "Error: workspace not found"
+                  }
+                }
+              }
+            ],
+            "calls": [
+              {
+                "bin": "cmux",
+                "argv": [
+                  "--json",
+                  "workspace",
+                  "list"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "sessions",
+                  "list",
+                  "--cwd",
+                  "/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              },
+              {
+                "bin": "cmux",
+                "argv": [
+                  "workspace",
+                  "select",
+                  "ws1"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 10000
+              }
+            ],
+            "files": {}
+          }
+        }
+      ]
+    }
+  }
+}

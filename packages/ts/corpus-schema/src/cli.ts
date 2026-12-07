@@ -4,11 +4,13 @@
  *
  *   corpus-schema validate [--fix] [--strict] <folder>...
  *   corpus-schema sync [<folder>...]
+ *   corpus-schema migrate [<folder>...]
  *   corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>
  *   corpus-schema types [--out <file>] <folder>
  *
  * `validate` checks every corpus at or below each folder. `sync` writes each one's `_references/`
- * copies, the folder defaulting to `.`. `new` writes a record skeleton, or with `--json` the
+ * copies, the folder defaulting to `.`. `migrate` moves each one's schema files into `_schema/`, the
+ * folder defaulting to `.`. `new` writes a record skeleton, or with `--json` the
  * record those fields fill, which must validate (`--json -` reads them from stdin). `types` writes
  * the TypeScript types of the one corpus at or below the folder to stdout or `--out`. Exits 1 on
  * any error, or with `--strict` on any warning, and 2 on bad usage.
@@ -17,13 +19,14 @@ import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 
 import { relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { loadCorpus } from './load.ts'
+import { migrateCorpus } from './migrate.ts'
 import { newRecord } from './skeleton.ts'
 import { namedRoots, syncCorpus } from './sync.ts'
 import { generateTypes } from './types.ts'
 import { findCorpora, validateCorpus } from './validate.ts'
 
 const USAGE =
-  'usage: corpus-schema validate [--fix] [--strict] <folder>...\n       corpus-schema sync [<folder>...]\n       corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>\n       corpus-schema types [--out <file>] <folder>\n'
+  'usage: corpus-schema validate [--fix] [--strict] <folder>...\n       corpus-schema sync [<folder>...]\n       corpus-schema migrate [<folder>...]\n       corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>\n       corpus-schema types [--out <file>] <folder>\n'
 const usage = (): never => {
   process.stderr.write(USAGE)
   process.exit(2)
@@ -106,7 +109,12 @@ if (verb === 'new') {
   }
 } else {
   if (folder === true || json !== undefined) usage()
-  if (verb === 'validate' ? args.length === 0 : verb !== 'sync' || fix || strict) usage()
+  if (
+    verb === 'validate'
+      ? args.length === 0
+      : (verb !== 'sync' && verb !== 'migrate') || fix || strict
+  )
+    usage()
   const dirs = args.length === 0 ? ['.'] : args
 
   let failed = false
@@ -132,7 +140,24 @@ if (verb === 'new') {
 
   const where = (root: string): string => relative(process.cwd(), root) || '.'
 
-  if (verb === 'sync') {
+  if (verb === 'migrate') {
+    for (const root of roots) {
+      const report = migrateCorpus(root)
+      if (roots.size > 1) process.stderr.write(`${where(root)}:\n`)
+      for (const m of report.moved) process.stdout.write(`moved: ${m.from} -> ${m.to}\n`)
+      for (const f of report.rewritten) process.stdout.write(`relinked: ${f}\n`)
+      for (const f of report.abstract) process.stdout.write(`abstract: ${f}\n`)
+      for (const e of report.errors) process.stderr.write(`${e}\n`)
+      if (report.errors.length > 0) {
+        failed = true
+        process.stderr.write(`${report.name}: ${report.errors.length} error(s)\n`)
+        continue
+      }
+      process.stdout.write(
+        `migrated: ${report.name}: ${report.moved.length} moved, ${report.rewritten.length} relinked\n`,
+      )
+    }
+  } else if (verb === 'sync') {
     // A corpus syncs after the corpora found here that it extends or references, so it reads their
     // fresh copies.
     const byReal = new Map([...roots].map((r) => [realpathSync(r), r]))

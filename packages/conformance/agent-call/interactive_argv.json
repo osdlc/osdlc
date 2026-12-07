@@ -1,0 +1,1317 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "interactive_argv": {
+      "description": "hasInteractiveArgv and interactiveArgv for each tool. Errors are no_interactive_launch and model_args_refused.",
+      "cases": [
+        {
+          "name": "claude: prompt",
+          "input": {
+            "tool": "claude",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "claude: dash prompt",
+          "input": {
+            "tool": "claude",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "/bin/x",
+              "--",
+              "-v --help"
+            ]
+          }
+        },
+        {
+          "name": "claude: choice",
+          "input": {
+            "tool": "claude",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--model",
+              "m",
+              "--effort",
+              "high",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "claude: via",
+          "input": {
+            "tool": "claude",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--oss",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "claude: claude flags",
+          "input": {
+            "tool": "claude",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--session-id",
+              "abc",
+              "--plugin-dir",
+              "p",
+              "--settings",
+              "{\"enabledPlugins\":{\"a@b\":false},\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"PermissionRequest\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"PostToolUse\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"PostToolUseFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"SubagentStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"SubagentStop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"PreCompact\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"PostModelSwitch\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"async\":true}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"hook --x\",\"timeout\":10}]}]}}",
+              "--allowedTools",
+              "Read,Bash(git *)",
+              "--append-system-prompt",
+              "be kind",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "claude: injected",
+          "input": {
+            "tool": "claude",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--session-id",
+              "s1",
+              "-e",
+              "ext.js",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "codex: prompt",
+          "input": {
+            "tool": "codex",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "codex: dash prompt",
+          "input": {
+            "tool": "codex",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "/bin/x",
+              "--",
+              "-v --help"
+            ]
+          }
+        },
+        {
+          "name": "codex: choice",
+          "input": {
+            "tool": "codex",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--model",
+              "m",
+              "-c",
+              "model_reasoning_effort=\"high\"",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "codex: via",
+          "input": {
+            "tool": "codex",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--oss",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "codex: claude flags",
+          "input": {
+            "tool": "codex",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "codex: injected",
+          "input": {
+            "tool": "codex",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--session-id",
+              "s1",
+              "-e",
+              "ext.js",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "cursor: prompt",
+          "input": {
+            "tool": "cursor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "cursor: dash prompt",
+          "input": {
+            "tool": "cursor",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "/bin/x",
+              "--",
+              "-v --help"
+            ]
+          }
+        },
+        {
+          "name": "cursor: choice",
+          "input": {
+            "tool": "cursor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "error": {
+            "kind": "model_args_refused",
+            "message": "tool 'cursor' has no model or effort flags wired; cannot pass model 'm' and effort 'high'"
+          }
+        },
+        {
+          "name": "cursor: via",
+          "input": {
+            "tool": "cursor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "model_args_refused",
+            "message": "tool 'cursor' has no model or effort flags wired; cannot pass launch mode '--oss'"
+          }
+        },
+        {
+          "name": "cursor: claude flags",
+          "input": {
+            "tool": "cursor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "cursor: injected",
+          "input": {
+            "tool": "cursor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--session-id",
+              "s1",
+              "-e",
+              "ext.js",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "pi: prompt",
+          "input": {
+            "tool": "pi",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "pi: dash prompt",
+          "input": {
+            "tool": "pi",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "/bin/x",
+              "--",
+              "-v --help"
+            ]
+          }
+        },
+        {
+          "name": "pi: choice",
+          "input": {
+            "tool": "pi",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--model",
+              "m",
+              "--thinking",
+              "high",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "pi: via",
+          "input": {
+            "tool": "pi",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--oss",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "pi: claude flags",
+          "input": {
+            "tool": "pi",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "pi: injected",
+          "input": {
+            "tool": "pi",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--session-id",
+              "s1",
+              "-e",
+              "ext.js",
+              "--",
+              "hi"
+            ]
+          }
+        },
+        {
+          "name": "opencode: prompt",
+          "input": {
+            "tool": "opencode",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--prompt=hi"
+            ]
+          }
+        },
+        {
+          "name": "opencode: dash prompt",
+          "input": {
+            "tool": "opencode",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "/bin/x",
+              "--prompt=-v --help"
+            ]
+          }
+        },
+        {
+          "name": "opencode: choice",
+          "input": {
+            "tool": "opencode",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "error": {
+            "kind": "model_args_refused",
+            "message": "tool 'opencode' has no model or effort flags wired; cannot pass model 'm' and effort 'high'"
+          }
+        },
+        {
+          "name": "opencode: via",
+          "input": {
+            "tool": "opencode",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "model_args_refused",
+            "message": "tool 'opencode' has no model or effort flags wired; cannot pass launch mode '--oss'"
+          }
+        },
+        {
+          "name": "opencode: claude flags",
+          "input": {
+            "tool": "opencode",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--prompt=hi"
+            ]
+          }
+        },
+        {
+          "name": "opencode: injected",
+          "input": {
+            "tool": "opencode",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "expect": {
+            "has": true,
+            "argv": [
+              "x",
+              "--session-id",
+              "s1",
+              "-e",
+              "ext.js",
+              "--prompt=hi"
+            ]
+          }
+        },
+        {
+          "name": "antigravity: prompt",
+          "input": {
+            "tool": "antigravity",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'antigravity' has no interactive launch"
+          }
+        },
+        {
+          "name": "antigravity: dash prompt",
+          "input": {
+            "tool": "antigravity",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'antigravity' has no interactive launch"
+          }
+        },
+        {
+          "name": "antigravity: choice",
+          "input": {
+            "tool": "antigravity",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'antigravity' has no interactive launch"
+          }
+        },
+        {
+          "name": "antigravity: via",
+          "input": {
+            "tool": "antigravity",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'antigravity' has no interactive launch"
+          }
+        },
+        {
+          "name": "antigravity: claude flags",
+          "input": {
+            "tool": "antigravity",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'antigravity' has no interactive launch"
+          }
+        },
+        {
+          "name": "antigravity: injected",
+          "input": {
+            "tool": "antigravity",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'antigravity' has no interactive launch"
+          }
+        },
+        {
+          "name": "qwen: prompt",
+          "input": {
+            "tool": "qwen",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'qwen' has no interactive launch"
+          }
+        },
+        {
+          "name": "qwen: dash prompt",
+          "input": {
+            "tool": "qwen",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'qwen' has no interactive launch"
+          }
+        },
+        {
+          "name": "qwen: choice",
+          "input": {
+            "tool": "qwen",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'qwen' has no interactive launch"
+          }
+        },
+        {
+          "name": "qwen: via",
+          "input": {
+            "tool": "qwen",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'qwen' has no interactive launch"
+          }
+        },
+        {
+          "name": "qwen: claude flags",
+          "input": {
+            "tool": "qwen",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'qwen' has no interactive launch"
+          }
+        },
+        {
+          "name": "qwen: injected",
+          "input": {
+            "tool": "qwen",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'qwen' has no interactive launch"
+          }
+        },
+        {
+          "name": "aider: prompt",
+          "input": {
+            "tool": "aider",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'aider' has no interactive launch"
+          }
+        },
+        {
+          "name": "aider: dash prompt",
+          "input": {
+            "tool": "aider",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'aider' has no interactive launch"
+          }
+        },
+        {
+          "name": "aider: choice",
+          "input": {
+            "tool": "aider",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'aider' has no interactive launch"
+          }
+        },
+        {
+          "name": "aider: via",
+          "input": {
+            "tool": "aider",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'aider' has no interactive launch"
+          }
+        },
+        {
+          "name": "aider: claude flags",
+          "input": {
+            "tool": "aider",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'aider' has no interactive launch"
+          }
+        },
+        {
+          "name": "aider: injected",
+          "input": {
+            "tool": "aider",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'aider' has no interactive launch"
+          }
+        },
+        {
+          "name": "constructor: prompt",
+          "input": {
+            "tool": "constructor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'constructor' has no interactive launch"
+          }
+        },
+        {
+          "name": "constructor: dash prompt",
+          "input": {
+            "tool": "constructor",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'constructor' has no interactive launch"
+          }
+        },
+        {
+          "name": "constructor: choice",
+          "input": {
+            "tool": "constructor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'constructor' has no interactive launch"
+          }
+        },
+        {
+          "name": "constructor: via",
+          "input": {
+            "tool": "constructor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'constructor' has no interactive launch"
+          }
+        },
+        {
+          "name": "constructor: claude flags",
+          "input": {
+            "tool": "constructor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'constructor' has no interactive launch"
+          }
+        },
+        {
+          "name": "constructor: injected",
+          "input": {
+            "tool": "constructor",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'constructor' has no interactive launch"
+          }
+        },
+        {
+          "name": "__proto__: prompt",
+          "input": {
+            "tool": "__proto__",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'__proto__' has no interactive launch"
+          }
+        },
+        {
+          "name": "__proto__: dash prompt",
+          "input": {
+            "tool": "__proto__",
+            "spec": {
+              "binary": "/bin/x",
+              "prompt": "-v --help"
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'__proto__' has no interactive launch"
+          }
+        },
+        {
+          "name": "__proto__: choice",
+          "input": {
+            "tool": "__proto__",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "model": "m",
+                "effort": "high"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'__proto__' has no interactive launch"
+          }
+        },
+        {
+          "name": "__proto__: via",
+          "input": {
+            "tool": "__proto__",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "choice": {
+                "via": [
+                  "--oss"
+                ]
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'__proto__' has no interactive launch"
+          }
+        },
+        {
+          "name": "__proto__: claude flags",
+          "input": {
+            "tool": "__proto__",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "claude": {
+                "appendSystemPrompt": "be kind",
+                "plugins": {
+                  "dirs": [
+                    "p"
+                  ],
+                  "disable": [
+                    "a@b"
+                  ]
+                },
+                "hookCommand": "hook --x",
+                "allowedTools": [
+                  "Read",
+                  "Bash(git *)"
+                ],
+                "conversationId": "abc"
+              }
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'__proto__' has no interactive launch"
+          }
+        },
+        {
+          "name": "__proto__: injected",
+          "input": {
+            "tool": "__proto__",
+            "spec": {
+              "binary": "x",
+              "prompt": "hi",
+              "injected": [
+                "--session-id",
+                "s1",
+                "-e",
+                "ext.js"
+              ]
+            }
+          },
+          "error": {
+            "kind": "no_interactive_launch",
+            "message": "'__proto__' has no interactive launch"
+          }
+        }
+      ]
+    }
+  }
+}

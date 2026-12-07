@@ -27,7 +27,7 @@ const answer = (tool: string, question: string, state: string, value: string): s
 
 file('quiz.corpus-schema.md', '---\ncorpus-schema: 0\n---\n\n# Quiz\n')
 file(
-  'questions/questions.schema.md',
+  '_schema/questions/questions.schema.md',
   '---\ntype: object\nrequired: [ask, area, shape]\nproperties:\n  ask: { type: string }\n  area: { type: string }\n  shape: { type: object }\n---\n',
 )
 file(
@@ -38,12 +38,15 @@ file(
   'questions/Config file.md',
   '---\nask: Where the settings live.\narea: setup\nshape: { type: object }\n---\n',
 )
-file('tools/tools.schema.md', '---\ntype: object\nproperties:\n  maker: { type: string }\n---\n')
+file(
+  '_schema/tools/tools.schema.md',
+  '---\ntype: object\nproperties:\n  maker: { type: string }\n---\n',
+)
 file('tools/Alpha.md', '---\nmaker: One\n---\n')
 file('tools/Beta.md', '---\nmaker: Two\n---\n')
 file('tools/Gamma.md', '---\nmaker: Two\n---\n')
 file(
-  'answers/answers.schema.md',
+  '_schema/answers/answers.schema.md',
   '---\ntype: object\nrequired: [tool, question, state]\nproperties:\n  tool: { type: string, x-ref: tools }\n  question: { type: string, x-ref: questions }\n  state: { enum: [current, old] }\n  value: { type: [object, string] }\n  sources: { type: array, items: { type: object, properties: { items: { type: array, items: { type: string } } } } }\n---\n',
 )
 file(

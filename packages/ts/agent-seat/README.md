@@ -239,7 +239,8 @@ its own runner: `orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv`,
 `herdrWorkspaceCreateArgv`, `hcRunArgv`, `weztermSpawnArgv`, `tmuxCreateArgv`, and the
 send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv`,
 `cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state.
-`listHarnessProcesses` runs `ps` and, on macOS, `lsof`.
+`listHarnessProcesses` runs `ps` and, on macOS, `lsof`, through
+[`@osdlc/process-table`](https://www.npmjs.com/package/@osdlc/process-table).
 
 ### Environment variables
 
@@ -278,6 +279,12 @@ The package entry exports the host contract (`Host`, `HostParts`,
 factory per host, `hostRegistry`, the harness argv builders and
 `ensureWorkspace`. Each export carries TSDoc; the [guide](#guide) shows them in
 use.
+
+The Rust twin is the `agent-seat` crate in `packages/rust/agent-seat`. This
+package is the reference for their shared conformance suite,
+`packages/conformance/agent-seat/`: after a behaviour change, run
+`pnpm --filter @osdlc/agent-seat... build` and `pnpm run conformance:write` and
+commit the suite.
 
 ## Stability
 

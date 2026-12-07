@@ -281,7 +281,7 @@ describe('wrapperSession waits only when the host returned early', () => {
   test('a host that returned at once is polled for the default budget', () => {
     const clock = fakeClock(Date.now())
     const res = wrapperSession(() => 0, req(), { codexHome, sleep: clock.sleep, now: clock.now })
-    expect(res).toEqual({ exitCode: 0, harnessSessionId: null })
+    expect(res).toEqual({ exitCode: 0, conversationId: null })
     expect(clock.sleeps.reduce((a, b) => a + b, 0)).toBe(SESSION_ID_WAIT_MS)
   })
 
@@ -311,7 +311,7 @@ describe('wrapperSession waits only when the host returned early', () => {
     writeFileSync(join(dayDir, rolloutFileName(Date.now(), 'mine')), meta('mine-id', cwd))
     expect(wrapperSession(() => 0, req(), { codexHome, hostWaited: true })).toEqual({
       exitCode: 0,
-      harnessSessionId: 'mine-id',
+      conversationId: 'mine-id',
     })
   })
 })

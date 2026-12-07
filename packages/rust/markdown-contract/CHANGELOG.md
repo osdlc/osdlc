@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.4.5...markdown-contract/v0.5.0) - 2026-12-07
+
+### Other
+
+- strict-order fix, section-unknown, finding sections, DocTree.source, file-free compile ([#1230](https://github.com/osdlc/osdlc/pull/1230))
+- release
+
+## [0.4.6](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.4.5...markdown-contract/v0.4.6) - 2026-12-06
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.4.5](https://github.com/osdlc/osdlc/compare/markdown-contract/v0.4.4...markdown-contract/v0.4.5) - 2026-11-22
 
 ### Other

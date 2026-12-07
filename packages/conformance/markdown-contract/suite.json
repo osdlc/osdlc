@@ -27,7 +27,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 1
+                "section": "Overview"
               }
             ]
           }
@@ -53,7 +53,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 3
+                "section": "Overview"
               }
             ]
           }
@@ -79,7 +79,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 1
+                "section": "Overview"
               }
             ]
           }
@@ -105,7 +105,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 1
+                "section": "Overview"
               }
             ]
           }
@@ -141,7 +141,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 1
+                "section": "Overview"
               }
             ]
           }
@@ -167,7 +167,8 @@
               {
                 "id": "structure/duplicate-section",
                 "level": "error",
-                "line": 3
+                "line": 3,
+                "section": "Overview"
               }
             ]
           }
@@ -193,7 +194,8 @@
               {
                 "id": "structure/section-order",
                 "level": "error",
-                "line": 9
+                "line": 9,
+                "section": "Title"
               }
             ]
           }
@@ -219,7 +221,8 @@
               {
                 "id": "structure/section-order",
                 "level": "error",
-                "line": 5
+                "line": 5,
+                "section": "Title"
               }
             ]
           }
@@ -243,9 +246,10 @@
           "expect": {
             "findings": [
               {
-                "id": "structure/section-order",
+                "id": "structure/section-unknown",
                 "level": "error",
-                "line": 5
+                "line": 5,
+                "section": "Risks"
               }
             ]
           }
@@ -269,9 +273,10 @@
           "expect": {
             "findings": [
               {
-                "id": "structure/section-order",
+                "id": "structure/section-unknown",
                 "level": "error",
-                "line": 5
+                "line": 5,
+                "section": "Risks"
               }
             ]
           }
@@ -349,7 +354,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 1
+                "section": "Goal"
               }
             ]
           }
@@ -375,7 +380,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 3
+                "section": "Goal"
               }
             ]
           }
@@ -401,7 +406,8 @@
               {
                 "id": "structure/duplicate-section",
                 "level": "error",
-                "line": 4
+                "line": 4,
+                "section": "Goal / Problem statement"
               }
             ]
           }
@@ -482,14 +488,14 @@
           "expect": {
             "findings": [
               {
+                "id": "structure/section-missing",
+                "level": "error",
+                "section": "Context"
+              },
+              {
                 "id": "frontmatter/enum",
                 "level": "error",
                 "line": 3
-              },
-              {
-                "id": "structure/section-missing",
-                "level": "error",
-                "line": 7
               }
             ]
           }
@@ -513,14 +519,14 @@
           "expect": {
             "findings": [
               {
+                "id": "structure/section-missing",
+                "level": "error",
+                "section": "Context"
+              },
+              {
                 "id": "frontmatter/enum",
                 "level": "error",
                 "line": 3
-              },
-              {
-                "id": "structure/section-missing",
-                "level": "error",
-                "line": 9
               }
             ]
           }
@@ -546,7 +552,8 @@
               {
                 "id": "structure/anchor-missing",
                 "level": "error",
-                "line": 1
+                "line": 1,
+                "section": "Summary"
               }
             ]
           }
@@ -598,7 +605,8 @@
               {
                 "id": "structure/anchor-missing",
                 "level": "error",
-                "line": 1
+                "line": 1,
+                "section": "Summary"
               }
             ]
           }
@@ -910,7 +918,8 @@
               {
                 "id": "structure/section-order",
                 "level": "error",
-                "line": 5
+                "line": 5,
+                "section": "Resolution"
               }
             ]
           }
@@ -936,7 +945,8 @@
               {
                 "id": "structure/heading-depth-jump",
                 "level": "warn",
-                "line": 5
+                "line": 5,
+                "section": "Components"
               }
             ]
           }
@@ -961,7 +971,8 @@
             "findings": [
               {
                 "id": "structure/section-missing",
-                "level": "error"
+                "level": "error",
+                "section": "Components"
               }
             ]
           }
@@ -1013,7 +1024,8 @@
               {
                 "id": "structure/block-missing",
                 "level": "error",
-                "line": 1
+                "line": 1,
+                "section": "Decision"
               }
             ]
           }
@@ -1085,7 +1097,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 8
+                "section": "Decision"
               }
             ]
           }
@@ -1116,12 +1128,14 @@
               {
                 "id": "structure/anchor-missing",
                 "level": "error",
-                "line": 9
+                "line": 9,
+                "section": "Summary"
               },
               {
                 "id": "structure/section-order",
                 "level": "error",
-                "line": 23
+                "line": 23,
+                "section": "Decision"
               }
             ]
           }
@@ -1152,12 +1166,14 @@
               {
                 "id": "structure/anchor-missing",
                 "level": "error",
-                "line": 10
+                "line": 10,
+                "section": "Summary"
               },
               {
                 "id": "structure/section-order",
                 "level": "error",
-                "line": 22
+                "line": 22,
+                "section": "Decision"
               }
             ]
           }
@@ -1183,7 +1199,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 8
+                "section": "Decision"
               }
             ]
           }
@@ -1207,14 +1223,14 @@
           "expect": {
             "findings": [
               {
+                "id": "structure/section-missing",
+                "level": "error",
+                "section": "Deliverables"
+              },
+              {
                 "id": "frontmatter/enum",
                 "level": "error",
                 "line": 3
-              },
-              {
-                "id": "structure/section-missing",
-                "level": "error",
-                "line": 9
               }
             ]
           }
@@ -1240,7 +1256,8 @@
               {
                 "id": "structure/block-missing",
                 "level": "error",
-                "line": 1
+                "line": 1,
+                "section": "Deliverables"
               }
             ]
           }
@@ -1380,13 +1397,13 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 1,
+                "section": "Summary",
                 "hint": "One paragraph naming the outcome."
               },
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 1,
+                "section": "Context",
                 "hint": "A decision record needs its core sections."
               }
             ]
@@ -1413,7 +1430,8 @@
               {
                 "id": "structure/repeat-count",
                 "level": "error",
-                "line": 1
+                "line": 1,
+                "section": "Entry"
               }
             ]
           }
@@ -1429,7 +1447,8 @@
               {
                 "id": "structure/repeat-count",
                 "level": "error",
-                "line": 13
+                "line": 13,
+                "section": "Entry"
               }
             ]
           }
@@ -1455,7 +1474,7 @@
               {
                 "id": "structure/section-missing",
                 "level": "error",
-                "line": 3
+                "section": "Decision"
               }
             ]
           }
@@ -1602,6 +1621,7 @@
                 "id": "structure/duplicate-section",
                 "level": "error",
                 "line": 5,
+                "section": "Context",
                 "hint": "The standard note sections."
               }
             ]
@@ -1619,6 +1639,7 @@
                 "id": "structure/duplicate-section",
                 "level": "error",
                 "line": 9,
+                "section": "Aim",
                 "hint": "The standard note sections."
               }
             ]
@@ -1636,6 +1657,7 @@
                 "id": "structure/key-collision",
                 "level": "error",
                 "line": 13,
+                "section": "Files To Touch",
                 "hint": "The standard note sections."
               }
             ]
@@ -1653,6 +1675,7 @@
                 "id": "structure/section-order",
                 "level": "error",
                 "line": 5,
+                "section": "Context",
                 "hint": "The standard note sections."
               }
             ]
@@ -1680,6 +1703,7 @@
                 "id": "structure/section-order",
                 "level": "error",
                 "line": 1,
+                "section": "Sign-off",
                 "hint": "The release sections, in order."
               }
             ]
@@ -1841,7 +1865,8 @@
               {
                 "id": "structure/section-order",
                 "level": "error",
-                "line": 21
+                "line": 21,
+                "section": "Status"
               }
             ]
           }
@@ -1867,7 +1892,68 @@
               {
                 "id": "structure/section-order",
                 "level": "error",
-                "line": 13
+                "line": 13,
+                "section": "Status"
+              }
+            ]
+          }
+        },
+        {
+          "name": "40-strict-order-past-absent-optional.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v40 — Strict order past an absent optional section  (TS fixture: 40-strict-order-past-absent-optional.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Background\n      minContains: 0\n      maxContains: 1\n    - section: Decision\n    - section: Consequences\n",
+            "source": "## Summary\n\nUse a content-addressed cache.\n\n## Decision\n\nAdopt it.\n\n## Consequences\n\nFaster builds.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "40-strict-order-past-absent-optional.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v40 — Strict order past an absent optional section  (TS fixture: 40-strict-order-past-absent-optional.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Background\n      minContains: 0\n      maxContains: 1\n    - section: Decision\n    - section: Consequences\n",
+            "source": "## Summary\n\nUse a content-addressed cache.\n\n## Consequences\n\nFaster builds.\n\n## Decision\n\nAdopt it.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-order",
+                "level": "error",
+                "line": 5,
+                "section": "Consequences"
+              }
+            ]
+          }
+        },
+        {
+          "name": "40a-strict-order-missing-not-order.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v40a — A missing section under strict order is not an order error  (TS fixture: 40a-strict-order-missing-not-order.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Decision\n    - section: Consequences\n",
+            "source": "## Summary\n\nUse a content-addressed cache.\n\n## Consequences\n\nFaster builds.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-missing",
+                "level": "error",
+                "section": "Decision"
+              }
+            ]
+          }
+        },
+        {
+          "name": "40b-strict-order-leading-optional.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v40b — Strict order with a leading optional section  (TS fixture: 40b-strict-order-leading-optional.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Context\n      minContains: 0\n      maxContains: 1\n    - section: Summary\n    - section: Decision\n",
+            "source": "## Decision\n\nAdopt it.\n\n## Summary\n\nUse a content-addressed cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-order",
+                "level": "error",
+                "line": 1,
+                "section": "Decision"
               }
             ]
           }

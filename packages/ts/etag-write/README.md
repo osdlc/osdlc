@@ -147,8 +147,8 @@ when more than one writer edits the same file and a lost update matters.
 The `etag-write` Rust crate is this package's twin: the same write sequence,
 etag format and compare-and-swap rules. Both run one conformance suite,
 `packages/conformance/etag-write/suite.json` in the repository, of which this
-package is the reference. `atomicWriteAsync` and the `mode` option exist only
-here.
+package is the reference. `atomicWriteAsync` exists only here; the crate's
+`write_atomic_opts` takes the `mode` option.
 
 ## Stability
 

@@ -1,0 +1,3252 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "missing_path": {
+      "description": "The refusal when the spec trims the environment and a bare binary name has no PATH to be looked up on; `null` when the call can go on.",
+      "cases": [
+        {
+          "name": "claude: all, no PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all, no PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all, PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all, PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all, Path",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all, Path, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all named, no PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all named, no PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all named, PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all named, PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all named, Path",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: all named, Path, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only PATH and HOME, no PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only PATH and HOME, no PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only PATH and HOME, PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only PATH and HOME, PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only PATH and HOME, Path",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only PATH and HOME, Path, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only nothing, no PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only nothing, no PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only nothing, PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only nothing, PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only nothing, Path",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only nothing, Path, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only lowercase path, no PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only lowercase path, no PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only lowercase path, PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only lowercase path, PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only lowercase path, Path",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only lowercase path, Path, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: unset GH_TOKEN, no PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: unset GH_TOKEN, no PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: unset GH_TOKEN, PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: unset GH_TOKEN, PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: unset GH_TOKEN, Path",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: unset GH_TOKEN, Path, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: unset path lowercase, no PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: unset path lowercase, no PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: unset path lowercase, PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: unset path lowercase, PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: unset path lowercase, Path",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: unset path lowercase, Path, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only and unset, no PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only and unset, no PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only and unset, PATH",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only and unset, PATH, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "claude: only and unset, Path",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "claude: only and unset, Path, windows",
+          "input": {
+            "binary": "claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all, no PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all, no PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all, PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all, PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all, Path",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all, Path, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all named, no PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all named, no PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all named, PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all named, PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all named, Path",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: all named, Path, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only PATH and HOME, no PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only PATH and HOME, no PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only PATH and HOME, PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only PATH and HOME, PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only PATH and HOME, Path",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only PATH and HOME, Path, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only nothing, no PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only nothing, no PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only nothing, PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only nothing, PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only nothing, Path",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only nothing, Path, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only lowercase path, no PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only lowercase path, no PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only lowercase path, PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only lowercase path, PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only lowercase path, Path",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only lowercase path, Path, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset GH_TOKEN, no PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset GH_TOKEN, no PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset GH_TOKEN, PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset GH_TOKEN, PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset GH_TOKEN, Path",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset GH_TOKEN, Path, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset path lowercase, no PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset path lowercase, no PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset path lowercase, PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset path lowercase, PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset path lowercase, Path",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: unset path lowercase, Path, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only and unset, no PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only and unset, no PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only and unset, PATH",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only and unset, PATH, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only and unset, Path",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "./claude: only and unset, Path, windows",
+          "input": {
+            "binary": "./claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all, no PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all, no PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all, PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all, PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all, Path",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all, Path, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all named, no PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all named, no PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all named, PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all named, PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all named, Path",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: all named, Path, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only PATH and HOME, no PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only PATH and HOME, no PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only PATH and HOME, PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only PATH and HOME, PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only PATH and HOME, Path",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only PATH and HOME, Path, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only nothing, no PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only nothing, no PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only nothing, PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only nothing, PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only nothing, Path",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only nothing, Path, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only lowercase path, no PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only lowercase path, no PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only lowercase path, PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only lowercase path, PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only lowercase path, Path",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only lowercase path, Path, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset GH_TOKEN, no PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset GH_TOKEN, no PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset GH_TOKEN, PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset GH_TOKEN, PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset GH_TOKEN, Path",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset GH_TOKEN, Path, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset path lowercase, no PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset path lowercase, no PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset path lowercase, PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset path lowercase, PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset path lowercase, Path",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: unset path lowercase, Path, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only and unset, no PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only and unset, no PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only and unset, PATH",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only and unset, PATH, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only and unset, Path",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "/usr/bin/claude: only and unset, Path, windows",
+          "input": {
+            "binary": "/usr/bin/claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all, no PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all, no PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all, PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all, PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all, Path",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all, Path, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all named, no PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all named, no PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all named, PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all named, PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all named, Path",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: all named, Path, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": "all"
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only PATH and HOME, no PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: only PATH and HOME, no PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only PATH and HOME, PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only PATH and HOME, PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only PATH and HOME, Path",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: only PATH and HOME, Path, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "HOME"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only nothing, no PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: only nothing, no PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only nothing, PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only nothing, PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only nothing, Path",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: only nothing, Path, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": []
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only lowercase path, no PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: only lowercase path, no PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only lowercase path, PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only lowercase path, PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only lowercase path, Path",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: only lowercase path, Path, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "path",
+                "LANG"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: unset GH_TOKEN, no PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: unset GH_TOKEN, no PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: unset GH_TOKEN, PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: unset GH_TOKEN, PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: unset GH_TOKEN, Path",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: unset GH_TOKEN, Path, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: unset path lowercase, no PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: unset path lowercase, no PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: unset path lowercase, PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: unset path lowercase, PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: unset path lowercase, Path",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: unset path lowercase, Path, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "unsetEnv": [
+                "path"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only and unset, no PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: only and unset, no PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "HOME": "/h"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only and unset, PATH",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": false
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only and unset, PATH, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "PATH": "/bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        },
+        {
+          "name": "bin\\claude: only and unset, Path",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": false
+          },
+          "expect": "spawn bin\\claude: the child environment has no PATH (the parent has none, or inheritEnv/unsetEnv dropped it). Add 'PATH' to inheritEnv, set it in env, or give the binary as a path"
+        },
+        {
+          "name": "bin\\claude: only and unset, Path, windows",
+          "input": {
+            "binary": "bin\\claude",
+            "spec": {
+              "prompt": "p",
+              "inheritEnv": [
+                "PATH",
+                "GH_TOKEN"
+              ],
+              "unsetEnv": [
+                "GH_TOKEN"
+              ]
+            },
+            "env": {
+              "Path": "C:\\bin"
+            },
+            "windows": true
+          },
+          "expect": null
+        }
+      ]
+    }
+  }
+}
