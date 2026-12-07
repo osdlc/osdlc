@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Depend on `markdown-link` 0.12, the version `markdown-contract` 0.4.6, `markdown-corpus` 0.7 and `markdown-relink` 0.6 publish against, so one build of the set has one copy of `markdown-link`, and of `yaml-splice`. The public API is unchanged.
+
 ## [0.4.2](https://github.com/osdlc/osdlc/compare/markdown-tags/v0.4.1...markdown-tags/v0.4.2) - 2026-11-21
 
 ### Other
