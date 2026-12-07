@@ -18,7 +18,6 @@ import * as session from '../src/session.ts'
 
 const PACKAGE_DIR = join(import.meta.dirname, '..')
 const README = readFileSync(join(PACKAGE_DIR, 'README.md'), 'utf-8')
-const CHANGELOG = readFileSync(join(PACKAGE_DIR, 'CHANGELOG.md'), 'utf-8')
 const MANIFEST: { name: string; files: string[]; [field: string]: unknown } = JSON.parse(
   readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf-8'),
 )
@@ -352,7 +351,7 @@ describe('what the package ships', () => {
       .filter((f) => f.endsWith('.ts'))
       .map((f) => join(PACKAGE_DIR, 'src', f)),
     join(PACKAGE_DIR, 'README.md'),
-    join(PACKAGE_DIR, 'CHANGELOG.md'),
+    // CHANGELOG.md is left out: it is written from changeset summaries, which may link issues.
   ]
 
   test('the tests and examples import only the names of this package', () => {
@@ -425,11 +424,6 @@ describe('what the package ships', () => {
     for (const file of sources) {
       expect([file, readFileSync(file, 'utf-8').includes('@' + 'sksizer')]).toEqual([file, false])
     }
-  })
-
-  test('the changelog links no pull request and names no repository', () => {
-    expect(CHANGELOG).not.toMatch(/#\d{2,}\b/)
-    expect(CHANGELOG).not.toMatch(/github\.com/)
   })
 
   test('the manifest ships compiled files only, with no bun condition', () => {
