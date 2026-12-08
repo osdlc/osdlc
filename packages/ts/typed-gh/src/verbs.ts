@@ -16,27 +16,14 @@
 
 import { notAnOption, stderrOrError, type CommandResult } from '@osdlc/command-seam'
 
-import {
-  parseLabels,
-  parsePrActivity,
-  parsePrSearchHit,
-  parsePullRequest,
-  parseRepository,
-} from './parse.ts'
+import { parseLabels, parsePrActivity } from './parse.ts'
 import { parseJsonPages } from './pages.ts'
 import { isAbsent, type Thing } from './failure.ts'
-import { isRepoSlug, parsePrUrl } from './repo.ts'
-import type {
-  IssueRow,
-  Label,
-  PrActivityItem,
-  PrSearchHit,
-  PullRequest,
-  Repository,
-} from './types.ts'
+import { isRepoSlug } from './repo.ts'
+import type { IssueRow, PrActivityItem, PrSearchHit, PullRequest, Repository } from './types.ts'
 
 /** Whether a failed run says GitHub has no such `thing`. Reads the same text the classifier reads. */
-function noSuch(thing: Thing): (r: CommandResult) => boolean {
+export function noSuch(thing: Thing): (r: CommandResult) => boolean {
   return (r) => isAbsent(thing, `${r.stderr}\n${r.stdout}`)
 }
 
@@ -86,6 +73,35 @@ export interface GhVerb<T> {
 }
 
 /**
+ * A call that runs gh more than once: to page through a list, to read a pull
+ * request before changing it, or to ask gh which repository a clone is.
+ *
+ * `steps()` returns a generator that yields one {@link GhVerb} per gh run and
+ * takes back that run's parsed value, as {@link runVerb} reads it (a failed
+ * run throws there, and the generator goes no further). What the generator
+ * returns is the call's value. Nothing runs until something drives it:
+ * `runVerb`, `runVerbAsync`, or the clients' methods.
+ *
+ * So a call stays data, as a single verb is, and the sync and async clients
+ * share it. Unlike a {@link GhVerb} it has no `argv` to run by hand: drive it
+ * with `runVerb` or `runVerbAsync`, which apply each step's `env`, `input`
+ * and `checked`.
+ */
+export interface GhSteps<T> {
+  /** True when no step changes anything on GitHub, as {@link GhVerb.readOnly}. */
+  readOnly: boolean
+  steps(): Generator<GhVerb<unknown>, T, unknown>
+}
+
+/** A call to gh: one run ({@link GhVerb}) or several ({@link GhSteps}). */
+export type GhCall<T> = GhVerb<T> | GhSteps<T>
+
+/** Whether `call` runs gh more than once. */
+export function isSteps<T>(call: GhCall<T>): call is GhSteps<T> {
+  return typeof (call as Partial<GhSteps<T>>).steps === 'function'
+}
+
+/**
  * The repository and host a verb talks to. Both are optional. With no `repo`,
  * gh uses the repository of the clone at the client's working directory. With
  * no `hostname`, it uses gh's default host.
@@ -113,7 +129,7 @@ export interface GhTarget {
 const HOSTNAME = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d+)?$/
 
 /** The target's host, or `undefined` when it has none. `''` is "not set". */
-function hostOf(target: GhTarget | undefined): string | undefined {
+export function hostOf(target: GhTarget | undefined): string | undefined {
   return target?.hostname === '' ? undefined : target?.hostname
 }
 
@@ -150,7 +166,7 @@ export function requireRepo(client: string, opts: GhTarget | undefined): void {
  * the target's, through {@link hostOf}, so a hostname of `''` is "not set".
  * Both are checked first.
  */
-function qualifiedRepo(
+export function qualifiedRepo(
   target: GhTarget | undefined,
   repo?: string | undefined,
 ): string | undefined {
@@ -191,13 +207,6 @@ export const NO_COLOUR_ENV: Readonly<Record<string, string | undefined>> = {
   NO_COLOR: '1',
   CLICOLOR_FORCE: undefined,
   GH_FORCE_TTY: undefined,
-}
-
-/** `GH_HOST` for the verbs gh gives no host flag. */
-function hostEnv(target: GhTarget | undefined): Record<string, string> | undefined {
-  checkTarget(target)
-  const hostname = hostOf(target)
-  return hostname === undefined ? undefined : { GH_HOST: hostname }
 }
 
 /**
@@ -263,26 +272,6 @@ export const PR_VIEW_FIELDS = [
   'statusCheckRollup',
 ] as const
 
-/** Parse a `--json` payload that is a single object. */
-function oneOrNull(r: CommandResult): PullRequest | null {
-  if (r.exitCode !== 0) return null
-  let data: unknown
-  try {
-    data = JSON.parse(r.stdout)
-  } catch {
-    return null
-  }
-  return parsePullRequest(data)
-}
-
-/**
- * Parse a `--json` payload that is an array. Null, not `[]`, when the call
- * failed. A caller must be able to tell "no PRs" from "couldn't ask".
- */
-function manyOrNull(r: CommandResult): PullRequest[] | null {
-  return rowsOrNull(r, (item) => parsePullRequest(item))
-}
-
 /**
  * A list query's answer: the rows, and whether `limit` cut the list short.
  * The verb asks gh for one row more than `limit`. `truncated` is true when
@@ -300,7 +289,7 @@ export interface ListResult<T> {
 }
 
 /** Throw `RangeError` unless `limit` is a positive integer. */
-function checkLimit(limit: number): void {
+export function checkLimit(limit: number): void {
   if (!Number.isSafeInteger(limit) || limit <= 0) {
     throw new RangeError(`limit must be a positive integer, got ${limit}`)
   }
@@ -313,13 +302,13 @@ function checkLimit(limit: number): void {
  * `--search` or with `--author`, for `issue list` with `--label`, and for
  * `search prs`.
  */
-const SEARCH_RESULT_CAP = 1000
+export const SEARCH_RESULT_CAP = 1000
 
 /**
  * `rows` cut to `limit`, with whether there were more. With `cap`, reaching
  * it counts as more too, since the source stops there. Null stays null.
  */
-function limited<T>(rows: T[] | null, limit: number, cap?: number): ListResult<T> | null {
+export function limited<T>(rows: T[] | null, limit: number, cap?: number): ListResult<T> | null {
   if (rows === null) return null
   const truncated = rows.length > limit || (cap !== undefined && rows.length >= cap)
   return { rows: rows.slice(0, limit), truncated }
@@ -327,23 +316,6 @@ function limited<T>(rows: T[] | null, limit: number, cap?: number): ListResult<T
 
 /** A mutation's result carries no value. */
 function nothing(): void {}
-
-/**
- * Parse a `gh label list --json name,color,description` payload. Null, not
- * `[]`, when the call failed, as in {@link manyOrNull}. A repo with no labels
- * and a `gh` call that never ran must not give the same value.
- */
-function manyLabelsOrNull(r: CommandResult): Label[] | null {
-  if (r.exitCode !== 0) return null
-  let data: unknown
-  try {
-    data = JSON.parse(r.stdout || '[]')
-  } catch {
-    return null
-  }
-  if (!Array.isArray(data)) return null
-  return parseLabels(data)
-}
 
 /** The `gh issue list`/`view --json` field set an {@link IssueRow} reads. */
 const ISSUE_FIELDS = 'number,title,body,labels,state'
@@ -428,72 +400,8 @@ export interface PrListOptions {
   fields?: readonly string[] | undefined
 }
 
-/** `gh pr list …`: open PRs by default. `opts.repo` overrides the target's repo. */
-export function prList(
-  opts: PrListOptions = {},
-  target?: GhTarget,
-): GhVerb<ListResult<PullRequest> | null> {
-  const limit = opts.limit ?? 100
-  checkLimit(limit)
-  const { head, headPrefix } = opts
-  if (headPrefix !== undefined) {
-    if (head !== undefined) throw new RangeError('prList: pass head or headPrefix, not both')
-    if (limit > 999) {
-      throw new RangeError(
-        `prList: headPrefix goes through GitHub search, which returns at most 1000 results; limit ${limit} is over 999`,
-      )
-    }
-    if (headPrefix === '' || /[\s"()]/.test(headPrefix)) {
-      throw new RangeError(
-        `prList: headPrefix must be a non-empty branch prefix, got ${JSON.stringify(headPrefix)}`,
-      )
-    }
-  }
-  const argv = ['pr', 'list', '--state', opts.state ?? 'open', ...repoArgs(target, opts.repo)]
-  if (opts.base !== undefined) argv.push('--base', opts.base)
-  if (head !== undefined) argv.push('--head', head)
-  // The caller's search is grouped so its `OR` cannot escape the prefix:
-  // GitHub search binds AND tighter than OR.
-  const own = opts.search?.trim()
-  const search =
-    headPrefix === undefined
-      ? opts.search
-      : own === undefined || own === ''
-        ? `head:${headPrefix}`
-        : `head:${headPrefix} (${own})`
-  if (search !== undefined) argv.push('--search', search)
-  if (opts.author !== undefined) argv.push('--author', opts.author)
-  // A row without `number` does not parse and is dropped, so always ask for it.
-  // The head filters below also read `headRefName`.
-  const filtered = head !== undefined || headPrefix !== undefined
-  const asked = withFields(opts.fields ?? PR_LIST_FIELDS, [
-    'number',
-    ...(filtered ? ['headRefName'] : []),
-  ])
-  argv.push('--json', asked.join(','))
-  argv.push('--limit', String(limit + 1))
-  const keep = (name: string): boolean =>
-    head !== undefined ? name === head : headPrefix === undefined || name.startsWith(headPrefix)
-  return {
-    argv,
-    checked: false,
-    readOnly: true,
-    parse(r) {
-      // A search stops at 1000 results, so 1000 rows may be a cut, not the end.
-      // `search` here is the one sent, `head:<prefix>` included.
-      const result = limited(
-        manyOrNull(r),
-        limit,
-        (search ?? '') !== '' || opts.author !== undefined ? SEARCH_RESULT_CAP : undefined,
-      )
-      if (result === null || !filtered) return result
-      return { ...result, rows: result.rows.filter((pr) => keep(pr.headRefName)) }
-    },
-  }
-}
-
 /** `fields` with each of `required` added once, ahead of the rest. */
-function withFields(fields: readonly string[], required: readonly string[]): string[] {
+export function withFields(fields: readonly string[], required: readonly string[]): string[] {
   return [...new Set([...required.filter((f) => !fields.includes(f)), ...fields])]
 }
 
@@ -501,58 +409,9 @@ function withFields(fields: readonly string[], required: readonly string[]): str
  * Throw `RangeError` when a string bound for gh's argv as a positional
  * argument would read as a flag.
  */
-function notAFlag(what: string, value: string): void {
+export function notAFlag(what: string, value: string): void {
   const message = (v: string) => `${what} must not start with "-", got ${JSON.stringify(v)}`
   notAnOption(value, (v) => new RangeError(message(v)))
-}
-
-/**
- * `gh pr view <number|branch|url> --json …`: one PR, with the full field set
- * by default.
- *
- * A branch is the PR whose head is that branch, as gh picks it. A URL names
- * its own repository and host, so the target is not passed with one. A
- * string that starts with `-` throws `RangeError`.
- */
-export function prView(
-  ref: number | string,
-  fields: readonly string[] = PR_VIEW_FIELDS,
-  target?: GhTarget,
-): GhVerb<PullRequest | null> {
-  if (typeof ref === 'string') notAFlag('prView ref', ref)
-  // `parsePullRequest` yields null without a `number`, so a field subset that
-  // omits it would read as "no such PR". Always ask for it, and each field once.
-  const asked = withFields(fields, ['number'])
-  const isUrl = typeof ref === 'string' && parsePrUrl(ref) !== null
-  // gh reads a selector as a URL only with an http(s) scheme; a scheme-less
-  // one (`github.com/o/r/pull/7`, which parsePrUrl accepts) would be taken as
-  // a branch name.
-  const selector =
-    typeof ref === 'string' && isUrl && !/^https?:\/\//i.test(ref.trim())
-      ? `https://${ref.trim()}`
-      : String(ref)
-  return {
-    argv: ['pr', 'view', selector, ...(isUrl ? [] : repoArgs(target)), '--json', asked.join(',')],
-    checked: false,
-    readOnly: true,
-    absent: noSuch('pr'),
-    parse: oneOrNull,
-  }
-}
-
-/**
- * Open PRs whose head is exactly `branch`.
- *
- * The usual way to ask "which PR is this branch?". It uses the smallest field
- * set and a small limit. More than one row comes back only when forks
- * share the branch name.
- */
-export function openPrsForBranch(
-  branch: string,
-  limit = 5,
-  target?: GhTarget,
-): GhVerb<ListResult<PullRequest> | null> {
-  return prList({ head: branch, limit, fields: PR_REF_FIELDS }, target)
 }
 
 /**
@@ -1142,32 +1001,6 @@ export function authStatus(target?: GhTarget): GhVerb<AuthStatus> {
   }
 }
 
-/**
- * `gh label list --json name,color,description`: every label on the repo,
- * up to `limit` (default 1000. `gh`'s own default is 30).
- */
-export function labelList(
-  opts: { limit?: number | undefined } = {},
-  target?: GhTarget,
-): GhVerb<ListResult<Label> | null> {
-  const limit = opts.limit ?? 1000
-  checkLimit(limit)
-  return {
-    argv: [
-      'label',
-      'list',
-      ...repoArgs(target),
-      '--json',
-      'name,color,description',
-      '--limit',
-      String(limit + 1),
-    ],
-    checked: false,
-    readOnly: true,
-    parse: (r) => limited(manyLabelsOrNull(r), limit),
-  }
-}
-
 /** What to narrow an issue listing to. Every filter is optional. */
 export interface IssueListOptions {
   /** Exact label filter, applied by `gh`. */
@@ -1256,66 +1089,6 @@ export interface RepoListOptions {
   fields?: readonly string[] | undefined
 }
 
-/**
- * `gh repo list <owner> --json …`: an owner's repositories. The host comes
- * from the target (`GH_HOST`). The target's repo is not used. Each row's
- * `owner` is in GitHub's casing, not as passed. To build paths that match
- * your config, use your own value.
- */
-export function repoList(
-  owner: string,
-  opts: RepoListOptions = {},
-  target?: GhTarget,
-): GhVerb<ListResult<Repository> | null> {
-  notAFlag('repoList owner', owner)
-  const limit = opts.limit ?? 100
-  checkLimit(limit)
-  const argv = ['repo', 'list', owner]
-  if (opts.archived === true) argv.push('--archived')
-  if (opts.archived === false) argv.push('--no-archived')
-  if (opts.visibility !== undefined) argv.push('--visibility', opts.visibility)
-  argv.push('--json', withFields(opts.fields ?? REPO_FIELDS, ['nameWithOwner']).join(','))
-  argv.push('--limit', String(limit + 1))
-  return {
-    argv,
-    checked: false,
-    readOnly: true,
-    env: hostEnv(target),
-    parse: (r) => limited(rowsOrNull(r, parseRepository), limit),
-  }
-}
-
-/**
- * `gh repo view [<[host/]owner/name>] --json …`: one repository. That is `repo`,
- * else the target's repo, else the clone at the client's cwd. The result's
- * `owner` and `name` are in GitHub's casing, not as passed.
- */
-export function repoView(
-  repo?: string | undefined,
-  fields: readonly string[] = REPO_FIELDS,
-  target?: GhTarget,
-): GhVerb<Repository | null> {
-  // The same `[host/]owner/name` rule as `--repo`.
-  const qualified = qualifiedRepo(target, repo)
-  const argv = ['repo', 'view']
-  if (qualified !== undefined) argv.push(qualified)
-  argv.push('--json', withFields(fields, ['nameWithOwner']).join(','))
-  return {
-    argv,
-    checked: false,
-    readOnly: true,
-    absent: noSuch('repo'),
-    parse(r) {
-      if (r.exitCode !== 0) return null
-      try {
-        return parseRepository(JSON.parse(r.stdout))
-      } catch {
-        return null
-      }
-    },
-  }
-}
-
 /** What to narrow a pull request search to. Every filter is optional. */
 export interface SearchPrsOptions {
   /** Only repositories this user or organization owns. */
@@ -1330,80 +1103,7 @@ export interface SearchPrsOptions {
   fields?: readonly string[] | undefined
 }
 
-/**
- * `gh search prs [flags] -- <query>`: pull requests across repositories,
- * with GitHub's search syntax in `query` (it may start with `-`, as in
- * `-label:bug`). The host comes from the target (`GH_HOST`). The target's
- * repo is not used, so pass `opts.repo` or `opts.owner` to narrow.
- */
-export function searchPrs(
-  query: string,
-  opts: SearchPrsOptions = {},
-  target?: GhTarget,
-): GhVerb<ListResult<PrSearchHit> | null> {
-  const limit = opts.limit ?? 100
-  checkLimit(limit)
-  const argv = ['search', 'prs']
-  if (opts.owner !== undefined) {
-    notAFlag('searchPrs owner', opts.owner)
-    argv.push('--owner', opts.owner)
-  }
-  if (opts.repo !== undefined) {
-    checkTarget({ repo: opts.repo })
-    argv.push('--repo', opts.repo)
-  }
-  if (opts.state === 'merged') argv.push('--merged')
-  else if (opts.state !== undefined) argv.push('--state', opts.state)
-  argv.push('--json', withFields(opts.fields ?? SEARCH_PR_FIELDS, ['number']).join(','))
-  // gh refuses a search limit over 1000, so ask for at most that. 1000 rows
-  // then read as truncated: search may hold more.
-  argv.push('--limit', String(Math.min(limit + 1, SEARCH_RESULT_CAP)))
-  if (query !== '') argv.push('--', query)
-  return {
-    argv,
-    checked: false,
-    readOnly: true,
-    env: hostEnv(target),
-    parse: (r) => limited(rowsOrNull(r, parsePrSearchHit), limit, SEARCH_RESULT_CAP),
-  }
-}
-
 // ── mutations (checked: a non-zero exit throws the classified failure) ──────
-
-/**
- * Options for {@link createPr}. `head` is the branch to merge from and `base`
- * the branch to merge into. `draft` opens the PR as a draft.
- */
-export interface CreatePrOptions {
-  head: string
-  base: string
-  title: string
-  body: string
-  draft?: boolean | undefined
-}
-
-/**
- * `gh pr create …`, returning the new PR's URL: the last line gh printed that
- * starts with `http://` or `https://`. `''` when it printed none, as
- * {@link prComment} does. A line after the URL, such as a tip, is skipped.
- */
-export function createPr(opts: CreatePrOptions, target?: GhTarget): GhVerb<string> {
-  const argv = ['pr', 'create', ...repoArgs(target), '--head', opts.head, '--base', opts.base]
-  if (opts.draft) argv.push('--draft')
-  argv.push('--title', opts.title, '--body', opts.body)
-  return {
-    argv,
-    checked: true,
-    readOnly: false,
-    parse(r) {
-      const urls = r.stdout
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => /^https?:\/\//.test(l))
-      return urls[urls.length - 1] ?? ''
-    },
-  }
-}
 
 /** `gh pr edit <n>`: change the title or the body. */
 export function editPr(
@@ -1420,24 +1120,6 @@ export function editPr(
 /** `gh pr edit <n> --body`: rewrite just the body. */
 export function editPrBody(number: number, body: string, target?: GhTarget): GhVerb<void> {
   return editPr(number, { body }, target)
-}
-
-/** `gh pr update-branch <n> [--rebase]`: bring the head up to date with its base. */
-export function prUpdateBranch(
-  number: number,
-  style: 'merge' | 'rebase' = 'merge',
-  target?: GhTarget,
-): GhVerb<void> {
-  const argv = ['pr', 'update-branch', String(number), ...repoArgs(target)]
-  if (style === 'rebase') argv.push('--rebase')
-  return { argv, checked: true, readOnly: false, parse: nothing }
-}
-
-/** `gh pr ready <n> [--undo]`: mark a draft PR ready for review, or (with `draft`) convert it back to a draft. */
-export function prSetDraft(number: number, draft: boolean, target?: GhTarget): GhVerb<void> {
-  const argv = ['pr', 'ready', String(number), ...repoArgs(target)]
-  if (draft) argv.push('--undo')
-  return { argv, checked: true, readOnly: false, parse: nothing }
 }
 
 /**
@@ -1474,33 +1156,6 @@ export function issueCommentEdit(commentId: string, body: string, target?: GhTar
     readOnly: false,
     parse: nothing,
   }
-}
-
-/** How {@link prMerge} lands the commits: `squash` into one, `merge` with a merge commit, or `rebase`. */
-export type PrMergeMethod = 'squash' | 'merge' | 'rebase'
-
-/**
- * `gh pr merge <n> --<method> --match-head-commit <sha>`. The head sha is
- * required. GitHub refuses the merge when the PR head moved since the caller
- * checked it. So a push that lands between the check and the merge cannot be
- * merged without review. The branch is left alone (no `--delete-branch`).
- * Deleting it is the caller's job.
- */
-export function prMerge(
-  number: number,
-  opts: { method: PrMergeMethod; headSha: string },
-  target?: GhTarget,
-): GhVerb<void> {
-  const argv = [
-    'pr',
-    'merge',
-    String(number),
-    ...repoArgs(target),
-    `--${opts.method}`,
-    '--match-head-commit',
-    opts.headSha,
-  ]
-  return { argv, checked: true, readOnly: false, parse: nothing }
 }
 
 /** One review thread: whether it is resolved and who spoke last. */
@@ -1749,47 +1404,6 @@ export function prActivity(
       return pages === null ? null : parsePrActivity(pages, sinceTime)
     },
   }
-}
-
-/** A label to create. `color` is hex digits such as `d73a4a`. */
-export interface CreateLabelOptions {
-  name: string
-  color: string
-  description: string
-}
-
-/**
- * `gh label create <name> --color <hex> --description <text> --force`.
- * `--force` makes it safe to repeat. When the label already exists, its color
- * and description are set to these instead of failing.
- */
-export function createLabel(opts: CreateLabelOptions, target?: GhTarget): GhVerb<void> {
-  notAFlag('createLabel name', opts.name)
-  const argv = [
-    'label',
-    'create',
-    opts.name,
-    ...repoArgs(target),
-    '--color',
-    opts.color,
-    '--description',
-    opts.description,
-    '--force',
-  ]
-  return { argv, checked: true, readOnly: false, parse: nothing }
-}
-
-/** `gh label edit <name>`: change the color or description. A flag not given is left out. */
-export function editLabel(
-  name: string,
-  opts: { color?: string | undefined; description?: string | undefined },
-  target?: GhTarget,
-): GhVerb<void> {
-  notAFlag('editLabel name', name)
-  const argv = ['label', 'edit', name, ...repoArgs(target)]
-  if (opts.color !== undefined) argv.push('--color', opts.color)
-  if (opts.description !== undefined) argv.push('--description', opts.description)
-  return { argv, checked: true, readOnly: false, parse: nothing }
 }
 
 /**

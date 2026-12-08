@@ -21,13 +21,13 @@ import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/comm
 
 import { softSync, triedSync, type Soft, type TriedSync } from './doors.ts'
 import { runVerb } from './run.ts'
-import * as v from './verbs.ts'
+import * as v from './calls.ts'
 import type {
   ApiOptions,
   ApiResponse,
   AuthStatus,
   GhTarget,
-  GhVerb,
+  GhCall,
   IssueListOptions,
   ListResult,
   PrListOptions,
@@ -212,12 +212,12 @@ export class Gh {
   }
 
   /** Run one verb from the table, checked or unchecked as the verb says. */
-  private exec<T>(verb: GhVerb<T>, timeoutMs?: number | undefined): T {
+  private exec<T>(verb: GhCall<T>, timeoutMs?: number | undefined): T {
     return runVerb(verb, this.runner, { cwd: this.cwd, timeoutMs })
   }
 
   /** {@link exec} for a verb that never returns `null` as a value. A failed or unreadable run throws. */
-  private read<T>(verb: GhVerb<T | null>, timeoutMs?: number | undefined): T {
+  private read<T>(verb: GhCall<T | null>, timeoutMs?: number | undefined): T {
     return this.exec(verb, timeoutMs) as T
   }
 

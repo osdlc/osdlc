@@ -1,6 +1,7 @@
 /**
- * `runVerb` and `runVerbAsync` run one {@link GhVerb} through a runner the
- * caller owns, with everything the verb asks for applied.
+ * `runVerb` and `runVerbAsync` run one call through a runner the caller
+ * owns, with everything it asks for applied: a {@link GhVerb}, or each step
+ * of a {@link GhSteps}.
  *
  * A verb carries more than `argv`: `input` (a payload on stdin), `env` (the
  * target host as `GH_HOST`), and `checked` (whether a non-zero exit throws).
@@ -17,7 +18,7 @@ import type {
 } from '@osdlc/command-seam'
 
 import { runCheckedGh, runCheckedGhAsync, settle } from './doors.ts'
-import { NO_COLOUR_ENV, type GhVerb } from './verbs.ts'
+import { isSteps, NO_COLOUR_ENV, type GhCall, type GhVerb } from './verbs.ts'
 
 /** The verb's `env` over {@link NO_COLOUR_ENV}, or the verb's `env` alone when `leaveColour` is set. */
 function verbEnv(verb: GhVerb<unknown>): Record<string, string | undefined> | undefined {
@@ -39,16 +40,28 @@ export interface RunVerbAsyncOptions extends RunVerbOptions {
 }
 
 /**
- * Run `verb` through `runner` and return its parsed value. It applies the
+ * Run `call` through `runner` and return its parsed value. It applies the
  * verb's `input`, `env` and `checked`, and the `timeoutMs` option. A failed
  * `gh` throws a `FailureError` carrying the classified `GhFailure`. Output
  * that cannot be read throws one of kind `unreadable`. A query for one thing
  * returns `null` when GitHub says there is no such thing.
  *
+ * A {@link GhSteps} runs each of its verbs this way, in turn, and returns
+ * what its steps return. The first failed run throws, and no later step
+ * runs. `timeoutMs` caps each run, not the whole call.
+ *
  * A plain `(binary, argv, opts) => result` function is not a runner. Wrap it
  * as `{ run: (argv, opts) => fn('gh', argv, opts) }`.
  */
-export function runVerb<T>(verb: GhVerb<T>, runner: CommandRunner, opts: RunVerbOptions): T {
+export function runVerb<T>(call: GhCall<T>, runner: CommandRunner, opts: RunVerbOptions): T {
+  if (!isSteps(call)) return runOne(call, runner, opts)
+  const steps = call.steps()
+  let step = steps.next()
+  while (step.done !== true) step = steps.next(runOne(step.value, runner, opts))
+  return step.value
+}
+
+function runOne<T>(verb: GhVerb<T>, runner: CommandRunner, opts: RunVerbOptions): T {
   const run: CommandRunOptions = { cwd: opts.cwd }
   if (verb.input !== undefined) run.input = verb.input
   const env = verbEnv(verb)
@@ -58,8 +71,24 @@ export function runVerb<T>(verb: GhVerb<T>, runner: CommandRunner, opts: RunVerb
   return settle(verb, result, runner.binary)
 }
 
-/** {@link runVerb} for an `AsyncCommandRunner`. It rejects where `runVerb` throws. */
+/**
+ * {@link runVerb} for an `AsyncCommandRunner`. It rejects where `runVerb`
+ * throws. An aborted `signal` stops the run in progress, and no later step
+ * of a {@link GhSteps} runs.
+ */
 export async function runVerbAsync<T>(
+  call: GhCall<T>,
+  runner: AsyncCommandRunner,
+  opts: RunVerbAsyncOptions,
+): Promise<T> {
+  if (!isSteps(call)) return runOneAsync(call, runner, opts)
+  const steps = call.steps()
+  let step = steps.next()
+  while (step.done !== true) step = steps.next(await runOneAsync(step.value, runner, opts))
+  return step.value
+}
+
+async function runOneAsync<T>(
   verb: GhVerb<T>,
   runner: AsyncCommandRunner,
   opts: RunVerbAsyncOptions,
