@@ -21,7 +21,8 @@ import {
   type EnvOverrides,
 } from '@osdlc/command-seam'
 import { err, ok, type Err, type Failure, type Result } from '@osdlc/result'
-import { field, nonEmptyString, parseJsonOrNull, which } from './util.ts'
+import { field, nonEmptyString, parseJsonOrNull } from './util.ts'
+import { which } from './which.ts'
 
 import { z } from 'zod'
 
@@ -138,14 +139,7 @@ export function hostCanWait(host: HostName): boolean {
   return host === 'tmux'
 }
 
-/**
- * The variable a host sets in the pane to the caller's session id
- * ({@link CommandRequest.sessionId}), so a process in the pane (a hook, a wrapper) can tell
- * which session it belongs to. Set through {@link commandArgv} (`./harness.ts`) on POSIX only:
- * on Windows it would force the command through PowerShell (see `withEnv`), so pass it in
- * `env` there. A value the caller sets for this name in `env` wins.
- */
-export const SESSION_ID_ENV = 'AGENT_SEAT_SESSION_ID'
+export { SESSION_ID_ENV } from './command-line.ts'
 
 /** Run a command in a terminal the person can see. */
 export interface CommandRequest {

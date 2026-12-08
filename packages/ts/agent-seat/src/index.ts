@@ -136,6 +136,7 @@ export {
   makeHerdrAppHost,
   type HcCoreState,
 } from './hosts/herdr-app.ts'
+export type { JsonValue } from './json.ts'
 export { JETBRAINS_PROTOCOL, makeJetbrainsHost, type JetbrainsSettings } from './hosts/jetbrains.ts'
 export {
   ORCA_BUNDLED_CLI,
@@ -147,6 +148,7 @@ export {
   orcaListArgv,
   orcaSendArgv,
   orcaSwitchArgv,
+  type OrcaCreateRequest,
 } from './hosts/orca.ts'
 export {
   makeOttyHost,

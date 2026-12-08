@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Level with `@osdlc/agent-seat` 0.16.0. `parse_orca_terminal_list` reads
+  every field of an `orca terminal list --json` entry (`OrcaTerminalEntry`:
+  `tab_id`, `title`, `connected`, `writable` and `preview` included),
+  `parse_orca_truncated_total` reads a truncated listing's `totalCount`, and
+  `orca_error_code` an Orca reply's `error.code`. `orca_found_session` turns
+  an entry into a `FoundSession`. `ORCA_SEND_WAIT_SUBMIT_SECS` is public.
+- `orca_create_argv` opens a plain shell for an empty `argv` (no
+  `--command`), and leaves out `--title` for an empty title, so Orca names the
+  tab.
 - Level with `@osdlc/agent-seat` 0.14.0. `try_focus` and `check_focus` say
   why a session was not, or cannot be, brought forward: a `FocusFailure`
   whose `kind` is `NotFound`, `HostUnavailable`, `Unsupported` or `Failed`,
@@ -35,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Breaking:** `orca_send_argv` takes the seconds to wait for the turn to
+  start (`None` for 10), `orca_close_argv` takes whether to close the tab
+  too (`--tab`), and `herdr_app_do_argv` takes `serde_json::Value`
+  arguments, so `space.new` can be given `focus: false` and an `argv` array.
+  The crate moves to 0.16.0 with it.
 - **Breaking:** a `session` part returns `conversation_id`, not
   `harness_session_id`, as in `@osdlc/agent-seat` 0.15. It is the same value
   `HarnessProcess::conversation_id` holds. The crate moves to 0.15.0 with it.

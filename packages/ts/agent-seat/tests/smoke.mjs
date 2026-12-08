@@ -12,3 +12,20 @@ import { HOST_NAMES, hostRegistry, requirePart } from '@osdlc/agent-seat'
 const hosts = hostRegistry({ runtimeDir: mkdtempSync(join(tmpdir(), 'agent-seat-smoke-')) })
 for (const name of HOST_NAMES) assert.equal(hosts[name]?.name, name)
 assert.throws(() => requirePart(hosts.terminal, 'send'), /host 'terminal' cannot/)
+
+// The argv modules resolve by their sub-paths.
+const { orcaCloseArgv } = await import('@osdlc/agent-seat/orca')
+assert.deepEqual(orcaCloseArgv('h', { tab: true }), [
+  'terminal',
+  'close',
+  '--terminal',
+  'h',
+  '--tab',
+  '--json',
+])
+const { herdrAppDoArgv } = await import('@osdlc/agent-seat/herdr-app')
+assert.deepEqual(herdrAppDoArgv('space.new', { focus: false }), [
+  'do',
+  'space.new',
+  '{"focus":false}',
+])

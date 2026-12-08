@@ -7,38 +7,10 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 
-import { which as whichOn } from '@osdlc/detect-harness'
 import { atomicWrite } from '@osdlc/etag-write'
 import { nodeGuard } from '@osdlc/path-guard/node'
 
-/** A plain object (not null, not an array). */
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === 'object' && !Array.isArray(v)
-}
-
-/** `value[key]` when `value` is a plain object, else undefined. */
-export function field(value: unknown, key: string): unknown {
-  return isRecord(value) ? value[key] : undefined
-}
-
-/** `v` when it is a string, else null. */
-export function strOrNull(v: unknown): string | null {
-  return typeof v === 'string' ? v : null
-}
-
-/** A non-empty string, else null. */
-export function nonEmptyString(v: unknown): string | null {
-  return typeof v === 'string' && v !== '' ? v : null
-}
-
-/** `JSON.parse(text)`, or null when it is not valid JSON. */
-export function parseJsonOrNull(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
+export { field, isRecord, nonEmptyString, parseJsonOrNull, strOrNull } from './json.ts'
 
 /** The parsed JSON in `path`, or null when it is missing, unreadable or not JSON. */
 export function readJsonOrNull(path: string): unknown {
@@ -77,11 +49,6 @@ export function pidAlive(pid: number): boolean {
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'EPERM'
   }
-}
-
-/** `bin`'s path on `PATH` (PATHEXT-aware on Windows), or null. */
-export function which(bin: string): string | null {
-  return whichOn(bin, process.env)
 }
 
 /**

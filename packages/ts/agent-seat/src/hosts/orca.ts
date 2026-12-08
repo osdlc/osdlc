@@ -23,7 +23,7 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '@osdlc/command-seam'
-import { field, isRecord, nonEmptyString, parseJsonOrNull, samePath } from '../util.ts'
+import { samePath } from '../util.ts'
 
 import {
   FOCUSED,
@@ -34,7 +34,6 @@ import {
   notFocused,
   onPath,
   supportsPlatform,
-  type CommandRequest,
   type FindQuery,
   type FoundSession,
   type Host,
@@ -42,7 +41,23 @@ import {
   type SendRequest,
   type SessionListing,
 } from '../contract.ts'
-import { commandLine, harnessOrNull, sessionViaTerminal, type Harness } from '../harness.ts'
+import { sessionViaTerminal, type Harness } from '../harness.ts'
+import {
+  isOrcaHandleStale,
+  orcaCloseArgv,
+  orcaCreateArgv,
+  orcaErrorCode,
+  orcaFindArgv,
+  orcaFoundSession,
+  orcaInterruptArgv,
+  orcaListArgv,
+  orcaSendArgv,
+  orcaSwitchArgv,
+  parseOrcaCreatedHandle,
+  parseOrcaSendResponse,
+  parseOrcaTerminalList,
+  parseOrcaTruncatedTotal,
+} from './orca-argv.ts'
 import {
   boundPane,
   rememberSessionPane,
@@ -51,6 +66,8 @@ import {
   type SessionPane,
 } from './session-panes.ts'
 import { registryDirOf, type HostStateOptions } from './registry.ts'
+
+export * from './orca-argv.ts'
 
 /** The CLI the app bundle ships when `orca` is not on PATH. */
 export const ORCA_BUNDLED_CLI = '/Applications/Orca.app/Contents/Resources/bin/orca'
@@ -61,102 +78,6 @@ export function orcaBinary(): string | null {
 }
 
 /**
- * Argv for `orca terminal create` — pure, so a test can pin it. It never passes `--focus`:
- * `create --focus` can time out while Orca adopts a worktree, with the terminal already
- * open, and a create that never returns is unsafe to retry. The host focuses afterwards,
- * with `terminal switch` on the handle the create returned.
- */
-export function orcaCreateArgv(req: CommandRequest): string[] {
-  return [
-    'terminal',
-    'create',
-    '--worktree',
-    `path:${req.cwd}`,
-    '--title',
-    req.title,
-    '--command',
-    commandLine(req),
-    '--json',
-  ]
-}
-
-/**
- * The new terminal's handle in `orca terminal create --json`. Orca has returned it as
- * `result.terminal.handle`, as `result.handle` and as `result.terminalId`; the first
- * of those that is a non-empty string wins.
- */
-export function parseOrcaCreatedHandle(stdout: string): string | null {
-  const result = field(parseJsonOrNull(stdout), 'result')
-  for (const handle of [
-    field(field(result, 'terminal'), 'handle'),
-    field(result, 'handle'),
-    field(result, 'terminalId'),
-  ]) {
-    const found = nonEmptyString(handle)
-    if (found !== null) return found
-  }
-  return null
-}
-
-/** Seconds `orca terminal send` waits for `turn_started`; Orca's own request timeout is this plus 10s. */
-const ORCA_SEND_WAIT_SUBMIT_SECS = 10
-
-export function orcaSendArgv(handle: string, text: string): string[] {
-  return [
-    'terminal',
-    'send',
-    '--terminal',
-    handle,
-    '--text',
-    text,
-    '--enter',
-    '--wait-submit',
-    String(ORCA_SEND_WAIT_SUBMIT_SECS),
-    '--json',
-  ]
-}
-
-export function orcaSwitchArgv(handle: string): string[] {
-  return ['terminal', 'switch', '--terminal', handle, '--json']
-}
-
-/** `orca terminal close --terminal <handle>`: closes that terminal and kills what runs in it. */
-export function orcaCloseArgv(handle: string): string[] {
-  return ['terminal', 'close', '--terminal', handle, '--json']
-}
-
-/** `orca terminal send --terminal <handle> --interrupt`: interrupt-style input; the terminal stays open. */
-export function orcaInterruptArgv(handle: string): string[] {
-  return ['terminal', 'send', '--terminal', handle, '--interrupt', '--json']
-}
-
-/**
- * Parses `orca terminal send --json`, which wraps its receipt as
- * `{ok, result: {send: {accepted, prompt: {stages}}}}`. `accepted` alone only
- * means the input reached the terminal; a `turn_started` stage confirms the
- * agent took it. Unparseable output is `{accepted: false, ack: false}`.
- */
-export function parseOrcaSendResponse(stdout: string): SendReceipt {
-  const send = field(field(parseJsonOrNull(stdout), 'result'), 'send')
-  const accepted = field(send, 'accepted') === true
-  const stages = field(field(send, 'prompt'), 'stages')
-  const ack = accepted && Array.isArray(stages) && stages.includes('turn_started')
-  // Input accepted but no `turn_started`: Orca itself warns "inspect the terminal before
-  // retrying" (`docs/planning/research/orca.md`, "send"), so the text may be in the session.
-  return accepted && !ack ? { accepted, ack, uncertain: true } : { accepted, ack }
-}
-
-/** The `error.code` of an Orca reply, or null when it carries none. */
-function orcaErrorCode(stdout: string): string | null {
-  return nonEmptyString(field(field(parseJsonOrNull(stdout), 'error'), 'code'))
-}
-
-/** True when Orca rejected a handle issued before its last restart. */
-export function isOrcaHandleStale(stdout: string): boolean {
-  return orcaErrorCode(stdout) === 'terminal_handle_stale'
-}
-
-/**
  * True when Orca answered that no workspace matches the worktree selector: it is running and
  * holds no terminal for that folder (`docs/planning/research/orca.md`, "find").
  */
@@ -164,100 +85,13 @@ function isOrcaSelectorNotFound(stdout: string): boolean {
   return orcaErrorCode(stdout) === 'selector_not_found'
 }
 
-/**
- * Argv for `orca terminal list --worktree path:<cwd> [--limit <n>] --json` — pure, so a test
- * can pin it. Without `limit`, Orca returns only its first page.
- */
-export function orcaFindArgv(query: FindQuery, limit?: number): string[] {
-  return [
-    'terminal',
-    'list',
-    '--worktree',
-    `path:${query.cwd}`,
-    ...(limit === undefined ? [] : ['--limit', String(limit)]),
-    '--json',
-  ]
-}
-
-/**
- * Argv for `orca terminal list [--limit <n>] --json` with no `--worktree`: the terminals of
- * every worktree, each entry carrying its `worktreePath`.
- */
-export function orcaListArgv(limit?: number): string[] {
-  return ['terminal', 'list', ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json']
-}
-
-/** The terminal entries of `orca terminal list --json`: `result.terminals`, `terminals`, or a bare array. */
-function orcaFindResponseArray(parsed: unknown): unknown[] | null {
-  if (Array.isArray(parsed)) return parsed
-  const terminals = field(parsed, 'terminals') ?? field(field(parsed, 'result'), 'terminals')
-  return Array.isArray(terminals) ? terminals : null
-}
-
-/**
- * Parses `orca terminal list --json` into {@link FoundSession}s. An entry's
- * `agentIdentity` is absent or null for a plain shell and a harness name
- * otherwise, so `alive` means "an agent runs there". `lastOutputAt` is epoch
- * milliseconds. Every entry gets the query's `cwd`, since `--worktree`
- * already scoped the list. Unparseable output is `[]`.
- */
-export function parseOrcaFindResponse(stdout: string, cwd: string): FoundSession[] {
-  return parseOrcaTerminals(stdout, cwd).map(toFoundSession)
-}
+/** A listed terminal with whether it takes input, which a {@link FoundSession} does not report. */
+type OrcaTerminal = FoundSession & { writable: boolean }
 
 function toFoundSession(terminal: OrcaTerminal): FoundSession {
   const { writable, ...session } = terminal
   void writable // a found session does not report whether it accepts input
   return session
-}
-
-type OrcaTerminal = FoundSession & { writable: boolean }
-
-/** `cwd` is the worktree a listing was scoped to; null reads each entry's own `worktreePath`. */
-function parseOrcaTerminals(stdout: string, cwd: string | null): OrcaTerminal[] {
-  const entries = orcaFindResponseArray(parseJsonOrNull(stdout))
-  if (entries === null) return []
-  const found: OrcaTerminal[] = []
-  for (const entry of entries) {
-    if (!isRecord(entry)) continue
-    const agentIdentity = entry['agentIdentity']
-    const harness = harnessOrNull(agentIdentity)
-    const alive = agentIdentity !== null && agentIdentity !== undefined
-    found.push({
-      cwd: cwd ?? nonEmptyString(entry['worktreePath']) ?? '',
-      harness,
-      alive,
-      lastOutputAt: isoTimestamp(entry['lastOutputAt']),
-      handle: typeof entry['handle'] === 'string' ? entry['handle'] : null,
-      // What the tab shows now: the program in it sets it, and Orca puts the folder back
-      // when that program exits (docs/planning/research/orca.md).
-      title: nonEmptyString(entry['title']),
-      writable: entry['writable'] === true,
-    })
-  }
-  return found
-}
-
-function isoTimestamp(value: unknown): string | null {
-  if (typeof value === 'string') return value
-  if (typeof value !== 'number') return null
-  // A number past the range a `Date` holds (±8.64e15 ms) is no instant; `toISOString` would throw.
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? null : date.toISOString()
-}
-
-/**
- * The `totalCount` of an `orca terminal list --json` reply marked `truncated: true`, or null
- * when the reply is untruncated or gives no `totalCount` above the page's length.
- */
-function orcaTruncatedTotal(stdout: string): number | null {
-  const parsed = parseJsonOrNull(stdout)
-  const result = field(parsed, 'result')
-  const total = field(result, 'totalCount')
-  const shown = orcaFindResponseArray(parsed)?.length ?? 0
-  return field(result, 'truncated') === true && Number.isInteger(total) && (total as number) > shown
-    ? (total as number)
-    : null
 }
 
 /**
@@ -283,14 +117,18 @@ function listOrca(
   const opts = { cwd: cwd ?? tmpdir(), timeoutMs: 30_000 }
   let res = runner.run(argv(), opts)
   if (!ran(res)) return { terminals: [], complete: false, failed: res }
-  let complete = orcaFindResponseArray(parseJsonOrNull(res.stdout)) !== null
-  const total = orcaTruncatedTotal(res.stdout)
+  let complete = parseOrcaTerminalList(res.stdout) !== null
+  const total = parseOrcaTruncatedTotal(res.stdout)
   if (total !== null) {
     const full = runner.run(argv(total), opts)
-    if (ran(full) && orcaTruncatedTotal(full.stdout) === null) res = full
+    if (ran(full) && parseOrcaTruncatedTotal(full.stdout) === null) res = full
     else complete = false
   }
-  return { terminals: parseOrcaTerminals(res.stdout, cwd), complete }
+  const terminals = (parseOrcaTerminalList(res.stdout) ?? []).map((entry) => ({
+    ...orcaFoundSession(entry, cwd),
+    writable: entry.writable,
+  }))
+  return { terminals, complete }
 }
 
 /**
