@@ -1,5 +1,12 @@
 # @osdlc/agent-router
 
+## 0.4.11
+
+### Patch Changes
+
+- Updated dependencies [c2736a4]
+  - @osdlc/agent-call@0.19.0
+
 ## 0.4.10
 
 ### Patch Changes

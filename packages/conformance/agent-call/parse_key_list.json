@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.18.0",
+  "referenceVersion": "0.19.0",
   "sections": {
     "parse_key_list": {
       "description": "parseKeyList(value): the API keys one value holds, split on commas and ASCII whitespace (space, tab, line feed, vertical tab, form feed, carriage return), empty entries dropped, in order. Any other character, Unicode whitespace included, stays part of a key. `null` gives [].",

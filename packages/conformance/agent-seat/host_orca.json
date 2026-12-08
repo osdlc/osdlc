@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.1",
+  "referenceVersion": "0.15.2",
   "sections": {
     "host_orca": {
       "description": "The Orca host over a scripted `orca`: creating a terminal (registering the repo and retrying once when Orca does not know the worktree, switching to it unless `focus: false`, remembering the session's handle), sending to the one live writable agent (or the remembered handle, retried once when stale) with Orca's acks, finding and listing (re-listing a truncated page with `--limit`), focus, and close and interrupt only on a resolved terminal; and no binary. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",

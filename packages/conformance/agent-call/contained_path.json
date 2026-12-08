@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.18.0",
+  "referenceVersion": "0.19.0",
   "sections": {
     "contained_path": {
       "description": "Resolve a spec-relative path inside the root (a scratch directory holding `files` and `symlinks`, a target reading `<dir>` for it). Paths read `<dir>`.",
