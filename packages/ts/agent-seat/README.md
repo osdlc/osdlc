@@ -238,7 +238,28 @@ that needs one extra flag can build the argv itself and run the rest through
 its own runner: `orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv`,
 `herdrWorkspaceCreateArgv`, `hcRunArgv`, `weztermSpawnArgv`, `tmuxCreateArgv`, and the
 send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv`,
-`cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state.
+`cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state, except
+that `hcRunArgv` without a `space`, like `hcSpaceId`, resolves the folder on disk.
+
+Orca's and the Herdr app's builders and reply parsers also load on their own, from
+`@osdlc/agent-seat/orca` and `@osdlc/agent-seat/herdr-app`. Those paths import
+neither zod nor the root of `@osdlc/detect-harness`, so a command-line tool that
+only borrows them does not pay for importing the rest of the package:
+
+```ts
+import { orcaCloseArgv, orcaSendArgv, parseOrcaTerminalList } from '@osdlc/agent-seat/orca'
+import { herdrAppDoArgv } from '@osdlc/agent-seat/herdr-app'
+
+orcaSendArgv(handle, 'run the tests', { waitSubmitSecs: 5 }) // --wait-submit 5, not 10; 2.5 or -1 throws a RangeError
+orcaCloseArgv(handle, { tab: true }) // closes the tab as well as the terminal
+parseOrcaTerminalList(stdout) // every entry of `orca terminal list --json`, tabId and preview included
+herdrAppDoArgv('space.new', { folder: '/work/dir', argv: ['sh'], focus: false })
+```
+
+`orcaCreateArgv` with an empty `argv` opens a plain shell (no `--command`), and without a
+`title` Orca names the tab itself. The Orca host itself still refuses an empty `argv`, as
+every host does.
+
 `listHarnessProcesses` runs `ps` and, on macOS, `lsof`, through
 [`@osdlc/process-table`](https://www.npmjs.com/package/@osdlc/process-table).
 

@@ -48,6 +48,7 @@ import {
   runAliveWith,
   type PruneOptions,
 } from '../src/prune.ts'
+import { realOr } from '../src/real-path.ts'
 import { allToolsInstalled, canDenyAccess, isolatedEnv, literal, worktreePaths } from './support.ts'
 
 /** No process has this pid, so a run named for it is dead. */
@@ -221,6 +222,52 @@ describe('dead run worktrees under worktrees/', () => {
     expect(listed(checkout.dir).sort()).toEqual([live, theirs].sort())
     expect(branches(checkout.dir)).not.toContain(`pr-update/scratch-${DEAD}`)
     expect(branches(checkout.dir)).toContain('feature')
+  })
+
+  test('one of a checkout outside the clone directory that holds a clone marker stays, and nothing runs there', () => {
+    const checkout = makeGitFixture({ dir: join(scratch, 'dev', 'web') })
+    checkout.commit('init', { 'w.txt': 'w' })
+    const dead = runWorktree(checkout.dir, 'acme/web')
+    // A marker copied in: a plain file the person owns, in a checkout no one else can write to.
+    const gitDir = realpathSync.native(join(checkout.dir, '.git'))
+    writeFileSync(join(gitDir, CLONE_MARKER), '{}\n')
+
+    const r = prune()
+
+    expect(r.removed).toEqual([])
+    expect(r.skipped).toEqual([
+      expect.objectContaining({
+        kind: 'worktree',
+        path: dead,
+        skip: 'foreign',
+        reason: `its owner ${gitDir} is not a clone pr-update may change: ${gitDir} is not in the clone directory ${paths.repos}, so it is not used`,
+      }),
+    ])
+    expect(existsSync(dead)).toBe(true)
+    expect(listed(checkout.dir)).toEqual([dead])
+    expect(branches(checkout.dir)).toContain(`pr-update/scratch-${DEAD}`)
+  })
+
+  test('a kept tree whose owner is a checkout holding a copied clone marker: no git runs in the owner, and it stays', () => {
+    const checkout = makeGitFixture({ dir: join(scratch, 'dev', 'web') })
+    checkout.commit('init', { 'w.txt': 'w' })
+    const kept = keptWorktree(checkout.dir, 'acme/web', 1)
+    const gitDir = realpathSync.native(join(checkout.dir, '.git'))
+    writeFileSync(join(gitDir, CLONE_MARKER), '{}\n')
+    const ranIn: string[] = []
+    const real = spawnRunner('git')
+    const spy: CommandRunner = {
+      run: (argv, o) => {
+        if (o?.cwd !== undefined) ranIn.push(realOr(o.cwd))
+        return real.run(argv, o)
+      },
+    }
+
+    const r = prune({ git: spy })
+
+    expect(ranIn.filter((d) => d === gitDir || d === realOr(checkout.dir))).toEqual([])
+    expect(r.removed).toEqual([])
+    expect(existsSync(kept)).toBe(true)
   })
 
   test('one of a located checkout is removed through its owner with GIT_DIR set to another repository', () => {
@@ -1769,8 +1816,9 @@ describe('every removal passes one check, the same in a dry run', () => {
       const r = bothModes({ allClones: true, dir: copies })
 
       expect(r.removed).toEqual([])
+      // The dead tree's owner is a clone of another clone directory, which this prune leaves.
       expect(r.skipped.map((e) => [e.path, e.skip])).toEqual([
-        [dead, 'busy'],
+        [dead, 'foreign'],
         [join(copies, 'github.com', 'acme', 'api.git'), 'in-use'],
       ])
       expect(listed(clone)).toEqual([dead])

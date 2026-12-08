@@ -1,5 +1,12 @@
 # @osdlc/repo-cleaner
 
+## 0.27.1
+
+### Patch Changes
+
+- Updated dependencies [9e23391]
+  - @osdlc/typed-gh@0.21.0
+
 ## 0.27.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # @osdlc/corpus-site
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [ea5311a]
+  - @osdlc/corpus-schema@0.9.0
+
 ## 0.1.3
 
 ### Patch Changes

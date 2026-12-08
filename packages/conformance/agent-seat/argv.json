@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.2",
   "sections": {
     "argv": {
       "description": "Every host's pure argv builders, the Terminal.app window command, and the JetBrains `curl` call (argv and the config it reads on stdin). A request's command line is built for this OS, so cases with a request run on POSIX only.",
@@ -1435,6 +1435,70 @@
           ]
         },
         {
+          "name": "herdrAppDoArgv with values that are not strings",
+          "input": {
+            "fn": "herdrAppDoArgv",
+            "args": [
+              "space.new",
+              [
+                [
+                  "folder",
+                  "/work/dir"
+                ],
+                [
+                  "argv",
+                  [
+                    "sh",
+                    "-c",
+                    "NAME=value program"
+                  ]
+                ],
+                [
+                  "focus",
+                  false
+                ],
+                [
+                  "rows",
+                  3
+                ],
+                [
+                  "parent",
+                  null
+                ]
+              ]
+            ]
+          },
+          "expect": [
+            "do",
+            "space.new",
+            "{\"folder\":\"/work/dir\",\"argv\":[\"sh\",\"-c\",\"NAME=value program\"],\"focus\":false,\"rows\":3,\"parent\":null}"
+          ]
+        },
+        {
+          "name": "herdrAppDoArgv keeps a string that reads as JSON a string",
+          "input": {
+            "fn": "herdrAppDoArgv",
+            "args": [
+              "tab.rename",
+              [
+                [
+                  "id",
+                  "tab-1"
+                ],
+                [
+                  "name",
+                  "true"
+                ]
+              ]
+            ]
+          },
+          "expect": [
+            "do",
+            "tab.rename",
+            "{\"id\":\"tab-1\",\"name\":\"true\"}"
+          ]
+        },
+        {
           "name": "orcaCreateArgv",
           "input": {
             "fn": "orcaCreateArgv",
@@ -1498,6 +1562,55 @@
           ]
         },
         {
+          "name": "orcaCreateArgv with an empty argv opens a shell",
+          "input": {
+            "fn": "orcaCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [],
+                "title": "shell"
+              }
+            ]
+          },
+          "expect": [
+            "terminal",
+            "create",
+            "--worktree",
+            "path:/work/app",
+            "--title",
+            "shell",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaCreateArgv with an empty title lets Orca name the tab",
+          "input": {
+            "fn": "orcaCreateArgv",
+            "args": [
+              {
+                "cwd": "/work/app",
+                "argv": [
+                  "claude"
+                ],
+                "title": ""
+              }
+            ]
+          },
+          "expect": [
+            "terminal",
+            "create",
+            "--worktree",
+            "path:/work/app",
+            "--command",
+            "claude",
+            "--json"
+          ],
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "orcaSendArgv",
           "input": {
             "fn": "orcaSendArgv",
@@ -1516,6 +1629,29 @@
             "--enter",
             "--wait-submit",
             "10",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaSendArgv with a wait",
+          "input": {
+            "fn": "orcaSendArgv",
+            "args": [
+              "term_1",
+              "hi",
+              5
+            ]
+          },
+          "expect": [
+            "terminal",
+            "send",
+            "--terminal",
+            "term_1",
+            "--text",
+            "hi",
+            "--enter",
+            "--wait-submit",
+            "5",
             "--json"
           ]
         },
@@ -1548,6 +1684,24 @@
             "close",
             "--terminal",
             "term_1",
+            "--json"
+          ]
+        },
+        {
+          "name": "orcaCloseArgv with the tab",
+          "input": {
+            "fn": "orcaCloseArgv",
+            "args": [
+              "term_1",
+              true
+            ]
+          },
+          "expect": [
+            "terminal",
+            "close",
+            "--terminal",
+            "term_1",
+            "--tab",
             "--json"
           ]
         },

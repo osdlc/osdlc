@@ -1,5 +1,12 @@
 # @osdlc/corpus-sdlc-starter
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [ea5311a]
+  - @osdlc/corpus-profile-sdlc@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes

@@ -492,7 +492,11 @@ and changes nothing.
   `git worktree list` has it. A kept worktree is not a dead run's: a run
   worktree a valid kept record names stays (see
   [Keeping a failed PR's worktree](#keeping-a-failed-prs-worktree)). In a clone it does this only
-  while holding the clone's lock. It
+  while holding the clone's lock, and only in a clone of the clone directory it walks: a run
+  worktree whose owner holds pr-update's clone marker but is not in that directory stays, named
+  as not a clone pr-update may change. Before it asks a kept tree's owner whether the tree is on
+  a scratch branch, it checks that owner as `kept push` does; one that fails is not asked, and
+  the tree stays. It
   never runs a bare `git worktree prune`, so your own worktrees whose folders
   are missing stay listed. With the owner gone, only the folder goes;
 - leftover `.tmp-*` clone folders more than an hour old;
@@ -812,6 +816,25 @@ the token scrub applies: a branch's own project config for them (`.cursor/`, `.c
 may still load. In CI, prefer `claude`, or a `repair.command` you wrote yourself. A
 `repair.command` is a shell command of yours and gets the parent environment unchanged.
 
+#### Several API keys
+
+The agent's key variable may hold several keys, separated by commas or whitespace, as a CI secret
+set to `work-key,personal-key` does: `ANTHROPIC_API_KEY` for `claude`, `CODEX_API_KEY` for
+`codex` (`codex exec` ignores `OPENAI_API_KEY`), `CURSOR_API_KEY` for `cursor`
+(`REPAIR_KEY_VARS`). A headless repair tries them in order
+with agent-call's `callWithKeys`. A key that is rejected or out of credit is passed over, with a
+notice that names it by position (`repair (claude): key 1 in ANTHROPIC_API_KEY failed
+authentication; remove it from the secret`), and is not tried again for the rest of the run, so
+the repairs after it start at the key that worked. A rate limit or any other failure does not move
+to the next key. When every key is dead, the repair gives up with a note that says so (`claude:
+all 2 keys in ANTHROPIC_API_KEY are out of credit or quota`), and later repairs in the run start
+no agent. That holds for a single key too: once it fails, the run stops starting the agent. With
+no key the agent uses its own login. `pi` reads the
+key of whatever provider it is set up for, so its environment is passed on unchanged. In
+`interactive` and `terminal` mode the session gets the first key in the list. This is the same
+list the `claude-pr`, `codex-pr` and `cursor-pr` actions take, so one secret serves both; `codex-pr`
+reads its list from `OPENAI_API_KEY`, so pass that secret to pr-update as `CODEX_API_KEY`.
+
 An agent reads the repository and can run tools, so a `repair.agent` (like a
 `repair.command`) read from the project file needs trust (see Config).
 `--repair-agent` and `--repair-command` on the command line are your own
@@ -1047,13 +1070,23 @@ your work on a copy. `kept push` (below) makes that copy.
   (see the clone directory, above); otherwise it stays, and `keptRefused` says why, as does the
   skip of a PR that moved. The same check holds whenever a kept tree is removed, including when a
   new keep replaces the old tree of the same PR.
+- Before any git runs in the git directory that owns a kept tree, other than a clone the run uses,
+  that directory is checked as `kept push` checks it (below). One a record spells through `..` is
+  refused. One that holds pr-update's clone marker (`pr-update-clone.json`) must be a clone in the
+  clone directory, `<dir>/<host>/<owner>/<name>.git`, that passes the clone checks; a marker
+  copied into a checkout does not make it a clone, the checkout serving the run included. Any
+  other, except the checkout serving the run and the project root, must be a git directory a
+  located checkout could have. When the check fails, the tree and its owner are left alone: the PR is skipped with
+  reason `kept worktree <path> stays: <why>`, and `--discard-kept` also lists the record in
+  `keptRefused` with why. A PR whose tree another checkout owns is skipped as `kept elsewhere`
+  before any check while it has not moved, for a restack child, and under `--retry-failed`.
 - An old `<root>/.pr-update/` folder, from 0.17 or earlier, is no longer read; see
   [Upgrading from 0.17 or earlier](#upgrading-from-017-or-earlier).
 
 ### `kept push`
 
 ```sh
-pr-update kept push <pr> --to <remote-or-path> [--branch <name>] [--force] [--repo <owner/name>]
+pr-update kept push <pr> --to <remote-or-path> [--branch <name>] [--force] [--repo <owner/name>] [--mirror-dir <dir>]
 ```
 
 Pushes the HEAD commit of `<pr>`'s kept worktree to `--to`, as the branch
@@ -1068,10 +1101,14 @@ checkout it serves: a `--branch` that starts `pr-update/` is a usage error.
 - The tree is found through its record, with every check above, and its commit is read from the
   worktree list of the git directory that owns it. Nothing in the tree changes, and no git runs
   in it.
-- The git directory that owns it is checked first, as a run checks it: a managed clone as a
-  clone (see the clone directory, above), any other as a located checkout's git directory. One
-  that, or whose `config`, belongs to another user or others can write is not used, since whoever
-  can write that `config` chooses what git runs there. Nothing runs in it then.
+- The git directory that owns it is checked first, as a run checks it: one that holds pr-update's
+  clone marker as a clone of the clone directory (`--mirror-dir`, else the one a run would use:
+  `PR_UPDATE_MIRROR_DIR`, the machine file's `mirror_dir`, or the default; see the clone
+  directory, above), any other as a located checkout's git directory. A tree kept by
+  `update --mirror-dir <dir>` needs the same `--mirror-dir <dir>` here. It is not used when it is
+  outside that clone directory, when its record spells it through `..`, or when it or its
+  `config` belongs to another user or others can write to it, since whoever can write that
+  `config` chooses what git runs there. Nothing runs in it then.
 - A branch already there is refused, naming the commit it holds. `--force` replaces it with
   `--force-with-lease`, pinned to that commit, so a push that landed in between is not lost.
 - Hooks are off in the repository pushed from, as for every git pr-update runs. A local

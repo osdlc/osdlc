@@ -1187,17 +1187,23 @@ fn argv_fn(name: &str, a: &[Value], _: &W) -> Outcome {
         "hcInterruptArgv" => ok(herdr_app::hc_interrupt_argv(s(0))),
         "herdrAppLsArgv" => ok(herdr_app::herdr_app_ls_argv()),
         "herdrAppDoArgv" => {
-            let pairs: Vec<(String, String)> = from(arg(a, 1));
-            let pairs: Vec<(&str, &str)> = pairs
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.as_str()))
-                .collect();
-            ok(herdr_app::herdr_app_do_argv(s(0), &pairs))
+            let pairs: Vec<(String, Value)> = from(arg(a, 1));
+            ok(herdr_app::herdr_app_do_argv(
+                s(0),
+                pairs.iter().map(|(k, v)| (k.as_str(), v.clone())),
+            ))
         }
         "orcaCreateArgv" => res(orca::orca_create_argv(&req(0))),
-        "orcaSendArgv" => ok(orca::orca_send_argv(s(0), s(1))),
+        "orcaSendArgv" => ok(orca::orca_send_argv(
+            s(0),
+            s(1),
+            arg(a, 2).as_u64().and_then(|w| u32::try_from(w).ok()),
+        )),
         "orcaSwitchArgv" => ok(orca::orca_switch_argv(s(0))),
-        "orcaCloseArgv" => ok(orca::orca_close_argv(s(0))),
+        "orcaCloseArgv" => ok(orca::orca_close_argv(
+            s(0),
+            arg(a, 1).as_bool() == Some(true),
+        )),
         "orcaInterruptArgv" => ok(orca::orca_interrupt_argv(s(0))),
         "orcaFindArgv" => ok(orca::orca_find_argv(&from(arg(a, 0)), limit(1))),
         "orcaListArgv" => ok(orca::orca_list_argv(limit(0))),
@@ -1262,6 +1268,8 @@ fn parse_fn(name: &str, a: &[Value], _: &W) -> Outcome {
         "parseOrcaSendResponse" => to_json(&orca::parse_orca_send_response(s(0))),
         "isOrcaHandleStale" => orca::is_orca_handle_stale(s(0)).into(),
         "parseOrcaFindResponse" => to_json(&orca::parse_orca_find_response(s(0), s(1))),
+        "parseOrcaTerminalList" => to_json(&orca::parse_orca_terminal_list(s(0))),
+        "parseOrcaTruncatedTotal" => to_json(&orca::parse_orca_truncated_total(s(0))),
         "parseReply" => match parse_reply(s(0)) {
             VscodeReply::Ok(result) => json!({ "ok": true, "result": result }),
             VscodeReply::Err(error) => json!({ "ok": false, "error": error }),

@@ -4,8 +4,8 @@
 > the plugin model ([D-H3QW](../decisions/D-H3QW-host-cleaner-plugin-model.md)) and before the first
 > version left out `--auto`, `schedule` and the `claude-code` adapter
 > ([D-R8KM](../decisions/D-R8KM-host-cleaner-v1-attended-only.md)). The package has none of these
-> now, nor the adapter contract. How host-cleaner is built today is in its
-> [how it works](../../packages/ts/host-cleaner/docs/guide/how-it-works.md); the design is the
+> now, nor the adapter contract. It was renamed `@osdlc/workstation-cleaner`. How it is built
+> today is in its [how it works](../../packages/ts/workstation-cleaner/docs/guide/how-it-works.md); the design is the
 > [system description](host-cleaner-system.md).
 >
 > The stack was the branch `sksizer/issue-666-scheduled-run`; the code references below are paths

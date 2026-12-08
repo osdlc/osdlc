@@ -192,6 +192,7 @@ export function standalonePorts(
               ? agentRepair(agent, {
                   model: cfg?.repair.model ?? null,
                   timeoutSeconds: timeout,
+                  notice,
                 })
               : seatRepair(
                   agent,

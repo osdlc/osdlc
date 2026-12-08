@@ -194,6 +194,9 @@ reading Orca's GitHub repo.
   given command; when the command exits, the pane stays open at the shell prompt rather than
   closing.
 - **Verified.** `orca terminal close --json` returns `{ ptyKilled: true }`.
+- **Reported, not verified** (#1110). `terminal create` without `--command` opens
+  a plain shell in the worktree; without `--title`, Orca names the tab itself.
+  `terminal close --tab` closes the tab that held the terminal as well.
 
 #### lifecycle
 
