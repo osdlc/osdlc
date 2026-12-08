@@ -28,7 +28,9 @@ export default defineConfig(({ mode }) => {
       include: releases
         ? ['tests/gh-releases/**/*.test.ts']
         : ['tests/**/*.test.ts', 'examples/**/*.test.ts'],
-      exclude: releases ? configDefaults.exclude : [...configDefaults.exclude, 'tests/gh-releases/**'],
+      exclude: releases
+        ? configDefaults.exclude
+        : [...configDefaults.exclude, 'tests/gh-releases/**'],
       coverage: {
         provider: 'v8',
         include: ['src/**/*.ts'],

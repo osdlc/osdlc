@@ -1,6 +1,6 @@
 /**
- * `@osdlc/typed-gh/testing`: rows of `gh --json` output, for faking `gh` in
- * tests.
+ * `@osdlc/typed-gh/testing`: rows of `gh --json` output, and a fake GitHub
+ * API that answers from them, for faking `gh` in tests.
  *
  * A separate subpath, not part of the package entry, so production code does
  * not carry fixture data. Nothing in `src/` but this file knows about it.
@@ -10,6 +10,13 @@
  * parsed model. Feed the rows to a fake runner through {@link ghResult} and
  * the real parsers read them, so a test exercises the same parsing a real
  * `gh` call does.
+ *
+ * Most calls read and write through `gh api` (see `fake-github.ts`), not
+ * through `gh pr list --json` and the like, so rows handed straight to
+ * {@link ghResult} reach only the calls that still use gh's own commands
+ * (issues, comments, diffs). For the rest, give the rows to
+ * {@link fakeGitHub}, which answers the API calls in GitHub's shape and hands
+ * any other call to a fallback.
  *
  * The defaults fill every field the parsers require, which is where hand-made
  * rows go wrong: a row the parser rejects is dropped without an error.
@@ -42,6 +49,13 @@ import type {
   RepositoryVisibility,
   ReviewState,
 } from './types.ts'
+
+export {
+  fakeGitHub,
+  type FakeGitHub,
+  type FakeGitHubCall,
+  type FakeGitHubData,
+} from './fake-github.ts'
 
 /**
  * What a builder takes: any field of the row, or `undefined` to leave that

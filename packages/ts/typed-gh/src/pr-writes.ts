@@ -15,7 +15,7 @@
  * blocked from merging) throws the classified failure with gh's message.
  */
 
-import { ask, field, mutation, place, query, refuse, type Place } from './gh-api.ts'
+import { ask, field, locate, mutation, query, refuse, type Place } from './gh-api.ts'
 import type { GhSteps, GhTarget, GhVerb } from './verbs.ts'
 
 /** Build a {@link GhSteps} that changes something. */
@@ -77,8 +77,9 @@ export interface CreatePrOptions {
  * branch. It needs no clone, so it works on a client built from `repo` alone.
  */
 export function createPr(opts: CreatePrOptions, target?: GhTarget): GhSteps<string> {
+  const where = locate(target)
   return steps(function* () {
-    const at = yield* place(target)
+    const at = yield* where()
     const repo = yield* ask(
       query(
         'query RepositoryId($owner:String!,$name:String!){repository(owner:$owner,name:$name){id}}',
@@ -160,8 +161,9 @@ export function prMerge(
   if (method === undefined) {
     throw new RangeError(`prMerge: unknown method ${JSON.stringify(opts.method)}`)
   }
+  const where = locate(target)
   return steps(function* () {
-    const at = yield* place(target)
+    const at = yield* where()
     const first = yield* lookup(
       at,
       number,
@@ -211,8 +213,9 @@ export function prMerge(
  */
 export function prSetDraft(number: number, draft: boolean, target?: GhTarget): GhSteps<void> {
   checkNumber('prSetDraft', number)
+  const where = locate(target)
   return steps(function* () {
-    const at = yield* place(target)
+    const at = yield* where()
     const { pr } = yield* lookup(at, number, 'id state isDraft')
     if (pr['state'] !== 'OPEN') {
       throw refuse(
@@ -258,8 +261,9 @@ export function prUpdateBranch(
     throw new RangeError(`prUpdateBranch: unknown style ${JSON.stringify(style)}`)
   }
   const argv = ['pr', 'update-branch', String(number)]
+  const where = locate(target)
   return steps(function* () {
-    const at = yield* place(target)
+    const at = yield* where()
     const { pr } = yield* lookup(
       at,
       number,

@@ -9,7 +9,7 @@
  * every release alike.
  */
 
-import { ask, connection, field, place, query, rest, searchValue, type Place } from './gh-api.ts'
+import { ask, connection, field, locate, query, rest, searchValue, type Place } from './gh-api.ts'
 import { parseLabels, parsePrSearchHit, parseRepository } from './parse.ts'
 import type { Label, PrSearchHit, Repository } from './types.ts'
 import {
@@ -108,8 +108,9 @@ export function repoView(
   // The same `owner/name` rule as `--repo`.
   qualifiedRepo(target, repo)
   const asked = repoFields('repoView', fields)
+  const where = locate(target, repo)
   return steps(true, function* () {
-    const at = yield* place(target, repo)
+    const at = yield* where()
     return yield* ask(
       query(
         `query RepositoryInfo($owner:String!,$name:String!){repository(owner:$owner,name:$name){${repoSelection(asked)}}}`,
@@ -199,8 +200,9 @@ export function labelList(
 ): GhSteps<ListResult<Label>> {
   const limit = opts.limit ?? 1000
   checkLimit(limit)
+  const where = locate(target)
   return steps(true, function* () {
-    const at = yield* place(target)
+    const at = yield* where()
     const document =
       'query LabelList($owner:String!,$name:String!,$first:Int!,$after:String){repository(owner:$owner,name:$name){labels(first:$first,after:$after,orderBy:{field:CREATED_AT,direction:ASC}){nodes{name color description} pageInfo{hasNextPage endCursor}}}}'
     const rows = yield* pages(limit + 1, (first, after) =>
@@ -242,8 +244,9 @@ function alreadyExists(body: unknown): boolean {
 export function createLabel(opts: CreateLabelOptions, target?: GhTarget): GhSteps<void> {
   notAFlag('createLabel name', opts.name)
   const color = opts.color.replace(/^#/, '')
+  const where = locate(target)
   return steps(false, function* () {
-    const at = yield* place(target)
+    const at = yield* where()
     const created = yield* ask(
       rest('POST', labelsPath(at), {
         body: { name: opts.name, description: opts.description, color },
@@ -287,8 +290,9 @@ export function editLabel(
   if (Object.keys(body).length === 0) {
     throw new RangeError('editLabel: give a color or a description to change')
   }
+  const where = locate(target)
   return steps(false, function* () {
-    const at = yield* place(target)
+    const at = yield* where()
     yield* ask(rest('PATCH', labelsPath(at, name), { body, host: at.host }))
   })
 }

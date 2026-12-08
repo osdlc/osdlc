@@ -81,9 +81,10 @@ export interface GhRepoOptions extends GhOptions {
  * and optionally to one host.
  *
  * `new Gh(cwd, options?)` runs every call in `cwd`. With `repo`, every call
- * names that repository (`--repo`, or the `{owner}/{repo}` of an `api`
- * endpoint), so no clone is needed. Without it, gh uses the repository of
- * the clone at `cwd`.
+ * names that repository (`--repo`, the `{owner}/{repo}` of an `api`
+ * endpoint, or the owner and name in a query to GitHub's API), so no clone
+ * is needed. Without it, gh uses the repository of the clone at `cwd`: a
+ * call through GitHub's API first asks gh which repository that is.
  *
  * `new Gh({ repo, hostname?, runner? })` names a repository and no
  * directory. Each call runs in `process.cwd()`, read when the call is made,

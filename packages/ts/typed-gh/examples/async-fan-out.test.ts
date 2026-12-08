@@ -6,22 +6,12 @@
 
 import { expect, test } from 'vitest'
 
-import {
-  AsyncGh,
-  type AsyncCallOptions,
-  type AsyncCommandRunner,
-  type PullRequest,
-} from '@osdlc/typed-gh'
+import { AsyncGh, type AsyncCallOptions, type PullRequest } from '@osdlc/typed-gh'
+import { fakeGitHub, prRow } from '@osdlc/typed-gh/testing'
 
 test('find the open pull request for each branch at once', async () => {
-  const runner: AsyncCommandRunner = {
-    run: async (argv) => {
-      const head = argv[argv.indexOf('--head') + 1]
-      const rows = head === 'feature/a' ? [{ number: 1, headRefName: 'feature/a' }] : []
-      return { exitCode: 0, stdout: JSON.stringify(rows), stderr: '' }
-    },
-  }
-  const gh = new AsyncGh('/repo', { runner })
+  const github = fakeGitHub({ prs: [prRow({ number: 1, headRefName: 'feature/a' })] })
+  const gh = new AsyncGh('/repo', { runner: github.asyncRunner })
   const call: AsyncCallOptions = { timeoutMs: 10_000, signal: new AbortController().signal }
 
   const prs: (PullRequest | null)[] = await Promise.all(

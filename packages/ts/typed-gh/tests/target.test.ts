@@ -1,8 +1,9 @@
 /**
  * The repository and host a client names. Every verb takes an optional
- * target and puts it in its argv: `--repo` on `pr`, `issue` and `label`
- * verbs, `--hostname` and filled `{owner}/{repo}` on `api` verbs. With no
- * target, the argv has no target flags.
+ * target. A verb on gh's own commands puts it in its argv: `--repo` on `pr`
+ * and `issue` verbs, `--hostname` and filled `{owner}/{repo}` on `api`
+ * verbs. A call through the API sends the owner and name in its request and
+ * the host as `GH_HOST`. With no target, gh uses the clone.
  */
 
 import { describe, expect, test } from 'vitest'
@@ -11,6 +12,7 @@ import {
   AsyncGh,
   Gh,
   api,
+  runVerb,
   authStatus,
   createLabel,
   createPr,
@@ -35,34 +37,53 @@ import {
   setIssueLabel,
   type AsyncCommandRunner,
   type CommandRunner,
+  type GhSteps,
   type GhTarget,
   type GhVerb,
 } from '../src/index.ts'
+import { labelRow, prRow, repoRow } from '../src/testing.ts'
+import { client } from './github.ts'
 
 const TARGET: GhTarget = { repo: 'acme/widgets', hostname: 'ghe.acme.com' }
 const QUALIFIED = 'ghe.acme.com/acme/widgets'
 
-/** Each `pr`, `issue` and `label` verb, built with a target. */
+/** Each verb on gh's `pr` and `issue` commands, built with a target. */
 const REPO_VERBS: [string, (t?: GhTarget) => GhVerb<unknown>][] = [
-  ['prList', (t) => prList({}, t)],
-  ['prView', (t) => prView(7, ['number'], t)],
   ['prBody', (t) => prBody(7, t)],
   ['prDiff', (t) => prDiff(7, t)],
   ['prComment', (t) => prComment(7, 'hi', t)],
-  ['createPr', (t) => createPr({ head: 'h', base: 'main', title: 't', body: 'b' }, t)],
   ['editPr', (t) => editPr(7, { title: 't' }, t)],
-  ['prUpdateBranch', (t) => prUpdateBranch(7, 'merge', t)],
-  ['prSetDraft', (t) => prSetDraft(7, true, t)],
-  ['prMerge', (t) => prMerge(7, { method: 'squash', headSha: 'abc' }, t)],
   ['issueList', (t) => issueList({}, t)],
   ['issueView', (t) => issueView(7, t)],
   ['setIssueLabel', (t) => setIssueLabel(7, null, 'x', t)],
+]
+
+/** Each call through the API, built with a target. */
+const API_CALLS: [string, (t?: GhTarget) => GhSteps<unknown>][] = [
+  ['prList', (t) => prList({}, t)],
+  ['prView', (t) => prView(7, ['number'], t)],
+  ['createPr', (t) => createPr({ head: 'h', base: 'main', title: 't', body: 'b' }, t)],
+  ['prUpdateBranch', (t) => prUpdateBranch(8, 'merge', t)],
+  ['prSetDraft', (t) => prSetDraft(7, true, t)],
+  ['prMerge', (t) => prMerge(7, { method: 'squash', headSha: 'abc' }, t)],
   ['labelList', (t) => labelList({}, t)],
   ['createLabel', (t) => createLabel({ name: 'x', color: 'fff', description: '' }, t)],
   ['editLabel', (t) => editLabel('x', { color: 'fff' }, t)],
+  ['repoView', (t) => repoView(undefined, undefined, t)],
 ]
 
-describe('a target on a pr, issue or label verb', () => {
+/** A fake GitHub holding `acme/widgets`, where each of {@link API_CALLS} succeeds. */
+const widgets = () =>
+  client({
+    repo: repoRow({ nameWithOwner: 'acme/widgets' }),
+    prs: [
+      prRow({ number: 7, headRefOid: 'abc' }),
+      prRow({ number: 8, mergeStateStatus: 'BEHIND' }),
+    ],
+    labels: [labelRow({ name: 'x' })],
+  })
+
+describe('a target on a pr or issue verb', () => {
   for (const [name, build] of REPO_VERBS) {
     test(`${name} passes --repo host/owner/name`, () => {
       const argv = build(TARGET).argv
@@ -75,24 +96,51 @@ describe('a target on a pr, issue or label verb', () => {
   }
 
   test('a repo with no hostname goes as owner/name', () => {
-    expect(prView(7, ['number'], { repo: 'acme/widgets' }).argv).toEqual([
-      'pr',
-      'view',
-      '7',
+    const argv = prBody(7).argv
+    expect(prBody(7, { repo: 'acme/widgets' }).argv).toEqual([
+      ...argv.slice(0, 3),
       '--repo',
       'acme/widgets',
-      '--json',
-      'number',
+      ...argv.slice(3),
     ])
-  })
-
-  test("prList's own repo option overrides the target's repo, and keeps its host", () => {
-    const argv = prList({ repo: 'acme/gadgets' }, TARGET).argv
-    expect(argv[argv.indexOf('--repo') + 1]).toBe('ghe.acme.com/acme/gadgets')
   })
 
   test('a hostname with no repo adds nothing: gh uses the clone', () => {
     expect(prBody(7, { hostname: 'ghe.acme.com' }).argv).toEqual(prBody(7).argv)
+  })
+})
+
+describe('a target on a call through the API', () => {
+  for (const [name, build] of API_CALLS) {
+    test(`${name} asks about owner/name on the host, and not the clone`, () => {
+      const { github } = widgets()
+      runVerb(build(TARGET), github.runner, { cwd: '/repo' })
+      expect(github.calls.length).toBeGreaterThan(0)
+      for (const call of github.calls) {
+        expect(call.operation).toBeDefined()
+        expect(call.env?.['GH_HOST']).toBe('ghe.acme.com')
+      }
+      const named = github.calls.find((c) => c.variables['owner'] !== undefined)
+      if (named !== undefined)
+        expect(named.variables).toMatchObject({ owner: 'acme', name: 'widgets' })
+      else expect(github.calls[0]?.operation).toMatch(/ repos\/acme\/widgets\//)
+    })
+
+    test(`${name} asks gh which repository the clone is, without a target`, () => {
+      const { github } = widgets()
+      runVerb(build(), github.runner, { cwd: '/repo' })
+      expect(github.calls[0]?.argv).toEqual(['repo', 'view', '--json', 'nameWithOwner,url'])
+      // The host is the clone's, read off its URL.
+      expect(github.calls[1]?.env?.['GH_HOST']).toBe('github.com')
+    })
+  }
+
+  test("prList's own repo option overrides the target's repo, and keeps its host", () => {
+    const { github } = client({ repo: repoRow({ nameWithOwner: 'acme/gadgets' }) })
+    runVerb(prList({ repo: 'acme/gadgets' }, TARGET), github.runner, { cwd: '/repo' })
+    expect(github.calls.map((c) => [c.variables['name'], c.env?.['GH_HOST']])).toEqual([
+      ['gadgets', 'ghe.acme.com'],
+    ])
   })
 })
 
@@ -137,7 +185,7 @@ describe("an empty hostname ''", () => {
   const empty = { repo: 'acme/widgets', hostname: '' }
   const none = { repo: 'acme/widgets' }
 
-  test('builds the same argv and env as no hostname', () => {
+  test('builds the same calls as no hostname', () => {
     const wire = (v: { argv: string[]; env?: Record<string, string> | undefined }) => ({
       argv: v.argv,
       env: v.env,
@@ -147,11 +195,16 @@ describe("an empty hostname ''", () => {
       wire(api('repos/{owner}/{repo}', {}, none)),
     )
     expect(wire(authStatus(empty))).toEqual(wire(authStatus(none)))
-    expect(wire(repoList('acme', {}, empty))).toEqual(wire(repoList('acme', {}, none)))
-    expect(wire(repoView(undefined, ['name'], empty))).toEqual(
-      wire(repoView(undefined, ['name'], none)),
+    const sent = (call: GhSteps<unknown>) => {
+      const { github } = widgets()
+      runVerb(call, github.runner, { cwd: '/repo' })
+      return github.calls
+    }
+    expect(sent(repoList('acme', {}, empty))).toEqual(sent(repoList('acme', {}, none)))
+    expect(sent(repoView(undefined, ['url'], empty))).toEqual(
+      sent(repoView(undefined, ['url'], none)),
     )
-    expect(repoView('acme/other', ['name'], { hostname: '' }).argv[2]).toBe('acme/other')
+    expect(sent(repoView(undefined, ['url'], none))[0]?.env?.['GH_HOST']).toBeUndefined()
   })
 
   test('clients accept it', () => {
@@ -161,21 +214,23 @@ describe("an empty hostname ''", () => {
 })
 
 describe('repoView names the repository as --repo does', () => {
-  const target = { repo: 'acme/widgets', hostname: 'ghe.acme.com' }
-  const repoFlag = (argv: string[]) => argv[argv.indexOf('--repo') + 1]
-
-  test('host/owner/name, from the target or the repo argument', () => {
-    expect(repoView(undefined, ['name'], target).argv[2]).toBe(repoFlag(prBody(7, target).argv))
-    expect(repoView('acme/other', ['name'], target).argv[2]).toBe(
-      repoFlag(prList({ repo: 'acme/other' }, target).argv),
-    )
-    expect(repoView('acme/other', ['name'], target).argv[2]).toBe('ghe.acme.com/acme/other')
+  test('the repo argument, else the target repo, on the target host', () => {
+    const { github } = client({
+      repos: [repoRow({ nameWithOwner: 'acme/other' }), repoRow({ nameWithOwner: 'acme/widgets' })],
+    })
+    runVerb(repoView('acme/other', ['url'], TARGET), github.runner, { cwd: '/repo' })
+    runVerb(repoView(undefined, ['url'], TARGET), github.runner, { cwd: '/repo' })
+    expect(
+      github.calls.map((c) => [c.variables['owner'], c.variables['name'], c.env?.['GH_HOST']]),
+    ).toEqual([
+      ['acme', 'other', 'ghe.acme.com'],
+      ['acme', 'widgets', 'ghe.acme.com'],
+    ])
   })
 
-  test('no repository names none, and a bad one throws for both', () => {
-    expect(repoView(undefined, ['name']).argv[2]).toBe('--json')
-    expect(() => repoView('--x/y', ['name'], target)).toThrow(RangeError)
-    expect(() => prList({ repo: '--x/y' }, target)).toThrow(RangeError)
+  test('a bad one throws for both', () => {
+    expect(() => repoView('--x/y', ['url'], TARGET)).toThrow(RangeError)
+    expect(() => prList({ repo: '--x/y' }, TARGET)).toThrow(RangeError)
   })
 })
 
@@ -184,8 +239,8 @@ describe('a label name that reads as a flag', () => {
     expect(() => createLabel({ name: '--repo=o/x', color: 'fff', description: '' })).toThrow(
       RangeError,
     )
-    expect(() => editLabel('-x', {})).toThrow(RangeError)
-    expect(() => editLabel('needs-review', {})).not.toThrow()
+    expect(() => editLabel('-x', { color: 'fff' })).toThrow(RangeError)
+    expect(() => editLabel('needs-review', { color: 'fff' })).not.toThrow()
   })
 })
 

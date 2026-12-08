@@ -83,7 +83,7 @@ test('a thrown failure carries its CommandFailed as the cause', () => {
 })
 
 test('absence is an answer on every door', () => {
-  const gh = new Gh('/repo', { runner: gone })
+  const gh = new Gh({ repo: 'acme/widgets', runner: gone })
   expect(gh.prView(99)).toBeNull()
   expect(gh.try.prView(99)).toEqual({ ok: true, value: null })
   expect(gh.soft.prView(99)).toBeNull()

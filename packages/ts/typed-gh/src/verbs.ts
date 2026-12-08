@@ -20,7 +20,7 @@ import { parseLabels, parsePrActivity } from './parse.ts'
 import { parseJsonPages } from './pages.ts'
 import { isAbsent, type Thing } from './failure.ts'
 import { isRepoSlug } from './repo.ts'
-import type { IssueRow, PrActivityItem, PrSearchHit, PullRequest, Repository } from './types.ts'
+import type { IssueRow, PrActivityItem, PullRequest } from './types.ts'
 
 /** Whether a failed run says GitHub has no such `thing`. Reads the same text the classifier reads. */
 export function noSuch(thing: Thing): (r: CommandResult) => boolean {
@@ -43,7 +43,8 @@ export interface GhVerb<T> {
   input?: string | undefined
   /**
    * Variables to set on the child process, for a target gh has no flag for:
-   * `GH_HOST` on `gh search` and `gh repo list`.
+   * `GH_HOST` on a call through `gh api` that names a host, since `gh api
+   * --hostname` takes no port and gh's other commands have no host flag.
    */
   env?: Record<string, string> | undefined
   /**
@@ -237,11 +238,6 @@ export const PR_REF_FIELDS = ['number', 'state', 'headRefName', 'url'] as const
  * `mergeable` and `mergeStateStatus` are the costly pair. GitHub computes
  * them only when asked and answers `UNKNOWN` until it has. So a first query
  * over many PRs often needs a retry. `prViewSettled` on the clients does it.
- *
- * `baseRefOid` is left out: gh knows it only from v2.63.0, and an older gh
- * rejects the whole call over a field it does not know. Ask for it with
- * `fields: [...PR_LIST_FIELDS, 'baseRefOid']`; without it
- * `PullRequest.baseRefOid` is `null`.
  */
 export const PR_LIST_FIELDS = [
   'number',
@@ -252,6 +248,7 @@ export const PR_LIST_FIELDS = [
   'baseRefName',
   'headRefName',
   'headRefOid',
+  'baseRefOid',
   'isCrossRepository',
   'mergeable',
   'mergeStateStatus',
@@ -1040,7 +1037,7 @@ export function issueView(number: number, target?: GhTarget): GhVerb<IssueRow | 
   }
 }
 
-/** The `gh repo list`/`view --json` fields a {@link Repository} reads. */
+/** The fields a `Repository` reads, for the `fields` option of `repoView` and `repoList`. */
 export const REPO_FIELDS = [
   'nameWithOwner',
   'description',
@@ -1050,7 +1047,10 @@ export const REPO_FIELDS = [
   'url',
 ] as const
 
-/** The `gh search prs --json` fields a {@link PrSearchHit} reads. */
+/**
+ * The fields a `PrSearchHit` reads, for the `fields` option of `searchPrs`:
+ * the fields of gh's `search prs --json` it knows.
+ */
 export const SEARCH_PR_FIELDS = [
   'number',
   'title',
@@ -1128,8 +1128,7 @@ export function editPrBody(number: number, body: string, target?: GhTarget): GhV
  *
  * `commentId` is the comment's numeric REST id, as text. That is the `id` that
  * `gh api repos/{owner}/{repo}/issues/<n>/comments` returns. It is not the
- * GraphQL node id (such as `IC_kw…`) that `gh pr view --json comments` gives
- * in `Comment.id`. The REST path answers 404 for a node id.
+ * GraphQL node id (such as `IC_kw…`) that `prView` gives in `Comment.id`. The REST path answers 404 for a node id.
  *
  * Throws `RangeError` when `commentId` is not all digits, so a node id fails
  * at once and no text can change which endpoint the PATCH reaches.

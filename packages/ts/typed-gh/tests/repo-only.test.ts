@@ -17,6 +17,7 @@ import {
   type CommandRunner,
   type GhRepoOptions,
 } from '../src/index.ts'
+import { fakeGitHub, repoRow } from '../src/testing.ts'
 
 interface Call {
   argv: string[]
@@ -26,27 +27,45 @@ interface Call {
 
 const ok = (stdout: string): CommandResult => ({ exitCode: 0, stdout, stderr: '' })
 
-function syncRecorder(stdout = '[]') {
+/**
+ * What gh answers: the API calls from a fake GitHub holding `repo` (also the
+ * clone's repository), anything else with `[]`.
+ */
+function answer(repo: string) {
+  const github = fakeGitHub({ repo: repoRow({ nameWithOwner: repo }) })
+  return (argv: string[], input: string | undefined) => github.answer(argv, input) ?? ok('[]')
+}
+
+function syncRecorder(repo = 'acme/widgets') {
   const calls: Call[] = []
+  const reply = answer(repo)
   const runner: CommandRunner = {
     run(argv, opts) {
       calls.push({ argv: [...argv], cwd: opts.cwd, env: opts.env })
-      return ok(stdout)
+      return reply(argv, opts.input)
     },
   }
   return { calls, runner }
 }
 
-function asyncRecorder(stdout = '[]') {
+function asyncRecorder(repo = 'acme/widgets') {
   const calls: Call[] = []
+  const reply = answer(repo)
   const runner: AsyncCommandRunner = {
     async run(argv, opts) {
       calls.push({ argv: [...argv], cwd: opts.cwd, env: opts.env })
-      return ok(stdout)
+      return reply(argv, opts.input)
     },
   }
   return { calls, runner }
 }
+
+/** The repository and host a call through the API was sent to. */
+const sentTo = (call: Call | undefined) => [
+  call?.argv.find((a) => a.startsWith('owner='))?.slice('owner='.length),
+  call?.argv.find((a) => a.startsWith('name='))?.slice('name='.length),
+  call?.env?.['GH_HOST'],
+]
 
 const TARGET = { repo: 'acme/widgets', hostname: 'ghe.acme.com' } as const
 
@@ -85,7 +104,8 @@ describe('new Gh({ repo }) and new AsyncGh({ repo })', () => {
     runSync(new Gh('/clone', { ...TARGET, runner: withCwd.runner }))
     runSync(new Gh({ ...TARGET, runner: repoOnly.runner }))
     expect(strip(repoOnly.calls)).toEqual(strip(withCwd.calls))
-    expect(repoOnly.calls[0]!.argv).toContain('--repo')
+    expect(sentTo(repoOnly.calls[0])).toEqual(['acme', 'widgets', 'ghe.acme.com'])
+    expect(repoOnly.calls[1]!.argv).toContain('--repo')
 
     const asyncCwd = asyncRecorder()
     const asyncRepoOnly = asyncRecorder()
@@ -132,9 +152,9 @@ describe('new Gh({ repo }) and new AsyncGh({ repo })', () => {
   })
 
   test("repoView treats hostname '' as no host, as every other verb does", () => {
-    const sync = syncRecorder('{"nameWithOwner":"acme/widgets"}')
+    const sync = syncRecorder()
     new Gh({ repo: 'acme/widgets', hostname: '', runner: sync.runner }).repoView()
-    expect(sync.calls[0]!.argv.slice(0, 3)).toEqual(['repo', 'view', 'acme/widgets'])
+    expect(sentTo(sync.calls[0])).toEqual(['acme', 'widgets', undefined])
   })
 
   test('keep repo and hostname on the instance', () => {
@@ -159,13 +179,13 @@ describe('new Gh({ repo }) and new AsyncGh({ repo })', () => {
     expect([agh.repo, agh.hostname]).toEqual([TARGET.repo, TARGET.hostname])
     expect(sync.calls.map((c) => c.cwd)).toEqual(['/clone'])
     expect(as.calls.map((c) => c.cwd)).toEqual(['/clone'])
-    expect(sync.calls[0]!.argv).toContain('ghe.acme.com/acme/widgets')
+    expect(sentTo(sync.calls[0])).toEqual(['acme', 'widgets', 'ghe.acme.com'])
   })
 
   test('withRepo(repo) keeps the client without a directory', async () => {
     const spy = vi.spyOn(process, 'cwd').mockReturnValue('/first')
-    const sync = syncRecorder()
-    const as = asyncRecorder()
+    const sync = syncRecorder('acme/gadgets')
+    const as = asyncRecorder('acme/gadgets')
     const gh = new Gh({ ...TARGET, runner: sync.runner }).withRepo('acme/gadgets')
     const agh = new AsyncGh({ ...TARGET, runner: as.runner }).withRepo('acme/gadgets')
     spy.mockReturnValue('/second')
@@ -176,7 +196,7 @@ describe('new Gh({ repo }) and new AsyncGh({ repo })', () => {
     expect(agh.hostname).toBe('ghe.acme.com')
     expect(sync.calls.map((c) => c.cwd)).toEqual(['/second'])
     expect(as.calls.map((c) => c.cwd)).toEqual(['/second'])
-    expect(sync.calls[0]!.argv).toContain('ghe.acme.com/acme/gadgets')
+    expect(sentTo(sync.calls[0])).toEqual(['acme', 'gadgets', 'ghe.acme.com'])
   })
 
   test('withHostname(host) keeps the repo, the directory and the runner', async () => {
@@ -190,8 +210,8 @@ describe('new Gh({ repo }) and new AsyncGh({ repo })', () => {
     await agh.prList()
 
     expect(gh.cwd).toBe('/clone')
-    expect(sync.calls[0]!.argv).toContain('ghe.acme.com/acme/widgets')
-    expect(as.calls[0]!.argv).toContain('ghe.other.com/acme/widgets')
+    expect(sentTo(sync.calls[0])).toEqual(['acme', 'widgets', 'ghe.acme.com'])
+    expect(sentTo(as.calls[0])).toEqual(['acme', 'widgets', 'ghe.other.com'])
   })
 
   test('withRepo(repo) on a cwd-bound client keeps the directory', () => {
@@ -200,17 +220,10 @@ describe('new Gh({ repo }) and new AsyncGh({ repo })', () => {
   })
 
   test('prFind of owner/name#N on a repo-only client names that repository', () => {
-    const { calls, runner } = syncRecorder('{"number":9}')
+    const { calls, runner } = syncRecorder('acme/gadgets')
     new Gh({ repo: 'acme/widgets', runner }).prFind('acme/gadgets#9', { fields: ['number'] })
-    expect(calls[0]!.argv).toEqual([
-      'pr',
-      'view',
-      '9',
-      '--repo',
-      'acme/gadgets',
-      '--json',
-      'number',
-    ])
+    expect(sentTo(calls[0])).toEqual(['acme', 'gadgets', undefined])
+    expect(calls[0]!.argv).toContain('number=9')
   })
 
   test('throw TypeError without a repo, and RangeError for an invalid one', () => {

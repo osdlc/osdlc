@@ -5,7 +5,7 @@
  * gh's own `pr list` and `pr view` send, rather than through those commands.
  * The commands' `--json` fields differ between gh releases (gh 2.4.0 has no
  * `headRefOid`, and `baseRefOid` came in 2.63.0), and so does the shape they
- * print (an author's `is_bot` came later). The API answers every release
+ * print (gh 2.4.0 prints no `is_bot` for an author). The API answers every release
  * alike, so a call gives the same `PullRequest` whatever gh is installed.
  *
  * Each is a {@link GhSteps}: a call that may run gh more than once, to page
@@ -14,7 +14,7 @@
  * named, to ask gh which repository the clone is.
  */
 
-import { ask, connection, field, place, query, searchValue, type Place } from './gh-api.ts'
+import { ask, connection, field, locate, query, searchValue, type Place } from './gh-api.ts'
 import { parsePullRequest } from './parse.ts'
 import { parsePrUrl } from './repo.ts'
 import type { PullRequest } from './types.ts'
@@ -246,8 +246,9 @@ export function prList(
   const keep = (name: string): boolean =>
     head !== undefined ? name === head : headPrefix === undefined || name.startsWith(headPrefix)
 
+  const where = locate(target, opts.repo)
   return steps(function* () {
-    const at = yield* place(target, opts.repo)
+    const at = yield* where()
     // One row past the limit says whether the list goes on.
     const want = limit + 1
     const rows = searching
@@ -379,6 +380,7 @@ export function prView(
   const digits = typeof ref === 'string' ? /^#?(\d+)$/.exec(ref.trim()) : null
   const number = typeof ref === 'number' ? ref : digits !== null ? Number(digits[1]) : null
 
+  const where = locate(target)
   return steps(function* () {
     let at: Place
     let node: Record<string, unknown> | null
@@ -386,7 +388,7 @@ export function prView(
       at = { owner: url.owner, name: url.repo, host: url.hostname }
       node = yield* byNumber(at, url.number, asked)
     } else {
-      at = yield* place(target)
+      at = yield* where()
       node =
         number !== null
           ? yield* byNumber(at, number, asked)

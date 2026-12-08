@@ -38,8 +38,9 @@ export function* ask<T>(verb: GhVerb<T>): Generator<GhVerb<unknown>, T, unknown>
 }
 
 /**
- * The repository `repo` (else the target's) names, or the clone's when
- * neither names one.
+ * Where a call goes: the repository `repo` (else the target's) names, or the
+ * clone's when neither names one. Both are checked now, so a bad target
+ * throws `RangeError` when the call is built, not when it runs.
  *
  * A named repository costs nothing: its host is the target's. For a clone,
  * one `gh repo view --json nameWithOwner,url` asks gh which repository the
@@ -48,19 +49,25 @@ export function* ask<T>(verb: GhVerb<T>): Generator<GhVerb<unknown>, T, unknown>
  * clone but sends every request to gh's default host, so a clone of a GitHub
  * Enterprise Server repository would be looked up on github.com.
  */
-export function* place(
+export function locate(
   target: GhTarget | undefined,
   repo?: string | undefined,
-): Generator<GhVerb<unknown>, Place, unknown> {
+): () => Generator<GhVerb<unknown>, Place, unknown> {
   checkTarget(target)
   if (repo !== undefined) checkTarget({ repo })
   const slug = repo ?? target?.repo
   if (slug !== undefined) {
     const [owner, name] = slug.split('/') as [string, string]
-    return { owner, name, host: hostOf(target) }
+    const at: Place = { owner, name, host: hostOf(target) }
+    // oxlint-disable-next-line require-yield -- a named repository needs no gh run.
+    return function* () {
+      return at
+    }
   }
-  // A run that exits 0 with output it cannot read has thrown already.
-  return (yield* ask(cloneRepository()))!
+  return function* () {
+    // A run that exits 0 with output it cannot read has thrown already.
+    return (yield* ask(cloneRepository()))!
+  }
 }
 
 /** `gh repo view --json nameWithOwner,url`: the repository of the clone gh runs in. */
@@ -186,9 +193,8 @@ export interface RestAnswer {
 }
 
 /**
- * `gh api -X <method> <path>`, with `body` as JSON on stdin and `fields` as
- * `-f key=value` (for a GET, gh puts them in the query string). The path is
- * the caller's: it must already be escaped.
+ * `gh api -X <method> <path>`, with `body` as JSON on stdin. The path is the
+ * caller's: it must already be escaped.
  *
  * Checked unless `answer` is given. With it, a failed call whose body
  * `answer` accepts is returned as `ok: false` rather than thrown.
@@ -198,13 +204,11 @@ export function rest(
   path: string,
   opts: {
     body?: unknown
-    fields?: Record<string, string> | undefined
     host: string | undefined
     answer?: ((body: unknown) => boolean) | undefined
   },
 ): GhVerb<RestAnswer> {
   const argv = ['api', '-X', method, path]
-  for (const [key, value] of Object.entries(opts.fields ?? {})) argv.push('-f', `${key}=${value}`)
   const verb: GhVerb<RestAnswer> = {
     argv,
     checked: opts.answer === undefined,
