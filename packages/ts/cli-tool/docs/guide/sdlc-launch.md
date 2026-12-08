@@ -69,8 +69,9 @@ flowchart TD
   handoff --> run
 ```
 
-1. **The shim.** `sdlc dev install` writes `~/.local/bin/sdlc` for the copy that ran it. The shim
-   runs that checkout's `solutions/ontological/cli/sdlc`.
+1. **The shim.** `sdlc dev install` writes an `sdlc` shim for the copy that ran it, into
+   `$XDG_BIN_HOME` when that is an absolute path, else `~/.local/bin`. The shim runs that checkout's
+   `solutions/ontological/cli/sdlc`.
 2. **The picker.** `cli/sdlc` is a bash script. It picks a runtime for its own copy only:
    - In a checkout that has `node_modules`, with `bun` on an absolute PATH entry, it runs the
      source, `cli/sdlc.ts`, under bun. It checks the packages first.
@@ -135,7 +136,7 @@ The open decisions on these points are in [B-01](../planning/backlog/B-01-one-la
 
 | Task | Do this |
 |---|---|
-| Put a checkout's sdlc on PATH | Run that checkout's own picker: `<checkout>/solutions/ontological/cli/sdlc dev install`. It writes `~/.local/bin/sdlc` for the copy that ran, since `dev` commands never hand off. |
+| Put a checkout's sdlc on PATH | Run that checkout's own picker: `<checkout>/solutions/ontological/cli/sdlc dev install`. It writes the `sdlc` shim (in `$XDG_BIN_HOME` when absolute, else `~/.local/bin`) for the copy that ran, since `dev` commands never hand off. |
 | Test a dev checkout everywhere | `sdlc dev link <checkout>`. Every `sdlc` on this machine runs it until you undo it. |
 | Test a dev checkout in one shell | `export SDLC_HOME=<checkout>`. It wins over the cwd and link layers. |
 | Undo a link | `sdlc dev off`. `sdlc dev history` lists past links; `sdlc dev use '#n'` picks one again. |
