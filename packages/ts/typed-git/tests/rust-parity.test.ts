@@ -223,7 +223,7 @@ describe('commitOnly', () => {
     ])
   })
 
-  test("revertOnly answers commitOnly's sha, and null for a commit that changes nothing", () => {
+  test('revertOnly answers the new commit sha, and null for a commit that changes nothing', () => {
     const fx = fixture()
     fx.commit('first', { 'a.md': 'a\n' })
     const change = fx.commit('change', { 'a.md': 'b\n' })
