@@ -111,12 +111,19 @@ describe('reveal', () => {
   const hidden = (c: number): boolean =>
     c <= 0x1f ||
     (c >= 0x7f && c <= 0x9f) ||
+    c === 0xad ||
     c === 0x61c ||
+    c === 0x115f ||
+    c === 0x1160 ||
+    c === 0x180e ||
     (c >= 0x200b && c <= 0x200f) ||
     (c >= 0x2028 && c <= 0x202e) ||
-    c === 0x2060 ||
+    (c >= 0x2060 && c <= 0x2064) ||
     (c >= 0x2066 && c <= 0x2069) ||
+    c === 0x3164 ||
     c === 0xfeff ||
+    c === 0xffa0 ||
+    (c >= 0xfff9 && c <= 0xfffb) ||
     (c >= 0xe0000 && c <= 0xe007f)
 
   test('escapes exactly the hidden characters, line feed and tab excepted', () => {
@@ -145,6 +152,19 @@ describe('reveal', () => {
     expect(reveal('\u{1F3F4}\u{E0067}\u{E007F}')).toBe('\u{1F3F4}\\u{E0067}\\u{E007F}')
   })
 
+  test('shows the invisible format and filler characters', () => {
+    expect(reveal('pass\u00adword')).toBe('pass\\u{00AD}word')
+    expect(reveal('a\u180eb\u2061c\u2064d\u3164e\uffa0f\ufff9g\ufffbh')).toBe(
+      'a\\u{180E}b\\u{2061}c\\u{2064}d\\u{3164}e\\u{FFA0}f\\u{FFF9}g\\u{FFFB}h',
+    )
+  })
+
+  test('leaves variation selectors alone, so an emoji still renders', () => {
+    expect(reveal('\u2764\ufe0f \u{1F44D}\ufe0e \u8fbb\u{E0100}')).toBe(
+      '\u2764\ufe0f \u{1F44D}\ufe0e \u8fbb\u{E0100}',
+    )
+  })
+
   test('leaves a backslash as it is', () => {
     expect(reveal('\\u{001B}')).toBe('\\u{001B}')
   })
@@ -168,10 +188,10 @@ describe('revealLine', () => {
   })
 
   test('escapes the rest as reveal does', () => {
-    const text = 'file\u202etxt.exe\x1b[2J\u2028\ufeff\u{E0041}\x00\x85'
+    const text = 'file\u202etxt.exe\x1b[2J\u2028\ufeff\u{E0041}\x00\x85\u00ad\u3164'
     expect(revealLine(text)).toBe(reveal(text))
     expect(revealLine(text)).toBe(
-      'file\\u{202E}txt.exe\\u{001B}[2J\\u{2028}\\u{FEFF}\\u{E0041}\\u{0000}\\u{0085}',
+      'file\\u{202E}txt.exe\\u{001B}[2J\\u{2028}\\u{FEFF}\\u{E0041}\\u{0000}\\u{0085}\\u{00AD}\\u{3164}',
     )
   })
 })

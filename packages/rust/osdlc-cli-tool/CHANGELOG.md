@@ -17,9 +17,9 @@ which goes to 0.25.0 for `reveal` and `revealLine`.
 - `reveal` and `reveal_line`, experimental: untrusted text with each hidden
   character shown as `\u{XXXX}` instead of removed. They cover the C0, DEL
   and C1 controls, the bidirectional controls, the zero-width characters, the
-  line and paragraph separators and the tag characters. `reveal` keeps line
-  feeds and tabs; `reveal_line` shows them, and carriage returns, as `\n`,
-  `\t` and `\r`.
+  invisible format and filler characters, the line and paragraph separators
+  and the tag characters. `reveal` keeps line feeds and tabs; `reveal_line`
+  shows them, and carriage returns, as `\n`, `\t` and `\r`.
 
 ### Fixed
 
@@ -30,6 +30,10 @@ which goes to 0.25.0 for `reveal` and `revealLine`.
   string ends the string and starts its own sequence. An escape before a
   character above `U+007E` goes alone, and that character stays.
 - `ErrorDocument::new` trims `U+FEFF` from a hint, as the TypeScript twin does.
+- `render_error` and `Failure::render` leave out the `<name>: ` prefix when
+  the name is empty once its controls are removed, as for a name that is only
+  an escape sequence. Before, the line started with `: `. The TypeScript twin
+  has the same fix.
 
 ### Other
 

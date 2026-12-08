@@ -895,7 +895,7 @@
       ]
     },
     "render_error": {
-      "description": "`renderError` / `render_error`: the line printed for an error, with an optional tool name. Each part is made safe by itself.",
+      "description": "`renderError` / `render_error`: the line printed for an error, with an optional tool name. Each part is made safe by itself. A name that is empty once made safe is left out.",
       "cases": [
         {
           "name": "the name comes first",
@@ -993,6 +993,16 @@
           },
           "expect": {
             "line": "tooly: file txt.exe\n"
+          }
+        },
+        {
+          "name": "a name of controls alone is left out",
+          "input": {
+            "message": "boom",
+            "name": "\u001b[31m"
+          },
+          "expect": {
+            "line": "boom\n"
           }
         }
       ]
@@ -1115,6 +1125,18 @@
           },
           "expect": {
             "line": "to: bad Check it.\n"
+          }
+        },
+        {
+          "name": "a name of controls alone is left out",
+          "input": {
+            "kind": "not-found",
+            "message": "boom",
+            "hint": "Check it.",
+            "name": "\u001b]0;t\u0007‮"
+          },
+          "expect": {
+            "line": "boom Check it.\n"
           }
         }
       ]
@@ -1276,7 +1298,7 @@
       ]
     },
     "reveal": {
-      "description": "`reveal`: every C0, DEL, C1, bidirectional, zero-width, line or paragraph separator and tag character shown as `\\u{XXXX}`, its code point in uppercase hex, at least four digits. Line feeds and tabs stay. Nothing is removed.",
+      "description": "`reveal`: every C0, DEL, C1, bidirectional, zero-width, invisible format or filler, line or paragraph separator and tag character shown as `\\u{XXXX}`, its code point in uppercase hex, at least four digits. Line feeds and tabs stay. Nothing is removed.",
       "cases": [
         {
           "name": "plain ASCII stays",
@@ -1519,6 +1541,42 @@
           },
           "expect": {
             "text": "a b‧c d⁥e⁪f؛g"
+          }
+        },
+        {
+          "name": "invisible format and filler characters",
+          "input": {
+            "text": "a­b᠎c⁡d⁢e⁣f⁤gᅟhᅠiㅤjﾠk￹l￺m￻n"
+          },
+          "expect": {
+            "text": "a\\u{00AD}b\\u{180E}c\\u{2061}d\\u{2062}e\\u{2063}f\\u{2064}g\\u{115F}h\\u{1160}i\\u{3164}j\\u{FFA0}k\\u{FFF9}l\\u{FFFA}m\\u{FFFB}n"
+          }
+        },
+        {
+          "name": "a soft hyphen inside a word",
+          "input": {
+            "text": "pass­word"
+          },
+          "expect": {
+            "text": "pass\\u{00AD}word"
+          }
+        },
+        {
+          "name": "variation selectors stay, so emoji still render",
+          "input": {
+            "text": "❤️ 👍︎ 辻󠄀"
+          },
+          "expect": {
+            "text": "❤️ 👍︎ 辻󠄀"
+          }
+        },
+        {
+          "name": "characters next to the invisible format and filler characters stay",
+          "input": {
+            "text": "a¬b®c᠍d᠏e⁥fㅥgﾡh￸i￼j"
+          },
+          "expect": {
+            "text": "a¬b®c᠍d᠏e⁥fㅥgﾡh￸i￼j"
           }
         }
       ]
@@ -1767,6 +1825,42 @@
           },
           "expect": {
             "text": "a b‧c d⁥e⁪f؛g"
+          }
+        },
+        {
+          "name": "invisible format and filler characters",
+          "input": {
+            "text": "a­b᠎c⁡d⁢e⁣f⁤gᅟhᅠiㅤjﾠk￹l￺m￻n"
+          },
+          "expect": {
+            "text": "a\\u{00AD}b\\u{180E}c\\u{2061}d\\u{2062}e\\u{2063}f\\u{2064}g\\u{115F}h\\u{1160}i\\u{3164}j\\u{FFA0}k\\u{FFF9}l\\u{FFFA}m\\u{FFFB}n"
+          }
+        },
+        {
+          "name": "a soft hyphen inside a word",
+          "input": {
+            "text": "pass­word"
+          },
+          "expect": {
+            "text": "pass\\u{00AD}word"
+          }
+        },
+        {
+          "name": "variation selectors stay, so emoji still render",
+          "input": {
+            "text": "❤️ 👍︎ 辻󠄀"
+          },
+          "expect": {
+            "text": "❤️ 👍︎ 辻󠄀"
+          }
+        },
+        {
+          "name": "characters next to the invisible format and filler characters stay",
+          "input": {
+            "text": "a¬b®c᠍d᠏e⁥fㅥgﾡh￸i￼j"
+          },
+          "expect": {
+            "text": "a¬b®c᠍d᠏e⁥fㅥgﾡh￸i￼j"
           }
         },
         {

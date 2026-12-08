@@ -328,9 +328,13 @@ assert_eq!(reveal_line("file\u{202e}txt.exe\n"), "file\\u{202E}txt.exe\\n");
 The characters shown are the C0 controls, DEL, the C1 controls (`U+0080` to
 `U+009F`), the bidirectional controls (`U+061C`, `U+200E`, `U+200F`,
 `U+202A` to `U+202E`, `U+2066` to `U+2069`), the zero-width characters
-(`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`), the line and paragraph
-separators (`U+2028`, `U+2029`) and the tag characters (`U+E0000` to
-`U+E007F`). `reveal` keeps line feeds and tabs. `reveal_line` shows a line
+(`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`), the invisible format and
+filler characters (the soft hyphen `U+00AD`, `U+180E`, the invisible operators
+`U+2061` to `U+2064`, the Hangul fillers `U+115F`, `U+1160`, `U+3164` and
+`U+FFA0`, and the interlinear annotation characters `U+FFF9` to `U+FFFB`), the
+line and paragraph separators (`U+2028`, `U+2029`) and the tag characters
+(`U+E0000` to `U+E007F`). Variation selectors (`U+FE00` to `U+FE0F`, `U+E0100`
+to `U+E01EF`) are left alone, so emoji still render. `reveal` keeps line feeds and tabs. `reveal_line` shows a line
 feed, tab and carriage return as `\n`, `\t` and `\r`, and keeps the text on
 one line. Both are experimental.
 

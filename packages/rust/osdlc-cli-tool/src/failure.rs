@@ -145,7 +145,8 @@ impl Failure {
 /// The line a CLI prints for an error: `<name>: <message>` with a newline, and
 /// terminal controls removed (line feeds and tabs stay). The message may quote
 /// repository or service text, so printing it must not move the cursor,
-/// recolor the terminal or set its title.
+/// recolor the terminal or set its title. A name that is empty, or empty once
+/// its controls are removed, is left out with its `: `.
 pub fn render_error(message: &str, name: Option<&str>) -> String {
     error_line(name, message, None)
 }
@@ -153,11 +154,12 @@ pub fn render_error(message: &str, name: Option<&str>) -> String {
 /// `<name>: <message> <hint>` and a newline, leaving out a name or hint that
 /// is absent or empty. Each part is made safe by itself and then joined: an
 /// escape sequence that one part leaves unfinished would otherwise run on
-/// through the next part and the newline.
+/// through the next part and the newline. The name is checked once safe, so a
+/// name of controls alone leaves no `: ` behind.
 fn error_line(name: Option<&str>, message: &str, hint: Option<&str>) -> String {
     let mut line = String::new();
-    if let Some(name) = name.filter(|n| !n.is_empty()) {
-        line.push_str(&safe(name));
+    if let Some(name) = name.map(safe).filter(|n| !n.is_empty()) {
+        line.push_str(&name);
         line.push_str(": ");
     }
     line.push_str(&safe(message));
@@ -282,6 +284,16 @@ mod tests {
             assert_eq!(render_error(message, None), "bad\n");
         }
         assert_eq!(render_error("bad", Some("to\u{9d}ol")), "to: bad\n");
+    }
+
+    #[test]
+    fn a_name_of_controls_alone_leaves_no_prefix() {
+        assert_eq!(render_error("boom", Some("\u{1b}[31m")), "boom\n");
+        let f = Failure::new("not-found", "boom").with_hint("Check it.");
+        assert_eq!(
+            f.render(Some("\u{1b}]0;t\u{7}\u{202e}")),
+            "boom Check it.\n"
+        );
     }
 
     #[test]

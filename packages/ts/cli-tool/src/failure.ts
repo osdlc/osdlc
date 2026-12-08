@@ -101,8 +101,9 @@ export function failureOf(thrown: unknown): Failure | null {
  * The line a CLI prints for an error: `<name>: <message>`, with a newline,
  * and terminal controls removed (line feeds and tabs stay). The message may
  * quote repository or service text, so printing it must not move the cursor,
- * recolor the terminal or set its title. Every error line this package
- * prints goes through here.
+ * recolor the terminal or set its title. A name that is empty, or empty once
+ * its controls are removed, is left out with its `: `. Every error line this
+ * package prints goes through here.
  */
 export function renderError(message: string, name?: string): string {
   return errorLine(name, message, undefined)
@@ -122,10 +123,12 @@ export function renderFailure(failure: Failure, name?: string): string {
  * `<name>: <message> <hint>` and a newline, leaving out a name or hint that
  * is absent or empty. Each part is made safe by itself and then joined: an
  * escape sequence that one part leaves unfinished would otherwise run on
- * through the next part and the newline.
+ * through the next part and the newline. The name is checked once safe, so
+ * a name of controls alone leaves no `: ` behind.
  */
 function errorLine(name: string | undefined, message: string, hint: string | undefined): string {
-  const named = name === undefined || name === '' ? '' : `${safe(name)}: `
+  const safeName = name === undefined ? '' : safe(name)
+  const named = safeName === '' ? '' : `${safeName}: `
   const hinted = hint === undefined || hint === '' ? '' : ` ${safe(hint)}`
   return `${named}${safe(message)}${hinted}\n`
 }

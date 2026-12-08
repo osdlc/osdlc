@@ -234,10 +234,15 @@ paint('failed', ansiColors('none', 'dark')['status-error']) // 'failed'
   the C1 controls (`U+0080`-`U+009F`), the bidirectional controls
   (`U+061C`, `U+200E`, `U+200F`, `U+202A`-`U+202E`, `U+2066`-`U+2069`), the
   zero-width characters (`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`),
-  the line and paragraph separators (`U+2028`, `U+2029`) and the tag
-  characters (`U+E0000`-`U+E007F`). Line feeds and tabs stay, so the text
-  keeps its lines. An emoji joined by `U+200D` or by tag characters shows
-  its parts. Use it where a person must see exactly what some text holds,
+  the invisible format and filler characters (the soft hyphen `U+00AD`,
+  `U+180E`, the invisible operators `U+2061`-`U+2064`, the Hangul fillers
+  `U+115F`, `U+1160`, `U+3164` and `U+FFA0`, and the interlinear annotation
+  characters `U+FFF9`-`U+FFFB`), the line and paragraph separators
+  (`U+2028`, `U+2029`) and the tag characters (`U+E0000`-`U+E007F`). Line
+  feeds and tabs stay, so the text keeps its lines. An emoji joined by
+  `U+200D` or by tag characters shows its parts. Variation selectors
+  (`U+FE00`-`U+FE0F`, `U+E0100`-`U+E01EF`) are left alone, so emoji still
+  render. Use it where a person must see exactly what some text holds,
   such as a file name in an error report.
 - `revealLine(text)` is `reveal` for text that must stay on one line: a line
   feed, tab and carriage return show as `\n`, `\t` and `\r`.

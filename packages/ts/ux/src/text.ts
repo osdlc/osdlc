@@ -147,11 +147,14 @@ export function stripControls(text: string, options: StripControlsOptions = {}):
 }
 
 /**
- * The zero-width characters, the line and paragraph separators and the tag
- * characters: what {@link reveal} shows besides the controls. A class body
- * for a `u` pattern.
+ * The zero-width characters, the invisible format and filler characters, the
+ * line and paragraph separators and the tag characters: what {@link reveal}
+ * shows besides the controls. Variation selectors are not here, so an emoji
+ * still renders. A class body for a `u` pattern.
  */
-const HIDDEN = '\\u200b-\\u200d\\u2060\\ufeff\\u2028\\u2029\\u{e0000}-\\u{e007f}'
+const HIDDEN =
+  '\\u00ad\\u115f\\u1160\\u180e\\u200b-\\u200d\\u2028\\u2029\\u2060-\\u2064\\u3164' +
+  '\\ufeff\\uffa0\\ufff9-\\ufffb\\u{e0000}-\\u{e007f}'
 /** The characters {@link reveal} shows as an escape. */
 const REVEALED = new RegExp(`[${controlClass({ newline: true, tab: true })}${HIDDEN}]`, 'gu')
 /** The characters {@link revealLine} shows as an escape. */
@@ -167,11 +170,16 @@ const escaped = (ch: string): string =>
  *
  * Each C0 control, DEL, C1 control, bidirectional control (U+061C, U+200E,
  * U+200F, U+202A to U+202E, U+2066 to U+2069), zero-width character (U+200B,
- * U+200C, U+200D, U+2060, U+FEFF), line or paragraph separator (U+2028,
- * U+2029) and tag character (U+E0000 to U+E007F) becomes `\u{XXXX}`: its code
- * point in uppercase hex, at least four digits. An escape sequence shows as
- * `\u{001B}[31m`. Line feeds and tabs stay as they are, so the text keeps its
- * lines. An emoji joined by U+200D or tag characters shows its parts.
+ * U+200C, U+200D, U+2060, U+FEFF), invisible format or filler character (the
+ * soft hyphen U+00AD, U+180E, the invisible operators U+2061 to U+2064, the
+ * Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, and the interlinear
+ * annotation characters U+FFF9 to U+FFFB), line or paragraph separator
+ * (U+2028, U+2029) and tag character (U+E0000 to U+E007F) becomes
+ * `\u{XXXX}`: its code point in uppercase hex, at least four digits. An
+ * escape sequence shows as `\u{001B}[31m`. Line feeds and tabs stay as they
+ * are, so the text keeps its lines. An emoji joined by U+200D or tag
+ * characters shows its parts. Variation selectors (U+FE00 to U+FE0F, U+E0100
+ * to U+E01EF) are left alone, so an emoji still renders.
  *
  * The output is for people to read, not to parse back: a backslash in `text`
  * is left as it is, so `\u{001B}` in the output may have been in the input.

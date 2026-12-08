@@ -73,11 +73,16 @@ pub fn safe_line(text: &str) -> String {
 /// Each C0 control, DEL, C1 control, bidirectional control (`U+061C`,
 /// `U+200E`, `U+200F`, `U+202A` to `U+202E`, `U+2066` to `U+2069`),
 /// zero-width character (`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`),
-/// line or paragraph separator (`U+2028`, `U+2029`) and tag character
-/// (`U+E0000` to `U+E007F`) becomes `\u{XXXX}`: its code point in uppercase
-/// hex, at least four digits. An escape sequence shows as `\u{001B}[31m`.
-/// Line feeds and tabs stay as they are, so the text keeps its lines. An
-/// emoji joined by `U+200D` or tag characters shows its parts.
+/// invisible format or filler character (the soft hyphen `U+00AD`, `U+180E`,
+/// the invisible operators `U+2061` to `U+2064`, the Hangul fillers
+/// `U+115F`, `U+1160`, `U+3164` and `U+FFA0`, and the interlinear annotation
+/// characters `U+FFF9` to `U+FFFB`), line or paragraph separator (`U+2028`,
+/// `U+2029`) and tag character (`U+E0000` to `U+E007F`) becomes `\u{XXXX}`:
+/// its code point in uppercase hex, at least four digits. An escape sequence
+/// shows as `\u{001B}[31m`. Line feeds and tabs stay as they are, so the text
+/// keeps its lines. An emoji joined by `U+200D` or tag characters shows its
+/// parts. Variation selectors (`U+FE00` to `U+FE0F`, `U+E0100` to `U+E01EF`)
+/// are left alone, so an emoji still renders.
 ///
 /// The output is for people to read, not to parse back: a backslash in `text`
 /// is left as it is, so `\u{001B}` in the output may have been in the input.
@@ -121,15 +126,27 @@ fn reveal_with(text: &str, line: bool) -> String {
     out
 }
 
-/// The characters [`reveal`] shows as an escape.
+/// The characters [`reveal`] shows as an escape. Variation selectors are not
+/// among them, so an emoji still renders.
 fn is_revealed(c: char) -> bool {
     c.is_control()
         || is_bidi_control(c)
         || matches!(
             c,
+            // Zero-width characters.
             '\u{200b}'..='\u{200d}'
                 | '\u{2060}'
                 | '\u{feff}'
+                // Invisible format and filler characters.
+                | '\u{ad}'
+                | '\u{115f}'
+                | '\u{1160}'
+                | '\u{180e}'
+                | '\u{2061}'..='\u{2064}'
+                | '\u{3164}'
+                | '\u{ffa0}'
+                | '\u{fff9}'..='\u{fffb}'
+                // Line and paragraph separators, and tag characters.
                 | '\u{2028}'
                 | '\u{2029}'
                 | '\u{e0000}'..='\u{e007f}'
@@ -230,6 +247,23 @@ mod tests {
     #[test]
     fn leaves_plain_text_alone() {
         assert_eq!(safe("héllo wörld"), "héllo wörld");
+    }
+
+    #[test]
+    fn reveal_shows_invisible_format_and_filler_characters() {
+        assert_eq!(reveal("pass\u{ad}word"), "pass\\u{00AD}word");
+        assert_eq!(
+            reveal_line(
+                "a\u{180e}b\u{2061}c\u{2064}d\u{3164}e\u{ffa0}f\u{fff9}g\u{fffb}h\u{115f}\u{1160}"
+            ),
+            "a\\u{180E}b\\u{2061}c\\u{2064}d\\u{3164}e\\u{FFA0}f\\u{FFF9}g\\u{FFFB}h\\u{115F}\\u{1160}"
+        );
+    }
+
+    #[test]
+    fn reveal_leaves_variation_selectors_alone() {
+        let text = "\u{2764}\u{fe0f} \u{1f44d}\u{fe0e} \u{8fbb}\u{e0100}";
+        assert_eq!(reveal(text), text);
     }
 
     #[test]
