@@ -30,14 +30,21 @@ pub enum BlockKind {
     Paragraph,
 }
 
-impl std::fmt::Display for BlockKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
+impl BlockKind {
+    /// The kind as the TypeScript package spells it.
+    pub fn as_str(self) -> &'static str {
+        match self {
             BlockKind::Table => "table",
             BlockKind::List => "list",
             BlockKind::Code => "code",
             BlockKind::Paragraph => "paragraph",
-        })
+        }
+    }
+}
+
+impl std::fmt::Display for BlockKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
@@ -214,14 +221,14 @@ impl BlockNode {
     /// The block's kind as the TypeScript package spells `BlockNode.kind`.
     pub fn kind_name(&self) -> &'static str {
         match self {
-            BlockNode::Table { .. } => "table",
-            BlockNode::List { .. } => "list",
-            BlockNode::Code { .. } => "code",
-            BlockNode::Paragraph { .. } => "paragraph",
             BlockNode::Quote { .. } => "quote",
             BlockNode::Html { .. } => "html",
             BlockNode::ThematicBreak { .. } => "thematicBreak",
             BlockNode::FootnoteDefinition { .. } => "footnoteDefinition",
+            BlockNode::Table { .. }
+            | BlockNode::List { .. }
+            | BlockNode::Code { .. }
+            | BlockNode::Paragraph { .. } => self.leaf_kind().map_or("", BlockKind::as_str),
         }
     }
 

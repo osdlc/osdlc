@@ -513,13 +513,14 @@ pub fn any_order_with(members: Vec<Spec>, opts: AnyOrderOpts) -> Spec {
 
 /// One `any_order` member from its spec; panics as [`any_order`] says.
 fn any_order_member(spec: Spec) -> AnyOrderMember {
-    let (spec, optional) = match spec {
-        Spec::Optional(inner) => (*inner, true),
-        other => (other, false),
-    };
+    let (mut spec, mut optional) = (spec, false);
+    while let Spec::Optional(inner) = spec {
+        spec = *inner;
+        optional = true;
+    }
     let section = match spec {
         Spec::Section(s) => s,
-        Spec::Optional(inner) => return any_order_member(Spec::Optional(inner)),
+        Spec::Optional(_) => unreachable!("the loop above unwraps every optional"),
         Spec::OneOf(_) => panic!("{}", member_kind_message("oneOf")),
         Spec::AnyOrder(_) => panic!("{}", member_kind_message("anyOrder")),
         Spec::Gap(_) => panic!("{}", member_kind_message("gap")),

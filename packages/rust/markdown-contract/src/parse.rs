@@ -20,6 +20,8 @@
 //!
 //! fs-free and wasm32-compatible: string in, tree out.
 
+use std::borrow::Cow;
+
 use comrak::nodes::{AstNode, ListDelimType, ListType, NodeValue};
 use comrak::{Arena, Options};
 
@@ -154,8 +156,6 @@ fn gfm_options() -> Options<'static> {
 /// What the projection needs besides the node: the line shift for positions,
 /// the body's lines, and where each line starts, for byte ranges.
 struct Cx<'s> {
-    /// the parsed text
-    text: &'s str,
     /// lines before the body, added to every sourcepos line
     off: u32,
     /// the body's lines (terminators stripped)
@@ -198,7 +198,6 @@ fn project_body(body: &str, line_offset: u32, base: usize) -> SectionNode {
     let mut starts = vec![0];
     starts.extend(body.match_indices('\n').map(|(i, _)| i + 1));
     let cx = Cx {
-        text: body,
         off: line_offset,
         lines: body.lines().collect(),
         starts,
@@ -259,7 +258,7 @@ fn indent_width(line: &str, end: usize) -> usize {
 
 /// `line` without the whitespace that fills its first `width` columns. A tab that
 /// reaches past `width` leaves the columns past it as spaces.
-fn strip_indent(line: &str, width: usize) -> String {
+fn strip_indent(line: &str, width: usize) -> Cow<'_, str> {
     let bytes = line.as_bytes();
     let (mut used, mut i) = (0, 0);
     while used < width && i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
@@ -270,7 +269,14 @@ fn strip_indent(line: &str, width: usize) -> String {
         };
         i += 1;
     }
-    format!("{}{}", " ".repeat(used.saturating_sub(width)), &line[i..])
+    let pad = used.saturating_sub(width);
+    if pad == 0 {
+        return Cow::Borrowed(&line[i..]);
+    }
+    let mut out = String::with_capacity(pad + line.len() - i);
+    out.extend(std::iter::repeat_n(' ', pad));
+    out.push_str(&line[i..]);
+    Cow::Owned(out)
 }
 
 /// A list item's source after its marker and task checkbox (see [`ListItem::raw`]). The
@@ -278,13 +284,16 @@ fn strip_indent(line: &str, width: usize) -> String {
 /// more, or none before the line ends, the content starts one column past the marker.
 fn list_item_raw<'a>(item: &'a AstNode<'a>, task: bool, cx: &Cx) -> String {
     let sp = item.data.borrow().sourcepos;
-    let text = cx.text;
     let start = cx.offset(sp.start.line, sp.start.column);
     let end = (cx.range_of(item).end - cx.base).max(start);
-    let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
-    let line_end = text[start..].find('\n').map(|i| start + i);
-    let first_line = &text[line_start..line_end.unwrap_or(text.len())];
-    let first_line = first_line.strip_suffix('\r').unwrap_or(first_line);
+    let first_idx = sp.start.line.saturating_sub(1);
+    let first_line = cx.lines.get(first_idx).copied().unwrap_or("");
+    let line_start = cx
+        .starts
+        .get(first_idx)
+        .copied()
+        .unwrap_or(cx.len)
+        .min(start);
     let bytes = first_line.as_bytes();
 
     let mut i = start - line_start;
@@ -313,15 +322,16 @@ fn list_item_raw<'a>(item: &'a AstNode<'a>, task: bool, cx: &Cx) -> String {
             first = first[3..].trim_start_matches([' ', '\t']);
         }
     }
-    let mut lines = vec![first.to_string()];
-    if let Some(le) = line_end.filter(|&le| le < end) {
-        lines.extend(
-            text[le + 1..end]
-                .split('\n')
-                .map(|line| strip_indent(line.strip_suffix('\r').unwrap_or(line), width)),
-        );
-    }
-    if lines.first().is_some_and(String::is_empty) {
+    let mut lines = vec![Cow::Borrowed(first)];
+    lines.extend(
+        (first_idx + 1..cx.lines.len())
+            .take_while(|&k| cx.starts[k] < end)
+            .map(|k| {
+                let line = cx.lines[k];
+                strip_indent(&line[..line.len().min(end - cx.starts[k])], width)
+            }),
+    );
+    if lines.first().is_some_and(|l| l.is_empty()) {
         lines.remove(0);
     }
     while lines.last().is_some_and(|l| l.trim().is_empty()) {
@@ -407,16 +417,19 @@ fn join_texts(paragraphs: &[(u32, String)]) -> String {
         .join(" ")
 }
 
+/// A code or HTML block's `literal` as mdast's `value`: without the final line break that
+/// comrak keeps.
+fn mdast_value(literal: &str) -> &str {
+    literal
+        .strip_suffix('\n')
+        .map_or(literal, |v| v.strip_suffix('\r').unwrap_or(v))
+}
+
 fn project_code<'a>(node: &'a AstNode<'a>, cx: &Cx) -> BlockNode {
     let (lang, value, fenced) = match &node.data.borrow().value {
-        // mdast's `value` drops the final line break that comrak's `literal` keeps.
         NodeValue::CodeBlock(cb) => (
             cb.info.split_whitespace().next().map(str::to_string),
-            cb.literal
-                .strip_suffix('\n')
-                .map(|v| v.strip_suffix('\r').unwrap_or(v))
-                .unwrap_or(&cb.literal)
-                .to_string(),
+            mdast_value(&cb.literal).to_string(),
             cb.fenced,
         ),
         _ => (None, String::new(), true),
@@ -518,13 +531,7 @@ fn project_block<'a>(node: &'a AstNode<'a>, cx: &Cx) -> Option<BlockNode> {
             })
         }
         NodeValue::HtmlBlock(h) => Some(BlockNode::Html {
-            // mdast's `value` drops the final line break that comrak's `literal` keeps.
-            value: h
-                .literal
-                .strip_suffix('\n')
-                .map(|v| v.strip_suffix('\r').unwrap_or(v))
-                .unwrap_or(&h.literal)
-                .to_string(),
+            value: mdast_value(&h.literal).to_string(),
             pos: pos_of(node, cx.off),
             range: cx.range_of(node),
         }),
@@ -1205,6 +1212,17 @@ mod tests {
             }]
         );
         assert!(first_list("## W\n\n- x\n").1[0].items.is_empty());
+    }
+
+    #[test]
+    fn raw_drops_carriage_returns_and_keeps_tab_columns_past_the_content() {
+        let (_, items) = first_list("## W\r\n\r\n- one\r\n  two\r\n- three\r\n");
+        let raws: Vec<_> = items.iter().map(|i| i.raw.as_str()).collect();
+        assert_eq!(raws, vec!["one\ntwo", "three"]);
+        assert_eq!(
+            first_list("## W\n\n- a\n\n\t  code\n").1[0].raw,
+            "a\n\n    code"
+        );
     }
 
     #[test]
