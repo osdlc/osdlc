@@ -1,0 +1,486 @@
+//! Finding a checkout's git directory and common directory by reading files,
+//! with no git process: for callers that run where git may be missing,
+//! before it is safe to spawn one, or too often to spawn one each time.
+//!
+//! git's own rules, as `setup.c` reads them:
+//!
+//! - `<dir>/.git` is a folder: it is the git directory, and the common
+//!   directory too unless it holds a `commondir` file.
+//! - `<dir>/.git` is a file: its `gitdir: <path>` line names the git
+//!   directory, relative to the folder the file is in. A linked worktree's
+//!   names `<common>/worktrees/<id>`; `git init --separate-git-dir` and a
+//!   submodule's name a whole repository.
+//! - A git directory holding a `commondir` file is a linked worktree's: the
+//!   file names the common directory (where the objects, the refs and the
+//!   config live), relative to the git directory.
+//!
+//! Use [`Git::git_dir`](crate::Git::git_dir) and
+//! [`Git::git_common_dir`](crate::Git::git_common_dir) instead when git can
+//! run: they also honour `GIT_DIR`, `GIT_COMMON_DIR` and `core.worktree`.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::paths::{absolute, resolve};
+
+/// The reads [`resolve_git_dirs`] makes, for a caller that reads files its
+/// own way (a memoized context, a virtual file system, a test).
+pub trait GitDirsFs {
+    /// The file's text, or `None` when there is no such file. Any other
+    /// error, such as a permission error, should be an `Err`: a git
+    /// directory that cannot be read is not one that is missing.
+    ///
+    /// # Errors
+    /// A read that fails for a reason other than a missing file.
+    fn read_text(&self, path: &Path) -> io::Result<Option<String>>;
+
+    /// Whether `path` is a folder, following a symbolic link.
+    ///
+    /// # Errors
+    /// A check that fails for a reason other than a missing path.
+    fn is_directory(&self, path: &Path) -> io::Result<bool>;
+
+    /// Whether anything is at `path`, following a symbolic link.
+    ///
+    /// # Errors
+    /// A check that fails for a reason other than a missing path.
+    fn exists(&self, path: &Path) -> io::Result<bool>;
+
+    /// The real path, or `None` when it does not resolve.
+    fn realpath(&self, path: &Path) -> Option<PathBuf>;
+}
+
+/// The standard library's [`std::fs`], with a missing path (or a path
+/// through something that is not a folder) as `None` or `false`. Text is
+/// read as UTF-8, any invalid bytes replaced.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StdGitDirsFs;
+
+/// A missing path, or one whose parent is not a folder.
+fn is_missing(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
+}
+
+impl GitDirsFs for StdGitDirsFs {
+    fn read_text(&self, path: &Path) -> io::Result<Option<String>> {
+        match fs::read(path) {
+            Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+            Err(error) if is_missing(&error) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn is_directory(&self, path: &Path) -> io::Result<bool> {
+        match fs::metadata(path) {
+            Ok(meta) => Ok(meta.is_dir()),
+            Err(error) if is_missing(&error) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn exists(&self, path: &Path) -> io::Result<bool> {
+        match fs::metadata(path) {
+            Ok(_) => Ok(true),
+            Err(error) if is_missing(&error) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn realpath(&self, path: &Path) -> Option<PathBuf> {
+        fs::canonicalize(path).ok()
+    }
+}
+
+/// What [`resolve_git_dirs`] answers for a `.git` file with no `gitdir:`
+/// line.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum InvalidGitLink {
+    /// An [`io::ErrorKind::InvalidData`] error naming the file, as git
+    /// refuses such a checkout.
+    #[default]
+    Error,
+    /// `None`, as for no `.git` at all.
+    None,
+}
+
+/// Options for [`resolve_git_dirs`].
+#[derive(Clone, Copy)]
+pub struct ResolveGitDirsOptions<'a> {
+    fs: &'a dyn GitDirsFs,
+    invalid: InvalidGitLink,
+}
+
+impl std::fmt::Debug for ResolveGitDirsOptions<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResolveGitDirsOptions")
+            .field("invalid", &self.invalid)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for ResolveGitDirsOptions<'_> {
+    fn default() -> Self {
+        Self {
+            fs: &StdGitDirsFs,
+            invalid: InvalidGitLink::Error,
+        }
+    }
+}
+
+impl<'a> ResolveGitDirsOptions<'a> {
+    /// Reads through [`StdGitDirsFs`]; a `.git` file with no `gitdir:` line
+    /// is an error.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Reads through `fs` instead.
+    #[must_use]
+    pub fn fs(mut self, fs: &'a dyn GitDirsFs) -> Self {
+        self.fs = fs;
+        self
+    }
+
+    /// What a `.git` file with no `gitdir:` line answers.
+    #[must_use]
+    pub fn invalid(mut self, invalid: InvalidGitLink) -> Self {
+        self.invalid = invalid;
+        self
+    }
+}
+
+/// Whether a checkout's `.git` is a folder or a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DotGitKind {
+    /// A folder: the repository's own git directory.
+    Directory,
+    /// A file: a `gitdir:` link to a git directory elsewhere.
+    File,
+}
+
+/// Where [`GitDirs::common_dir`] came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommonDirSource {
+    /// The git directory has no `commondir` and is a whole repository
+    /// (the twin's `'self'`).
+    Itself,
+    /// Read from the git directory's `commondir` file.
+    Commondir,
+    /// The record is gone, but its path is `<common>/worktrees/<id>`, so
+    /// the common directory is the folder two above it.
+    Inferred,
+}
+
+/// [`resolve_git_dirs`]'s answer for a folder with a `.git`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GitDirs {
+    /// The folder asked about, resolved to an absolute path.
+    pub work_tree: PathBuf,
+    /// `<work_tree>/.git`.
+    pub dot_git: PathBuf,
+    /// Whether `.git` is a folder (a repository's own) or a file (a link to
+    /// one).
+    pub dot_git_kind: DotGitKind,
+    /// The git directory: `.git` itself, or what its `gitdir:` line names,
+    /// resolved against `work_tree`. In a linked worktree it is the record
+    /// `<common>/worktrees/<id>`, which holds that worktree's HEAD and index.
+    pub git_dir: PathBuf,
+    /// Whether [`git_dir`](Self::git_dir) is a folder. `false` for a
+    /// worktree whose record was pruned.
+    pub git_dir_exists: bool,
+    /// The common directory: the objects, the refs and the config.
+    pub common_dir: PathBuf,
+    /// Where [`common_dir`](Self::common_dir) came from.
+    pub common_dir_source: CommonDirSource,
+    /// A linked worktree: the git directory names a common directory apart
+    /// from itself (`commondir` or inferred).
+    pub linked: bool,
+    /// The record's back-pointer, its `gitdir` file, resolved against the
+    /// git directory: the `.git` file git expects to name this record.
+    /// `None` when the record has none, as a repository's own git directory
+    /// has none.
+    pub back_link: Option<PathBuf>,
+    /// Whether [`back_link`](Self::back_link) names this `.git`, compared as
+    /// real paths. `false` means the record belongs to another tree (the
+    /// folder was copied or moved without `git worktree repair`). `None`
+    /// when there is no back-pointer.
+    pub back_link_matches: Option<bool>,
+    /// The main checkout, the folder holding the common directory, when the
+    /// common directory is named `.git`; `None` for a bare repository or a
+    /// `--separate-git-dir` one. For a main checkout this is
+    /// [`work_tree`](Self::work_tree) itself.
+    pub main_checkout: Option<PathBuf>,
+}
+
+/// Is `c` a line terminator, as a JavaScript regular expression reads one?
+fn is_line_end(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
+}
+
+/// The path a `.git` file's first `gitdir:` line names, trimmed, as the
+/// twin's `/^gitdir:\s*(.+?)\s*$/m` reads it.
+fn gitdir_line(text: &str) -> Option<&str> {
+    let starts = std::iter::once(0).chain(
+        text.char_indices()
+            .filter(|&(_, c)| is_line_end(c))
+            .map(|(i, c)| i + c.len_utf8()),
+    );
+    for start in starts {
+        let Some(rest) = text[start..].strip_prefix("gitdir:") else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        let end = rest.find(is_line_end).unwrap_or(rest.len());
+        let named = rest[..end].trim_end();
+        if !named.is_empty() {
+            return Some(named);
+        }
+    }
+    None
+}
+
+/// The file's trimmed text, or `None` when it is missing or blank.
+fn trimmed(text: Option<String>) -> Option<String> {
+    text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// The git directory and the common directory of the checkout at `dir`,
+/// read from `<dir>/.git`, the `gitdir:` line of a `.git` file, and the git
+/// directory's `commondir` and `gitdir` files. No git runs. A relative `dir`
+/// is taken from the current directory.
+///
+/// `Ok(None)` when `dir` has no `.git`. It does not walk up: pass the
+/// checkout's root, from [`checkout_root`](crate::checkout_root) when you
+/// have a path inside it.
+///
+/// ```no_run
+/// use typed_git::{ResolveGitDirsOptions, resolve_git_dirs};
+///
+/// let dirs = resolve_git_dirs("../wt", &ResolveGitDirsOptions::new())?.unwrap();
+/// dirs.git_dir; // <main>/.git/worktrees/<id>: this worktree's HEAD and index
+/// dirs.common_dir; // <main>/.git: objects, refs, config, info/exclude
+/// dirs.linked; // true
+/// dirs.main_checkout; // Some(<main>)
+/// # Ok::<(), std::io::Error>(())
+/// ```
+///
+/// # Errors
+/// A `.git` file with no `gitdir:` line, an [`io::ErrorKind::InvalidData`]
+/// error naming it (see [`ResolveGitDirsOptions::invalid`]); a read that
+/// fails for a reason other than a missing file.
+pub fn resolve_git_dirs(
+    dir: impl AsRef<Path>,
+    opts: &ResolveGitDirsOptions<'_>,
+) -> io::Result<Option<GitDirs>> {
+    let fs = opts.fs;
+    let work_tree = absolute(dir.as_ref());
+    let dot_git = work_tree.join(".git");
+    if !fs.exists(&dot_git)? {
+        return Ok(None);
+    }
+
+    let (dot_git_kind, git_dir) = if fs.is_directory(&dot_git)? {
+        (DotGitKind::Directory, dot_git.clone())
+    } else {
+        let text = fs.read_text(&dot_git)?;
+        let Some(named) = text.as_deref().and_then(gitdir_line) else {
+            return match opts.invalid {
+                InvalidGitLink::None => Ok(None),
+                InvalidGitLink::Error => Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "typed-git: resolve_git_dirs: {} does not name a git directory",
+                        dot_git.display()
+                    ),
+                )),
+            };
+        };
+        (DotGitKind::File, resolve(&work_tree, Path::new(named)))
+    };
+
+    let git_dir_exists = fs.is_directory(&git_dir)?;
+    let in_worktrees = git_dir
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|name| name == "worktrees");
+    let (common_dir, common_dir_source) = match trimmed(fs.read_text(&git_dir.join("commondir"))?) {
+        Some(named) => (
+            resolve(&git_dir, Path::new(&named)),
+            CommonDirSource::Commondir,
+        ),
+        None if !git_dir_exists && in_worktrees => (
+            git_dir
+                .parent()
+                .and_then(Path::parent)
+                .map_or_else(|| git_dir.clone(), Path::to_path_buf),
+            CommonDirSource::Inferred,
+        ),
+        None => (git_dir.clone(), CommonDirSource::Itself),
+    };
+
+    let back_link = trimmed(fs.read_text(&git_dir.join("gitdir"))?)
+        .map(|named| resolve(&git_dir, Path::new(&named)));
+    let back_link_matches = back_link.as_deref().map(|back| {
+        fs.realpath(back)
+            .is_some_and(|real| Some(real) == fs.realpath(&dot_git))
+    });
+    let main_checkout = if common_dir.file_name().is_some_and(|name| name == ".git") {
+        common_dir.parent().map(Path::to_path_buf)
+    } else {
+        None
+    };
+
+    Ok(Some(GitDirs {
+        work_tree,
+        dot_git,
+        dot_git_kind,
+        linked: common_dir_source != CommonDirSource::Itself,
+        git_dir,
+        git_dir_exists,
+        common_dir,
+        common_dir_source,
+        back_link,
+        back_link_matches,
+        main_checkout,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    struct MemoryFs {
+        files: BTreeMap<PathBuf, String>,
+        dirs: Vec<PathBuf>,
+    }
+
+    impl GitDirsFs for MemoryFs {
+        fn read_text(&self, path: &Path) -> io::Result<Option<String>> {
+            Ok(self.files.get(path).cloned())
+        }
+        fn is_directory(&self, path: &Path) -> io::Result<bool> {
+            Ok(self.dirs.iter().any(|d| d == path))
+        }
+        fn exists(&self, path: &Path) -> io::Result<bool> {
+            Ok(self.files.contains_key(path) || self.dirs.iter().any(|d| d == path))
+        }
+        fn realpath(&self, path: &Path) -> Option<PathBuf> {
+            (self.files.contains_key(path) || self.dirs.iter().any(|d| d == path))
+                .then(|| path.to_path_buf())
+        }
+    }
+
+    fn memory(files: &[(&str, &str)], dirs: &[&str]) -> MemoryFs {
+        MemoryFs {
+            files: files
+                .iter()
+                .map(|(p, t)| (PathBuf::from(p), (*t).to_string()))
+                .collect(),
+            dirs: dirs.iter().map(PathBuf::from).collect(),
+        }
+    }
+
+    #[test]
+    fn reads_only_through_the_given_fs() {
+        let fs = memory(
+            &[
+                ("/w/.git", "gitdir: /m/.git/worktrees/w\n"),
+                ("/m/.git/worktrees/w/commondir", "../..\n"),
+                ("/m/.git/worktrees/w/gitdir", "/w/.git\n"),
+            ],
+            &["/m/.git/worktrees/w", "/m/.git"],
+        );
+        let dirs = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&fs))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            dirs,
+            GitDirs {
+                work_tree: "/w".into(),
+                dot_git: "/w/.git".into(),
+                dot_git_kind: DotGitKind::File,
+                git_dir: "/m/.git/worktrees/w".into(),
+                git_dir_exists: true,
+                common_dir: "/m/.git".into(),
+                common_dir_source: CommonDirSource::Commondir,
+                linked: true,
+                back_link: Some("/w/.git".into()),
+                back_link_matches: Some(true),
+                main_checkout: Some("/m".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn a_pruned_record_infers_the_common_directory() {
+        let fs = memory(&[("/w/.git", "gitdir: /m/.git/worktrees/w")], &[]);
+        let dirs = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&fs))
+            .unwrap()
+            .unwrap();
+        assert!(!dirs.git_dir_exists);
+        assert_eq!(dirs.common_dir_source, CommonDirSource::Inferred);
+        assert_eq!(dirs.common_dir, PathBuf::from("/m/.git"));
+        assert!(dirs.linked);
+        assert_eq!(dirs.back_link, None);
+        assert_eq!(dirs.back_link_matches, None);
+        assert_eq!(dirs.main_checkout, Some(PathBuf::from("/m")));
+    }
+
+    #[test]
+    fn a_gitdir_line_is_found_on_any_line_and_trimmed() {
+        assert_eq!(gitdir_line("gitdir: a/b \r\n"), Some("a/b"));
+        assert_eq!(gitdir_line("x\ngitdir:\t/r\n"), Some("/r"));
+        assert_eq!(gitdir_line("not a link\n"), None);
+        assert_eq!(gitdir_line(" gitdir: /r"), None);
+        assert_eq!(gitdir_line("gitdir:"), None);
+    }
+
+    #[test]
+    fn a_git_file_without_a_gitdir_line_is_an_error_or_none() {
+        let fs = memory(&[("/w/.git", "not a link\n")], &[]);
+        let error = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&fs)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("does not name a git directory"));
+        let none = resolve_git_dirs(
+            "/w",
+            &ResolveGitDirsOptions::new()
+                .fs(&fs)
+                .invalid(InvalidGitLink::None),
+        )
+        .unwrap();
+        assert_eq!(none, None);
+        let nothing = memory(&[], &[]);
+        assert_eq!(
+            resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&nothing)).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn a_read_that_fails_for_another_reason_propagates() {
+        struct Denied;
+        impl GitDirsFs for Denied {
+            fn read_text(&self, _: &Path) -> io::Result<Option<String>> {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            }
+            fn is_directory(&self, _: &Path) -> io::Result<bool> {
+                Ok(false)
+            }
+            fn exists(&self, _: &Path) -> io::Result<bool> {
+                Ok(true)
+            }
+            fn realpath(&self, _: &Path) -> Option<PathBuf> {
+                None
+            }
+        }
+        let error = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&Denied)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+}

@@ -16,7 +16,6 @@
   },
   "noSuiteYet": {
     "typed-gh": "the Rust crate covers part of the package; no shared cases yet",
-    "typed-git": "no shared cases yet",
     "system-model": "a Rust crate and a TypeScript package with no shared cases yet (nature unconfirmed)",
     "command-seam": "twins with no shared cases yet (packages/rust/command-seam task T-07)",
     "trust-repo": "twins with no shared cases yet (packages/rust/trust-repo task T-07)"

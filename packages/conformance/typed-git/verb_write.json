@@ -1,0 +1,1999 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_write": {
+      "description": "Commits, reverts, merges and rebases, branch deletion, gc and maintenance, including the composed commitOnly and revertOnly.",
+      "cases": [
+        {
+          "name": "commit",
+          "input": {
+            "method": "commit",
+            "options": {
+              "message": "Subject"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "Subject"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commit with a body and every flag",
+          "input": {
+            "method": "commit",
+            "options": {
+              "message": "Subject",
+              "body": "Body\n\nmore",
+              "allowEmpty": true,
+              "amend": true,
+              "noVerify": true,
+              "signoff": true,
+              "author": "A U Thor <a@example.com>"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "--allow-empty",
+                  "--amend",
+                  "--no-verify",
+                  "--signoff",
+                  "--author=A U Thor <a@example.com>",
+                  "-m",
+                  "Subject",
+                  "-m",
+                  "Body\n\nmore"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commit only paths",
+          "input": {
+            "method": "commit",
+            "options": {
+              "message": "x",
+              "paths": [
+                "a.txt",
+                "b c"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "x",
+                  "--",
+                  "a.txt",
+                  "b c"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commit a message file",
+          "input": {
+            "method": "commit",
+            "options": {
+              "messageFile": ".git/MSG"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-F",
+                  ".git/MSG"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commit a message on stdin",
+          "input": {
+            "method": "commit",
+            "options": {
+              "messageStdin": "From stdin\n"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-F",
+                  "-"
+                ],
+                "input": "From stdin\n"
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commit no message amends with the old one",
+          "input": {
+            "method": "commit",
+            "options": {
+              "amend": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "--amend",
+                  "-m",
+                  ""
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commit an empty path list is refused",
+          "input": {
+            "method": "commit",
+            "options": {
+              "message": "x",
+              "paths": []
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "commit a message that starts with -",
+          "input": {
+            "method": "commit",
+            "options": {
+              "message": "-x"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commit nothing to commit fails",
+          "input": {
+            "method": "commit",
+            "options": {
+              "message": "x"
+            },
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "On branch main\nnothing to commit, working tree clean\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "x"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "On branch main"
+            }
+          }
+        },
+        {
+          "name": "commit with a path that starts with -",
+          "input": {
+            "method": "commit",
+            "options": {
+              "message": "x",
+              "paths": [
+                "-a"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "x",
+                  "--",
+                  "-a"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commit with a author that starts with -",
+          "input": {
+            "method": "commit",
+            "options": {
+              "message": "x",
+              "author": "-x"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "--author=-x",
+                  "-m",
+                  "x"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "commitOnly",
+          "input": {
+            "method": "commitOnly",
+            "args": [
+              [
+                "a.txt",
+                "*.md"
+              ],
+              "Only these"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "Only these",
+                  "--",
+                  "a.txt",
+                  "*.md"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "commitOnly with an author",
+          "input": {
+            "method": "commitOnly",
+            "args": [
+              [
+                "a"
+              ],
+              "m"
+            ],
+            "options": {
+              "author": "A <a@b>"
+            },
+            "replies": [
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "--author=A <a@b>",
+                  "-m",
+                  "m",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "commitOnly with no HEAD afterwards fails",
+          "input": {
+            "method": "commitOnly",
+            "args": [
+              [
+                "a"
+              ],
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "m",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "HEAD names no commit"
+            }
+          }
+        },
+        {
+          "name": "commitOnly fails",
+          "input": {
+            "method": "commitOnly",
+            "args": [
+              [
+                "a"
+              ],
+              "m"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: hook declined\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "m",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: hook declined"
+            }
+          }
+        },
+        {
+          "name": "commitOnly of no paths is refused",
+          "input": {
+            "method": "commitOnly",
+            "args": [
+              [],
+              "m"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "revertOnly",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "Revert it"
+            ],
+            "replies": [
+              {
+                "stdout": "a.txt\u0000b\u0000"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "Revert it",
+                  "--",
+                  "a.txt",
+                  "b"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        {
+          "name": "revertOnly with an author",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "Revert it"
+            ],
+            "options": {
+              "author": "A <a@b>"
+            },
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "commit",
+                  "--author=A <a@b>",
+                  "-m",
+                  "Revert it",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        {
+          "name": "revertOnly of a commit with no paths is null",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "revertOnly a conflict cleans up and fails",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000b\u0000"
+              },
+              {
+                "exitCode": 1,
+                "stderr": "error: could not revert aaaaaaa... x\n"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--quit"
+                ]
+              },
+              {
+                "argv": [
+                  "ls-files",
+                  "-z",
+                  "--with-tree=HEAD",
+                  "--",
+                  "a",
+                  "b"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "restore",
+                  "--source=HEAD",
+                  "--staged",
+                  "--worktree",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: could not revert aaaaaaa... x"
+            }
+          }
+        },
+        {
+          "name": "revertOnly a commit failure cleans up and fails",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": "error: hook\n"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "m",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--quit"
+                ]
+              },
+              {
+                "argv": [
+                  "ls-files",
+                  "-z",
+                  "--with-tree=HEAD",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: hook"
+            }
+          }
+        },
+        {
+          "name": "revertOnly with a rev that starts with -",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "-x",
+              "m"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "revert",
+          "input": {
+            "method": "revert",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "revert no commit with a mainline",
+          "input": {
+            "method": "revert",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "options": {
+              "noCommit": true,
+              "mainline": 1
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "-m",
+                  "1",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "revert a mainline of 0 is refused",
+          "input": {
+            "method": "revert",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "options": {
+              "mainline": 0
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "revert conflict fails",
+          "input": {
+            "method": "revert",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: could not revert\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: could not revert"
+            }
+          }
+        },
+        {
+          "name": "revert with a rev that starts with -",
+          "input": {
+            "method": "revert",
+            "args": [
+              "--continue"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "revertAbort",
+          "input": {
+            "method": "revertAbort"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "revert",
+                  "--abort"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "revertQuit",
+          "input": {
+            "method": "revertQuit"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "revert",
+                  "--quit"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "maintenanceRun",
+          "input": {
+            "method": "maintenanceRun"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "maintenance",
+                  "run"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "maintenanceRun with every option",
+          "input": {
+            "method": "maintenanceRun",
+            "options": {
+              "tasks": [
+                "gc",
+                "commit-graph"
+              ],
+              "auto": true,
+              "quiet": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "maintenance",
+                  "run",
+                  "--auto",
+                  "--quiet",
+                  "--task=gc",
+                  "--task=commit-graph"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "maintenanceRun with a task that starts with -",
+          "input": {
+            "method": "maintenanceRun",
+            "options": {
+              "tasks": [
+                "-x"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "deleteBranch",
+          "input": {
+            "method": "deleteBranch",
+            "args": [
+              "feature"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "-d",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "deleteBranch force",
+          "input": {
+            "method": "deleteBranch",
+            "args": [
+              "feature"
+            ],
+            "options": {
+              "force": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "-D",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "deleteBranch not merged fails",
+          "input": {
+            "method": "deleteBranch",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: the branch 'feature' is not fully merged\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "-d",
+                  "feature"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: the branch 'feature' is not fully merged"
+            }
+          }
+        },
+        {
+          "name": "deleteBranch with a branch that starts with -",
+          "input": {
+            "method": "deleteBranch",
+            "args": [
+              "-D"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "gc",
+          "input": {
+            "method": "gc"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "gc"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "gc with every option",
+          "input": {
+            "method": "gc",
+            "options": {
+              "auto": true,
+              "aggressive": true,
+              "prune": "now",
+              "quiet": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "gc",
+                  "--auto",
+                  "--aggressive",
+                  "--prune=now",
+                  "--quiet"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "gc no prune",
+          "input": {
+            "method": "gc",
+            "options": {
+              "prune": false
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "gc",
+                  "--no-prune"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "gc with a prune that starts with -",
+          "input": {
+            "method": "gc",
+            "options": {
+              "prune": "-x"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "gc",
+                  "--prune=-x"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "merge fast-forward",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "stdout": "Updating aaa..bbb\nFast-forward\n a | 1 +\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "fastForward": true,
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "merge already up to date",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "stdout": "Already up to date.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "fastForward": false,
+              "alreadyUpToDate": true
+            }
+          }
+        },
+        {
+          "name": "merge a merge commit",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "options": {
+              "noFf": true,
+              "message": "Merge it"
+            },
+            "replies": [
+              {
+                "stdout": "Merge made by the 'ort' strategy.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "--no-ff",
+                  "-m",
+                  "Merge it",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "fastForward": false,
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "merge no commit ff only",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "options": {
+              "noCommit": true,
+              "ffOnly": true
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "--no-commit",
+                  "--ff-only",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "fastForward": false,
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "merge conflict",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "Auto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\nAutomatic merge failed; fix conflicts and then commit the result.\n"
+              },
+              {
+                "stdout": "a.txt\u0000b.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": [
+                "a.txt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "merge conflict with rerere",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "Resolved 'a.txt' using previous resolution.\nRecorded preimage for 'b.txt'\n",
+                "stdout": "CONFLICT (content): Merge conflict in a.txt\nCONFLICT (add/add): Merge conflict in b.txt\nAutomatic merge failed\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": [
+                "a.txt",
+                "b.txt"
+              ],
+              "rerereReplayed": [
+                "a.txt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "merge conflict modify/delete",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "CONFLICT (modify/delete): gone.txt deleted in HEAD and modified in feature.  Version feature of gone.txt left in tree.\nAutomatic merge failed\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": [
+                "gone.txt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "merge conflict on a path with spaces, twice",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "CONFLICT (content): Merge conflict in a b.txt\nCONFLICT (content): Merge conflict in a b.txt\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": [
+                "a b.txt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "merge failure that is no conflict",
+          "input": {
+            "method": "merge",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "merge: nope - not something we can merge\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "nope"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "merge: nope - not something we can merge"
+            }
+          }
+        },
+        {
+          "name": "merge failure with no unmerged paths",
+          "input": {
+            "method": "merge",
+            "args": [
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: Your local changes would be overwritten\n"
+              },
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--no-edit",
+                  "feature"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: Your local changes would be overwritten"
+            }
+          }
+        },
+        {
+          "name": "merge with a ref that starts with -",
+          "input": {
+            "method": "merge",
+            "args": [
+              "--abort"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "mergeAbort",
+          "input": {
+            "method": "mergeAbort"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge",
+                  "--abort"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "rebase clean",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "Successfully rebased and updated refs/heads/feature.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "rebase up to date",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "Current branch feature is up to date.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": true
+            }
+          }
+        },
+        {
+          "name": "rebase with every option",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "options": {
+              "autostash": true,
+              "upstream": "origin/main",
+              "forkPoint": true
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "--autostash",
+                  "--onto",
+                  "main",
+                  "origin/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "rebase conflict",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: could not apply abc... x\n",
+                "stdout": "Auto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": [
+                "a.txt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "rebase CONFLICT on stderr only is a failure",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: could not apply abc... x\nCONFLICT (content): Merge conflict in a.txt\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: could not apply abc... x"
+            }
+          }
+        },
+        {
+          "name": "rebase forkPoint with an upstream",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "options": {
+              "upstream": "origin/main",
+              "forkPoint": true
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "--onto",
+                  "main",
+                  "origin/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "rebase forkPoint",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "main"
+            ],
+            "options": {
+              "forkPoint": true
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "--fork-point",
+                  "main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "rebase failure that is no conflict",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: invalid upstream 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "nope"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: invalid upstream 'nope'"
+            }
+          }
+        },
+        {
+          "name": "rebase with a onto that starts with -",
+          "input": {
+            "method": "rebase",
+            "args": [
+              "-i"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "rebaseAbort",
+          "input": {
+            "method": "rebaseAbort"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rebase",
+                  "--abort"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "rebaseContinue",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "alreadyUpToDate": false
+            }
+          }
+        },
+        {
+          "name": "rebaseContinue conflict",
+          "input": {
+            "method": "rebaseContinue",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "Resolved 'a.txt' using previous resolution.\n",
+                "stdout": "CONFLICT (content): Merge conflict in b.txt\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.editor=true",
+                  "rebase",
+                  "--continue"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "conflicts": [
+                "b.txt"
+              ],
+              "rerereReplayed": [
+                "a.txt"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,3305 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_remotes": {
+      "description": "Remotes and transport: remote listing and URLs, ls-remote, fetch, pull, init, clone, push, and the composed upstream and cache-clone operations.",
+      "cases": [
+        {
+          "name": "remotes",
+          "input": {
+            "method": "remotes",
+            "replies": [
+              {
+                "stdout": "origin\nupstream\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote"
+                ]
+              }
+            ],
+            "returns": [
+              "origin",
+              "upstream"
+            ]
+          }
+        },
+        {
+          "name": "remotes none",
+          "input": {
+            "method": "remotes",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "remotesWithUrls",
+          "input": {
+            "method": "remotesWithUrls",
+            "replies": [
+              {
+                "stdout": "origin\thttps://a (fetch)\norigin\tgit@b:x/y (push)\nup\t/srv/up.git (fetch)\nup\t/srv/up.git (push)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "-v"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "name": "origin",
+                "fetchUrls": [
+                  "https://a"
+                ],
+                "pushUrls": [
+                  "git@b:x/y"
+                ]
+              },
+              {
+                "name": "up",
+                "fetchUrls": [
+                  "/srv/up.git"
+                ],
+                "pushUrls": [
+                  "/srv/up.git"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "remotesWithUrls several push URLs",
+          "input": {
+            "method": "remotesWithUrls",
+            "replies": [
+              {
+                "stdout": "o\tu1 (fetch)\no\tp1 (push)\no\tp2 (push)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "-v"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "name": "o",
+                "fetchUrls": [
+                  "u1"
+                ],
+                "pushUrls": [
+                  "p1",
+                  "p2"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "remotesWithUrls a URL with spaces",
+          "input": {
+            "method": "remotesWithUrls",
+            "replies": [
+              {
+                "stdout": "o\t/srv/my repo (fetch)\no\t/srv/my repo (push)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "-v"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "name": "o",
+                "fetchUrls": [
+                  "/srv/my repo"
+                ],
+                "pushUrls": [
+                  "/srv/my repo"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "remotesWithUrls none",
+          "input": {
+            "method": "remotesWithUrls",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "-v"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "remoteGetUrl",
+          "input": {
+            "method": "remoteGetUrl",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "stdout": "https://github.com/acme/widgets.git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": "https://github.com/acme/widgets.git"
+          }
+        },
+        {
+          "name": "remoteGetUrl push",
+          "input": {
+            "method": "remoteGetUrl",
+            "args": [
+              "origin"
+            ],
+            "options": {
+              "push": true
+            },
+            "replies": [
+              {
+                "stdout": "git@github.com:acme/widgets.git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "--push",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": "git@github.com:acme/widgets.git"
+          }
+        },
+        {
+          "name": "remoteGetUrl of no such remote is null",
+          "input": {
+            "method": "remoteGetUrl",
+            "args": [
+              "upstream"
+            ],
+            "replies": [
+              {
+                "exitCode": 2,
+                "stderr": "error: No such remote 'upstream'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "upstream"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteGetUrl outside a repository fails",
+          "input": {
+            "method": "remoteGetUrl",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "origin"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "remoteGetUrl with a remote that starts with -",
+          "input": {
+            "method": "remoteGetUrl",
+            "args": [
+              "--all"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "remoteGetUrls",
+          "input": {
+            "method": "remoteGetUrls",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "stdout": "u1\nu2\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "--all",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": [
+              "u1",
+              "u2"
+            ]
+          }
+        },
+        {
+          "name": "remoteGetUrls push",
+          "input": {
+            "method": "remoteGetUrls",
+            "args": [
+              "origin"
+            ],
+            "options": {
+              "push": true
+            },
+            "replies": [
+              {
+                "stdout": "u1\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "--all",
+                  "--push",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": [
+              "u1"
+            ]
+          }
+        },
+        {
+          "name": "remoteGetUrls of no such remote",
+          "input": {
+            "method": "remoteGetUrls",
+            "args": [
+              "x"
+            ],
+            "replies": [
+              {
+                "exitCode": 2,
+                "stderr": "error: No such remote 'upstream'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "--all",
+                  "x"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "remoteHead",
+          "input": {
+            "method": "remoteHead",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "stdout": "ref: refs/heads/main\tHEAD\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tHEAD\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-remote",
+                  "--symref",
+                  "origin",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "refs/heads/main"
+          }
+        },
+        {
+          "name": "remoteHead with no symref",
+          "input": {
+            "method": "remoteHead",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tHEAD\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-remote",
+                  "--symref",
+                  "origin",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteHead unreachable",
+          "input": {
+            "method": "remoteHead",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "ssh: Could not resolve hostname example.invalid: Name or service not known\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-remote",
+                  "--symref",
+                  "origin",
+                  "HEAD"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "remote-unreachable",
+              "message": "The remote could not be reached."
+            }
+          }
+        },
+        {
+          "name": "remoteHead with a remote that starts with -",
+          "input": {
+            "method": "remoteHead",
+            "args": [
+              "--x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "remoteOwnerRepo",
+          "input": {
+            "method": "remoteOwnerRepo",
+            "replies": [
+              {
+                "stdout": "git@github.com:acme/widgets.git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": {
+              "host": "github.com",
+              "port": null,
+              "owner": "acme",
+              "repo": "widgets"
+            }
+          }
+        },
+        {
+          "name": "remoteOwnerRepo named",
+          "input": {
+            "method": "remoteOwnerRepo",
+            "args": [
+              "upstream"
+            ],
+            "replies": [
+              {
+                "stdout": "https://git.example.com:8443/acme/widgets\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "upstream"
+                ]
+              }
+            ],
+            "returns": {
+              "host": "git.example.com",
+              "port": 8443,
+              "owner": "acme",
+              "repo": "widgets"
+            }
+          }
+        },
+        {
+          "name": "remoteOwnerRepo of a local path is null",
+          "input": {
+            "method": "remoteOwnerRepo",
+            "replies": [
+              {
+                "stdout": "/srv/git/widgets.git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteOwnerRepo of no such remote is null",
+          "input": {
+            "method": "remoteOwnerRepo",
+            "args": [
+              "upstream"
+            ],
+            "replies": [
+              {
+                "exitCode": 2,
+                "stderr": "error: No such remote 'upstream'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "get-url",
+                  "upstream"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "lsRemote",
+          "input": {
+            "method": "lsRemote",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tHEAD\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/main\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/tags/v1\ncccccccccccccccccccccccccccccccccccccccc\trefs/tags/v1^{}\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-remote",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "ref": "HEAD"
+              },
+              {
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "ref": "refs/heads/main"
+              },
+              {
+                "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "ref": "refs/tags/v1"
+              },
+              {
+                "sha": "cccccccccccccccccccccccccccccccccccccccc",
+                "ref": "refs/tags/v1^{}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lsRemote a pattern with heads and tags",
+          "input": {
+            "method": "lsRemote",
+            "args": [
+              "origin",
+              "main"
+            ],
+            "options": {
+              "heads": true,
+              "tags": true
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-remote",
+                  "--heads",
+                  "--tags",
+                  "origin",
+                  "main"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "lsRemote unreachable",
+          "input": {
+            "method": "lsRemote",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "ssh: Could not resolve hostname example.invalid: Name or service not known\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-remote",
+                  "origin"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "remote-unreachable",
+              "message": "The remote could not be reached."
+            }
+          }
+        },
+        {
+          "name": "lsRemote not authenticated",
+          "input": {
+            "method": "lsRemote",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/acme/widgets.git/'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-remote",
+                  "origin"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-authenticated",
+              "message": "The remote refused the credentials."
+            }
+          }
+        },
+        {
+          "name": "lsRemote a URL",
+          "input": {
+            "method": "lsRemote",
+            "args": [
+              "https://github.com/acme/widgets.git"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-remote",
+                  "https://github.com/acme/widgets.git"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "lsRemote with a remote that starts with -",
+          "input": {
+            "method": "lsRemote",
+            "args": [
+              "--upload-pack=x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "lsRemote with a pattern that starts with -",
+          "input": {
+            "method": "lsRemote",
+            "args": [
+              "origin",
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "fetch",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fetch a refspec with every option",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin",
+              "main"
+            ],
+            "options": {
+              "prune": true,
+              "refmap": "",
+              "quiet": true,
+              "noWriteFetchHead": true,
+              "depth": 1,
+              "noTags": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--quiet",
+                  "--prune",
+                  "--refmap=",
+                  "--no-write-fetch-head",
+                  "--depth=1",
+                  "--no-tags",
+                  "origin",
+                  "main"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fetch several refspecs",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin",
+              [
+                "main",
+                "refs/tags/v1:refs/tags/v1"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "origin",
+                  "main",
+                  "refs/tags/v1:refs/tags/v1"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fetch no prune",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin"
+            ],
+            "options": {
+              "prune": false
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--no-prune",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fetch a depth of 0 is refused",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin"
+            ],
+            "options": {
+              "depth": 0
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "fetch an empty refspec list",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin",
+              []
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fetch unreachable",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "ssh: Could not resolve hostname example.invalid: Name or service not known\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "origin"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "remote-unreachable",
+              "message": "The remote could not be reached."
+            }
+          }
+        },
+        {
+          "name": "fetch with call env",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin"
+            ],
+            "options": {
+              "env": {
+                "GIT_TERMINAL_PROMPT": "0"
+              },
+              "timeoutMs": 60000
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "origin"
+                ],
+                "env": {
+                  "GIT_TERMINAL_PROMPT": "0"
+                },
+                "timeoutMs": 60000
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fetch with a remote that starts with -",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "--all"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "fetch with a refspec that starts with -",
+          "input": {
+            "method": "fetch",
+            "args": [
+              "origin",
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "fetchMany",
+          "input": {
+            "method": "fetchMany",
+            "args": [
+              [
+                "origin",
+                "upstream"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--multiple",
+                  "origin",
+                  "upstream"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fetchMany with every option",
+          "input": {
+            "method": "fetchMany",
+            "args": [
+              [
+                "a",
+                "b"
+              ]
+            ],
+            "options": {
+              "jobs": 4,
+              "prune": true,
+              "quiet": true,
+              "noWriteFetchHead": true,
+              "noTags": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--multiple",
+                  "--quiet",
+                  "--prune",
+                  "--no-write-fetch-head",
+                  "--no-tags",
+                  "--jobs=4",
+                  "a",
+                  "b"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fetchMany of no remotes is refused",
+          "input": {
+            "method": "fetchMany",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "fetchMany jobs 0 is refused",
+          "input": {
+            "method": "fetchMany",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "options": {
+              "jobs": 0
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "fetchMany with a remote that starts with -",
+          "input": {
+            "method": "fetchMany",
+            "args": [
+              [
+                "a",
+                "-b"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "pull",
+          "input": {
+            "method": "pull"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "pull",
+                  "--no-edit"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "pull a remote and refspec with every option",
+          "input": {
+            "method": "pull",
+            "args": [
+              "origin",
+              "main"
+            ],
+            "options": {
+              "ffOnly": true,
+              "rebase": true,
+              "autostash": true,
+              "quiet": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "pull",
+                  "--no-edit",
+                  "--ff-only",
+                  "--rebase",
+                  "--autostash",
+                  "--quiet",
+                  "origin",
+                  "main"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "pull no ff",
+          "input": {
+            "method": "pull",
+            "args": [
+              "origin"
+            ],
+            "options": {
+              "noFf": true,
+              "rebase": false
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "pull",
+                  "--no-edit",
+                  "--no-ff",
+                  "--no-rebase",
+                  "origin"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "pull several refspecs",
+          "input": {
+            "method": "pull",
+            "args": [
+              "origin",
+              [
+                "a",
+                "b"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "pull",
+                  "--no-edit",
+                  "origin",
+                  "a",
+                  "b"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "pull a refspec without a remote is refused",
+          "input": {
+            "method": "pull",
+            "args": [
+              null,
+              "main"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "pull ffOnly with noFf",
+          "input": {
+            "method": "pull",
+            "options": {
+              "ffOnly": true,
+              "noFf": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "pull",
+                  "--no-edit",
+                  "--ff-only",
+                  "--no-ff"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "pull with a remote that starts with -",
+          "input": {
+            "method": "pull",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "init",
+          "input": {
+            "method": "init"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "init"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "init a path with every option",
+          "input": {
+            "method": "init",
+            "args": [
+              "new repo"
+            ],
+            "options": {
+              "bare": true,
+              "initialBranch": "main",
+              "quiet": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "init",
+                  "--quiet",
+                  "--bare",
+                  "-b",
+                  "main",
+                  "new repo"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "init with a path that starts with -",
+          "input": {
+            "method": "init",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "init with a initialBranch that starts with -",
+          "input": {
+            "method": "init",
+            "args": [
+              null
+            ],
+            "options": {
+              "initialBranch": "-x"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "init",
+                  "-b",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "clone",
+          "input": {
+            "method": "clone",
+            "args": [
+              "https://github.com/acme/widgets.git"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "https://github.com/acme/widgets.git"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "clone to a dest with every option",
+          "input": {
+            "method": "clone",
+            "args": [
+              "https://github.com/acme/widgets.git",
+              "w"
+            ],
+            "options": {
+              "depth": 1,
+              "branch": "main",
+              "singleBranch": true,
+              "noTags": true,
+              "quiet": true,
+              "noCheckout": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "--single-branch",
+                  "--no-tags",
+                  "--no-checkout",
+                  "--depth=1",
+                  "--branch",
+                  "main",
+                  "https://github.com/acme/widgets.git",
+                  "w"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "clone bare",
+          "input": {
+            "method": "clone",
+            "args": [
+              "/srv/a.git",
+              "b.git"
+            ],
+            "options": {
+              "bare": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--bare",
+                  "/srv/a.git",
+                  "b.git"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "clone mirror",
+          "input": {
+            "method": "clone",
+            "args": [
+              "/srv/a.git",
+              "b.git"
+            ],
+            "options": {
+              "mirror": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--mirror",
+                  "/srv/a.git",
+                  "b.git"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "clone not found",
+          "input": {
+            "method": "clone",
+            "args": [
+              "https://git.example.com/a/b.git"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 404\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "https://git.example.com/a/b.git"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-found",
+              "message": "The remote repository was not found, or you cannot see it."
+            }
+          }
+        },
+        {
+          "name": "clone depth 0 is refused",
+          "input": {
+            "method": "clone",
+            "args": [
+              "u"
+            ],
+            "options": {
+              "depth": 0
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "clone with a url that starts with -",
+          "input": {
+            "method": "clone",
+            "args": [
+              "--upload-pack=x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "clone with a dest that starts with -",
+          "input": {
+            "method": "clone",
+            "args": [
+              "u",
+              "-d"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "clone with a branch that starts with -",
+          "input": {
+            "method": "clone",
+            "args": [
+              "u"
+            ],
+            "options": {
+              "branch": "-b"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--branch",
+                  "-b",
+                  "u"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "push",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "HEAD:refs/heads/main"
+            ],
+            "replies": [
+              {
+                "stdout": "To /srv/r.git\n \taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:refs/heads/main\taaaaaaa..bbbbbbb\nDone\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "dst": "refs/heads/main",
+                  "summary": "aaaaaaa..bbbbbbb",
+                  "rawReason": null,
+                  "flag": " "
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "push several refspecs atomically",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              [
+                "a:refs/heads/a",
+                "b:refs/heads/b"
+              ]
+            ],
+            "options": {
+              "atomic": true
+            },
+            "replies": [
+              {
+                "stdout": "To x\n*\ta:refs/heads/a\t[new branch]\n=\tb:refs/heads/b\t[up to date]\nDone\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "--atomic",
+                  "origin",
+                  "a:refs/heads/a",
+                  "b:refs/heads/b"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "a",
+                  "dst": "refs/heads/a",
+                  "summary": "[new branch]",
+                  "rawReason": null,
+                  "flag": "*"
+                },
+                {
+                  "src": "b",
+                  "dst": "refs/heads/b",
+                  "summary": "[up to date]",
+                  "rawReason": null,
+                  "flag": "="
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "push delete",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "refs/heads/old"
+            ],
+            "options": {
+              "delete": true
+            },
+            "replies": [
+              {
+                "stdout": "To x\n-\t:refs/heads/old\t[deleted]\nDone\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "--delete",
+                  "origin",
+                  "refs/heads/old"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "",
+                  "dst": "refs/heads/old",
+                  "summary": "[deleted]",
+                  "rawReason": null,
+                  "flag": "-"
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "push an unpinned lease",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "HEAD:refs/heads/x"
+            ],
+            "options": {
+              "forceWithLease": true
+            },
+            "replies": [
+              {
+                "stdout": "To x\n+\tHEAD:refs/heads/x\taaa...bbb (forced update)\nDone\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "--force-with-lease",
+                  "origin",
+                  "HEAD:refs/heads/x"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "HEAD",
+                  "dst": "refs/heads/x",
+                  "summary": "aaa...bbb",
+                  "rawReason": "forced update",
+                  "flag": "+"
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "push a pinned lease",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "HEAD:refs/heads/x"
+            ],
+            "options": {
+              "forceWithLease": {
+                "ref": "refs/heads/x",
+                "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: failed to push some refs\n",
+                "stdout": "To x\n!\tHEAD:refs/heads/x\t[rejected] (stale info)\nDone\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "--force-with-lease=refs/heads/x:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "origin",
+                  "HEAD:refs/heads/x"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "HEAD",
+                  "dst": "refs/heads/x",
+                  "summary": "[rejected]",
+                  "rawReason": "stale info",
+                  "flag": "!",
+                  "rejection": "stale",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs\n"
+            }
+          }
+        },
+        {
+          "name": "push leases",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              [
+                "a:refs/heads/a",
+                "b:refs/heads/b"
+              ]
+            ],
+            "options": {
+              "forceWithLease": [
+                {
+                  "ref": "refs/heads/a",
+                  "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                {
+                  "ref": "refs/heads/b",
+                  "expect": null
+                }
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "--force-with-lease=refs/heads/a:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--force-with-lease=refs/heads/b:",
+                  "origin",
+                  "a:refs/heads/a",
+                  "b:refs/heads/b"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "push an empty lease list is refused",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "x"
+            ],
+            "options": {
+              "forceWithLease": []
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "push a lease with an empty ref is refused",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "x"
+            ],
+            "options": {
+              "forceWithLease": {
+                "ref": "",
+                "expect": null
+              }
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "push an empty refspec list is refused",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "push hook declined",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "HEAD:refs/heads/main"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "remote: nope\nerror: failed to push some refs\n",
+                "stdout": "To x\n!\tHEAD:refs/heads/main\t[remote rejected] (pre-receive hook declined)\nDone\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "HEAD",
+                  "dst": "refs/heads/main",
+                  "summary": "[remote rejected]",
+                  "rawReason": "pre-receive hook declined",
+                  "flag": "!",
+                  "rejection": "hook-declined",
+                  "detail": null
+                }
+              ],
+              "stderr": "remote: nope\nerror: failed to push some refs\n"
+            }
+          }
+        },
+        {
+          "name": "push unreachable",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "x"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "ssh: Could not resolve hostname example.invalid: Name or service not known\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "x"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "remote-unreachable",
+              "message": "The remote could not be reached."
+            }
+          }
+        },
+        {
+          "name": "push a failure with no ref lines",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "x"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: src refspec x does not match any\nerror: failed to push some refs to 'origin'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "x"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: src refspec x does not match any"
+            }
+          }
+        },
+        {
+          "name": "push with a remote that starts with -",
+          "input": {
+            "method": "push",
+            "args": [
+              "--mirror",
+              "x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "push with a refspec that starts with -",
+          "input": {
+            "method": "push",
+            "args": [
+              "origin",
+              "-f"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "remoteAdd",
+          "input": {
+            "method": "remoteAdd",
+            "args": [
+              "upstream",
+              "https://github.com/up/w.git"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "add",
+                  "upstream",
+                  "https://github.com/up/w.git"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteAdd an existing remote fails",
+          "input": {
+            "method": "remoteAdd",
+            "args": [
+              "origin",
+              "u"
+            ],
+            "replies": [
+              {
+                "exitCode": 3,
+                "stderr": "error: remote origin already exists.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "add",
+                  "origin",
+                  "u"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: remote origin already exists."
+            }
+          }
+        },
+        {
+          "name": "remoteAdd with a name that starts with -",
+          "input": {
+            "method": "remoteAdd",
+            "args": [
+              "-f",
+              "u"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "remoteAdd with a url that starts with -",
+          "input": {
+            "method": "remoteAdd",
+            "args": [
+              "up",
+              "--mirror"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "remoteSetHead branch",
+          "input": {
+            "method": "remoteSetHead",
+            "args": [
+              "origin",
+              {
+                "branch": "main"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "set-head",
+                  "origin",
+                  "main"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteSetHead auto",
+          "input": {
+            "method": "remoteSetHead",
+            "args": [
+              "origin",
+              {
+                "auto": true
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "set-head",
+                  "origin",
+                  "--auto"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteSetHead delete",
+          "input": {
+            "method": "remoteSetHead",
+            "args": [
+              "origin",
+              {
+                "delete": true
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "set-head",
+                  "origin",
+                  "--delete"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteSetHead with a branch that starts with -",
+          "input": {
+            "method": "remoteSetHead",
+            "args": [
+              "origin",
+              {
+                "branch": "-x"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "remoteSetBranches",
+          "input": {
+            "method": "remoteSetBranches",
+            "args": [
+              "origin",
+              [
+                "main",
+                "dev"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "set-branches",
+                  "origin",
+                  "main",
+                  "dev"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteSetBranches add",
+          "input": {
+            "method": "remoteSetBranches",
+            "args": [
+              "origin",
+              [
+                "feature/*"
+              ]
+            ],
+            "options": {
+              "add": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "set-branches",
+                  "--add",
+                  "origin",
+                  "feature/*"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "remoteSetBranches of no branches is refused",
+          "input": {
+            "method": "remoteSetBranches",
+            "args": [
+              "origin",
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "remoteSetBranches with a branch that starts with -",
+          "input": {
+            "method": "remoteSetBranches",
+            "args": [
+              "origin",
+              [
+                "-x"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "upstreamOfHead",
+          "input": {
+            "method": "upstreamOfHead",
+            "replies": [
+              {
+                "stdout": "main\n"
+              },
+              {
+                "stdout": "origin\n"
+              },
+              {
+                "stdout": "refs/heads/main\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.remote"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.merge"
+                ]
+              }
+            ],
+            "returns": {
+              "remote": "origin",
+              "merge": "refs/heads/main"
+            }
+          }
+        },
+        {
+          "name": "upstreamOfHead detached is null",
+          "input": {
+            "method": "upstreamOfHead",
+            "replies": [
+              {
+                "stdout": "\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "upstreamOfHead with no remote is null",
+          "input": {
+            "method": "upstreamOfHead",
+            "replies": [
+              {
+                "stdout": "main\n"
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.remote"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.merge"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "upstreamOfHead with no merge is null",
+          "input": {
+            "method": "upstreamOfHead",
+            "replies": [
+              {
+                "stdout": "main\n"
+              },
+              {
+                "stdout": "origin\n"
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.remote"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.merge"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "pushUpstream",
+          "input": {
+            "method": "pushUpstream",
+            "replies": [
+              {
+                "stdout": "main\n"
+              },
+              {
+                "stdout": "origin\n"
+              },
+              {
+                "stdout": "refs/heads/main\n"
+              },
+              {
+                "stdout": "To x\n=\tHEAD:refs/heads/main\t[up to date]\nDone\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.remote"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.merge"
+                ]
+              },
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "GIT_TERMINAL_PROMPT": "0",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "HEAD",
+                  "dst": "refs/heads/main",
+                  "summary": "[up to date]",
+                  "rawReason": null,
+                  "flag": "="
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "pushUpstream with a lease and call env",
+          "input": {
+            "method": "pushUpstream",
+            "options": {
+              "forceWithLease": true,
+              "env": {
+                "A_VAR": "1"
+              }
+            },
+            "replies": [
+              {
+                "stdout": "main\n"
+              },
+              {
+                "stdout": "origin\n"
+              },
+              {
+                "stdout": "refs/heads/main\n"
+              },
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ],
+                "env": {
+                  "A_VAR": "1"
+                }
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.remote"
+                ],
+                "env": {
+                  "A_VAR": "1"
+                }
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.merge"
+                ],
+                "env": {
+                  "A_VAR": "1"
+                }
+              },
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "--force-with-lease",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "A_VAR": "1",
+                  "GIT_TERMINAL_PROMPT": "0",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "pushUpstream with no upstream is null",
+          "input": {
+            "method": "pushUpstream",
+            "replies": [
+              {
+                "stdout": "main\n"
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.remote"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.merge"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "pushUpstream fails",
+          "input": {
+            "method": "pushUpstream",
+            "replies": [
+              {
+                "stdout": "main\n"
+              },
+              {
+                "stdout": "origin\n"
+              },
+              {
+                "stdout": "refs/heads/main\n"
+              },
+              {
+                "exitCode": 128,
+                "stderr": "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/acme/widgets.git/'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.remote"
+                ]
+              },
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "branch.main.merge"
+                ]
+              },
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "GIT_TERMINAL_PROMPT": "0",
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "not-authenticated",
+              "message": "The remote refused the credentials."
+            }
+          }
+        },
+        {
+          "name": "cloneAtRef",
+          "input": {
+            "method": "cloneAtRef",
+            "args": [
+              "https://h/a.git",
+              "dest",
+              "main"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "--depth=1",
+                  "--branch",
+                  "main",
+                  "https://h/a.git",
+                  "dest"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "cloneAtRef with no ref",
+          "input": {
+            "method": "cloneAtRef",
+            "args": [
+              "https://h/a.git",
+              "dest",
+              null
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "https://h/a.git",
+                  "dest"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "cloneAtRef of a sha falls back to a full clone",
+          "input": {
+            "method": "cloneAtRef",
+            "args": [
+              "https://h/a.git",
+              "dest",
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "warning: Could not find remote branch aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa to clone.\nfatal: Remote branch aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa not found in upstream origin\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "--depth=1",
+                  "--branch",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "https://h/a.git",
+                  "dest"
+                ]
+              },
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "https://h/a.git",
+                  "dest"
+                ]
+              },
+              {
+                "argv": [
+                  "checkout",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ],
+                "cwd": "/repo/dest"
+              }
+            ],
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "cloneAtRef a failure other than a missing branch",
+          "input": {
+            "method": "cloneAtRef",
+            "args": [
+              "https://h/a.git",
+              "dest",
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "ssh: Could not resolve hostname example.invalid: Name or service not known\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "--depth=1",
+                  "--branch",
+                  "main",
+                  "https://h/a.git",
+                  "dest"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "remote-unreachable",
+              "message": "The remote could not be reached."
+            }
+          }
+        },
+        {
+          "name": "cloneAtRef refuses a ref that starts with -",
+          "input": {
+            "method": "cloneAtRef",
+            "args": [
+              "https://h/a.git",
+              "dest",
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "refreshToRef",
+          "input": {
+            "method": "refreshToRef",
+            "args": [
+              "main"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--quiet",
+                  "--depth=1",
+                  "origin",
+                  "main"
+                ]
+              },
+              {
+                "argv": [
+                  "checkout",
+                  "--force",
+                  "FETCH_HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "refreshToRef default HEAD",
+          "input": {
+            "method": "refreshToRef",
+            "args": [
+              null
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--quiet",
+                  "--depth=1",
+                  "origin",
+                  "HEAD"
+                ]
+              },
+              {
+                "argv": [
+                  "checkout",
+                  "--force",
+                  "FETCH_HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "refreshToRef of a sha falls back to a full fetch",
+          "input": {
+            "method": "refreshToRef",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: couldn't find remote ref aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--quiet",
+                  "--depth=1",
+                  "origin",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "fetch",
+                  "--quiet",
+                  "origin",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "checkout",
+                  "--force",
+                  "FETCH_HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "refreshToRef unreachable",
+          "input": {
+            "method": "refreshToRef",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "ssh: Could not resolve hostname example.invalid: Name or service not known\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--quiet",
+                  "--depth=1",
+                  "origin",
+                  "main"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "remote-unreachable",
+              "message": "The remote could not be reached."
+            }
+          }
+        },
+        {
+          "name": "cachedCheckout clones when there is no cache",
+          "input": {
+            "method": "cachedCheckout",
+            "args": [
+              "https://h/a.git",
+              "cache/a",
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "cache"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "--depth=1",
+                  "--branch",
+                  "main",
+                  "https://h/a.git",
+                  "<root>/cache/a"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/cache/a"
+              }
+            ],
+            "returns": {
+              "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "cloned": true
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "cachedCheckout refreshes a cache",
+          "input": {
+            "method": "cachedCheckout",
+            "args": [
+              "https://h/a.git",
+              "cache/a",
+              "v1"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "cache/a/.git"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--quiet",
+                  "--depth=1",
+                  "origin",
+                  "v1"
+                ],
+                "cwd": "<root>/cache/a"
+              },
+              {
+                "argv": [
+                  "checkout",
+                  "--force",
+                  "FETCH_HEAD",
+                  "--"
+                ],
+                "cwd": "<root>/cache/a"
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/cache/a"
+              }
+            ],
+            "returns": {
+              "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "cloned": false
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "cachedCheckout with no ref",
+          "input": {
+            "method": "cachedCheckout",
+            "args": [
+              "https://h/a.git",
+              "cache/a",
+              null
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "cache"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "https://h/a.git",
+                  "<root>/cache/a"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/cache/a"
+              }
+            ],
+            "returns": {
+              "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "cloned": true
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "cachedCheckout with no HEAD commit fails",
+          "input": {
+            "method": "cachedCheckout",
+            "args": [
+              "https://h/a.git",
+              "cache/a",
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "cache"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "--depth=1",
+                  "--branch",
+                  "main",
+                  "https://h/a.git",
+                  "<root>/cache/a"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/cache/a"
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "<root>/cache/a has no HEAD commit"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

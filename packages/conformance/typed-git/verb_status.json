@@ -1,0 +1,2587 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_status": {
+      "description": "Status, the index, ignore and attribute queries, and the work-tree writes (add, rm --cached, restore, checkout-index, clean, reset, checkout).",
+      "cases": [
+        {
+          "name": "statusPorcelain",
+          "input": {
+            "method": "statusPorcelain",
+            "replies": [
+              {
+                "stdout": " M a.txt\n?? b.txt\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal"
+                ]
+              }
+            ],
+            "returns": [
+              " M a.txt",
+              "?? b.txt"
+            ]
+          }
+        },
+        {
+          "name": "statusPorcelain clean",
+          "input": {
+            "method": "statusPorcelain",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "statusPorcelain with paths",
+          "input": {
+            "method": "statusPorcelain",
+            "options": {
+              "paths": [
+                "src",
+                "docs/a b.md"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": " M src/x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal",
+                  "--",
+                  "src",
+                  "docs/a b.md"
+                ]
+              }
+            ],
+            "returns": [
+              " M src/x"
+            ]
+          }
+        },
+        {
+          "name": "statusPorcelain keeps leading spaces and drops CR",
+          "input": {
+            "method": "statusPorcelain",
+            "replies": [
+              {
+                "stdout": " M a.txt\r\n\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal"
+                ]
+              }
+            ],
+            "returns": [
+              " M a.txt"
+            ]
+          }
+        },
+        {
+          "name": "statusPorcelain outside a repository",
+          "input": {
+            "method": "statusPorcelain",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "statusPorcelain with a path that starts with -",
+          "input": {
+            "method": "statusPorcelain",
+            "options": {
+              "paths": [
+                "-x"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal",
+                  "--",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "statusEntries",
+          "input": {
+            "method": "statusEntries",
+            "replies": [
+              {
+                "stdout": " M a.txt\u0000?? b.txt\u0000A  c d.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "-z",
+                  "--untracked-files=all"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "x": " ",
+                "y": "M",
+                "path": "a.txt"
+              },
+              {
+                "x": "?",
+                "y": "?",
+                "path": "b.txt"
+              },
+              {
+                "x": "A",
+                "y": " ",
+                "path": "c d.txt"
+              }
+            ]
+          }
+        },
+        {
+          "name": "statusEntries with a rename",
+          "input": {
+            "method": "statusEntries",
+            "replies": [
+              {
+                "stdout": "R  new.txt\u0000old.txt\u0000 M x\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "-z",
+                  "--untracked-files=all"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "x": "R",
+                "y": " ",
+                "path": "new.txt"
+              },
+              {
+                "x": " ",
+                "y": "M",
+                "path": "x"
+              }
+            ]
+          }
+        },
+        {
+          "name": "statusEntries ignored",
+          "input": {
+            "method": "statusEntries",
+            "options": {
+              "ignored": true
+            },
+            "replies": [
+              {
+                "stdout": "!! build/\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "-z",
+                  "--untracked-files=all",
+                  "--ignored"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "x": "!",
+                "y": "!",
+                "path": "build/"
+              }
+            ]
+          }
+        },
+        {
+          "name": "statusEntries empty",
+          "input": {
+            "method": "statusEntries",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "-z",
+                  "--untracked-files=all"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "statusEntries keeps a CR in a name",
+          "input": {
+            "method": "statusEntries",
+            "replies": [
+              {
+                "stdout": " M a\r\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "-z",
+                  "--untracked-files=all"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "x": " ",
+                "y": "M",
+                "path": "a\r"
+              }
+            ]
+          }
+        },
+        {
+          "name": "statusReport",
+          "input": {
+            "method": "statusReport",
+            "replies": [
+              {
+                "stdout": "# branch.oid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000# branch.head main\u0000# branch.upstream origin/main\u0000# branch.ab +1 -0\u00001 .M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa a.txt\u0000? b.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain=v2",
+                  "--branch",
+                  "-z",
+                  "--untracked-files=all",
+                  "--renames",
+                  "--ahead-behind"
+                ]
+              }
+            ],
+            "returns": {
+              "branch": "main",
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "upstream": "origin/main",
+              "ahead": 1,
+              "behind": 0,
+              "entries": [
+                {
+                  "kind": "changed",
+                  "path": "a.txt",
+                  "from": null,
+                  "x": ".",
+                  "y": "M",
+                  "staged": false,
+                  "unstaged": true,
+                  "untracked": false,
+                  "unmerged": false,
+                  "score": null,
+                  "submodule": null
+                },
+                {
+                  "kind": "untracked",
+                  "path": "b.txt",
+                  "from": null,
+                  "x": "?",
+                  "y": "?",
+                  "staged": false,
+                  "unstaged": false,
+                  "untracked": true,
+                  "unmerged": false,
+                  "score": null,
+                  "submodule": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "statusReport with every option",
+          "input": {
+            "method": "statusReport",
+            "options": {
+              "paths": [
+                "src"
+              ],
+              "untrackedFiles": "no",
+              "ignored": true,
+              "noRenames": true,
+              "ignoreSubmodules": "dirty"
+            },
+            "replies": [
+              {
+                "stdout": "# branch.oid (initial)\u0000# branch.head main\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain=v2",
+                  "--branch",
+                  "-z",
+                  "--untracked-files=no",
+                  "--no-renames",
+                  "--ahead-behind",
+                  "--ignored",
+                  "--ignore-submodules=dirty",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": {
+              "branch": "main",
+              "head": null,
+              "upstream": null,
+              "ahead": null,
+              "behind": null,
+              "entries": []
+            }
+          }
+        },
+        {
+          "name": "statusReport untrackedFiles normal",
+          "input": {
+            "method": "statusReport",
+            "options": {
+              "untrackedFiles": "normal"
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain=v2",
+                  "--branch",
+                  "-z",
+                  "--untracked-files=normal",
+                  "--renames",
+                  "--ahead-behind"
+                ]
+              }
+            ],
+            "returns": {
+              "branch": null,
+              "head": null,
+              "upstream": null,
+              "ahead": null,
+              "behind": null,
+              "entries": []
+            }
+          }
+        },
+        {
+          "name": "statusReport with a rename",
+          "input": {
+            "method": "statusReport",
+            "replies": [
+              {
+                "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R100 new.txt\u0000old.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain=v2",
+                  "--branch",
+                  "-z",
+                  "--untracked-files=all",
+                  "--renames",
+                  "--ahead-behind"
+                ]
+              }
+            ],
+            "returns": {
+              "branch": null,
+              "head": null,
+              "upstream": null,
+              "ahead": null,
+              "behind": null,
+              "entries": [
+                {
+                  "kind": "renamed",
+                  "path": "new.txt",
+                  "from": "old.txt",
+                  "x": "R",
+                  "y": ".",
+                  "staged": true,
+                  "unstaged": false,
+                  "untracked": false,
+                  "unmerged": false,
+                  "score": "R100",
+                  "submodule": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "statusReport fails on a record it cannot read",
+          "input": {
+            "method": "statusReport",
+            "replies": [
+              {
+                "stdout": "1 .Z N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa a.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain=v2",
+                  "--branch",
+                  "-z",
+                  "--untracked-files=all",
+                  "--renames",
+                  "--ahead-behind"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "1 .Z N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa a.txt\u0000"
+            }
+          }
+        },
+        {
+          "name": "statusReport outside a repository",
+          "input": {
+            "method": "statusReport",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain=v2",
+                  "--branch",
+                  "-z",
+                  "--untracked-files=all",
+                  "--renames",
+                  "--ahead-behind"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "statusReport with a path that starts with -",
+          "input": {
+            "method": "statusReport",
+            "options": {
+              "paths": [
+                "-x"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain=v2",
+                  "--branch",
+                  "-z",
+                  "--untracked-files=all",
+                  "--renames",
+                  "--ahead-behind",
+                  "--",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": {
+              "branch": null,
+              "head": null,
+              "upstream": null,
+              "ahead": null,
+              "behind": null,
+              "entries": []
+            }
+          }
+        },
+        {
+          "name": "repoState clean",
+          "input": {
+            "method": "repoState",
+            "replies": [
+              {
+                "stdout": "/repo/.git/MERGE_HEAD\n/repo/.git/rebase-merge\n/repo/.git/rebase-apply\n/repo/.git/rebase-apply/applying\n/repo/.git/CHERRY_PICK_HEAD\n/repo/.git/REVERT_HEAD\n/repo/.git/BISECT_LOG\n"
+              },
+              {
+                "stdout": "refs/heads/main\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "rebase-apply/applying",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "BISECT_LOG"
+                ]
+              },
+              {
+                "argv": [
+                  "symbolic-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": {
+              "merging": false,
+              "rebasing": false,
+              "applyingMailbox": false,
+              "cherryPicking": false,
+              "reverting": false,
+              "bisecting": false,
+              "detached": false
+            }
+          }
+        },
+        {
+          "name": "repoState detached",
+          "input": {
+            "method": "repoState",
+            "replies": [
+              {
+                "stdout": "/r/MERGE_HEAD\n/r/rebase-merge\n/r/rebase-apply\n/r/rebase-apply/applying\n/r/CHERRY_PICK_HEAD\n/r/REVERT_HEAD\n/r/BISECT_LOG\n"
+              },
+              {
+                "exitCode": 128,
+                "stderr": "fatal: ref HEAD is not a symbolic ref\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "rebase-apply/applying",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "BISECT_LOG"
+                ]
+              },
+              {
+                "argv": [
+                  "symbolic-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": {
+              "merging": false,
+              "rebasing": false,
+              "applyingMailbox": false,
+              "cherryPicking": false,
+              "reverting": false,
+              "bisecting": false,
+              "detached": true
+            }
+          }
+        },
+        {
+          "name": "repoState outside a repository",
+          "input": {
+            "method": "repoState",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "rebase-apply/applying",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "BISECT_LOG"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "repoState with markers present",
+          "input": {
+            "method": "repoState",
+            "replies": [
+              {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/rebase-apply/applying\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/BISECT_LOG\n"
+              },
+              {
+                "stdout": "refs/heads/main\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                ".git/rebase-merge"
+              ],
+              "files": {
+                ".git/rebase-apply/applying": "",
+                ".git/MERGE_HEAD": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+                ".git/CHERRY_PICK_HEAD": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+                ".git/BISECT_LOG": ""
+              }
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "rebase-apply/applying",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "BISECT_LOG"
+                ]
+              },
+              {
+                "argv": [
+                  "symbolic-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": {
+              "merging": true,
+              "rebasing": true,
+              "applyingMailbox": true,
+              "cherryPicking": true,
+              "reverting": false,
+              "bisecting": true,
+              "detached": false
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "hasStagedChanges false",
+          "input": {
+            "method": "hasStagedChanges",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "hasStagedChanges true",
+          "input": {
+            "method": "hasStagedChanges",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "hasStagedChanges outside a repository",
+          "input": {
+            "method": "hasStagedChanges",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "isDirty",
+          "input": {
+            "method": "isDirty",
+            "replies": [
+              {
+                "stdout": " M a\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "isDirty clean",
+          "input": {
+            "method": "isDirty",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "isDirty with paths",
+          "input": {
+            "method": "isDirty",
+            "options": {
+              "paths": [
+                "a"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "status",
+                  "--porcelain",
+                  "--untracked-files=normal",
+                  "--",
+                  "a"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "checkIgnore",
+          "input": {
+            "method": "checkIgnore",
+            "args": [
+              [
+                "build/x",
+                "src/a.ts",
+                "node_modules"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "node_modules\u0000build/x\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-ignore",
+                  "--stdin",
+                  "-z"
+                ],
+                "input": "build/x\u0000src/a.ts\u0000node_modules\u0000"
+              }
+            ],
+            "returns": [
+              "build/x",
+              "node_modules"
+            ]
+          }
+        },
+        {
+          "name": "checkIgnore none ignored",
+          "input": {
+            "method": "checkIgnore",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-ignore",
+                  "--stdin",
+                  "-z"
+                ],
+                "input": "a\u0000"
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "checkIgnore of no paths runs nothing",
+          "input": {
+            "method": "checkIgnore",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "returns": []
+          }
+        },
+        {
+          "name": "checkIgnore outside a repository",
+          "input": {
+            "method": "checkIgnore",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-ignore",
+                  "--stdin",
+                  "-z"
+                ],
+                "input": "a\u0000"
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "checkIgnore a path with a NUL",
+          "input": {
+            "method": "checkIgnore",
+            "args": [
+              [
+                "a\u0000b"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-ignore",
+                  "--stdin",
+                  "-z"
+                ],
+                "input": "a\u0000b\u0000"
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "checkIgnoreVerbose",
+          "input": {
+            "method": "checkIgnoreVerbose",
+            "args": [
+              [
+                "build/x",
+                "a.log"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": ".gitignore\u00003\u0000build/\u0000build/x\u0000/home/u/.config/git/ignore\u00001\u0000*.log\u0000a.log\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-ignore",
+                  "-v",
+                  "--stdin",
+                  "-z"
+                ],
+                "input": "build/x\u0000a.log\u0000"
+              }
+            ],
+            "returns": [
+              {
+                "source": ".gitignore",
+                "line": 3,
+                "pattern": "build/",
+                "path": "build/x"
+              },
+              {
+                "source": "/home/u/.config/git/ignore",
+                "line": 1,
+                "pattern": "*.log",
+                "path": "a.log"
+              }
+            ]
+          }
+        },
+        {
+          "name": "checkIgnoreVerbose none",
+          "input": {
+            "method": "checkIgnoreVerbose",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-ignore",
+                  "-v",
+                  "--stdin",
+                  "-z"
+                ],
+                "input": "a\u0000"
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "checkIgnoreVerbose a negated pattern",
+          "input": {
+            "method": "checkIgnoreVerbose",
+            "args": [
+              [
+                "keep.log"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": ".gitignore\u00005\u0000!keep.log\u0000keep.log\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-ignore",
+                  "-v",
+                  "--stdin",
+                  "-z"
+                ],
+                "input": "keep.log\u0000"
+              }
+            ],
+            "returns": [
+              {
+                "source": ".gitignore",
+                "line": 5,
+                "pattern": "!keep.log",
+                "path": "keep.log"
+              }
+            ]
+          }
+        },
+        {
+          "name": "checkIgnoreVerbose fails on a line that is no number",
+          "input": {
+            "method": "checkIgnoreVerbose",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": ".gitignore\u0000x\u0000a\u0000a\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-ignore",
+                  "-v",
+                  "--stdin",
+                  "-z"
+                ],
+                "input": "a\u0000"
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": ".gitignore\u0000x\u0000a\u0000a\u0000"
+            }
+          }
+        },
+        {
+          "name": "checkAttr",
+          "input": {
+            "method": "checkAttr",
+            "args": [
+              [
+                "linguist-generated",
+                "diff"
+              ],
+              [
+                "a.min.js",
+                "b.txt"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "a.min.js\u0000linguist-generated\u0000set\u0000a.min.js\u0000diff\u0000unspecified\u0000b.txt\u0000linguist-generated\u0000unspecified\u0000b.txt\u0000diff\u0000unset\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "check-attr",
+                  "--stdin",
+                  "-z",
+                  "linguist-generated",
+                  "diff"
+                ],
+                "input": "a.min.js\u0000b.txt\u0000"
+              }
+            ],
+            "returns": [
+              {
+                "path": "a.min.js",
+                "attr": "linguist-generated",
+                "value": "set"
+              },
+              {
+                "path": "a.min.js",
+                "attr": "diff",
+                "value": "unspecified"
+              },
+              {
+                "path": "b.txt",
+                "attr": "linguist-generated",
+                "value": "unspecified"
+              },
+              {
+                "path": "b.txt",
+                "attr": "diff",
+                "value": "unset"
+              }
+            ]
+          }
+        },
+        {
+          "name": "checkAttr of no paths runs nothing",
+          "input": {
+            "method": "checkAttr",
+            "args": [
+              [
+                "diff"
+              ],
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "returns": []
+          }
+        },
+        {
+          "name": "checkAttr of no attributes runs nothing",
+          "input": {
+            "method": "checkAttr",
+            "args": [
+              [],
+              [
+                "a"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "returns": []
+          }
+        },
+        {
+          "name": "checkAttr with a attribute that starts with -",
+          "input": {
+            "method": "checkAttr",
+            "args": [
+              [
+                "-a"
+              ],
+              [
+                "x"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "lsFiles",
+          "input": {
+            "method": "lsFiles",
+            "replies": [
+              {
+                "stdout": "a.txt\u0000dir/b c.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": [
+              "a.txt",
+              "dir/b c.txt"
+            ]
+          }
+        },
+        {
+          "name": "lsFiles with every option",
+          "input": {
+            "method": "lsFiles",
+            "options": {
+              "cached": true,
+              "others": true,
+              "excludeStandard": true,
+              "directory": true,
+              "paths": [
+                "src"
+              ],
+              "withTree": "HEAD"
+            },
+            "replies": [
+              {
+                "stdout": "src/a\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "-z",
+                  "--with-tree=HEAD",
+                  "--cached",
+                  "--others",
+                  "--exclude-standard",
+                  "--directory",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": [
+              "src/a"
+            ]
+          }
+        },
+        {
+          "name": "lsFiles none",
+          "input": {
+            "method": "lsFiles",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "lsFiles outside a repository",
+          "input": {
+            "method": "lsFiles",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "-z"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "lsFiles with a withTree that starts with -",
+          "input": {
+            "method": "lsFiles",
+            "options": {
+              "withTree": "-x"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "lsFiles with a path that starts with -",
+          "input": {
+            "method": "lsFiles",
+            "options": {
+              "paths": [
+                "-x"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "-z",
+                  "--",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "lsFilesTagged",
+          "input": {
+            "method": "lsFilesTagged",
+            "replies": [
+              {
+                "stdout": "H a.txt\u0000h assumed.txt\u0000S skip.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "-v",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "tag": "H",
+                "path": "a.txt"
+              },
+              {
+                "tag": "h",
+                "path": "assumed.txt"
+              },
+              {
+                "tag": "S",
+                "path": "skip.txt"
+              }
+            ]
+          }
+        },
+        {
+          "name": "submodules",
+          "input": {
+            "method": "submodules",
+            "replies": [
+              {
+                "stdout": "100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0\ta.txt\u0000160000 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 0\tlibs/sub\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "--stage",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "path": "libs/sub",
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          }
+        },
+        {
+          "name": "submodules none",
+          "input": {
+            "method": "submodules",
+            "replies": [
+              {
+                "stdout": "100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0\ta.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "--stage",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "lsFilesUnmerged",
+          "input": {
+            "method": "lsFilesUnmerged",
+            "replies": [
+              {
+                "stdout": "100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 1\tc.txt\u0000100644 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 2\tc.txt\u0000100644 cccccccccccccccccccccccccccccccccccccccc 3\tc.txt\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "-u",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "mode": "100644",
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "stage": 1,
+                "path": "c.txt"
+              },
+              {
+                "mode": "100644",
+                "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "stage": 2,
+                "path": "c.txt"
+              },
+              {
+                "mode": "100644",
+                "sha": "cccccccccccccccccccccccccccccccccccccccc",
+                "stage": 3,
+                "path": "c.txt"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lsFilesUnmerged none",
+          "input": {
+            "method": "lsFilesUnmerged",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-files",
+                  "-u",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "add",
+          "input": {
+            "method": "add",
+            "args": [
+              [
+                "a.txt",
+                "b c.txt"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "add",
+                  "--",
+                  "a.txt",
+                  "b c.txt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "add all",
+          "input": {
+            "method": "add",
+            "args": [
+              []
+            ],
+            "options": {
+              "all": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "add",
+                  "--all",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "add update",
+          "input": {
+            "method": "add",
+            "args": [
+              [
+                "src"
+              ]
+            ],
+            "options": {
+              "update": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "add",
+                  "--update",
+                  "--",
+                  "src"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "add intent to add",
+          "input": {
+            "method": "add",
+            "args": [
+              [
+                "new.txt"
+              ]
+            ],
+            "options": {
+              "intentToAdd": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "add",
+                  "--intent-to-add",
+                  "--",
+                  "new.txt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "add fails",
+          "input": {
+            "method": "add",
+            "args": [
+              [
+                "nope"
+              ]
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: pathspec 'nope' did not match any files\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "add",
+                  "--",
+                  "nope"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: pathspec 'nope' did not match any files"
+            }
+          }
+        },
+        {
+          "name": "add with a path that starts with -",
+          "input": {
+            "method": "add",
+            "args": [
+              [
+                "-f"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "add",
+                  "--",
+                  "-f"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "add of no paths and no flag",
+          "input": {
+            "method": "add",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "add",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "rmCached",
+          "input": {
+            "method": "rmCached",
+            "args": [
+              [
+                "a.txt"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rm",
+                  "--cached",
+                  "--",
+                  "a.txt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "rmCached with every option",
+          "input": {
+            "method": "rmCached",
+            "args": [
+              [
+                "dir"
+              ]
+            ],
+            "options": {
+              "recursive": true,
+              "ignoreUnmatch": true,
+              "quiet": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rm",
+                  "--cached",
+                  "-r",
+                  "--ignore-unmatch",
+                  "-q",
+                  "--",
+                  "dir"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "rmCached of no paths is refused",
+          "input": {
+            "method": "rmCached",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "rmCached with a path that starts with -",
+          "input": {
+            "method": "rmCached",
+            "args": [
+              [
+                "-r"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rm",
+                  "--cached",
+                  "--",
+                  "-r"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "restore",
+          "input": {
+            "method": "restore",
+            "args": [
+              [
+                "a.txt"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "restore",
+                  "--",
+                  "a.txt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "restore with every option",
+          "input": {
+            "method": "restore",
+            "args": [
+              [
+                "a.txt",
+                "b"
+              ]
+            ],
+            "options": {
+              "source": "HEAD~1",
+              "staged": true,
+              "worktree": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "restore",
+                  "--source=HEAD~1",
+                  "--staged",
+                  "--worktree",
+                  "--",
+                  "a.txt",
+                  "b"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "restore staged only",
+          "input": {
+            "method": "restore",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "options": {
+              "staged": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "restore",
+                  "--staged",
+                  "--",
+                  "a"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "restore of no paths is refused",
+          "input": {
+            "method": "restore",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "restore with a source that starts with -",
+          "input": {
+            "method": "restore",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "options": {
+              "source": "-x"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "restore with a path that starts with -",
+          "input": {
+            "method": "restore",
+            "args": [
+              [
+                "-x"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "restore",
+                  "--",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkoutIndex",
+          "input": {
+            "method": "checkoutIndex",
+            "args": [
+              [
+                "a.txt"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout-index",
+                  "--",
+                  "a.txt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkoutIndex all with a prefix",
+          "input": {
+            "method": "checkoutIndex",
+            "args": [
+              null
+            ],
+            "options": {
+              "all": true,
+              "prefix": "out/",
+              "force": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout-index",
+                  "-f",
+                  "--prefix=out/",
+                  "-a"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkoutIndex of no paths and not all",
+          "input": {
+            "method": "checkoutIndex",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "checkoutIndex all with paths is refused",
+          "input": {
+            "method": "checkoutIndex",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "options": {
+              "all": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "checkoutIndex with a prefix that starts with -",
+          "input": {
+            "method": "checkoutIndex",
+            "args": [
+              [
+                "a"
+              ]
+            ],
+            "options": {
+              "prefix": "-x"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout-index",
+                  "--prefix=-x",
+                  "--",
+                  "a"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "clean",
+          "input": {
+            "method": "clean"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clean",
+                  "-f"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "clean directories and nested",
+          "input": {
+            "method": "clean",
+            "options": {
+              "directories": true,
+              "nested": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clean",
+                  "-ffd"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "clean nested alone",
+          "input": {
+            "method": "clean",
+            "options": {
+              "nested": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clean",
+                  "-ff"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "resetHard",
+          "input": {
+            "method": "resetHard",
+            "args": [
+              "HEAD~1"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "reset",
+                  "--hard",
+                  "HEAD~1",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "resetHard to a bad revision",
+          "input": {
+            "method": "resetHard",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: ambiguous argument 'nope': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "reset",
+                  "--hard",
+                  "nope",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: ambiguous argument 'nope': unknown revision or path not in the working tree."
+            }
+          }
+        },
+        {
+          "name": "resetHard with a rev that starts with -",
+          "input": {
+            "method": "resetHard",
+            "args": [
+              "--soft"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "checkoutSide ours",
+          "input": {
+            "method": "checkoutSide",
+            "args": [
+              "ours",
+              [
+                "a.txt",
+                "b.txt"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout",
+                  "--ours",
+                  "--",
+                  "a.txt",
+                  "b.txt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkoutSide theirs",
+          "input": {
+            "method": "checkoutSide",
+            "args": [
+              "theirs",
+              [
+                "a.txt"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout",
+                  "--theirs",
+                  "--",
+                  "a.txt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkoutSide of no paths",
+          "input": {
+            "method": "checkoutSide",
+            "args": [
+              "ours",
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkoutSide with a path that starts with -",
+          "input": {
+            "method": "checkoutSide",
+            "args": [
+              "ours",
+              [
+                "-p"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout",
+                  "--ours",
+                  "--",
+                  "-p"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkout",
+          "input": {
+            "method": "checkout",
+            "args": [
+              "main"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout",
+                  "main",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkout a new branch",
+          "input": {
+            "method": "checkout",
+            "args": [
+              "origin/main"
+            ],
+            "options": {
+              "branch": "feature",
+              "noTrack": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout",
+                  "-b",
+                  "feature",
+                  "--no-track",
+                  "origin/main",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkout reset branch with force",
+          "input": {
+            "method": "checkout",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "branch": "feature",
+              "resetBranch": true,
+              "force": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout",
+                  "--force",
+                  "-B",
+                  "feature",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkout a branch named like a folder",
+          "input": {
+            "method": "checkout",
+            "args": [
+              "docs"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout",
+                  "docs",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "checkout something that is only a path fails",
+          "input": {
+            "method": "checkout",
+            "args": [
+              "README.md"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "error: pathspec 'README.md' did not match any file(s) known to git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "checkout",
+                  "README.md",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: pathspec 'README.md' did not match any file(s) known to git"
+            }
+          }
+        },
+        {
+          "name": "checkout with a ref that starts with -",
+          "input": {
+            "method": "checkout",
+            "args": [
+              "-b"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "checkout with a branch that starts with -",
+          "input": {
+            "method": "checkout",
+            "args": [
+              "main"
+            ],
+            "options": {
+              "branch": "-x"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

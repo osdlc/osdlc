@@ -149,11 +149,11 @@ const GITMODULES_NEAR_MISSES = [
 ]
 
 describe('Git — argv construction (fake runner)', () => {
-  test('showAtRev builds show <rev>:<path> and returns stdout', () => {
+  test('showAtRev builds show <rev>:<path> -- and returns stdout', () => {
     const { runner, calls } = recorder(OK('content\n'))
     const git = new Git('/repo', { runner })
     expect(git.showAtRev('origin/main', 'docs/x.md')).toBe('content\n')
-    expect(calls[0]!.argv).toEqual(['show', 'origin/main:docs/x.md'])
+    expect(calls[0]!.argv).toEqual(['show', 'origin/main:docs/x.md', '--'])
     expect(calls[0]!.cwd).toBe('/repo')
   })
 
@@ -339,7 +339,7 @@ describe('Git — argv construction (fake runner)', () => {
     const { runner, calls } = recorder(OK(stat))
     const git = new Git('/repo', { runner })
     expect(git.diffStat({ rangeArgs: ['origin/x', 'HEAD'] })).toBe(stat)
-    expect(calls[0]!.argv).toEqual(['diff', '--stat', 'origin/x', 'HEAD'])
+    expect(calls[0]!.argv).toEqual(['diff', '--stat', 'origin/x', 'HEAD', '--'])
   })
 
   test('diffNameOnly takes its range as tokens, so both dot forms are sayable', () => {
@@ -348,17 +348,47 @@ describe('Git — argv construction (fake runner)', () => {
     git.diffNameOnly({ rangeArgs: ['origin/main', 'HEAD'] })
     git.diffNameOnly({ rangeArgs: ['origin/main...HEAD'] })
     git.diffNameOnly({ cached: true, diffFilter: 'ACMR', paths: ['docs'] })
-    expect(calls[0]!.argv).toEqual(['diff', '--name-only', '-z', 'origin/main', 'HEAD'])
-    expect(calls[1]!.argv).toEqual(['diff', '--name-only', '-z', 'origin/main...HEAD'])
+    const R = '--find-renames'
+    expect(calls[0]!.argv).toEqual(['diff', '--name-only', '-z', R, 'origin/main', 'HEAD', '--'])
+    expect(calls[1]!.argv).toEqual(['diff', '--name-only', '-z', R, 'origin/main...HEAD', '--'])
     expect(calls[2]!.argv).toEqual([
       'diff',
       '--name-only',
       '-z',
       '--cached',
       '--diff-filter=ACMR',
+      R,
       '--',
       'docs',
     ])
+  })
+
+  test('diffNameOnly and diffNameStatus pin rename detection', () => {
+    const { runner, calls } = recorder(OK(''))
+    const git = new Git('/repo', { runner })
+    git.diffNameOnly({ noRenames: true })
+    git.diffNameOnly({ renameThreshold: 90 })
+    git.diffNameStatus({ renameThreshold: 0, ignoreSubmodules: 'dirty' })
+    expect(calls.map((c) => c.argv)).toEqual([
+      ['diff', '--name-only', '-z', '--no-renames'],
+      ['diff', '--name-only', '-z', '--find-renames=90%'],
+      [
+        'diff',
+        '--no-color',
+        '--no-relative',
+        '--name-status',
+        '-z',
+        '--find-renames=0%',
+        '--ignore-submodules=dirty',
+      ],
+    ])
+    expect(() => git.diffNameOnly({ noRenames: true, renameThreshold: 50 })).toThrow(TypeError)
+    expect(() => git.diffNameStatus({ renameThreshold: 101 })).toThrow(RangeError)
+    expect(() => git.diffNameStatus({ renameThreshold: 1.5 })).toThrow(RangeError)
+    expect(() => git.diffNameStatus({ ignoreSubmodules: 'some' as unknown as 'all' })).toThrow(
+      TypeError,
+    )
+    expect(calls).toHaveLength(3)
   })
 
   test('diffNameStatus always passes -z', () => {
@@ -391,8 +421,17 @@ describe('Git — argv construction (fake runner)', () => {
     git.diffText('docs')
     git.diffText()
     expect(calls.map((c) => c.argv)).toEqual([
-      ['diff', '--no-color', '--no-relative', '--name-status', '-z', 'docs', '--'],
-      ['diff', '--no-color', '--no-relative', '--name-status', '-z'],
+      [
+        'diff',
+        '--no-color',
+        '--no-relative',
+        '--name-status',
+        '-z',
+        '--find-renames',
+        'docs',
+        '--',
+      ],
+      ['diff', '--no-color', '--no-relative', '--name-status', '-z', '--find-renames'],
       ['diff', ...PLAIN_PATCH, 'docs', '--'],
       ['diff', ...PLAIN_PATCH],
     ])
@@ -430,6 +469,7 @@ describe('Git — argv construction (fake runner)', () => {
       '--not',
       'main',
       'origin/main',
+      '--',
     ])
     expect(calls[1]!.argv).toEqual([
       'log',
@@ -468,8 +508,8 @@ describe('Git — argv construction (fake runner)', () => {
       '--',
       '.',
     ])
-    expect(calls[1]!.argv).toEqual(['log', 'HEAD', '--not', '--remotes=origin/*'])
-    expect(calls[2]!.argv).toEqual(['log', 'HEAD'])
+    expect(calls[1]!.argv).toEqual(['log', 'HEAD', '--not', '--remotes=origin/*', '--'])
+    expect(calls[2]!.argv).toEqual(['log', 'HEAD', '--'])
   })
 
   test('log refuses an empty notRefSets pattern', () => {
@@ -597,6 +637,7 @@ describe('Git — argv construction (fake runner)', () => {
       '--name-status',
       '-z',
       'HEAD',
+      '--',
     ])
     git.diffTree('HEAD', { root: true, noRenames: true, paths: ['docs'] })
     expect(calls[1]!.argv).toEqual([
@@ -648,7 +689,13 @@ describe('Git — argv construction (fake runner)', () => {
       behind: 1,
       ahead: 2,
     })
-    expect(ab.calls[0]!.argv).toEqual(['rev-list', '--left-right', '--count', 'main...task/x'])
+    expect(ab.calls[0]!.argv).toEqual([
+      'rev-list',
+      '--left-right',
+      '--count',
+      'main...task/x',
+      '--',
+    ])
   })
 
   test('cherry builds its argv and reads + and - lines', () => {
@@ -1232,7 +1279,7 @@ describe('Git — argv construction (fake runner)', () => {
   test('remote / remoteGetUrl / remoteAdd build their argv and parse rows', () => {
     const { runner, calls } = recorder(OK('origin\nupstream\n'))
     const git = new Git('/repo', { runner })
-    expect(git.remote()).toEqual(['origin', 'upstream'])
+    expect(git.remotes()).toEqual(['origin', 'upstream'])
     git.remoteGetUrl('origin')
     git.remoteAdd('upstream', '/store.git')
     expect(calls[0]!.argv).toEqual(['remote'])
@@ -1263,6 +1310,7 @@ describe('Git — argv construction (fake runner)', () => {
       '--numstat',
       '-z',
       'HEAD',
+      '--',
     ])
   })
 
@@ -1723,6 +1771,7 @@ describe('Git — argv construction (fake runner)', () => {
         '--left-right',
         '--count',
         'a...b',
+        '--',
       ])
     }
   })
@@ -2144,11 +2193,11 @@ describe('Git — real repo round trips', () => {
 
   test('remote / remoteGetUrl / remoteAdd against real git', () => {
     const git = new Git(repo)
-    expect(git.remote()).toEqual([])
+    expect(git.remotes()).toEqual([])
     // Exit 2 — "no such remote" — is an answer.
     expect(git.remoteGetUrl('origin')).toBeNull()
     git.remoteAdd('origin', '/store.git')
-    expect(git.remote()).toEqual(['origin'])
+    expect(git.remotes()).toEqual(['origin'])
     expect(git.remoteGetUrl('origin')).toBe('/store.git')
     git.rawChecked(['remote', 'remove', 'origin'])
   })

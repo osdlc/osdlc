@@ -1,0 +1,1877 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_objects": {
+      "description": "Objects, trees and ref plumbing: for-each-ref, ls-tree, commit-tree, read-tree, write-tree, hash-object, mktree, update-ref, merge-tree, cat-file.",
+      "cases": [
+        {
+          "name": "forEachRef",
+          "input": {
+            "method": "forEachRef",
+            "args": [
+              "refs/heads"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/main\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/heads/x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "for-each-ref",
+                  "--format=%(objectname)%09%(refname)",
+                  "refs/heads"
+                ]
+              }
+            ],
+            "returns": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/main",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/heads/x"
+            ]
+          }
+        },
+        {
+          "name": "forEachRef several patterns with every option",
+          "input": {
+            "method": "forEachRef",
+            "args": [
+              [
+                "refs/heads",
+                "refs/tags"
+              ]
+            ],
+            "options": {
+              "format": "%(refname:short)",
+              "sort": "-committerdate",
+              "count": 3,
+              "contains": "HEAD"
+            },
+            "replies": [
+              {
+                "stdout": "main\nv1\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "for-each-ref",
+                  "--format=%(refname:short)",
+                  "--sort=-committerdate",
+                  "--count=3",
+                  "--contains=HEAD",
+                  "refs/heads",
+                  "refs/tags"
+                ]
+              }
+            ],
+            "returns": [
+              "main",
+              "v1"
+            ]
+          }
+        },
+        {
+          "name": "forEachRef none",
+          "input": {
+            "method": "forEachRef",
+            "args": [
+              "refs/nope"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "for-each-ref",
+                  "--format=%(objectname)%09%(refname)",
+                  "refs/nope"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "forEachRef with CRLF",
+          "input": {
+            "method": "forEachRef",
+            "args": [
+              "refs/heads"
+            ],
+            "replies": [
+              {
+                "stdout": "a\r\nb\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "for-each-ref",
+                  "--format=%(objectname)%09%(refname)",
+                  "refs/heads"
+                ]
+              }
+            ],
+            "returns": [
+              "a\r",
+              "b\r"
+            ]
+          }
+        },
+        {
+          "name": "forEachRef with a pattern that starts with -",
+          "input": {
+            "method": "forEachRef",
+            "args": [
+              "--sort=x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "forEachRef with a contains that starts with -",
+          "input": {
+            "method": "forEachRef",
+            "args": [
+              "refs"
+            ],
+            "options": {
+              "contains": "-x"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "for-each-ref",
+                  "--format=%(objectname)%09%(refname)",
+                  "--contains=-x",
+                  "refs"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "refs",
+          "input": {
+            "method": "refs",
+            "args": [
+              "refs/remotes/origin"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/remotes/origin/main\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/remotes/origin/HEAD\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "for-each-ref",
+                  "--format=%(objectname)%09%(refname)",
+                  "refs/remotes/origin"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "ref": "refs/remotes/origin/main"
+              },
+              {
+                "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "ref": "refs/remotes/origin/HEAD"
+              }
+            ]
+          }
+        },
+        {
+          "name": "refs several patterns",
+          "input": {
+            "method": "refs",
+            "args": [
+              [
+                "refs/heads",
+                "refs/tags"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "for-each-ref",
+                  "--format=%(objectname)%09%(refname)",
+                  "refs/heads",
+                  "refs/tags"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "lsTree",
+          "input": {
+            "method": "lsTree",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "100644 blob aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ta.txt\u0000040000 tree bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\tdir\u0000160000 commit cccccccccccccccccccccccccccccccccccccccc\tsub\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-tree",
+                  "-z",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "mode": "100644",
+                "type": "blob",
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sizeBytes": null,
+                "path": "a.txt"
+              },
+              {
+                "mode": "040000",
+                "type": "tree",
+                "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sizeBytes": null,
+                "path": "dir"
+              },
+              {
+                "mode": "160000",
+                "type": "commit",
+                "sha": "cccccccccccccccccccccccccccccccccccccccc",
+                "sizeBytes": null,
+                "path": "sub"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lsTree long and recursive with paths",
+          "input": {
+            "method": "lsTree",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "recursive": true,
+              "long": true,
+              "paths": [
+                "dir"
+              ]
+            },
+            "replies": [
+              {
+                "stdout": "100644 blob aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa      12\tdir/a\u0000100755 blob bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb       0\tdir/run\u0000160000 commit cccccccccccccccccccccccccccccccccccccccc       -\tdir/sub\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-tree",
+                  "-z",
+                  "-r",
+                  "--long",
+                  "HEAD",
+                  "--",
+                  "dir"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "mode": "100644",
+                "type": "blob",
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sizeBytes": 12,
+                "path": "dir/a"
+              },
+              {
+                "mode": "100755",
+                "type": "blob",
+                "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "sizeBytes": 0,
+                "path": "dir/run"
+              },
+              {
+                "mode": "160000",
+                "type": "commit",
+                "sha": "cccccccccccccccccccccccccccccccccccccccc",
+                "sizeBytes": null,
+                "path": "dir/sub"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lsTree a name with spaces and tabs",
+          "input": {
+            "method": "lsTree",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "100644 blob aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ta b\tc\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-tree",
+                  "-z",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "mode": "100644",
+                "type": "blob",
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sizeBytes": null,
+                "path": "a b\tc"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lsTree of a bad revision fails",
+          "input": {
+            "method": "lsTree",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: Not a valid object name nope\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "ls-tree",
+                  "-z",
+                  "nope"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: Not a valid object name nope"
+            }
+          }
+        },
+        {
+          "name": "lsTree with a rev that starts with -",
+          "input": {
+            "method": "lsTree",
+            "args": [
+              "-r"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "commitTree",
+          "input": {
+            "method": "commitTree",
+            "args": [
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "message": "Subject\n\nBody",
+                "parents": [
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "replies": [
+              {
+                "stdout": "cccccccccccccccccccccccccccccccccccccccc\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit-tree",
+                  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "-p",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "-m",
+                  "Subject\n\nBody"
+                ]
+              }
+            ],
+            "returns": "cccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "name": "commitTree with no parents",
+          "input": {
+            "method": "commitTree",
+            "args": [
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "message": "root"
+              }
+            ],
+            "replies": [
+              {
+                "stdout": "cccccccccccccccccccccccccccccccccccccccc\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit-tree",
+                  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "-m",
+                  "root"
+                ]
+              }
+            ],
+            "returns": "cccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "name": "commitTree with two parents",
+          "input": {
+            "method": "commitTree",
+            "args": [
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "message": "merge",
+                "parents": [
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "dddddddddddddddddddddddddddddddddddddddd"
+                ]
+              }
+            ],
+            "replies": [
+              {
+                "stdout": "cccccccccccccccccccccccccccccccccccccccc\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "commit-tree",
+                  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "-p",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "-p",
+                  "dddddddddddddddddddddddddddddddddddddddd",
+                  "-m",
+                  "merge"
+                ]
+              }
+            ],
+            "returns": "cccccccccccccccccccccccccccccccccccccccc"
+          }
+        },
+        {
+          "name": "commitTree with a tree that starts with -",
+          "input": {
+            "method": "commitTree",
+            "args": [
+              "-p",
+              {
+                "message": "x"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "commitTree with a parent that starts with -",
+          "input": {
+            "method": "commitTree",
+            "args": [
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "message": "x",
+                "parents": [
+                  "-x"
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "readTree",
+          "input": {
+            "method": "readTree",
+            "args": [
+              "HEAD"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "read-tree",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "readTree into another index",
+          "input": {
+            "method": "readTree",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "env": {
+                "GIT_INDEX_FILE": "/tmp/idx"
+              }
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "read-tree",
+                  "HEAD"
+                ],
+                "env": {
+                  "GIT_INDEX_FILE": "/tmp/idx"
+                }
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "readTree with a rev that starts with -",
+          "input": {
+            "method": "readTree",
+            "args": [
+              "-m"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "writeTree",
+          "input": {
+            "method": "writeTree",
+            "replies": [
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "write-tree"
+                ]
+              }
+            ],
+            "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        {
+          "name": "writeTree fails",
+          "input": {
+            "method": "writeTree",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "error: invalid object\nfatal: git-write-tree: error building trees\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "write-tree"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: invalid object"
+            }
+          }
+        },
+        {
+          "name": "hashObject",
+          "input": {
+            "method": "hashObject",
+            "args": [
+              "hello\n"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "hash-object",
+                  "--stdin"
+                ],
+                "input": "hello\n"
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "hashObject write a tree",
+          "input": {
+            "method": "hashObject",
+            "args": [
+              "content"
+            ],
+            "options": {
+              "write": true,
+              "type": "tree"
+            },
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "hash-object",
+                  "-t",
+                  "tree",
+                  "-w",
+                  "--stdin"
+                ],
+                "input": "content"
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "hashObjectFile",
+          "input": {
+            "method": "hashObjectFile",
+            "args": [
+              "a.txt"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "hash-object",
+                  "--",
+                  "a.txt"
+                ]
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "hashObjectFile with every option",
+          "input": {
+            "method": "hashObjectFile",
+            "args": [
+              "dir/a b.bin"
+            ],
+            "options": {
+              "write": true,
+              "type": "blob",
+              "noFilters": true
+            },
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "hash-object",
+                  "-t",
+                  "blob",
+                  "-w",
+                  "--no-filters",
+                  "--",
+                  "dir/a b.bin"
+                ]
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "hashObjectFile of a path that starts with -",
+          "input": {
+            "method": "hashObjectFile",
+            "args": [
+              "-x"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "hash-object",
+                  "--",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "mktree",
+          "input": {
+            "method": "mktree",
+            "args": [
+              [
+                {
+                  "mode": "100644",
+                  "type": "blob",
+                  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "path": "a.txt"
+                },
+                {
+                  "mode": "040000",
+                  "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "path": "dir"
+                },
+                {
+                  "mode": "160000",
+                  "sha": "cccccccccccccccccccccccccccccccccccccccc",
+                  "path": "sub"
+                }
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "dddddddddddddddddddddddddddddddddddddddd\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "mktree",
+                  "-z"
+                ],
+                "input": "100644 blob aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ta.txt\u0000040000 tree bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\tdir\u0000160000 commit cccccccccccccccccccccccccccccccccccccccc\tsub\u0000"
+              }
+            ],
+            "returns": "dddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        {
+          "name": "mktree empty",
+          "input": {
+            "method": "mktree",
+            "args": [
+              []
+            ],
+            "replies": [
+              {
+                "stdout": "dddddddddddddddddddddddddddddddddddddddd\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "mktree",
+                  "-z"
+                ],
+                "input": ""
+              }
+            ],
+            "returns": "dddddddddddddddddddddddddddddddddddddddd"
+          }
+        },
+        {
+          "name": "mktree refuses a path with a slash",
+          "input": {
+            "method": "mktree",
+            "args": [
+              [
+                {
+                  "mode": "100644",
+                  "type": "blob",
+                  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "path": "a/b"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "mktree refuses a path with a NUL",
+          "input": {
+            "method": "mktree",
+            "args": [
+              [
+                {
+                  "mode": "100644",
+                  "type": "blob",
+                  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "path": "a\u0000b"
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "mktree refuses an empty path",
+          "input": {
+            "method": "mktree",
+            "args": [
+              [
+                {
+                  "mode": "100644",
+                  "type": "blob",
+                  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "path": ""
+                }
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "updateRef",
+          "input": {
+            "method": "updateRef",
+            "args": [
+              "refs/heads/x",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "oldSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "update-ref",
+                  "refs/heads/x",
+                  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "updateRef create only",
+          "input": {
+            "method": "updateRef",
+            "args": [
+              "refs/heads/x",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "oldSha": null,
+                "reason": "make x"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "update-ref",
+                  "-m",
+                  "make x",
+                  "refs/heads/x",
+                  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  ""
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "updateRef in a SHA-256 repository",
+          "input": {
+            "method": "updateRef",
+            "args": [
+              "refs/heads/x",
+              "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              {
+                "oldSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "update-ref",
+                  "refs/heads/x",
+                  "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                  "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "updateRef stale",
+          "input": {
+            "method": "updateRef",
+            "args": [
+              "refs/heads/x",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "oldSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: update_ref failed for ref 'refs/heads/x': cannot lock ref 'refs/heads/x': is at cccccccccccccccccccccccccccccccccccccccc but expected aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "update-ref",
+                  "refs/heads/x",
+                  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: update_ref failed for ref 'refs/heads/x': cannot lock ref 'refs/heads/x': is at cccccccccccccccccccccccccccccccccccccccc but expected aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        {
+          "name": "updateRef refuses an old sha that is not a full sha",
+          "input": {
+            "method": "updateRef",
+            "args": [
+              "refs/heads/x",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "oldSha": "HEAD"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "updateRef with a ref that starts with -",
+          "input": {
+            "method": "updateRef",
+            "args": [
+              "-d",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              {
+                "oldSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "deleteRef",
+          "input": {
+            "method": "deleteRef",
+            "args": [
+              "refs/heads/x",
+              {
+                "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "update-ref",
+                  "-d",
+                  "refs/heads/x",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "deleteRef refuses an expected value that is not a full sha",
+          "input": {
+            "method": "deleteRef",
+            "args": [
+              "refs/heads/x",
+              {
+                "expected": "main"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "update-ref",
+                  "-d",
+                  "refs/heads/x",
+                  "main"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "mergeTree clean",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-tree",
+                  "--write-tree",
+                  "--name-only",
+                  "-z",
+                  "main",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        {
+          "name": "mergeTree with a merge base",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "options": {
+              "mergeBase": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-tree",
+                  "--write-tree",
+                  "--name-only",
+                  "-z",
+                  "--merge-base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "main",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        {
+          "name": "mergeTree conflict",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000a.txt\u0000\u00001\u0000a.txt\u0000Auto-merging\u0000Auto-merging a.txt\n\u00001\u0000a.txt\u0000CONFLICT (contents)\u0000CONFLICT (content): Merge conflict in a.txt\n\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-tree",
+                  "--write-tree",
+                  "--name-only",
+                  "-z",
+                  "main",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conflicts": [
+                "a.txt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "mergeTree conflict in two files",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "",
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000a.txt\u0000b c.txt\u0000\u00001\u0000a.txt\u0000CONFLICT (contents)\u0000CONFLICT (content): Merge conflict in a.txt\n\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-tree",
+                  "--write-tree",
+                  "--name-only",
+                  "-z",
+                  "main",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": {
+              "status": "conflict",
+              "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conflicts": [
+                "a.txt",
+                "b c.txt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "mergeTree on git 2.37 is unsupported",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "client": {
+              "gitVersion": "2.37.0"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "unsupported-git",
+              "message": "merge-tree --write-tree needs git 2.38 or later; found 2.37.0."
+            }
+          }
+        },
+        {
+          "name": "mergeTree with a merge base on git 2.39 is unsupported",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "options": {
+              "mergeBase": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "client": {
+              "gitVersion": "2.39.0"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "unsupported-git",
+              "message": "merge-tree --merge-base needs git 2.40 or later; found 2.39.0."
+            }
+          }
+        },
+        {
+          "name": "mergeTree probes an unpinned git",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "main",
+              "feature"
+            ],
+            "replies": [
+              {
+                "stdout": "git version 2.45.0\n"
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000"
+              }
+            ],
+            "client": {
+              "gitVersion": null
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "--version"
+                ],
+                "cwd": "<tmp>",
+                "env": {
+                  "LC_ALL": "C"
+                },
+                "timeoutMs": 15000
+              },
+              {
+                "argv": [
+                  "merge-tree",
+                  "--write-tree",
+                  "--name-only",
+                  "-z",
+                  "main",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": {
+              "status": "clean",
+              "tree": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        },
+        {
+          "name": "mergeTree fails",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "main",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: couldn't parse 'nope'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "merge-tree",
+                  "--write-tree",
+                  "--name-only",
+                  "-z",
+                  "main",
+                  "nope"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: couldn't parse 'nope'"
+            }
+          }
+        },
+        {
+          "name": "mergeTree with a rev that starts with -",
+          "input": {
+            "method": "mergeTree",
+            "args": [
+              "--x",
+              "b"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "objectFormat sha1",
+          "input": {
+            "method": "objectFormat",
+            "replies": [
+              {
+                "stdout": "sha1\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-object-format"
+                ]
+              }
+            ],
+            "returns": "sha1"
+          }
+        },
+        {
+          "name": "objectFormat sha256",
+          "input": {
+            "method": "objectFormat",
+            "replies": [
+              {
+                "stdout": "sha256\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-object-format"
+                ]
+              }
+            ],
+            "returns": "sha256"
+          }
+        },
+        {
+          "name": "objectFormat unknown fails",
+          "input": {
+            "method": "objectFormat",
+            "replies": [
+              {
+                "stdout": "sha3\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-object-format"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "sha3"
+            }
+          }
+        },
+        {
+          "name": "fileBytesAt",
+          "input": {
+            "method": "fileBytesAt",
+            "args": [
+              "HEAD",
+              "a.txt"
+            ],
+            "replies": [
+              {
+                "stdout": "blob\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "blob",
+                  "HEAD:a.txt"
+                ]
+              }
+            ],
+            "returns": "blob\n"
+          }
+        },
+        {
+          "name": "fileBytesAt missing is null",
+          "input": {
+            "method": "fileBytesAt",
+            "args": [
+              "HEAD",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: path 'nope' does not exist in 'HEAD'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "blob",
+                  "HEAD:nope"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fileBytesAt outside a repository fails",
+          "input": {
+            "method": "fileBytesAt",
+            "args": [
+              "HEAD",
+              "a"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "blob",
+                  "HEAD:a"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "fileBytesAt with a rev that starts with -",
+          "input": {
+            "method": "fileBytesAt",
+            "args": [
+              "-x",
+              "a"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "catFileBatch",
+          "input": {
+            "method": "catFileBatch",
+            "args": [
+              [
+                "HEAD:a.txt",
+                "HEAD:bin",
+                "HEAD:dir",
+                "HEAD:nope"
+              ]
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blob 6\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb blob 4\ncccccccccccccccccccccccccccccccccccccccc tree 30\nHEAD:nope missing\n"
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blob 6\nhello\n\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb blob 4\n\u0000\u0001\u0002\u0003\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "--batch-check"
+                ],
+                "input": "HEAD:a.txt\nHEAD:bin\nHEAD:dir\nHEAD:nope\n"
+              },
+              {
+                "argv": [
+                  "cat-file",
+                  "--batch"
+                ],
+                "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+                "maxOutputBytes": 330
+              }
+            ],
+            "returns": [
+              [
+                "HEAD:a.txt",
+                {
+                  "kind": "text",
+                  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 6,
+                  "bytes": "hello\n"
+                }
+              ],
+              [
+                "HEAD:bin",
+                {
+                  "kind": "binary",
+                  "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "size": 4,
+                  "bytes": "\u0000\u0001\u0002\u0003"
+                }
+              ],
+              [
+                "HEAD:dir",
+                {
+                  "kind": "not-blob",
+                  "type": "tree",
+                  "sha": "cccccccccccccccccccccccccccccccccccccccc",
+                  "size": 30
+                }
+              ],
+              [
+                "HEAD:nope",
+                {
+                  "kind": "missing"
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "name": "catFileBatch over maxBytes",
+          "input": {
+            "method": "catFileBatch",
+            "args": [
+              [
+                "HEAD:big"
+              ]
+            ],
+            "options": {
+              "maxBytes": 3
+            },
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blob 10\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "--batch-check"
+                ],
+                "input": "HEAD:big\n"
+              }
+            ],
+            "returns": [
+              [
+                "HEAD:big",
+                {
+                  "kind": "too-large",
+                  "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "size": 10
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "name": "catFileBatch of no names runs nothing",
+          "input": {
+            "method": "catFileBatch",
+            "args": [
+              []
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "returns": []
+          }
+        },
+        {
+          "name": "catFileBatch refuses a name with a newline",
+          "input": {
+            "method": "catFileBatch",
+            "args": [
+              [
+                "a\nb"
+              ]
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "catFileBatch fails",
+          "input": {
+            "method": "catFileBatch",
+            "args": [
+              [
+                "HEAD:a"
+              ]
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "--batch-check"
+                ],
+                "input": "HEAD:a\n"
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "catFileBatchChunks",
+          "input": {
+            "method": "catFileBatchChunks",
+            "args": [
+              [
+                "HEAD:a",
+                "HEAD:b"
+              ]
+            ],
+            "options": {
+              "chunkBytes": 1
+            },
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blob 2\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb blob 2\n"
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa blob 2\nx\n\n"
+              },
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb blob 2\ny\n\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "--batch-check"
+                ],
+                "input": "HEAD:a\nHEAD:b\n"
+              },
+              {
+                "argv": [
+                  "cat-file",
+                  "--batch"
+                ],
+                "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+                "maxOutputBytes": 162
+              },
+              {
+                "argv": [
+                  "cat-file",
+                  "--batch"
+                ],
+                "input": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+                "maxOutputBytes": 162
+              }
+            ],
+            "returns": [
+              [
+                [
+                  "HEAD:a",
+                  {
+                    "kind": "text",
+                    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "size": 2,
+                    "bytes": "x\n"
+                  }
+                ]
+              ],
+              [
+                [
+                  "HEAD:b",
+                  {
+                    "kind": "text",
+                    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "size": 2,
+                    "bytes": "y\n"
+                  }
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

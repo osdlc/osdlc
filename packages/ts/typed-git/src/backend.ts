@@ -40,9 +40,33 @@ import {
   bytesRunnerFor,
   gate,
   gateBytes,
+  configPrefix,
   mergeEnv,
   repoPrefix,
+  type GitConfigEntry,
+  type GitEnv,
   type AddOptions,
+  type ConfigEntry,
+  type ObjectFormat,
+  type ReflogEntry,
+  type RemoteUrls,
+  type PrunedWorktree,
+  type WorktreePruneOptions,
+  type RmCachedOptions,
+  type SubmoduleSyncOptions,
+  type MaintenanceRunOptions,
+  type PullOptions,
+  type CheckoutIndexOptions,
+  type ReflogOptions,
+  type RevSelection,
+  type WorktreeLockOptions,
+  type HashObjectFileOptions,
+  type LogOnelineOptions,
+  type ShortShaOptions,
+  type RestoreOptions,
+  type RevertOptions,
+  type StatusReport,
+  type StatusReportOptions,
   type AheadBehind,
   type CherryEntry,
   type CommitTreeOptions,
@@ -60,6 +84,7 @@ import {
   type DiffStatOptions,
   type DiffNameStatusOptions,
   type DiffAddedFileOptions,
+  type DiffNoIndexOptions,
   type DiffTextOptions,
   type DiffTreeOptions,
   type FetchManyOptions,
@@ -107,8 +132,8 @@ import {
 export interface GitCallOptions {
   /**
    * Time limit for the call. A backend that cannot enforce one may ignore it.
-   * Without it there is no limit, and the default async runner has no output
-   * cap either. An invalid value throws (sync) or rejects (async), as in command-seam:
+   * Without it `cliBackend`'s own `timeoutMs` applies, and without that there
+   * is no limit; the default async runner has no output cap either. An invalid value throws (sync) or rejects (async), as in command-seam:
    * `RangeError` for 0, a negative value or `NaN`; `TypeError` for a
    * non-number.
    */
@@ -116,11 +141,32 @@ export interface GitCallOptions {
   /** Cancels the call while it runs, where the backend supports it. */
   signal?: AbortSignal | undefined
   /**
-   * Entries merged over the parent environment for this call only. It is a
-   * call option, not part of the request, like `timeoutMs`: it describes how
-   * the command runs, not which operation was asked for.
+   * Entries merged over the parent environment for this call only, over the
+   * backend's. An `undefined` value removes that variable from git's
+   * environment. It is a call option, not part of the request, like
+   * `timeoutMs`: it describes how the command runs, not which operation was
+   * asked for.
    */
-  env?: Record<string, string> | undefined
+  env?: GitEnv | undefined
+  /**
+   * `-c <key>=<value>` settings for this call only, after the backend's, so
+   * a call's entry wins for the same key. A backend that is not the CLI may
+   * ignore them. See `configPrefix` in `verbs.ts`.
+   */
+  config?: readonly GitConfigEntry[] | undefined
+  /**
+   * Run git as its own process-group leader, so a timeout or an abort kills
+   * the processes git started too (a hook, a credential helper, `ssh`).
+   * POSIX only; see command-seam's `processGroup`. The group no longer gets
+   * the terminal's Ctrl-C. A backend that cannot do it may ignore it.
+   */
+  processGroup?: boolean | undefined
+  /**
+   * Kill git's whole process tree when the call is stopped, on POSIX and on
+   * Windows. See command-seam's `killTree`. A backend that cannot do it may
+   * ignore it.
+   */
+  killTree?: boolean | undefined
   /**
    * Cap on each output stream, in bytes. Past it the runner kills the child
    * and the call throws (sync) or rejects (async) with the classified failure, so
@@ -199,6 +245,7 @@ export type GitRequest =
   | ({ kind: 'grep'; pattern: string } & GrepOptions)
   | ({ kind: 'diffText'; rev?: string | undefined } & DiffTextOptions)
   | ({ kind: 'diffAddedFile'; relPath: string } & DiffAddedFileOptions)
+  | ({ kind: 'diffNoIndex'; a: string; b: string } & DiffNoIndexOptions)
   | ({
       kind: 'fetch'
       remote: string
@@ -221,7 +268,7 @@ export type GitRequest =
   | { kind: 'worktreeRemove'; path: string; force?: boolean | undefined }
   | ({ kind: 'worktreeMove'; from: string; to: string } & WorktreeMoveOptions)
   | { kind: 'worktreeUnlock'; path: string }
-  | { kind: 'worktreePrune' }
+  | ({ kind: 'worktreePrune' } & WorktreePruneOptions)
   | { kind: 'submoduleUpdate' }
   | ({ kind: 'merge'; ref: string } & MergeOptions)
   | { kind: 'mergeAbort' }
@@ -232,7 +279,7 @@ export type GitRequest =
   | { kind: 'lsFilesUnmerged' }
   | { kind: 'checkoutSide'; side: ConflictSide; paths: string[] }
   | ({ kind: 'checkout'; ref: string } & CheckoutOptions)
-  | { kind: 'remote' }
+  | { kind: 'remotes' }
   | ({ kind: 'remoteGetUrl'; name: string } & RemoteGetUrlOptions)
   | ({ kind: 'remoteGetUrls'; name: string } & RemoteGetUrlOptions)
   | { kind: 'remoteHead'; remote: string }
@@ -240,6 +287,36 @@ export type GitRequest =
   | ({ kind: 'remoteSetHead'; remote: string } & RemoteSetHeadOptions)
   | ({ kind: 'remoteSetBranches'; remote: string; branches: string[] } & RemoteSetBranchesOptions)
   | ({ kind: 'gc' } & GcOptions)
+  | ({ kind: 'statusReport' } & StatusReportOptions)
+  | { kind: 'gitPath'; name: string }
+  | { kind: 'gitPaths'; names: readonly string[] }
+  | ({ kind: 'revert'; rev: string } & RevertOptions)
+  | { kind: 'revertAbort' }
+  | { kind: 'revertQuit' }
+  | ({ kind: 'restore'; paths: readonly string[] } & RestoreOptions)
+  | { kind: 'commitPaths'; rev: string }
+  | ({ kind: 'shortSha'; rev: string } & ShortShaOptions)
+  | ({ kind: 'logOneline' } & LogOnelineOptions)
+  | { kind: 'objectFormat' }
+  | ({ kind: 'hashObjectFile'; path: string } & HashObjectFileOptions)
+  | ({ kind: 'configAdd'; key: string; value: string } & ConfigSetOptions)
+  | ({ kind: 'configUnsetAll'; key: string } & ConfigSetOptions)
+  | ({ kind: 'configGetRegexp'; pattern: string } & ConfigGetOptions)
+  | ({ kind: 'worktreeLock'; path: string } & WorktreeLockOptions)
+  | ({ kind: 'revListCount' } & RevSelection)
+  | ({ kind: 'reflog'; ref?: string | undefined } & ReflogOptions)
+  | ({ kind: 'checkoutIndex'; paths?: readonly string[] | undefined } & CheckoutIndexOptions)
+  | ({
+      kind: 'pull'
+      remote?: string | undefined
+      refspec?: string | readonly string[] | undefined
+    } & PullOptions)
+  | ({ kind: 'maintenanceRun' } & MaintenanceRunOptions)
+  | ({ kind: 'submoduleSync' } & SubmoduleSyncOptions)
+  | { kind: 'mergeBaseIndependent'; revs: readonly string[] }
+  | { kind: 'mergeBaseOctopus'; revs: readonly string[] }
+  | ({ kind: 'rmCached'; paths: readonly string[] } & RmCachedOptions)
+  | { kind: 'remotesWithUrls' }
   | { kind: 'raw'; argv: string[]; input?: string | undefined; checked?: boolean | undefined }
   // `raw` with stdout kept as the bytes git wrote.
   | { kind: 'rawBytes'; argv: string[]; input?: string | undefined; checked?: boolean | undefined }
@@ -299,6 +376,7 @@ export interface GitResults {
   grep: string[]
   diffText: string
   diffAddedFile: string
+  diffNoIndex: string
   fetch: void
   fetchMany: void
   add: void
@@ -317,7 +395,7 @@ export interface GitResults {
   worktreeRemove: void
   worktreeMove: void
   worktreeUnlock: void
-  worktreePrune: void
+  worktreePrune: PrunedWorktree[]
   submoduleUpdate: void
   merge: MergeOutcome
   mergeAbort: void
@@ -328,7 +406,7 @@ export interface GitResults {
   lsFilesUnmerged: UnmergedEntry[]
   checkoutSide: void
   checkout: void
-  remote: string[]
+  remotes: string[]
   remoteGetUrl: string | null
   remoteGetUrls: string[]
   remoteHead: string | null
@@ -338,6 +416,32 @@ export interface GitResults {
   gc: void
   raw: CommandResult
   rawBytes: CommandResult<Buffer>
+  statusReport: StatusReport
+  gitPath: string
+  gitPaths: string[]
+  revert: void
+  revertAbort: void
+  revertQuit: void
+  restore: void
+  commitPaths: string[]
+  shortSha: string | null
+  logOneline: string[]
+  objectFormat: ObjectFormat
+  hashObjectFile: string
+  configAdd: void
+  configUnsetAll: boolean
+  configGetRegexp: ConfigEntry[]
+  worktreeLock: void
+  revListCount: number
+  reflog: ReflogEntry[]
+  checkoutIndex: void
+  pull: void
+  maintenanceRun: void
+  submoduleSync: void
+  mergeBaseIndependent: string[]
+  mergeBaseOctopus: string | null
+  rmCached: void
+  remotesWithUrls: RemoteUrls[]
 }
 
 /** Every request kind, as a union of string literals. */
@@ -470,6 +574,8 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
       return v.diffText(request.rev, request)
     case 'diffAddedFile':
       return v.diffAddedFile(request.relPath, request)
+    case 'diffNoIndex':
+      return v.diffNoIndex(request.a, request.b, request)
     case 'fetch':
       return v.fetch(request.remote, request.refspec, request)
     case 'fetchMany':
@@ -507,7 +613,7 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
     case 'worktreeUnlock':
       return v.worktreeUnlock(request.path)
     case 'worktreePrune':
-      return v.worktreePrune()
+      return v.worktreePrune(request)
     case 'submoduleUpdate':
       return v.submoduleUpdate()
     case 'merge':
@@ -528,8 +634,8 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
       return v.checkoutSide(request.side, request.paths)
     case 'checkout':
       return v.checkout(request.ref, request)
-    case 'remote':
-      return v.remote()
+    case 'remotes':
+      return v.remotes()
     case 'remoteGetUrl':
       return v.remoteGetUrl(request.name, request)
     case 'remoteGetUrls':
@@ -544,6 +650,58 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
       return v.remoteSetBranches(request.remote, request.branches, request)
     case 'gc':
       return v.gc(request)
+    case 'statusReport':
+      return v.statusReport(request)
+    case 'gitPath':
+      return v.gitPath(request.name)
+    case 'gitPaths':
+      return v.gitPaths(request.names)
+    case 'revert':
+      return v.revert(request.rev, request)
+    case 'revertAbort':
+      return v.revertAbort()
+    case 'revertQuit':
+      return v.revertQuit()
+    case 'restore':
+      return v.restore(request.paths, request)
+    case 'commitPaths':
+      return v.commitPaths(request.rev)
+    case 'shortSha':
+      return v.shortSha(request.rev, request)
+    case 'logOneline':
+      return v.logOneline(request)
+    case 'objectFormat':
+      return v.objectFormat()
+    case 'hashObjectFile':
+      return v.hashObjectFile(request.path, request)
+    case 'configAdd':
+      return v.configAdd(request.key, request.value, request)
+    case 'configUnsetAll':
+      return v.configUnsetAll(request.key, request)
+    case 'configGetRegexp':
+      return v.configGetRegexp(request.pattern, request)
+    case 'worktreeLock':
+      return v.worktreeLock(request.path, request)
+    case 'revListCount':
+      return v.revListCount(request)
+    case 'reflog':
+      return v.reflog(request.ref, request)
+    case 'checkoutIndex':
+      return v.checkoutIndex(request.paths, request)
+    case 'pull':
+      return v.pull(request.remote, request.refspec, request)
+    case 'maintenanceRun':
+      return v.maintenanceRun(request)
+    case 'submoduleSync':
+      return v.submoduleSync(request)
+    case 'mergeBaseIndependent':
+      return v.mergeBaseIndependent(request.revs)
+    case 'mergeBaseOctopus':
+      return v.mergeBaseOctopus(request.revs)
+    case 'rmCached':
+      return v.rmCached(request.paths, request)
+    case 'remotesWithUrls':
+      return v.remotesWithUrls()
     case 'raw': {
       const verb: GitVerb<CommandResult> = {
         argv: request.argv,
@@ -591,9 +749,21 @@ export function cliBackend(
     /**
      * Entries merged over the parent environment on every call this backend
      * makes, under any per-call `env`. Use it to set an identity or a
-     * `GIT_SSH_COMMAND` once, instead of passing it on every call.
+     * `GIT_SSH_COMMAND` once, instead of passing it on every call. An
+     * `undefined` value removes the variable from git's environment.
      */
-    env?: Record<string, string> | undefined
+    env?: GitEnv | undefined
+    /**
+     * `-c <key>=<value>` settings added to every call, before the call's own
+     * `config`. A bad key throws a `TypeError` here.
+     */
+    config?: readonly GitConfigEntry[] | undefined
+    /** The default time limit for every call; a call's `timeoutMs` replaces it. */
+    timeoutMs?: number | undefined
+    /** The default `processGroup` for every call; a call's own value replaces it. */
+    processGroup?: boolean | undefined
+    /** The default `killTree` for every call; a call's own value replaces it. */
+    killTree?: boolean | undefined
     /**
      * Pins the git version: `'2.55.0'`, or a whole `git version …` line.
      * Version-gated requests then use it and never run `git --version`, and
@@ -619,7 +789,9 @@ export function cliBackend(
           report,
         })
       : Promise.resolve(pinned)
-  const prefix = repoPrefix(opts.gitDir, opts.workTree)
+  const repo = repoPrefix(opts.gitDir, opts.workTree)
+  // Checked here, so a bad key fails where the backend is built.
+  const baseConfig = configPrefix(opts.config)
   return {
     async execute<R extends GitRequest>(
       cwd: string,
@@ -627,8 +799,14 @@ export function cliBackend(
       callOpts: GitCallOptions = {},
     ): Promise<GitResults[R['kind']]> {
       const runOpts: AsyncCommandRunOptions = { cwd }
-      if (callOpts.timeoutMs !== undefined) runOpts.timeoutMs = callOpts.timeoutMs
+      const timeoutMs = callOpts.timeoutMs ?? opts.timeoutMs
+      if (timeoutMs !== undefined) runOpts.timeoutMs = timeoutMs
       if (callOpts.signal !== undefined) runOpts.signal = callOpts.signal
+      const processGroup = callOpts.processGroup ?? opts.processGroup
+      if (processGroup !== undefined) runOpts.processGroup = processGroup
+      const killTree = callOpts.killTree ?? opts.killTree
+      if (killTree !== undefined) runOpts.killTree = killTree
+      const prefix = [...repo, ...baseConfig, ...configPrefix(callOpts.config)]
       if (callOpts.maxOutputBytes !== undefined) runOpts.maxOutputBytes = callOpts.maxOutputBytes
       // Per-call entries win over the backend's, matching `Git`.
       const env = mergeEnv(opts.env, callOpts.env)

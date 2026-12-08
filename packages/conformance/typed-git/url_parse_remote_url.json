@@ -1,0 +1,1594 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "url_parse_remote_url": {
+      "description": "`parseRemoteUrl(url)`: the host, port, owner and repository of a git remote URL, or null.",
+      "cases": [
+        {
+          "name": "\"git@github.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets\"",
+          "input": {
+            "url": "https://github.com/acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"http://github.com/acme/widgets\"",
+          "input": {
+            "url": "http://github.com/acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git@github.com:22/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@github.com:22/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git@ssh.github.com:443/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@ssh.github.com:443/acme/widgets.git"
+          },
+          "expect": {
+            "host": "ssh.github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git+ssh://git@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "git+ssh://git@github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh+git://git@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "ssh+git://git@github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git://github.com/acme/widgets.git\"",
+          "input": {
+            "url": "git://github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"github:acme/widgets\"",
+          "input": {
+            "url": "github:acme/widgets"
+          },
+          "expect": {
+            "host": "github",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"acme/widgets\"",
+          "input": {
+            "url": "acme/widgets"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://www.github.com/acme/widgets\"",
+          "input": {
+            "url": "https://www.github.com/acme/widgets"
+          },
+          "expect": {
+            "host": "www.github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://GitHub.com/Acme/Widgets.git\"",
+          "input": {
+            "url": "https://GitHub.com/Acme/Widgets.git"
+          },
+          "expect": {
+            "host": "GitHub.com",
+            "port": null,
+            "owner": "Acme",
+            "repo": "Widgets"
+          }
+        },
+        {
+          "name": "\"https://notssh.github.com.example/acme/widgets\"",
+          "input": {
+            "url": "https://notssh.github.com.example/acme/widgets"
+          },
+          "expect": {
+            "host": "notssh.github.com.example",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/group/sub/project.git\"",
+          "input": {
+            "url": "https://gitlab.com/group/sub/project.git"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "sub",
+            "repo": "project"
+          }
+        },
+        {
+          "name": "\"git@gitlab.com:group/sub/project.git\"",
+          "input": {
+            "url": "git@gitlab.com:group/sub/project.git"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "sub",
+            "repo": "project"
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/acme/widgets\"",
+          "input": {
+            "url": "https://gitlab.com/acme/widgets"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"gitlab:acme/widgets\"",
+          "input": {
+            "url": "gitlab:acme/widgets"
+          },
+          "expect": {
+            "host": "gitlab",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://bitbucket.org/acme/widgets.git\"",
+          "input": {
+            "url": "https://bitbucket.org/acme/widgets.git"
+          },
+          "expect": {
+            "host": "bitbucket.org",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@bitbucket.org:acme/widgets.git\"",
+          "input": {
+            "url": "git@bitbucket.org:acme/widgets.git"
+          },
+          "expect": {
+            "host": "bitbucket.org",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://gist.github.com/acme/0123456789abcdef\"",
+          "input": {
+            "url": "https://gist.github.com/acme/0123456789abcdef"
+          },
+          "expect": {
+            "host": "gist.github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "0123456789abcdef"
+          }
+        },
+        {
+          "name": "\"https://git.example.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://git.example.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "git.example.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://git.example.com:8443/acme/widgets.git\"",
+          "input": {
+            "url": "https://git.example.com:8443/acme/widgets.git"
+          },
+          "expect": {
+            "host": "git.example.com",
+            "port": 8443,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@git.example.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@git.example.com:acme/widgets.git"
+          },
+          "expect": {
+            "host": "git.example.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git@git.example.com:2222/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@git.example.com:2222/acme/widgets.git"
+          },
+          "expect": {
+            "host": "git.example.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git.example.com/acme/widgets\"",
+          "input": {
+            "url": "ssh://git.example.com/acme/widgets"
+          },
+          "expect": {
+            "host": "git.example.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@work:acme/widgets.git\"",
+          "input": {
+            "url": "git@work:acme/widgets.git"
+          },
+          "expect": {
+            "host": "work",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"work:acme/widgets.git\"",
+          "input": {
+            "url": "work:acme/widgets.git"
+          },
+          "expect": {
+            "host": "work",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://user:token@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:token@github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git#main\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git#main"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets.git#main"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets#v1.2.3\"",
+          "input": {
+            "url": "https://github.com/acme/widgets#v1.2.3"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets#v1.2.3"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git#feature/x\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git#feature/x"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "widgets.git#feature",
+            "repo": "x"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme\"",
+          "input": {
+            "url": "https://github.com/acme"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://github.com/\"",
+          "input": {
+            "url": "https://github.com/"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/tree/main\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/tree/main"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "tree",
+            "repo": "main"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git.git\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets.git"
+          }
+        },
+        {
+          "name": "\"/srv/git/widgets.git\"",
+          "input": {
+            "url": "/srv/git/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"./widgets\"",
+          "input": {
+            "url": "./widgets"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"../widgets.git\"",
+          "input": {
+            "url": "../widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"file:///srv/git/widgets.git\"",
+          "input": {
+            "url": "file:///srv/git/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"C:\\\\repos\\\\widgets\"",
+          "input": {
+            "url": "C:\\repos\\widgets"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"widgets\"",
+          "input": {
+            "url": "widgets"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"\"",
+          "input": {
+            "url": ""
+          },
+          "expect": null
+        },
+        {
+          "name": "\"   \"",
+          "input": {
+            "url": "   "
+          },
+          "expect": null
+        },
+        {
+          "name": "\" git@github.com:acme/widgets.git \"",
+          "input": {
+            "url": " git@github.com:acme/widgets.git "
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/wid gets\"",
+          "input": {
+            "url": "https://github.com/acme/wid gets"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "wid gets"
+          }
+        },
+        {
+          "name": "\"https://github.com/ac%20me/widgets\"",
+          "input": {
+            "url": "https://github.com/ac%20me/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "ac%20me",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://[::1]/acme/widgets.git\"",
+          "input": {
+            "url": "https://[::1]/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"ssh://git@[::1]:2222/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@[::1]:2222/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"git@[::1]:acme/widgets.git\"",
+          "input": {
+            "url": "git@[::1]:acme/widgets.git"
+          },
+          "expect": {
+            "host": "[",
+            "port": null,
+            "owner": ":1]:acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://github.com:443/acme/widgets\"",
+          "input": {
+            "url": "https://github.com:443/acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": 443,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"HTTPS://GITHUB.COM/acme/widgets\"",
+          "input": {
+            "url": "HTTPS://GITHUB.COM/acme/widgets"
+          },
+          "expect": {
+            "host": "GITHUB.COM",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://github.com/acme/widgets\"",
+          "input": {
+            "url": "ssh://github.com/acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@github.com:/acme/widgets.git\"",
+          "input": {
+            "url": "git@github.com:/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git/\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git/"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme\"",
+          "input": {
+            "url": "git@github.com:acme"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://github.com/acme/widgets?tab=readme\"",
+          "input": {
+            "url": "https://github.com/acme/widgets?tab=readme"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets?tab=readme"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/.github\"",
+          "input": {
+            "url": "https://github.com/acme/.github"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": ".github"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.js\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.js"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets.js"
+          }
+        },
+        {
+          "name": "\"https://dev.azure.com/acme/project/_git/widgets\"",
+          "input": {
+            "url": "https://dev.azure.com/acme/project/_git/widgets"
+          },
+          "expect": {
+            "host": "dev.azure.com",
+            "port": null,
+            "owner": "_git",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@ssh.dev.azure.com:v3/acme/project/widgets\"",
+          "input": {
+            "url": "git@ssh.dev.azure.com:v3/acme/project/widgets"
+          },
+          "expect": {
+            "host": "ssh.dev.azure.com",
+            "port": null,
+            "owner": "project",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://sr.ht/~acme/widgets\"",
+          "input": {
+            "url": "https://sr.ht/~acme/widgets"
+          },
+          "expect": {
+            "host": "sr.ht",
+            "port": null,
+            "owner": "~acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://git.sr.ht/~acme/widgets\"",
+          "input": {
+            "url": "https://git.sr.ht/~acme/widgets"
+          },
+          "expect": {
+            "host": "git.sr.ht",
+            "port": null,
+            "owner": "~acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"mailto:acme@example.com\"",
+          "input": {
+            "url": "mailto:acme@example.com"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"not a url\"",
+          "input": {
+            "url": "not a url"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"github:acme/widgets#v1\"",
+          "input": {
+            "url": "github:acme/widgets#v1"
+          },
+          "expect": {
+            "host": "github",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets#v1"
+          }
+        },
+        {
+          "name": "\"gitlab:group/sub/repo\"",
+          "input": {
+            "url": "gitlab:group/sub/repo"
+          },
+          "expect": {
+            "host": "gitlab",
+            "port": null,
+            "owner": "sub",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "\"bitbucket:team/repo\"",
+          "input": {
+            "url": "bitbucket:team/repo"
+          },
+          "expect": {
+            "host": "bitbucket",
+            "port": null,
+            "owner": "team",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "\"sourcehut:~u/r\"",
+          "input": {
+            "url": "sourcehut:~u/r"
+          },
+          "expect": {
+            "host": "sourcehut",
+            "port": null,
+            "owner": "~u",
+            "repo": "r"
+          }
+        },
+        {
+          "name": "\"gist:abc123\"",
+          "input": {
+            "url": "gist:abc123"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"git+https://github.com/acme/widgets.git\"",
+          "input": {
+            "url": "git+https://github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@github.acme.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@github.acme.com:acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.acme.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://github.acme.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://github.acme.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.acme.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://GitHub.Acme.com/acme/widgets\"",
+          "input": {
+            "url": "https://GitHub.Acme.com/acme/widgets"
+          },
+          "expect": {
+            "host": "GitHub.Acme.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@forge.example.com:team/app.git\"",
+          "input": {
+            "url": "git@forge.example.com:team/app.git"
+          },
+          "expect": {
+            "host": "forge.example.com",
+            "port": null,
+            "owner": "team",
+            "repo": "app"
+          }
+        },
+        {
+          "name": "\"https://forge.example.com:3000/team/app.git\"",
+          "input": {
+            "url": "https://forge.example.com:3000/team/app.git"
+          },
+          "expect": {
+            "host": "forge.example.com",
+            "port": 3000,
+            "owner": "team",
+            "repo": "app"
+          }
+        },
+        {
+          "name": "\"ssh://git@forge.example.com:2222/team/app\"",
+          "input": {
+            "url": "ssh://git@forge.example.com:2222/team/app"
+          },
+          "expect": {
+            "host": "forge.example.com",
+            "port": null,
+            "owner": "team",
+            "repo": "app"
+          }
+        },
+        {
+          "name": "\"https://notgithub.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://notgithub.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "notgithub.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@notgithub.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@notgithub.com:acme/widgets.git"
+          },
+          "expect": {
+            "host": "notgithub.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/acme/platform/api\"",
+          "input": {
+            "url": "https://gitlab.com/acme/platform/api"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "platform",
+            "repo": "api"
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/acme/platform/api.git\"",
+          "input": {
+            "url": "https://gitlab.com/acme/platform/api.git"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "platform",
+            "repo": "api"
+          }
+        },
+        {
+          "name": "\"git@gitlab.com:acme/platform/api.git\"",
+          "input": {
+            "url": "git@gitlab.com:acme/platform/api.git"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "platform",
+            "repo": "api"
+          }
+        },
+        {
+          "name": "\"https://git.example.com/acme/platform/api.git\"",
+          "input": {
+            "url": "https://git.example.com/acme/platform/api.git"
+          },
+          "expect": {
+            "host": "git.example.com",
+            "port": null,
+            "owner": "platform",
+            "repo": "api"
+          }
+        },
+        {
+          "name": "\"/srv/git/repo.git\"",
+          "input": {
+            "url": "/srv/git/repo.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"file:///srv/git/a/b.git\"",
+          "input": {
+            "url": "file:///srv/git/a/b.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://host/only\"",
+          "input": {
+            "url": "https://host/only"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://GITHUB.COM/Acme/Widgets\"",
+          "input": {
+            "url": "https://GITHUB.COM/Acme/Widgets"
+          },
+          "expect": {
+            "host": "GITHUB.COM",
+            "port": null,
+            "owner": "Acme",
+            "repo": "Widgets"
+          }
+        },
+        {
+          "name": "\"git@GitHub.com:Acme/Widgets.git\"",
+          "input": {
+            "url": "git@GitHub.com:Acme/Widgets.git"
+          },
+          "expect": {
+            "host": "GitHub.com",
+            "port": null,
+            "owner": "Acme",
+            "repo": "Widgets"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/pull/12\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/pull/12"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "pull",
+            "repo": "12"
+          }
+        },
+        {
+          "name": "\"https://bitbucket.org/team/repo.git\"",
+          "input": {
+            "url": "https://bitbucket.org/team/repo.git"
+          },
+          "expect": {
+            "host": "bitbucket.org",
+            "port": null,
+            "owner": "team",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "\"git@bitbucket.org:team/repo.git\"",
+          "input": {
+            "url": "git@bitbucket.org:team/repo.git"
+          },
+          "expect": {
+            "host": "bitbucket.org",
+            "port": null,
+            "owner": "team",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "\"https://git.sr.ht/~user/repo\"",
+          "input": {
+            "url": "https://git.sr.ht/~user/repo"
+          },
+          "expect": {
+            "host": "git.sr.ht",
+            "port": null,
+            "owner": "~user",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "\"git@git.sr.ht:~user/repo\"",
+          "input": {
+            "url": "git@git.sr.ht:~user/repo"
+          },
+          "expect": {
+            "host": "git.sr.ht",
+            "port": null,
+            "owner": "~user",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "\"https://gist.github.com/abc123\"",
+          "input": {
+            "url": "https://gist.github.com/abc123"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://www.gitlab.com/g/r.git\"",
+          "input": {
+            "url": "https://www.gitlab.com/g/r.git"
+          },
+          "expect": {
+            "host": "www.gitlab.com",
+            "port": null,
+            "owner": "g",
+            "repo": "r"
+          }
+        },
+        {
+          "name": "\"github-work:acme/widgets.git\"",
+          "input": {
+            "url": "github-work:acme/widgets.git"
+          },
+          "expect": {
+            "host": "github-work",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@github-work:acme/widgets.git\"",
+          "input": {
+            "url": "git@github-work:acme/widgets.git"
+          },
+          "expect": {
+            "host": "github-work",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"C:/src/acme/widgets.git\"",
+          "input": {
+            "url": "C:/src/acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"C:\\\\src\\\\acme\\\\widgets.git\"",
+          "input": {
+            "url": "C:\\src\\acme\\widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"c:acme/widgets.git\"",
+          "input": {
+            "url": "c:acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"git@c:acme/widgets.git\"",
+          "input": {
+            "url": "git@c:acme/widgets.git"
+          },
+          "expect": {
+            "host": "c",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://user:pw@host/a/b/\"",
+          "input": {
+            "url": "https://user:pw@host/a/b/"
+          },
+          "expect": {
+            "host": "host",
+            "port": null,
+            "owner": "a",
+            "repo": "b"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git/\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git/"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"github.com:acme/widgets.git\"",
+          "input": {
+            "url": "github.com:acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git@git.example.com:2222/owner/repo.git\"",
+          "input": {
+            "url": "ssh://git@git.example.com:2222/owner/repo.git"
+          },
+          "expect": {
+            "host": "git.example.com",
+            "port": null,
+            "owner": "owner",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/wid%20gets\"",
+          "input": {
+            "url": "https://github.com/acme/wid%20gets"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "wid%20gets"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git#main\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git#main"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets.git#main"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/blob/main/README.md\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/blob/main/README.md"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "main",
+            "repo": "README.md"
+          }
+        },
+        {
+          "name": "\"git+ssh://git@github-work/acme/widgets.git\"",
+          "input": {
+            "url": "git+ssh://git@github-work/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github-work",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh+git://git@github-work/acme/widgets.git\"",
+          "input": {
+            "url": "ssh+git://git@github-work/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github-work",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"user@host/owner/repo\"",
+          "input": {
+            "url": "user@host/owner/repo"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://user@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://user@github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"  git@github.com:acme/widgets.git  \"",
+          "input": {
+            "url": "  git@github.com:acme/widgets.git  "
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://github.com:8443/acme/widgets.git\"",
+          "input": {
+            "url": "https://github.com:8443/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": 8443,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets\"",
+          "input": {
+            "url": "git@github.com:acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/g/r/-/tree/main\"",
+          "input": {
+            "url": "https://gitlab.com/g/r/-/tree/main"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "tree",
+            "repo": "main"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git#v1.0.0\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git#v1.0.0"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets.git#v1.0.0"
+          }
+        },
+        {
+          "name": "\"https://[::1]/a/b.git\"",
+          "input": {
+            "url": "https://[::1]/a/b.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"git@[::1]:a/b.git\"",
+          "input": {
+            "url": "git@[::1]:a/b.git"
+          },
+          "expect": {
+            "host": "[",
+            "port": null,
+            "owner": ":1]:a",
+            "repo": "b"
+          }
+        },
+        {
+          "name": "\"https://ex.com/a/b.git?x=1\"",
+          "input": {
+            "url": "https://ex.com/a/b.git?x=1"
+          },
+          "expect": {
+            "host": "ex.com",
+            "port": null,
+            "owner": "a",
+            "repo": "b.git?x=1"
+          }
+        },
+        {
+          "name": "\"https://example.com/a/b%2Fc\"",
+          "input": {
+            "url": "https://example.com/a/b%2Fc"
+          },
+          "expect": {
+            "host": "example.com",
+            "port": null,
+            "owner": "a",
+            "repo": "b%2Fc"
+          }
+        },
+        {
+          "name": "\"acme/widgets/extra\"",
+          "input": {
+            "url": "acme/widgets/extra"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"./a/b\"",
+          "input": {
+            "url": "./a/b"
+          },
+          "expect": null
+        },
+        {
+          "name": "\".acme/widgets\"",
+          "input": {
+            "url": ".acme/widgets"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"@scope/pkg\"",
+          "input": {
+            "url": "@scope/pkg"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"acme/widgets#feat/x\"",
+          "input": {
+            "url": "acme/widgets#feat/x"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"HTTPS://GitHub.com/acme/widgets\"",
+          "input": {
+            "url": "HTTPS://GitHub.com/acme/widgets"
+          },
+          "expect": {
+            "host": "GitHub.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@gitlab.com:g/s/r.git\"",
+          "input": {
+            "url": "git@gitlab.com:g/s/r.git"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "s",
+            "repo": "r"
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/g/s/r/-/merge_requests/1\"",
+          "input": {
+            "url": "https://gitlab.com/g/s/r/-/merge_requests/1"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "merge_requests",
+            "repo": "1"
+          }
+        },
+        {
+          "name": "\"https://bitbucket.org/team/repo/get/x.tar.gz\"",
+          "input": {
+            "url": "https://bitbucket.org/team/repo/get/x.tar.gz"
+          },
+          "expect": {
+            "host": "bitbucket.org",
+            "port": null,
+            "owner": "get",
+            "repo": "x.tar.gz"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/archive/x.tar.gz\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/archive/x.tar.gz"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "archive",
+            "repo": "x.tar.gz"
+          }
+        },
+        {
+          "name": "\"gitlab:g/r#ref\"",
+          "input": {
+            "url": "gitlab:g/r#ref"
+          },
+          "expect": {
+            "host": "gitlab",
+            "port": null,
+            "owner": "g",
+            "repo": "r#ref"
+          }
+        },
+        {
+          "name": "\"https://git.sr.ht/~u/r/archive/x.tar.gz\"",
+          "input": {
+            "url": "https://git.sr.ht/~u/r/archive/x.tar.gz"
+          },
+          "expect": {
+            "host": "git.sr.ht",
+            "port": null,
+            "owner": "archive",
+            "repo": "x.tar.gz"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/wid@gets.git\"",
+          "input": {
+            "url": "git@github.com:acme/wid@gets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "port": null,
+            "owner": "acme",
+            "repo": "wid@gets"
+          }
+        },
+        {
+          "name": "\"not a git url\"",
+          "input": {
+            "url": "not a git url"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"github:widgets\"",
+          "input": {
+            "url": "github:widgets"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"acme/widgets#v1\"",
+          "input": {
+            "url": "acme/widgets#v1"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://gist.github.com/alice/abc123\"",
+          "input": {
+            "url": "https://gist.github.com/alice/abc123"
+          },
+          "expect": {
+            "host": "gist.github.com",
+            "port": null,
+            "owner": "alice",
+            "repo": "abc123"
+          }
+        },
+        {
+          "name": "\"git@gitlab.com:group/sub/app.git\"",
+          "input": {
+            "url": "git@gitlab.com:group/sub/app.git"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "port": null,
+            "owner": "sub",
+            "repo": "app"
+          }
+        },
+        {
+          "name": "\"https://bitbucket.org/a/b#dev\"",
+          "input": {
+            "url": "https://bitbucket.org/a/b#dev"
+          },
+          "expect": {
+            "host": "bitbucket.org",
+            "port": null,
+            "owner": "a",
+            "repo": "b#dev"
+          }
+        },
+        {
+          "name": "\"https://git.sr.ht/~u/proj\"",
+          "input": {
+            "url": "https://git.sr.ht/~u/proj"
+          },
+          "expect": {
+            "host": "git.sr.ht",
+            "port": null,
+            "owner": "~u",
+            "repo": "proj"
+          }
+        },
+        {
+          "name": "\"sourcehut:~u/proj\"",
+          "input": {
+            "url": "sourcehut:~u/proj"
+          },
+          "expect": {
+            "host": "sourcehut",
+            "port": null,
+            "owner": "~u",
+            "repo": "proj"
+          }
+        },
+        {
+          "name": "\"github:acme/widgets#feat/x\"",
+          "input": {
+            "url": "github:acme/widgets#feat/x"
+          },
+          "expect": {
+            "host": "github",
+            "port": null,
+            "owner": "widgets#feat",
+            "repo": "x"
+          }
+        },
+        {
+          "name": "\"https://ghe.example.com/o/r\"",
+          "input": {
+            "url": "https://ghe.example.com/o/r"
+          },
+          "expect": {
+            "host": "ghe.example.com",
+            "port": null,
+            "owner": "o",
+            "repo": "r"
+          }
+        }
+      ]
+    }
+  }
+}

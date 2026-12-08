@@ -88,6 +88,7 @@ const CASES: Array<[string, unknown[]]> = [
   ['diffTree', ['-x']],
   ['diffTreeNumstat', ['-x']],
   ['log', [{ rev: '--output=FILE' }]],
+  ['grep', ['TODO', { rev: '-x' }]],
   ['diffNameOnly', [{ rangeArgs: ['--output=FILE'] }]],
   ['diffStat', [{ rangeArgs: ['--output=FILE'] }]],
   ['diffNameStatus', [{ range: '--output=FILE' }]],
@@ -100,6 +101,25 @@ const CASES: Array<[string, unknown[]]> = [
   ['remoteHead', ['--upload-pack=touch FILE']],
   ['configSet', ['--file=/tmp/x', 'a.b']],
   ['configRemoveSection', ['--file=/tmp/x']],
+  ['gitPath', ['--show-toplevel']],
+  ['gitPaths', [['hooks', '--show-toplevel']]],
+  ['revert', ['-x']],
+  ['restore', [['a.md'], { source: '-x' }]],
+  ['lsFiles', [{ withTree: '-x' }]],
+  ['commitPaths', ['-x']],
+  ['shortSha', ['-x']],
+  ['fileBytesAt', ['-x', 'a.md']],
+  ['worktreePrune', [{ expire: '-x' }]],
+  ['configAdd', ['--file=/tmp/x', 'v']],
+  ['configUnsetAll', ['--file=/tmp/x']],
+  ['configGetRegexp', ['--file=/tmp/x']],
+  ['worktreeLock', ['-x']],
+  ['revListCount', [{ rev: '--output=FILE' }]],
+  ['reflog', ['-x']],
+  ['pull', ['--upload-pack=touch FILE']],
+  ['maintenanceRun', [{ tasks: ['-x'] }]],
+  ['mergeBaseIndependent', [['main', '-x']]],
+  ['mergeBaseOctopus', [['main', '-x']]],
 ]
 
 /** The second positional, or an option-borne one, of verbs that take several. */
@@ -134,16 +154,20 @@ const MORE_CASES: Array<[string, unknown[]]> = [
   ['diffNameOnly', [{ rangeArgs: ['main', '-x'] }]],
   ['diffStat', [{ rangeArgs: ['main', '-x'] }]],
   ['forEachRef', [['refs/heads', '-x']]],
+  ['pull', ['origin', ['main', '-x']]],
+  ['revListCount', [{ rev: 'main', notRefs: ['-x'] }]],
 ]
 
 /**
- * The verb names passed to `positional`, `optionalPositional` or `configKey`
- * (which calls `positional`) in `verbs.ts`.
+ * The verb names passed to `positional`, `optionalPositional`, `configKey`,
+ * `logRevs` or `mergeBaseRevs` (which call `positional`) in `verbs.ts`.
  */
 function guardedVerbs(): Set<string> {
   const source = readFileSync(new URL('../src/verbs.ts', import.meta.url), 'utf8')
   const names = [
-    ...source.matchAll(/\b(?:optionalP|p)ositional\(\s*'(\w+)'|\bconfigKey\(\s*'(\w+)'/g),
+    ...source.matchAll(
+      /\b(?:optionalP|p)ositional\(\s*'(\w+)'|\b(?:configKey|logRevs|mergeBaseRevs)\(\s*'(\w+)'/g,
+    ),
   ].map((m) => (m[1] ?? m[2])!)
   return new Set(names)
 }
@@ -152,7 +176,7 @@ describe('leading-dash positionals', () => {
   test('the cases cover every guarded verb in verbs.ts', () => {
     const cased = new Set(CASES.map(([name]) => name))
     expect([...cased].sort()).toEqual([...guardedVerbs()].sort())
-    expect(cased.size).toBe(52)
+    expect(cased.size).toBe(72)
   })
 
   test.each([...CASES, ...MORE_CASES])('Git.%s refuses before spawning', (name, args) => {
@@ -197,7 +221,7 @@ describe('leading-dash positionals', () => {
     git.fetch('origin', '+refs/heads/*:refs/remotes/origin/*')
     git.revParse('--show-toplevel')
     expect(r.calls).toEqual([
-      ['checkout', 'feature-x'],
+      ['checkout', 'feature-x', '--'],
       ['fetch', 'origin', '+refs/heads/*:refs/remotes/origin/*'],
       ['rev-parse', '--show-toplevel'],
     ])
