@@ -1008,7 +1008,7 @@
       ]
     },
     "render_failure": {
-      "description": "`renderFailure` / `Failure::render`: the line printed for a failure of `kind` with `message` and an optional `hint`, with an optional tool name.",
+      "description": "`renderFailure` / `Failure::render`: the line printed for a failure of `kind` with `message` and an optional `hint`, with an optional tool name. A name or hint that is empty once made safe is left out.",
       "cases": [
         {
           "name": "the message, then the hint",
@@ -1137,6 +1137,18 @@
           },
           "expect": {
             "line": "boom Check it.\n"
+          }
+        },
+        {
+          "name": "a hint of controls alone is left out",
+          "input": {
+            "kind": "not-found",
+            "message": "boom",
+            "hint": "\u001b[31m",
+            "name": "tool"
+          },
+          "expect": {
+            "line": "tool: boom\n"
           }
         }
       ]

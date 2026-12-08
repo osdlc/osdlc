@@ -135,8 +135,9 @@ impl Failure {
     }
 
     /// The one line a CLI prints for this failure: `<name>: <message> <hint>`
-    /// with a newline, made safe as [`render_error`] makes it. Only the message
-    /// and hint show; the raw detail is left to a caller that wants it.
+    /// with a newline, made safe as [`render_error`] makes it. A hint that is
+    /// empty once made safe is left out. Only the message and hint show; the
+    /// raw detail is left to a caller that wants it.
     pub fn render(&self, name: Option<&str>) -> String {
         error_line(name, &self.message, self.hint.as_deref())
     }
@@ -162,9 +163,9 @@ fn error_line(name: Option<&str>, message: &str, hint: Option<&str>) -> String {
         line.push_str(": ");
     }
     line.push_str(&safe(message));
-    if let Some(hint) = hint.filter(|h| !h.is_empty()) {
+    if let Some(hint) = hint.map(safe).filter(|h| !h.is_empty()) {
         line.push(' ');
-        line.push_str(&safe(hint));
+        line.push_str(&hint);
     }
     line.push('\n');
     line
@@ -293,6 +294,8 @@ mod tests {
             f.render(Some("\u{1b}]0;t\u{7}\u{202e}")),
             "boom Check it.\n"
         );
+        let f = Failure::new("not-found", "boom").with_hint("\u{1b}[31m");
+        assert_eq!(f.render(Some("tool")), "tool: boom\n");
     }
 
     #[test]

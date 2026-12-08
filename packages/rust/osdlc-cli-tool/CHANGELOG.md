@@ -32,8 +32,9 @@ which goes to 0.25.0 for `reveal` and `revealLine`.
 - `ErrorDocument::new` trims `U+FEFF` from a hint, as the TypeScript twin does.
 - `render_error` and `Failure::render` leave out the `<name>: ` prefix when
   the name is empty once its controls are removed, as for a name that is only
-  an escape sequence. Before, the line started with `: `. The TypeScript twin
-  has the same fix.
+  an escape sequence. Before, the line started with `: `. `Failure::render`
+  likewise leaves out a hint that is empty once safe, where it used to leave
+  a trailing space. The TypeScript twin has the same fixes.
 
 ### Other
 

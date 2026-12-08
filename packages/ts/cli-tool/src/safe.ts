@@ -5,7 +5,6 @@
 
 import { stripControls } from '@osdlc/ux'
 
-// `reveal` and `revealLine` are ux's, re-exported from the root entry.
 export { reveal, revealLine } from '@osdlc/ux'
 
 /**

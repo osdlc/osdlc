@@ -111,8 +111,8 @@ export function renderError(message: string, name?: string): string {
 
 /**
  * The one line a CLI prints for a failure: `<name>: <message> <hint>`, with a
- * newline, made safe as {@link renderError} makes it. Only the message and
- * hint show. The raw `detail` is left to a caller that wants it, since this
+ * newline, made safe as {@link renderError} makes it. A hint that is empty
+ * once made safe is left out. Only the message and hint show. The raw `detail` is left to a caller that wants it, since this
  * package has no verbose switch of its own.
  */
 export function renderFailure(failure: Failure, name?: string): string {
@@ -128,7 +128,8 @@ export function renderFailure(failure: Failure, name?: string): string {
 function errorLine(name: string | undefined, message: string, hint: string | undefined): string {
   const safeName = name === undefined ? '' : safe(name)
   const named = safeName === '' ? '' : `${safeName}: `
-  const hinted = hint === undefined || hint === '' ? '' : ` ${safe(hint)}`
+  const safeHint = hint === undefined ? '' : safe(hint)
+  const hinted = safeHint === '' ? '' : ` ${safeHint}`
   return `${named}${safe(message)}${hinted}\n`
 }
 
