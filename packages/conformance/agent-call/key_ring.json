@@ -1,0 +1,496 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "key_ring": {
+      "description": "callWithKeys over one KeyRing, a call at a time. `calls` lists, per call, what each run in turn gives: null for success, \"failed\" for a failure with no cause, or the FailureCause of a failed run. Each call gives the env every run got, the position of the key the last run used (null when nothing ran), the keys it passed over, whether the ring is exhausted, and the last run's `ok` and cause (null when nothing ran).",
+      "cases": [
+        {
+          "name": "the first key works",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [
+              "k1",
+              "k2"
+            ],
+            "calls": [
+              [
+                null
+              ]
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                }
+              ],
+              "position": 1,
+              "passedOver": [],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "a rejected key is passed over",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [
+              "k1",
+              "k2"
+            ],
+            "calls": [
+              [
+                {
+                  "kind": "auth"
+                },
+                null
+              ]
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                },
+                {
+                  "ANTHROPIC_API_KEY": "k2"
+                }
+              ],
+              "position": 2,
+              "passedOver": [
+                {
+                  "position": 1,
+                  "cause": "auth"
+                }
+              ],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "a key out of credit is passed over",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [
+              "k1",
+              "k2"
+            ],
+            "calls": [
+              [
+                {
+                  "kind": "quota"
+                },
+                null
+              ]
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                },
+                {
+                  "ANTHROPIC_API_KEY": "k2"
+                }
+              ],
+              "position": 2,
+              "passedOver": [
+                {
+                  "position": 1,
+                  "cause": "quota"
+                }
+              ],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "a rate limit does not retire the key",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [
+              "k1",
+              "k2"
+            ],
+            "calls": [
+              [
+                {
+                  "kind": "rate-limit",
+                  "resetAt": null,
+                  "limit": "usage limit"
+                }
+              ],
+              [
+                null
+              ]
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                }
+              ],
+              "position": 1,
+              "passedOver": [],
+              "exhausted": false,
+              "ok": false,
+              "lastCause": {
+                "kind": "rate-limit",
+                "resetAt": null,
+                "limit": "usage limit"
+              }
+            },
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                }
+              ],
+              "position": 1,
+              "passedOver": [],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "a failure with no cause does not retire the key",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [
+              "k1",
+              "k2"
+            ],
+            "calls": [
+              [
+                "failed"
+              ],
+              [
+                null
+              ]
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                }
+              ],
+              "position": 1,
+              "passedOver": [],
+              "exhausted": false,
+              "ok": false,
+              "lastCause": null
+            },
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                }
+              ],
+              "position": 1,
+              "passedOver": [],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "a retired key stays retired on the next call",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [
+              "k1",
+              "k2",
+              "k3"
+            ],
+            "calls": [
+              [
+                {
+                  "kind": "auth"
+                },
+                null
+              ],
+              [
+                null
+              ]
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                },
+                {
+                  "ANTHROPIC_API_KEY": "k2"
+                }
+              ],
+              "position": 2,
+              "passedOver": [
+                {
+                  "position": 1,
+                  "cause": "auth"
+                }
+              ],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            },
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k2"
+                }
+              ],
+              "position": 2,
+              "passedOver": [],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "every key fails, then nothing runs",
+          "input": {
+            "variable": "OPENAI_API_KEY",
+            "keys": [
+              "k1",
+              "k2"
+            ],
+            "calls": [
+              [
+                {
+                  "kind": "auth"
+                },
+                {
+                  "kind": "quota"
+                }
+              ],
+              []
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "OPENAI_API_KEY": "k1"
+                },
+                {
+                  "OPENAI_API_KEY": "k2"
+                }
+              ],
+              "position": 2,
+              "passedOver": [
+                {
+                  "position": 1,
+                  "cause": "auth"
+                },
+                {
+                  "position": 2,
+                  "cause": "quota"
+                }
+              ],
+              "exhausted": true,
+              "ok": false,
+              "lastCause": {
+                "kind": "quota"
+              }
+            },
+            {
+              "envs": [],
+              "position": null,
+              "passedOver": [],
+              "exhausted": true,
+              "ok": null,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "the last working key runs out on a later call",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [
+              "k1",
+              "k2"
+            ],
+            "calls": [
+              [
+                {
+                  "kind": "auth"
+                },
+                null
+              ],
+              [
+                {
+                  "kind": "quota"
+                }
+              ],
+              []
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                },
+                {
+                  "ANTHROPIC_API_KEY": "k2"
+                }
+              ],
+              "position": 2,
+              "passedOver": [
+                {
+                  "position": 1,
+                  "cause": "auth"
+                }
+              ],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            },
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k2"
+                }
+              ],
+              "position": 2,
+              "passedOver": [
+                {
+                  "position": 2,
+                  "cause": "quota"
+                }
+              ],
+              "exhausted": true,
+              "ok": false,
+              "lastCause": {
+                "kind": "quota"
+              }
+            },
+            {
+              "envs": [],
+              "position": null,
+              "passedOver": [],
+              "exhausted": true,
+              "ok": null,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "no keys: nothing runs",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [],
+            "calls": [
+              []
+            ]
+          },
+          "expect": [
+            {
+              "envs": [],
+              "position": null,
+              "passedOver": [],
+              "exhausted": true,
+              "ok": null,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "the spec's own env is kept, and the key wins over the same name",
+          "input": {
+            "variable": "CURSOR_API_KEY",
+            "keys": [
+              "k1"
+            ],
+            "specEnv": {
+              "CURSOR_API_KEY": "stale",
+              "OTHER": "x"
+            },
+            "calls": [
+              [
+                null
+              ]
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "CURSOR_API_KEY": "k1",
+                  "OTHER": "x"
+                }
+              ],
+              "position": 1,
+              "passedOver": [],
+              "exhausted": false,
+              "ok": true,
+              "lastCause": null
+            }
+          ]
+        },
+        {
+          "name": "a failed run after a passed-over key is returned as it is",
+          "input": {
+            "variable": "ANTHROPIC_API_KEY",
+            "keys": [
+              "k1",
+              "k2"
+            ],
+            "calls": [
+              [
+                {
+                  "kind": "quota"
+                },
+                "failed"
+              ]
+            ]
+          },
+          "expect": [
+            {
+              "envs": [
+                {
+                  "ANTHROPIC_API_KEY": "k1"
+                },
+                {
+                  "ANTHROPIC_API_KEY": "k2"
+                }
+              ],
+              "position": 2,
+              "passedOver": [
+                {
+                  "position": 1,
+                  "cause": "quota"
+                }
+              ],
+              "exhausted": false,
+              "ok": false,
+              "lastCause": null
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
