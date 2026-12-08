@@ -240,6 +240,52 @@ describe('revertOnly', () => {
     expect(fx.git.statusPorcelain()).toEqual([])
     expect(fx.git.repoState().reverting).toBe(false)
   })
+
+  test("a revert git refuses changes nothing, and the user's unstaged edit stays", async () => {
+    for (const client of ['sync', 'async'] as const) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': 'one\n' })
+      const bad = fx.commit('bad', { 'a.md': 'two\n' })
+      writeFileSync(join(fx.dir, 'a.md'), 'my edit\n')
+      const run =
+        client === 'sync'
+          ? async () => fx.git.revertOnly(bad, 'Revert bad')
+          : () => asyncAt(fx.dir).revertOnly(bad, 'Revert bad')
+      await expect(run(), client).rejects.toThrow(FailureError)
+      expect(readFileSync(join(fx.dir, 'a.md'), 'utf8'), client).toBe('my edit\n')
+      expect(fx.git.resolveRef('HEAD'), client).toBe(bad)
+    }
+  })
+
+  test('from a subdirectory: commits the paths from the top level, and rolls back there', async () => {
+    for (const client of ['sync', 'async'] as const) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': 'a\n', 'sub/b.md': 'b\n' })
+      const bad = fx.commit('bad', { 'a.md': 'broken\n', 'sub/b.md': 'broken\n' })
+      const sub = join(fx.dir, 'sub')
+      const sha =
+        client === 'sync'
+          ? fx.git.at(sub).revertOnly(bad, 'Revert bad')
+          : await asyncAt(sub).revertOnly(bad, 'Revert bad')
+      expect(sha, client).toBe(fx.git.resolveRef('HEAD'))
+      expect(fx.git.commitPaths('HEAD').sort(), client).toEqual(['a.md', 'sub/b.md'])
+      expect(fx.git.statusPorcelain(), client).toEqual([])
+
+      // A commit that fails is rolled back at the top level too.
+      const again = fx.commit('bad again', { 'a.md': 'broken\n', 'sub/b.md': 'broken\n' })
+      writeFileSync(join(fx.dir, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 1\n', {
+        mode: 0o755,
+      })
+      const run =
+        client === 'sync'
+          ? async () => fx.git.at(sub).revertOnly(again, 'Revert again')
+          : () => asyncAt(sub).revertOnly(again, 'Revert again')
+      await expect(run(), client).rejects.toThrow(FailureError)
+      expect(fx.git.resolveRef('HEAD'), client).toBe(again)
+      expect(fx.git.statusPorcelain(), client).toEqual([])
+      expect(fx.git.repoState().reverting, client).toBe(false)
+    }
+  })
 })
 
 describe('upstreamOfHead and pushUpstream', () => {

@@ -302,6 +302,50 @@ fn a_failed_revert_only_puts_the_paths_back_as_head_has_them() {
     assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(empty));
 }
 
+#[test]
+fn a_revert_only_git_refuses_keeps_the_unstaged_edit() {
+    let fx = repo();
+    let git = fx.git();
+    fx.commit("base", &[("a.md", "one\n")]).unwrap();
+    let bad = fx.commit("bad", &[("a.md", "two\n")]).unwrap();
+    write(fx.dir(), "a.md", "my edit\n");
+
+    assert!(git.revert_only(&bad, "Undo", None).is_err());
+    assert_eq!(
+        fs::read_to_string(fx.dir().join("a.md")).unwrap(),
+        "my edit\n"
+    );
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(bad));
+}
+
+#[test]
+fn revert_only_from_a_subdirectory_commits_and_rolls_back_at_the_top_level() {
+    let fx = repo();
+    let git = fx.git();
+    fx.commit("base", &[("a.md", "a\n"), ("sub/b.md", "b\n")])
+        .unwrap();
+    let bad = fx
+        .commit("bad", &[("a.md", "x\n"), ("sub/b.md", "x\n")])
+        .unwrap();
+    let sub = git.at(fx.dir().join("sub"));
+
+    let sha = sub.revert_only(&bad, "Undo", None).unwrap();
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), sha);
+    assert_eq!(out(git, &["status", "--porcelain"]), "");
+    assert_eq!(fs::read_to_string(fx.dir().join("a.md")).unwrap(), "a\n");
+
+    let again = fx
+        .commit("bad again", &[("a.md", "x\n"), ("sub/b.md", "x\n")])
+        .unwrap();
+    let hooks = fx.dir().join(".git/test-hooks");
+    write(&hooks, "pre-commit", "#!/bin/sh\nexit 1\n");
+    make_executable(&hooks.join("pre-commit"));
+    let hooked = sub.with_call(&typed_git::CallOptions::new().config("core.hooksPath", &hooks));
+    assert!(hooked.revert_only(&again, "Undo", None).is_err());
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(again));
+    assert_eq!(out(git, &["status", "--porcelain"]), "");
+}
+
 // ── config and branches ─────────────────────────────────────────────────────
 
 #[test]

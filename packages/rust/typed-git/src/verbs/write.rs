@@ -832,7 +832,10 @@ impl Git {
     /// answers the new commit's sha. Other staged changes stay staged and
     /// out of the commit. `author` is `Name <email>`; `None` commits as the
     /// configured identity. Every path is read literally
-    /// (`GIT_LITERAL_PATHSPECS=1`), so `*.md` names that file only.
+    /// (`GIT_LITERAL_PATHSPECS=1`), so `*.md` names that file only, and from
+    /// this client's directory, as git reads it: from a subdirectory, pass
+    /// them relative to it, or use a client [`at`](Self::at) the
+    /// [`top_level`](Self::top_level) for paths from the top level.
     ///
     /// Runs [`commit`](Self::commit) with the paths, then
     /// `rev-parse --verify --quiet HEAD`. Every path must be known to git
@@ -870,14 +873,21 @@ impl Git {
     /// [`commit_paths`](Self::commit_paths).
     ///
     /// Runs `revert --no-edit --no-commit`, then
-    /// [`commit_only`](Self::commit_only) on those paths. When the revert or
-    /// its commit fails, the stopped revert is cleared (`revert --quit`) and
-    /// those paths are put back as HEAD has them
+    /// [`commit_only`](Self::commit_only) on those paths from the top level
+    /// ([`top_level`](Self::top_level)), as `commit_paths` names them from
+    /// there; so it works from a subdirectory too. When the revert went
+    /// through and the commit failed, or the revert stopped on a conflict
+    /// (exit 1), the stopped revert is cleared (`revert --quit`) and those
+    /// paths are put back as HEAD has them
     /// (`restore --source=HEAD --staged --worktree`, with
-    /// `GIT_LITERAL_PATHSPECS=1`) before the first failure is returned.
+    /// `GIT_LITERAL_PATHSPECS=1`). A revert git refused before changing
+    /// anything (exit 128: local changes it would overwrite, a revert already
+    /// under way) is left alone, so the user's edits stay. Then the first
+    /// failure is returned.
     ///
     /// # Errors
-    /// A refused rev; a failed `diff-tree`, `revert` or commit.
+    /// A refused rev; a failed `diff-tree`, `rev-parse --show-toplevel`,
+    /// `revert` or commit.
     pub fn revert_only(
         &self,
         rev: &str,
@@ -888,11 +898,22 @@ impl Git {
         if paths.is_empty() {
             return Ok(None);
         }
-        let result = self
-            .revert(rev, &RevertOptions::new().no_commit(true))
-            .and_then(|()| self.commit_only(paths.iter().cloned(), message, author));
+        // The paths are from the top level, and literal pathspecs refuse `:/`.
+        let root = match self.top_level()? {
+            Some(top) => self.at(top),
+            None => self.clone(),
+        };
+        if let Err(failure) = self.revert(rev, &RevertOptions::new().no_commit(true)) {
+            // A conflict (exit 1) applied what it could; any other refusal
+            // exits 128 before it changes anything.
+            if failure.exit_code() == Some(1) {
+                root.restore_to_head(&paths);
+            }
+            return Err(failure);
+        }
+        let result = root.commit_only(paths.iter().cloned(), message, author);
         if result.is_err() {
-            self.restore_to_head(&paths);
+            root.restore_to_head(&paths);
         }
         result.map(Some)
     }
@@ -1315,6 +1336,10 @@ mod tests {
             FakeRunner::new()
                 .answer(paths, CommandResult::exited(0).stdout("a.md\0b c.md\0"))
                 .answer(
+                    "rev-parse --show-toplevel",
+                    CommandResult::exited(0).stdout("/repo\n"),
+                )
+                .answer(
                     "revert --no-edit --no-commit next",
                     CommandResult::exited(0),
                 )
@@ -1338,7 +1363,7 @@ mod tests {
         // The paths are read as git printed them: only the commit is literal.
         assert_eq!(env_of(&runner, 0, "GIT_LITERAL_PATHSPECS"), None);
         assert_eq!(
-            env_of(&runner, 2, "GIT_LITERAL_PATHSPECS"),
+            env_of(&runner, 3, "GIT_LITERAL_PATHSPECS"),
             Some(Some("1".into()))
         );
     }
@@ -1349,6 +1374,10 @@ mod tests {
         let runner = Arc::new(
             FakeRunner::new()
                 .answer(paths, CommandResult::exited(0).stdout("a.md\0new.md\0"))
+                .answer(
+                    "rev-parse --show-toplevel",
+                    CommandResult::exited(0).stdout("/repo\n"),
+                )
                 .answer("revert --no-edit --no-commit abc", CommandResult::exited(0))
                 .answer(
                     "commit -m undo -- a.md new.md",
@@ -1369,13 +1398,92 @@ mod tests {
         assert!(err.detail().unwrap_or("").contains("hook says no"));
         let calls: Vec<String> = runner.calls().iter().map(|c| key_of(&c.args)).collect();
         assert_eq!(
-            &calls[3..],
+            &calls[4..],
             [
                 "revert --quit",
                 "ls-files -z --with-tree=HEAD -- a.md new.md",
                 "restore --source=HEAD --staged --worktree -- a.md",
             ]
         );
+    }
+
+    #[test]
+    fn revert_only_leaves_a_refused_revert_alone_and_cleans_up_a_conflict() {
+        let paths = "diff-tree -r -z --no-commit-id --root --no-renames --name-only abc --";
+        let answer = |code: i32, stderr: &'static str| {
+            let runner = Arc::new(
+                FakeRunner::new()
+                    .answer(paths, CommandResult::exited(0).stdout("a.md\0"))
+                    .answer(
+                        "rev-parse --show-toplevel",
+                        CommandResult::exited(0).stdout("/repo\n"),
+                    )
+                    .answer(
+                        "revert --no-edit --no-commit abc",
+                        CommandResult::exited(code).stderr(stderr),
+                    )
+                    .answer("revert --quit", CommandResult::exited(0))
+                    .answer(
+                        "ls-files -z --with-tree=HEAD -- a.md",
+                        CommandResult::exited(0).stdout("a.md\0"),
+                    )
+                    .answer(
+                        "restore --source=HEAD --staged --worktree -- a.md",
+                        CommandResult::exited(0),
+                    ),
+            );
+            let g = Git::new("/repo").with_runner(runner.clone());
+            assert!(g.revert_only("abc", "undo", None).is_err());
+            runner
+                .calls()
+                .iter()
+                .map(|c| key_of(&c.args))
+                .collect::<Vec<_>>()
+        };
+        // Local changes the revert would overwrite: git changed nothing, and
+        // a restore would drop the user's edit.
+        let refused = answer(
+            128,
+            "error: Your local changes to the following files would be overwritten by merge:\n",
+        );
+        assert_eq!(refused.len(), 3, "{refused:?}");
+        let conflict = answer(1, "error: could not revert abc... x\n");
+        assert_eq!(
+            &conflict[3..],
+            [
+                "revert --quit",
+                "ls-files -z --with-tree=HEAD -- a.md",
+                "restore --source=HEAD --staged --worktree -- a.md",
+            ]
+        );
+    }
+
+    #[test]
+    fn revert_only_commits_at_the_top_level_from_a_subdirectory() {
+        let paths = "diff-tree -r -z --no-commit-id --root --no-renames --name-only abc --";
+        let runner = Arc::new(
+            FakeRunner::new()
+                .answer(paths, CommandResult::exited(0).stdout("sub/a.md\0"))
+                .answer(
+                    "rev-parse --show-toplevel",
+                    CommandResult::exited(0).stdout("/repo\n"),
+                )
+                .answer("revert --no-edit --no-commit abc", CommandResult::exited(0))
+                .answer("commit -m undo -- sub/a.md", CommandResult::exited(0))
+                .answer(
+                    "rev-parse --verify --quiet HEAD",
+                    CommandResult::exited(0).stdout(format!("{}\n", "e".repeat(40))),
+                ),
+        );
+        let g = Git::new("/repo/sub").with_runner(runner.clone());
+        g.revert_only("abc", "undo", None).unwrap();
+        let cwds: Vec<PathBuf> = runner
+            .calls()
+            .iter()
+            .map(|c| c.opts.cwd.clone().unwrap())
+            .collect();
+        assert_eq!(cwds[2], PathBuf::from("/repo/sub"));
+        assert_eq!(cwds[3], PathBuf::from("/repo"));
     }
 
     #[test]

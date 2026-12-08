@@ -1400,7 +1400,10 @@ export class Git {
   /**
    * Commit only `paths`, read literally (`commit [--author=<a>] -m <message>
    * -- <paths>` with `GIT_LITERAL_PATHSPECS=1`), so `*.md` is that file and
-   * not a glob, and anything else staged stays staged. Returns the new
+   * not a glob, and anything else staged stays staged. The paths are read
+   * from this client's directory, as git reads them: from a subdirectory,
+   * pass them relative to it, or use a client at {@link Git.topLevel} for
+   * paths from the top level. Returns the new
    * commit's sha, from `rev-parse --verify --quiet HEAD`; a HEAD that names no
    * commit after it throws the classified git failure. An empty `paths`
    * throws a `TypeError`, as {@link Git.commit} does.
@@ -1427,10 +1430,15 @@ export class Git {
    * commit's sha, or `null` when `rev` changes no file (a merge, or an empty
    * commit), and nothing runs past {@link Git.commitPaths}.
    *
-   * Runs `revert --no-commit`, then {@link Git.commitOnly} with those paths.
-   * On a failure it quits the revert and puts those paths back as HEAD has
-   * them (`restore --source=HEAD --staged --worktree`), then throws the first
-   * failure.
+   * Runs `revert --no-commit`, then {@link Git.commitOnly} with those paths
+   * from the top level ({@link Git.topLevel}), as `commitPaths` names them
+   * from there; so it works from a subdirectory too. When the revert went
+   * through and the commit failed, or the revert stopped on a conflict
+   * (exit 1), it quits the revert and puts those paths back as HEAD has them
+   * (`restore --source=HEAD --staged --worktree`). A revert git refused
+   * before changing anything (exit 128: local changes it would overwrite, a
+   * revert already under way) is left alone, so the user's edits stay. Then
+   * it throws the first failure.
    */
   revertOnly(
     rev: string,
@@ -1440,17 +1448,24 @@ export class Git {
     const { author, ...call } = opts
     const paths = this.commitPaths(rev, call)
     if (paths.length === 0) return null
+    // The paths are from the top level, and literal pathspecs refuse `:/`.
+    const top = this.topLevel(call)
+    const root = top === null ? this : this.at(top)
+    let reverted = false
     try {
       this.revert(rev, { ...call, noCommit: true })
-      return this.commitOnly(paths, message, { ...call, author })
+      reverted = true
+      return root.commitOnly(paths, message, { ...call, author })
     } catch (error) {
-      this.try.revertQuit(call)
-      const known = this.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
-      if (known.ok && known.value.length > 0) {
-        this.try.restore(
-          known.value,
-          literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
-        )
+      if (reverted || v.revertLeftChanges(error)) {
+        root.try.revertQuit(call)
+        const known = root.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
+        if (known.ok && known.value.length > 0) {
+          root.try.restore(
+            known.value,
+            literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
+          )
+        }
       }
       throw error
     }

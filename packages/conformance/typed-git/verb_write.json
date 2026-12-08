@@ -483,6 +483,9 @@
                 "stdout": "a.txt\u0000b\u0000"
               },
               {
+                "stdout": "/repo\n"
+              },
+              {
                 "stdout": ""
               },
               {
@@ -506,6 +509,12 @@
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
                 ]
               },
               {
@@ -539,7 +548,10 @@
               }
             ],
             "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly with an author",
@@ -555,6 +567,9 @@
             "replies": [
               {
                 "stdout": "a\u0000"
+              },
+              {
+                "stdout": "/repo\n"
               },
               {
                 "stdout": ""
@@ -584,6 +599,12 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              },
+              {
+                "argv": [
                   "revert",
                   "--no-edit",
                   "--no-commit",
@@ -594,6 +615,174 @@
                 "argv": [
                   "commit",
                   "--author=A <a@b>",
+                  "-m",
+                  "Revert it",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly from a subdirectory commits at the top level",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "Revert it"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000sub/b\u0000"
+              },
+              {
+                "stdout": "/top\n"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "Revert it",
+                  "--",
+                  "a",
+                  "sub/b"
+                ],
+                "cwd": "/top",
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "/top"
+              }
+            ],
+            "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly with no top level runs where it is",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "Revert it"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "exitCode": 128,
+                "stderr": "fatal: this operation must be run in a work tree\n"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "commit",
                   "-m",
                   "Revert it",
                   "--",
@@ -661,6 +850,9 @@
                 "stdout": "a\u0000b\u0000"
               },
               {
+                "stdout": "/repo\n"
+              },
+              {
                 "exitCode": 1,
                 "stderr": "error: could not revert aaaaaaa... x\n"
               },
@@ -688,6 +880,12 @@
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
                 ]
               },
               {
@@ -735,7 +933,10 @@
               "kind": "exit",
               "message": "error: could not revert aaaaaaa... x"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly a commit failure cleans up and fails",
@@ -748,6 +949,9 @@
             "replies": [
               {
                 "stdout": "a\u0000"
+              },
+              {
+                "stdout": "/repo\n"
               },
               {
                 "stdout": ""
@@ -780,6 +984,12 @@
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
                 ]
               },
               {
@@ -825,7 +1035,70 @@
               "kind": "exit",
               "message": "error: hook"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly a refused revert leaves the tree alone",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "stdout": "/repo\n"
+              },
+              {
+                "exitCode": 128,
+                "stderr": "error: Your local changes to the following files would be overwritten by merge:\n\ta\nfatal: revert failed\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: Your local changes to the following files would be overwritten by merge:"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly with a rev that starts with -",

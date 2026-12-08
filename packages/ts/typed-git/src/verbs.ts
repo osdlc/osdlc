@@ -340,7 +340,7 @@ function nulFields(r: CommandResult): string[] {
 function nameStatusEntries(r: CommandResult): DiffEntry[] {
   const fields = nulFields(r)
   const out: DiffEntry[] = []
-  for (let i = 0; i < fields.length; ) {
+  for (let i = 0; i < fields.length;) {
     const status = fields[i]!
     // R/C carry a similarity score and both paths; the destination is at +2.
     const renamed = status.startsWith('R') || status.startsWith('C')
@@ -4703,6 +4703,18 @@ export function noHeadCommit(argv: string[], message: string): never {
   throw gitFailureError(
     new CommandFailed(argv, { exitCode: 1, stdout: '', stderr: `${message}\n` }),
   )
+}
+
+/**
+ * Whether a failed `git revert --no-commit` left the tree changed: a conflict
+ * (exit 1) applies what it can and stops. Every other refusal (local changes
+ * it would overwrite, an unmerged index, a revert already under way, a rev
+ * that does not resolve) exits 128 before it changes anything, so there is
+ * nothing to put back, and putting the paths back would drop the user's own
+ * edits.
+ */
+export function revertLeftChanges(error: unknown): boolean {
+  return thrownGitFailure(error)?.exitCode === 1
 }
 
 /** The call options with `GIT_LITERAL_PATHSPECS=1` added, so a path is never read as a glob. */

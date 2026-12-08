@@ -38,6 +38,7 @@ import {
   positional,
   refused,
   resolveRef as resolveRefVerb,
+  revertLeftChanges,
   worktreeId,
   repoStateFrom,
   REPO_STATE_MARKERS,
@@ -1281,17 +1282,24 @@ export class AsyncGit {
     const { author, ...call } = opts
     const paths = await this.commitPaths(rev, call)
     if (paths.length === 0) return null
+    // The paths are from the top level, and literal pathspecs refuse `:/`.
+    const top = await this.topLevel(call)
+    const root = top === null ? this : this.at(top)
+    let reverted = false
     try {
       await this.revert(rev, { ...call, noCommit: true })
-      return await this.commitOnly(paths, message, { ...call, author })
+      reverted = true
+      return await root.commitOnly(paths, message, { ...call, author })
     } catch (error) {
-      await this.try.revertQuit(call)
-      const known = await this.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
-      if (known.ok && known.value.length > 0) {
-        await this.try.restore(
-          known.value,
-          literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
-        )
+      if (reverted || revertLeftChanges(error)) {
+        await root.try.revertQuit(call)
+        const known = await root.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
+        if (known.ok && known.value.length > 0) {
+          await root.try.restore(
+            known.value,
+            literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
+          )
+        }
       }
       throw error
     }
