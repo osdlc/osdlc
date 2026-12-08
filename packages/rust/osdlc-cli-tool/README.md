@@ -261,6 +261,11 @@ fn handle(cli: &Cli, _: &mut Context<'_>) -> Result<Outcome, CommandError> {
 }
 ```
 
+The crate uses `schemars` 1.x. A payload type derives `schemars::JsonSchema`
+from the same line, so add it with `cargo add schemars@1`. A type that derives
+it from schemars 0.8 does not meet the bound of `payload_schema`. The schemas are
+in the draft 2020-12 dialect.
+
 A `CommandDoc` gives a command's `kind` and `schemaVersion`, the JSON Schema of
 its payload (`payload_schema::<T>()`, derived with schemars), its own exit codes
 and examples (written without the tool's name), whether it changes nothing

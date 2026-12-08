@@ -77,9 +77,9 @@ regex = "1.9"
 # rustix's safe API; command-seam adds the `event` feature.
 rustix = { version = "1.1", features = ["process"] }
 saphyr-parser = "0.0.11"
-# cli-tool derives each --json document's schema from its payload type. Earlier 0.8 releases name a
-# variable `gen`, which edition 2024 reserves, so the minimal-versions job needs 0.8.22.
-schemars = "0.8.22"
+# osdlc-cli-tool derives each --json document's schema from its payload type. Callers derive
+# `JsonSchema` for their payloads with the same 1.x line. The tests pass on 1.0.0, the minimal version.
+schemars = "1.0"
 # 1.0.220 is the first serde that pins its own serde_derive (see config-layers).
 serde = { version = "1.0.220", features = ["derive"] }
 # 1.0.100 is what criterion (the benchmarks) needs; the minimal-versions job resolves to it.

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use clap::{ArgAction, Command};
 use schemars::JsonSchema;
-use schemars::r#gen::SchemaSettings;
+use schemars::generate::SchemaSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -151,27 +151,15 @@ impl CommandDocs {
     }
 }
 
-/// The JSON Schema of `T` as a command's payload, derived by schemars: an
-/// `Option` field also takes `null`, since serde writes `None` as `null` unless
-/// the field is skipped; its definitions are under `$defs`, and a tuple's
-/// keywords are those of 2020-12 (`prefixItems`).
+/// The JSON Schema of `T` as a command's payload, derived by schemars 1.x in
+/// the draft 2020-12 dialect: an `Option` field also takes `null`, since serde
+/// writes `None` as `null` unless the field is skipped; its definitions are
+/// under `$defs`, and a tuple's items are under `prefixItems`.
 pub fn payload_schema<T: JsonSchema>() -> Value {
-    let settings = SchemaSettings::draft2019_09().with(|settings| {
-        settings.meta_schema = Some(SCHEMA_DIALECT.to_owned());
-        settings.definitions_path = "#/$defs/".to_owned();
-    });
-    let schema = settings.into_generator().into_root_schema_for::<T>();
-    // A schemars schema is plain data: it always serializes.
-    let mut value = serde_json::to_value(schema).unwrap_or(Value::Bool(true));
-    // schemars 0.8 writes its definitions under `definitions` whatever the
-    // path its references use; 2020-12 names them `$defs`.
-    if let Value::Object(map) = &mut value
-        && let Some(defs) = map.remove("definitions")
-    {
-        map.insert("$defs".into(), defs);
-    }
-    tuples_to_2020_12(&mut value);
-    value
+    SchemaSettings::draft2020_12()
+        .into_generator()
+        .into_root_schema_for::<T>()
+        .to_value()
 }
 
 fn is_failure_exit(code: i32) -> bool {
@@ -458,32 +446,6 @@ fn admit_one(schema: &mut Map<String, Value>, defs: &mut Map<String, Value>) {
         for name in ["schemaVersion", "kind"] {
             props.entry(name).or_insert(Value::Bool(true));
         }
-    }
-}
-
-/// `value` with schemars' draft 2019-09 tuple keywords in their 2020-12 form,
-/// everywhere in the tree: an array-valued `items` becomes `prefixItems`, and
-/// its sibling `additionalItems` becomes `items`.
-fn tuples_to_2020_12(value: &mut Value) {
-    match value {
-        Value::Object(map) => {
-            if matches!(map.get("items"), Some(Value::Array(_))) {
-                if let Some(prefix) = map.remove("items") {
-                    map.insert("prefixItems".into(), prefix);
-                }
-                if let Some(rest) = map.remove("additionalItems") {
-                    map.insert("items".into(), rest);
-                }
-            }
-            for (key, child) in map.iter_mut() {
-                // Data, not schemas.
-                if !matches!(key.as_str(), "const" | "enum" | "default" | "examples") {
-                    tuples_to_2020_12(child);
-                }
-            }
-        }
-        Value::Array(items) => items.iter_mut().for_each(tuples_to_2020_12),
-        _ => {}
     }
 }
 
