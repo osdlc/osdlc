@@ -106,7 +106,8 @@ The files in [`examples/`](./examples) run as tests and use every export.
 
 - **frontmatter**: a Zod schema for the YAML frontmatter.
 - **body**: a grammar from `sections(levelOptions, specs)`. A spec is
-  `section(name, options)`, `optional(spec)`, `oneOf(names)` or `gap()`.
+  `section(name, options)`, `optional(spec)`, `oneOf(names)`,
+  `anyOrder(members)` or `gap()`.
   `order` is `strict`, `recognized-relative` or `none`, and `allowUnknown`
   says whether undeclared sections may appear. Where they may not, each one
   is a `structure/section-unknown` finding. A declared section out of its
@@ -124,6 +125,44 @@ The files in [`examples/`](./examples) run as tests and use every export.
   raw HTML, so a `forbids` aimed at those finds nothing.
 - **description**: guidance for authors. A finding carries the nearest
   `description` as its `hint`.
+
+### Sections in any order
+
+`anyOrder(members, { description })` declares sections that fill one position
+of a level in any order among themselves, each at most once. A member is a
+heading name, a `section(...)` with its own options, or an
+`optional(section(...))`:
+
+```ts
+import { anyOrder, contract, optional, section, sections } from '@osdlc/markdown-contract'
+
+const decision = contract({
+  body: sections({ order: 'strict', allowUnknown: false }, [
+    section('Summary'),
+    anyOrder(['Risks', optional(section('Costs'))]),
+    section('Decision'),
+  ]),
+})
+```
+
+`Risks` and `Costs` may come in either order between `Summary` and
+`Decision`. A second `Risks` is `structure/duplicate-section`, a missing
+`Risks` is `structure/section-missing`, and a `Costs` after `Decision` is
+`structure/section-order`. The typed model reads each member back as if it
+were declared at the level, so `doc.body.Risks` is a `SectionView`. In YAML
+the group is an `anyOrder` node holding `section` nodes; `minContains: 0`
+makes a member optional:
+
+```yaml
+    - anyOrder:
+        - section: Risks
+        - section: Costs
+          minContains: 0
+      description: Risks and costs, in either order.
+```
+
+[docs/guide/any-order.md](./docs/guide/any-order.md) says how a group is
+matched under each `order`.
 
 A finding is `{ id, level, path, pos?, section?, message, hint?, fix? }`. Its
 `level` comes from the contract: `error`, `warn` or `report`. Only `error`
@@ -167,7 +206,7 @@ body:
 
 The frontmatter schema is a subset of JSON Schema 2020-12. The body grammar
 has `order`, `additionalSections`, nested `sections`, repeat counts
-(`minContains`, `maxContains`), content leaves, `requires` / `forbids` and
+(`minContains`, `maxContains`), `oneOf` and `anyOrder` nodes, content leaves, `requires` / `forbids` and
 `description`. Custom `rule` and `docRule` functions need code. The
 [markdown-contract documentation site](https://markdown-contract-docs.pages.dev/)
 describes the format in full.
@@ -233,9 +272,10 @@ files, and needs no Node.
   included, not of `tree.body`. `ParseOptions` takes `MicromarkExtension`s.
   `splitFrontmatter` returns a `FrontmatterSplit` without a full parse.
 - Build a contract: `contract`, `ContractDef`, `Contract`, `sections`,
-  `section`, `optional`, `oneOf`, `gap`, `ContractBuildError` (thrown for a
-  malformed contract, with an `id`), `LevelOpts`, `SectionOpts`, `Spec`,
-  `SectionSpec`, `OptionalSpec`, `OneOfSpec`, `GapSpec`, `SectionSeq`,
+  `section`, `optional`, `oneOf`, `anyOrder`, `gap`, `ContractBuildError`
+  (thrown for a malformed contract, with an `id`), `LevelOpts`, `SectionOpts`,
+  `Spec`, `SectionSpec`, `OptionalSpec`, `OneOfSpec`, `AnyOrderSpec`,
+  `AnyOrderMember`, `GapSpec`, `SectionSeq`,
   `LENIENT`, `STRICT`, `lenientBody`, `strictBody` and `optionalSection`.
 - Content leaves: `table`, `list`, `code`, `maxWords`, `LeafSpec` and
   `RowOf`.

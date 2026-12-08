@@ -2,7 +2,9 @@
 //! TS `compileBodyV2`.
 //!
 //! Occurrence is `minContains` / `maxContains` (both absent means exactly once; once
-//! either appears, the other takes JSON Schema's default). Nesting sits on the section
+//! either appears, the other takes JSON Schema's default). An `anyOrder` node holds a
+//! list of `section` nodes, each at most once: a member's `minContains: 0` makes it
+//! optional, and its `maxContains` may only be 1. Nesting sits on the section
 //! node: `sections`, with `order` / `additionalSections`. The list leaf's per-item check
 //! is `items` (checkbox or a schema). `description` is accepted on levels, nodes and
 //! leaves, and stored for `Finding.hint`.
@@ -19,8 +21,9 @@ use super::text::{compile_section_text_rules, has_text_keys};
 use super::yaml::{self, boolean, num, scalar_string, string, strings};
 use crate::camel::to_camel_key;
 use crate::contract::{
-    CodeConfig, EveryItem, ExtraColumns, GapSpec, LeafSpec, LevelOpts, ListConfig, OneOfSpec,
-    Order, SectionContent, SectionOpts, SectionSeq, SectionSpec, Spec, TableConfig,
+    AnyOrderMember, AnyOrderSpec, CodeConfig, EveryItem, ExtraColumns, GapSpec, LeafSpec,
+    LevelOpts, ListConfig, OneOfSpec, Order, SectionContent, SectionOpts, SectionSeq, SectionSpec,
+    Spec, TableConfig,
 };
 
 const LEAF_KEYS: &[&str] = &["table", "list", "code", "maxWords"];
@@ -68,6 +71,12 @@ const ONE_OF_KEYS: &[&str] = &[
 
 /// The keys admitted on a `gap:` node.
 const GAP_KEYS: &[&str] = &["gap"];
+
+/// The keys admitted on an `anyOrder:` node. Its members are section nodes.
+const ANY_ORDER_KEYS: &[&str] = &["anyOrder", "description"];
+
+/// The node kinds of a body list, each named by its selector key.
+const NODE_SELECTORS: &[&str] = &["section", "oneOf", "anyOrder", "gap"];
 
 /// The v1 body spellings and their v2 counterparts, for the error message.
 const V1_SPELLINGS: &[(&str, &str)] = &[
@@ -140,18 +149,22 @@ fn level_opts(map: &serde_yaml::Mapping, path: &str) -> Result<LevelOpts, Declar
 }
 
 /// The build-time key-collision guard the TS `sections()` runs: among declared
-/// section/oneOf primary names at one level, two distinct names collapsing to one
-/// camelCase key are rejected (alias spellings within one slot are one logical slot).
+/// section/oneOf primary names at one level, and each `anyOrder` member's, two distinct
+/// names collapsing to one camelCase key are rejected (alias spellings within one slot
+/// are one logical slot).
 fn assert_no_key_collision(specs: &[Spec], path: &str) -> Result<(), DeclarativeError> {
     let mut key_to_name: Vec<(String, String)> = Vec::new();
-    for spec in specs {
-        let inner = unwrap_inner(spec);
-        let primary = match inner {
-            Spec::Section(s) => s.names.first(),
-            Spec::OneOf(o) => o.names.first(),
-            _ => None,
-        };
-        let Some(primary) = primary else { continue };
+    let primaries = specs.iter().flat_map(|spec| match unwrap_inner(spec) {
+        Spec::Section(s) => s.names.first().into_iter().collect::<Vec<_>>(),
+        Spec::OneOf(o) => o.names.first().into_iter().collect(),
+        Spec::AnyOrder(g) => g
+            .members
+            .iter()
+            .filter_map(|m| m.section.names.first())
+            .collect(),
+        _ => Vec::new(),
+    });
+    for primary in primaries {
         let key = to_camel_key(primary);
         if key.is_empty() {
             continue;
@@ -191,13 +204,15 @@ fn compile_sections(map: &serde_yaml::Mapping, path: &str) -> Result<Vec<Spec>, 
 }
 
 fn compile_node(node: &Value, path: &str) -> Result<Spec, DeclarativeError> {
+    let kinds = NODE_SELECTORS.join(" / ");
     let Value::Mapping(map) = node else {
         return Err(err(format!(
-            "{path}: a body node must be a mapping (section / oneOf / gap)"
+            "{path}: a body node must be a mapping ({kinds})"
         )));
     };
-    let selectors: Vec<&str> = ["section", "oneOf", "gap"]
-        .into_iter()
+    let selectors: Vec<&str> = NODE_SELECTORS
+        .iter()
+        .copied()
         .filter(|k| map.get(k).is_some())
         .collect();
     match selectors.as_slice() {
@@ -209,15 +224,19 @@ fn compile_node(node: &Value, path: &str) -> Result<Spec, DeclarativeError> {
             check_keys(map, ONE_OF_KEYS, path)?;
             compile_one_of(map, path)
         }
+        ["anyOrder"] => {
+            check_keys(map, ANY_ORDER_KEYS, path)?;
+            compile_any_order(map, path)
+        }
         ["section"] => {
             check_keys(map, SECTION_KEYS, path)?;
             compile_section_node(map, path)
         }
         [] => Err(err(format!(
-            "{path}: a body node needs exactly one of section / oneOf / gap"
+            "{path}: a body node needs exactly one of {kinds}"
         ))),
         many => Err(err(format!(
-            "{path}: a body node needs exactly one of section / oneOf / gap (got {})",
+            "{path}: a body node needs exactly one of {kinds} (got {})",
             many.join(" + ")
         ))),
     }
@@ -282,8 +301,83 @@ fn compile_one_of(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, Declara
     )
 }
 
+/// Compile an `anyOrder: [...]` node: a non-empty list of section nodes, each at most
+/// once.
+fn compile_any_order(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, DeclarativeError> {
+    let members = match map.get("anyOrder") {
+        Some(Value::Sequence(list)) if !list.is_empty() => list
+            .iter()
+            .enumerate()
+            .map(|(i, m)| compile_any_order_member(m, &format!("{path}.anyOrder[{i}]")))
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => {
+            return Err(err(format!(
+                "{path}.anyOrder must be a non-empty list of section nodes"
+            )));
+        }
+    };
+    Ok(Spec::AnyOrder(AnyOrderSpec {
+        members,
+        description: description_of(map, path)?,
+    }))
+}
+
+/// Compile one member of an `anyOrder` list: a section node with `minContains` 0 or 1
+/// and `maxContains` 1.
+fn compile_any_order_member(node: &Value, path: &str) -> Result<AnyOrderMember, DeclarativeError> {
+    let Value::Mapping(map) = node else {
+        return Err(err(format!(
+            "{path}: an anyOrder member must be a section node (a mapping)"
+        )));
+    };
+    let other: Vec<&str> = NODE_SELECTORS
+        .iter()
+        .copied()
+        .filter(|k| *k != "section" && map.get(k).is_some())
+        .collect();
+    if !other.is_empty() || map.get("section").is_none() {
+        let got = if other.is_empty() {
+            String::new()
+        } else {
+            format!(" (got {})", other.join(" + "))
+        };
+        return Err(err(format!(
+            "{path}: an anyOrder member must be a section node{got}"
+        )));
+    }
+    check_keys(map, SECTION_KEYS, path)?;
+    let lo = match map.get("minContains") {
+        Some(v) => occurrence_bound(v, "minContains", path)?,
+        None => 1,
+    };
+    let hi = match map.get("maxContains") {
+        Some(v) => occurrence_bound(v, "maxContains", path)?,
+        None => 1,
+    };
+    if lo > 1 || hi != 1 {
+        return Err(err(format!(
+            "{path}: an anyOrder member occurs at most once (minContains 0 or 1, maxContains 1)"
+        )));
+    }
+    Ok(AnyOrderMember {
+        section: section_spec(map, path)?,
+        optional: lo == 0,
+    })
+}
+
 /// Compile a `section: <name>` node (with optional `aliases`).
 fn compile_section_node(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, DeclarativeError> {
+    let SectionSpec { names, opts } = section_spec(map, path)?;
+    finish_slot(
+        map,
+        path,
+        |opts| Spec::Section(SectionSpec { names, opts }),
+        opts,
+    )
+}
+
+/// A section node's `section`, `aliases` and options, with no occurrence applied.
+fn section_spec(map: &serde_yaml::Mapping, path: &str) -> Result<SectionSpec, DeclarativeError> {
     let Some(name) = map.get("section").and_then(Value::as_str) else {
         return Err(err(format!(
             "{path}.section must be a heading name (string)"
@@ -301,12 +395,7 @@ fn compile_section_node(map: &serde_yaml::Mapping, path: &str) -> Result<Spec, D
         }
     }
     let opts = section_opts(map, path, name)?;
-    finish_slot(
-        map,
-        path,
-        |opts| Spec::Section(SectionSpec { names, opts }),
-        opts,
-    )
+    Ok(SectionSpec { names, opts })
 }
 
 /// Apply the occurrence recipe to a section/oneOf slot and build the final spec,
@@ -881,7 +970,7 @@ mod tests {
         assert!(body("sections:\n  - wibble: 1\n").is_err());
         assert_eq!(
             msg(body("sections:\n  - section: A\n    gap: {}\n")),
-            "body.sections[0]: a body node needs exactly one of section / oneOf / gap (got section + gap)"
+            "body.sections[0]: a body node needs exactly one of section / oneOf / anyOrder / gap (got section + gap)"
         );
     }
 
@@ -941,5 +1030,72 @@ mod tests {
             "sections:\n  - oneOf: [Plan, Approach]\n    requires:\n      - pattern: x\n    forbids:\n      - pattern: x\n",
         );
         assert!(msg(r).contains("contradiction in Plan"));
+    }
+
+    fn group(members: &str) -> Result<SectionSeq, DeclarativeError> {
+        body(&format!(
+            "order: strict\nsections:\n  - section: A\n  - anyOrder:\n{members}  - section: Z\n"
+        ))
+    }
+
+    #[test]
+    fn any_order_compiles_its_members_and_description() {
+        let seq = body(
+            "sections:\n  - anyOrder:\n      - section: W1\n        aliases: [Wone]\n      - section: W2\n        minContains: 0\n        maxContains: 1\n    description: either order\n",
+        )
+        .unwrap();
+        let Spec::AnyOrder(g) = &seq.specs[0] else {
+            panic!("expected anyOrder")
+        };
+        let members: Vec<(&[String], bool)> = g
+            .members
+            .iter()
+            .map(|m| (m.section.names.as_slice(), m.optional))
+            .collect();
+        assert_eq!(
+            members,
+            vec![
+                (&["W1".to_string(), "Wone".to_string()][..], false),
+                (&["W2".to_string()][..], true),
+            ]
+        );
+        assert_eq!(g.description.as_deref(), Some("either order"));
+    }
+
+    #[test]
+    fn any_order_members_are_section_nodes_that_occur_at_most_once() {
+        assert_eq!(
+            msg(body("sections:\n  - anyOrder: []\n")),
+            "body.sections[0].anyOrder must be a non-empty list of section nodes"
+        );
+        assert_eq!(
+            msg(group("      - oneOf: [W1]\n")),
+            "body.sections[1].anyOrder[0]: an anyOrder member must be a section node (got oneOf)"
+        );
+        assert!(msg(group("      - gap: {}\n")).ends_with("(got gap)"));
+        assert!(msg(group("      - anyOrder: [{section: W1}]\n")).ends_with("(got anyOrder)"));
+        assert!(msg(group("      - W1\n")).contains("an anyOrder member must be a section node"));
+        assert_eq!(
+            msg(group("      - section: W1\n        maxContains: 2\n")),
+            "body.sections[1].anyOrder[0]: an anyOrder member occurs at most once (minContains 0 or 1, maxContains 1)"
+        );
+        assert!(
+            msg(group("      - section: W1\n        minContains: 2\n")).contains("at most once")
+        );
+        assert_eq!(
+            msg(group("      - section: W1\n        wat: 1\n")),
+            "body.sections[1].anyOrder[0]: unknown key 'wat'"
+        );
+        assert_eq!(
+            msg(body(
+                "sections:\n  - anyOrder: [{section: W1}]\n    order: strict\n"
+            )),
+            "body.sections[0]: unknown key 'order'"
+        );
+        // Each member is keyed at the level.
+        assert!(
+            body("sections:\n  - section: Risk list\n  - anyOrder: [{section: Risk List}]\n")
+                .is_err()
+        );
     }
 }

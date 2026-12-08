@@ -23,7 +23,7 @@ import type { ZodType } from 'zod'
 import type { ParsedValues } from './parsed-values.js'
 import { frontmatterYamlErrors } from './projection.js'
 import { withHint } from './registry.js'
-import { bindSlots, isLeafSpec, pickBlock, slotsOf } from './slots.js'
+import { bindSlots, isLeafSpec, pickBlock, slotHint, slotsOf } from './slots.js'
 import { leafHintOf } from './structure.js'
 import type {
   BlockNode,
@@ -111,7 +111,7 @@ function matchLevel(
     // (structure/section-missing) and a duplicate one (structure/duplicate-section).
     for (const b of bindings) {
       if (b.slotIdx !== slotIdx || !b.fills) continue
-      const sectionHint = opts.description ?? levelHint
+      const sectionHint = slotHint(slot, levelHint)
       validateSectionContent(b.node, opts, ctx, out, values, sectionHint)
       if (opts.children) {
         matchLevel(b.node.sections, opts.children, ctx, out, values, sectionHint)

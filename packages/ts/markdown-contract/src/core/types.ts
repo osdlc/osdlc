@@ -262,10 +262,10 @@ export interface SectionOpts {
 }
 
 /**
- * One element of a level's grammar: the value `section()`, `optional()`, `oneOf()` or `gap()`
- * returns. Pass an ordered array of them to `sections()`.
+ * One element of a level's grammar: the value `section()`, `optional()`, `oneOf()`, `anyOrder()`
+ * or `gap()` returns. Pass an ordered array of them to `sections()`.
  */
-export type Spec = SectionSpec | OptionalSpec | OneOfSpec | GapSpec
+export type Spec = SectionSpec | OptionalSpec | OneOfSpec | AnyOrderSpec | GapSpec
 
 /**
  * The value `section()` returns. `Names` holds the declared heading names, and `Value` the typed
@@ -291,6 +291,28 @@ export interface OneOfSpec {
   readonly kind: 'oneOf'
   readonly names: string[]
   readonly opts?: SectionOpts
+}
+
+/**
+ * What `anyOrder()` takes for each member: a heading name (the same as `section(name)`), a
+ * `section(...)`, or an `optional(section(...))`.
+ */
+export type AnyOrderMember = string | SectionSpec<unknown, readonly string[]> | OptionalSpec
+
+/**
+ * The value `anyOrder()` returns: sections that fill one position of the level in any order,
+ * each at most once. `Members` holds each member as a `section` or `optional` spec, a heading
+ * name given as a string turned into `section(name)`.
+ */
+export interface AnyOrderSpec<
+  Members extends readonly (SectionSpec<unknown, readonly string[]> | OptionalSpec)[] = readonly (
+    SectionSpec<unknown, readonly string[]> | OptionalSpec
+  )[],
+> {
+  readonly kind: 'anyOrder'
+  readonly members: Members
+  /** The group's `description`: the hint for a finding about a member that has none of its own. */
+  readonly description?: string
 }
 
 /** The value `gap()` returns: a run of undeclared sections at one position. */
@@ -551,16 +573,19 @@ type SectionValueBase<O> = O extends { content: infer Ct }
   : SectionView
 
 /**
- * One spec's part of the typed body: each declared heading name keyed to its value. A spec whose
- * name is not a literal, and an `optional`, `oneOf` or `gap` spec, adds nothing; read those with
- * `section(name)`.
+ * One spec's part of the typed body: each declared heading name keyed to its value. An
+ * `anyOrder` spec adds the parts of its members, as if each were declared at the level. A spec
+ * whose name is not a literal, and an `optional`, `oneOf` or `gap` spec, adds nothing; read
+ * those with `section(name)`.
  */
 type BodyEntry<Sp> =
   Sp extends SectionSpec<infer Value, infer Names>
     ? string extends Names[number]
       ? Record<never, never>
       : { [K in Names[number]]: Value }
-    : Record<never, never>
+    : Sp extends AnyOrderSpec<infer Members>
+      ? UnionToIntersection<BodyEntry<Members[number]>>
+      : Record<never, never>
 
 /**
  * The typed body a `sections()` grammar reads back as: each declared section's heading keyed to

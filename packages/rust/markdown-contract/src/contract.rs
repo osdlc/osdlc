@@ -310,6 +310,30 @@ pub struct OneOfSpec {
     pub opts: Option<SectionOpts>,
 }
 
+/// A member of an [`AnyOrderSpec`]: a section that appears at most once.
+pub struct AnyOrderMember {
+    /// the member's heading, aliases and options; never repeatable
+    pub section: SectionSpec,
+    /// whether the member may be absent
+    pub optional: bool,
+}
+
+/// An `anyOrder` group: sections that fill one position of the level in any order
+/// relative to each other, each at most once.
+pub struct AnyOrderSpec {
+    /// the members, in declared order
+    pub members: Vec<AnyOrderMember>,
+    /// the group's `description:`, the hint for a finding about a member that has none
+    pub description: Option<String>,
+}
+
+/// Options for [`any_order_with`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnyOrderOpts {
+    /// the hint for a finding about a member that has no `description` of its own
+    pub description: Option<String>,
+}
+
 /// A `gap()` window admitting unknown sections, optionally bounded.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GapSpec {
@@ -327,6 +351,8 @@ pub enum Spec {
     Optional(Box<Spec>),
     /// one slot with several accepted spellings
     OneOf(OneOfSpec),
+    /// sections that fill one position in any order, each at most once
+    AnyOrder(AnyOrderSpec),
     /// a window for unknown sections
     Gap(GapSpec),
 }
@@ -393,6 +419,67 @@ where
         names: names.into_iter().map(Into::into).collect(),
         opts: Some(opts),
     })
+}
+
+/// Sections that fill one position of the level in any order relative to each other, each
+/// at most once — `anyOrder([...])`. A member is `section(..)` / `section_with(..)`
+/// (required) or `optional(section(..))` (may be absent). Under `Order::Strict` and
+/// `Order::RecognizedRelative` the group as a whole keeps its declared place. A member
+/// that appears twice is `structure/duplicate-section`. `optional(any_order(..))` makes
+/// every member optional.
+///
+/// # Panics
+///
+/// When there is no member, when a member is not a section or an optional section, or
+/// when a member is repeatable (`contract/any-order-member`), as the TS `anyOrder()`
+/// throws `ContractBuildError`.
+pub fn any_order(members: Vec<Spec>) -> Spec {
+    any_order_with(members, AnyOrderOpts::default())
+}
+
+/// An [`any_order`] group with options.
+///
+/// # Panics
+///
+/// As [`any_order`].
+pub fn any_order_with(members: Vec<Spec>, opts: AnyOrderOpts) -> Spec {
+    assert!(
+        !members.is_empty(),
+        "contract/any-order-member: anyOrder() needs at least one member"
+    );
+    let members = members.into_iter().map(any_order_member).collect();
+    Spec::AnyOrder(AnyOrderSpec {
+        members,
+        description: opts.description,
+    })
+}
+
+/// One `any_order` member from its spec; panics as [`any_order`] says.
+fn any_order_member(spec: Spec) -> AnyOrderMember {
+    let (spec, optional) = match spec {
+        Spec::Optional(inner) => (*inner, true),
+        other => (other, false),
+    };
+    let section = match spec {
+        Spec::Section(s) => s,
+        Spec::Optional(inner) => return any_order_member(Spec::Optional(inner)),
+        Spec::OneOf(_) => panic!("{}", member_kind_message("oneOf")),
+        Spec::AnyOrder(_) => panic!("{}", member_kind_message("anyOrder")),
+        Spec::Gap(_) => panic!("{}", member_kind_message("gap")),
+    };
+    if section.opts.as_ref().is_some_and(|o| o.repeatable) {
+        panic!(
+            "contract/any-order-member: anyOrder() member \u{2018}{}\u{2019} is repeatable; each member of an anyOrder group appears at most once",
+            section.names.first().map_or("", String::as_str)
+        );
+    }
+    AnyOrderMember { section, optional }
+}
+
+fn member_kind_message(kind: &str) -> String {
+    format!(
+        "contract/any-order-member: anyOrder() takes section(..) and optional(section(..)) as members; got {kind}"
+    )
 }
 
 /// Mark a spec optional — `optional(section("Appendix"))`.
@@ -544,5 +631,60 @@ mod tests {
         let opts = LevelOpts::default();
         assert_eq!(opts.order, Order::None);
         assert!(opts.allow_unknown);
+    }
+
+    #[test]
+    fn any_order_holds_its_members_as_sections() {
+        let Spec::AnyOrder(g) = any_order_with(
+            vec![section("Risks"), optional(section("Costs"))],
+            AnyOrderOpts {
+                description: Some("either order".into()),
+            },
+        ) else {
+            panic!("expected anyOrder")
+        };
+        let members: Vec<(&str, bool)> = g
+            .members
+            .iter()
+            .map(|m| (m.section.names[0].as_str(), m.optional))
+            .collect();
+        assert_eq!(members, vec![("Risks", false), ("Costs", true)]);
+        assert_eq!(g.description.as_deref(), Some("either order"));
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_a_one_of_member() {
+        any_order(vec![one_of(["A", "B"])]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_a_nested_group() {
+        any_order(vec![optional(any_order(vec![section("A")]))]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_a_gap_member() {
+        any_order(vec![gap()]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_a_repeatable_member() {
+        any_order(vec![section_with(
+            "A",
+            SectionOpts {
+                repeatable: true,
+                ..Default::default()
+            },
+        )]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/any-order-member")]
+    fn any_order_rejects_an_empty_group() {
+        any_order(Vec::new());
     }
 }
