@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::Git;
 use crate::failure::{GitFailure, GitFailureKind};
 use crate::runner::AbsolutePathRunner;
-use crate::version::GitVersion;
+use crate::version::{GitVersion, PROBE_TIMEOUT, version_verb};
 
 /// [`git_install`]'s answer: where git is and which version it reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +44,9 @@ impl GitInstallOptions {
         self
     }
 
-    /// The time limit for `git --version`; 15 s when not set.
+    /// The time limit for `git --version`; 15 s when not set. A longer one
+    /// is honoured: this probe is the call's own, not the clients' shared
+    /// one, which is capped at 15 s.
     #[must_use]
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
@@ -72,11 +74,8 @@ pub fn git_install(opts: &GitInstallOptions) -> Result<Option<GitInstall>, GitFa
     let Some(path) = finder.binary_path() else {
         return Ok(None);
     };
-    let mut git = finder.with_runner(Arc::new(AbsolutePathRunner::new(&path)));
-    if let Some(timeout) = opts.timeout {
-        git = git.with_timeout(timeout);
-    }
-    match git.version() {
+    let git = finder.with_runner(Arc::new(AbsolutePathRunner::new(&path)));
+    match installed_version(&git, opts.timeout) {
         Ok(version) => Ok(Some(GitInstall { path, version })),
         Err(failure)
             if matches!(
@@ -90,9 +89,33 @@ pub fn git_install(opts: &GitInstallOptions) -> Result<Option<GitInstall>, GitFa
     }
 }
 
+/// `git --version` on `git`'s runner under `timeout` (15 s when `None`),
+/// run here rather than through [`Git::version`], whose shared, cached probe
+/// is capped at 15 s: the caller's limit holds for this call.
+fn installed_version(git: &Git, timeout: Option<Duration>) -> Result<GitVersion, GitFailure> {
+    git.clone()
+        .with_timeout(timeout.unwrap_or(PROBE_TIMEOUT))
+        .exec(version_verb())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use command_seam::CommandResult;
+    use command_seam::testing::FakeRunner;
+
+    #[test]
+    fn the_callers_time_limit_holds_past_the_shared_probes_cap() {
+        let runner = Arc::new(FakeRunner::from_fn(|_, _| {
+            Some(CommandResult::exited(0).stdout("git version 2.43.0\n"))
+        }));
+        let git = Git::new(std::env::temp_dir()).with_runner(runner.clone());
+        let minute = Duration::from_secs(60);
+        installed_version(&git, Some(minute)).unwrap();
+        installed_version(&git, None).unwrap();
+        let limits: Vec<_> = runner.calls().iter().map(|c| c.opts.timeout).collect();
+        assert_eq!(limits, [Some(minute), Some(PROBE_TIMEOUT)]);
+    }
 
     #[test]
     fn git_on_no_absolute_path_entry_is_not_installed() {

@@ -3,7 +3,7 @@
 import { spawnRunner, which } from '@osdlc/command-seam'
 
 import { thrownGitFailure } from './failure.ts'
-import { probeGitVersion, type GitVersion } from './git-version.ts'
+import { runGitVersion, type GitVersion } from './git-version.ts'
 import type { GitEnv } from './verbs.ts'
 
 /** {@link gitInstall}'s answer. */
@@ -18,7 +18,11 @@ export interface GitInstall {
 export interface GitInstallOptions {
   /** Entries over `process.env`; only `PATH` (and `PATHEXT` on Windows) matter. */
   env?: GitEnv | undefined
-  /** Time limit for `git --version`; 15 s when omitted. */
+  /**
+   * Time limit for `git --version`; 15 s when omitted. A longer one is
+   * honoured: this probe is the call's own, not the clients' shared one,
+   * which is capped at 15 s.
+   */
   timeoutMs?: number | undefined
 }
 
@@ -35,7 +39,7 @@ export function gitInstall(opts: GitInstallOptions = {}): GitInstall | null {
   const path = which('git', { absolutePathOnly: true, env: opts.env })
   if (path === undefined) return null
   try {
-    const version = probeGitVersion(spawnRunner(path), {
+    const version = runGitVersion(spawnRunner(path), {
       env: opts.env,
       timeoutMs: opts.timeoutMs,
       report: ['--version'],

@@ -13,6 +13,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { PROBE_TIMEOUT_MS, probeGitVersion, runGitVersion } from '../src/git-version.ts'
+
 import {
   AsyncGit,
   cliBackend,
@@ -410,5 +412,20 @@ describe('gitInstall', () => {
     expect(found!.path.startsWith('/') || /^[A-Za-z]:\\/.test(found!.path)).toBe(true)
     expect(found!.version).toEqual(new Git(tmpdir()).version())
     expect(gitInstall({ env: { PATH: tempDir('typed-git-empty-path-') } })).toBeNull()
+  })
+
+  test("its own probe keeps the caller's time limit; the clients' shared one is capped", () => {
+    const limits: (number | undefined)[] = []
+    const runner: CommandRunner = {
+      run: (_argv, opts) => {
+        limits.push(opts?.timeoutMs)
+        return { exitCode: 0, stdout: 'git version 2.43.0\n', stderr: '' }
+      },
+    }
+    const minute = 60_000
+    runGitVersion(runner, { timeoutMs: minute, report: ['--version'] })
+    runGitVersion(runner, { report: ['--version'] })
+    probeGitVersion(runner, { timeoutMs: minute, report: ['--version'] })
+    expect(limits).toEqual([minute, PROBE_TIMEOUT_MS, PROBE_TIMEOUT_MS])
   })
 })
