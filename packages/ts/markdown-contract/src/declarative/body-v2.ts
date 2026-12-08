@@ -14,7 +14,8 @@
  *     `additionalSections`), with no `children:` wrapper.
  *   - A list leaf's `items` (`checkbox` or a schema node) is `everyItem`. Leaf `cells` and
  *     `items` schemas use the JSON Schema subset in `schema-v2.ts`. A list or table leaf's
- *     `orNone` is `true` or a list of words, as in code.
+ *     `orNone` is `true` or a list of words, as in code. A `table`, `list` or `code` leaf's
+ *     `label` is a non-empty string, as in code; `maxWords` takes a number only, so it has none.
  *   - `description` is allowed on levels, nodes and leaves. It becomes the findings' hint.
  * `requires:` and `forbids:` compile through `text.ts`.
  */
@@ -468,28 +469,39 @@ function attachLeafDescription(leaf: LeafSpec, description: string | undefined):
   return leaf
 }
 
-/** `code: { lang?, description? }`, or an empty `code:`. */
+/** `code: { lang?, label?, description? }`, or an empty `code:`. */
 function codeLeaf(cfg: unknown, path: string): LeafSpec {
   if (cfg === null || cfg === undefined) return code({})
   if (!isMap(cfg)) throw new DeclarativeError(`${path}.code must be a mapping`)
-  assertClosedKeys(cfg, new Set(['lang', 'description']), `${path}.code`)
+  assertClosedKeys(cfg, new Set(['lang', 'label', 'description']), `${path}.code`)
   if ('lang' in cfg && typeof cfg.lang !== 'string') {
     throw new DeclarativeError(`${path}.code.lang must be a string`)
   }
+  const out: { lang?: string; label?: string } = {}
+  if (typeof cfg.lang === 'string') out.lang = cfg.lang
+  if ('label' in cfg) out.label = readLabel(cfg.label, `${path}.code`)
   const description = 'description' in cfg ? readDescription(cfg, `${path}.code`) : undefined
-  const leaf = code(typeof cfg.lang === 'string' ? { lang: cfg.lang } : {})
-  return attachLeafDescription(leaf, description)
+  return attachLeafDescription(code(out), description)
 }
 
 /**
- * `table: { columns, anchor?, minRows?, cells?, extraColumns?, orNone?, description? }`. `cells`
- * use the schema subset.
+ * `table: { columns, anchor?, minRows?, cells?, extraColumns?, orNone?, label?, description? }`.
+ * `cells` use the schema subset.
  */
 function tableLeaf(cfg: unknown, path: string): LeafSpec {
   if (!isMap(cfg)) throw new DeclarativeError(`${path}.table must be a mapping`)
   assertClosedKeys(
     cfg,
-    new Set(['columns', 'anchor', 'minRows', 'cells', 'extraColumns', 'orNone', 'description']),
+    new Set([
+      'columns',
+      'anchor',
+      'minRows',
+      'cells',
+      'extraColumns',
+      'orNone',
+      'label',
+      'description',
+    ]),
     `${path}.table`,
   )
   if (!Array.isArray(cfg.columns) || !cfg.columns.every((c) => typeof c === 'string')) {
@@ -502,6 +514,7 @@ function tableLeaf(cfg: unknown, path: string): LeafSpec {
     cells?: Record<string, ZodType>
     extraColumns?: 'ignore' | 'error'
     orNone?: true | string[]
+    label?: string
   } = { columns: cfg.columns as string[] }
   if ('anchor' in cfg) out.anchor = String(cfg.anchor)
   if ('minRows' in cfg) {
@@ -517,6 +530,7 @@ function tableLeaf(cfg: unknown, path: string): LeafSpec {
     out.extraColumns = cfg.extraColumns
   }
   if ('orNone' in cfg) out.orNone = readOrNone(cfg.orNone, `${path}.table`)
+  if ('label' in cfg) out.label = readLabel(cfg.label, `${path}.table`)
   const cells = tableCells(cfg, path)
   if (cells !== undefined) out.cells = cells
   const description = 'description' in cfg ? readDescription(cfg, `${path}.table`) : undefined
@@ -539,12 +553,15 @@ function tableCells(
   return cells
 }
 
-/** `list: { items?, minItems?, ordered?, orNone?, description? }`. `items` is `checkbox` or a schema node. */
+/**
+ * `list: { items?, minItems?, ordered?, orNone?, label?, description? }`. `items` is `checkbox`
+ * or a schema node.
+ */
 function listLeaf(cfg: unknown, path: string): LeafSpec {
   if (!isMap(cfg)) throw new DeclarativeError(`${path}.list must be a mapping`)
   assertClosedKeys(
     cfg,
-    new Set(['items', 'minItems', 'ordered', 'orNone', 'description']),
+    new Set(['items', 'minItems', 'ordered', 'orNone', 'label', 'description']),
     `${path}.list`,
   )
   const out: {
@@ -552,6 +569,7 @@ function listLeaf(cfg: unknown, path: string): LeafSpec {
     everyItem?: 'checkbox' | ZodType
     minItems?: number
     orNone?: true | string[]
+    label?: string
   } = {}
   if ('ordered' in cfg) {
     if (typeof cfg.ordered !== 'boolean') {
@@ -570,6 +588,7 @@ function listLeaf(cfg: unknown, path: string): LeafSpec {
       cfg.items === 'checkbox' ? 'checkbox' : compileSchemaV2(cfg.items, `${path}.list.items`)
   }
   if ('orNone' in cfg) out.orNone = readOrNone(cfg.orNone, `${path}.list`)
+  if ('label' in cfg) out.label = readLabel(cfg.label, `${path}.list`)
   const description = 'description' in cfg ? readDescription(cfg, `${path}.list`) : undefined
   return attachLeafDescription(list(out), description)
 }
@@ -581,4 +600,10 @@ function readOrNone(v: unknown, path: string): true | string[] {
     return v as string[]
   }
   throw new DeclarativeError(`${path}.orNone must be true or a non-empty list of words`)
+}
+
+/** A leaf's `label`: a string with more than spaces in it. */
+function readLabel(v: unknown, path: string): string {
+  if (typeof v === 'string' && v.trim() !== '') return v
+  throw new DeclarativeError(`${path}.label must be a non-empty string`)
 }

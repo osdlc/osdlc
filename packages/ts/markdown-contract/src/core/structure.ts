@@ -17,7 +17,8 @@
  *   - section rules            — each `rule(...)` runs here
  *
  * Whether a block is present and of the right kind is structure. The block's data is content.
- * This plane reads only `LeafSpec.kind`. It never runs a Zod schema.
+ * This plane reads a leaf's kind and the options that decide which block stands for it (`label`
+ * and `orNone`). It never runs a Zod schema.
  *
  * Hints: each level's hint is its own `description`, else the one inherited from above, and it
  * is passed down. A finding about a slot uses the slot's description first. Findings are made
@@ -28,9 +29,10 @@ import { toCamelKey } from './camel.js'
 import { withHint } from './registry.js'
 import {
   bindSlots,
+  contentLeaves,
   extraBlocks,
-  isLeafSpec,
-  pickBlock,
+  leafBlock,
+  leafLabel,
   readsAsNone,
   type Slot,
   type SlotBinding,
@@ -704,21 +706,11 @@ function runSectionChecks(
     }
   }
 
-  // Block kind, for one leaf or for named leaves bound by `^anchor`. A leaf's own description
-  // is the nearest hint for these findings.
+  // Block kind, for one leaf or for named leaves bound by `^anchor` or by label. A leaf's own
+  // description is the nearest hint for these findings.
   if (opts.content !== undefined) {
-    if (isLeafSpec(opts.content)) {
-      kindGate(
-        node,
-        opts.content,
-        undefined,
-        withHint(ctx, leafHintOf(opts.content, sectionHint)),
-        out,
-      )
-    } else {
-      for (const [anchor, leaf] of Object.entries(opts.content)) {
-        kindGate(node, leaf, anchor, withHint(ctx, leafHintOf(leaf, sectionHint)), out)
-      }
+    for (const [key, leaf] of contentLeaves(opts.content)) {
+      kindGate(node, leaf, key, withHint(ctx, leafHintOf(leaf, sectionHint)), out)
     }
   }
 
@@ -760,30 +752,30 @@ function anchorResolves(node: SectionNode, id: string): boolean {
 }
 
 /**
- * Checks that a leaf's block is present and of the right kind.
- *   - No block (or, for an anchored leaf, no block with that anchor): `structure/block-missing`.
- *   - A block (the anchored one, or the section's first) of the wrong kind:
- *     `structure/block-kind`, unless it is a paragraph the leaf's `orNone` accepts.
+ * Checks that a leaf's block ({@link leafBlock}) is present and of the right kind.
+ *   - No block: `structure/block-missing`. That is no block of a leaf kind, no block with the
+ *     record key's anchor, no paragraph with the leaf's label, or nothing after that paragraph.
+ *     It is placed on the label paragraph when there is one, else on the heading.
+ *   - A block of the wrong kind: `structure/block-kind`, unless it is a paragraph the leaf's
+ *     `orNone` accepts.
  * The block's data (columns, rows, items) is checked by the content plane.
  */
 function kindGate(
   node: SectionNode,
   leaf: LeafSpec,
-  anchor: string | undefined,
+  key: string | undefined,
   ctx: Ctx,
   out: Finding[],
 ): void {
   const expected: BlockKind = leaf.kind
-  const candidate = pickBlock(node, anchor)
+  const { block: candidate, labelParagraph } = leafBlock(node, key, leaf)
   if (!candidate) {
     out.push(
       ctx.finding({
         id: 'structure/block-missing',
         section: node.name,
-        message: anchor
-          ? `section ‘${node.name}’ is missing a ${expected} block at ^${anchor}`
-          : `section ‘${node.name}’ is missing a ${expected} block`,
-        pos: node.pos,
+        message: blockMissingMessage(node.name, expected, key, leafLabel(leaf), !!labelParagraph),
+        pos: labelParagraph ? labelParagraph.pos : node.pos,
       }),
     )
     return
@@ -798,6 +790,24 @@ function kindGate(
       }),
     )
   }
+}
+
+/** The message of a `structure/block-missing` finding, by how the leaf selects its block. */
+function blockMissingMessage(
+  section: string,
+  expected: BlockKind,
+  key: string | undefined,
+  label: string | undefined,
+  labelFound: boolean,
+): string {
+  if (label !== undefined) {
+    return labelFound
+      ? `section ‘${section}’ has no ${expected} block after the label ‘${label}’`
+      : `section ‘${section}’ is missing the label ‘${label}’ for a ${expected} block`
+  }
+  return key !== undefined
+    ? `section ‘${section}’ is missing a ${expected} block at ^${key}`
+    : `section ‘${section}’ is missing a ${expected} block`
 }
 
 // ── Entry points ─────────────────────────────────────────────────────────────────

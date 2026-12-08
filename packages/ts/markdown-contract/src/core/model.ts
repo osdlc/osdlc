@@ -26,11 +26,21 @@
  * A paragraph that a `list` or `table` leaf's `orNone` accepts (`None.`) reads as an empty
  * `ListView` or `TableView`, with the leaf's declared columns, in the paragraph's place in
  * `lists` or `tables`, and in the key or field a table leaf fills. `byAnchor` still returns the
- * paragraph.
+ * paragraph. An answer on a label paragraph's own line (`Searches: None.`) takes the place right
+ * after that paragraph.
  */
 import { toCamelKey } from './camel.js'
 import { createParsedValues, type ParsedValues } from './parsed-values.js'
-import { bindSlots, isLeafSpec, pickBlock, readsAsNone, type Slot, slotsOf } from './slots.js'
+import {
+  bindSlots,
+  contentLeaves,
+  isLeafSpec,
+  leafBlock,
+  pickBlock,
+  readsAsNone,
+  type Slot,
+  slotsOf,
+} from './slots.js'
 import type {
   BlockNode,
   LeafBlockNode,
@@ -202,19 +212,20 @@ function sectionAnchors(node: SectionNode): string[] {
 /**
  * Builds a `SectionView` for one `SectionNode`. `opts` is the section's declared `SectionOpts`,
  * if any. Its `children` grammar sorts the nested `sections`, and each table in a `content`
- * record of `^anchor`-bound leaves becomes a named field on the view.
+ * record becomes a named field on the view. Also returns the `TableView` of each block that
+ * reads as a table.
  */
 function sectionView(
   node: SectionNode,
   opts: SectionOpts | undefined,
   values: ParsedValues,
-): SectionView {
+): { view: SectionView; tableOf: Map<BlockNode, TableView> } {
   // A paragraph that a list or table leaf's `orNone` accepts reads as an empty list or table,
   // in its place among the section's blocks.
-  const noneLeaves = noneParagraphLeaves(node, opts)
+  const { blocks, noneLeaves } = noneParagraphLeaves(node, opts)
   const tableOf = new Map<BlockNode, TableView>()
   const lists: ListView[] = []
-  for (const b of node.blocks) {
+  for (const b of blocks) {
     const leaf = noneLeaves.get(b)
     if (b.kind === 'table') tableOf.set(b, tableView(b, values))
     else if (b.kind === 'list') lists.push(listView(b, values))
@@ -246,41 +257,47 @@ function sectionView(
   if (tables.length === 1 && tables[0] !== undefined) view.table = tables[0]
 
   // Each table in a `content` record becomes a field on the view, such as
-  // `doc.body.decision.components`. Its value is the `TableView` of the block whose anchor is the
-  // record key, or the empty table an `orNone` paragraph there reads as. The structure and content
-  // planes pick each named leaf's block the same way (`pickBlock` in `slots.ts`), so the model
-  // exposes exactly the block they checked.
+  // `doc.body.decision.components`. Its value is the `TableView` of the block the entry reads (by
+  // the record key's anchor, or by the entry's label), or the empty table an `orNone` paragraph
+  // there reads as. The structure and content planes pick each named leaf's block the same way
+  // (`leafBlock` in `slots.ts`), so the model exposes exactly the block they checked.
   if (opts?.content !== undefined && !isLeafSpec(opts.content)) {
     for (const [fieldName, leaf] of Object.entries(opts.content)) {
       if (leaf.kind !== 'table') continue
-      const block = pickBlock(node, fieldName)
+      const { block } = leafBlock(node, fieldName, leaf)
       const table = block ? tableOf.get(block) : undefined
       if (table && !Object.hasOwn(view, fieldName)) {
         ;(view as unknown as Record<string, TableView>)[fieldName] = table
       }
     }
   }
-  return view
+  return { view, tableOf }
 }
 
 /**
- * The section's paragraphs that a `list` or `table` leaf's `orNone` accepts, each with that
- * leaf: the block a single leaf reads, or the anchored block of a record entry.
+ * The section's blocks, with the paragraphs that a `list` or `table` leaf's `orNone` accepts,
+ * each with that leaf: the block each leaf reads (`leafBlock`). An answer on a label paragraph's
+ * own line is not one of the section's blocks, so it is added to `blocks` right after its label
+ * paragraph when its leaf accepts it.
  */
 function noneParagraphLeaves(
   node: SectionNode,
   opts: SectionOpts | undefined,
-): Map<BlockNode, LeafSpec> {
-  const out = new Map<BlockNode, LeafSpec>()
-  if (opts?.content === undefined) return out
-  const entries: [string | undefined, LeafSpec][] = isLeafSpec(opts.content)
-    ? [[undefined, opts.content]]
-    : Object.entries(opts.content)
-  for (const [anchor, leaf] of entries) {
-    const block = pickBlock(node, anchor)
-    if (block && readsAsNone(block, leaf)) out.set(block, leaf)
+): { blocks: BlockNode[]; noneLeaves: Map<BlockNode, LeafSpec> } {
+  const noneLeaves = new Map<BlockNode, LeafSpec>()
+  if (opts?.content === undefined) return { blocks: node.blocks, noneLeaves }
+  const inlineAfter = new Map<BlockNode, BlockNode[]>()
+  for (const [key, leaf] of contentLeaves(opts.content)) {
+    const { block, labelParagraph } = leafBlock(node, key, leaf)
+    if (!block || !readsAsNone(block, leaf) || noneLeaves.has(block)) continue
+    noneLeaves.set(block, leaf)
+    if (labelParagraph && !node.blocks.includes(block)) {
+      inlineAfter.set(labelParagraph, [...(inlineAfter.get(labelParagraph) ?? []), block])
+    }
   }
-  return out
+  if (inlineAfter.size === 0) return { blocks: node.blocks, noneLeaves }
+  const blocks = node.blocks.flatMap((b) => [b, ...(inlineAfter.get(b) ?? [])])
+  return { blocks, noneLeaves }
 }
 
 /** A table block with the leaf's declared columns and no rows, at the paragraph that stands for it. */
@@ -343,7 +360,7 @@ function sectionGroup(
   for (const { node, slotIdx, fills } of bindSlots(nodes, slots)) {
     const slot = slotIdx === null ? undefined : slots[slotIdx]
     const opts = slot?.opts
-    const view = sectionView(node, opts, values)
+    const { view, tableOf } = sectionView(node, opts, values)
     if (!byExact.has(view.name)) byExact.set(view.name, view) // first occurrence wins
     if (slotIdx === null || !slot) {
       unknown.push(view)
@@ -351,7 +368,7 @@ function sectionGroup(
     }
     // A duplicate of a filled slot (structure/duplicate-section) gets no key.
     if (!fills) continue
-    const element: SectionElement = promotedTable(node, view, opts) ?? view
+    const element: SectionElement = promotedTable(node, tableOf, opts) ?? view
     bindDeclaredElement(declaredKeyed, repeatAt, slotIdx, slot, node.name, element)
   }
 
@@ -431,21 +448,20 @@ function bindDeclaredElement(
 /**
  * The `TableView` a section's key returns instead of the `SectionView`, or `undefined`. This
  * applies when the section's `content` is one `table(...)` leaf and the block that leaf checks
- * (`pickBlock`: the section's first block of a leaf kind) is a table, or a paragraph its `orNone`
- * accepts, so the key holds the table the content plane validated (or the empty table), whatever
- * other tables follow it.
+ * (`leafBlock`: the section's first block of a leaf kind, or the block after its label) is a
+ * table, or a paragraph its `orNone` accepts, so the key holds the table the content plane
+ * validated (or the empty table), whatever other tables the section holds. `tableOf` holds the
+ * `TableView` of each block that reads as a table.
  */
 function promotedTable(
   node: SectionNode,
-  view: SectionView,
+  tableOf: Map<BlockNode, TableView>,
   opts: SectionOpts | undefined,
 ): TableView | undefined {
   if (!opts || opts.content === undefined) return undefined
   if (!isLeafSpec(opts.content) || opts.content.kind !== 'table') return undefined
-  // The first leaf block is a table or reads as one, so it is the first of `view.tables`.
-  const first = pickBlock(node, undefined)
-  if (!first) return undefined
-  return first.kind === 'table' || readsAsNone(first, opts.content) ? view.tables[0] : undefined
+  const { block } = leafBlock(node, undefined, opts.content)
+  return block ? tableOf.get(block) : undefined
 }
 
 // ── Entry point ─────────────────────────────────────────────────────────────────

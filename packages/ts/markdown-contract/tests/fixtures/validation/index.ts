@@ -6,7 +6,7 @@
 // null-first type union, and code-block values and lines. v39–v40b pin strict order around
 // unknown and optional sections. v41–v41a pin `anyOrder` groups. v45–v48 pin the blocks no
 // leaf can name: a leaf skips them, text checks read quotes and footnotes, and they carry no
-// anchor. v50–v50a pin `extraBlocks`, v51–v51a `orNone`.
+// anchor. v50–v50a pin `extraBlocks`, v51–v51a `orNone`, v52–v52a leaves selected by `label`.
 import type { ValidationFixture } from '../../harness.js'
 import { partA } from './_part-a.js'
 import { partB } from './_part-b.js'
@@ -43,6 +43,8 @@ import v50 from './50-extra-blocks.js'
 import v50a from './50a-extra-blocks-anchored.js'
 import v51 from './51-list-or-none.js'
 import v51a from './51a-table-or-none.js'
+import v52 from './52-labelled-lists.js'
+import v52a from './52a-labelled-table-and-code.js'
 
 export const validationFixtures: ValidationFixture[] = [
   v01,
@@ -80,4 +82,6 @@ export const validationFixtures: ValidationFixture[] = [
   v50a,
   v51,
   v51a,
+  v52,
+  v52a,
 ]

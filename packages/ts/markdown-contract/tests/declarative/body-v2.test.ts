@@ -494,6 +494,34 @@ describe('compileBodyV2 — the remaining leaves', () => {
     ).toThrow(/content\.table\.orNone must be true or a non-empty list of words/)
   })
 
+  it('label on table, list and code leaves, and its type check', () => {
+    const ids = (content: Record<string, unknown>, doc: string): string[] =>
+      build({ sections: [{ section: 'S', content }] })
+        .validate(doc, ctx)
+        .findings.map((f) => f.id)
+    const sources = { sources: { list: { label: 'Sources read', minItems: 1 } } }
+    expect(ids(sources, '## S\n\nSources read:\n\n- a\n')).toEqual([])
+    expect(ids(sources, '## S\n\n- a\n')).toEqual(['structure/block-missing'])
+    expect(ids({ list: { label: 'Searches', orNone: true } }, '## S\n\nSearches: None.\n')).toEqual(
+      [],
+    )
+    expect(ids({ table: { columns: ['A'], label: 'T' } }, '## S\n\nT:\n\n- a\n')).toEqual([
+      'structure/block-kind',
+    ])
+    expect(ids({ code: { label: 'Run', lang: 'sh' } }, '## S\n\nRun:\n\n```sh\nls\n```\n')).toEqual(
+      [],
+    )
+    for (const leaf of [
+      { list: { label: '' } },
+      { list: { label: 3 } },
+      { code: { label: ' ' } },
+    ]) {
+      expect(() => build({ sections: [{ section: 'S', content: leaf }] })).toThrow(
+        /content\.(list|code)\.label must be a non-empty string/,
+      )
+    }
+  })
+
   it('list knobs are type-checked', () => {
     expect(() => build({ sections: [{ section: 'S', content: { list: 'flat' } }] })).toThrow(
       /list must be a mapping/,

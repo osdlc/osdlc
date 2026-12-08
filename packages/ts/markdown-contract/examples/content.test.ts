@@ -246,3 +246,29 @@ describe('None in place of a list', () => {
     ])
   })
 })
+
+describe('labelled parts of a section', () => {
+  test('label reads the block after a label paragraph, or the answer on its line', () => {
+    const research = contract({
+      body: sections(LENIENT, [
+        section('Evidence', {
+          content: {
+            sources: list({ label: 'Sources read', minItems: 1 }),
+            searches: list({ label: 'Searches that returned nothing', orNone: true }),
+          },
+        }),
+      ]),
+    })
+
+    const findings = research.validate(
+      '## Evidence\n\nSources read:\n\n- a ticket\n- a file\n\nSearches that returned nothing: None.\n',
+      ctx,
+    ).findings
+    expect(findings).toEqual([])
+    expect(
+      research
+        .validate('## Evidence\n\nSearches that returned nothing: None.\n', ctx)
+        .findings.map((f) => f.id),
+    ).toEqual(['structure/block-missing'])
+  })
+})

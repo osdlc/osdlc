@@ -23,7 +23,7 @@ import type { ZodType } from 'zod'
 import type { ParsedValues } from './parsed-values.js'
 import { frontmatterYamlErrors } from './projection.js'
 import { withHint } from './registry.js'
-import { bindSlots, isLeafSpec, pickBlock, slotHint, slotsOf } from './slots.js'
+import { bindSlots, contentLeaves, leafBlock, slotHint, slotsOf } from './slots.js'
 import { leafHintOf } from './structure.js'
 import type {
   BlockNode,
@@ -120,7 +120,7 @@ function matchLevel(
   })
 }
 
-/** Checks a section's content: a single leaf, or named leaves bound by `^anchor`. */
+/** Checks a section's content: a single leaf, or named leaves bound by `^anchor` or by label. */
 function validateSectionContent(
   node: SectionNode,
   opts: SectionOpts,
@@ -130,31 +130,27 @@ function validateSectionContent(
   sectionHint?: string,
 ): void {
   if (opts.content === undefined) return
-  if (isLeafSpec(opts.content)) {
-    validateLeaf(node, opts.content, undefined, ctx, out, values, sectionHint)
-  } else {
-    for (const [anchor, leaf] of Object.entries(opts.content)) {
-      validateLeaf(node, leaf, anchor, ctx, out, values, sectionHint)
-    }
+  for (const [key, leaf] of contentLeaves(opts.content)) {
+    validateLeaf(node, leaf, key, ctx, out, values, sectionHint)
   }
 }
 
 /**
- * Checks one leaf against the block that fills it, only when a block of the right kind is
- * present. The structure plane reports a missing block (`structure/block-missing`) or a block of
+ * Checks one leaf against the block that fills it ({@link leafBlock}), only when a block of the
+ * right kind is present. The structure plane reports a missing block (`structure/block-missing`) or a block of
  * the wrong kind (`structure/block-kind`). A paragraph that a `list` or `table` leaf's `orNone`
  * accepts satisfies the leaf with no data checks.
  */
 function validateLeaf(
   node: SectionNode,
   leaf: LeafSpec,
-  anchor: string | undefined,
+  key: string | undefined,
   baseCtx: Ctx,
   out: Finding[],
   values: ParsedValues,
   sectionHint?: string,
 ): void {
-  const block = pickBlock(node, anchor)
+  const { block } = leafBlock(node, key, leaf)
   if (!block) return // structure/block-missing
   // structure/block-kind, or a paragraph that `orNone` accepts, which has no data to check
   if (block.kind !== leaf.kind) return

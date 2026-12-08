@@ -10,10 +10,14 @@
  *     first slot that names it. It fills that slot when the slot is repeatable, or when it is
  *     the first section to match the slot (by any of the slot's spellings). A later one is a
  *     duplicate, which the structure plane reports.
- *   - {@link pickBlock}: the block a leaf checks. A named leaf (a `content` record entry) checks
- *     the block whose `^anchor` is the record key. A single leaf checks the section's first
- *     block of a leaf kind, skipping quotes, HTML, thematic breaks and definitions.
- *   - {@link extraBlocks}: the blocks no leaf checks that `extraBlocks: "error"` reports.
+ *   - {@link leafBlock}: the block a leaf checks. A leaf with a `label` checks the block after the
+ *     paragraph that starts with the label (see {@link labelRest}), or the rest of that
+ *     paragraph when the answer is on the same line. Otherwise {@link pickBlock}: a named leaf
+ *     (a `content` record entry) checks the block whose `^anchor` is the record key, and a
+ *     single leaf checks the section's first block of a leaf kind, skipping quotes, HTML,
+ *     thematic breaks and definitions.
+ *   - {@link extraBlocks}: the blocks no leaf checks that `extraBlocks: "error"` reports. A
+ *     label paragraph counts as checked by its leaf.
  *   - {@link readsAsNone}: whether a paragraph stands in for a `list` or `table` leaf's block
  *     under the leaf's `orNone`.
  */
@@ -160,9 +164,9 @@ export function isLeafSpec(c: LeafSpec | Record<string, LeafSpec>): c is LeafSpe
 }
 
 /**
- * The block a leaf checks: the block with `anchor` (a named leaf's record key) when it is set,
- * or `null` if none has it; otherwise the section's first block of a leaf kind, or `null` when
- * it has none. Only blocks of a leaf kind carry an anchor.
+ * The block with `anchor` when it is set, or `null` if none has it; otherwise the section's
+ * first block of a leaf kind, or `null` when it has none. Only blocks of a leaf kind carry an
+ * anchor.
  */
 export function pickBlock(node: SectionNode, anchor: string | undefined): LeafBlockNode | null {
   const leafBlocks = node.blocks.filter(isLeafBlock)
@@ -170,9 +174,100 @@ export function pickBlock(node: SectionNode, anchor: string | undefined): LeafBl
   return leafBlocks[0] ?? null
 }
 
+/** A paragraph `BlockNode`. */
+type ParagraphBlock = Extract<BlockNode, { kind: 'paragraph' }>
+
+/** The block a leaf checks, as {@link leafBlock} finds it. */
+export interface LeafBlock {
+  /** The block the leaf checks, or `null` when there is none. */
+  block: LeafBlockNode | null
+  /**
+   * For a leaf with a `label`: the paragraph that starts with the label, or `null` when the
+   * section has none. Absent for a leaf without a label.
+   */
+  labelParagraph?: ParagraphBlock | null
+}
+
+/** A leaf's `label` option, if it has one. */
+export function leafLabel(leaf: LeafSpec): string | undefined {
+  const label = (leaf.config as { label?: unknown } | undefined)?.label
+  return typeof label === 'string' ? label : undefined
+}
+
+/**
+ * The block a leaf checks. `key` is a named leaf's record key, `undefined` for a single leaf.
+ *
+ * A leaf with a `label` checks, after the section's first paragraph that starts with the label
+ * ({@link labelRest}), the next block of a leaf kind, skipping the same blocks a single leaf
+ * skips. When the paragraph goes on after the label and its `:` (`Searches: None.`), the leaf
+ * checks the rest instead: a paragraph of its own at the label paragraph's position, the same
+ * object on every call. Any other leaf checks {@link pickBlock}`(node, key)`.
+ */
+export function leafBlock(node: SectionNode, key: string | undefined, leaf: LeafSpec): LeafBlock {
+  const label = leafLabel(leaf)
+  if (label === undefined) return { block: pickBlock(node, key) }
+  for (const [i, b] of node.blocks.entries()) {
+    if (b.kind !== 'paragraph') continue
+    const rest = labelRest(b.text, label)
+    if (rest === null) continue
+    if (rest !== '') return { block: inlineAnswer(b, rest), labelParagraph: b }
+    return { block: node.blocks.slice(i + 1).find(isLeafBlock) ?? null, labelParagraph: b }
+  }
+  return { block: null, labelParagraph: null }
+}
+
+/**
+ * Whether paragraph text starts with `label`, and what follows it. Text and label are compared
+ * trimmed, without one trailing `:`, ignoring case. Returns `''` when the text is only the label
+ * (`Sources read` or `Sources read:`), the rest after the label's `:`, trimmed, when the text goes
+ * on (`Searches: None.` gives `None.`), and `null` when the text does not start with the label.
+ * A label that is empty once read this way matches nothing.
+ */
+export function labelRest(text: string, label: string): string | null {
+  const want = labelKey(label)
+  if (want === '') return null
+  if (labelKey(text) === want) return ''
+  for (let i = text.indexOf(':'); i !== -1; i = text.indexOf(':', i + 1)) {
+    if (labelKey(text.slice(0, i)) === want) return text.slice(i + 1).trim()
+  }
+  return null
+}
+
+/** Text as a label compares it: trimmed, one trailing `:` removed, trimmed again, lower case. */
+function labelKey(text: string): string {
+  const trimmed = text.trim()
+  return (trimmed.endsWith(':') ? trimmed.slice(0, -1) : trimmed).trim().toLowerCase()
+}
+
+/** Each label paragraph's inline answers, by text, so a leaf gets the same block on every call. */
+const inlineAnswers = new WeakMap<ParagraphBlock, Map<string, ParagraphBlock>>()
+
+/** The paragraph that holds `rest`, the answer on a label paragraph's own line. */
+function inlineAnswer(labelParagraph: ParagraphBlock, rest: string): ParagraphBlock {
+  let byText = inlineAnswers.get(labelParagraph)
+  if (!byText) {
+    byText = new Map()
+    inlineAnswers.set(labelParagraph, byText)
+  }
+  let block = byText.get(rest)
+  if (!block) {
+    block = { kind: 'paragraph', text: rest, pos: labelParagraph.pos, inlineSpans: () => [] }
+    byText.set(rest, block)
+  }
+  return block
+}
+
+/** Each leaf of `content` with its record key, `undefined` for a single leaf. */
+export function contentLeaves(
+  content: LeafSpec | Record<string, LeafSpec>,
+): [string | undefined, LeafSpec][] {
+  return isLeafSpec(content) ? [[undefined, content]] : Object.entries(content)
+}
+
 /**
  * The blocks of a section that no leaf of `content` checks and that {@link countsAsExtraBlock}
- * accepts, in document order. With no `content`, no block is checked, so every block counts.
+ * accepts, in document order. A label paragraph is checked by its leaf. With no `content`, no
+ * block is checked, so every block counts.
  */
 export function extraBlocks(
   node: SectionNode,
@@ -180,10 +275,10 @@ export function extraBlocks(
 ): BlockNode[] {
   const checked = new Set<BlockNode>()
   if (content !== undefined) {
-    const anchors = isLeafSpec(content) ? [undefined] : Object.keys(content)
-    for (const anchor of anchors) {
-      const block = pickBlock(node, anchor)
+    for (const [key, leaf] of contentLeaves(content)) {
+      const { block, labelParagraph } = leafBlock(node, key, leaf)
       if (block) checked.add(block)
+      if (labelParagraph) checked.add(labelParagraph)
     }
   }
   return node.blocks.filter((b) => !checked.has(b) && countsAsExtraBlock(b))

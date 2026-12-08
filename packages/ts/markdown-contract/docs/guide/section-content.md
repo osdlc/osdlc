@@ -1,23 +1,101 @@
 ---
 title: Section content
-description: Which blocks a section's content leaves read, how to refuse the rest, and how to accept None.
+description: Which blocks a section's content leaves read, how to select one by its label, how to refuse the rest, and how to accept None.
 ---
 
 A section's `content` declares the block the section must hold: one leaf, such
-as `list(...)`, or a record of leaves bound to blocks by `^anchor` id. This
-page says which blocks a leaf reads, how to refuse the others, and how to let
-a `None.` paragraph stand in for a list or table.
+as `list(...)`, or a record of leaves bound to blocks by `^anchor` id or by
+label. This page says which blocks a leaf reads, how to select a labelled
+part of a section, how to refuse the other blocks, and how to let a `None.`
+paragraph stand in for a list or table.
 
 ## Which block a leaf reads
 
-- A single leaf reads the section's **first block**. The structure plane
-  checks its kind (`structure/block-missing`, `structure/block-kind`), and the
-  content plane checks its data (columns, rows, items, language, words).
+- A single leaf reads the section's **first table, list, code block or
+  paragraph**, skipping block quotes, HTML, thematic breaks and definitions.
+  The structure plane checks its kind (`structure/block-missing`,
+  `structure/block-kind`), and the content plane checks its data (columns,
+  rows, items, language, words).
 - A leaf in a `content` record reads the block whose `^anchor` is the record
   key.
+- A leaf with `label`, single or in a record, reads the block after its label
+  paragraph (see [Labelled parts](#labelled-parts)).
 
-Blocks are the section's own tables, lists, code blocks and paragraphs, up to
-its first subsection. A standalone `^anchor` line is not a block.
+Blocks are the section's own top-level content, up to its first subsection. A
+standalone `^anchor` line is not a block.
+
+## Labelled parts
+
+A hand-written section often holds several parts, each a label paragraph and
+then its own list, or a one-line answer:
+
+```md
+## Evidence
+
+Sources read:
+
+- a ticket
+- a file
+
+Searches that returned nothing: None.
+```
+
+Set `label` on a leaf to read such a part by its label, with no `^anchor`
+marker in the document:
+
+```ts
+section('Evidence', {
+  content: {
+    sources: list({ label: 'Sources read', minItems: 1 }),
+    searches: list({ label: 'Searches that returned nothing', orNone: true }),
+  },
+})
+```
+
+```yaml
+- section: Evidence
+  content:
+    sources:
+      list:
+        label: Sources read
+        minItems: 1
+    searches:
+      list:
+        label: Searches that returned nothing
+        orNone: true
+```
+
+The label paragraph is the section's first paragraph whose text, trimmed,
+equals the label or starts with the label and a `:`. Both are compared
+without one trailing `:`, ignoring case, after inline markup is flattened:
+
+| Paragraph | `label: Sources read` |
+| --- | --- |
+| `Sources read:` | the label; the leaf reads the next block |
+| `**Sources read**` | the label; the leaf reads the next block |
+| `sources read :` | the label; the leaf reads the next block |
+| `Sources read: a ticket.` | the label; the leaf reads `a ticket.` |
+| `Sources we read:` | not the label |
+
+The block after the label paragraph is the next table, list, code block or
+paragraph, skipping what a single leaf skips (an HTML comment, for example).
+When the paragraph goes on after the label's `:`, the leaf reads the rest
+instead, as a paragraph placed on the label paragraph's line. That is how a
+one-line answer such as `Searches that returned nothing: None.` satisfies a
+list leaf with `orNone`.
+
+| Document | Finding |
+| --- | --- |
+| no paragraph with the label | `structure/block-missing`, on the heading |
+| the label paragraph and nothing after it | `structure/block-missing`, on the label paragraph |
+| a block of the wrong kind after the label, or an answer on its line that `orNone` does not accept | `structure/block-kind`, on that block |
+
+The selected block's data is checked as for any leaf. A record key still names
+its entry: a table entry's field in the typed model is the key, and a label
+leaf reads no `^anchor`. In the typed model an accepted `None.` answer on the
+label line reads as an empty list or table right after the label paragraph.
+`table`, `list` and `code` take `label`, and so does `maxWords(n, { label })`
+in code; a YAML `maxWords` leaf is a number and has none.
 
 ## Extra blocks
 
@@ -55,7 +133,9 @@ What counts as extra:
   list, code block or paragraph. That block is never extra, even when it is of
   the wrong kind; that is `structure/block-kind`.
 - **A `content` record:** every block that carries none of the record's
-  anchors.
+  anchors and is not read by a labelled leaf.
+- **A leaf with `label`:** the label paragraph and the block after it are both
+  read, so neither is extra.
 - **No `content`:** every block. Use this for a section that must hold only
   subsections:
 

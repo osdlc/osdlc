@@ -115,7 +115,7 @@ pub struct TableConfig {
     /// the column headings the table must have (their order is not checked)
     pub columns: Vec<String>,
     /// parsed for parity with TS and unused; a table is bound to an anchor by its
-    /// [`SectionContent::Anchored`] key
+    /// [`SectionContent::Anchored`] key, or to a label by [`LeafSpec::label`]
     pub anchor: Option<String>,
     /// the fewest body rows allowed
     pub min_rows: Option<f64>,
@@ -181,6 +181,14 @@ pub struct LeafSpec {
     pub config: Option<LeafConfig>,
     /// the leaf's `description:`, carried for `Finding.hint`
     pub description: Option<String>,
+    /// the TS `label` option (YAML `label:`): the leaf reads the block after the section's
+    /// first paragraph that starts with this text, such as `Sources read` for a paragraph
+    /// `Sources read:`, instead of the block with its record key's `^anchor` or the
+    /// section's first block. Text and label are compared trimmed, without one trailing `:`,
+    /// ignoring case. When the paragraph goes on after the label's `:` (`Searches: None.`),
+    /// the leaf reads the rest (`None.`) as a paragraph at the label paragraph's line, so
+    /// `or_none` works for a one-line answer.
+    pub label: Option<String>,
 }
 
 impl LeafSpec {
@@ -190,7 +198,23 @@ impl LeafSpec {
             kind,
             config: None,
             description: None,
+            label: None,
         }
+    }
+
+    /// A leaf of the given kind with content checks.
+    fn with_config(kind: BlockKind, config: LeafConfig) -> Self {
+        Self {
+            config: Some(config),
+            ..Self::new(kind)
+        }
+    }
+
+    /// This leaf, reading the block after the paragraph that starts with `label` (see
+    /// [`LeafSpec::label`]).
+    pub fn labelled(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     /// A table leaf with no data checks (kind-gate only).
@@ -200,11 +224,7 @@ impl LeafSpec {
 
     /// A table leaf with content checks — the TS `table({...})`.
     pub fn table_with(config: TableConfig) -> Self {
-        Self {
-            kind: BlockKind::Table,
-            config: Some(LeafConfig::Table(config)),
-            description: None,
-        }
+        Self::with_config(BlockKind::Table, LeafConfig::Table(config))
     }
 
     /// A list leaf with no data checks (kind-gate only).
@@ -214,11 +234,7 @@ impl LeafSpec {
 
     /// A list leaf with content checks — the TS `list({...})`.
     pub fn list_with(config: ListConfig) -> Self {
-        Self {
-            kind: BlockKind::List,
-            config: Some(LeafConfig::List(config)),
-            description: None,
-        }
+        Self::with_config(BlockKind::List, LeafConfig::List(config))
     }
 
     /// A code leaf with no data checks (kind-gate only).
@@ -228,11 +244,7 @@ impl LeafSpec {
 
     /// A code leaf pinned to a language — the TS `code({ lang })`.
     pub fn code_with(config: CodeConfig) -> Self {
-        Self {
-            kind: BlockKind::Code,
-            config: Some(LeafConfig::Code(config)),
-            description: None,
-        }
+        Self::with_config(BlockKind::Code, LeafConfig::Code(config))
     }
 
     /// A paragraph leaf (kind-gate only).
@@ -242,19 +254,18 @@ impl LeafSpec {
 
     /// A paragraph leaf bounding word count — the TS `maxWords(n)`.
     pub fn max_words(n: f64) -> Self {
-        Self {
-            kind: BlockKind::Paragraph,
-            config: Some(LeafConfig::MaxWords(n)),
-            description: None,
-        }
+        Self::with_config(BlockKind::Paragraph, LeafConfig::MaxWords(n))
     }
 }
 
-/// A section's content declaration: a single leaf, or named leaves bound by `^anchor`.
+/// A section's content declaration: a single leaf, or named leaves, each bound to the block
+/// with its name's `^anchor`, or, for a leaf with a [`LeafSpec::label`], to the block after
+/// its label.
 pub enum SectionContent {
     /// one leaf for the section
     Single(LeafSpec),
-    /// `(anchor, leaf)` pairs, in declaration order
+    /// `(name, leaf)` pairs, in declaration order; the name is the anchor of a leaf with no
+    /// label
     Anchored(Vec<(String, LeafSpec)>),
 }
 
@@ -265,9 +276,8 @@ pub struct SectionOpts {
     pub optional: bool,
     /// what the section's blocks must be
     pub content: Option<SectionContent>,
-    /// whether a block no content leaf reads gives `structure/extra-block`: with a
-    /// single leaf, every block after the first; with anchored leaves, every block that
-    /// carries none of their anchors; with no content, every block
+    /// whether a block no content leaf reads gives `structure/extra-block`: every block other
+    /// than the ones the leaves read and their label paragraphs; with no content, every block
     pub extra_blocks: ExtraBlocks,
     /// nested subsequence (recursion)
     pub children: Option<SectionSeq>,

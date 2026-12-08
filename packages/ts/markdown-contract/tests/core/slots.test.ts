@@ -5,8 +5,15 @@
  */
 import { describe, expect, test } from 'vitest'
 
-import { anyOrder, gap, oneOf, optional, section } from '../../src/index.js'
-import { bindSlots, pickBlock, slotsOf } from '../../src/core/slots.js'
+import { anyOrder, code, gap, list, oneOf, optional, section } from '../../src/index.js'
+import {
+  bindSlots,
+  extraBlocks,
+  labelRest,
+  leafBlock,
+  pickBlock,
+  slotsOf,
+} from '../../src/core/slots.js'
 import { parse } from '../../src/core/projection.js'
 
 describe('slotsOf', () => {
@@ -106,5 +113,73 @@ describe('pickBlock', () => {
     expect(pickBlock(others.root.sections[0]!, undefined)?.kind).toBe('list')
     const only = parse('## S\n\n<!-- c -->\n\n> - item\n')
     expect(pickBlock(only.root.sections[0]!, undefined)).toBeNull()
+  })
+})
+
+describe('labelRest', () => {
+  test('the label alone, with or without its colon, in any case, gives the empty rest', () => {
+    for (const text of ['Sources read:', 'Sources read', '  sources READ :  ']) {
+      expect(labelRest(text, 'Sources read'), text).toBe('')
+    }
+    expect(labelRest('Sources read:', 'Sources read:')).toBe('')
+  })
+
+  test('text after the label and its colon is the rest, trimmed', () => {
+    expect(
+      labelRest('Searches that returned nothing: None.', 'Searches that returned nothing'),
+    ).toBe('None.')
+    expect(labelRest('Note: see: below', 'Note: see')).toBe('below')
+    expect(labelRest('Note: see: below', 'Note')).toBe('see: below')
+  })
+
+  test('null for other text, and for a label that is empty once read', () => {
+    expect(labelRest('Sources read more:', 'Sources read')).toBeNull()
+    expect(labelRest('Sources', 'Sources read')).toBeNull()
+    expect(labelRest('Sources read - a', 'Sources read')).toBeNull()
+    expect(labelRest('', ':')).toBeNull()
+    expect(labelRest(': x', '')).toBeNull()
+  })
+})
+
+describe('leafBlock', () => {
+  const tree = parse(
+    '## S\n\nIntro.\n\nSources read:\n\n<!-- c -->\n\n- a\n\nSearches: None.\n\nLast:\n',
+  )
+  const node = tree.root.sections[0]!
+
+  test('a labelled leaf reads the next block of a leaf kind after its label paragraph', () => {
+    const got = leafBlock(node, 'sources', list({ label: 'Sources read' }))
+    expect(got.block?.kind).toBe('list')
+    expect(got.labelParagraph?.pos.line).toBe(5)
+  })
+
+  test('an answer on the label line is a paragraph of its own, the same on every call', () => {
+    const leaf = list({ label: 'searches', orNone: true })
+    const got = leafBlock(node, undefined, leaf)
+    expect(got.block).toMatchObject({ kind: 'paragraph', text: 'None.', pos: { line: 11 } })
+    expect(node.blocks).not.toContain(got.block)
+    expect(leafBlock(node, undefined, leaf).block).toBe(got.block)
+  })
+
+  test('no label paragraph, or nothing after it, is no block', () => {
+    expect(leafBlock(node, 'x', list({ label: 'Missing' }))).toEqual({
+      block: null,
+      labelParagraph: null,
+    })
+    const last = leafBlock(node, 'x', code({ label: 'Last' }))
+    expect(last.block).toBeNull()
+    expect(last.labelParagraph?.text).toBe('Last:')
+  })
+
+  test('a leaf without a label reads pickBlock', () => {
+    expect(leafBlock(node, undefined, list({})).block).toBe(pickBlock(node, undefined))
+  })
+
+  test('extraBlocks leaves out the label paragraph and the block it selects', () => {
+    const extra = extraBlocks(node, {
+      sources: list({ label: 'Sources read' }),
+      searches: list({ label: 'Searches', orNone: true }),
+    })
+    expect(extra.map((b) => b.pos.line)).toEqual([3, 13])
   })
 })
