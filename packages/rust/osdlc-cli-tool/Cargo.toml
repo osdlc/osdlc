@@ -39,5 +39,10 @@ thiserror = { workspace = true }
 jsonschema = { version = "0.28", default-features = false }
 tempfile = { workspace = true }
 
+# `cargo test` runs this example's checks.
+[[example]]
+name = "testing"
+test = true
+
 [lints]
 workspace = true

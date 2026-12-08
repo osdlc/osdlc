@@ -2,8 +2,9 @@
 //! working directory and an environment of the test's choosing, and the test
 //! reads back stdout, stderr and the exit code.
 //!
-//! Run with `cargo run -p osdlc-cli-tool --example testing`. A tool writes the
-//! same checks as `#[test]` functions in its `tests/`.
+//! `cargo test -p osdlc-cli-tool` runs these checks, and so does
+//! `cargo run -p osdlc-cli-tool --example testing`. A tool writes the same
+//! checks as `#[test]` functions in its `tests/`.
 
 use std::io;
 use std::process::ExitCode;
@@ -139,15 +140,16 @@ fn main() {
     assert_eq!(error.code, "rate-limited");
 
     // Usage errors exit 2, ordinary failures 1, and a tool's own outcomes
-    // use the domain band.
+    // use the domain band. The failure classes' codes sit inside the band,
+    // so a tool's own codes stay clear of them.
     let clean = |args: &[&str]| app(args, RunOptions::default()).exit;
     assert_eq!(clean(&["where", "clean", "--all", "--none"]), 2);
     assert_eq!(clean(&["where", "nope"]), 2);
     assert_eq!(clean(&["where", "echo", ""]), 1);
-    assert!((DOMAIN_EXIT_MIN..=DOMAIN_EXIT_MAX).contains(&clean(&["where", "clean"])));
-    for class in [EXIT_MISSING_TOOL, EXIT_SERVICE, EXIT_REPOSITORY] {
-        assert!(is_domain_exit(class));
-    }
+    let nothing_to_do = clean(&["where", "clean"]);
+    assert!(is_domain_exit(nothing_to_do));
+    assert!((DOMAIN_EXIT_MIN..=DOMAIN_EXIT_MAX).contains(&nothing_to_do));
+    assert!(![EXIT_MISSING_TOOL, EXIT_SERVICE, EXIT_REPOSITORY].contains(&nothing_to_do));
 
     // A handler called directly, with streams captured by hand.
     let mut captured = CapturedIo::default();
@@ -174,4 +176,10 @@ fn main() {
     assert_eq!(exit_code(300), ExitCode::FAILURE);
 
     println!("every check passed");
+}
+
+// Run by `cargo test`: the manifest sets `test = true` for this example.
+#[test]
+fn every_check_passes() {
+    main();
 }

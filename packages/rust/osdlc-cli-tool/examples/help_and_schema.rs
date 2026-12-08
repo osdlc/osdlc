@@ -16,7 +16,7 @@ use serde::Serialize;
 #[derive(Parser)]
 #[command(
     name = "greeter",
-    version = "1.0.0",
+    version,
     about = "Greets, and describes itself to an agent.",
     disable_help_subcommand = true
 )]

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.24.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.23.0...osdlc-cli-tool/v0.24.0)
+## [0.24.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.23.0...osdlc-cli-tool/v0.24.0) - 2026-12-08
 
 The version keeps the major.minor of the TypeScript twin, `@osdlc/cli-tool`,
 which is at 0.24.0. This release has breaking changes.
