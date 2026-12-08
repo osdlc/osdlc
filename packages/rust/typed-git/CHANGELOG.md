@@ -74,8 +74,10 @@ twin's minor.
   the paths and those rerere replayed), `gc`, `maintenance_run`.
 - Worktrees: `worktrees`, `worktree_add` (with `hooks_path` for the add
   alone), `worktree_remove`, `worktree_move`, `worktree_lock`,
-  `worktree_unlock`, `worktree_prune` (with `strict`, which fails on a line
-  it cannot read), `worktree_create`, `worktree_is_healthy`,
+  `worktree_unlock`, `worktree_prune` (reading git's lines from stdout, as
+  git 2.34 prints them, and stderr, as 2.35 and later do; with `strict`,
+  which fails on a line it cannot read and names it in
+  `GitFailure::unreadable`), `worktree_create`, `worktree_is_healthy`,
   `worktree_discard`.
 - Objects and refs without a checkout: `for_each_ref`, `refs`, `ls_tree`,
   `cat_file_batch`, `cat_file_batch_chunks`, `file_bytes_at`,
