@@ -74,8 +74,9 @@ export function preflight(opts: {
   if (find('git') === undefined) return gitMissing()
   const { name } = resolveCodeHost(opts.cwd, opts.git, opts.override)
   if (find(name === 'github' ? 'gh' : 'curl') === undefined) return missingToolFailure(name)
-  // typed-git refuses a name git would read as an option with a TypeError, which `try` does not
-  // catch, so it is answered here.
+  // Checked before --repo returns, since the run still names this remote to git. typed-git
+  // refuses a name git would read as an option with a TypeError, which `try` does not catch, so
+  // it is answered here.
   if (opts.remote.startsWith('-')) return optionLikeRemote(opts.remote)
   if (opts.repoGiven) return null
 
