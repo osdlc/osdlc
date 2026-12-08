@@ -75,10 +75,26 @@ export function preflight(opts: {
   if (find(name === 'github' ? 'gh' : 'curl') === undefined) return missingToolFailure(name)
   if (opts.repoGiven) return null
 
+  // typed-git refuses a name git would read as an option with a TypeError, which `try` does not
+  // catch, so it is answered here, with the kind git's own refusal had (exit 129, `exit`).
+  if (opts.remote.startsWith('-')) return optionLikeRemote(opts.remote)
   const read = new Git(opts.cwd, { runner: opts.git }).try.remoteGetUrl(opts.remote)
   if (!read.ok) return read.error
   if (read.value === null) return noSuchRemote(opts.remote)
   return remoteSlug(read.value) === null ? badRemoteFailure(name, opts.remote, read.value) : null
+}
+
+/**
+ * The failure for a remote whose name starts with `-`. git can hold such a remote, but reads the
+ * name as an option on its command line, so it cannot be read by name; `git remote get-url -x`
+ * exits 129 (`unknown switch`), an `exit` failure, and so is this.
+ */
+function optionLikeRemote(remote: string): Failure {
+  return {
+    kind: 'exit',
+    message: `The remote name ${JSON.stringify(remote)} starts with "-", so git would read it as an option.`,
+    hint: 'Rename the remote so its name does not start with "-", and pass that with --remote.',
+  }
 }
 
 /**
