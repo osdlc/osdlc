@@ -13,7 +13,8 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ensureDir, isRecord, readJsonOrNull, sessionIdSlug, writeJsonAtomic } from '../util.ts'
+import { ensureDir, readJsonOrNull, sessionIdSlug, writeJsonAtomic } from '../util.ts'
+import { isRecord } from '../json.ts'
 
 /** What a host remembers about the pane it opened for a session. */
 export interface RememberedPane {

@@ -101,8 +101,9 @@ function stamp(opts: OpOptions): string {
 // ── install ───────────────────────────────────────────────────────────────────
 
 /**
- * `${XDG_BIN_HOME:-$HOME/.local/bin}`, the default install destination. Only
- * an absolute `XDG_BIN_HOME` counts.
+ * The default install destination: `XDG_BIN_HOME` when it is an absolute
+ * path, else `.local/bin` under `HOME`, or under the account's home when
+ * `HOME` is empty or relative.
  *
  * Not a tiered-dirs home, on purpose. This is a directory on the user's PATH,
  * not a place the tool stores anything. What it must provide is "a shell
@@ -111,8 +112,7 @@ function stamp(opts: OpOptions): string {
  */
 export function defaultBinDir(env: Record<string, string | undefined> = process.env): string {
   const xdg = env['XDG_BIN_HOME']
-  // A relative XDG_BIN_HOME is ignored, as the XDG spec says. An empty or
-  // relative HOME falls back to the account's home.
+  // The XDG spec ignores a relative XDG_BIN_HOME.
   const home = env['HOME']
   return xdg && isAbsolute(xdg)
     ? xdg

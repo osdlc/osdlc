@@ -15,7 +15,8 @@
 import { tmpdir } from 'node:os'
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { isCompiledBinary, isRecord, parseJsonOrNull, pidAlive, which } from '../util.ts'
+import { isCompiledBinary, pidAlive, which } from '../util.ts'
+import { isRecord, parseJsonOrNull } from '../json.ts'
 
 import { deepestContaining, readHostRegistry, type RegistryTrustOptions } from './registry.ts'
 

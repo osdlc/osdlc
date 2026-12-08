@@ -1,7 +1,7 @@
 {
   "family": "agent-router",
   "reference": "ts",
-  "referenceVersion": "0.4.10",
+  "referenceVersion": "0.4.11",
   "sections": {
     "catalogue_schema_snapshot": {
       "description": "SnapshotLayerSchema: documents the strict schema accepts and rejects",

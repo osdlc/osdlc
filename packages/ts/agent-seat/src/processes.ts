@@ -32,13 +32,13 @@ import {
 } from '@osdlc/process-table'
 
 import {
-  SESSION_ID_ENV,
   type FoundSession,
   type HarnessProcess,
   type Host,
   type SessionListing,
 } from './contract.ts'
-import { isRecord, nonEmptyString, parseJsonOrNull } from './util.ts'
+import { SESSION_ID_ENV } from './command-line.ts'
+import { isRecord, nonEmptyString, parseJsonOrNull } from './json.ts'
 
 /**
  * What {@link listHarnessProcesses} returns.
