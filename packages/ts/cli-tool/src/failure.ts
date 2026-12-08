@@ -33,7 +33,7 @@
  * to 25.
  */
 
-import { describe, isFailure, type Failure } from '@osdlc/result'
+import { isFailure, type Failure } from '@osdlc/result'
 
 import { EXIT } from './exit.ts'
 import type { CliContext } from './io.ts'
@@ -105,7 +105,7 @@ export function failureOf(thrown: unknown): Failure | null {
  * prints goes through here.
  */
 export function renderError(message: string, name?: string): string {
-  return safe(`${name === undefined || name === '' ? message : `${name}: ${message}`}\n`)
+  return errorLine(name, message, undefined)
 }
 
 /**
@@ -115,7 +115,19 @@ export function renderError(message: string, name?: string): string {
  * package has no verbose switch of its own.
  */
 export function renderFailure(failure: Failure, name?: string): string {
-  return renderError(describe(failure), name)
+  return errorLine(name, failure.message, failure.hint)
+}
+
+/**
+ * `<name>: <message> <hint>` and a newline, leaving out a name or hint that
+ * is absent or empty. Each part is made safe by itself and then joined: an
+ * escape sequence that one part leaves unfinished would otherwise run on
+ * through the next part and the newline.
+ */
+function errorLine(name: string | undefined, message: string, hint: string | undefined): string {
+  const named = name === undefined || name === '' ? '' : `${safe(name)}: `
+  const hinted = hint === undefined || hint === '' ? '' : ` ${safe(hint)}`
+  return `${named}${safe(message)}${hinted}\n`
 }
 
 /**

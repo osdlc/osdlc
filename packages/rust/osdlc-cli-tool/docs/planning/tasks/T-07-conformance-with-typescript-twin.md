@@ -1,7 +1,7 @@
 ---
 id: T-07
 type: task
-state: open
+state: done
 created: 2026-11-28
 ---
 
@@ -25,4 +25,20 @@ catching up.
 
 ## Acceptance criteria
 
-- [ ] `pnpm run check:conformance` covers the family; the README lists the gaps.
+- [x] `pnpm run check:conformance` covers the family; the README lists the gaps.
+
+## Done
+
+- `packages/conformance/cli-tool/` holds the suite, with sections for the
+  failure table, `safe`, `safe_line`, `render_error`, `Failure::render` and
+  the error document. `@osdlc/cli-tool` writes its expected values, and
+  `tests/conformance.rs` runs every case.
+- The suite found disagreements, fixed on the side that was wrong. In this
+  crate, `safe` now removes the bidirectional controls, the DCS, SOS, PM and
+  APC strings, and a string's escape that is not `ESC \` no longer goes with
+  the string; a CSI ends at a character that cannot be in one; an escape
+  before a character above `U+007E` goes alone; and the error document trims
+  `U+FEFF` from a hint. In the TypeScript package, `safeLine` cleans before
+  it escapes, an error line makes each part safe by itself, and an unfinished
+  string stops at a line feed.
+- The README lists the TypeScript features this crate has not caught up with.

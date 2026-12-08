@@ -407,6 +407,39 @@ so a `match` on it stays exhaustive. `ErrorDocument` and the other `--json`
 documents are not either. Their shape is the versioned document format, and
 it changes only with a new `SCHEMA_VERSION`.
 
+## Library family
+
+This crate and `@osdlc/cli-tool` form the `cli-tool` family of
+[S-conformance-suites](../../../docs/planning/standards/S-conformance-suites.md).
+Both run the cases in
+[`packages/conformance/cli-tool/suite.json`](../../conformance/cli-tool/README.md):
+the failure table, `safe`, `safe_line`, `render_error`, a failure's rendered
+line and the error document. The TypeScript package is the reference. The
+test is `tests/conformance.rs`.
+
+### Not caught up with the TypeScript package
+
+These TypeScript features have no Rust counterpart yet. They have no suite
+cases.
+
+- The command model (`@osdlc/cli-tool/command`): commands declared as a tree
+  or as files, generated `help`, `schema` and `--version`, `--output jsonl`
+  and events.
+- `defineCli`, flags declared once for the parser and the help text. clap
+  does this here.
+- The prompts: `askYesNo`, `askChoice`, `askText`, `askChecklist`, `openTty`,
+  `requireInteractive`.
+- The shared commands: `config`, `trust` and `guide`.
+- The MCP and HTTP adapters, which serve the command tree to agents and
+  pages.
+- devlink: running an installed tool from a development checkout, and
+  `runMain`'s devlink hook.
+- `wrapText` and help wrapping to the terminal width, and `colorEnabled`.
+- `checkApp` and `checkGuide`, the shared checks for a tool's tests.
+- `where`, and `cli-tool-stamp-version`.
+- The directory and did-you-mean helpers the root re-exports from
+  `@osdlc/config-layers`.
+
 ## Existing crates considered
 
 | Piece | Crates looked at | Why it stays hand-written |

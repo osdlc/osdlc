@@ -85,11 +85,17 @@ pub struct ErrorDocument {
 }
 
 impl ErrorDocument {
-    /// A blank hint is left out. The message and hint lose terminal controls:
+    /// A blank hint is left out, and a hint is trimmed of whitespace and
+    /// `U+FEFF`. The message and hint lose terminal controls:
     /// they often quote repository files, and JSON escaping keeps C1 controls.
     pub fn new(code: &str, message: &str, exit: i32, hint: Option<&str>) -> Self {
         let hint = hint
-            .map(|h| safe(h).trim().to_owned())
+            // U+FEFF too, as the TypeScript twin's `trim` takes it.
+            .map(|h| {
+                safe(h)
+                    .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+                    .to_owned()
+            })
             .filter(|h| !h.is_empty());
         Self {
             schema_version: SCHEMA_VERSION,

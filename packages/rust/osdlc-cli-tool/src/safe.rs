@@ -4,12 +4,24 @@
 /// `text` with every terminal control removed except line feeds and tabs, so
 /// printing it cannot move the cursor, recolor the terminal or set its title.
 ///
-/// Whole escape sequences go: CSI (`ESC [` or `U+009B`) through its final
-/// byte, OSC (`ESC ]` or `U+009D`) through BEL, the string terminator or
-/// another escape, and any other escape with its intermediates (`U+0020` to
-/// `U+002F`) and final character, such as `ESC c` or the `ESC ( B` of xterm's
-/// `tput sgr0`. A sequence stops before a line feed, and an escape just before
-/// a control goes alone. Every other C0, DEL and C1 control is dropped.
+/// Whole escape sequences go:
+///
+/// - CSI (`ESC [` or `U+009B`) with its parameters and intermediates
+///   (`U+0020` to `U+003F`) and its final byte (`U+0040` to `U+007E`). Any
+///   other character ends it early and is read by itself.
+/// - The strings opened by OSC, DCS, SOS, PM and APC (`ESC ]`, `ESC P`,
+///   `ESC X`, `ESC ^`, `ESC _`, or `U+009D`, `U+0090`, `U+0098`, `U+009E`,
+///   `U+009F`) through BEL or the string terminator (`ESC \` or `U+009C`). A
+///   string stops at any other escape, which starts a new sequence.
+/// - Any other escape with its intermediates (`U+0020` to `U+002F`) and final
+///   byte (`U+0030` to `U+007E`), such as `ESC c` or the `ESC ( B` of xterm's
+///   `tput sgr0`.
+///
+/// A sequence with no end stops before a line feed, or at the end of the
+/// text. An escape before any other character goes alone. Every other C0,
+/// DEL and C1 control is dropped, and so are the bidirectional controls: the
+/// marks `U+061C`, `U+200E` and `U+200F`, and `U+202A` to `U+202E` and
+/// `U+2066` to `U+2069`.
 pub fn safe(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -21,23 +33,23 @@ pub fn safe(text: &str) -> String {
                     chars.next();
                     skip_csi(&mut chars);
                 }
-                Some(']') => {
+                Some(']' | 'P' | 'X' | '^' | '_') => {
                     chars.next();
                     skip_string(&mut chars);
                 }
-                Some(c) if !c.is_control() => {
+                Some('\u{20}'..='\u{7e}') => {
                     while chars
                         .next_if(|c| ('\u{20}'..='\u{2f}').contains(c))
                         .is_some()
                     {}
-                    chars.next_if(|c| !c.is_control());
+                    chars.next_if(|c| ('\u{30}'..='\u{7e}').contains(c));
                 }
-                // Only the escape goes; a control after it is read next turn.
+                // Only the escape goes; what follows it is read next turn.
                 _ => {}
             },
             '\u{9b}' => skip_csi(&mut chars),
-            '\u{9d}' => skip_string(&mut chars),
-            c if c.is_control() => {}
+            '\u{90}' | '\u{98}' | '\u{9d}' | '\u{9e}' | '\u{9f}' => skip_string(&mut chars),
+            c if c.is_control() || is_bidi_control(c) => {}
             c => out.push(c),
         }
     }
@@ -49,31 +61,50 @@ pub fn safe(text: &str) -> String {
 /// the line.
 pub fn safe_line(text: &str) -> String {
     // Cleaned first: once line feeds and tabs are escaped, an unfinished CSI
-    // would end on the `\` and an unfinished OSC would run on past a line end.
+    // would end on the `\` and take the line break with it.
     safe(text).replace('\n', "\\n").replace('\t', "\\t")
 }
 
-/// Skip parameter and intermediate bytes through the final byte (`@`..`~`),
-/// or up to a line feed when there is none before it.
+/// The bidirectional controls, which reorder the text around them.
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Skip parameter and intermediate bytes (`U+0020` to `U+003F`) through the
+/// final byte (`U+0040` to `U+007E`). Any other character ends the sequence
+/// and is left to be read.
 fn skip_csi(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    while let Some(c) = chars.next_if(|c| *c != '\n') {
+    while let Some(c) = chars.next_if(|c| ('\u{20}'..='\u{7e}').contains(c)) {
         if ('\u{40}'..='\u{7e}').contains(&c) {
             break;
         }
     }
 }
 
-/// Skip a string sequence through BEL, `U+009C` or an escape (with the `\` of
-/// `ESC \`), or up to a line feed when it has no terminator before it.
+/// Skip a string through BEL, `U+009C` or `ESC \`. Another escape, or a line
+/// feed, ends it and is left to be read.
 fn skip_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    while let Some(c) = chars.next_if(|c| *c != '\n') {
-        match c {
-            '\u{7}' | '\u{9c}' => break,
-            '\u{1b}' => {
-                chars.next_if_eq(&'\\');
-                break;
+    loop {
+        match chars.peek() {
+            None | Some('\n') => return,
+            Some('\u{7}' | '\u{9c}') => {
+                chars.next();
+                return;
             }
-            _ => {}
+            Some('\u{1b}') => {
+                let mut ahead = chars.clone();
+                ahead.next();
+                if ahead.peek() == Some(&'\\') {
+                    chars.nth(1);
+                }
+                return;
+            }
+            Some(_) => {
+                chars.next();
+            }
         }
     }
 }

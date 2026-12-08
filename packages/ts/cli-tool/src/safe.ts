@@ -19,5 +19,7 @@ export function safe(text: string): string {
  * the line, and every other terminal control is removed.
  */
 export function safeLine(text: string): string {
-  return stripControls(text.replaceAll('\n', '\\n').replaceAll('\t', '\\t'))
+  // Cleaned first: once line feeds and tabs are escaped, an unfinished CSI
+  // would end on the `\` and take the line break with it.
+  return safe(text).replaceAll('\n', '\\n').replaceAll('\t', '\\t')
 }
