@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.1",
+  "referenceVersion": "0.15.2",
   "sections": {
     "host_tmux": {
       "description": "The tmux host over a scripted `tmux`: launching (with and without a held wait, its polls, deadline and failed polls), a session through its terminal, sending by load-buffer, paste and Enter, finding a session (with its pane's process, terminal and window name) by cwd, by session id or by a run-named session, listing, capture, focus (only inside tmux), close and interrupt (by id, never falling back to the cwd). The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",

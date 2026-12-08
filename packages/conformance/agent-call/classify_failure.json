@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.18.0",
+  "referenceVersion": "0.19.0",
   "sections": {
     "classify_failure": {
       "description": "Why a provider refused a run, from its output alone. Reset times are read at 2026-10-07T12:00:00Z (or the case's own `now`), in UTC. `null` when there is no cause.",

@@ -10,6 +10,10 @@ export default defineConfig({
         find: /^@osdlc\/agent-seat$/,
         replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
       },
+      {
+        find: /^@osdlc\/agent-seat\/(orca|herdr-app)$/,
+        replacement: fileURLToPath(new URL('./src/hosts/$1-argv.ts', import.meta.url)),
+      },
     ],
   },
   test: {
