@@ -484,13 +484,16 @@ describe('index and files', () => {
 })
 
 describe('remotes, pull and clone', () => {
-  test('remotesWithUrls: the first URL is the fetch URL, and a remote with no URL is listed', () => {
+  test('remotesWithUrls: the first URL is the fetch URL, and a remote with no `url` is listed', () => {
     const fx = fixture()
     fx.git.remoteAdd('up', 'https://example.invalid/up.git')
     fx.git.configAdd('remote.up.url', 'https://example.invalid/two.git')
     fx.git.configSet('remote.nourl.fetch', '+refs/heads/*:refs/remotes/nourl/*')
+    // Only a pushurl: git prints `ponly\t`, then the push line.
+    fx.git.configSet('remote.ponly.pushurl', '/x/push')
     expect(fx.git.remotesWithUrls()).toEqual([
       { name: 'nourl', fetchUrls: [], pushUrls: [] },
+      { name: 'ponly', fetchUrls: [], pushUrls: ['/x/push'] },
       {
         name: 'up',
         fetchUrls: ['https://example.invalid/up.git'],

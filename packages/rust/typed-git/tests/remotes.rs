@@ -1183,7 +1183,8 @@ fn remotes_with_urls_reads_push_urls_apart_from_fetch_urls() {
     );
 
     // git fetches from the first of two URLs and prints only it as fetch;
-    // a remote with no URL is listed with none.
+    // a remote with no `url` is listed with no fetch URL, and one with only
+    // a `pushurl` pushes there.
     git.raw_checked([
         "config",
         "--add",
@@ -1197,11 +1198,15 @@ fn remotes_with_urls_reads_push_urls_apart_from_fetch_urls() {
         "+refs/heads/*:refs/remotes/nourl/*",
     ])
     .unwrap();
+    git.raw_checked(["config", "remote.ponly.pushurl", "/x/push"])
+        .unwrap();
     let remotes = git.remotes_with_urls().unwrap();
     let names: Vec<&str> = remotes.iter().map(|r| r.name.as_str()).collect();
-    assert_eq!(names, ["nourl", "origin", "up"]);
+    assert_eq!(names, ["nourl", "origin", "ponly", "up"]);
     assert!(remotes[0].fetch_urls.is_empty() && remotes[0].push_urls.is_empty());
-    assert_eq!(remotes[2].fetch_urls, ["https://example.invalid/up.git"]);
+    assert!(remotes[2].fetch_urls.is_empty());
+    assert_eq!(remotes[2].push_urls, ["/x/push"]);
+    assert_eq!(remotes[3].fetch_urls, ["https://example.invalid/up.git"]);
 
     let scratch = tempfile::tempdir().unwrap();
     let bare = Git::new(scratch.path());

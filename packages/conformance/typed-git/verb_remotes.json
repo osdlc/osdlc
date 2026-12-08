@@ -204,6 +204,41 @@
           }
         },
         {
+          "name": "remotesWithUrls a remote with only a pushurl",
+          "input": {
+            "method": "remotesWithUrls",
+            "replies": [
+              {
+                "stdout": "nourl\t\nponly\t\nponly\t/x/push (push)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "-v"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "name": "nourl",
+                "fetchUrls": [],
+                "pushUrls": []
+              },
+              {
+                "name": "ponly",
+                "fetchUrls": [],
+                "pushUrls": [
+                  "/x/push"
+                ]
+              }
+            ]
+          }
+        },
+        {
           "name": "remotesWithUrls a URL set twice is fetched from the first only",
           "input": {
             "method": "remotesWithUrls",

@@ -1662,6 +1662,9 @@ sections['verb_remotes'] = {
     v('remotesWithUrls a remote with no URL', 'remotesWithUrls', [], {
       replies: [ok('a\tu (fetch)\na\tu (push)\nnourl\t\nz\tv (fetch)\nz\tv (push)\n')],
     }),
+    v('remotesWithUrls a remote with only a pushurl', 'remotesWithUrls', [], {
+      replies: [ok('nourl\t\nponly\t\nponly\t/x/push (push)\n')],
+    }),
     v('remotesWithUrls a URL set twice is fetched from the first only', 'remotesWithUrls', [], {
       replies: [ok('m\tone (fetch)\nm\tone (push)\nm\ttwo (push)\n')],
     }),

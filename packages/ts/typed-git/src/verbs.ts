@@ -5191,25 +5191,24 @@ export interface RemoteUrls {
   /**
    * The URL `fetch` uses: the first `remote.<name>.url`, the only one
    * `remote -v` prints as fetch even when it is set more than once. Empty for
-   * a remote with no URL.
+   * a remote with no `url`.
    */
   fetchUrls: string[]
   /**
    * The URLs `push` uses: the `pushurl` values, or every `url` value when
-   * there are none. Empty for a remote with no URL.
+   * there are none. Empty for a remote with neither `url` nor `pushurl`.
    */
   pushUrls: string[]
 }
 
-/** `<name>\t<url> (fetch|push)`, with an optional ` [<filter>]`, or `<name>\t` for a remote with no URL. */
+/** `<name>\t<url> (fetch|push)`, with an optional ` [<filter>]`, or `<name>\t` for a remote with no `url`. */
 const REMOTE_V_LINE = /^([^\t]+)\t(?:(.*) \((fetch|push)\)(?: \[[^\]]*\])?)?$/
 
 /**
  * Every remote with its fetch and push URLs (`git remote -v`), in git's
- * order. A remote with no URL is listed with empty URL lists. The URLs are as
- * git will use them: an `insteadOf` or
- * `pushInsteadOf` rewrite in the config is already applied, as
- * {@link remoteGetUrls} applies it.
+ * order. A remote with no `url` is listed with an empty `fetchUrls`. The URLs
+ * are as git will use them: an `insteadOf` or `pushInsteadOf` rewrite in the
+ * config is already applied, as {@link remoteGetUrls} applies it.
  */
 export function remotesWithUrls(): GitVerb<RemoteUrls[]> {
   return {
@@ -5231,7 +5230,7 @@ export function remotesWithUrls(): GitVerb<RemoteUrls[]> {
           entry = { name, fetchUrls: [], pushUrls: [] }
           byName.set(name, entry)
         }
-        // A remote with no URL is listed with empty URL lists.
+        // `<name>\t` alone: the remote has no `url`.
         if (url === undefined || kind === undefined) continue
         ;(kind === 'fetch' ? entry.fetchUrls : entry.pushUrls).push(url)
       }

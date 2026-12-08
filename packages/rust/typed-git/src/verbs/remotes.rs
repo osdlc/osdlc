@@ -1505,15 +1505,16 @@ pub struct RemoteUrls {
     pub name: String,
     /// The URL `fetch` uses: the first `remote.<name>.url`, the only one
     /// `remote -v` prints as fetch even when it is set more than once. Empty
-    /// for a remote with no URL.
+    /// for a remote with no `url`.
     pub fetch_urls: Vec<String>,
     /// The URLs `push` uses: the `pushurl` values, or every `url` value when
-    /// there are none. Empty for a remote with no URL.
+    /// there are none. Empty for a remote with neither `url` nor `pushurl`.
     pub push_urls: Vec<String>,
 }
 
 /// `<name>\t<url> (fetch|push)`, with git's optional ` [<filter>]` after a
-/// partial clone's fetch line, or `<name>\t` alone for a remote with no URL.
+/// partial clone's fetch line, or `<name>\t` alone for a remote with no
+/// `url`.
 static REMOTE_V_LINE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"^([^\t]+)\t(?:({ANY}*) \((fetch|push)\)(?: \[[^\]]*\])?)?$"
@@ -1542,7 +1543,7 @@ fn remotes_with_urls() -> GitVerb<Vec<RemoteUrls>> {
                     out.len() - 1
                 }
             };
-            // A remote with no URL is listed with empty URL lists.
+            // `<name>\t` alone: the remote has no `url`.
             let (Some(url), Some(kind)) = (m.get(2), m.get(3)) else {
                 continue;
             };
@@ -1814,9 +1815,9 @@ impl Git {
     }
 
     /// Every remote with its fetch and push URLs (`git remote -v`), in git's
-    /// order; `[]` with no remotes. A remote with no URL is listed with
-    /// empty URL lists. The URLs are as git will use them: an
-    /// `insteadOf` or `pushInsteadOf` rewrite is already applied, as
+    /// order; `[]` with no remotes. A remote with no `url` is listed with an
+    /// empty `fetch_urls`. The URLs are as git will use them: an `insteadOf`
+    /// or `pushInsteadOf` rewrite is already applied, as
     /// [`remote_get_urls`](Self::remote_get_urls) applies it.
     ///
     /// # Errors
