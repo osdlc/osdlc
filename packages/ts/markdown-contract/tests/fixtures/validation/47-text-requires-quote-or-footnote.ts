@@ -4,8 +4,8 @@ import { loadCorpusSource, loadExpected } from '../../harness.js'
 
 // `requires` finds its phrase in a block quote or a footnote definition, but not in HTML, a
 // link reference definition or a thematic break.
-const v43: ValidationFixture = {
-  id: 'v43',
+const v47: ValidationFixture = {
+  id: 'v47',
   title: 'requires reads a quote or a footnote',
   component: 'text-api',
   path: 'docs/notes.md',
@@ -18,20 +18,20 @@ const v43: ValidationFixture = {
   cases: [
     {
       label: 'pass — the phrase in a quote',
-      source: loadCorpusSource('./43-text-requires-quote-or-footnote.pass-quote.md'),
-      findings: loadExpected('./43-text-requires-quote-or-footnote.pass-quote.expected.json'),
+      source: loadCorpusSource('./47-text-requires-quote-or-footnote.pass-quote.md'),
+      findings: loadExpected('./47-text-requires-quote-or-footnote.pass-quote.expected.json'),
     },
     {
       label: 'pass — the phrase in a footnote',
-      source: loadCorpusSource('./43-text-requires-quote-or-footnote.pass-footnote.md'),
-      findings: loadExpected('./43-text-requires-quote-or-footnote.pass-footnote.expected.json'),
+      source: loadCorpusSource('./47-text-requires-quote-or-footnote.pass-footnote.md'),
+      findings: loadExpected('./47-text-requires-quote-or-footnote.pass-footnote.expected.json'),
     },
     {
       label: 'fail — the phrase only in a comment and a definition label',
-      source: loadCorpusSource('./43-text-requires-quote-or-footnote.fail.md'),
-      findings: loadExpected('./43-text-requires-quote-or-footnote.fail.expected.json'),
+      source: loadCorpusSource('./47-text-requires-quote-or-footnote.fail.md'),
+      findings: loadExpected('./47-text-requires-quote-or-footnote.fail.expected.json'),
     },
   ],
 }
 
-export default v43
+export default v47

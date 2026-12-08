@@ -4,8 +4,8 @@ import { loadCorpusSource, loadExpected } from '../../harness.js'
 
 // `forbids` reads a block quote's text as it reads a paragraph's, each paragraph of the quote on
 // its own line. HTML and link reference definitions are not read.
-const v42: ValidationFixture = {
-  id: 'v42',
+const v46: ValidationFixture = {
+  id: 'v46',
   title: 'forbids reads a block quote',
   component: 'text-api',
   path: 'docs/risks.md',
@@ -18,15 +18,15 @@ const v42: ValidationFixture = {
   cases: [
     {
       label: 'pass — "None" only in a comment and a definition label',
-      source: loadCorpusSource('./42-text-forbids-in-quote.pass.md'),
-      findings: loadExpected('./42-text-forbids-in-quote.pass.expected.json'),
+      source: loadCorpusSource('./46-text-forbids-in-quote.pass.md'),
+      findings: loadExpected('./46-text-forbids-in-quote.pass.expected.json'),
     },
     {
       label: 'fail — "None" in the quote\'s second paragraph, on line 5',
-      source: loadCorpusSource('./42-text-forbids-in-quote.fail.md'),
-      findings: loadExpected('./42-text-forbids-in-quote.fail.expected.json'),
+      source: loadCorpusSource('./46-text-forbids-in-quote.fail.md'),
+      findings: loadExpected('./46-text-forbids-in-quote.fail.expected.json'),
     },
   ],
 }
 
-export default v42
+export default v46
