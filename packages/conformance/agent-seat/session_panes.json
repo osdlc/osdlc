@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.2",
   "sections": {
     "session_panes": {
       "description": "The remembered session panes under a host's state folder (`sessions/<slug of the id, 32 hash digits>.json`, `{id, pane, cwd}`): `recallSessionPane`, `rememberedSessionPanes` (newest first), `rememberSessionPane` (shown by the files it writes), `boundPane(dir, sessionId)` and `sessionOfPane(dir, pane, cwd)`.",

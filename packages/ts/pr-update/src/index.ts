@@ -30,10 +30,13 @@ export { repairPrompt } from './repair/prompt.ts'
 export {
   REPAIR_AGENTS,
   REPAIR_AGENT_SUMMARIES,
+  REPAIR_KEY_VARS,
   agentRepair,
   planRepair,
   repairCallSpec,
+  repairKeyRing,
   type AgentRepairOptions,
+  type HeadlessRepairOptions,
   type CallAgent,
   type RepairAgent,
 } from './repair/agents.ts'

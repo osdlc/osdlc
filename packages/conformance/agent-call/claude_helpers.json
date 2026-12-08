@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.18.0",
+  "referenceVersion": "0.19.0",
   "sections": {
     "claude_helpers": {
       "description": "The claude launch helpers: session argv, resume argv, hook settings, plugin argv and the resume flag.",

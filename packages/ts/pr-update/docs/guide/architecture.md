@@ -10,9 +10,10 @@ through the calls the code makes. It was mapped from the source at
 `f5456df2`, not from the other docs; where the two disagreed, the code won and
 the disagreement is listed under [Known problems](#known-problems). Its line
 references were brought up to date in S16, at `252ee8725`, after the fixes
-from the readiness reviews. Those above Known problems were moved again for
-the trust gate's move before the clone
-([#1170](https://github.com/osdlc/osdlc/pull/1170)).
+from the readiness reviews. Those above Known problems, and the open items'
+lines, were moved again for the trust gate's move before the clone
+([#1170](https://github.com/osdlc/osdlc/pull/1170)) and for the kept and run
+tree owner checks ([#1181](https://github.com/osdlc/osdlc/pull/1181)).
 
 File and line references are relative to `src/`.
 
@@ -78,16 +79,16 @@ lists it all. An old
 | Project config | `commands.ts:214-226`, `config-file.ts:46-72` |
 | Project-root trust gate | `commands.ts:722-744`, `trust.ts:63-143` |
 | Preflight | `commands.ts:428-443`, `preflight.ts:61-85` |
-| Resolve targets, find checkouts | `survey.ts:688-759`, `1014-1055`, `locate.ts:115-212`; the folder rule and the port for a located checkout `locate.ts:242-316` |
+| Resolve targets, find checkouts | `survey.ts:695-766`, `1021-1062`, `locate.ts:115-212`; the folder rule and the port for a located checkout `locate.ts:242-316` |
 | Per-target trust gate | `trustedTargets` in `update.ts`, before `provide`; `targetTrustGate` in `trust.ts` |
-| Managed clones | `mirror.ts:841-1283` (`provide` `1133-1212`, `makeClone` `572-648`; the port a clone serves, `cloneHostProblem` `253-269`) |
-| Survey | `survey.ts:1076-1293`, `strategy.ts:107-164` |
+| Managed clones | `mirror.ts:935-1379` (`provide` `1229-1308`, `makeClone` `666-742`; the port a clone serves, `cloneHostProblem` `347-363`) |
+| Survey | `survey.ts:1083-1300`, `strategy.ts:107-164` |
 | Select PRs | `update.ts:165-285` |
-| Settle kept trees | `update.ts:1183-1312`, `update/kept.ts` |
+| Settle kept trees | `update.ts:1190-1357`, `update/kept.ts` |
 | Run worktree per repository | `update/execute.ts:1518-1589`; killed runs' scratch worktrees `releaseStaleScratch` `1763-1772`; in a clone, the rerere lock taken and `rr-cache/` emptied `1587` (`update/rerere.ts`) |
 | Cleanup of the run worktree | `update/execute.ts:1684-1711`, `update/registrations.ts` (`removeWorktree` `123-138`: one `git worktree remove --force`; a refusal is reported, but for git's own `initializing` lock on a dead run's worktree, `addLeftLock` `105-115`) |
 | `--branch` sync | `update.ts:529-551`, `890-902` |
-| Automatic prune | `commands.ts:374-408`, `prune.ts:661-1175` |
+| Automatic prune | `commands.ts:374-408`, `prune.ts:661-1186` |
 | Report and exit code | `commands.ts:460-470`, `560-585`, `825-857` |
 
 ## Each pull request
@@ -179,7 +180,7 @@ given.
 `survey` runs the same target resolution and survey as `update`, with no trust
 gate (it runs no project command) and no clone made. A clone it reads is locked
 only for that read, without waiting; a busy clone is read without a fetch
-(`mirror.ts:1214-1258`).
+(`mirror.ts:1310-1354`).
 
 `mirror list` walks the clone folder and the run worktrees and changes
 nothing. `mirror prune` removes dead run worktrees, leftover folders, and clones
@@ -189,13 +190,13 @@ Every removal first passes one check (`mayRemove`, `prune.ts:723-744`): the
 owning clone lists it, its folder is safe, and the clone's lock is held. A run
 worktree a valid kept record names is a kept tree, not a dead run's, unless git
 lists it on a scratch branch (`keptTrees` and `listedOnScratch`,
-`prune.ts:828-855`; in a clone, `1025-1039`, where a live run's worktree is in use first, whatever a record says). A dead run's worktree goes with
+`prune.ts:836-866`; in a clone, `1036-1050`, where a live run's worktree is in use first, whatever a record says). A dead run's worktree goes with
 its scratch branch and any other `pr-update/` branch it is on (`runBranches`,
 `prune.ts:427-430`), so a keep that stopped before its record leaves nothing.
 pr-update reads no worktree locks but one: a worktree is removed with one
 `git worktree remove --force` (`removeWorktree`,
 `update/registrations.ts:123-138`), and when git refuses (a locked one, say),
-that is a failure, reported, and the clone stays (`prune.ts:1051-1055`). The
+that is a failure, reported, and the clone stays (`prune.ts:1062-1066`). The
 one exception is git's own: a killed `git worktree add` leaves its worktree
 locked with the reason `initializing`, and a run worktree whose run is over,
 whose `locked` file says exactly that, is unlocked and removed (`addLeftLock`,
@@ -205,7 +206,7 @@ remove. A machine file that cannot be read or is not valid removes no clone for
 its age. Anything that cannot be read stays and is reported. `--dry-run`
 decides the same way and reads the clone's lock as a claim would, without
 taking it. The automatic prune at the end of `update --apply` is
-`mirror prune` with no flags.
+`mirror prune` with the run's `--mirror-dir`, if any, and no other flag.
 
 `kept push` (`kept-cli.ts`) finds a kept tree through its record with
 `findKept` (`update/kept.ts:271-279`), reads its commit from the worktree list
@@ -213,8 +214,17 @@ of the git directory the record names (it refuses a tree on a scratch branch,
 as `keptTreeCheck` does, `update/kept.ts:345-370`), and pushes it with
 `--force-with-lease` pinned to what `ls-remote` showed. No git runs in the
 tree, and hooks are off in the repository pushed from. Before any git runs in
-the owning git directory, it is checked as a run checks it: `checkClone` for a
-managed clone, `gitDirProblem` (`locate.ts`) otherwise. Its default branch is
+the owning git directory, it is checked by `treeOwnerProblem` (`mirror.ts`):
+a path `resolve` would spell otherwise is refused; one that holds the clone
+marker must be a sound clone of the clone directory (`--mirror-dir`, else the
+one a run would use); any other must pass `gitDirProblem` (`locate.ts`).
+`update`'s `settleKept` asks the same before git runs in a kept tree's owner,
+except for the run's own clones, and does not hold the checkout serving the
+run, or the project root, to `gitDirProblem`: the run runs git in both anyway. Prune asks it before it lists a kept tree's owner's
+worktrees (`listedOnScratch`), and, without the `gitDirProblem` part, before
+it removes a dead run's worktree through its owner (`checkRunWorktree`): a run
+worktree is made only in a checkout a run served, the project root among
+them. Its default branch is
 `kept/<owner>-<name>-<number>` (`keptPushBranch`), and a `--branch` under
 `pr-update/` is refused, since pr-update makes and deletes those.
 
@@ -271,8 +281,9 @@ are no import cycles.
 
 Items 1–19 were found while mapping the flow at `f5456df2`; 20–25 in the
 final check of S12; 26–32 in S13, after the CI review of the omnibus at
-`dbdb5d6e`; 33–34 with the ownership contract. The open items give lines at
-`252ee8725`; the fixed and moot ones keep the lines where the problem was.
+`dbdb5d6e`; 33–34 with the ownership contract. The open items give lines as
+of [#1181](https://github.com/osdlc/osdlc/pull/1181); the fixed and moot ones
+keep the lines where the problem was.
 Those marked fixed were fixed in the commit named. Those
 marked moot describe code the ownership contract removed; their numbers are
 kept.
@@ -325,7 +336,7 @@ kept.
 
 8. `pruneMirror` and `managedClones` are each one function of over 400 lines,
    built from nested closures.
-9. One clone lock's life spans four files: declared in `survey.ts:189-243`,
+9. One clone lock's life spans four files: declared in `survey.ts:189-253`,
    built in `mirror.ts`, adapted in `update.ts:935-943`, used in
    `update/execute.ts`.
 10. The rules for running git outside the project root (hooks off, repository
@@ -342,7 +353,7 @@ kept.
     (`commands.ts:732-739`, `312-318`).
 13. Most code reads the environment the CLI passes in, but five places read
     `process.env` directly (`preflight.ts:113`, `machine.ts:166`,
-    `update/execute.ts:1088`, `1126`, `mirror.ts:662`). The terminal seam
+    `update/execute.ts:1088`, `1126`, `mirror.ts:756`). The terminal seam
     covers only the clone question.
 14. `survey` builds the whole update environment, repair and attempt stores
     included, and uses none of it (`commands.ts:508`).
@@ -393,7 +404,7 @@ kept.
     located checkout writes there to no effect on pr-update.
 24. A dead run worktree git will not remove (a locked one) whose folder is
     missing shows up only in its clone's failure, not as an entry of its own
-    (`prune.ts:1051-1055`). The kept-tree and person's-work cases this item
+    (`prune.ts:1062-1066`). The kept-tree and person's-work cases this item
     also named (a kept tree whose folder is missing, a clone's branch, stash
     or notes) are moot under the ownership contract: they no longer keep a
     clone.
@@ -427,7 +438,7 @@ kept.
     small prune and kept fixes are the safety net until then.
 28. Two ports of one host share a clone path and a trust key, since both drop
     the port. A target on a second port is refused rather than given a clone
-    of its own (`cloneHostProblem`, `mirror.ts:253-269`), so a person cannot
+    of its own (`cloneHostProblem`, `mirror.ts:347-363`), so a person cannot
     serve both ports from clones. A located checkout with an ssh `origin` is
     not used for a target that names a port (`portProblem`,
     `locate.ts:297-316`).
@@ -448,9 +459,9 @@ kept.
 32. The project root is matched without a port. A `--repo` naming the root's
     `owner/name` on another port of its host (`ghe.example:9443/o/r` for a
     root at `ghe.example:8443`) is taken for the project root and updated
-    through the root's `origin` (`isRoot`, `survey.ts:711`), and a target on
+    through the root's `origin` (`isRoot`, `survey.ts:718`), and a target on
     another port of the root's host is listed through the root's code host
-    (`onRootHost`, `survey.ts:1134`). Found from reading the code at the end of
+    (`onRootHost`, `survey.ts:1141`). Found from reading the code at the end of
     S13 and not changed: `rootHost` also feeds `GH_HOST` and the root target's
     host. The fix would compare `withWebPort(rootHost, <root's origin>)`
     there.

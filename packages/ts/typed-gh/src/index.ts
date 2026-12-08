@@ -109,6 +109,8 @@ export {
 
 export { anyCheckFailed, normalizeAuthorLogin, parsePullRequest } from './parse.ts'
 
+export { parseJsonPages } from './pages.ts'
+
 export {
   ownerRepoSlug,
   parseOwnerRepo,

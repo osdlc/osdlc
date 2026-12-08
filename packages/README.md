@@ -31,9 +31,10 @@ of them.
 - `packages/profiles/system-cleanup/` and
   `packages/corpora/system-cleanup-reference/` are the system cleanup profile
   and reference: cited statements about where tools and apps keep data that
-  can be reclaimed from disk. workstation-cleaner's descriptors will be drafted from
-  them; descriptors are not built yet (phase 4 of
-  [the workstation-cleaner plan](../docs/planning/host-cleaner-plan.md)). They live
+  can be reclaimed from disk. workstation-cleaner drafts its shipped
+  descriptors from them
+  ([drafting a descriptor](ts/workstation-cleaner/CONTRIBUTING.md#drafting-a-descriptor))
+  and commits them, so its users never need the corpus. They live
   beside workstation-cleaner while it is their only user, and are not
   published yet; the reference's backlog item B-0001 says when they will be.
 - TypeScript libraries are published to npm from CI with
@@ -228,6 +229,9 @@ Developed here, in this repository:
   name. It only points to `skillwright`.)
 - `packages/rust/trust-repo` (`trust-repo` on crates.io, the Rust port of the whole-repository part of
   `@osdlc/trust-repo`: per-user consent to run a repository's own scripts)
+- `packages/rust/typed-gh` (`typed-gh`, not on crates.io yet, the Rust twin of
+  `@osdlc/typed-gh`: typed calls over the gh CLI for part of the package's
+  ground)
 - `packages/rust/typed-git` (`typed-git` on crates.io, the Rust implementation of
   `@osdlc/typed-git`: a typed git client)
 - `packages/rust/vfs-seam` (`vfs-seam` on crates.io, the file-access trait the
@@ -361,7 +365,7 @@ Developed here, in this repository:
   that finds the branches, worktrees and remote branches that have been merged
   and can go away, with the evidence and the command for each, and applies an
   approved plan compare-and-swap)
-- `packages/ts/workstation-cleaner` (`@osdlc/workstation-cleaner` on npm once published, a tool and
+- `packages/ts/workstation-cleaner` (`@osdlc/workstation-cleaner` on npm, a tool and
   library that runs machine cleanup as plugins, each proposing candidates and
   objecting to others', through one plan, one re-check and one receipt)
 - `packages/ts/rule-review` (`@osdlc/rule-review` on npm, a tool and library
@@ -527,7 +531,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
    - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
-     `osdlc-agent-call`, `agent-seat` and `agent-observe`, until their owner
+     `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (a
      `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted publisher.
 

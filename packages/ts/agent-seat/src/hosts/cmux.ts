@@ -25,7 +25,8 @@
  */
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { isRecord, nonEmptyString, parseJsonOrNull, realResolve, sessionIdSlug } from '../util.ts'
+import { realResolve, sessionIdSlug } from '../util.ts'
+import { isRecord, nonEmptyString, parseJsonOrNull } from '../json.ts'
 
 import {
   FOCUSED,
@@ -46,7 +47,9 @@ import {
   type SendReceipt,
   type SendRequest,
 } from '../contract.ts'
-import { commandLine, harnessOrNull, sessionViaTerminal } from '../harness.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandLine } from '../command-line.ts'
+import { harnessOrNull } from '../harness-id.ts'
 
 /** The text a workspace's description carries to name the caller session id it was opened for. */
 export function cmuxSessionMarker(sessionId: string): string {

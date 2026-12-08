@@ -24,7 +24,8 @@
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { BUILTIN_HARNESSES, HARNESS_ALIASES } from '@osdlc/detect-harness'
-import { isRecord, parseJsonOrNull, sessionIdSlug, shortHash } from '../util.ts'
+import { sessionIdSlug, shortHash } from '../util.ts'
+import { isRecord, parseJsonOrNull } from '../json.ts'
 
 import {
   FOCUSED,
@@ -44,7 +45,8 @@ import {
   type SendReceipt,
   type SendRequest,
 } from '../contract.ts'
-import { commandLine, sessionViaTerminal } from '../harness.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandLine } from '../command-line.ts'
 
 /**
  * A tag appended to the tab title so a later `find` can match it: stable for the

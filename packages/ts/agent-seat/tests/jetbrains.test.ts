@@ -23,7 +23,7 @@ import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 
 import { HostPartMissing, requirePart } from '../src/contract.ts'
 import { curlRequest, makeJetbrainsHost, parseRegistryEntry } from '../src/hosts/jetbrains.ts'
-import { parseJsonOrNull } from '../src/util.ts'
+import { parseJsonOrNull } from '../src/json.ts'
 
 import { sleep, startChild, type Child } from './fixtures/child.ts'
 import { RUNTIME } from './fixtures/runtime.ts'

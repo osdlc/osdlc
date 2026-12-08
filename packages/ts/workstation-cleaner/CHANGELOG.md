@@ -1,5 +1,12 @@
 # @osdlc/workstation-cleaner
 
+## 0.10.0
+
+### Minor Changes
+
+- 4378396: Published to npm. The package is no longer private: `npx @osdlc/workstation-cleaner`
+  runs the command, and the README says how to install it.
+
 ## 0.9.0
 
 ### Minor Changes

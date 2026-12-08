@@ -1,7 +1,7 @@
 {
   "family": "agent-install",
   "reference": "ts",
-  "referenceVersion": "0.1.0",
+  "referenceVersion": "0.1.1",
   "sections": {
     "tables": {
       "description": "The tables a harness is read from. `input.table` names one: `harnesses` (every harness, in help's order), `default_versions` (the version installed when none is given), `version_patterns` (each harness's version pattern, as the regular expression's source text) or `cursor_checksums` (the built-in SHA-256 of each cursor build, by `<platform>-<arch>`).",

@@ -7,7 +7,7 @@ the guide it follows. It is not published.
 
 | File | Holds |
 | --- | --- |
-| [`package.json`](./package.json) | The package as it would be published: ESM, built to `dist/` by `npm run build` and tested by `npm test`, with `@osdlc/workstation-cleaner` `^0.9.0` as a peer dependency, which under 0.x takes that minor version only. |
+| [`package.json`](./package.json) | The package as it would be published: ESM, built to `dist/` by `npm run build` and tested by `npm test`, with `@osdlc/workstation-cleaner` `^0.10.0` as a peer dependency, which under 0.x takes that minor version only. |
 | [`tsconfig.json`](./tsconfig.json) | The build: `src/` to `dist/`, with the declarations the `types` export names. |
 | [`src/index.ts`](./src/index.ts) | The plugin, one `definePlugin` value. |
 | [`test/podman.test.ts`](./test/podman.test.ts) | Its tests, on a fake `podman`. |

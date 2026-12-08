@@ -1,5 +1,14 @@
 # @osdlc/agent-install
 
+## 0.1.1
+
+### Patch Changes
+
+- 85b79ef: `agent-install` reads `RUNNER_TEMP` from the environment its context carries,
+  as it reads `GITHUB_PATH` and `GITHUB_OUTPUT`, rather than from the process
+  directly. Run as a command the two are the same; an in-process caller of the
+  command (a test, the conformance suite) now decides where downloads go.
+
 ## 0.1.0
 
 - First version. `agent-install <harness>[@<version>]` installs claude, codex

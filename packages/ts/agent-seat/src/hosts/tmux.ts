@@ -16,7 +16,8 @@
 import { tmpdir } from 'node:os'
 
 import { failureText, ran, resolveRunner, shellJoin, type CommandRunner } from '@osdlc/command-seam'
-import { nonEmptyString, safeName, sessionIdSlug, shortHash, sleepSync } from '../util.ts'
+import { safeName, sessionIdSlug, shortHash, sleepSync } from '../util.ts'
+import { nonEmptyString } from '../json.ts'
 
 import type {
   CommandRequest,
@@ -40,7 +41,8 @@ import {
   WAIT_TIMEOUT_EXIT,
   type FocusResult,
 } from '../contract.ts'
-import { commandArgv, sessionViaTerminal } from '../harness.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandArgv } from '../command-line.ts'
 
 /**
  * The cwd-derived tmux session name: stable across repeated calls with the same

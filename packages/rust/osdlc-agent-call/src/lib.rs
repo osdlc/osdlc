@@ -38,6 +38,8 @@
 //!   claude launch helpers
 //! - session-argv: [`session_id_from_argv`], the session id read back from a
 //!   command line
+//! - keys: [`parse_key_list`], [`KeyRing`] and [`call_with_keys`], several API
+//!   keys tried in turn
 //! - models: [`models`], the effort levels
 //! - cli: [`cli`], the `agent-call run` command line (feature `cli`)
 
@@ -51,6 +53,7 @@ mod env;
 mod failure;
 mod interactive;
 mod js;
+mod keys;
 mod model_args;
 pub mod models;
 mod parse;
@@ -100,6 +103,7 @@ pub use interactive::{
     InteractiveSpec, claude_hook_settings, claude_resume_argv, claude_session_argv,
     has_interactive_argv, interactive_argv,
 };
+pub use keys::{KeyRing, KeyedCall, RetireCause, RetiredKey, call_with_keys, parse_key_list};
 pub use model_args::{ModelArgsRefused, ModelChoice, model_args, model_args_refusal};
 pub use models::{EFFORT_LEVELS, EffortLevel, UnknownEffort};
 pub use parse::{ParseOptions, parse_output};
