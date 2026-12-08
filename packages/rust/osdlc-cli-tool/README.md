@@ -11,6 +11,24 @@ error document. clap keeps parsing, help text, `--version` and routing.
 Stream discipline: results go to stdout, diagnostics to stderr. Exit codes are
 return values, never `std::process::exit` calls inside a command.
 
+It is for authors of standalone command-line tools in Rust that people run and
+that scripts and agents drive: tools that need the same exit codes, error
+lines and `--json` documents as the other osdlc tools, and tests that run a
+command in process.
+
+## When not to use it
+
+- The tool is not built on clap 4 with the derive API. The crate parses with
+  clap and reads clap's command tree for `help` and `schema`.
+- The output is only for people. A tool with no `--json` and no scripts that
+  read its exit codes gains little over plain clap.
+- The tool needs colour, terminal width, shell completion, config files or a
+  progress display. The crate has none of these; pair it with a crate that
+  does, or use a framework such as `ctl-core` (see below).
+- Every answer must be JSON, with no text form. `agcli` is built for that.
+- The program is a long-running service or a library. The crate shapes one
+  command run: parse, run a handler, print, return an exit code.
+
 ## Install
 
 The crate is published as `osdlc-cli-tool`, because the name `cli-tool` on crates.io belongs
@@ -22,7 +40,7 @@ cargo add osdlc-cli-tool
 
 ## Example
 
-A small app. One handler serves text and `--json`.
+A small app, `examples/greeter.rs`. One handler serves text and `--json`.
 
 ```rust,no_run
 use std::process::ExitCode;
@@ -111,7 +129,9 @@ fn handle(cli: &Cli, ctx: &mut Context<'_>) -> Result<Outcome, CommandError> {
         }
         Cmd::Greet { name } => {
             let who = ctx.env("GREETER_SALUTATION").unwrap_or("Hello");
-            Box::new(Greeting { greeting: format!("{who}, {name}!") })
+            Box::new(Greeting {
+                greeting: format!("{who}, {name}!"),
+            })
         }
         Cmd::Count { words } => Box::new(Count { count: words.len() }),
         Cmd::Find { .. } => return Ok(Found { matches: vec![] }.with_exit(1)),
@@ -173,9 +193,8 @@ say what failed:
 takes the stream's lock for that write, so a worker thread or a dependency's
 logger can print too.
 
-A test runs the same app in process with
-`cli_tool::testing::run_app(argv, RunOptions::default(), |argv, ctx| ...)` and
-gets back stdout, stderr and the exit code.
+A test runs the same app in process with `cli_tool::testing::run_app` and
+gets back stdout, stderr and the exit code; see [Testing](#testing).
 
 A command line clap rejects exits 2 with clap's message on stderr. With a
 `--json` token before any `--`, the error document (`"code": "usage"`) is also
@@ -188,19 +207,25 @@ clap keeps `--help`. A tool that an agent drives adds two commands of its own:
 kind `help`), and `schema`, each command's input and output JSON Schema
 (`schema [command...]`, kind `schema`). It sets `disable_help_subcommand`, so
 its `help` replaces clap's, and registers what clap cannot know, the document
-each command prints, in a `CommandDocs`:
+each command prints, in a `CommandDocs`. This is `examples/help_and_schema.rs`:
 
 ```rust,no_run
+use std::process::ExitCode;
+
 use clap::{CommandFactory, Parser, Subcommand};
 use cli_tool::{
     CommandDoc, CommandDocs, CommandError, Context, DynReport, GlobalArgs, HasGlobals, HelpArgs,
-    Outcome, Report, SchemaArgs, help_doc, help_report, payload_schema, schema_doc,
-    schema_report,
+    Outcome, Report, SchemaArgs, help_doc, help_report, payload_schema, schema_doc, schema_report,
 };
 use serde::Serialize;
 
 #[derive(Parser)]
-#[command(name = "greeter", version = "1.0.0", disable_help_subcommand = true)]
+#[command(
+    name = "greeter",
+    version = "1.0.0",
+    about = "Greets, and describes itself to an agent.",
+    disable_help_subcommand = true
+)]
 struct Cli {
     #[command(flatten)]
     globals: GlobalArgs,
@@ -253,11 +278,17 @@ fn docs() -> CommandDocs {
 fn handle(cli: &Cli, _: &mut Context<'_>) -> Result<Outcome, CommandError> {
     let version = env!("CARGO_PKG_VERSION");
     let report: Box<dyn DynReport> = match &cli.command {
-        Cmd::Greet { name } => Box::new(Greeting { greeting: format!("Hello, {name}!") }),
+        Cmd::Greet { name } => Box::new(Greeting {
+            greeting: format!("Hello, {name}!"),
+        }),
         Cmd::Help(args) => Box::new(help_report(&Cli::command(), version, args, &docs())?),
         Cmd::Schema(args) => Box::new(schema_report(&Cli::command(), version, args, &docs())?),
     };
     Ok(report.into())
+}
+
+fn main() -> ExitCode {
+    cli_tool::run_main(|ctx| cli_tool::run::<Cli, _, _, _>(std::env::args_os(), ctx, handle))
 }
 ```
 
@@ -292,6 +323,218 @@ success document's, and the help of `--json` points at `schema error`.
 `help` text is wrapped to 80 columns, and `schema` prints the same JSON with or
 without `--json`. `--depth` takes a number or `all`; anything else is a usage
 error (exit 2).
+
+## Testing
+
+`testing::run_app` runs an app in process. `RunOptions` sets what the app
+sees: a working directory, an environment (empty by default, so a test never
+reads the developer's `HOME`), and whether stdout is a terminal. The run comes
+back as an `AppRun`: the exit code, stdout and stderr, and `json()` to parse
+stdout. `AppRun::new` builds one from a process the test ran itself, so the two
+compare with `==`.
+
+This is `examples/testing.rs`. A tool writes the same checks as `#[test]`
+functions in its `tests/`:
+
+```rust,no_run
+use std::process::{Command, ExitCode};
+
+use clap::{Parser, Subcommand};
+use cli_tool::testing::{AppRun, RunOptions, run_app};
+use cli_tool::{
+    CapturedIo, CommandError, Context, DOMAIN_EXIT_MAX, DOMAIN_EXIT_MIN, EXIT_MISSING_TOOL,
+    EXIT_REPOSITORY, EXIT_SERVICE, EXIT_UNREACHABLE, ErrorDocument, Exit, Failure, FailureClass,
+    GlobalArgs, HasGlobals, Outcome, Report, SCHEMA_VERSION, envelope_json, exit_code,
+    is_domain_exit, render_error, safe, safe_line, settle,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Parser)]
+#[command(name = "where", version = "1.0.0")]
+struct Cli {
+    #[command(flatten)]
+    globals: GlobalArgs,
+    #[command(subcommand)]
+    command: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Show where the tool runs.
+    Show,
+    /// Fetch from a service that limits the caller.
+    Fetch,
+}
+
+impl HasGlobals for Cli {
+    fn globals(&self) -> &GlobalArgs {
+        &self.globals
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Place {
+    cwd: String,
+    home: Option<String>,
+    terminal: bool,
+}
+
+impl Report for Place {
+    fn kind(&self) -> &str {
+        "place"
+    }
+    fn render_text(&self) -> String {
+        format!("{}\n", self.cwd)
+    }
+}
+
+fn handle(cli: &Cli, ctx: &mut Context<'_>) -> Result<Place, CommandError> {
+    match cli.command {
+        Cmd::Show => Ok(Place {
+            cwd: ctx.cwd.display().to_string(),
+            home: ctx.env("WHERE_HOME").map(str::to_owned),
+            terminal: ctx.stdout_is_terminal,
+        }),
+        Cmd::Fetch => Err(
+            Failure::new("rate-limited", "The service limited the caller.")
+                .with_hint("Try again later.")
+                .into(),
+        ),
+    }
+}
+
+/// The app, run in process.
+fn app(argv: &[&str], options: RunOptions) -> AppRun {
+    run_app(argv, options, |argv, ctx| {
+        cli_tool::run::<Cli, _, _, _>(argv.iter().copied(), ctx, handle)
+    })
+}
+
+/// The app, run as a process: this example started again with `--as-tool`.
+fn spawned(args: &[&str]) -> AppRun {
+    let exe = std::env::current_exe().expect("the example's own path");
+    let output = Command::new(exe)
+        .arg("--as-tool")
+        .args(args)
+        .output()
+        .expect("the example starts");
+    AppRun::new(
+        output.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    )
+}
+
+fn main() -> ExitCode {
+    let mut args = std::env::args_os();
+    if std::env::args().nth(1).as_deref() == Some("--as-tool") {
+        let argv = args.next().into_iter().chain(args.skip(1));
+        return cli_tool::run_main(|ctx| cli_tool::run::<Cli, _, _, _>(argv, ctx, handle));
+    }
+
+    // The default options give an empty environment, so the run sees only
+    // what the test sets.
+    let options = RunOptions::default()
+        .cwd("/work")
+        .env("WHERE_HOME", "/home/ada")
+        .terminal(true);
+    let run = app(&["where", "show", "--json"], options);
+    assert_eq!((run.exit, run.err.as_str()), (Exit::Ok.code(), ""));
+    let place: Place = run.json().expect("a place document");
+    assert_eq!(
+        place.cwd,
+        std::path::Path::new("/work").display().to_string()
+    );
+    assert_eq!(place.home.as_deref(), Some("/home/ada"));
+    assert!(place.terminal);
+    let home = app(&["where", "show", "--json"], RunOptions::default());
+    assert_eq!(home.json::<Place>().expect("a place document").home, None);
+
+    // A classified failure: one line on stderr, its class's exit code, and
+    // under --json the error document on stdout.
+    let run = app(&["where", "fetch", "--json"], RunOptions::default());
+    assert_eq!(run.exit, FailureClass::Unreachable.exit_code());
+    assert_eq!(
+        run.err,
+        "where: The service limited the caller. Try again later.\n"
+    );
+    let error: ErrorDocument = run.json().expect("an error document");
+    assert_eq!(error.schema_version, SCHEMA_VERSION);
+    assert_eq!((error.code.as_str(), error.exit), ("rate-limited", 25));
+
+    // A command line clap rejects exits 2.
+    assert_eq!(app(&["where", "nope"], RunOptions::default()).exit, 2);
+
+    // The real process prints what the in-process run prints.
+    assert_eq!(
+        spawned(&["fetch", "--json"]),
+        app(&["where", "fetch", "--json"], RunOptions::default())
+    );
+
+    // The parts `run` and `run_main` are made of, for a tool that prints by
+    // itself. Text from outside goes through `safe` or `safe_line` first.
+    let mut io = CapturedIo::default();
+    let code = {
+        let env = [("NAME", "a\u{1b}]0;x\nb")];
+        let ctx = Context::new(&mut io.out, &mut io.err).with_env(env);
+        let name = safe_line(ctx.env("NAME").unwrap_or_default());
+        let doc = envelope_json(
+            SCHEMA_VERSION,
+            "hello",
+            &serde_json::json!({ "name": name }),
+        )
+        .expect("the payload has no envelope keys");
+        writeln!(ctx.io.out, "{doc}").expect("captured output takes every write");
+        // A handler that writes stdout itself returns this, and `run` prints
+        // nothing more.
+        let written = Outcome::written(Exit::Ok.code());
+        ctx.io
+            .err
+            .write_all(render_error("done", Some("where")).as_bytes())
+            .expect("captured");
+        written.exit()
+    };
+    assert_eq!(code, 0);
+    let printed: serde_json::Value = serde_json::from_str(&io.out_text()).expect("JSON");
+    assert_eq!(printed["name"], "a\\nb");
+    assert_eq!(io.err_text(), "where: done\n");
+    assert_eq!(safe("\u{1b}[31mred\u{1b}[0m"), "red");
+
+    // The exit table: the failure classes sit in the band a tool's own codes use.
+    for code in [
+        EXIT_MISSING_TOOL,
+        EXIT_SERVICE,
+        EXIT_REPOSITORY,
+        EXIT_UNREACHABLE,
+    ] {
+        assert!(is_domain_exit(code));
+    }
+    assert!(is_domain_exit(DOMAIN_EXIT_MIN) && is_domain_exit(DOMAIN_EXIT_MAX));
+    let usage = CommandError::Usage("--all and --none together".into());
+    let own = CommandError::Coded {
+        code: "nothing-to-do".into(),
+        message: "Nothing to do.".into(),
+        exit: 10,
+        hint: None,
+    };
+    assert!(matches!(usage, CommandError::Usage(_)));
+    assert!(matches!(own, CommandError::Coded { exit: 10, .. }));
+    assert!(matches!(
+        CommandError::failed("no"),
+        CommandError::Coded { exit: 1, .. }
+    ));
+
+    // After the real streams flush: a closed pipe keeps the code, another
+    // error fails a success; a code the OS cannot report becomes 1.
+    let closed = std::io::Error::from(std::io::ErrorKind::BrokenPipe);
+    assert_eq!(settle(0, Err(closed)), 0);
+    assert_eq!(settle(0, Err(std::io::Error::other("disk full"))), 1);
+    assert_eq!(exit_code(300), ExitCode::FAILURE);
+
+    println!("every check passed");
+    ExitCode::SUCCESS
+}
+```
 
 ## Exit codes
 
@@ -330,6 +573,12 @@ error (exit 2).
 | `colorEnabled`, terminal width, abort signal | left for later |
 | `--version --json`, `--output jsonl`, `checkApp`, `checkGuide` | left for later |
 | `config`, `trust`, `guide`, `mcp`, `http`, `devlink`, `prompt`, `where`, `wrap`, `stamp-version`, `define-cli` | left out |
+
+## Platforms
+
+Linux, macOS and Windows. CI tests the crate on all three, and on the
+workspace's minimum Rust version (`rust-version` in `packages/rust/Cargo.toml`).
+The crate has no platform-specific code.
 
 ## Stability
 
@@ -394,8 +643,10 @@ it changes only with a new `SCHEMA_VERSION`.
 | `--json` envelope and error document | `miette` (its JSON handler), `axocli` | `miette` writes a different error object with no exit code and nothing for a result, and `axocli` ends the process with `std::process::exit` |
 | Escape stripping (`safe`, `safe_line`) | `strip-ansi-escapes`, `anstream`, `console` | With each, a title sequence that is never closed removes every line after it, and `safe` ends the sequence at the end of its line |
 | Broken pipe in `run_main` | `sigpipe` | It restores the default `SIGPIPE`, which kills the process at its first write to a closed pipe, and `run_main` ends the run quietly with the exit code it had |
+| The whole groundwork, as a framework over clap | `ctl-core` | It is a framework: an `App` runs the program, results render through its `Document` model, and it adds colour, layout, shell completion and config loading. Its JSON error envelope and exit codes are its own, not the osdlc table and documents. It is MIT only, needs Rust 1.100 and was at 0.9.0-rc.6 |
+| The whole groundwork, for agent-driven tools | `agcli` | It answers every command with one JSON envelope (`next_actions`, error codes with a fix) and has no text form. It parses argv with its own builder, not clap, and its handlers are futures. It is MIT only |
 
-Checked 2026-11-16.
+Checked 2026-11-16; `ctl-core` and `agcli` checked 2026-12-08.
 
 ## License
 
