@@ -1,4 +1,7 @@
-# Sections in any order
+---
+title: Sections in any order
+description: Declare a group of sections that fill one position in any order, each at most once, in code and in YAML.
+---
 
 `anyOrder(members, { description })` declares a group of sections that fill
 one position of a level. The members may come in any order among themselves,
