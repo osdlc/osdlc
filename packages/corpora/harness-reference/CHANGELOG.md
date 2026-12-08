@@ -1,5 +1,12 @@
 # harness-reference
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [ea5311a]
+  - @osdlc/corpus-schema@0.9.0
+
 ## 0.0.3
 
 ### Patch Changes

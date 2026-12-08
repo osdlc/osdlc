@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.1",
   "sections": {
     "names": {
       "description": "The names a host derives: tmux session names (by cwd, by session id, by run and id), the otty title tag, the cmux description marker, the Herdr app space id (from the real path of the cwd) and `hostRegistryDir`.",
