@@ -48,7 +48,9 @@ pub struct SchemaArgs {
 }
 
 /// The tool a `help` or `schema` document describes.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
+// On this type and each type below that derives `JsonSchema`, the
+// `**Experimental.**` marker is for rustdoc only: schemars would copy a
+// `///` line into the published schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ToolInfo {
@@ -59,7 +61,6 @@ pub struct ToolInfo {
 }
 
 /// What `help` prints: kind `help`.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HelpReport {
@@ -80,7 +81,6 @@ impl Report for HelpReport {
 
 /// What `schema` prints: kind `schema`. Its text form is the same JSON
 /// document.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SchemaReport {

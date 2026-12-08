@@ -14,7 +14,9 @@ use crate::exit::{EXIT_MISSING_TOOL, EXIT_REPOSITORY, EXIT_SERVICE, EXIT_UNREACH
 use crate::schema::CommandDocs;
 
 /// One node of the command tree, as help shows it.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
+// On this type and each type below that derives `JsonSchema`, the
+// `**Experimental.**` marker is for rustdoc only: schemars would copy a
+// `///` line into the published schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -64,7 +66,6 @@ pub struct HelpEntry {
 }
 
 /// One flag, as help shows it.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -92,7 +93,6 @@ pub struct HelpFlag {
 }
 
 /// What a flag takes, from its clap action.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -110,7 +110,6 @@ pub enum FlagKind {
 }
 
 /// One positional argument, as help shows it.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -126,7 +125,6 @@ pub struct HelpPositional {
 }
 
 /// One exit code and its meaning.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

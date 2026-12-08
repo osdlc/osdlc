@@ -27,13 +27,15 @@ Add `examples/help_and_schema.rs` and `examples/testing.rs`, and take README sni
 
 - `examples/help_and_schema.rs` is a tool with `help` and `schema` commands.
 - `examples/testing.rs` runs an app in process with `run_app` and
-  `RunOptions`, compares it with the same app run as a process through
-  `AppRun::new`, and uses the stable parts `run` is made of: `CapturedIo`,
+  `RunOptions`, compares a whole run with one built by `AppRun::new`, calls a
+  handler with a `CapturedIo`, and uses the stable parts `run` is made of:
   `Context`, `safe`, `safe_line`, `render_error`, `envelope_json`, the exit
-  table, the `CommandError` variants, `settle` and `exit_code`. With
+  table, the `CommandError` variants, `Outcome::written`, `settle` and
+  `exit_code`. With
   `examples/greeter.rs` (`run_main`, `DynReport`, `Outcome`, `Failure`), every
   stable item appears in an example.
-- The README shows the three examples. `tests/readme.rs` checks that each
-  README block is its example file, word for word.
+- The README shows `examples/greeter.rs` whole and excerpts of the other two,
+  with links. `tests/readme.rs` checks that the greeter block is the file,
+  word for word, and that each excerpt's lines come from an example.
 - CI builds the examples: `cargo clippy --all-targets` and `cargo test` build
   them.

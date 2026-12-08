@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 
 use clap::{ArgAction, Command};
 use schemars::JsonSchema;
-use schemars::generate::SchemaSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -164,10 +163,8 @@ impl CommandDocs {
 ///
 /// **Experimental.**
 pub fn payload_schema<T: JsonSchema>() -> Value {
-    SchemaSettings::draft2020_12()
-        .into_generator()
-        .into_root_schema_for::<T>()
-        .to_value()
+    // schemars' default settings are draft 2020-12's.
+    schemars::schema_for!(T).to_value()
 }
 
 fn is_failure_exit(code: i32) -> bool {

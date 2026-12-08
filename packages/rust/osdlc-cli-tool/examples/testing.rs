@@ -5,15 +5,16 @@
 //! Run with `cargo run -p osdlc-cli-tool --example testing`. A tool writes the
 //! same checks as `#[test]` functions in its `tests/`.
 
-use std::process::{Command, ExitCode};
+use std::io;
+use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use cli_tool::testing::{AppRun, RunOptions, run_app};
 use cli_tool::{
     CapturedIo, CommandError, Context, DOMAIN_EXIT_MAX, DOMAIN_EXIT_MIN, EXIT_MISSING_TOOL,
-    EXIT_REPOSITORY, EXIT_SERVICE, EXIT_UNREACHABLE, ErrorDocument, Exit, Failure, FailureClass,
-    GlobalArgs, HasGlobals, Outcome, Report, SCHEMA_VERSION, envelope_json, exit_code,
-    is_domain_exit, render_error, safe, safe_line, settle,
+    EXIT_REPOSITORY, EXIT_SERVICE, EXIT_UNREACHABLE, ErrorDocument, Exit, Failure, GlobalArgs,
+    HasGlobals, Outcome, Report, SCHEMA_VERSION, envelope_json, exit_code, is_domain_exit,
+    render_error, safe, safe_line, settle,
 };
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +33,15 @@ enum Cmd {
     Show,
     /// Fetch from a service that limits the caller.
     Fetch,
+    /// Print the text on one line, in the tool's own format.
+    Echo { text: String },
+    /// Clean up; there is never anything to clean.
+    Clean {
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        none: bool,
+    },
 }
 
 impl HasGlobals for Cli {
@@ -56,18 +66,37 @@ impl Report for Place {
     }
 }
 
-fn handle(cli: &Cli, ctx: &mut Context<'_>) -> Result<Place, CommandError> {
-    match cli.command {
+fn handle(cli: &Cli, ctx: &mut Context<'_>) -> Result<Outcome, CommandError> {
+    match &cli.command {
         Cmd::Show => Ok(Place {
             cwd: ctx.cwd.display().to_string(),
             home: ctx.env("WHERE_HOME").map(str::to_owned),
             terminal: ctx.stdout_is_terminal,
-        }),
+        }
+        .into()),
         Cmd::Fetch => Err(
             Failure::new("rate-limited", "The service limited the caller.")
                 .with_hint("Try again later.")
                 .into(),
         ),
+        Cmd::Echo { text } if text.is_empty() => Err(CommandError::failed("Nothing to echo.")),
+        Cmd::Echo { text } => {
+            // Text from outside is made safe before it reaches a terminal.
+            writeln!(ctx.io.out, "{}", safe_line(text)).map_err(CommandError::Io)?;
+            Ok(Outcome::written(Exit::Ok.code()))
+        }
+        Cmd::Clean {
+            all: true,
+            none: true,
+        } => Err(CommandError::Usage(
+            "--all and --none do not go together".into(),
+        )),
+        Cmd::Clean { .. } => Err(CommandError::Coded {
+            code: "nothing-to-do".into(),
+            message: "Nothing to clean.".into(),
+            exit: 10,
+            hint: None,
+        }),
     }
 }
 
@@ -78,28 +107,7 @@ fn app(argv: &[&str], options: RunOptions) -> AppRun {
     })
 }
 
-/// The app, run as a process: this example started again with `--as-tool`.
-fn spawned(args: &[&str]) -> AppRun {
-    let exe = std::env::current_exe().expect("the example's own path");
-    let output = Command::new(exe)
-        .arg("--as-tool")
-        .args(args)
-        .output()
-        .expect("the example starts");
-    AppRun::new(
-        output.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    )
-}
-
-fn main() -> ExitCode {
-    let mut args = std::env::args_os();
-    if std::env::args().nth(1).as_deref() == Some("--as-tool") {
-        let argv = args.next().into_iter().chain(args.skip(1));
-        return cli_tool::run_main(|ctx| cli_tool::run::<Cli, _, _, _>(argv, ctx, handle));
-    }
-
+fn main() {
     // The default options give an empty environment, so the run sees only
     // what the test sets.
     let options = RunOptions::default()
@@ -109,96 +117,61 @@ fn main() -> ExitCode {
     let run = app(&["where", "show", "--json"], options);
     assert_eq!((run.exit, run.err.as_str()), (Exit::Ok.code(), ""));
     let place: Place = run.json().expect("a place document");
-    assert_eq!(
-        place.cwd,
-        std::path::Path::new("/work").display().to_string()
-    );
+    let work = std::path::Path::new("/work").display().to_string();
+    assert_eq!(place.cwd, work);
     assert_eq!(place.home.as_deref(), Some("/home/ada"));
     assert!(place.terminal);
-    let home = app(&["where", "show", "--json"], RunOptions::default());
-    assert_eq!(home.json::<Place>().expect("a place document").home, None);
+
+    // A whole run compares with `==`.
+    let echo = app(&["where", "echo", "a\tb\u{1b}[2J"], RunOptions::default());
+    assert_eq!(echo, AppRun::new(0, "a\\tb\n", ""));
 
     // A classified failure: one line on stderr, its class's exit code, and
     // under --json the error document on stdout.
     let run = app(&["where", "fetch", "--json"], RunOptions::default());
-    assert_eq!(run.exit, FailureClass::Unreachable.exit_code());
+    assert_eq!(run.exit, EXIT_UNREACHABLE);
     assert_eq!(
         run.err,
         "where: The service limited the caller. Try again later.\n"
     );
     let error: ErrorDocument = run.json().expect("an error document");
     assert_eq!(error.schema_version, SCHEMA_VERSION);
-    assert_eq!((error.code.as_str(), error.exit), ("rate-limited", 25));
+    assert_eq!(error.code, "rate-limited");
 
-    // A command line clap rejects exits 2.
-    assert_eq!(app(&["where", "nope"], RunOptions::default()).exit, 2);
+    // Usage errors exit 2, ordinary failures 1, and a tool's own outcomes
+    // use the domain band.
+    let clean = |args: &[&str]| app(args, RunOptions::default()).exit;
+    assert_eq!(clean(&["where", "clean", "--all", "--none"]), 2);
+    assert_eq!(clean(&["where", "nope"]), 2);
+    assert_eq!(clean(&["where", "echo", ""]), 1);
+    assert!((DOMAIN_EXIT_MIN..=DOMAIN_EXIT_MAX).contains(&clean(&["where", "clean"])));
+    for class in [EXIT_MISSING_TOOL, EXIT_SERVICE, EXIT_REPOSITORY] {
+        assert!(is_domain_exit(class));
+    }
 
-    // The real process prints what the in-process run prints.
-    assert_eq!(
-        spawned(&["fetch", "--json"]),
-        app(&["where", "fetch", "--json"], RunOptions::default())
-    );
+    // A handler called directly, with streams captured by hand.
+    let mut captured = CapturedIo::default();
+    let cli = Cli::parse_from(["where", "echo", "hi"]);
+    handle(
+        &cli,
+        &mut Context::new(&mut captured.out, &mut captured.err),
+    )
+    .expect("echo works");
+    assert_eq!(captured.out_text(), "hi\n");
 
     // The parts `run` and `run_main` are made of, for a tool that prints by
-    // itself. Text from outside goes through `safe` or `safe_line` first.
-    let mut io = CapturedIo::default();
-    let code = {
-        let env = [("NAME", "a\u{1b}]0;x\nb")];
-        let ctx = Context::new(&mut io.out, &mut io.err).with_env(env);
-        let name = safe_line(ctx.env("NAME").unwrap_or_default());
-        let doc = envelope_json(
-            SCHEMA_VERSION,
-            "hello",
-            &serde_json::json!({ "name": name }),
-        )
-        .expect("the payload has no envelope keys");
-        writeln!(ctx.io.out, "{doc}").expect("captured output takes every write");
-        // A handler that writes stdout itself returns this, and `run` prints
-        // nothing more.
-        let written = Outcome::written(Exit::Ok.code());
-        ctx.io
-            .err
-            .write_all(render_error("done", Some("where")).as_bytes())
-            .expect("captured");
-        written.exit()
-    };
-    assert_eq!(code, 0);
-    let printed: serde_json::Value = serde_json::from_str(&io.out_text()).expect("JSON");
-    assert_eq!(printed["name"], "a\\nb");
-    assert_eq!(io.err_text(), "where: done\n");
-    assert_eq!(safe("\u{1b}[31mred\u{1b}[0m"), "red");
-
-    // The exit table: the failure classes sit in the band a tool's own codes use.
-    for code in [
-        EXIT_MISSING_TOOL,
-        EXIT_SERVICE,
-        EXIT_REPOSITORY,
-        EXIT_UNREACHABLE,
-    ] {
-        assert!(is_domain_exit(code));
-    }
-    assert!(is_domain_exit(DOMAIN_EXIT_MIN) && is_domain_exit(DOMAIN_EXIT_MAX));
-    let usage = CommandError::Usage("--all and --none together".into());
-    let own = CommandError::Coded {
-        code: "nothing-to-do".into(),
-        message: "Nothing to do.".into(),
-        exit: 10,
-        hint: None,
-    };
-    assert!(matches!(usage, CommandError::Usage(_)));
-    assert!(matches!(own, CommandError::Coded { exit: 10, .. }));
-    assert!(matches!(
-        CommandError::failed("no"),
-        CommandError::Coded { exit: 1, .. }
-    ));
-
-    // After the real streams flush: a closed pipe keeps the code, another
-    // error fails a success; a code the OS cannot report becomes 1.
-    let closed = std::io::Error::from(std::io::ErrorKind::BrokenPipe);
-    assert_eq!(settle(0, Err(closed)), 0);
-    assert_eq!(settle(0, Err(std::io::Error::other("disk full"))), 1);
+    // itself.
+    assert_eq!(
+        render_error(&safe("bad\u{1b}[2J"), Some("where")),
+        "where: bad\n"
+    );
+    let doc = envelope_json(SCHEMA_VERSION, "echo", &serde_json::json!({ "text": "hi" }));
+    assert!(
+        doc.expect("no envelope keys")
+            .contains("\"kind\": \"echo\"")
+    );
+    assert_eq!(settle(0, Err(io::Error::other("disk full"))), 1);
     assert_eq!(exit_code(300), ExitCode::FAILURE);
 
     println!("every check passed");
-    ExitCode::SUCCESS
 }

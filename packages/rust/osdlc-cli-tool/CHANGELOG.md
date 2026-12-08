@@ -39,7 +39,7 @@ which is at 0.24.0. This release has breaking changes.
   checks that it and the `**Experimental.**` markers name the same items.
 - `SECURITY.md`, which says how to report a vulnerability.
 - `examples/help_and_schema.rs` and `examples/testing.rs`. The README shows
-  them, and `examples/greeter.rs`, word for word.
+  excerpts of them, and `examples/greeter.rs` whole.
 - The README says who the crate is for, when not to use it and which
   platforms it runs on, and compares it with `ctl-core` and `agcli`.
 
