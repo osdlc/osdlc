@@ -13,9 +13,9 @@
 //!   later one is a duplicate, which the structure plane reports.
 //!
 //! - [`bind_leaves`]: each leaf of a section's content and the block it reads, once per
-//!   section, for both planes. A leaf with a label reads the block after the paragraph
-//!   that starts with the label ([`label_rest`]), or the rest of that paragraph when the
-//!   answer is on the same line; any other leaf reads [`SectionNode::block_index_for`],
+//!   section, for both planes. A leaf with a label reads the first block of a leaf kind
+//!   after the paragraph that starts with the label ([`label_rest`]), or the rest of that
+//!   paragraph when the leaf takes a paragraph there; any other leaf reads [`SectionNode::block_index_for`],
 //!   the block whose `^anchor` is a named leaf's record key, else the section's first block
 //!   of a leaf kind. The binding also says whether the block is a paragraph that the leaf's
 //!   `or_none` accepts.
@@ -355,8 +355,8 @@ pub(crate) fn extra_blocks<'a>(
 
 /// Whether a block that no leaf checks is reported under `extraBlocks: error`. Content a
 /// reader sees counts. HTML (most often a comment), a thematic break and footnote definitions
-/// do not: they are markup around the content, and footnotes gather in the document's last
-/// section.
+/// do not: they are markup around the content. Footnote definitions are usually written at
+/// the end of the document, which puts them in its last section.
 pub(crate) fn counts_as_extra_block(block: &BlockNode) -> bool {
     match block {
         BlockNode::Table { .. }
@@ -370,10 +370,8 @@ pub(crate) fn counts_as_extra_block(block: &BlockNode) -> bool {
     }
 }
 
-/// True when `block` is a paragraph that says there is nothing, and `leaf` is a list or
-/// table leaf whose `or_none` accepts it: the paragraph's text, trimmed and without one
-/// trailing `.`, equals one of the words read the same way, ignoring case. The comparison
-/// is plain text, so the TS package decides the same.
+/// True when `block` is a paragraph that `leaf`'s `or_none` accepts, as
+/// [`LeafSpec::or_none`] describes.
 fn reads_as_none(block: &BlockNode, leaf: &LeafSpec) -> bool {
     let BlockNode::Paragraph { text, .. } = block else {
         return false;

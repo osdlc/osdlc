@@ -7,9 +7,10 @@
 //! optional, and its `maxContains` may only be 1. Nesting sits on the section
 //! node: `sections`, with `order` / `additionalSections`. The list leaf's per-item check
 //! is `items` (checkbox or a schema). The list and table leaves take `orNone` (`true` or
-//! a list of words). The table, list and code leaves take `label` (a non-empty string);
-//! `maxWords` is a number only, so it has none. `description` is accepted on levels, nodes
-//! and leaves, and stored for `Finding.hint`.
+//! a list of words). The table, list and code leaves take `label` (a non-empty string). A
+//! YAML `maxWords` is a bare number, so it cannot take `label`, though
+//! `LeafSpec::max_words(n).labelled(..)` in code can. `description` is accepted on levels,
+//! nodes and leaves, and stored for `Finding.hint`.
 //!
 //! Every node is closed: a v1 key gets a pointer to its v2 spelling, anything else is an
 //! unknown key. Table `cells` and list `items` compile through [`super::schema_v2`];

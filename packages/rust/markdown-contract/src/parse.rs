@@ -408,7 +408,6 @@ fn paragraph_texts<'a>(node: &'a AstNode<'a>, cx: &Cx) -> Vec<(u32, String)> {
     out
 }
 
-/// The texts of `paragraphs`, joined by a space.
 fn join_texts(paragraphs: &[(u32, String)]) -> String {
     paragraphs
         .iter()
@@ -605,8 +604,7 @@ fn attach_content_node<'a>(
         return;
     };
 
-    // A standalone `^block-id` paragraph binds to the preceding block, else the section,
-    // and is itself not a content block.
+    // A standalone `^block-id` paragraph is not a block: `bind_anchor` binds its id.
     if let BlockNode::Paragraph { text, .. } = &block
         && let Some(id) = is_standalone_anchor(text)
     {

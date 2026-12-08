@@ -301,8 +301,9 @@ pub struct SectionOpts {
     pub optional: bool,
     /// what the section's blocks must be
     pub content: Option<SectionContent>,
-    /// whether a block no content leaf reads gives `structure/extra-block`: every block other
-    /// than the ones the leaves read and their label paragraphs; with no content, every block
+    /// whether a block no content leaf reads gives `structure/extra-block`. A leaf's label
+    /// paragraph counts as read. HTML, thematic breaks and footnote definitions never count.
+    /// With no content, every other block is extra.
     pub extra_blocks: ExtraBlocks,
     /// nested subsequence (recursion)
     pub children: Option<SectionSeq>,

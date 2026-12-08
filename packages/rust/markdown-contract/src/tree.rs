@@ -6,9 +6,9 @@
 //! heading),
 //! blocks are flattened (table cells → strings, list items → text, code verbatim,
 //! paragraph and quote text flattened), each carrying a 1-based source position. Every
-//! top-level node other than a heading becomes a block: the four kinds a content leaf can
-//! name ([`BlockKind`]) and the quotes, HTML, thematic breaks and footnote definitions no
-//! leaf can name. `^block-id` anchors bind to leaf-kind blocks (`BlockNode` anchor) or
+//! top-level node other than a heading becomes a block: the kinds a content leaf can name
+//! ([`BlockKind`]) and the quotes, HTML, thematic breaks and footnote definitions no leaf
+//! can name. `^block-id` anchors bind to leaf-kind blocks (`BlockNode` anchor) or
 //! sections (`SectionNode::anchors`).
 //!
 //! This module is data-only; the comrak projection that builds it lives in
@@ -18,7 +18,7 @@ use std::ops::Range;
 
 use crate::finding::SourcePos;
 
-/// The four block kinds a content leaf can name, which the structure plane's kind-gate
+/// The block kinds a content leaf can name, which the structure plane's kind-gate
 /// distinguishes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(missing_docs)]

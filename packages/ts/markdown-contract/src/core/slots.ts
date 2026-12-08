@@ -11,8 +11,9 @@
  *     the first section to match the slot (by any of the slot's spellings). A later one is a
  *     duplicate, which the structure plane reports.
  *   - {@link bindLeaves}: each leaf of a section's `content` and the block it reads, once per
- *     section, for every plane. A leaf with a `label` reads the block after the paragraph that
- *     starts with the label, or the rest of that paragraph when the answer is on the same line.
+ *     section, for every plane. A leaf with a `label` reads the first block of a leaf kind after
+ *     the paragraph that starts with the label, or the rest of that paragraph when the leaf
+ *     takes a paragraph there.
  *     Otherwise {@link pickBlock}: a named leaf (a `content` record entry) reads the block whose
  *     `^anchor` is the record key, and a single leaf reads the section's first block of a leaf
  *     kind, skipping the kinds no leaf can name (`OtherBlockKind`). The binding also says
@@ -334,7 +335,8 @@ export function extraBlocks(node: SectionNode, leaves: SectionLeaves): BlockNode
 /**
  * Whether a block that no leaf checks is reported under `extraBlocks: "error"`. Content a reader
  * sees counts. HTML (most often a comment), a thematic break and link or footnote definitions do
- * not: they are markup around the content, and footnotes gather in the document's last section.
+ * not: they are markup around the content. Footnote definitions are usually written at the end of
+ * the document, which puts them in its last section.
  */
 export function countsAsExtraBlock(block: BlockNode): boolean {
   switch (block.kind) {
@@ -353,10 +355,8 @@ export function countsAsExtraBlock(block: BlockNode): boolean {
 }
 
 /**
- * True when `block` is a paragraph that says there is nothing, and `leaf` is a `list` or `table`
- * leaf whose `orNone` accepts it: the paragraph's text, trimmed and without one trailing `.`,
- * equals one of the `orNone` words read the same way, ignoring case. `orNone: true` is
- * `["None"]`. The comparison is plain text, so the Rust crate decides the same.
+ * True when `block` is a paragraph that `leaf`'s `orNone` accepts, as `BlockSelect.orNone`
+ * describes.
  */
 function readsAsNone(block: BlockNode, leaf: LeafSpec): boolean {
   if (block.kind !== 'paragraph' || (leaf.kind !== 'list' && leaf.kind !== 'table')) return false

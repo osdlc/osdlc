@@ -10,7 +10,8 @@
  *     (prose, list items, table cells, code, quotes, footnotes) of the section and its
  *     subsections, placed on its source line, so a `forbids` hit reports the real line (and no
  *     column, since the rebuilt line's columns are not source columns). The `scopeKey` is the
- *     section's lowerCamelCase key. A `requires` miss or a count problem is placed on the section heading.
+ *     section's lowerCamelCase key. A `requires` miss or a count problem is placed on the
+ *     section heading.
  *   - `textRule({ requires?, forbids? })` returns a `DocRule` over the whole document. Its text
  *     is built the same way from `tree.root`, so a `forbids` hit reports the real line. The
  *     `scopeKey` is `"doc"`. A `requires` miss has no position.
@@ -124,8 +125,9 @@ function placeBlock(buf: LineBuffer, block: BlockNode): void {
 
 /**
  * The text of every block (prose, list items, table cells, code, quotes, footnotes) in this
- * section and its subsections, each on its source line. It reads the `SectionNode`, not the `SectionView`,
- * because the node has each block's position, so a `forbids` hit reports the real line.
+ * section and its subsections, each on its source line. It reads the `SectionNode`, not the
+ * `SectionView`, because the node has each block's position, so a `forbids` hit reports the real
+ * line.
  */
 function sectionScopeText(node: SectionNode): string {
   const buf = new LineBuffer()

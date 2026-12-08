@@ -15,7 +15,8 @@
  *   - A list leaf's `items` (`checkbox` or a schema node) is `everyItem`. Leaf `cells` and
  *     `items` schemas use the JSON Schema subset in `schema-v2.ts`. A list or table leaf's
  *     `orNone` is `true` or a list of words, as in code. A `table`, `list` or `code` leaf's
- *     `label` is a non-empty string, as in code; `maxWords` takes a number only, so it has none.
+ *     `label` is a non-empty string, as in code. A YAML `maxWords` is a bare number, so it cannot
+ *     take `label`, though `maxWords(n, { label })` in code can.
  *   - `description` is allowed on levels, nodes and leaves. It becomes the findings' hint.
  * `requires:` and `forbids:` compile through `text.ts`.
  */

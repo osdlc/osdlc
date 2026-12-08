@@ -4,8 +4,8 @@
 //! Each builder runs the text-match core ([`crate::text_match`]) over its scope's text.
 //! The text is rebuilt from the projected tree with every block (prose, list items,
 //! table cells, code, each paragraph of a quote or footnote) on its real source line, so
-//! a `forbids` hit reports its true line. HTML and thematic breaks are not matched. A section scope's key is the heading's lowerCamelCase key; the document's is
-//! `"doc"`.
+//! a `forbids` hit reports its true line. HTML and thematic breaks are not matched. A
+//! section scope's key is the heading's lowerCamelCase key; the document's is `"doc"`.
 //!
 //! A builder panics on an authoring error, as the TS builders throw: a `requires` entry
 //! whose bound means absence (`max: 0`, or `max` below the minimum), a `forbids` entry

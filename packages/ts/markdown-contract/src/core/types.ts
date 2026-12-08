@@ -123,10 +123,10 @@ export interface ListItem {
 }
 
 /**
- * One block in the parse tree, by `kind`. A content leaf can name the four kinds in
- * `BlockKind`: a table, a list, a code block or a paragraph. The other kinds
- * (`OtherBlockKind`) make the rest of a section's top-level content visible: a block quote,
- * an HTML block, a thematic break, a link reference definition and a footnote definition.
+ * One block in the parse tree, by `kind`. A content leaf can name the kinds in `BlockKind`: a
+ * table, a list, a code block or a paragraph. The other kinds (`OtherBlockKind`) make the rest
+ * of a section's top-level content visible: a block quote, an HTML block, a thematic break, a
+ * link reference definition and a footnote definition.
  *
  * `anchor` is the `^anchor` id bound to the block, if any; only the leaf kinds carry one. Cell
  * and item text is raw here; the values a schema transforms are in the typed model
@@ -134,7 +134,7 @@ export interface ListItem {
  */
 export type BlockNode = LeafBlockNode | OtherBlockNode
 
-/** A block of one of the four kinds a content leaf can name (`BlockKind`). */
+/** A block of a kind a content leaf can name (`BlockKind`). */
 export type LeafBlockNode =
   | {
       kind: 'table'
@@ -288,10 +288,13 @@ export interface Finding {
 
 // ── Contracts ───────────────────────────────────────────────────────────────────
 
-/** The four block kinds a content leaf can require. */
+/** The block kinds a content leaf can require. */
 export type BlockKind = 'table' | 'list' | 'code' | 'paragraph'
 
-/** The block kinds no content leaf can name. A leaf without an anchor skips these blocks. */
+/**
+ * The block kinds no content leaf can name. Block selection skips them, and they never carry an
+ * anchor.
+ */
 export type OtherBlockKind = OtherBlockNode['kind']
 
 /**
@@ -362,13 +365,15 @@ export interface SectionOpts {
   optional?: boolean
   /**
    * The block the section must hold: one leaf, or a record of leaves, each bound to the block
-   * with its key's `^anchor` id, or, for a leaf with `label`, to the block after its label.
+   * with its key's `^anchor` id, or, for a leaf with `label`, to the block it reads after its
+   * label paragraph (see `BlockSelect.label`).
    */
   content?: LeafSpec | Record<string, LeafSpec>
   /**
    * `"error"` reports each block of the section that no `content` leaf reads
-   * (`structure/extra-block`): every block other than the ones the leaves read and their label
-   * paragraphs; with no `content`, every block. `"ignore"` (the default) allows them.
+   * (`structure/extra-block`). A leaf's label paragraph counts as read. HTML, thematic breaks,
+   * and link and footnote definitions never count. With no `content`, every other block is
+   * extra. `"ignore"` (the default) allows them.
    */
   extraBlocks?: 'ignore' | 'error'
   /** The grammar of the section's child sections. */

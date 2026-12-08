@@ -849,7 +849,8 @@ fn anchor_resolves(node: &SectionNode, id: &str) -> bool {
 /// ([`bind_leaves`]), or by a paragraph that a list or table leaf's `or_none` accepts.
 /// No block is `structure/block-missing`: no block of a leaf kind, no block with the record
 /// key's anchor, no paragraph with the leaf's label, or no block of a leaf kind after that
-/// paragraph. It is placed on the label paragraph when there is one, else on the heading.
+/// paragraph and before another leaf's label paragraph. It is placed on the label paragraph
+/// when there is one, else on the heading.
 /// Data shape (columns / rows / items) is NOT checked here — that is the content plane.
 fn kind_gate(
     node: &SectionNode,

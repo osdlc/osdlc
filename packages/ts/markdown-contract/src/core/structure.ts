@@ -753,8 +753,8 @@ function anchorResolves(node: SectionNode, id: string): boolean {
  * Checks that a leaf's block ({@link bindLeaves}) is present and of the right kind.
  *   - No block: `structure/block-missing`. That is no block of a leaf kind, no block with the
  *     record key's anchor, no paragraph with the leaf's label, or no block of a leaf kind after
- *     that paragraph. It is placed on the label paragraph when there is one, else on the
- *     heading.
+ *     that paragraph and before another leaf's label paragraph. It is placed on the label
+ *     paragraph when there is one, else on the heading.
  *   - A block of the wrong kind: `structure/block-kind`, unless it is a paragraph the leaf's
  *     `orNone` accepts.
  * The block's data (columns, rows, items) is checked by the content plane.
