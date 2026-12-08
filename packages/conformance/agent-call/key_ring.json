@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.18.0",
+  "referenceVersion": "0.19.0",
   "sections": {
     "key_ring": {
       "description": "callWithKeys over one KeyRing, a call at a time. `calls` lists, per call, what each run in turn gives: null for success, \"failed\" for a failure with no cause, or the FailureCause of a failed run. Each call gives the env every run got, the position of the key the last run used (null when nothing ran), the keys it passed over, whether the ring is exhausted, and the last run's `ok` and cause (null when nothing ran).",

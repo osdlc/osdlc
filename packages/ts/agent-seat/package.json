@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/agent-seat",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "description": "Open an interactive coding-agent session (claude, codex, cursor, pi and others) in the terminal app, multiplexer or editor a person already uses: a terminal tab, tmux, WezTerm, cmux, herdr, the Herdr app, Orca, otty, VS Code or a JetBrains IDE. One host contract in optional parts, any harness in any host.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -32,6 +32,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./herdr-app": {
+      "types": "./dist/hosts/herdr-app-argv.d.ts",
+      "default": "./dist/hosts/herdr-app-argv.js"
+    },
+    "./orca": {
+      "types": "./dist/hosts/orca-argv.d.ts",
+      "default": "./dist/hosts/orca-argv.js"
     }
   },
   "files": [
