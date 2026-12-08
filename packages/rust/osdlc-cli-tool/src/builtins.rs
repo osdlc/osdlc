@@ -16,9 +16,13 @@ use crate::help::{HelpDepth, HelpEntry, help_entry, render_help};
 use crate::schema::{CommandDoc, CommandDocs, SchemaEntry, payload_schema, schema_entries};
 
 /// The width `help` text is wrapped to.
+///
+/// **Experimental.**
 pub const HELP_WIDTH: usize = 80;
 
 /// The arguments of `help`.
+///
+/// **Experimental.**
 // `about = None` keeps this doc comment out of the help of the command it joins.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Args)]
 #[command(about = None, long_about = None)]
@@ -34,6 +38,8 @@ pub struct HelpArgs {
 }
 
 /// The arguments of `schema`.
+///
+/// **Experimental.**
 #[derive(Debug, Clone, Default, PartialEq, Eq, Args)]
 #[command(about = None, long_about = None)]
 pub struct SchemaArgs {
@@ -42,6 +48,8 @@ pub struct SchemaArgs {
 }
 
 /// The tool a `help` or `schema` document describes.
+// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ToolInfo {
     /// Its name.
@@ -51,6 +59,8 @@ pub struct ToolInfo {
 }
 
 /// What `help` prints: kind `help`.
+// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HelpReport {
     /// The tool.
@@ -70,6 +80,8 @@ impl Report for HelpReport {
 
 /// What `schema` prints: kind `schema`. Its text form is the same JSON
 /// document.
+// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SchemaReport {
     /// The tool.
@@ -96,6 +108,8 @@ impl Report for SchemaReport {
 /// # Errors
 /// [`CommandError::Usage`] for a `--depth` that is neither a number nor
 /// `all`, or words that name no command.
+///
+/// **Experimental.**
 pub fn help_report(
     root: &Command,
     version: &str,
@@ -134,6 +148,8 @@ pub fn help_report(
 /// # Errors
 /// Those of [`schema_entries`], such as [`CommandError::Usage`] for words
 /// that name no command.
+///
+/// **Experimental.**
 pub fn schema_report(
     root: &Command,
     version: &str,
@@ -147,6 +163,8 @@ pub fn schema_report(
 }
 
 /// The doc of a `help` command at the root: kind `help`, read-only.
+///
+/// **Experimental.**
 pub fn help_doc() -> CommandDoc {
     CommandDoc::new(
         &["help"],
@@ -158,6 +176,8 @@ pub fn help_doc() -> CommandDoc {
 }
 
 /// The doc of a `schema` command at the root: kind `schema`, read-only.
+///
+/// **Experimental.**
 pub fn schema_doc() -> CommandDoc {
     CommandDoc::new(
         &["schema"],

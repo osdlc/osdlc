@@ -331,6 +331,60 @@ error (exit 2).
 | `--version --json`, `--output jsonl`, `checkApp`, `checkGuide` | left for later |
 | `config`, `trust`, `guide`, `mcp`, `http`, `devlink`, `prompt`, `where`, `wrap`, `stamp-version`, `define-cli` | left out |
 
+## Stability
+
+This is a 0.x crate. Breaking changes are possible between minor versions and
+are listed in the [changelog](CHANGELOG.md).
+
+Every public item is stable within the 0.24 line, except these, which are
+experimental and may change in a patch release:
+
+- `HelpArgs`
+- `SchemaArgs`
+- `ToolInfo`
+- `HelpReport`
+- `SchemaReport`
+- `help_report`
+- `schema_report`
+- `help_doc`
+- `schema_doc`
+- `HELP_WIDTH`
+- `HelpEntry`
+- `HelpFlag`
+- `FlagKind`
+- `HelpPositional`
+- `HelpExit`
+- `UNIVERSAL_EXITS`
+- `HelpDepth`
+- `help_entry`
+- `render_help`
+- `CommandDoc`
+- `CommandDocs`
+- `payload_schema`
+- `ERROR_ENTRY`
+- `error_schema`
+- `input_schema`
+- `document_schema`
+- `SchemaEntry`
+- `schema_entries`
+- `SCHEMA_DIALECT`
+
+These are the `help` and `schema` commands and the functions under them.
+
+Six types are `#[non_exhaustive]`, so they can grow in a minor release.
+`CommandError` and `FailureClass` may gain variants, so a `match` on either
+needs a wildcard arm. Code outside the crate can still build each
+`CommandError` variant. `Failure`, `RunOptions`, `HelpDepth` and `AppRun` may
+gain fields, so build them with their constructors and builders:
+`Failure::new(..).with_hint(..)`,
+`RunOptions::default().cwd(..).env(..).terminal(..)`,
+`HelpDepth::default().depth(..).full(..)` and `AppRun::new(exit, out, err)`.
+
+`Exit` is not. Its three codes are 0, 1 and 2 in every tool and do not grow,
+so a `match` on it stays exhaustive. `ErrorDocument` and the other `--json`
+documents are not either. Their shape is the versioned document format, and
+it changes only with a new `SCHEMA_VERSION`.
+
 ## Existing crates considered
 
 | Piece | Crates looked at | Why it stays hand-written |

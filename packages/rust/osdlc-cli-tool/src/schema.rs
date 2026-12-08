@@ -20,10 +20,14 @@ use crate::help::{
 };
 
 /// The JSON Schema dialect of every schema this module writes.
+///
+/// **Experimental.**
 pub const SCHEMA_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// What clap cannot say about one command: the document it prints under
 /// `--json`, its own exit codes and examples, and whether it changes anything.
+///
+/// **Experimental.**
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandDoc {
     /// The subcommand words from the root, such as `["context", "files"]`.
@@ -95,6 +99,8 @@ impl CommandDoc {
 
 /// The [`CommandDoc`] of each command, by path, and which of the universal
 /// exits the tool can return.
+///
+/// **Experimental.**
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CommandDocs {
     by_path: BTreeMap<Vec<String>, CommandDoc>,
@@ -155,6 +161,8 @@ impl CommandDocs {
 /// the draft 2020-12 dialect: an `Option` field also takes `null`, since serde
 /// writes `None` as `null` unless the field is skipped; its definitions are
 /// under `$defs`, and a tuple's items are under `prefixItems`.
+///
+/// **Experimental.**
 pub fn payload_schema<T: JsonSchema>() -> Value {
     SchemaSettings::draft2020_12()
         .into_generator()
@@ -167,10 +175,14 @@ fn is_failure_exit(code: i32) -> bool {
 }
 
 /// The name the `error` document is published under in `schema`; see [`schema_entries`].
+///
+/// **Experimental.**
 pub const ERROR_ENTRY: &str = "error";
 
 /// The JSON Schema of the [`ErrorDocument`] a command prints on stdout under
 /// `--json` when it fails, with its `schemaVersion` and `kind` fixed.
+///
+/// **Experimental.**
 pub fn error_schema() -> Value {
     let mut schema = payload_schema::<ErrorDocument>();
     if let Some(Value::Object(props)) = schema.get_mut("properties") {
@@ -216,6 +228,8 @@ fn error_entry(app: &str) -> SchemaEntry {
 /// positional's index in `x-cli.positional`. clap's `--help` and `--version`
 /// are left out. `cmd` is a node of a built tree ([`Command::build`]), so the
 /// global flags it inherits are among its arguments.
+///
+/// **Experimental.**
 pub fn input_schema(cmd: &Command) -> Value {
     let mut properties = Map::new();
     let mut required = Vec::new();
@@ -307,6 +321,8 @@ pub fn input_schema(cmd: &Command) -> Value {
 /// # Errors
 /// When two of its payloads define one name differently, since a `$ref` to it
 /// would be ambiguous.
+///
+/// **Experimental.**
 pub fn document_schema(doc: &CommandDoc) -> Result<Value, CommandError> {
     let command = doc.path.join(" ");
     let mut defs = Map::new();
@@ -450,6 +466,8 @@ fn admit_one(schema: &mut Map<String, Value>, defs: &mut Map<String, Value>) {
 }
 
 /// One entry of the `schema` document: a command and its input and output schemas.
+// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
+#[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SchemaEntry {
@@ -492,6 +510,8 @@ pub struct SchemaEntry {
 /// # Errors
 /// [`CommandError::Usage`] when `path` names no command, or the error of
 /// [`document_schema`].
+///
+/// **Experimental.**
 pub fn schema_entries(
     root: &Command,
     path: &[String],
