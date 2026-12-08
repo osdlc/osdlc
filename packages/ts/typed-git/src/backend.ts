@@ -237,7 +237,7 @@ export type GitRequest =
   | ({ kind: 'diffNameOnly' } & DiffNameOnlyOptions)
   | ({ kind: 'diffStat' } & DiffStatOptions)
   | ({ kind: 'diffCheck' } & DiffCheckOptions)
-  | { kind: 'hasStagedChanges' }
+  | ({ kind: 'hasStagedChanges' } & v.HasStagedChangesOptions)
   | ({ kind: 'diffNameStatus' } & DiffNameStatusOptions)
   | ({ kind: 'log' } & LogOptions)
   | ({ kind: 'lsTree'; rev: string } & LsTreeOptions)
@@ -482,6 +482,13 @@ export interface GitBackend {
    * it. A backend that leaves it out is used as it is.
    */
   withoutRepository?(): GitBackend
+  /**
+   * The argv this backend would run for a verb's `argv` under `opts`: with
+   * its repository binding and `-c` settings in front. The client names it
+   * in a failure it raises itself, as `Git` does. A backend that leaves it
+   * out has the verb's own argv named.
+   */
+  argvFor?(argv: string[], opts?: GitCallOptions): string[]
 }
 
 /** Translate a request into the CLI verb that performs it. */
@@ -568,7 +575,7 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
     case 'diffCheck':
       return v.diffCheck(request)
     case 'hasStagedChanges':
-      return v.hasStagedChanges()
+      return v.hasStagedChanges(request)
     case 'diffNameStatus':
       return v.diffNameStatus(request)
     case 'log':
@@ -807,6 +814,9 @@ export function cliBackend(
   const baseConfig = configPrefix(opts.config)
   return {
     // The same runners, so the version cache is shared.
+    argvFor(argv: string[], callOpts: GitCallOptions = {}): string[] {
+      return [...repo, ...baseConfig, ...configPrefix(callOpts.config), ...argv]
+    },
     withoutRepository(): GitBackend {
       return cliBackend({
         ...opts,

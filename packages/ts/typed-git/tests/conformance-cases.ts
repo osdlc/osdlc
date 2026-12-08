@@ -52,6 +52,13 @@ const AUTH = exit(
   "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/acme/widgets.git/'\n",
 )
 const BAD_REV = exit(128, "fatal: bad revision 'nope'\n")
+/** `rev-parse --git-path` answering `revertOnly`'s markers, under `<root>/.git`. */
+const MARKERS = ok(
+  ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer']
+    .map((m) => `<root>/.git/${m}\n`)
+    .join(''),
+)
+
 const AMBIGUOUS = exit(
   128,
   "fatal: ambiguous argument 'nope': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n",
@@ -909,6 +916,15 @@ sections['verb_status'] = {
     }),
     v('hasStagedChanges false', 'hasStagedChanges', [], { replies: [ok()] }),
     v('hasStagedChanges true', 'hasStagedChanges', [], { replies: [exit(1)] }),
+    v(
+      'hasStagedChanges counting every submodule and intent-to-add entries',
+      'hasStagedChanges',
+      [],
+      {
+        options: { allSubmodules: true, intentToAdd: true },
+        replies: [exit(1)],
+      },
+    ),
     v('hasStagedChanges outside a repository', 'hasStagedChanges', [], { replies: [NOT_A_REPO] }),
     v('isDirty', 'isDirty', [], { replies: [ok(' M a\n')] }),
     v('isDirty clean', 'isDirty', [], { replies: [ok('')] }),
@@ -2282,15 +2298,21 @@ sections['verb_write'] = {
       replies: [exit(1, 'error: hook declined\n')],
     }),
     v('commitOnly of no paths is refused', 'commitOnly', [[], 'm']),
-    // The calls: `diff-tree` (commitPaths), `diff --cached --quiet`, `revert
+    // The calls: `diff-tree` (commitPaths), `rev-parse --git-path` for the
+    // markers of an operation under way, `diff --cached --quiet`, `revert
     // --no-commit`, `diff --cached --quiet` again, `commit`, `rev-parse HEAD`;
-    // a rollback is `reset --merge HEAD --`, then `revert --quit`.
+    // a rollback is `reset --merge HEAD --`, then `revert --quit`. A marker
+    // counts when its file exists under `<root>`.
     v('revertOnly', 'revertOnly', [A, 'Revert it'], {
-      replies: [ok('a.txt\x00b\x00'), ok(), ok(), exit(1), ok(), ok(`${B}\n`)],
+      fs: {},
+      replies: [ok('a.txt\x00b\x00'), MARKERS, ok(), ok(), exit(1), ok(), ok(`${B}\n`)],
+      platforms: UNIX,
     }),
     v('revertOnly with an author', 'revertOnly', [A, 'Revert it'], {
       options: { author: 'A <a@b>' },
-      replies: [ok('a\x00'), ok(), ok(), exit(1), ok(), ok(`${B}\n`)],
+      fs: {},
+      replies: [ok('a\x00'), MARKERS, ok(), ok(), exit(1), ok(), ok(`${B}\n`)],
+      platforms: UNIX,
     }),
     v('revertOnly of a commit with no paths is null', 'revertOnly', [A, 'm'], {
       replies: [ok('')],
@@ -2300,15 +2322,28 @@ sections['verb_write'] = {
       'revertOnly',
       [A, 'm'],
       {
-        replies: [ok('a\x00'), ok(), ok(), ok(), ok()],
+        fs: {},
+        replies: [ok('a\x00'), MARKERS, ok(), ok(), ok(), ok()],
+        platforms: UNIX,
       },
     ),
+    ...(['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'sequencer/todo'] as const).map((marker) =>
+      v(`revertOnly refuses with ${marker} under way`, 'revertOnly', [A, 'm'], {
+        fs: { files: { [`.git/${marker}`]: 'x\n' } },
+        replies: [ok('a\x00'), MARKERS],
+        platforms: UNIX,
+      }),
+    ),
     v('revertOnly refuses when anything is staged', 'revertOnly', [A, 'm'], {
-      replies: [ok('a\x00'), exit(1)],
+      fs: {},
+      replies: [ok('a\x00'), MARKERS, exit(1)],
+      platforms: UNIX,
     }),
     v('revertOnly a conflict rolls back and fails', 'revertOnly', [A, 'm'], {
+      fs: {},
       replies: [
         ok('a\x00b\x00'),
+        MARKERS,
         ok(),
         exit(
           1,
@@ -2317,23 +2352,53 @@ sections['verb_write'] = {
         ok(),
         ok(),
       ],
+      platforms: UNIX,
     }),
     v('revertOnly a commit failure rolls back and fails', 'revertOnly', [A, 'm'], {
-      replies: [ok('a\x00'), ok(), ok(), exit(1), exit(1, 'error: hook\n'), ok(), ok()],
+      fs: {},
+      replies: [ok('a\x00'), MARKERS, ok(), ok(), exit(1), exit(1, 'error: hook\n'), ok(), ok()],
+      platforms: UNIX,
     }),
+    v(
+      'revertOnly a rollback git refuses is reported and leaves the revert',
+      'revertOnly',
+      [A, 'm'],
+      {
+        // A pre-commit hook rewrote `f` and failed: `MM f`, which the reset refuses.
+        fs: {},
+        replies: [
+          ok('f\x00'),
+          MARKERS,
+          ok(),
+          ok(),
+          exit(1),
+          exit(1, 'error: hook\n'),
+          exit(
+            128,
+            "error: Entry 'f' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'HEAD'.\n",
+          ),
+        ],
+        platforms: UNIX,
+      },
+    ),
     v('revertOnly a revert git refuses leaves the tree alone', 'revertOnly', [A, 'm'], {
       // An unstaged edit to `b`, which the revert reaches through a rename.
+      fs: {},
       replies: [
         ok('a\x00'),
+        MARKERS,
         ok(),
         exit(
           128,
           'error: Your local changes to the following files would be overwritten by merge:\n\tb\nPlease commit your changes or stash them before you merge.\nAborting\nfatal: revert failed\n',
         ),
       ],
+      platforms: UNIX,
     }),
     v('revertOnly with no HEAD after the commit fails', 'revertOnly', [A, 'm'], {
-      replies: [ok('a\x00'), ok(), ok(), exit(1), ok(), exit(1)],
+      fs: {},
+      replies: [ok('a\x00'), MARKERS, ok(), ok(), exit(1), ok(), exit(1)],
+      platforms: UNIX,
     }),
     dash('rev', 'revertOnly', ['-x', 'm']),
     v('revert', 'revert', [A]),

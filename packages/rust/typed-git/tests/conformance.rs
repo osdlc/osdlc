@@ -1199,7 +1199,11 @@ fn dispatch(git: &Git, method: &str, a: &Args<'_>, o: &Opts<'_>) -> Outcome {
             }
             ok(git.status_report(&r))
         }
-        "hasStagedChanges" => ok(git.has_staged_changes()),
+        "hasStagedChanges" => ok(git.has_staged_changes(
+            &HasStagedChangesOptions::new()
+                .all_submodules(o.b("allSubmodules"))
+                .intent_to_add(o.b("intentToAdd")),
+        )),
         "isDirty" => ok(git.is_dirty(&o.list("paths").unwrap_or_default())),
         "repoState" => ok(git.repo_state()),
         "checkIgnore" => ok(git.check_ignore(&a.list(0))),

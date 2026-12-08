@@ -105,6 +105,7 @@ describe('argv, the same on both clients', () => {
         '--no-commit-id',
         '--root',
         '--no-renames',
+        '--ignore-submodules=none',
         '--name-only',
         'abc',
         '--',
@@ -372,6 +373,114 @@ describe('revertOnly', () => {
       expect(fx.git.statusPorcelain(), client).toEqual([' M b.md'])
       expect(readFileSync(join(fx.dir, 'b.md'), 'utf8'), client).toBe(`${lines}mine\n`)
       expect(fx.git.repoState().reverting, client).toBe(false)
+    }
+  })
+
+  test('an operation under way is refused up front, and stays', async () => {
+    const setups: Record<string, (fx: GitFixture) => void> = {
+      // `-s ours --no-commit`: MERGE_HEAD with nothing staged.
+      MERGE_HEAD: (fx) => {
+        fx.git.raw(['checkout', '-q', '-b', 'side', 'HEAD~1'])
+        fx.commit('side', { 'side.md': 's\n' })
+        fx.git.raw(['checkout', '-q', 'main'])
+        fx.git.raw(['merge', '-q', '--no-commit', '-s', 'ours', 'side'])
+      },
+      // A cherry-pick sequence stopped on a conflict: CHERRY_PICK_HEAD and a sequencer.
+      CHERRY_PICK_HEAD: (fx) => {
+        fx.git.raw(['checkout', '-q', '-b', 'side', 'HEAD~1'])
+        const one = fx.commit('one', { 'a.md': 'side\n' })
+        const two = fx.commit('two', { 'b.md': 'side\n' })
+        fx.git.raw(['checkout', '-q', 'main'])
+        expect(fx.git.raw(['cherry-pick', one, two]).exitCode).toBe(1)
+      },
+      // A multi-commit revert stopped on a conflict: REVERT_HEAD and a sequencer.
+      REVERT_HEAD: (fx) => {
+        const later = fx.commit('later', { 'a.md': 'three\n', 'b.md': 'b2\n' })
+        expect(fx.git.raw(['revert', '--no-edit', later, 'HEAD~2']).exitCode).toBe(1)
+      },
+    }
+    for (const client of CLIENTS) {
+      for (const [marker, setup] of Object.entries(setups)) {
+        const label = `${client}, ${marker}`
+        const fx = fixture()
+        fx.commit('base', { 'a.md': 'one\n', 'b.md': 'b\n' })
+        const bad = fx.commit('bad', { 'a.md': 'two\n' })
+        setup(fx)
+        const head = fx.git.resolveRef('HEAD')
+        const sequencer = existsSync(join(fx.dir, '.git', 'sequencer'))
+        const before = fx.git.statusPorcelain()
+        expect(await failureOf(revertOnly(client, fx, bad)), label).toMatchObject({
+          kind: 'exit',
+          message: `typed-git: revertOnly: ${marker} exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first`,
+        })
+        expect(fx.git.resolveRef('HEAD'), label).toBe(head)
+        expect(fx.git.statusPorcelain(), label).toEqual(before)
+        expect(existsSync(join(fx.dir, '.git', marker)), label).toBe(true)
+        expect(existsSync(join(fx.dir, '.git', 'sequencer')), label).toBe(sequencer)
+      }
+    }
+  })
+
+  test('an intent-to-add entry, and a submodule commit config hides, count as staged', async () => {
+    const sub = fixture()
+    const first = sub.commit('s1', { 's.md': '1\n' })
+    const second = sub.commit('s2', { 's.md': '2\n' })
+    for (const client of CLIENTS) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': 'one\n' })
+      const bad = fx.commit('bad', { 'a.md': 'two\n' })
+      writeFileSync(join(fx.dir, 'new.md'), 'n\n')
+      fx.git.raw(['add', '-N', 'new.md'])
+      expect(await failureOf(revertOnly(client, fx, bad)), client).toMatchObject({
+        message: 'typed-git: revertOnly: changes are staged; commit or unstage them first',
+      })
+      fx.git.raw(['rm', '-q', '--cached', 'new.md'])
+
+      fx.git.raw(['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub.dir, 'sub'])
+      const inSub = new Git(join(fx.dir, 'sub'))
+      inSub.raw(['checkout', '-q', first])
+      const added = fx.commit('add sub')
+      fx.git.configSet('submodule.sub.ignore', 'all')
+      inSub.raw(['checkout', '-q', second])
+      fx.git.add(['sub'])
+      expect(await failureOf(revertOnly(client, fx, bad)), client).toMatchObject({
+        message: 'typed-git: revertOnly: changes are staged; commit or unstage them first',
+      })
+      expect(fx.git.resolveRef('HEAD'), client).toBe(added)
+
+      // A revert of only a submodule commit is committed, not read as no
+      // change. Committed as staged: `add --all` would unstage it under `all`.
+      fx.git.commit({ message: 'bump sub' })
+      const bump = fx.git.resolveRef('HEAD')!
+      const sha = await revertOnly(client, fx, bump)
+      expect(sha, client).toBe(fx.git.resolveRef('HEAD'))
+      expect(fx.git.raw(['ls-tree', 'HEAD', 'sub']).stdout, client).toContain(first)
+    }
+  })
+
+  test('a rollback git refuses is reported, and the revert is left for git revert --abort', async () => {
+    for (const client of CLIENTS) {
+      const fx = fixture()
+      fx.commit('base', { 'f.md': 'one\n' })
+      const bad = fx.commit('bad', { 'f.md': 'two\n' })
+      // The hook rewrites the reverted file and fails: `MM f.md`, which
+      // `reset --merge` refuses.
+      writeFileSync(
+        join(fx.dir, '.git', 'hooks', 'pre-commit'),
+        '#!/bin/sh\necho rewritten > f.md\nexit 1\n',
+        { mode: 0o755 },
+      )
+      const failure = await failureOf(revertOnly(client, fx, bad))
+      expect(failure?.kind, client).toBe('exit')
+      expect(failure?.message, client).toContain('the rollback failed too')
+      expect(failure?.message, client).toContain('then run git revert --abort')
+      expect(fx.git.repoState().reverting, client).toBe(true)
+      expect(fx.git.statusPorcelain(), client).toEqual(['MM f.md'])
+      // As the message says: put the hook's edit back, then abort.
+      fx.git.raw(['checkout', '--', 'f.md'])
+      fx.git.raw(['revert', '--abort'])
+      expect(fx.git.statusPorcelain(), client).toEqual([])
+      expect(fx.git.resolveRef('HEAD'), client).toBe(bad)
     }
   })
 

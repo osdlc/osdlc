@@ -40,13 +40,20 @@ import {
   resolveRef as resolveRefVerb,
   revertLeftChanges,
   refuseStaged,
+  refuseUnderWay,
+  rollbackFailed,
+  REVERT_ONLY_INDEX,
+  REVERT_ONLY_MARKERS,
   hasStagedChanges as hasStagedChangesVerb,
+  gitPaths as gitPathsVerb,
+  resetMerge as resetMergeVerb,
   worktreeId,
   repoStateFrom,
   REPO_STATE_MARKERS,
   splitLines,
   splitTrailingOptions,
   type AddOptions,
+  type HasStagedChangesOptions,
   type ConfigEntry,
   type ObjectFormat,
   type ReflogEntry,
@@ -471,8 +478,9 @@ export class AsyncGit {
   }
 
   /** True iff anything is staged. See {@link Git.hasStagedChanges}. */
-  hasStagedChanges(opts: GitCallOptions = {}): Promise<boolean> {
-    return this.backend.execute(this.cwd, { kind: 'hasStagedChanges' }, opts)
+  hasStagedChanges(opts: GitCallOptions & HasStagedChangesOptions = {}): Promise<boolean> {
+    const [call, req] = splitCallOptions(opts)
+    return this.backend.execute(this.cwd, { kind: 'hasStagedChanges', ...req }, call)
   }
 
   /** True iff the working tree has any staged/unstaged/untracked change. */
@@ -1283,10 +1291,20 @@ export class AsyncGit {
   ): Promise<string> {
     const { author, ...call } = opts
     await this.commit(literalPathspecs({ ...call, message, paths, author }))
+    return this.headSha('typed-git: commitOnly: HEAD names no commit', call)
+  }
+
+  /** HEAD's sha, or the `exit` failure carrying `none`. See `Git.headSha`. */
+  private async headSha(none: string, call: GitCallOptions): Promise<string> {
     return (
       (await this.resolveRef('HEAD', call)) ??
-      stateFailure(resolveRefVerb('HEAD').argv, 'typed-git: commitOnly: HEAD names no commit')
+      stateFailure(this.argv(resolveRefVerb('HEAD').argv, call), none)
     )
+  }
+
+  /** `argv` as the backend runs it, binding and `-c` settings in front, for a failure. */
+  private argv(argv: string[], call: GitCallOptions): string[] {
+    return this.backend.argvFor?.(argv, call) ?? argv
   }
 
   /** Revert one commit and commit the result, or `null`. See {@link Git.revertOnly}. */
@@ -1297,32 +1315,43 @@ export class AsyncGit {
   ): Promise<string | null> {
     const { author, ...call } = opts
     if ((await this.commitPaths(rev, call)).length === 0) return null
-    if (await this.hasStagedChanges(call)) refuseStaged(hasStagedChangesVerb().argv)
+    const markers = await this.gitPaths(REVERT_ONLY_MARKERS, call)
+    const found = await Promise.all(markers.map(exists))
+    const under = found.indexOf(true)
+    if (under !== -1) {
+      refuseUnderWay(
+        this.argv(gitPathsVerb(REVERT_ONLY_MARKERS).argv, call),
+        REVERT_ONLY_MARKERS[under]!,
+      )
+    }
+    const index = { ...call, ...REVERT_ONLY_INDEX }
+    if (await this.hasStagedChanges(index)) {
+      refuseStaged(this.argv(hasStagedChangesVerb(REVERT_ONLY_INDEX).argv, call))
+    }
     try {
       await this.revert(rev, { ...call, noCommit: true })
     } catch (error) {
-      if (revertLeftChanges(error)) await this.rollBackRevert(call)
+      if (revertLeftChanges(error)) await this.rollBackRevert(error, call)
       throw error
     }
-    if (!(await this.hasStagedChanges(call))) {
+    if (!(await this.hasStagedChanges(index))) {
       await this.revertQuit(call)
       return null
     }
     try {
       await this.commit({ ...call, message, author })
     } catch (error) {
-      await this.rollBackRevert(call)
+      await this.rollBackRevert(error, call)
       throw error
     }
-    return (
-      (await this.resolveRef('HEAD', call)) ??
-      stateFailure(resolveRefVerb('HEAD').argv, 'typed-git: revertOnly: HEAD names no commit')
-    )
+    return this.headSha('typed-git: revertOnly: HEAD names no commit', call)
   }
 
-  /** `reset --merge HEAD`, then `revert --quit`, best effort. See `Git.rollBackRevert`. */
-  private async rollBackRevert(call: GitCallOptions): Promise<void> {
-    await this.try.resetMerge('HEAD', call)
+  /** `reset --merge HEAD`, then `revert --quit`, or a failed rollback. See `Git.rollBackRevert`. */
+  private async rollBackRevert(original: unknown, call: GitCallOptions): Promise<void> {
+    const reset = await this.try.resetMerge('HEAD', call)
+    if (!reset.ok)
+      rollbackFailed(this.argv(resetMergeVerb('HEAD').argv, call), original, reset.error)
     await this.try.revertQuit(call)
   }
 
@@ -1389,12 +1418,7 @@ export class AsyncGit {
     const at = this.unboundAt(dir)
     if (existing) await at.refreshToRef(ref, opts)
     else await this.cloneAtRef(url, dir, ref, opts)
-    const sha =
-      (await at.resolveRef('HEAD', opts)) ??
-      stateFailure(
-        resolveRefVerb('HEAD').argv,
-        `typed-git: cachedCheckout: ${dir} has no HEAD commit`,
-      )
+    const sha = await at.headSha(`typed-git: cachedCheckout: ${dir} has no HEAD commit`, opts)
     return { sha, cloned: !existing }
   }
 

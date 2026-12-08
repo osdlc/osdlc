@@ -447,6 +447,160 @@ fn a_revert_git_refuses_for_an_unstaged_edit_it_would_touch_is_left_alone() {
 }
 
 #[test]
+fn revert_only_refuses_an_operation_under_way_and_leaves_it() {
+    type Setup = fn(&GitFixture);
+    let setups: [(&str, Setup); 3] = [
+        // `-s ours --no-commit`: MERGE_HEAD with nothing staged.
+        ("MERGE_HEAD", |fx| {
+            let git = fx.git();
+            git.raw_checked(["checkout", "-q", "-b", "side", "HEAD~1"])
+                .unwrap();
+            fx.commit("side", &[("side.md", "s\n")]).unwrap();
+            git.raw_checked(["checkout", "-q", "main"]).unwrap();
+            git.raw_checked(["merge", "-q", "--no-commit", "-s", "ours", "side"])
+                .unwrap();
+        }),
+        // A cherry-pick sequence stopped on a conflict.
+        ("CHERRY_PICK_HEAD", |fx| {
+            let git = fx.git();
+            git.raw_checked(["checkout", "-q", "-b", "side", "HEAD~1"])
+                .unwrap();
+            let one = fx.commit("one", &[("a.md", "side\n")]).unwrap();
+            let two = fx.commit("two", &[("b.md", "side\n")]).unwrap();
+            git.raw_checked(["checkout", "-q", "main"]).unwrap();
+            let r = git.raw(["cherry-pick", one.as_str(), two.as_str()]);
+            assert_eq!(r.exit_code(), Some(1));
+        }),
+        // A multi-commit revert stopped on a conflict.
+        ("REVERT_HEAD", |fx| {
+            let later = fx
+                .commit("later", &[("a.md", "three\n"), ("b.md", "b2\n")])
+                .unwrap();
+            let r = fx
+                .git()
+                .raw(["revert", "--no-edit", later.as_str(), "HEAD~2"]);
+            assert_eq!(r.exit_code(), Some(1));
+        }),
+    ];
+    for (marker, setup) in setups {
+        let fx = repo();
+        let git = fx.git();
+        fx.commit("base", &[("a.md", "one\n"), ("b.md", "b\n")])
+            .unwrap();
+        let bad = fx.commit("bad", &[("a.md", "two\n")]).unwrap();
+        setup(&fx);
+        let head = git.resolve_ref("HEAD").unwrap();
+        let sequencer = fx.dir().join(".git/sequencer").exists();
+        let before = out(git, &["status", "--porcelain"]);
+
+        let err = git.revert_only(&bad, "Undo", None).unwrap_err();
+        assert_eq!(err.kind(), GitFailureKind::Exit, "{marker}");
+        assert_eq!(
+            err.message(),
+            format!(
+                "typed-git: revert_only: {marker} exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first"
+            )
+        );
+        assert_eq!(git.resolve_ref("HEAD").unwrap(), head, "{marker}");
+        assert_eq!(out(git, &["status", "--porcelain"]), before, "{marker}");
+        assert!(fx.dir().join(".git").join(marker).exists(), "{marker}");
+        assert_eq!(
+            fx.dir().join(".git/sequencer").exists(),
+            sequencer,
+            "{marker}"
+        );
+    }
+}
+
+#[test]
+fn revert_only_counts_an_intent_to_add_entry_and_a_hidden_submodule_commit_as_staged() {
+    let staged = "typed-git: revert_only: changes are staged; commit or unstage them first";
+    let sub = repo();
+    let first = sub.commit("s1", &[("s.md", "1\n")]).unwrap();
+    let second = sub.commit("s2", &[("s.md", "2\n")]).unwrap();
+    let fx = repo();
+    let git = fx.git();
+    fx.commit("base", &[("a.md", "one\n")]).unwrap();
+    let bad = fx.commit("bad", &[("a.md", "two\n")]).unwrap();
+    write(fx.dir(), "new.md", "n\n");
+    git.raw_checked(["add", "-N", "new.md"]).unwrap();
+    assert_eq!(
+        git.revert_only(&bad, "Undo", None).unwrap_err().message(),
+        staged
+    );
+    git.raw_checked(["rm", "-q", "--cached", "new.md"]).unwrap();
+
+    let url = sub.dir().to_str().unwrap();
+    git.raw_checked([
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        url,
+        "sub",
+    ])
+    .unwrap();
+    let in_sub = Git::new(fx.dir().join("sub"));
+    in_sub
+        .raw_checked(["checkout", "-q", first.as_str()])
+        .unwrap();
+    let added = fx.commit("add sub", &[]).unwrap();
+    git.config_set("submodule.sub.ignore", "all", None).unwrap();
+    in_sub
+        .raw_checked(["checkout", "-q", second.as_str()])
+        .unwrap();
+    git.raw_checked(["add", "sub"]).unwrap();
+    assert_eq!(
+        git.revert_only(&bad, "Undo", None).unwrap_err().message(),
+        staged
+    );
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(added));
+
+    // A revert of only a submodule commit is committed, not read as no
+    // change. Committed as staged: `add --all` would unstage it under `all`.
+    git.commit(&CommitMessage::subject("bump sub"), &CommitOptions::new())
+        .unwrap();
+    let bump = git.resolve_ref("HEAD").unwrap().unwrap();
+    let sha = git.revert_only(&bump, "Undo", None).unwrap();
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), sha);
+    assert!(out(git, &["ls-tree", "HEAD", "sub"]).contains(&first));
+}
+
+#[test]
+fn a_rollback_the_reset_refuses_is_reported_and_leaves_the_revert_for_abort() {
+    let fx = repo();
+    let git = fx.git();
+    fx.commit("base", &[("f.md", "one\n")]).unwrap();
+    let bad = fx.commit("bad", &[("f.md", "two\n")]).unwrap();
+    // The hook rewrites the reverted file and fails: `MM f.md`, which
+    // `reset --merge` refuses.
+    let hooks = fx.dir().join(".git/test-hooks");
+    write(
+        &hooks,
+        "pre-commit",
+        "#!/bin/sh\necho rewritten > f.md\nexit 1\n",
+    );
+    make_executable(&hooks.join("pre-commit"));
+    let hooked = git.with_call(&typed_git::CallOptions::new().config("core.hooksPath", &hooks));
+
+    let err = hooked.revert_only(&bad, "Undo", None).unwrap_err();
+    assert_eq!(err.kind(), GitFailureKind::Exit);
+    assert!(err.message().contains("the rollback failed too"), "{err}");
+    assert!(
+        err.message().ends_with("then run git revert --abort"),
+        "{err}"
+    );
+    assert!(fx.dir().join(".git/REVERT_HEAD").exists());
+    assert_eq!(out(git, &["status", "--porcelain"]), "MM f.md\n");
+    // As the message says: put the hook's edit back, then abort.
+    git.raw_checked(["checkout", "--", "f.md"]).unwrap();
+    git.raw_checked(["revert", "--abort"]).unwrap();
+    assert_eq!(out(git, &["status", "--porcelain"]), "");
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(bad));
+}
+
+#[test]
 fn revert_only_from_a_subdirectory_commits_and_rolls_back_the_whole_tree() {
     let fx = repo();
     let git = fx.git();

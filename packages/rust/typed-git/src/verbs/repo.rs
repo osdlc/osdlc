@@ -40,7 +40,7 @@ fn git_dir() -> GitVerb<Option<PathBuf>> {
 /// `rev-parse --path-format=absolute --git-path <name>…`: one path per name,
 /// in the order given. A count that does not match is unreadable (a path
 /// holding a newline).
-fn git_paths(method: &str, names: &[&str]) -> Result<GitVerb<Vec<PathBuf>>, GitFailure> {
+pub(crate) fn git_paths(method: &str, names: &[&str]) -> Result<GitVerb<Vec<PathBuf>>, GitFailure> {
     if names.is_empty() {
         return Err(GitFailure::refused(format!(
             "typed-git: {method}: names must not be empty"

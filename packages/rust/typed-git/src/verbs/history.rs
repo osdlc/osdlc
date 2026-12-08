@@ -1806,8 +1806,9 @@ fn cherry(upstream: &str, head: Option<&str>) -> Result<GitVerb<Vec<CherryEntry>
     }))
 }
 
-/// The paths one commit changed, a rename as its old and its new path
-/// (`git diff-tree --root --no-commit-id --no-renames --name-only -r -z
+/// The paths one commit changed, a rename as its old and its new path, and a
+/// submodule commit whatever its `ignore` setting (`git diff-tree -r -z
+/// --no-commit-id --root --no-renames --ignore-submodules=none --name-only
 /// <rev> --`).
 fn commit_paths(rev: &str) -> Result<GitVerb<Vec<PathBuf>>, GitFailure> {
     let mut argv: Vec<OsString> = [
@@ -1817,6 +1818,7 @@ fn commit_paths(rev: &str) -> Result<GitVerb<Vec<PathBuf>>, GitFailure> {
         "--no-commit-id",
         "--root",
         "--no-renames",
+        "--ignore-submodules=none",
         "--name-only",
     ]
     .map(OsString::from)
@@ -2216,9 +2218,11 @@ impl Git {
     }
 
     /// The paths one commit changed, relative to the repository root; a
-    /// rename lists both its old and its new path, and a root commit lists
-    /// its whole tree (`diff-tree -r -z --no-commit-id --root --no-renames
-    /// --name-only <rev> --`). A merge commit lists nothing, as `diff-tree`
+    /// rename lists both its old and its new path, a root commit lists its
+    /// whole tree, and a submodule commit is listed even when
+    /// `submodule.<name>.ignore` or `diff.ignoreSubmodules` says `all`
+    /// (`diff-tree -r -z --no-commit-id --root --no-renames
+    /// --ignore-submodules=none --name-only <rev> --`). A merge commit lists nothing, as `diff-tree`
     /// with one rev does. Read from NUL-separated output, so a
     /// path that starts or ends with a space is exact.
     ///
@@ -3265,7 +3269,9 @@ mod tests {
         );
         assert_eq!(
             keys(&r),
-            ["diff-tree -r -z --no-commit-id --root --no-renames --name-only HEAD --"]
+            [
+                "diff-tree -r -z --no-commit-id --root --no-renames --ignore-submodules=none --name-only HEAD --"
+            ]
         );
         assert_eq!(
             g.commit_paths("-x").unwrap_err().kind(),

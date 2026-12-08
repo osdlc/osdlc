@@ -57,10 +57,16 @@ fn status_porcelain_and_is_dirty_round_trip() {
     assert_eq!(git.status_porcelain(&[]).unwrap(), [" M docs/a.md"]);
     git.add(&["docs/a.md"], &AddOptions::new()).unwrap();
     assert_eq!(git.status_porcelain(&[]).unwrap(), ["M  docs/a.md"]);
-    assert!(git.has_staged_changes().unwrap());
+    assert!(
+        git.has_staged_changes(&typed_git::HasStagedChangesOptions::new())
+            .unwrap()
+    );
     repo.commit("c2", &[]).unwrap();
     assert!(!git.is_dirty(&[]).unwrap());
-    assert!(!git.has_staged_changes().unwrap());
+    assert!(
+        !git.has_staged_changes(&typed_git::HasStagedChangesOptions::new())
+            .unwrap()
+    );
 
     // `paths` narrows the report without losing the columns.
     write(repo.dir(), "docs/dirty.md", "x\n");
@@ -368,7 +374,10 @@ fn add_stages_a_dash_leading_path() {
         git.ls_files(&LsFilesOptions::new().cached(true)).unwrap(),
         ["-dash.txt"]
     );
-    assert!(git.has_staged_changes().unwrap());
+    assert!(
+        git.has_staged_changes(&typed_git::HasStagedChangesOptions::new())
+            .unwrap()
+    );
     let failure = git.add(&["no-such-file"], &AddOptions::new()).unwrap_err();
     assert_eq!(failure.exit_code(), Some(128));
 }
@@ -376,12 +385,24 @@ fn add_stages_a_dash_leading_path() {
 #[test]
 fn has_staged_changes_on_an_unborn_head_and_outside_a_repository() {
     let repo = fixture();
-    assert!(!repo.git().has_staged_changes().unwrap());
+    assert!(
+        !repo
+            .git()
+            .has_staged_changes(&typed_git::HasStagedChangesOptions::new())
+            .unwrap()
+    );
     write(repo.dir(), "a", "a\n");
     repo.git().add(&["a"], &AddOptions::new()).unwrap();
-    assert!(repo.git().has_staged_changes().unwrap());
+    assert!(
+        repo.git()
+            .has_staged_changes(&typed_git::HasStagedChangesOptions::new())
+            .unwrap()
+    );
     let (_dir, git) = outside();
-    assert!(git.has_staged_changes().is_err());
+    assert!(
+        git.has_staged_changes(&typed_git::HasStagedChangesOptions::new())
+            .is_err()
+    );
 }
 
 #[test]

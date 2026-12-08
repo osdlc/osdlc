@@ -55,6 +55,8 @@ use crate::verb::{
     GitVerb, Unreadable, answered, config_key, positional, state_failure, trimmed_or_none,
 };
 use crate::verbs::ConfigScope;
+use crate::verbs::HasStagedChangesOptions;
+use crate::verbs::repo::git_paths as git_paths_verb;
 use crate::verbs::status::has_staged_changes as has_staged_changes_verb;
 
 /// The child env that makes git print English, whatever the caller's locale.
@@ -254,6 +256,29 @@ pub(crate) fn head_sha(none: String) -> GitVerb<String> {
 /// the user's own edits. The twin's `revertLeftChanges`.
 fn revert_left_changes(failure: &GitFailure) -> bool {
     failure.exit_code() == Some(1)
+}
+
+/// The marker files of an operation git stopped part-way, which
+/// [`Git::revert_only`] refuses to start over: a merge, a cherry-pick, a
+/// revert, a rebase or `git am` (both under `rebase-apply`), and the
+/// sequencer of a multi-commit cherry-pick or revert. Its rollback would
+/// otherwise commit a merge, take a cherry-pick's author, or delete the
+/// sequencer with `revert --quit`. The twin's `REVERT_ONLY_MARKERS`.
+const REVERT_ONLY_MARKERS: [&str; 6] = [
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "rebase-merge",
+    "rebase-apply",
+    "sequencer",
+];
+
+/// `opts` with `--author=<author>` when one is given.
+fn with_author(opts: CommitOptions, author: Option<&str>) -> CommitOptions {
+    match author {
+        Some(author) => opts.author(author),
+        None => opts,
+    }
 }
 
 /// Options for [`Git::revert`].
@@ -870,11 +895,8 @@ impl Git {
         I: IntoIterator<Item = P>,
         P: Into<PathBuf>,
     {
-        let mut opts = CommitOptions::new().paths(paths);
-        if let Some(author) = author {
-            opts = opts.author(author);
-        }
-        self.literal()
+        let opts = with_author(CommitOptions::new().paths(paths), author);
+        self.with_call(&CallOptions::new().env("GIT_LITERAL_PATHSPECS", "1"))
             .commit(&CommitMessage::subject(message), &opts)?;
         self.exec(head_sha(
             "typed-git: commit_only: HEAD names no commit".to_string(),
@@ -884,24 +906,37 @@ impl Git {
     /// Reverts `rev` and commits the result. Answers the new commit's sha,
     /// or `None` when `rev` changes no file (a merge, or an empty commit, and
     /// nothing runs past [`commit_paths`](Self::commit_paths)) or reverting
-    /// it changes nothing (it was undone already).
+    /// it changes nothing (it was undone already; the revert is cleared with
+    /// `revert --quit`).
     ///
-    /// It refuses when anything at all is staged (`diff --cached --quiet`),
-    /// changing nothing: an `exit` failure says so. Then it runs
-    /// `revert --no-edit --no-commit` and commits the whole index, with no
-    /// pathspec, so a path the revert follows through a later rename is
-    /// committed too. git itself refuses, changing nothing, when a file the
-    /// revert would touch has unstaged changes (exit 128); that failure is
-    /// returned and the tree is left alone. When the revert stops on a
-    /// conflict (exit 1) or the commit fails, it rolls back with
+    /// It refuses, changing nothing, with an `exit` failure:
+    /// - when a merge, cherry-pick, revert, rebase or `git am` is under way,
+    ///   or a multi-commit sequence has stopped (the marker files, read with
+    ///   one `rev-parse --git-path`);
+    /// - when anything at all is staged (`diff --cached --quiet
+    ///   --ignore-submodules=none --ita-visible-in-index`), so a submodule
+    ///   commit and an intent-to-add entry count too.
+    ///
+    /// Then it runs `revert --no-edit --no-commit` and commits the whole
+    /// index, with no pathspec, so a path the revert follows through a later
+    /// rename is committed too. git itself refuses, changing nothing, when a
+    /// file the revert would touch has unstaged changes (exit 128); that
+    /// failure is returned and the tree is left alone. When the revert stops
+    /// on a conflict (exit 1) or the commit fails, it rolls back with
     /// `reset --merge HEAD`, which puts the index and the files the revert
     /// changed back as HEAD has them (unmerged and re-created files
     /// included) and keeps unstaged changes to other files, then
-    /// `revert --quit`. Then that failure is returned.
+    /// `revert --quit`, and returns that failure. When the reset itself
+    /// fails, as it does over unstaged changes to a file the revert changed
+    /// (a pre-commit hook's edit), `revert --quit` is not run, and the
+    /// failure returned says the revert is left for `git revert --abort`.
     ///
     /// # Errors
-    /// A refused rev; anything staged; a failed `diff-tree`, `diff`,
-    /// `revert`, `revert --quit` or commit; no HEAD after the commit.
+    /// A refused rev; an operation under way; anything staged; a failed
+    /// `diff-tree`, `rev-parse --git-path`, `diff --cached --quiet`,
+    /// `revert`, `revert --quit` (after a revert that changes nothing) or
+    /// commit; a rollback whose `reset --merge` failed; no HEAD after the
+    /// commit.
     pub fn revert_only(
         &self,
         rev: &str,
@@ -911,29 +946,39 @@ impl Git {
         if self.commit_paths(rev)?.is_empty() {
             return Ok(None);
         }
-        if self.has_staged_changes()? {
+        let markers = self.git_paths(&REVERT_ONLY_MARKERS)?;
+        if let Some(at) = markers.iter().position(|path| path.exists()) {
             return Err(state_failure(
-                &has_staged_changes_verb().argv,
+                &git_paths_verb("git_paths", &REVERT_ONLY_MARKERS)?.argv,
+                &format!(
+                    "typed-git: revert_only: {} exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first",
+                    REVERT_ONLY_MARKERS[at]
+                ),
+            ));
+        }
+        let index = HasStagedChangesOptions::new()
+            .all_submodules(true)
+            .intent_to_add(true);
+        if self.has_staged_changes(&index)? {
+            return Err(state_failure(
+                &has_staged_changes_verb(&index).argv,
                 "typed-git: revert_only: changes are staged; commit or unstage them first",
             ));
         }
         if let Err(failure) = self.revert(rev, &RevertOptions::new().no_commit(true)) {
-            if revert_left_changes(&failure) {
-                self.roll_back_revert();
-            }
-            return Err(failure);
+            return Err(if revert_left_changes(&failure) {
+                self.roll_back_revert(failure)
+            } else {
+                failure
+            });
         }
-        if !self.has_staged_changes()? {
+        if !self.has_staged_changes(&index)? {
             self.revert_quit()?;
             return Ok(None);
         }
-        let mut opts = CommitOptions::new();
-        if let Some(author) = author {
-            opts = opts.author(author);
-        }
+        let opts = with_author(CommitOptions::new(), author);
         if let Err(failure) = self.commit(&CommitMessage::subject(message), &opts) {
-            self.roll_back_revert();
-            return Err(failure);
+            return Err(self.roll_back_revert(failure));
         }
         self.exec(head_sha(
             "typed-git: revert_only: HEAD names no commit".to_string(),
@@ -941,17 +986,25 @@ impl Git {
         .map(Some)
     }
 
-    /// This client with `GIT_LITERAL_PATHSPECS=1`.
-    fn literal(&self) -> Git {
-        self.with_call(&CallOptions::new().env("GIT_LITERAL_PATHSPECS", "1"))
-    }
-
-    /// Undoes a stopped or uncommitted revert: `reset --merge HEAD`, then
-    /// `revert --quit`. Best effort: this runs after a failure whose error is
-    /// the one worth reporting.
-    fn roll_back_revert(&self) {
-        let _ = self.reset_merge("HEAD");
+    /// Undoes a stopped or uncommitted revert after `original` failed:
+    /// `reset --merge HEAD`, then `revert --quit`, and answers `original`.
+    /// When the reset fails, the revert is left for `git revert --abort`
+    /// (which reruns that reset, so the unstaged changes it names must be
+    /// put back first) and the answer is an `exit` failure that says so and
+    /// carries both messages. The twin's `rollbackFailed`.
+    fn roll_back_revert(&self, original: GitFailure) -> GitFailure {
+        if let Err(reset) = self.reset_merge("HEAD") {
+            return state_failure(
+                reset.argv(),
+                &format!(
+                    "typed-git: revert_only: {}; the rollback failed too ({}), so the revert is left in place: put back or stash the unstaged changes it names, then run git revert --abort",
+                    original.message(),
+                    reset.message()
+                ),
+            );
+        }
         let _ = self.revert_quit();
+        original
     }
 
     /// `git revert --no-edit [--no-commit] [-m <n>] <rev>`. `--no-edit` is
@@ -1341,14 +1394,30 @@ mod tests {
         }))
     }
 
-    const PATHS: &str = "diff-tree -r -z --no-commit-id --root --no-renames --name-only abc --";
-    const STAGED: &str = "diff --cached --quiet";
+    const PATHS: &str = "diff-tree -r -z --no-commit-id --root --no-renames --ignore-submodules=none --name-only abc --";
+    const STAGED: &str = "diff --cached --quiet --ignore-submodules=none --ita-visible-in-index";
+    const MARKERS: &str = "rev-parse --path-format=absolute --git-path MERGE_HEAD --git-path CHERRY_PICK_HEAD --git-path REVERT_HEAD --git-path rebase-merge --git-path rebase-apply --git-path sequencer";
+
+    /// `rev-parse --git-path` answering the markers under `dir/.git`.
+    fn markers_in(dir: &std::path::Path) -> CommandResult {
+        let out: String = REVERT_ONLY_MARKERS
+            .iter()
+            .map(|m| format!("{}\n", dir.join(".git").join(m).display()))
+            .collect();
+        CommandResult::exited(0).stdout(out)
+    }
+
+    /// The markers under a folder that does not exist: none is there.
+    fn no_markers() -> CommandResult {
+        markers_in(std::path::Path::new("/typed-git-no-such-dir"))
+    }
 
     #[test]
     fn revert_only_commits_the_whole_index() {
         let sha = "e".repeat(40);
         let runner = scripted(vec![
             (PATHS, CommandResult::exited(0).stdout("a.md\0b c.md\0")),
+            (MARKERS, no_markers()),
             (STAGED, CommandResult::exited(0)),
             ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
             (STAGED, CommandResult::exited(1)),
@@ -1368,7 +1437,7 @@ mod tests {
                 .as_deref(),
             Some(sha.as_str())
         );
-        assert_eq!(runner.calls().len(), 6);
+        assert_eq!(runner.calls().len(), 7);
         // Nothing runs from the top level: every step is whole-tree.
         assert!(
             runner
@@ -1382,6 +1451,7 @@ mod tests {
     fn revert_only_refuses_when_anything_is_staged() {
         let runner = scripted(vec![
             (PATHS, CommandResult::exited(0).stdout("a\0")),
+            (MARKERS, no_markers()),
             (STAGED, CommandResult::exited(1)),
         ]);
         let g = Git::new("/repo").with_runner(runner.clone());
@@ -1391,13 +1461,14 @@ mod tests {
             err.message(),
             "typed-git: revert_only: changes are staged; commit or unstage them first"
         );
-        assert_eq!(runner.calls().len(), 2);
+        assert_eq!(runner.calls().len(), 3);
     }
 
     #[test]
     fn revert_only_answers_none_and_quits_a_revert_that_changes_nothing() {
         let runner = scripted(vec![
             (PATHS, CommandResult::exited(0).stdout("a\0")),
+            (MARKERS, no_markers()),
             (STAGED, CommandResult::exited(0)),
             ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
             (STAGED, CommandResult::exited(0)),
@@ -1405,7 +1476,7 @@ mod tests {
         ]);
         let g = Git::new("/repo").with_runner(runner.clone());
         assert_eq!(g.revert_only("abc", "undo", None).unwrap(), None);
-        assert_eq!(runner.calls().len(), 5);
+        assert_eq!(runner.calls().len(), 6);
     }
 
     #[test]
@@ -1413,6 +1484,7 @@ mod tests {
         let run = |code: i32| {
             let mut script = vec![
                 (PATHS, CommandResult::exited(0).stdout("a\0")),
+                (MARKERS, no_markers()),
                 (STAGED, CommandResult::exited(0)),
                 (
                     "revert --no-edit --no-commit abc",
@@ -1430,16 +1502,17 @@ mod tests {
             runner.calls().len()
         };
         // A conflict: rolled back.
-        assert_eq!(run(1), 5);
+        assert_eq!(run(1), 6);
         // A revert git refused (unstaged changes it would overwrite): git
         // changed nothing, and a rollback could drop the user's edit.
-        assert_eq!(run(128), 3);
+        assert_eq!(run(128), 4);
     }
 
     #[test]
     fn revert_only_rolls_back_when_the_commit_fails() {
         let runner = scripted(vec![
             (PATHS, CommandResult::exited(0).stdout("a\0")),
+            (MARKERS, no_markers()),
             (STAGED, CommandResult::exited(0)),
             ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
             (STAGED, CommandResult::exited(1)),
@@ -1453,6 +1526,52 @@ mod tests {
         let g = Git::new("/repo").with_runner(runner.clone());
         let err = g.revert_only("abc", "undo", None).unwrap_err();
         assert!(err.detail().unwrap_or("").contains("hook says no"));
+        assert_eq!(runner.calls().len(), 8);
+    }
+
+    #[test]
+    fn revert_only_refuses_an_operation_under_way() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join(".git/sequencer")).unwrap();
+        let runner = scripted(vec![
+            (PATHS, CommandResult::exited(0).stdout("a\0")),
+            (MARKERS, markers_in(tmp.path())),
+        ]);
+        let g = Git::new("/repo").with_runner(runner.clone());
+        let err = g.revert_only("abc", "undo", None).unwrap_err();
+        assert_eq!(err.kind(), GitFailureKind::Exit);
+        assert_eq!(
+            err.message(),
+            "typed-git: revert_only: sequencer exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first"
+        );
+        assert_eq!(runner.calls().len(), 2);
+    }
+
+    #[test]
+    fn revert_only_reports_a_rollback_the_reset_refuses_and_leaves_the_revert() {
+        let runner = scripted(vec![
+            (PATHS, CommandResult::exited(0).stdout("f\0")),
+            (MARKERS, no_markers()),
+            (STAGED, CommandResult::exited(0)),
+            ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
+            (STAGED, CommandResult::exited(1)),
+            ("commit -m undo", CommandResult::exited(1).stderr("error: hook\n")),
+            (
+                "reset --merge HEAD --",
+                CommandResult::exited(128).stderr(
+                    "error: Entry 'f' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'HEAD'.\n",
+                ),
+            ),
+        ]);
+        let g = Git::new("/repo").with_runner(runner.clone());
+        let err = g.revert_only("abc", "undo", None).unwrap_err();
+        assert_eq!(err.kind(), GitFailureKind::Exit);
+        assert!(err.message().contains("the rollback failed too"), "{err}");
+        assert!(
+            err.message().ends_with("then run git revert --abort"),
+            "{err}"
+        );
+        // No `revert --quit`: `git revert --abort` still has its state.
         assert_eq!(runner.calls().len(), 7);
     }
 

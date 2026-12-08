@@ -879,10 +879,46 @@ const MARKERS: [&str; 7] = [
 ///
 /// On an unborn HEAD (no commits yet) git compares the index against the
 /// empty tree: an empty index is `false`, and any staged file is `true`.
-pub(crate) fn has_staged_changes() -> GitVerb<bool> {
-    GitVerb::new(["diff", "--cached", "--quiet"], &[1], |r| {
-        Ok(r.exit_code() == Some(1))
-    })
+pub(crate) fn has_staged_changes(opts: &HasStagedChangesOptions) -> GitVerb<bool> {
+    let mut argv: Vec<OsString> = vec!["diff".into(), "--cached".into(), "--quiet".into()];
+    if opts.all_submodules {
+        argv.push("--ignore-submodules=none".into());
+    }
+    if opts.intent_to_add {
+        argv.push("--ita-visible-in-index".into());
+    }
+    GitVerb::new(argv, &[1], |r| Ok(r.exit_code() == Some(1)))
+}
+
+/// Options for [`has_staged_changes`](Git::has_staged_changes).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HasStagedChangesOptions {
+    all_submodules: bool,
+    intent_to_add: bool,
+}
+
+impl HasStagedChangesOptions {
+    /// `diff --cached --quiet` alone.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `--ignore-submodules=none`: a staged submodule commit counts even
+    /// when `submodule.<name>.ignore` or `diff.ignoreSubmodules` says `all`.
+    #[must_use]
+    pub fn all_submodules(mut self, on: bool) -> Self {
+        self.all_submodules = on;
+        self
+    }
+
+    /// `--ita-visible-in-index`: an intent-to-add entry (`add -N`) counts,
+    /// which `diff --cached` otherwise leaves out.
+    #[must_use]
+    pub fn intent_to_add(mut self, on: bool) -> Self {
+        self.intent_to_add = on;
+        self
+    }
 }
 
 /// The subset of `paths` that ignore rules ignore (`check-ignore --stdin -z`,
@@ -1394,8 +1430,8 @@ impl Git {
     ///
     /// # Errors
     /// Outside a repository (git exits 129 there).
-    pub fn has_staged_changes(&self) -> Result<bool, GitFailure> {
-        self.exec(has_staged_changes())
+    pub fn has_staged_changes(&self, opts: &HasStagedChangesOptions) -> Result<bool, GitFailure> {
+        self.exec(has_staged_changes(opts))
     }
 
     /// True iff the working tree has any staged, unstaged or untracked
@@ -1972,14 +2008,33 @@ mod tests {
     }
 
     #[test]
+    fn has_staged_changes_can_count_every_submodule_and_intent_to_add_entries() {
+        let key = "diff --cached --quiet --ignore-submodules=none --ita-visible-in-index";
+        let (g, _) = git(&[(key, CommandResult::exited(1))]);
+        let all = HasStagedChangesOptions::new()
+            .all_submodules(true)
+            .intent_to_add(true);
+        assert!(g.has_staged_changes(&all).unwrap());
+    }
+
+    #[test]
     fn has_staged_changes_reads_exit_1_as_true_and_129_as_a_failure() {
         let key = "diff --cached --quiet";
         let (g, _) = git(&[(key, CommandResult::exited(1))]);
-        assert!(g.has_staged_changes().unwrap());
+        assert!(
+            g.has_staged_changes(&HasStagedChangesOptions::new())
+                .unwrap()
+        );
         let (g, _) = git(&[(key, CommandResult::exited(0))]);
-        assert!(!g.has_staged_changes().unwrap());
+        assert!(
+            !g.has_staged_changes(&HasStagedChangesOptions::new())
+                .unwrap()
+        );
         let (g, _) = git(&[(key, CommandResult::exited(129))]);
-        assert!(g.has_staged_changes().is_err());
+        assert!(
+            g.has_staged_changes(&HasStagedChangesOptions::new())
+                .is_err()
+        );
     }
 
     // ── ignore and attributes ───────────────────────────────────────────────

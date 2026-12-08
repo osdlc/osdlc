@@ -881,6 +881,36 @@
           }
         },
         {
+          "name": "hasStagedChanges counting every submodule and intent-to-add entries",
+          "input": {
+            "method": "hasStagedChanges",
+            "options": {
+              "allSubmodules": true,
+              "intentToAdd": true
+            },
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
           "name": "hasStagedChanges outside a repository",
           "input": {
             "method": "hasStagedChanges",

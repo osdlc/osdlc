@@ -17,7 +17,7 @@ import { normalize } from 'node:path'
 
 import { CommandFailed, notAnOption, runFailed, type CommandResult } from '@osdlc/command-seam'
 
-import { gitFailureError, thrownGitFailure, UnreadableLine } from './failure.ts'
+import { gitFailureError, thrownGitFailure, UnreadableLine, type GitFailure } from './failure.ts'
 import type { GitFeature } from './features.ts'
 
 /**
@@ -1767,12 +1767,25 @@ export function diffCheck(opts: DiffCheckOptions = {}): GitVerb<DiffCheckResult>
  * tree: an empty index is `false`, and any staged file is `true`. It does not
  * throw.
  */
-export function hasStagedChanges(): GitVerb<boolean> {
-  return {
-    argv: ['diff', '--cached', '--quiet'],
-    absent: [1],
-    parse: (r) => r.exitCode === 1,
-  }
+export function hasStagedChanges(opts: HasStagedChangesOptions = {}): GitVerb<boolean> {
+  const argv = ['diff', '--cached', '--quiet']
+  if (opts.allSubmodules) argv.push('--ignore-submodules=none')
+  if (opts.intentToAdd) argv.push('--ita-visible-in-index')
+  return { argv, absent: [1], parse: (r) => r.exitCode === 1 }
+}
+
+/** Options for {@link hasStagedChanges}. */
+export interface HasStagedChangesOptions {
+  /**
+   * `--ignore-submodules=none`: a staged submodule commit counts even when
+   * `submodule.<name>.ignore` or `diff.ignoreSubmodules` says `all`.
+   */
+  allSubmodules?: boolean | undefined
+  /**
+   * `--ita-visible-in-index`: an intent-to-add entry (`add -N`) counts, which
+   * `diff --cached` otherwise leaves out.
+   */
+  intentToAdd?: boolean | undefined
 }
 
 /** Options for {@link diffNameStatus}. */
@@ -4594,11 +4607,13 @@ export function restore(paths: readonly string[], opts: RestoreOptions = {}): Gi
 // ── history and objects ─────────────────────────────────────────────────────
 
 /**
- * The paths one commit changed, repository-relative
- * (`git diff-tree -r -z --no-commit-id --root --no-renames --name-only <rev> --`).
+ * The paths one commit changed, repository-relative (`git diff-tree -r -z
+ * --no-commit-id --root --no-renames --ignore-submodules=none --name-only
+ * <rev> --`).
  *
  * `--root` lists a root commit's files; `--no-renames` lists both paths of a
- * rename. The NUL-split fields are kept whole, so a path that starts or ends
+ * rename; `--ignore-submodules=none` lists a submodule commit even when
+ * `submodule.<name>.ignore` or `diff.ignoreSubmodules` says `all`. The NUL-split fields are kept whole, so a path that starts or ends
  * with a space is returned as it is. A merge commit lists nothing, as
  * `diff-tree` with one rev does. A rev that does not resolve throws.
  */
@@ -4611,6 +4626,7 @@ export function commitPaths(rev: string): GitVerb<string[]> {
       '--no-commit-id',
       '--root',
       '--no-renames',
+      '--ignore-submodules=none',
       '--name-only',
       positional('commitPaths', 'rev', rev),
       '--',
@@ -4761,27 +4777,79 @@ export function stateFailure(argv: string[], message: string): never {
 /**
  * Whether a failed `git revert --no-commit` left the tree changed: a conflict
  * (exit 1) applies what it can and stops. Every other refusal (local changes
- * it would overwrite, a revert already under way, a rev that does not
- * resolve, a merge without a mainline) exits 128 before it changes anything,
- * so there is nothing to roll back, and rolling back could drop the user's
- * own edits.
+ * it would overwrite, a rev that does not resolve, a merge without a
+ * mainline) exits 128 before it changes anything, so there is nothing to roll
+ * back, and rolling back could drop the user's own edits. `revertOnly`
+ * refuses an operation already under way itself, before git runs.
  */
 export function revertLeftChanges(error: unknown): boolean {
   return thrownGitFailure(error)?.exitCode === 1
 }
 
 /**
- * Throw `revertOnly`'s refusal of an index that holds staged changes: a
- * rollback would drop them, and a clean revert would fold them into its
- * commit. An `exit` failure from `argv`, the `diff --cached --quiet` that
- * found them, as {@link stateFailure} throws. The Rust twin's `revert_only`
- * fails with the same message under its own name
- * (`typed-git: revert_only: …`).
+ * The marker files of an operation git stopped part-way, which `revertOnly`
+ * refuses to start over: a merge, a cherry-pick, a revert, a rebase or
+ * `git am` (both under `rebase-apply`), and the sequencer of a multi-commit
+ * cherry-pick or revert. Its rollback would otherwise commit a merge, take a
+ * cherry-pick's author, or delete the sequencer with `revert --quit`.
+ */
+export const REVERT_ONLY_MARKERS = [
+  'MERGE_HEAD',
+  'CHERRY_PICK_HEAD',
+  'REVERT_HEAD',
+  'rebase-merge',
+  'rebase-apply',
+  'sequencer',
+] as const
+
+/**
+ * The staged check `revertOnly` makes before and after its revert: a staged
+ * submodule commit and an intent-to-add entry count, so neither is folded
+ * into its commit or left out of its rollback.
+ */
+export const REVERT_ONLY_INDEX: HasStagedChangesOptions = { allSubmodules: true, intentToAdd: true }
+
+/**
+ * Throw `revertOnly`'s refusal of an operation under way, named by its
+ * marker, one of {@link REVERT_ONLY_MARKERS}. An `exit` failure from `argv`,
+ * the `rev-parse --git-path` that found it. The Rust twin's `revert_only`
+ * fails with the same message under its own name.
+ */
+export function refuseUnderWay(argv: string[], marker: string): never {
+  return stateFailure(
+    argv,
+    `typed-git: revertOnly: ${marker} exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first`,
+  )
+}
+
+/**
+ * Throw `revertOnly`'s refusal of an index that holds staged changes, an
+ * intent-to-add entry or a submodule commit included: a rollback would drop
+ * them, and a clean revert would fold them into its commit. An `exit` failure
+ * from `argv`, the `diff --cached --quiet` that found them, as
+ * {@link stateFailure} throws. The Rust twin's `revert_only` fails with the
+ * same message under its own name (`typed-git: revert_only: …`).
  */
 export function refuseStaged(argv: string[]): never {
   return stateFailure(
     argv,
     'typed-git: revertOnly: changes are staged; commit or unstage them first',
+  )
+}
+
+/**
+ * Throw `revertOnly`'s report of a rollback that failed: `reset --merge HEAD`
+ * (from `argv`) refused, so `revert --quit` was not run and the revert is
+ * left for `git revert --abort`. That reruns the same reset, so the unstaged
+ * changes the reset names, such as a hook's edit, must be put back first. The
+ * message carries `original`, the failure that called for the rollback, and
+ * `rollback`'s own.
+ */
+export function rollbackFailed(argv: string[], original: unknown, rollback: GitFailure): never {
+  const first = thrownGitFailure(original)?.message ?? String(original)
+  return stateFailure(
+    argv,
+    `typed-git: revertOnly: ${first}; the rollback failed too (${rollback.message}), so the revert is left in place: put back or stash the unstaged changes it names, then run git revert --abort`,
   )
 }
 

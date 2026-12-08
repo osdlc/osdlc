@@ -3038,6 +3038,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "HEAD",
                   "--"
@@ -3074,6 +3075,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "HEAD",
                   "--"

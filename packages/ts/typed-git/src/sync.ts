@@ -60,6 +60,7 @@ import {
   splitLines,
   splitTrailingOptions,
   type AddOptions,
+  type HasStagedChangesOptions,
   type ConfigEntry,
   type ObjectFormat,
   type ReflogEntry,
@@ -711,8 +712,8 @@ export class Git {
    * unborn HEAD the index is compared against the empty tree. See
    * `hasStagedChanges` in `verbs.ts`.
    */
-  hasStagedChanges(opts: GitSyncCallOptions = {}): boolean {
-    return this.exec(v.hasStagedChanges(), opts)
+  hasStagedChanges(opts: GitSyncCallOptions & HasStagedChangesOptions = {}): boolean {
+    return this.exec(v.hasStagedChanges(opts), opts)
   }
 
   /** True iff the working tree has any staged/unstaged/untracked change. */
@@ -1445,12 +1446,17 @@ export class Git {
   ): string {
     const { author, ...call } = opts
     this.commit(literalPathspecs({ ...call, message, paths, author }))
+    return this.headSha('typed-git: commitOnly: HEAD names no commit', call)
+  }
+
+  /**
+   * HEAD's sha, where HEAD must name a commit: when it names none, the
+   * classified `exit` failure carrying `none`. The Rust twin's `head_sha`.
+   */
+  private headSha(none: string, call: GitSyncCallOptions): string {
     return (
       this.resolveRef('HEAD', call) ??
-      stateFailure(
-        this.argv(v.resolveRef('HEAD').argv, call),
-        'typed-git: commitOnly: HEAD names no commit',
-      )
+      stateFailure(this.argv(v.resolveRef('HEAD').argv, call), none)
     )
   }
 
@@ -1458,20 +1464,29 @@ export class Git {
    * Revert one commit and commit the result. Returns the new commit's sha,
    * or `null` when `rev` changes no file (a merge, or an empty commit, and
    * nothing runs past {@link Git.commitPaths}) or reverting it changes
-   * nothing (it was undone already).
+   * nothing (it was undone already; the revert is cleared with
+   * `revert --quit`).
    *
-   * It refuses when anything at all is staged (`diff --cached --quiet`),
-   * changing nothing: the classified `exit` failure says so. Then it runs
-   * `revert --no-edit --no-commit` and commits the whole index, with no
-   * pathspec, so a path the revert follows through a later rename is
+   * It refuses, changing nothing, with a classified `exit` failure:
+   * - when a merge, cherry-pick, revert, rebase or `git am` is under way, or
+   *   a multi-commit sequence has stopped (`v.REVERT_ONLY_MARKERS`, read with
+   *   one `rev-parse --git-path`);
+   * - when anything at all is staged (`diff --cached --quiet
+   *   --ignore-submodules=none --ita-visible-in-index`), so a submodule
+   *   commit and an intent-to-add entry count too.
+   *
+   * Then it runs `revert --no-edit --no-commit` and commits the whole index,
+   * with no pathspec, so a path the revert follows through a later rename is
    * committed too. git itself refuses, changing nothing, when a file the
    * revert would touch has unstaged changes (exit 128); that failure is
    * thrown and the tree is left alone. When the revert stops on a conflict
    * (exit 1) or the commit fails, it rolls back with `reset --merge HEAD`,
    * which puts the index and the files the revert changed back as HEAD has
-   * them (unmerged and re-created files included) and keeps unstaged
-   * changes to other files, then `revert --quit`. Then it throws that
-   * failure.
+   * them (unmerged and re-created files included) and keeps unstaged changes
+   * to other files, then `revert --quit`, and throws that failure. When the
+   * reset itself fails, as it does over unstaged changes to a file the revert
+   * changed (a pre-commit hook's edit), `revert --quit` is not run, and the
+   * failure thrown says the revert is left for `git revert --abort`.
    */
   revertOnly(
     rev: string,
@@ -1480,39 +1495,47 @@ export class Git {
   ): string | null {
     const { author, ...call } = opts
     if (this.commitPaths(rev, call).length === 0) return null
-    if (this.hasStagedChanges(call)) v.refuseStaged(this.argv(v.hasStagedChanges().argv, call))
+    const markers = this.gitPaths(v.REVERT_ONLY_MARKERS, call)
+    const under = markers.findIndex((path) => existsSync(path))
+    if (under !== -1) {
+      v.refuseUnderWay(
+        this.argv(v.gitPaths(v.REVERT_ONLY_MARKERS).argv, call),
+        v.REVERT_ONLY_MARKERS[under]!,
+      )
+    }
+    const index = { ...call, ...v.REVERT_ONLY_INDEX }
+    if (this.hasStagedChanges(index)) {
+      v.refuseStaged(this.argv(v.hasStagedChanges(v.REVERT_ONLY_INDEX).argv, call))
+    }
     try {
       this.revert(rev, { ...call, noCommit: true })
     } catch (error) {
-      if (v.revertLeftChanges(error)) this.rollBackRevert(call)
+      if (v.revertLeftChanges(error)) this.rollBackRevert(error, call)
       throw error
     }
-    if (!this.hasStagedChanges(call)) {
+    if (!this.hasStagedChanges(index)) {
       this.revertQuit(call)
       return null
     }
     try {
       this.commit({ ...call, message, author })
     } catch (error) {
-      this.rollBackRevert(call)
+      this.rollBackRevert(error, call)
       throw error
     }
-    return (
-      this.resolveRef('HEAD', call) ??
-      stateFailure(
-        this.argv(v.resolveRef('HEAD').argv, call),
-        'typed-git: revertOnly: HEAD names no commit',
-      )
-    )
+    return this.headSha('typed-git: revertOnly: HEAD names no commit', call)
   }
 
   /**
-   * Undo a stopped or uncommitted revert: `reset --merge HEAD`, then
-   * `revert --quit`. Best effort: it runs after a failure whose error is the
-   * one worth reporting.
+   * Undo a stopped or uncommitted revert after `original` failed:
+   * `reset --merge HEAD`, then `revert --quit`. When the reset fails, the
+   * revert is left for `git revert --abort` and `rollbackFailed` is
+   * thrown in place of `original`.
    */
-  private rollBackRevert(call: GitSyncCallOptions): void {
-    this.try.resetMerge('HEAD', call)
+  private rollBackRevert(original: unknown, call: GitSyncCallOptions): void {
+    const reset = this.try.resetMerge('HEAD', call)
+    if (!reset.ok)
+      v.rollbackFailed(this.argv(v.resetMerge('HEAD').argv, call), original, reset.error)
     this.try.revertQuit(call)
   }
 
@@ -1609,12 +1632,7 @@ export class Git {
     const at = this.unboundAt(dir)
     if (existing) at.refreshToRef(ref, opts)
     else this.cloneAtRef(url, dir, ref, opts)
-    const sha =
-      at.resolveRef('HEAD', opts) ??
-      stateFailure(
-        at.argv(v.resolveRef('HEAD').argv, opts),
-        `typed-git: cachedCheckout: ${dir} has no HEAD commit`,
-      )
+    const sha = at.headSha(`typed-git: cachedCheckout: ${dir} has no HEAD commit`, opts)
     return { sha, cloned: !existing }
   }
 

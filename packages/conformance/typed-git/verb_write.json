@@ -483,6 +483,9 @@
                 "stdout": "a.txt\u0000b\u0000"
               },
               {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              },
+              {
                 "stdout": ""
               },
               {
@@ -498,7 +501,8 @@
               {
                 "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
               }
-            ]
+            ],
+            "fs": {}
           },
           "expect": {
             "calls": [
@@ -510,6 +514,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -517,9 +522,29 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -534,7 +559,9 @@
                 "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -554,7 +581,10 @@
               }
             ],
             "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly with an author",
@@ -572,6 +602,9 @@
                 "stdout": "a\u0000"
               },
               {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              },
+              {
                 "stdout": ""
               },
               {
@@ -587,7 +620,8 @@
               {
                 "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
               }
-            ]
+            ],
+            "fs": {}
           },
           "expect": {
             "calls": [
@@ -599,6 +633,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -606,9 +641,29 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -623,7 +678,9 @@
                 "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -644,7 +701,10 @@
               }
             ],
             "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly of a commit with no paths is null",
@@ -670,6 +730,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -692,6 +753,9 @@
                 "stdout": "a\u0000"
               },
               {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              },
+              {
                 "stdout": ""
               },
               {
@@ -703,7 +767,8 @@
               {
                 "stdout": ""
               }
-            ]
+            ],
+            "fs": {}
           },
           "expect": {
             "calls": [
@@ -715,6 +780,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -722,9 +788,29 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -739,7 +825,9 @@
                 "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -750,7 +838,208 @@
               }
             ],
             "returns": null
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly refuses with MERGE_HEAD under way",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              }
+            ],
+            "fs": {
+              "files": {
+                ".git/MERGE_HEAD": "x\n"
+              }
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--ignore-submodules=none",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "MERGE_HEAD exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly refuses with CHERRY_PICK_HEAD under way",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              }
+            ],
+            "fs": {
+              "files": {
+                ".git/CHERRY_PICK_HEAD": "x\n"
+              }
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--ignore-submodules=none",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "CHERRY_PICK_HEAD exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly refuses with sequencer/todo under way",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              }
+            ],
+            "fs": {
+              "files": {
+                ".git/sequencer/todo": "x\n"
+              }
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--ignore-submodules=none",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "sequencer exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly refuses when anything is staged",
@@ -765,10 +1054,14 @@
                 "stdout": "a\u0000"
               },
               {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              },
+              {
                 "exitCode": 1,
                 "stderr": ""
               }
-            ]
+            ],
+            "fs": {}
           },
           "expect": {
             "calls": [
@@ -780,6 +1073,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -787,9 +1081,29 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               }
             ],
@@ -797,7 +1111,10 @@
               "kind": "exit",
               "message": "changes are staged; commit or unstage them first"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly a conflict rolls back and fails",
@@ -812,6 +1129,9 @@
                 "stdout": "a\u0000b\u0000"
               },
               {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              },
+              {
                 "stdout": ""
               },
               {
@@ -824,7 +1144,8 @@
               {
                 "stdout": ""
               }
-            ]
+            ],
+            "fs": {}
           },
           "expect": {
             "calls": [
@@ -836,6 +1157,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -843,9 +1165,29 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -875,7 +1217,10 @@
               "kind": "exit",
               "message": "error: could not revert aaaaaaa... x"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly a commit failure rolls back and fails",
@@ -888,6 +1233,9 @@
             "replies": [
               {
                 "stdout": "a\u0000"
+              },
+              {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
               },
               {
                 "stdout": ""
@@ -909,7 +1257,8 @@
               {
                 "stdout": ""
               }
-            ]
+            ],
+            "fs": {}
           },
           "expect": {
             "calls": [
@@ -921,6 +1270,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -928,9 +1278,29 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -945,7 +1315,9 @@
                 "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -974,7 +1346,131 @@
               "kind": "exit",
               "message": "error: hook"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly a rollback git refuses is reported and leaves the revert",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "f\u0000"
+              },
+              {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": "error: hook\n"
+              },
+              {
+                "exitCode": 128,
+                "stderr": "error: Entry 'f' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'HEAD'.\n"
+              }
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--ignore-submodules=none",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
+                ]
+              },
+              {
+                "argv": [
+                  "commit",
+                  "-m",
+                  "m"
+                ]
+              },
+              {
+                "argv": [
+                  "reset",
+                  "--merge",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: hook; the rollback failed too (error: Entry 'f' not uptodate. Cannot merge.), so the revert is left in place: put back or stash the unstaged changes it names, then run git revert --abort"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly a revert git refuses leaves the tree alone",
@@ -989,13 +1485,17 @@
                 "stdout": "a\u0000"
               },
               {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              },
+              {
                 "stdout": ""
               },
               {
                 "exitCode": 128,
                 "stderr": "error: Your local changes to the following files would be overwritten by merge:\n\tb\nPlease commit your changes or stash them before you merge.\nAborting\nfatal: revert failed\n"
               }
-            ]
+            ],
+            "fs": {}
           },
           "expect": {
             "calls": [
@@ -1007,6 +1507,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -1014,9 +1515,29 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -1032,7 +1553,10 @@
               "kind": "exit",
               "message": "error: Your local changes to the following files would be overwritten by merge:"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly with no HEAD after the commit fails",
@@ -1045,6 +1569,9 @@
             "replies": [
               {
                 "stdout": "a\u0000"
+              },
+              {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
               },
               {
                 "stdout": ""
@@ -1063,7 +1590,8 @@
                 "exitCode": 1,
                 "stderr": ""
               }
-            ]
+            ],
+            "fs": {}
           },
           "expect": {
             "calls": [
@@ -1075,6 +1603,7 @@
                   "--no-commit-id",
                   "--root",
                   "--no-renames",
+                  "--ignore-submodules=none",
                   "--name-only",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
@@ -1082,9 +1611,29 @@
               },
               {
                 "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -1099,7 +1648,9 @@
                 "argv": [
                   "diff",
                   "--cached",
-                  "--quiet"
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
                 ]
               },
               {
@@ -1122,7 +1673,10 @@
               "kind": "exit",
               "message": "HEAD names no commit"
             }
-          }
+          },
+          "platforms": [
+            "unix"
+          ]
         },
         {
           "name": "revertOnly with a rev that starts with -",
