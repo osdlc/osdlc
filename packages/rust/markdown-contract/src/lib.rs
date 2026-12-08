@@ -62,10 +62,11 @@ mod tree;
 mod validate;
 
 pub use contract::{
-    CodeConfig, Contract, DocRule, EveryItem, ExtraColumns, FrontmatterSpec, GapSpec, LeafConfig,
-    LeafSpec, LevelOpts, ListConfig, OneOfSpec, Order, Rule, SectionContent, SectionOpts,
-    SectionSeq, SectionSpec, Spec, TableConfig, doc_rule, gap, gap_bounds, one_of, one_of_with,
-    optional, rule, section, section_with, sections,
+    AnyOrderMember, AnyOrderOpts, AnyOrderSpec, CodeConfig, Contract, DocRule, EveryItem,
+    ExtraColumns, FrontmatterSpec, GapSpec, LeafConfig, LeafSpec, LevelOpts, ListConfig, OneOfSpec,
+    Order, Rule, SectionContent, SectionOpts, SectionSeq, SectionSpec, Spec, TableConfig,
+    any_order, any_order_with, doc_rule, gap, gap_bounds, one_of, one_of_with, optional, rule,
+    section, section_with, sections,
 };
 pub use declarative::{
     ContractResolver, DeclarativeError, compile_contract_object, load_config, load_contract,

@@ -241,7 +241,7 @@ describe('compileBodyV2 — v1 keys are rejected with migration hints', () => {
     expect(() => node({ wat: 1 })).toThrow(/unknown key 'wat'/)
     expect(() => build({ order: 'none', sections: [], wat: 1 })).toThrow(/unknown key 'wat'/)
     expect(() => node({ oneOf: ['A'] })).toThrow(
-      /needs exactly one of section \/ oneOf \/ gap \(got section \+ oneOf\)/,
+      /needs exactly one of section \/ oneOf \/ anyOrder \/ gap \(got section \+ oneOf\)/,
     )
   })
 })
@@ -306,13 +306,55 @@ describe('compileBodyV2 — gap and oneOf nodes', () => {
   })
 })
 
+describe('compileBodyV2 — anyOrder nodes', () => {
+  const grouped = (members: unknown[], extra: Record<string, unknown> = {}) =>
+    build({
+      order: 'strict',
+      additionalSections: false,
+      sections: [{ section: 'A' }, { anyOrder: members, ...extra }, { section: 'Z' }],
+    })
+
+  it('compiles to anyOrder(): members in any order, minContains: 0 makes one optional', () => {
+    const c = grouped([{ section: 'W1' }, { section: 'W2', minContains: 0, maxContains: 1 }])
+    expect(c.validate('## A\n\n## W1\n\n## W2\n\n## Z\n', ctx).findings).toEqual([])
+    expect(c.validate('## A\n\n## W2\n\n## W1\n\n## Z\n', ctx).findings).toEqual([])
+    expect(c.validate('## A\n\n## W1\n\n## Z\n', ctx).findings).toEqual([])
+    expect(c.validate('## A\n\n## W1\n\n## W1\n\n## Z\n', ctx).findings.map((f) => f.id)).toEqual([
+      'structure/duplicate-section',
+    ])
+  })
+
+  it('the group description is the hint of a member finding', () => {
+    const c = grouped([{ section: 'W1' }], { description: 'the group' })
+    expect(c.validate('## A\n\n## Z\n', ctx).findings[0]?.hint).toBe('the group')
+  })
+
+  it('a member is a section node that occurs at most once', () => {
+    expect(() => grouped([])).toThrow(/anyOrder must be a non-empty list of section nodes/)
+    expect(() => grouped([{ oneOf: ['W1'] }])).toThrow(
+      /anyOrder\[0\]: an anyOrder member must be a section node \(got oneOf\)/,
+    )
+    expect(() => grouped([{ gap: {} }])).toThrow(/must be a section node \(got gap\)/)
+    expect(() => grouped([{ anyOrder: [{ section: 'W1' }] }])).toThrow(
+      /must be a section node \(got anyOrder\)/,
+    )
+    expect(() => grouped(['W1'])).toThrow(/an anyOrder member must be a section node/)
+    expect(() => grouped([{ section: 'W1', maxContains: 2 }])).toThrow(
+      /anyOrder\[0\]: an anyOrder member occurs at most once/,
+    )
+    expect(() => grouped([{ section: 'W1', minContains: 2 }])).toThrow(/occurs at most once/)
+    expect(() => grouped([{ section: 'W1', wat: 1 }])).toThrow(/anyOrder\[0\]: unknown key 'wat'/)
+    expect(() => grouped([{ section: 'W1' }], { order: 'strict' })).toThrow(/unknown key 'order'/)
+  })
+})
+
 describe('compileBodyV2 — malformed levels and nodes are rejected', () => {
   it('the body / a node / a leaf must be the right shape', () => {
     expect(() => compileBodyV2('nope')).toThrow(/must be a mapping with a 'sections' list/)
     expect(() => build({ sections: 'nope' })).toThrow(/sections must be a list of nodes/)
     expect(() => build({ sections: ['nope'] })).toThrow(/a body node must be a mapping/)
     expect(() => build({ sections: [{}] })).toThrow(
-      /a body node needs exactly one of section \/ oneOf \/ gap/,
+      /a body node needs exactly one of section \/ oneOf \/ anyOrder \/ gap/,
     )
     expect(() => build({ sections: [{ section: 7 }] })).toThrow(/section must be a heading name/)
   })

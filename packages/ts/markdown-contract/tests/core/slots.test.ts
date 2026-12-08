@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest'
 
-import { gap, oneOf, optional, section } from '../../src/index.js'
+import { anyOrder, gap, oneOf, optional, section } from '../../src/index.js'
 import { bindSlots, pickBlock, slotsOf } from '../../src/core/slots.js'
 import { parse } from '../../src/core/projection.js'
 
@@ -30,6 +30,30 @@ describe('slotsOf', () => {
       { specIdx: 0, names: ['A'], optional: true, repeatable: false },
       { specIdx: 2, names: ['B', 'Bee'], optional: false, repeatable: false },
       { specIdx: 3, names: ['C'], optional: false, repeatable: true, min: 1, max: 3 },
+    ])
+  })
+})
+
+describe('slotsOf — anyOrder', () => {
+  test('each member is a slot at the group index; optional() around the group makes all optional', () => {
+    const slots = slotsOf([
+      section('A'),
+      anyOrder(['W1', optional(section('W2'))], { description: 'group' }),
+      optional(anyOrder(['V'])),
+    ])
+    expect(
+      slots.map(({ specIdx, names, optional, grouped, groupDescription }) => ({
+        specIdx,
+        names,
+        optional,
+        grouped,
+        groupDescription,
+      })),
+    ).toEqual([
+      { specIdx: 0, names: ['A'], optional: false, grouped: false, groupDescription: undefined },
+      { specIdx: 1, names: ['W1'], optional: false, grouped: true, groupDescription: 'group' },
+      { specIdx: 1, names: ['W2'], optional: true, grouped: true, groupDescription: 'group' },
+      { specIdx: 2, names: ['V'], optional: true, grouped: true, groupDescription: undefined },
     ])
   })
 })

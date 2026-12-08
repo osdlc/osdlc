@@ -4,7 +4,8 @@
  * so they agree on the same document. The Rust crate's `slots.rs` decides the same.
  *
  *   - {@link slotsOf}: a level's `section` and `oneOf` slots, in declared order. Gaps are left
- *     out, and `optional(...)` is unwrapped.
+ *     out, `optional(...)` is unwrapped, and each member of an `anyOrder` group is a slot of its
+ *     own, all at the group's spec index.
  *   - {@link bindSlots}: each section at a level and the slot it matches. A section matches the
  *     first slot that names it. It fills that slot when the slot is repeatable, or when it is
  *     the first section to match the slot (by any of the slot's spellings). A later one is a
@@ -14,6 +15,7 @@
  *     block.
  */
 import type {
+  AnyOrderSpec,
   BlockNode,
   GapSpec,
   LeafSpec,
@@ -25,9 +27,15 @@ import type {
   Spec,
 } from './types.js'
 
-/** A declared `section` or `oneOf` slot, after `optional(...)` is unwrapped. */
+/**
+ * A declared `section` or `oneOf` slot, or a member of an `anyOrder` group, after `optional(...)`
+ * is unwrapped.
+ */
 export interface Slot {
-  /** The index into the level's `specs` array, which includes gaps. */
+  /**
+   * The index into the level's `specs` array, which includes gaps. The members of one `anyOrder`
+   * group share the group's index.
+   */
   specIdx: number
   /** The accepted heading spellings. */
   names: string[]
@@ -40,17 +48,26 @@ export interface Slot {
   max?: number
   /** The section options (content, children, rules, anchor), if any. */
   opts?: SectionOpts | undefined
+  /** The slot is a member of an `anyOrder` group. */
+  grouped: boolean
+  /** The `description` of the slot's `anyOrder` group, if any. */
+  groupDescription?: string
+}
+
+/** A slot's hint: its own `description`, else its group's, else `levelHint`. */
+export function slotHint(slot: Slot, levelHint: string | undefined): string | undefined {
+  return slot.opts?.description ?? slot.groupDescription ?? levelHint
 }
 
 /** Unwraps `optional(spec)` to the spec inside it, and says whether it was optional. */
-export function unwrapSpec(spec: Spec): {
-  inner: SectionSpec | OneOfSpec | GapSpec
+export function unwrapSpec(spec: Spec | AnyOrderSpec['members'][number]): {
+  inner: SectionSpec | OneOfSpec | AnyOrderSpec | GapSpec
   optional: boolean
 } {
   if (spec.kind === 'optional') {
     return { inner: unwrapSpec((spec as OptionalSpec).spec).inner, optional: true }
   }
-  return { inner: spec, optional: false }
+  return { inner: spec as SectionSpec | OneOfSpec | AnyOrderSpec | GapSpec, optional: false }
 }
 
 /** Builds a slot from a `section` or `oneOf`: names, whether optional, and repeat bounds. */
@@ -68,10 +85,14 @@ function makeSlot(
     ...(opts?.min !== undefined ? { min: opts.min } : {}),
     ...(opts?.max !== undefined ? { max: opts.max } : {}),
     opts,
+    grouped: false,
   }
 }
 
-/** The `section` and `oneOf` slots of `specs`, in order. Gaps are left out. */
+/**
+ * The `section` and `oneOf` slots of `specs`, and the members of each `anyOrder` group, in order.
+ * Gaps are left out. An `optional(...)` around a group makes every member optional.
+ */
 export function slotsOf(specs: readonly Spec[]): Slot[] {
   const slots: Slot[] = []
   specs.forEach((spec, specIdx) => {
@@ -82,6 +103,17 @@ export function slotsOf(specs: readonly Spec[]): Slot[] {
     } else if (inner.kind === 'oneOf') {
       const o = inner as OneOfSpec
       slots.push(makeSlot(specIdx, o.names, optional, o.opts))
+    } else if (inner.kind === 'anyOrder') {
+      const group = inner as AnyOrderSpec
+      for (const member of group.members) {
+        const m = unwrapSpec(member)
+        const s = m.inner as SectionSpec
+        slots.push({
+          ...makeSlot(specIdx, s.names, optional || m.optional, s.opts),
+          grouped: true,
+          ...(group.description !== undefined ? { groupDescription: group.description } : {}),
+        })
+      }
     }
   })
   return slots

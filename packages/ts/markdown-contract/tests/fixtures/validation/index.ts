@@ -30,6 +30,8 @@ import v39a from './39a-strict-order-unknown-before-gap.js'
 import v40 from './40-strict-order-past-absent-optional.js'
 import v40a from './40a-strict-order-missing-not-order.js'
 import v40b from './40b-strict-order-leading-optional.js'
+import v41 from './41-any-order-strict.js'
+import v41a from './41a-any-order-recognized-relative.js'
 
 export const validationFixtures: ValidationFixture[] = [
   v01,
@@ -57,4 +59,6 @@ export const validationFixtures: ValidationFixture[] = [
   v40,
   v40a,
   v40b,
+  v41,
+  v41a,
 ]

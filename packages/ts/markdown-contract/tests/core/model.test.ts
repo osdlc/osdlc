@@ -17,6 +17,7 @@ import type {
   TableView,
 } from '../../src/index.js'
 import {
+  anyOrder,
   contract,
   docRule,
   gap,
@@ -876,4 +877,27 @@ describe('the model binds the section and block the planes check (the shared slo
     expect(body.section('Objective').name).toBe('Objective')
     expect(body.unknown).toEqual([])
   })
+})
+
+describe('anyOrder members in the typed model', () => {
+  const grouped = contract({
+    body: sections({ order: 'strict' }, [
+      section('Summary'),
+      anyOrder(['Risks', section('Costs', { content: table({ columns: ['Item'] }) })]),
+    ]),
+  })
+  const doc = grouped.read(
+    '## Summary\n\nx\n\n## Costs\n\n| Item |\n| --- |\n| disk |\n\n## Risks\n\ny\n',
+    PATH,
+  )
+
+  test('each member reads back as its own section, as if declared at the level', () => {
+    expect(doc.body.Risks.text()).toBe('y')
+    expect(doc.body.Costs.rows).toEqual([{ Item: 'disk' }])
+    expect(doc.body.unknown).toEqual([])
+  })
+
+  // Type level: the members are keys of the typed body.
+  expectTypeOf(doc.body.Risks).toEqualTypeOf<SectionView>()
+  expectTypeOf(doc.body.Costs).toEqualTypeOf<TableView<Record<string, string>>>()
 })

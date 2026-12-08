@@ -1,6 +1,6 @@
 /**
- * Compiles the YAML `body:` into the grammar builders (`sections`, `section`, `oneOf`, `gap`,
- * `optional`) and the four leaves (`table`, `list`, `code`, `maxWords`).
+ * Compiles the YAML `body:` into the grammar builders (`sections`, `section`, `oneOf`,
+ * `anyOrder`, `gap`, `optional`) and the four leaves (`table`, `list`, `code`, `maxWords`).
  *
  * An unknown node, level or leaf key is a `DeclarativeError`. The YAML names differ from the
  * code options in these ways:
@@ -8,6 +8,8 @@
  *   - `minContains` and `maxContains` (JSON Schema's names) set how often a section occurs, in
  *     place of `optional`, `repeatable`, `min` and `max`. With neither, the slot is plain. With
  *     either, the count runs from `minContains ?? 1` to `maxContains ?? ∞`.
+ *   - An `anyOrder` node holds a list of `section` nodes, each at most once: a member's
+ *     `minContains: 0` makes it optional, and its `maxContains` may only be 1.
  *   - A nested level sits directly on its section node: `sections` (and optional `order` and
  *     `additionalSections`), with no `children:` wrapper.
  *   - A list leaf's `items` (`checkbox` or a schema node) is `everyItem`. Leaf `cells` and
@@ -17,9 +19,17 @@
  */
 import type { ZodType } from 'zod'
 
-import { gap, oneOf, optional, section, sections } from '../core/grammar.js'
+import { anyOrder, gap, oneOf, optional, section, sections } from '../core/grammar.js'
 import { code, list, maxWords, table } from '../core/leaves.js'
-import type { LeafSpec, LevelOpts, SectionOpts, SectionSeq, Spec } from '../core/types.js'
+import type {
+  AnyOrderMember,
+  LeafSpec,
+  LevelOpts,
+  SectionOpts,
+  SectionSeq,
+  SectionSpec,
+  Spec,
+} from '../core/types.js'
 import { DeclarativeError } from './errors.js'
 import { compileSchemaV2 } from './schema-v2.js'
 import { compileSectionTextRules, hasTextKeys } from './text.js'
@@ -61,6 +71,12 @@ const SECTION_NODE_KEYS = new Set([
 const ONEOF_NODE_KEYS = new Set(
   [...SECTION_NODE_KEYS].filter((k) => k !== 'aliases' && k !== 'section').concat('oneOf'),
 )
+
+/** The keys of an `anyOrder` node. Its members are section nodes. */
+const ANY_ORDER_NODE_KEYS = new Set(['anyOrder', 'description'])
+
+/** The node kinds of a body list, each named by its selector key. */
+const NODE_SELECTORS = ['section', 'oneOf', 'anyOrder', 'gap'] as const
 
 /** v1 body keys, mapped to the v2 form the error message names. */
 const V1_BODY_SPELLINGS: Record<string, string> = {
@@ -137,12 +153,14 @@ function readDescription(node: Record<string, unknown>, path: string): string {
 
 function compileNode(node: unknown, path: string): Spec {
   if (!isMap(node)) {
-    throw new DeclarativeError(`${path}: a body node must be a mapping (section / oneOf / gap)`)
+    throw new DeclarativeError(
+      `${path}: a body node must be a mapping (${NODE_SELECTORS.join(' / ')})`,
+    )
   }
-  const selectors = (['section', 'oneOf', 'gap'] as const).filter((k) => k in node)
+  const selectors = NODE_SELECTORS.filter((k) => k in node)
   if (selectors.length !== 1) {
     throw new DeclarativeError(
-      `${path}: a body node needs exactly one of section / oneOf / gap` +
+      `${path}: a body node needs exactly one of ${NODE_SELECTORS.join(' / ')}` +
         (selectors.length > 1 ? ` (got ${selectors.join(' + ')})` : ''),
     )
   }
@@ -153,6 +171,9 @@ function compileNode(node: unknown, path: string): Spec {
     case 'oneOf':
       assertClosedKeys(node, ONEOF_NODE_KEYS, path)
       return compileOneOf(node, path)
+    case 'anyOrder':
+      assertClosedKeys(node, ANY_ORDER_NODE_KEYS, path)
+      return compileAnyOrder(node, path)
     default:
       assertClosedKeys(node, SECTION_NODE_KEYS, path)
       return compileSectionNode(node, path)
@@ -191,12 +212,72 @@ function compileOneOf(node: Record<string, unknown>, path: string): Spec {
   return applyOccurrence(node, path, (o) => oneOf(names as string[], o), opts)
 }
 
+/**
+ * Compiles an `anyOrder: [...]` node into an `anyOrder(members, { description })` spec. Each
+ * member is a section node that occurs at most once.
+ */
+function compileAnyOrder(node: Record<string, unknown>, path: string): Spec {
+  const list = node.anyOrder
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new DeclarativeError(`${path}.anyOrder must be a non-empty list of section nodes`)
+  }
+  const members = list.map((m, i) => compileAnyOrderMember(m, `${path}.anyOrder[${i}]`))
+  const description = 'description' in node ? readDescription(node, path) : undefined
+  return anyOrder(members, description === undefined ? {} : { description })
+}
+
+/**
+ * Compiles one member of an `anyOrder` list: a section node with `minContains` 0 or 1 and
+ * `maxContains` 1.
+ */
+function compileAnyOrderMember(node: unknown, path: string): AnyOrderMember {
+  if (!isMap(node)) {
+    throw new DeclarativeError(`${path}: an anyOrder member must be a section node (a mapping)`)
+  }
+  const other = NODE_SELECTORS.filter((k) => k !== 'section' && k in node)
+  if (other.length > 0 || !('section' in node)) {
+    throw new DeclarativeError(
+      `${path}: an anyOrder member must be a section node` +
+        (other.length > 0 ? ` (got ${other.join(' + ')})` : ''),
+    )
+  }
+  assertClosedKeys(node, SECTION_NODE_KEYS, path)
+  const lo = 'minContains' in node ? occurrenceInt(node.minContains, `${path}.minContains`) : 1
+  const hi = 'maxContains' in node ? occurrenceInt(node.maxContains, `${path}.maxContains`) : 1
+  if (lo > 1 || hi !== 1) {
+    throw new DeclarativeError(
+      `${path}: an anyOrder member occurs at most once (minContains 0 or 1, maxContains 1)`,
+    )
+  }
+  const spec = sectionFromNode(node, path)
+  return lo === 0 ? optional(spec) : spec
+}
+
 /** Compiles a `section: <name>` node (with optional `aliases`) into a `section(...)` spec, with its count applied. */
 function compileSectionNode(node: Record<string, unknown>, path: string): Spec {
+  const name = readSectionName(node, path)
+  const opts = sectionOptsV2(node, path, name)
+  return applyOccurrence(node, path, (o) => section(sectionNames(node, path), o), opts)
+}
+
+/** A section node's `section` and `aliases`, as one `section(...)` spec with no count. */
+function sectionFromNode(node: Record<string, unknown>, path: string): SectionSpec {
+  const name = readSectionName(node, path)
+  return section(sectionNames(node, path), sectionOptsV2(node, path, name)) as SectionSpec
+}
+
+/** A section node's heading name. Throws when it is not a string. */
+function readSectionName(node: Record<string, unknown>, path: string): string {
   const name = node.section
   if (typeof name !== 'string') {
     throw new DeclarativeError(`${path}.section must be a heading name (string)`)
   }
+  return name
+}
+
+/** A section node's heading name, or the name and its `aliases`. */
+function sectionNames(node: Record<string, unknown>, path: string): string | string[] {
+  const name = readSectionName(node, path)
   const aliases = node.aliases
   if (
     aliases !== undefined &&
@@ -204,9 +285,7 @@ function compileSectionNode(node: Record<string, unknown>, path: string): Spec {
   ) {
     throw new DeclarativeError(`${path}.aliases must be a list of alias spellings`)
   }
-  const names = Array.isArray(aliases) ? [name, ...(aliases as string[])] : name
-  const opts = sectionOptsV2(node, path, name)
-  return applyOccurrence(node, path, (o) => section(names, o), opts)
+  return Array.isArray(aliases) ? [name, ...(aliases as string[])] : name
 }
 
 /** The `SectionOpts` of a section or `oneOf` node: anchor, content, nested level, text rules and description. */

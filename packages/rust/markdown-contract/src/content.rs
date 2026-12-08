@@ -50,7 +50,7 @@ fn match_level(
             .iter()
             .filter(|b| b.slot_idx == Some(slot_idx) && b.fills)
         {
-            let section_hint = opts.description.as_deref().or(level_hint);
+            let section_hint = slot.hint(level_hint);
             validate_section_content(b.node, opts, section_hint, ctx, out);
             if let Some(children) = &opts.children {
                 match_level(&b.node.sections, children, section_hint, ctx, out);

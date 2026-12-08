@@ -1957,6 +1957,131 @@
               }
             ]
           }
+        },
+        {
+          "name": "41-any-order-strict.pass-1.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41-any-order-strict.pass-2.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41-any-order-strict.pass-3.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41-any-order-strict.fail-duplicate.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/duplicate-section",
+                "level": "error",
+                "line": 14,
+                "section": "Risks"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41-any-order-strict.fail-missing.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-missing",
+                "level": "error",
+                "section": "Risks",
+                "hint": "Risks and costs may come in either order, each once."
+              }
+            ]
+          }
+        },
+        {
+          "name": "41-any-order-strict.fail-order.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n\n## Costs\n\nOne storage bucket and a day of setup.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-order",
+                "level": "error",
+                "line": 18,
+                "section": "Costs"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41-any-order-strict.fail-unknown.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-unknown",
+                "level": "error",
+                "line": 14,
+                "section": "Notes"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41a-any-order-recognized-relative.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41a — Sections in any order under recognized-relative order  (TS fixture: 41a-any-order-recognized-relative.ts)\n\nbody:\n  order: recognized-relative\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41a-any-order-recognized-relative.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41a — Sections in any order under recognized-relative order  (TS fixture: 41a-any-order-recognized-relative.ts)\n\nbody:\n  order: recognized-relative\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Risks\n\n- A stale entry serves a wrong output.\n\n## Decision\n\nAdopt the cache.\n\n## Costs\n\nOne storage bucket and a day of setup.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-order",
+                "level": "error",
+                "line": 13,
+                "section": "Costs"
+              }
+            ]
+          }
         }
       ]
     }

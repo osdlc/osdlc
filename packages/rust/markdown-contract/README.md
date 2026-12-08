@@ -16,7 +16,12 @@ returns findings, each with a finding id, a level and a line number.
   checks a document against it. `validate` does not fail on a bad document; it
   returns the findings, sorted by line.
 - A contract can also be built in code with `Contract` and the builders
-  `section`, `sections`, `optional`, `one_of`, `gap` and `rule`.
+  `section`, `sections`, `optional`, `one_of`, `any_order`, `gap` and `rule`.
+  `any_order` (an `anyOrder:` node in YAML) declares sections that fill one
+  position in any order among themselves, each at most once; a repeat is
+  `structure/duplicate-section`. Like the TypeScript `anyOrder()`, which
+  throws, it panics on a member that is not a section or an optional section,
+  or that is repeatable.
 - `load_config` and `run_corpus` route the files of a folder to contracts by
   glob and return the findings and an exit code (0 when no finding has level
   `error`, 1 otherwise).

@@ -10,6 +10,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Finding } from '../../src/index.js'
 import {
+  anyOrder,
   code,
   contract,
   gap,
@@ -598,5 +599,87 @@ describe('order: strict — unknown sections do not affect the order of declared
     const { findings } = closed.validate(source, ctx)
     expect(ids(findings)).toEqual(['structure/section-unknown'])
     expect(findings[0]?.pos?.line).toBe(3) // ## X
+  })
+})
+
+describe('anyOrder groups', () => {
+  const doc = (...headings: string[]): string => headings.map((h) => `## ${h}\n\nx\n`).join('\n')
+  const found = (c: ReturnType<typeof contract>, ...headings: string[]) =>
+    c.validate(doc(...headings), ctx).findings.map((f) => [f.id, f.section, f.pos?.line])
+  const strict = (allowUnknown: boolean) =>
+    contract({
+      body: sections({ order: 'strict', allowUnknown }, [
+        section('A'),
+        section('B'),
+        section('C'),
+        anyOrder([optional(section('W1')), optional(section('W2'))]),
+        section('Z'),
+      ]),
+    })
+
+  test('the members may come in either order', () => {
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'W2', 'Z')).toEqual([])
+    expect(found(strict(false), 'A', 'B', 'C', 'W2', 'W1', 'Z')).toEqual([])
+    expect(found(strict(false), 'A', 'B', 'C', 'Z')).toEqual([])
+  })
+
+  test('a repeated member is structure/duplicate-section, on the repeat', () => {
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'W1', 'Z')).toEqual([
+      ['structure/duplicate-section', 'W1', 17],
+    ])
+    // A repeat after a later section is only the duplicate, not also out of order.
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'W2', 'Z', 'W1')).toEqual([
+      ['structure/duplicate-section', 'W1', 25],
+    ])
+  })
+
+  test('a required member that is absent is structure/section-missing', () => {
+    const c = contract({
+      body: sections({ order: 'strict' }, [section('A'), anyOrder(['W1', 'W2']), section('Z')]),
+    })
+    expect(found(c, 'A', 'W2', 'Z')).toEqual([['structure/section-missing', 'W1', undefined]])
+  })
+
+  test('under strict order a member outside the group position is structure/section-order', () => {
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'Z', 'W2')).toEqual([
+      ['structure/section-order', 'W2', 21],
+    ])
+    expect(found(strict(false), 'A', 'B', 'W1', 'C', 'W2', 'Z')).toEqual([
+      ['structure/section-order', 'W1', 9],
+    ])
+  })
+
+  test('an undeclared section between members is reported as between adjacent slots', () => {
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'X', 'W2', 'Z')).toEqual([
+      ['structure/section-unknown', 'X', 17],
+    ])
+    expect(found(strict(true), 'A', 'B', 'C', 'W1', 'X', 'W2', 'Z')).toEqual([])
+  })
+
+  test('under recognized-relative order the group keeps its place among the other sections', () => {
+    const c = contract({
+      body: sections({ order: 'recognized-relative' }, [
+        section('A'),
+        anyOrder(['W1', 'W2']),
+        section('Z'),
+      ]),
+    })
+    expect(found(c, 'A', 'W2', 'X', 'W1', 'Z')).toEqual([])
+    expect(found(c, 'A', 'W2', 'Z', 'W1')).toEqual([['structure/section-order', 'W1', 13]])
+  })
+
+  test('a member keeps its own options, and the group description is the fallback hint', () => {
+    const c = contract({
+      body: sections({}, [
+        anyOrder([section('W1', { content: list({}) }), section('W2', { description: 'own' })], {
+          description: 'group',
+        }),
+      ]),
+    })
+    const { findings } = c.validate(doc('W1'), ctx)
+    expect(findings.map((f) => [f.id, f.section, f.hint])).toEqual([
+      ['structure/section-missing', 'W2', 'own'],
+      ['structure/block-kind', 'W1', 'group'],
+    ])
   })
 })
