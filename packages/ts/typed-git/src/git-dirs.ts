@@ -105,40 +105,31 @@ export interface GitDirs {
 
 const GITDIR_LINE = /^gitdir:\s*(.+?)\s*$/m
 
-function errnoCode(error: unknown): string | undefined {
-  return (error as NodeJS.ErrnoException | null)?.code
+/** Whether a read failed because nothing is at the path (or a parent is not a folder). */
+function isMissing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+/** `read()`, or `missing` when nothing is at the path; any other error throws. */
+function orWhenMissing<T>(read: () => T, missing: T): T {
+  try {
+    return read()
+  } catch (error) {
+    if (isMissing(error)) return missing
+    throw error
+  }
 }
 
 /** Node's synchronous `fs`, with a missing path as `null` or `false`. */
 export const nodeGitDirsFs: GitDirsFs = {
-  readText(path) {
-    try {
-      return readFileSync(path, 'utf8')
-    } catch (error) {
-      const code = errnoCode(error)
-      if (code === 'ENOENT' || code === 'ENOTDIR') return null
-      throw error
-    }
-  },
-  isDirectory(path) {
-    try {
-      return statSync(path).isDirectory()
-    } catch (error) {
-      const code = errnoCode(error)
-      if (code === 'ENOENT' || code === 'ENOTDIR') return false
-      throw error
-    }
-  },
-  exists(path) {
-    try {
+  readText: (path) => orWhenMissing<string | null>(() => readFileSync(path, 'utf8'), null),
+  isDirectory: (path) => orWhenMissing(() => statSync(path).isDirectory(), false),
+  exists: (path) =>
+    orWhenMissing(() => {
       statSync(path)
       return true
-    } catch (error) {
-      const code = errnoCode(error)
-      if (code === 'ENOENT' || code === 'ENOTDIR') return false
-      throw error
-    }
-  },
+    }, false),
   realpath(path) {
     try {
       return realpathSync.native(path)
