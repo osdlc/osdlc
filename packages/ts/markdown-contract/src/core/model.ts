@@ -32,12 +32,10 @@
 import { toCamelKey } from './camel.js'
 import { createParsedValues, type ParsedValues } from './parsed-values.js'
 import {
+  bindLeaves,
   bindSlots,
-  contentLeaves,
-  isLeafSpec,
-  leafBlock,
   pickBlock,
-  readsAsNone,
+  type SectionLeaves,
   type Slot,
   slotsOf,
 } from './slots.js'
@@ -212,17 +210,19 @@ function sectionAnchors(node: SectionNode): string[] {
 /**
  * Builds a `SectionView` for one `SectionNode`. `opts` is the section's declared `SectionOpts`,
  * if any. Its `children` grammar sorts the nested `sections`, and each table in a `content`
- * record becomes a named field on the view. Also returns the `TableView` of each block that
- * reads as a table.
+ * record becomes a named field on the view. Also returns the table the section's key holds in
+ * place of the view, if any (see {@link promotedTable}).
  */
 function sectionView(
   node: SectionNode,
   opts: SectionOpts | undefined,
   values: ParsedValues,
-): { view: SectionView; tableOf: Map<BlockNode, TableView> } {
+): { view: SectionView; promoted: TableView | undefined } {
+  // The leaves and the blocks they read, as the structure and content planes bind them.
+  const leaves = bindLeaves(node, opts?.content)
   // A paragraph that a list or table leaf's `orNone` accepts reads as an empty list or table,
   // in its place among the section's blocks.
-  const { blocks, noneLeaves } = noneParagraphLeaves(node, opts)
+  const { blocks, noneLeaves } = withNoneAnswers(node, leaves)
   const tableOf = new Map<BlockNode, TableView>()
   const lists: ListView[] = []
   for (const b of blocks) {
@@ -259,37 +259,30 @@ function sectionView(
   // Each table in a `content` record becomes a field on the view, such as
   // `doc.body.decision.components`. Its value is the `TableView` of the block the entry reads (by
   // the record key's anchor, or by the entry's label), or the empty table an `orNone` paragraph
-  // there reads as. The structure and content planes pick each named leaf's block the same way
-  // (`leafBlock` in `slots.ts`), so the model exposes exactly the block they checked.
-  if (opts?.content !== undefined && !isLeafSpec(opts.content)) {
-    for (const [fieldName, leaf] of Object.entries(opts.content)) {
-      if (leaf.kind !== 'table') continue
-      const { block } = leafBlock(node, fieldName, leaf)
-      const table = block ? tableOf.get(block) : undefined
-      if (table && !Object.hasOwn(view, fieldName)) {
-        ;(view as unknown as Record<string, TableView>)[fieldName] = table
-      }
+  // there reads as: the block the structure and content planes checked.
+  for (const { key, leaf, block } of leaves.leaves) {
+    if (key === undefined || leaf.kind !== 'table') continue
+    const table = block ? tableOf.get(block) : undefined
+    if (table && !Object.hasOwn(view, key)) {
+      ;(view as unknown as Record<string, TableView>)[key] = table
     }
   }
-  return { view, tableOf }
+  return { view, promoted: promotedTable(leaves, tableOf) }
 }
 
 /**
- * The section's blocks, with the paragraphs that a `list` or `table` leaf's `orNone` accepts,
- * each with that leaf: the block each leaf reads (`leafBlock`). An answer on a label paragraph's
- * own line is not one of the section's blocks, so it is added to `blocks` right after its label
- * paragraph when its leaf accepts it.
+ * The blocks the section's lists and tables are read from: the section's blocks, plus each
+ * answer on a label paragraph's own line that a leaf's `orNone` accepts, right after its label
+ * paragraph. Also maps each paragraph an `orNone` accepts to its leaf.
  */
-function noneParagraphLeaves(
+function withNoneAnswers(
   node: SectionNode,
-  opts: SectionOpts | undefined,
+  leaves: SectionLeaves,
 ): { blocks: BlockNode[]; noneLeaves: Map<BlockNode, LeafSpec> } {
   const noneLeaves = new Map<BlockNode, LeafSpec>()
-  if (opts?.content === undefined) return { blocks: node.blocks, noneLeaves }
   const inlineAfter = new Map<BlockNode, BlockNode[]>()
-  for (const [key, leaf] of contentLeaves(opts.content)) {
-    const { block, labelParagraph } = leafBlock(node, key, leaf)
-    if (!block || !readsAsNone(block, leaf) || noneLeaves.has(block)) continue
+  for (const { leaf, block, labelParagraph, none } of leaves.leaves) {
+    if (!block || !none || noneLeaves.has(block)) continue
     noneLeaves.set(block, leaf)
     if (labelParagraph && !node.blocks.includes(block)) {
       inlineAfter.set(labelParagraph, [...(inlineAfter.get(labelParagraph) ?? []), block])
@@ -359,8 +352,7 @@ function sectionGroup(
   const byExact = new Map<string, SectionView>()
   for (const { node, slotIdx, fills } of bindSlots(nodes, slots)) {
     const slot = slotIdx === null ? undefined : slots[slotIdx]
-    const opts = slot?.opts
-    const { view, tableOf } = sectionView(node, opts, values)
+    const { view, promoted } = sectionView(node, slot?.opts, values)
     if (!byExact.has(view.name)) byExact.set(view.name, view) // first occurrence wins
     if (slotIdx === null || !slot) {
       unknown.push(view)
@@ -368,7 +360,7 @@ function sectionGroup(
     }
     // A duplicate of a filled slot (structure/duplicate-section) gets no key.
     if (!fills) continue
-    const element: SectionElement = promotedTable(node, tableOf, opts) ?? view
+    const element: SectionElement = promoted ?? view
     bindDeclaredElement(declaredKeyed, repeatAt, slotIdx, slot, node.name, element)
   }
 
@@ -447,21 +439,19 @@ function bindDeclaredElement(
 
 /**
  * The `TableView` a section's key returns instead of the `SectionView`, or `undefined`. This
- * applies when the section's `content` is one `table(...)` leaf and the block that leaf checks
- * (`leafBlock`: the section's first block of a leaf kind, or the block after its label) is a
- * table, or a paragraph its `orNone` accepts, so the key holds the table the content plane
- * validated (or the empty table), whatever other tables the section holds. `tableOf` holds the
- * `TableView` of each block that reads as a table.
+ * applies when the section's `content` is one `table(...)` leaf and the block that leaf reads
+ * (the section's first block of a leaf kind, or the block after its label) is a table, or a
+ * paragraph its `orNone` accepts, so the key holds the table the content plane validated (or
+ * the empty table), whatever other tables the section holds. `tableOf` holds the `TableView`
+ * of each block that reads as a table.
  */
 function promotedTable(
-  node: SectionNode,
+  leaves: SectionLeaves,
   tableOf: Map<BlockNode, TableView>,
-  opts: SectionOpts | undefined,
 ): TableView | undefined {
-  if (!opts || opts.content === undefined) return undefined
-  if (!isLeafSpec(opts.content) || opts.content.kind !== 'table') return undefined
-  const { block } = leafBlock(node, undefined, opts.content)
-  return block ? tableOf.get(block) : undefined
+  const [only] = leaves.leaves
+  if (only === undefined || only.key !== undefined || only.leaf.kind !== 'table') return undefined
+  return only.block ? tableOf.get(only.block) : undefined
 }
 
 // ── Entry point ─────────────────────────────────────────────────────────────────

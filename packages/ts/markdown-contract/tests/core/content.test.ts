@@ -770,12 +770,39 @@ describe('label: a leaf reads the block after a label paragraph', () => {
     )
   })
 
-  test('a one-line answer that is not a None word is structure/block-kind on its line', () => {
+  test('a one-line answer that is not a None word does not stand in for the list', () => {
     expect(
       shape(
         find(evidence(), doc('Sources read:\n\n- a', 'Searches that returned nothing: later.')),
       ),
-    ).toEqual([{ id: 'structure/block-kind', line: 7 }])
+    ).toEqual([{ id: 'structure/block-missing', line: 7 }])
+    expect(
+      shape(
+        find(
+          evidence('error'),
+          doc('Sources read: listed below.\n\n- a', 'Searches that returned nothing: None.'),
+        ),
+      ),
+    ).toEqual([])
+  })
+
+  test("a part left empty does not read the next part's label", () => {
+    const parts = contract({
+      body: sections({}, [
+        section('Evidence', {
+          extraBlocks: 'error',
+          content: {
+            summary: maxWords(5, { label: 'Summary' }),
+            sources: list({ label: 'Sources read', minItems: 1 }),
+          },
+        }),
+      ]),
+    })
+    const found = find(parts, '## Evidence\n\nSummary:\n\nSources read:\n\n- a\n')
+    expect(shape(found)).toEqual([{ id: 'structure/block-missing', line: 3 }])
+    expect(found[0]!.message).toBe(
+      'section ‘Evidence’ has no paragraph block after the label ‘Summary’',
+    )
   })
 
   test('under extraBlocks: error, other prose is extra but labels and their blocks are not', () => {

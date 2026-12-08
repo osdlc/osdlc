@@ -22,12 +22,11 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::camel::to_camel_key;
-use crate::contract::{ExtraBlocks, GapSpec, LeafSpec, Order, SectionOpts, SectionSeq, Spec};
+use crate::contract::{ExtraBlocks, GapSpec, Order, SectionOpts, SectionSeq, Spec};
 use crate::finding::Finding;
 use crate::registry::{Ctx, FindingSpec};
 use crate::slots::{
-    Slot, SlotBinding, bind_slots, content_leaves, extra_blocks, leaf_block, reads_as_none,
-    slot_for, slots_of,
+    LeafBinding, Slot, SlotBinding, bind_leaves, bind_slots, extra_blocks, slot_for, slots_of,
 };
 use crate::tree::{BlockKind, SectionNode};
 
@@ -811,14 +810,13 @@ fn run_section_checks(
     }
 
     // The content kind-gate — a single leaf, or named leaves bound by `^anchor` or by label.
-    if let Some(content) = &opts.content {
-        for (key, leaf) in content_leaves(content) {
-            kind_gate(node, leaf, key, section_hint, ctx, out);
-        }
+    let leaves = bind_leaves(node, opts.content.as_ref());
+    for binding in &leaves.leaves {
+        kind_gate(node, binding, section_hint, ctx, out);
     }
 
     if opts.extra_blocks == ExtraBlocks::Error {
-        for block in extra_blocks(node, opts.content.as_ref()) {
+        for block in extra_blocks(node, &leaves) {
             out.push(
                 ctx.finding(
                     FindingSpec::new(
@@ -860,31 +858,30 @@ fn anchor_resolves(node: &SectionNode, id: &str) -> bool {
 }
 
 /// The kind-gate: a declared content slot must be filled by a block of the expected kind
-/// ([`leaf_block`]), or by a paragraph that a list or table leaf's `or_none` accepts.
+/// ([`bind_leaves`]), or by a paragraph that a list or table leaf's `or_none` accepts.
 /// No block is `structure/block-missing`: no block of a leaf kind, no block with the record
-/// key's anchor, no paragraph with the leaf's label, or nothing after that paragraph. It is
-/// placed on the label paragraph when there is one, else on the heading.
+/// key's anchor, no paragraph with the leaf's label, or no block of a leaf kind after that
+/// paragraph. It is placed on the label paragraph when there is one, else on the heading.
 /// Data shape (columns / rows / items) is NOT checked here — that is the content plane.
 fn kind_gate(
     node: &SectionNode,
-    leaf: &LeafSpec,
-    key: Option<&str>,
+    binding: &LeafBinding<'_, '_>,
     section_hint: Option<&str>,
     ctx: &Ctx,
     out: &mut Vec<Finding>,
 ) {
+    let leaf = binding.leaf;
     let expected = leaf.kind;
     let leaf_hint = leaf.description.as_deref().or(section_hint);
-    let found = leaf_block(node, key, leaf);
-    let Some(candidate) = found.block else {
+    let Some(candidate) = binding.block() else {
         let message = block_missing_message(
             &node.name,
             expected,
-            key,
+            binding.key,
             leaf.label.as_deref(),
-            found.label_paragraph.is_some(),
+            binding.label_paragraph.is_some(),
         );
-        let pos = found.label_paragraph.map_or(node.pos, |p| p.pos());
+        let pos = binding.label_paragraph.map_or(node.pos, |p| p.pos());
         out.push(
             ctx.finding(
                 FindingSpec::new("structure/block-missing", message)
@@ -895,7 +892,7 @@ fn kind_gate(
         );
         return;
     };
-    if candidate.leaf_kind() != Some(expected) && !reads_as_none(&candidate, leaf) {
+    if candidate.leaf_kind() != Some(expected) && !binding.none {
         out.push(
             ctx.finding(
                 FindingSpec::new(
@@ -2146,12 +2143,21 @@ mod tests {
             "section ‘Evidence’ has no list block after the label ‘Sources read’"
         );
 
+        // A one-line answer the leaf does not take falls through to the next block: none
+        // here, and the list after `Sources read: listed below.`.
         assert_eq!(
             brief_of(
                 "## Evidence\n\nSources read:\n\n- a\n\nSearches that returned nothing: later.\n",
                 ExtraBlocks::Ignore
             ),
-            vec![("structure/block-kind".to_string(), Some(7))]
+            vec![("structure/block-missing".to_string(), Some(7))]
+        );
+        assert!(
+            brief_of(
+                "## Evidence\n\nSources read: listed below.\n\n- a\n\nSearches that returned nothing: None.\n",
+                ExtraBlocks::Error
+            )
+            .is_empty()
         );
         assert_eq!(
             brief_of(

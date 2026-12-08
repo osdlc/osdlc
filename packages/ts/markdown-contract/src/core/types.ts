@@ -308,9 +308,13 @@ export interface BlockSelect {
    * `Sources read` for a paragraph `Sources read:`, instead of the block with the record key's
    * `^anchor` or the section's first block. Paragraph and label are compared trimmed, without one
    * trailing `:`, trimmed again, ignoring case. The leaf reads the next table, list, code block
-   * or paragraph after that paragraph. When the paragraph goes on after the label's `:`
+   * or paragraph after that paragraph; the label paragraph of another leaf in the same `content`
+   * record ends the search. When the paragraph goes on after the label's `:`
    * (`Searches: None.`), the leaf reads the rest (`None.`) as a paragraph at the label
-   * paragraph's line. No such paragraph, or no block after it, is `structure/block-missing`. A label that is empty once read this way is a
+   * paragraph's line, if the leaf takes a paragraph there: a paragraph leaf always does, and a
+   * `list` or `table` leaf when its `orNone` accepts the rest. Otherwise the rest is part of
+   * the label paragraph, and the leaf reads the next block. No such paragraph, or no block for
+   * the leaf, is `structure/block-missing`. A label that is empty once read this way is a
    * `ContractBuildError` (`contract/leaf-label`).
    */
   label?: string

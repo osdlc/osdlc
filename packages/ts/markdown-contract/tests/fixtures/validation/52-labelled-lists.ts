@@ -3,9 +3,10 @@ import type { ValidationFixture } from '../../harness.js'
 import { loadCorpusSource, loadExpected } from '../../harness.js'
 
 // `label` selects the block after a label paragraph, so one section holds several labelled
-// parts without `^anchor` markers. A one-line answer after the label's colon is read as a
-// paragraph of its own, which `orNone` accepts. The label paragraphs and the blocks they select
-// are not extra under `extraBlocks: 'error'`.
+// parts without `^anchor` markers. A one-line answer after the label's colon that `orNone`
+// accepts is read as a paragraph of its own; any other rest of the line is part of the label,
+// and the leaf reads the next block. Another part's label ends the search. The label paragraphs
+// and the blocks they select are not extra under `extraBlocks: 'error'`.
 const v52: ValidationFixture = {
   id: 'v52',
   title: 'List leaves selected by a label paragraph',
@@ -36,6 +37,11 @@ const v52: ValidationFixture = {
       findings: loadExpected('./52-labelled-lists.pass-2.expected.json'),
     },
     {
+      label: 'pass — prose after the label, and the list on the next line',
+      source: loadCorpusSource('./52-labelled-lists.pass-3.md'),
+      findings: loadExpected('./52-labelled-lists.pass-3.expected.json'),
+    },
+    {
       label: 'fail — no paragraph with the label: block-missing, and the rest is extra',
       source: loadCorpusSource('./52-labelled-lists.fail-missing.md'),
       findings: loadExpected('./52-labelled-lists.fail-missing.expected.json'),
@@ -46,7 +52,12 @@ const v52: ValidationFixture = {
       findings: loadExpected('./52-labelled-lists.fail-empty.expected.json'),
     },
     {
-      label: 'fail — prose after the label, and a one-line answer that is not None',
+      label: 'fail — a part left empty: block-missing on its label, not the next label',
+      source: loadCorpusSource('./52-labelled-lists.fail-empty-part.md'),
+      findings: loadExpected('./52-labelled-lists.fail-empty-part.expected.json'),
+    },
+    {
+      label: 'fail — prose after a label, and a one-line answer that is not None',
       source: loadCorpusSource('./52-labelled-lists.fail-kind.md'),
       findings: loadExpected('./52-labelled-lists.fail-kind.expected.json'),
     },

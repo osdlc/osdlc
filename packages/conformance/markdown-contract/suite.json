@@ -2448,6 +2448,16 @@
           }
         },
         {
+          "name": "52-labelled-lists.pass-3.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSources read: listed below.\n\n- a ticket\n\nSearches that returned nothing: None.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
           "name": "52-labelled-lists.fail-missing.md",
           "input": {
             "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
@@ -2498,6 +2508,24 @@
           }
         },
         {
+          "name": "52-labelled-lists.fail-empty-part.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSearches that returned nothing:\n\nSources read:\n\n- a ticket\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 3,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              }
+            ]
+          }
+        },
+        {
           "name": "52-labelled-lists.fail-kind.md",
           "input": {
             "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
@@ -2513,7 +2541,7 @@
                 "hint": "Sources read, then the searches that found nothing."
               },
               {
-                "id": "structure/block-kind",
+                "id": "structure/block-missing",
                 "level": "error",
                 "line": 7,
                 "section": "Evidence",

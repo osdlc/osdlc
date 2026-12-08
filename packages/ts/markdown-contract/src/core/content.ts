@@ -23,7 +23,7 @@ import type { ZodType } from 'zod'
 import type { ParsedValues } from './parsed-values.js'
 import { frontmatterYamlErrors } from './projection.js'
 import { withHint } from './registry.js'
-import { bindSlots, contentLeaves, leafBlock, slotHint, slotsOf } from './slots.js'
+import { bindLeaves, bindSlots, type LeafBinding, slotHint, slotsOf } from './slots.js'
 import { leafHintOf } from './structure.js'
 import type {
   BlockNode,
@@ -31,7 +31,6 @@ import type {
   Ctx,
   DocTree,
   Finding,
-  LeafSpec,
   SectionNode,
   SectionOpts,
   SectionSeq,
@@ -129,30 +128,26 @@ function validateSectionContent(
   values: ParsedValues,
   sectionHint?: string,
 ): void {
-  if (opts.content === undefined) return
-  for (const [key, leaf] of contentLeaves(opts.content)) {
-    validateLeaf(node, leaf, key, ctx, out, values, sectionHint)
+  for (const binding of bindLeaves(node, opts.content).leaves) {
+    validateLeaf(binding, ctx, out, values, sectionHint)
   }
 }
 
 /**
- * Checks one leaf against the block that fills it ({@link leafBlock}), only when a block of the
- * right kind is present. The structure plane reports a missing block (`structure/block-missing`) or a block of
- * the wrong kind (`structure/block-kind`). A paragraph that a `list` or `table` leaf's `orNone`
- * accepts satisfies the leaf with no data checks.
+ * Checks one leaf against the block it reads ({@link bindLeaves}), only when that block is of the
+ * leaf's kind. The structure plane reports a missing block (`structure/block-missing`) and a
+ * block of the wrong kind (`structure/block-kind`). A paragraph that a `list` or `table` leaf's
+ * `orNone` accepts satisfies the leaf with no data checks.
  */
 function validateLeaf(
-  node: SectionNode,
-  leaf: LeafSpec,
-  key: string | undefined,
+  { leaf, block }: LeafBinding,
   baseCtx: Ctx,
   out: Finding[],
   values: ParsedValues,
   sectionHint?: string,
 ): void {
-  const { block } = leafBlock(node, key, leaf)
   if (!block) return // structure/block-missing
-  // structure/block-kind, or a paragraph that `orNone` accepts, which has no data to check
+  // structure/block-kind, or an `orNone` paragraph
   if (block.kind !== leaf.kind) return
 
   // The leaf's own description, else the section's.

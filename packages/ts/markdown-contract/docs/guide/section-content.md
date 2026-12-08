@@ -67,28 +67,41 @@ section('Evidence', {
 
 The label paragraph is the section's first paragraph whose text, trimmed,
 equals the label or starts with the label and a `:`. Both are compared
-without one trailing `:`, ignoring case, after inline markup is flattened:
+without one trailing `:`, trimmed again, ignoring case, after inline markup is
+flattened:
 
-| Paragraph | `label: Sources read` |
+| Paragraph | `label: Sources read` on a `list` leaf with `orNone: true` |
 | --- | --- |
 | `Sources read:` | the label; the leaf reads the next block |
 | `**Sources read**` | the label; the leaf reads the next block |
 | `sources read :` | the label; the leaf reads the next block |
-| `Sources read: a ticket.` | the label; the leaf reads `a ticket.` |
+| `Sources read: None.` | the label; the leaf reads `None.` |
+| `Sources read: listed below.` | the label; the leaf reads the next block |
 | `Sources we read:` | not the label |
 
 The block after the label paragraph is the next table, list, code block or
 paragraph, skipping what a single leaf skips (an HTML comment, for example).
+The label paragraph of another leaf in the same `content` record ends the
+search, so a part left empty gets `structure/block-missing` instead of
+reading the next part's label as its answer.
+
 When the paragraph goes on after the label's `:`, the leaf reads the rest
-instead, as a paragraph placed on the label paragraph's line. That is how a
-one-line answer such as `Searches that returned nothing: None.` satisfies a
-list leaf with `orNone`.
+instead, as a paragraph placed on the label paragraph's line, if the leaf
+takes a paragraph there: a `maxWords` leaf always does, and a `list` or
+`table` leaf when its `orNone` accepts the rest. That is how a one-line answer
+such as `Searches that returned nothing: None.` satisfies a list leaf with
+`orNone`. Any other rest is part of the label paragraph, and the leaf reads
+the next block, so `Sources read: listed below.` followed by a list reads the
+list.
 
 | Document | Finding |
 | --- | --- |
 | no paragraph with the label | `structure/block-missing`, on the heading |
-| the label paragraph and nothing after it | `structure/block-missing`, on the label paragraph |
-| a block of the wrong kind after the label, or an answer on its line that `orNone` does not accept | `structure/block-kind`, on that block |
+| the label paragraph and no block for the leaf after it, before another leaf's label | `structure/block-missing`, on the label paragraph |
+| a block of the wrong kind after the label | `structure/block-kind`, on that block |
+
+A label that is empty once read this way, such as `':'`, throws
+`ContractBuildError` (`contract/leaf-label`); in YAML it is a load error.
 
 The selected block's data is checked as for any leaf. A record key still names
 its entry: a table entry's field in the typed model is the key, and a label

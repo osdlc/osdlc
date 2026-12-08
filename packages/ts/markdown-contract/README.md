@@ -270,9 +270,13 @@ The paragraph and the label are compared trimmed, without a trailing `:`,
 ignoring case, after inline markup is flattened, so `**Sources read:**`
 matches `label: 'Sources read'`. When the paragraph goes on after the label's
 `:`, as `Searches that returned nothing: None.` does, the leaf reads the rest
-(`None.`) as a paragraph on that line, which `orNone` accepts. With no
-paragraph that has the label, or no block after it, the section gets
-`structure/block-missing`. The record key still names the entry: a table
+(`None.`) as a paragraph on that line if it takes a paragraph there: a
+`maxWords` leaf always does, and a `list` or `table` leaf when its `orNone`
+accepts the rest. Otherwise, as for `Sources read: listed below.`, the rest is
+part of the label and the leaf reads the next block. Another leaf's label
+paragraph ends the search, so a part left empty is not read from the next
+part. With no paragraph that has the label, or no block for the leaf after
+it, the section gets `structure/block-missing`. The record key still names the entry: a table
 entry's typed-model field and the finding's context. Under
 `extraBlocks: 'error'` the label paragraph and the block it selects are both
 read, so neither is extra. `table`, `list` and `code` take `label`, and

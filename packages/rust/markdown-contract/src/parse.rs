@@ -1080,11 +1080,12 @@ mod tests {
         let tree = parse_document("## S\n\n<!-- c -->\n\n> q\n\n---\n\n- item\n");
         let sec = &tree.root.sections[0];
         assert_eq!(
-            sec.block_for(None).and_then(BlockNode::leaf_kind),
+            sec.block_index_for(None)
+                .and_then(|i| sec.blocks[i].leaf_kind()),
             Some(crate::tree::BlockKind::List)
         );
         let tree = parse_document("## S\n\n<!-- c -->\n\n> - item\n");
-        assert!(tree.root.sections[0].block_for(None).is_none());
+        assert!(tree.root.sections[0].block_index_for(None).is_none());
     }
 
     #[test]

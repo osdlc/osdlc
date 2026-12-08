@@ -302,13 +302,13 @@ pub struct SectionNode {
 }
 
 impl SectionNode {
-    /// The block bound to `anchor` when one is given, else the section's first block of a
-    /// leaf kind: the block a content leaf without a label reads (see
-    /// [`crate::slots::leaf_block`]).
-    pub(crate) fn block_for(&self, anchor: Option<&str>) -> Option<&BlockNode> {
+    /// The index in [`Self::blocks`] of the block bound to `anchor` when one is given, else
+    /// of the section's first block of a leaf kind: the block a content leaf without a label
+    /// reads (see [`crate::slots::bind_leaves`]).
+    pub(crate) fn block_index_for(&self, anchor: Option<&str>) -> Option<usize> {
         match anchor {
-            Some(a) => self.blocks.iter().find(|b| b.anchor() == Some(a)),
-            None => self.blocks.iter().find(|b| b.leaf_kind().is_some()),
+            Some(a) => self.blocks.iter().position(|b| b.anchor() == Some(a)),
+            None => self.blocks.iter().position(|b| b.leaf_kind().is_some()),
         }
     }
 

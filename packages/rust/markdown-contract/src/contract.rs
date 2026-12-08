@@ -174,13 +174,17 @@ pub struct LeafSpec {
     pub config: Option<LeafConfig>,
     /// the leaf's `description:`, carried for `Finding.hint`
     pub description: Option<String>,
-    /// the TS `label` option (YAML `label:`): the leaf reads the block after the section's
-    /// first paragraph that starts with this text, such as `Sources read` for a paragraph
-    /// `Sources read:`, instead of the block with its record key's `^anchor` or the
-    /// section's first block. Text and label are compared trimmed, without one trailing `:`,
-    /// trimmed again, ignoring case. When the paragraph goes on after the label's `:`
-    /// (`Searches: None.`), the leaf reads the rest (`None.`) as a paragraph at the label
-    /// paragraph's line, so `or_none` works for a one-line answer.
+    /// the TS `label` option (YAML `label:`). Without a label the leaf reads the block with
+    /// its record key's `^anchor`, or, as a single leaf, the section's first block of a leaf
+    /// kind. With one it reads the first block of a leaf kind after the section's first
+    /// paragraph that starts with this text, such as `Sources read` for a paragraph
+    /// `Sources read:`; the label paragraph of another leaf in the same record ends that
+    /// search. Text and label are compared trimmed, without one trailing `:`, trimmed again,
+    /// ignoring case. When the paragraph goes on after the label's `:` (`Searches: None.`),
+    /// the leaf reads the rest (`None.`) as a paragraph at the label paragraph's line only
+    /// when it accepts a paragraph there: a paragraph leaf always does, and a list or table
+    /// leaf when its [`LeafSpec::or_none`] accepts the rest. Otherwise the leaf reads the next
+    /// block as above.
     pub label: Option<String>,
     /// words a paragraph may say in place of a list or table, the TS `orNone` (YAML
     /// `orNone: true` is `["None"]`, and YAML takes it on list and table leaves only). When

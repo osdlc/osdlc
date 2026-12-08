@@ -28,11 +28,10 @@
 import { toCamelKey } from './camel.js'
 import { withHint } from './registry.js'
 import {
+  bindLeaves,
   bindSlots,
-  contentLeaves,
   extraBlocks,
-  leafBlock,
-  readsAsNone,
+  type LeafBinding,
   type Slot,
   type SlotBinding,
   slotHint,
@@ -707,14 +706,13 @@ function runSectionChecks(
 
   // Block kind, for one leaf or for named leaves bound by `^anchor` or by label. A leaf's own
   // description is the nearest hint for these findings.
-  if (opts.content !== undefined) {
-    for (const [key, leaf] of contentLeaves(opts.content)) {
-      kindGate(node, leaf, key, withHint(ctx, leafHintOf(leaf, sectionHint)), out)
-    }
+  const leaves = bindLeaves(node, opts.content)
+  for (const binding of leaves.leaves) {
+    kindGate(node, binding, withHint(ctx, leafHintOf(binding.leaf, sectionHint)), out)
   }
 
   if (opts.extraBlocks === 'error') {
-    for (const block of extraBlocks(node, opts.content)) {
+    for (const block of extraBlocks(node, leaves)) {
       out.push(
         sctx.finding({
           id: 'structure/extra-block',
@@ -751,23 +749,18 @@ function anchorResolves(node: SectionNode, id: string): boolean {
 }
 
 /**
- * Checks that a leaf's block ({@link leafBlock}) is present and of the right kind.
+ * Checks that a leaf's block ({@link bindLeaves}) is present and of the right kind.
  *   - No block: `structure/block-missing`. That is no block of a leaf kind, no block with the
- *     record key's anchor, no paragraph with the leaf's label, or nothing after that paragraph.
- *     It is placed on the label paragraph when there is one, else on the heading.
+ *     record key's anchor, no paragraph with the leaf's label, or no block of a leaf kind after
+ *     that paragraph. It is placed on the label paragraph when there is one, else on the
+ *     heading.
  *   - A block of the wrong kind: `structure/block-kind`, unless it is a paragraph the leaf's
  *     `orNone` accepts.
  * The block's data (columns, rows, items) is checked by the content plane.
  */
-function kindGate(
-  node: SectionNode,
-  leaf: LeafSpec,
-  key: string | undefined,
-  ctx: Ctx,
-  out: Finding[],
-): void {
+function kindGate(node: SectionNode, binding: LeafBinding, ctx: Ctx, out: Finding[]): void {
+  const { key, leaf, block: candidate, labelParagraph } = binding
   const expected: BlockKind = leaf.kind
-  const { block: candidate, labelParagraph } = leafBlock(node, key, leaf)
   if (!candidate) {
     out.push(
       ctx.finding({
@@ -779,7 +772,7 @@ function kindGate(
     )
     return
   }
-  if (candidate.kind !== expected && !readsAsNone(candidate, leaf)) {
+  if (candidate.kind !== expected && !binding.none) {
     out.push(
       ctx.finding({
         id: 'structure/block-kind',

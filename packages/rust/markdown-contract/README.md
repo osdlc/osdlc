@@ -25,8 +25,11 @@ returns findings, each with a finding id, a level and a line number.
 - A content leaf reads one block of its section: the first, the one with
   its `^anchor`, or, with `label` (`LeafSpec::label`, set with
   `LeafSpec::labelled`), the block after the paragraph that starts with the
-  label, such as `Sources read:`. When that paragraph goes on after the
-  label's `:` (`Searches: None.`), the leaf reads the rest. `labelled` panics
+  label, such as `Sources read:`; another leaf's label paragraph ends the
+  search. When that paragraph goes on after the label's `:`
+  (`Searches: None.`), the leaf reads the rest if it takes a paragraph there
+  (a paragraph leaf, or a list or table leaf whose `or_none` accepts it), and
+  the next block otherwise. `labelled` panics
   on a label that is empty once trimmed and its `:` removed, as the
   TypeScript builders throw `contract/leaf-label`. `extraBlocks: error` on a
   section (`SectionOpts::extra_blocks` set to `ExtraBlocks::Error`) reports
