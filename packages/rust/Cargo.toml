@@ -9,7 +9,7 @@
 [workspace]
 # resolver 3 picks dependency versions that support `rust-version` (the MSRV).
 resolver = "3"
-members = ["agent-adapt", "agent-install", "agent-observe", "agent-router", "agent-seat", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-agent-call", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice"]
+members = ["agent-adapt", "agent-install", "agent-observe", "agent-router", "agent-seat", "command-seam", "config-layers", "detect-harness", "etag-write", "finding-formats", "frontmatter-lossless", "gfm-pipe-table", "glob-intersect", "harness-knowledge", "markdown-contract", "markdown-corpus", "markdown-link", "markdown-relink", "markdown-tags", "markdown-vault-fs", "osdlc-agent-call", "osdlc-cli-tool", "osdlc-file-lock", "path-guard", "ref-lease", "signed-request", "slug-collate", "system-model", "tiered-dirs", "tradecraft", "trust-repo", "typed-gh", "typed-git", "vfs-seam", "vfs-walk", "web-access", "yaml-splice"]
 
 [workspace.package]
 edition = "2024"

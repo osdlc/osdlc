@@ -228,6 +228,9 @@ Developed here, in this repository:
   name. It only points to `skillwright`.)
 - `packages/rust/trust-repo` (`trust-repo` on crates.io, the Rust port of the whole-repository part of
   `@osdlc/trust-repo`: per-user consent to run a repository's own scripts)
+- `packages/rust/typed-gh` (`typed-gh`, not on crates.io yet, the Rust twin of
+  `@osdlc/typed-gh`: typed calls over the gh CLI for part of the package's
+  ground)
 - `packages/rust/typed-git` (`typed-git` on crates.io, the Rust implementation of
   `@osdlc/typed-git`: a typed git client)
 - `packages/rust/vfs-seam` (`vfs-seam` on crates.io, the file-access trait the
@@ -527,7 +530,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
    - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
-     `osdlc-agent-call`, `agent-seat` and `agent-observe`, until their owner
+     `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
      publishes each one's first release from their machine (a
      `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted publisher.
 

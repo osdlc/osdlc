@@ -5,7 +5,9 @@
  *
  * The kinds beyond command-seam's come from `gh`'s stderr and stdout, matched
  * in English. A message that matches none stays the subprocess layer's `exit`
- * with `gh`'s first stderr line, never a wrong kind.
+ * with `gh`'s first stderr line, never a wrong kind. One `exit` has its own
+ * message and hint: gh refusing a flag, command or field it does not have,
+ * which usually means it is too old for the call.
  */
 
 import { classifyFailed, type CommandFailed, type CommandFailureKind } from '@osdlc/command-seam'
@@ -46,6 +48,8 @@ export interface GhFailure extends Failure<GhFailureKind> {
 
 const INSTALL_HINT = 'Install it from https://cli.github.com, then run `gh auth login`.'
 
+/** gh's own refusal of a flag, command or `--json` field it does not have, at the start of a line. */
+const TOO_OLD = /^(?:unknown (?:flag|shorthand flag|command)\b|Unknown JSON field:)/m
 const RATE_LIMITED = /API rate limit exceeded|secondary rate limit|rate limit exceeded|HTTP 429/i
 const NOT_AUTHENTICATED =
   /gh auth login|HTTP 401|HTTP 403|Bad credentials|authentication required|not logged in/i
@@ -84,6 +88,15 @@ export function classifyGhFailure(failed: CommandFailed): GhFailure {
   // messages say `gh` rather than "The command".
   const base = classifyFailed(failed, { binary: 'gh', installHint: INSTALL_HINT })
   if (base.kind !== 'exit') return base
+
+  // Only stderr: stdout can hold GitHub's text. The kind stays `exit`.
+  if (TOO_OLD.test(failed.result.stderr)) {
+    return {
+      ...base,
+      message: 'gh does not have a flag, command or field this call needs: it may be too old.',
+      hint: 'Compare `gh --version` with the latest at https://cli.github.com, and upgrade gh.',
+    }
+  }
 
   const text = `${failed.result.stderr}\n${failed.result.stdout}`
   if (RATE_LIMITED.test(text)) {
