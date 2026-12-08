@@ -13,13 +13,22 @@
  * all a repair needs. The executor (`../update/execute.ts`)
  * checks the result afterwards (no commit, no new ref, no conflict markers), so
  * the agent's own sandbox is a second check, not the only one.
+ *
+ * The agent's API key variable (`REPAIR_KEY_VARS`) may hold several keys, as a CI
+ * secret set to `work-key,personal-key` does. Each is tried in order with
+ * agent-call's `callWithKeys`: a key that is rejected or out of credit is passed
+ * over, with a notice that names it by position, and is not tried again for the
+ * rest of the run.
  */
 
 import {
   callAgent,
+  callWithKeys,
   claudeAdapter,
   codexAdapter,
   cursorAdapter,
+  KeyRing,
+  parseKeyList,
   piAdapter,
   planCall,
   type AgentAdapter,
@@ -48,6 +57,65 @@ export interface AgentRepairOptions {
   model?: string | null | undefined
   /** Kill the agent after this long; null or unset means no limit. */
   timeoutSeconds?: number | null | undefined
+}
+
+/** What a headless repair takes beyond {@link AgentRepairOptions}. */
+export interface HeadlessRepairOptions extends AgentRepairOptions {
+  /**
+   * The API keys to try, kept for every repair of the run. Unset means the keys in the
+   * agent's {@link REPAIR_KEY_VARS} variable; null means none, so the agent's own
+   * environment and login are used as they are.
+   */
+  keys?: KeyRing | null | undefined
+  /** One line to the person: a key that was passed over. */
+  notice?: ((line: string) => void) | undefined
+}
+
+/**
+ * The environment variable each agent reads its API key from, the one its PR action
+ * (`claude-pr`, `codex-pr`, `cursor-pr`) takes a list in. pi has none: its key depends on
+ * the provider it is set up for, so its environment is passed on as it is.
+ */
+export const REPAIR_KEY_VARS: Readonly<Partial<Record<RepairAgent, string>>> = Object.freeze({
+  claude: 'ANTHROPIC_API_KEY',
+  codex: 'OPENAI_API_KEY',
+  cursor: 'CURSOR_API_KEY',
+})
+
+/**
+ * The keys in `agent`'s key variable in `env`, as a ring, or null when the agent has no such
+ * variable or it holds no key.
+ */
+export function repairKeyRing(
+  agent: RepairAgent,
+  env: NodeJS.ProcessEnv = process.env,
+): KeyRing | null {
+  const variable = REPAIR_KEY_VARS[agent]
+  if (variable === undefined) return null
+  const keys = parseKeyList(env[variable])
+  return keys.length === 0 ? null : new KeyRing(variable, keys)
+}
+
+/** Why no key in `ring` works, without showing a key. */
+function noKeyLeft(ring: KeyRing): string {
+  const retired = ring.retired()
+  const auth = retired.filter((k) => k.cause === 'auth').length
+  const quota = retired.length - auth
+  if (ring.size === 1) {
+    return auth === 1
+      ? `the key in ${ring.variable} failed authentication`
+      : `the key in ${ring.variable} is out of credit or quota`
+  }
+  if (quota === 0) return `all ${ring.size} keys in ${ring.variable} failed authentication`
+  if (auth === 0) return `all ${ring.size} keys in ${ring.variable} are out of credit or quota`
+  return `no key in ${ring.variable} works: ${auth} failed authentication, ${quota} out of credit or quota`
+}
+
+/** The notice for a key that was passed over. */
+function passedOverNotice(agent: RepairAgent, variable: string, position: number, cause: string) {
+  return cause === 'auth'
+    ? `repair (${agent}): key ${position} in ${variable} failed authentication; remove it from the secret`
+    : `repair (${agent}): key ${position} in ${variable} is out of credit or quota`
 }
 
 /** Runs one agent call; tests substitute a fake so no real agent ever starts. */
@@ -131,15 +199,30 @@ function lastLine(text: string): string {
  */
 export function agentRepair(
   agent: RepairAgent,
-  opts: AgentRepairOptions = {},
+  opts: HeadlessRepairOptions = {},
   call: CallAgent = callAgent,
 ): Repair {
+  // One ring for the run: a key found dead on one repair is not tried on the next.
+  const ring = opts.keys === undefined ? repairKeyRing(agent) : opts.keys
   return async (req) => {
     // The host got SIGINT/SIGTERM/SIGHUP and is stopping: agent-call would refuse to start it.
     if (forwardedSignal() !== undefined) return { ok: false, note: `${agent}: interrupted` }
     let result: AgentResult
     try {
-      result = await call(ADAPTERS[agent](), repairCallSpec(req, opts, agent))
+      const adapter = ADAPTERS[agent]()
+      const spec = repairCallSpec(req, opts, agent)
+      if (ring === null) {
+        result = await call(adapter, spec)
+      } else {
+        const keyed = await callWithKeys(ring, spec, (s) => call(adapter, s))
+        for (const k of keyed.passedOver) {
+          opts.notice?.(passedOverNotice(agent, ring.variable, k.position, k.cause))
+        }
+        if (keyed.exhausted || keyed.result === undefined) {
+          return { ok: false, note: `${agent}: ${noKeyLeft(ring)}` }
+        }
+        result = keyed.result
+      }
     } catch (e) {
       // agent-call rejects for a call it could not plan or set up (bad spec, temp
       // directory failure); see callAgent's @throws.

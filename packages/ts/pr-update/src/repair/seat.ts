@@ -7,6 +7,9 @@
  * to the executor, which checks the result as it does a headless one (see `Repair` in
  * ports.ts and `tryRepair` in update/execute.ts). A person who quits without a fix gets
  * the same `conflict` or `failed` as a headless repair that gave up.
+ *
+ * A seat is one session, so it gets one key: when the agent's key variable holds a list
+ * (`REPAIR_KEY_VARS`), the first key in it. Trying the next key is left to the person.
  */
 
 import { harnessArgv, makeTmuxHost, tmuxRunSessionName, type Host } from '@osdlc/agent-seat'
@@ -14,7 +17,9 @@ import { forwardedSignal, streamRunner } from '@osdlc/command-seam'
 
 import type { Repair } from '../ports.ts'
 import { UNSET_REPOSITORY_VARS } from '../update/execute.ts'
-import { SCRUBBED_ENV, repairBinary, type AgentRepairOptions } from './agents.ts'
+import { parseKeyList } from '@osdlc/agent-call'
+
+import { REPAIR_KEY_VARS, SCRUBBED_ENV, repairBinary, type AgentRepairOptions } from './agents.ts'
 import type { RepairAgent, RepairMode } from './names.ts'
 import { repairPrompt } from './prompt.ts'
 
@@ -22,7 +27,7 @@ import { repairPrompt } from './prompt.ts'
 export type RunInherited = (
   binary: string,
   argv: string[],
-  opts: { cwd: string; timeoutMs?: number },
+  opts: { cwd: string; timeoutMs?: number; env: Record<string, string | undefined> },
 ) => number
 
 /**
@@ -32,8 +37,23 @@ export type RunInherited = (
  */
 const SEAT_ENV = { ...SCRUBBED_ENV, ...UNSET_REPOSITORY_VARS }
 
+/**
+ * `agent`'s seat environment: {@link SEAT_ENV}, and the first key of its key variable when
+ * that holds a list, since the CLI would read the whole list as one key.
+ */
+export function seatEnv(
+  agent: RepairAgent,
+  env: NodeJS.ProcessEnv = process.env,
+): Record<string, string | undefined> {
+  const variable = REPAIR_KEY_VARS[agent]
+  const first = variable === undefined ? undefined : parseKeyList(env[variable])[0]
+  return variable === undefined || first === undefined
+    ? SEAT_ENV
+    : { ...SEAT_ENV, [variable]: first }
+}
+
 const runInherited: RunInherited = (binary, argv, opts) =>
-  streamRunner(binary).run(argv, { ...opts, env: SEAT_ENV }).exitCode
+  streamRunner(binary).run(argv, opts).exitCode
 
 /** What the attended modes reach outside the process; tests replace them. */
 export interface SeatDeps {
@@ -63,6 +83,7 @@ export function seatRepair(
         const argv = harnessArgv(agent, binary, prompt, {}, model)
         exitCode = (deps.run ?? runInherited)(binary, argv.slice(1), {
           cwd: req.worktree,
+          env: seatEnv(agent),
           ...(timeoutMs === undefined ? {} : { timeoutMs }),
         })
       } else {
@@ -80,7 +101,7 @@ export function seatRepair(
           binary,
           prompt,
           title: `pr-update #${req.pr}`,
-          env: SEAT_ENV,
+          env: seatEnv(agent),
           ...(opts.model ? { model: opts.model } : {}),
           focus: false,
           wait: { runId, ...(timeoutMs === undefined ? {} : { timeoutMs }) },

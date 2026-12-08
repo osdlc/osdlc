@@ -9,7 +9,7 @@ import type { Host, SessionRequest } from '@osdlc/agent-seat'
 
 import { prUpdateConfigSchema } from '../src/config.ts'
 import type { RepairRequest } from '../src/ports.ts'
-import { seatRepair } from '../src/repair/seat.ts'
+import { seatEnv, seatRepair } from '../src/repair/seat.ts'
 import { forwarded } from './support-signal.ts'
 
 vi.mock('@osdlc/command-seam', async (original) =>
@@ -52,11 +52,12 @@ describe('interactive mode', () => {
     const [binary, argv, opts] = run.mock.calls[0] as unknown as [
       string,
       string[],
-      { cwd: string; timeoutMs: number },
+      { cwd: string; timeoutMs: number; env: Record<string, string | undefined> },
     ]
     expect(binary).toBe('claude')
     expect(argv.at(-1)).toContain('repairing pull request #7')
-    expect(opts).toEqual({ cwd: '/work/tree', timeoutMs: 60_000 })
+    expect(opts).toMatchObject({ cwd: '/work/tree', timeoutMs: 60_000 })
+    expect(opts.env['GH_TOKEN']).toBe('')
   })
 
   test('a session that exits non-zero is a repair that gave up', async () => {
@@ -77,6 +78,20 @@ describe('interactive mode', () => {
       },
     )(request)
     expect(res).toEqual({ ok: false, note: 'claude: interrupted' })
+  })
+})
+
+describe('seatEnv', () => {
+  test('a key list gives the seat its first key', () => {
+    expect(seatEnv('claude', { ANTHROPIC_API_KEY: 'k1,k2' })['ANTHROPIC_API_KEY']).toBe('k1')
+    expect(seatEnv('codex', { OPENAI_API_KEY: ' k1\nk2' })['OPENAI_API_KEY']).toBe('k1')
+  })
+
+  test('no key, or an agent with no key variable, leaves the variable alone', () => {
+    expect(Object.hasOwn(seatEnv('claude', {}), 'ANTHROPIC_API_KEY')).toBe(false)
+    expect(Object.hasOwn(seatEnv('pi', { ANTHROPIC_API_KEY: 'k1,k2' }), 'ANTHROPIC_API_KEY')).toBe(
+      false,
+    )
   })
 })
 
