@@ -117,10 +117,11 @@ The files in [`examples/`](./examples) run as tests and use every export.
 - **content leaves**, in a section's `content`: `table({ columns, cells,
   minRows })`, `list({ everyItem, minItems })`, `code({ lang })` and
   `maxWords(n)`. A `content` record of leaves binds each one to a block by its
-  `^anchor` id. A leaf reads one block, so other blocks in the section are
-  allowed unless the section sets `extraBlocks: 'error'` (see
-  [Extra blocks](#extra-blocks)). A `list` or `table` leaf with `orNone`
-  accepts a `None.` paragraph in its place (see
+  `^anchor` id, or, with `label`, to the block after a label paragraph (see
+  [Labelled parts of a section](#labelled-parts-of-a-section)). A leaf reads
+  one block, so other blocks in the section are allowed unless the section
+  sets `extraBlocks: 'error'` (see [Extra blocks](#extra-blocks)). A `list`
+  or `table` leaf with `orNone` accepts a `None.` paragraph in its place (see
   [None in place of a list or table](#none-in-place-of-a-list-or-table)).
 - **rules**: `rule(id, fn)` on a section and `docRule(id, fn)` on the whole
   document, for checks a grammar cannot express. `requires`, `forbids` and
@@ -237,6 +238,58 @@ const doc = waivers.read('## Waivers\n\nN/A\n', ctx)
 
 In YAML the key is the same, inside the leaf: `list: { minItems: 1, orNone: true }`
 or `orNone: [None, N/A]`.
+
+### Labelled parts of a section
+
+A section often holds several parts, each a label paragraph followed by its
+own list or a one-line answer. With `label` on a leaf, the leaf reads the
+block after the section's first paragraph that starts with the label, so a
+`content` record can address each part without `^anchor` markers:
+
+```ts
+const research = contract({
+  body: sections(LENIENT, [
+    section('Evidence', {
+      content: {
+        sources: list({ label: 'Sources read', minItems: 1 }),
+        searches: list({ label: 'Searches that returned nothing', orNone: true }),
+      },
+    }),
+  ]),
+})
+
+const findings = research.validate(
+  '## Evidence\n\nSources read:\n\n- a ticket\n- a file\n\nSearches that returned nothing: None.\n',
+  ctx,
+).findings
+// findings is []
+```
+
+The paragraph and the label are compared trimmed, without a trailing `:`,
+ignoring case, after inline markup is flattened, so `**Sources read:**`
+matches `label: 'Sources read'`. When the paragraph goes on after the label's
+`:`, as `Searches that returned nothing: None.` does, the leaf reads the rest
+(`None.`) as a paragraph on that line, which `orNone` accepts. With no
+paragraph that has the label, or no block after it, the section gets
+`structure/block-missing`. The record key still names the entry: a table
+entry's typed-model field and the finding's context. Under
+`extraBlocks: 'error'` the label paragraph and the block it selects are both
+read, so neither is extra. `table`, `list` and `code` take `label`, and
+`maxWords(n, { label })` does too.
+
+In YAML, `label` sits inside the leaf:
+
+```yaml
+- section: Evidence
+  content:
+    sources:
+      list: { label: Sources read, minItems: 1 }
+    searches:
+      list: { label: Searches that returned nothing, orNone: true }
+```
+
+The [section content guide](./docs/guide/section-content.md#labelled-parts)
+has the details.
 
 ## YAML contracts
 

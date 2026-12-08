@@ -11,11 +11,15 @@
 //!   when it is the first section to match the slot (by any of the slot's spellings). A
 //!   later one is a duplicate, which the structure plane reports.
 //!
-//! The block a leaf checks is [`SectionNode::block_for`]: the block whose `^anchor` is a
-//! named leaf's record key, else the section's first block of a leaf kind. [`extra_blocks`]
-//! gives the blocks no leaf checks, which `extraBlocks: error` reports. [`reads_as_none`] says
-//! whether a paragraph stands in for a list or table leaf's block under its `orNone`.
+//! The block a leaf checks is [`leaf_block`]: for a leaf with a label, the block after the
+//! paragraph that starts with the label ([`label_rest`]), or the rest of that paragraph when
+//! the answer is on the same line; otherwise [`SectionNode::block_for`], the block whose
+//! `^anchor` is a named leaf's record key, else the section's first block of a leaf kind.
+//! [`extra_blocks`] gives the blocks no leaf checks, which `extraBlocks: error` reports; a
+//! label paragraph counts as checked by its leaf. [`reads_as_none`] says whether a paragraph
+//! stands in for a list or table leaf's block under its `orNone`.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use crate::contract::{LeafConfig, LeafSpec, SectionContent, SectionOpts, Spec};
@@ -148,21 +152,119 @@ pub(crate) fn bind_slots<'a>(nodes: &'a [SectionNode], slots: &[Slot<'_>]) -> Ve
         .collect()
 }
 
+/// Each leaf of `content` with its record key, `None` for a single leaf.
+pub(crate) fn content_leaves(content: &SectionContent) -> Vec<(Option<&str>, &LeafSpec)> {
+    match content {
+        SectionContent::Single(leaf) => vec![(None, leaf)],
+        SectionContent::Anchored(entries) => entries
+            .iter()
+            .map(|(key, leaf)| (Some(key.as_str()), leaf))
+            .collect(),
+    }
+}
+
+/// The block a leaf checks, as [`leaf_block`] finds it.
+pub(crate) struct LeafBlock<'a> {
+    /// the block the leaf checks, or `None` when there is none; an answer on a label
+    /// paragraph's own line is a paragraph that is not one of the section's blocks
+    pub(crate) block: Option<Cow<'a, BlockNode>>,
+    /// for a leaf with a label: the paragraph that starts with it, or `None` when the
+    /// section has none (always `None` for a leaf without a label)
+    pub(crate) label_paragraph: Option<&'a BlockNode>,
+}
+
+/// The block a leaf checks. `key` is a named leaf's record key, `None` for a single leaf.
+///
+/// A leaf with a label checks, after the section's first paragraph that starts with the
+/// label ([`label_rest`]), the next block of a leaf kind, skipping the same blocks a single
+/// leaf skips. When the paragraph goes on after the label and its `:` (`Searches: None.`),
+/// the leaf checks the rest instead: a paragraph at the label paragraph's position and
+/// range. Any other leaf checks [`SectionNode::block_for`]`(key)`.
+pub(crate) fn leaf_block<'a>(
+    node: &'a SectionNode,
+    key: Option<&str>,
+    leaf: &LeafSpec,
+) -> LeafBlock<'a> {
+    let Some(label) = leaf.label.as_deref() else {
+        return LeafBlock {
+            block: node.block_for(key).map(Cow::Borrowed),
+            label_paragraph: None,
+        };
+    };
+    for (i, b) in node.blocks.iter().enumerate() {
+        let BlockNode::Paragraph {
+            text, pos, range, ..
+        } = b
+        else {
+            continue;
+        };
+        let Some(rest) = label_rest(text, label) else {
+            continue;
+        };
+        let block = if rest.is_empty() {
+            node.blocks[i + 1..]
+                .iter()
+                .find(|b| b.leaf_kind().is_some())
+                .map(Cow::Borrowed)
+        } else {
+            Some(Cow::Owned(BlockNode::Paragraph {
+                text: rest,
+                anchor: None,
+                pos: *pos,
+                range: range.clone(),
+            }))
+        };
+        return LeafBlock {
+            block,
+            label_paragraph: Some(b),
+        };
+    }
+    LeafBlock {
+        block: None,
+        label_paragraph: None,
+    }
+}
+
+/// Whether paragraph text starts with `label`, and what follows it. Text and label are
+/// compared trimmed, without one trailing `:`, ignoring case. `Some("")` when the text is
+/// only the label (`Sources read` or `Sources read:`), the rest after the label's `:`,
+/// trimmed, when the text goes on (`Searches: None.` gives `None.`), and `None` when the
+/// text does not start with the label. A label that is empty once read this way matches
+/// nothing. The TS package decides the same.
+pub(crate) fn label_rest(text: &str, label: &str) -> Option<String> {
+    let want = label_key(label);
+    if want.is_empty() {
+        return None;
+    }
+    if label_key(text) == want {
+        return Some(String::new());
+    }
+    text.match_indices(':')
+        .find(|(i, _)| label_key(&text[..*i]) == want)
+        .map(|(i, _)| crate::js::trim(&text[i + 1..]).to_string())
+}
+
+/// Text as a label compares it: trimmed, one trailing `:` removed, trimmed again, lower case.
+fn label_key(text: &str) -> String {
+    let trimmed = crate::js::trim(text);
+    crate::js::trim(trimmed.strip_suffix(':').unwrap_or(trimmed)).to_lowercase()
+}
+
 /// The blocks of a section that no leaf of `content` checks and that
-/// [`counts_as_extra_block`] accepts, in document order. With no content, no block is
-/// checked, so every block counts.
+/// [`counts_as_extra_block`] accepts, in document order. A label paragraph is checked by
+/// its leaf. With no content, no block is checked, so every block counts.
 pub(crate) fn extra_blocks<'a>(
     node: &'a SectionNode,
     content: Option<&SectionContent>,
 ) -> Vec<&'a BlockNode> {
-    let checked: Vec<&BlockNode> = match content {
-        None => Vec::new(),
-        Some(SectionContent::Single(_)) => node.block_for(None).into_iter().collect(),
-        Some(SectionContent::Anchored(entries)) => entries
-            .iter()
-            .filter_map(|(anchor, _)| node.block_for(Some(anchor)))
-            .collect(),
-    };
+    let mut checked: Vec<&BlockNode> = Vec::new();
+    for (key, leaf) in content.map(content_leaves).unwrap_or_default() {
+        let found = leaf_block(node, key, leaf);
+        if let Some(Cow::Borrowed(block)) = found.block {
+            checked.push(block);
+        }
+        checked.extend(found.label_paragraph);
+    }
     node.blocks
         .iter()
         .filter(|b| !checked.iter().any(|c| std::ptr::eq(*c, *b)) && counts_as_extra_block(b))
@@ -215,10 +317,12 @@ fn none_key(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contract::ListConfig;
     use crate::contract::{
         AnyOrderOpts, any_order, any_order_with, one_of, optional, section, section_with,
     };
     use crate::finding::SourcePos;
+    use crate::parse::parse_document;
 
     fn node(name: &str) -> SectionNode {
         SectionNode::new(name, 2, SourcePos::line(1))
@@ -296,5 +400,91 @@ mod tests {
                 (2, "V", true, true, None), // optional() around the group
             ]
         );
+    }
+
+    #[test]
+    fn label_rest_matches_the_label_with_or_without_its_colon_in_any_case() {
+        for text in ["Sources read:", "Sources read", "  sources READ :  "] {
+            assert_eq!(
+                label_rest(text, "Sources read"),
+                Some(String::new()),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            label_rest("Sources read:", "Sources read:"),
+            Some(String::new())
+        );
+        assert_eq!(
+            label_rest(
+                "Searches that returned nothing: None.",
+                "Searches that returned nothing"
+            ),
+            Some("None.".to_string())
+        );
+        assert_eq!(
+            label_rest("Note: see: below", "Note: see"),
+            Some("below".to_string())
+        );
+        assert_eq!(
+            label_rest("Note: see: below", "Note"),
+            Some("see: below".to_string())
+        );
+        assert_eq!(label_rest("Sources read more:", "Sources read"), None);
+        assert_eq!(label_rest("Sources", "Sources read"), None);
+        assert_eq!(label_rest("Sources read - a", "Sources read"), None);
+        assert_eq!(label_rest("", ":"), None);
+        assert_eq!(label_rest(": x", ""), None);
+    }
+
+    #[test]
+    fn a_labelled_leaf_reads_the_block_after_its_label_paragraph() {
+        let tree = parse_document(
+            "## S\n\nIntro.\n\nSources read:\n\n<!-- c -->\n\n- a\n\nSearches: None.\n\nLast:\n",
+        );
+        let node = &tree.root.sections[0];
+        let list = |label: &str| LeafSpec::list_with(ListConfig::default()).labelled(label);
+
+        let sources = leaf_block(node, Some("sources"), &list("Sources read"));
+        assert_eq!(
+            sources.block.as_deref().map(BlockNode::kind_name),
+            Some("list")
+        );
+        assert_eq!(sources.label_paragraph.map(|b| b.pos().line), Some(5));
+
+        // An answer on the label line is a paragraph of its own at the label's line.
+        let searches = leaf_block(node, None, &list("searches"));
+        let Some(BlockNode::Paragraph { text, pos, .. }) = searches.block.as_deref() else {
+            panic!("expected a paragraph")
+        };
+        assert_eq!((text.as_str(), pos.line), ("None.", 11));
+        assert!(matches!(searches.block, Some(Cow::Owned(_))));
+
+        // No label paragraph, or nothing after it, is no block.
+        let missing = leaf_block(node, None, &list("Missing"));
+        assert!(missing.block.is_none() && missing.label_paragraph.is_none());
+        let last = leaf_block(node, None, &LeafSpec::code().labelled("Last"));
+        assert!(last.block.is_none());
+        assert_eq!(last.label_paragraph.map(|b| b.pos().line), Some(13));
+
+        // A leaf without a label reads `block_for`.
+        assert!(std::ptr::eq(
+            leaf_block(node, None, &LeafSpec::list())
+                .block
+                .unwrap()
+                .as_ref(),
+            node.block_for(None).unwrap()
+        ));
+
+        // extra_blocks leaves out the label paragraphs and the blocks they select.
+        let content = SectionContent::Anchored(vec![
+            ("sources".into(), list("Sources read")),
+            ("searches".into(), list("Searches")),
+        ]);
+        let extra: Vec<u32> = extra_blocks(node, Some(&content))
+            .iter()
+            .map(|b| b.pos().line)
+            .collect();
+        assert_eq!(extra, vec![3, 13]);
     }
 }

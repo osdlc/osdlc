@@ -317,13 +317,15 @@ export interface LevelOpts {
 export interface SectionOpts {
   /** Whether the section may be absent. `optional(section(...))` does the same. */
   optional?: boolean
-  /** The block the section must hold: one leaf, or leaves bound by `^anchor` id. */
+  /**
+   * The block the section must hold: one leaf, or a record of leaves, each bound to the block
+   * with its key's `^anchor` id, or, for a leaf with `label`, to the block after its label.
+   */
   content?: LeafSpec | Record<string, LeafSpec>
   /**
    * `"error"` reports each block of the section that no `content` leaf reads
-   * (`structure/extra-block`): with one leaf, every block after the first; with a record of
-   * leaves, every block that does not carry one of the record's anchors; with no `content`,
-   * every block. `"ignore"` (the default) allows them.
+   * (`structure/extra-block`): every block other than the ones the leaves read and their label
+   * paragraphs; with no `content`, every block. `"ignore"` (the default) allows them.
    */
   extraBlocks?: 'ignore' | 'error'
   /** The grammar of the section's child sections. */
@@ -579,8 +581,8 @@ export interface SectionGroup {
 }
 
 /**
- * A heading section in the typed model. A `content` record of `^anchor`-bound tables also
- * appears as fields named by anchor, for example `doc.body.decision.components`.
+ * A heading section in the typed model. Each table leaf of a `content` record also appears as a
+ * field named by its record key, for example `doc.body.decision.components`.
  *
  * `LI` is the list item type: `ListItem`, or the output of a transforming `everyItem` schema
  * when the section's only content is that list leaf.

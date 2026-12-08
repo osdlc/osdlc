@@ -22,8 +22,11 @@ returns findings, each with a finding id, a level and a line number.
   `structure/duplicate-section`. Like the TypeScript `anyOrder()`, which
   throws, it panics on a member that is not a section or an optional section,
   or that is repeatable.
-- A content leaf reads one block of its section: the first, or the one with
-  its `^anchor`. `extraBlocks: error` on a section (`SectionOpts::extra_blocks`
+- A content leaf reads one block of its section: the first, the one with
+  its `^anchor`, or, with `label` (`LeafSpec::label`, set with
+  `LeafSpec::labelled`), the block after the paragraph that starts with the
+  label, such as `Sources read:`. When that paragraph goes on after the
+  label's `:` (`Searches: None.`), the leaf reads the rest. `extraBlocks: error` on a section (`SectionOpts::extra_blocks`
   set to `ExtraBlocks::Error`) reports every other block as
   `structure/extra-block`. `orNone` on a list or table leaf (`or_none` on
   `ListConfig` and `TableConfig`) accepts a paragraph such as `None.` in place
