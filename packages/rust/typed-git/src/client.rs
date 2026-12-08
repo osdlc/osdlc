@@ -356,9 +356,7 @@ impl Git {
             work_tree: None,
             ..self.clone()
         };
-        for var in crate::REPOSITORY_VARS {
-            git.call.env.insert(var.into(), None);
-        }
+        git.call.env.extend(crate::env::unset_repository_vars());
         git
     }
 

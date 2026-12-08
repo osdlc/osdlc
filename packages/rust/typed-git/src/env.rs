@@ -41,6 +41,12 @@ pub const REPOSITORY_VARS: [&str; 7] = [
     "GIT_CEILING_DIRECTORIES",
 ];
 
+/// Each of [`REPOSITORY_VARS`] with no value, which unsets it. The twin's
+/// `unsetRepositoryVars`.
+pub(crate) fn unset_repository_vars() -> impl Iterator<Item = (OsString, Option<OsString>)> {
+    REPOSITORY_VARS.iter().map(|v| (OsString::from(v), None))
+}
+
 /// A runner that runs `R` with every one of [`REPOSITORY_VARS`] unset in each
 /// child, so git finds the repository from the directory it runs in. A value
 /// the call sets itself, such as its own `GIT_CEILING_DIRECTORIES`, still
@@ -75,11 +81,10 @@ impl<R: CommandRunner> WithoutRepositoryVars<R> {
 
     fn options(opts: &RunOptions) -> RunOptions {
         let mut opts = opts.clone();
-        let unset = || REPOSITORY_VARS.iter().map(|v| (OsString::from(v), None));
         match &mut opts.env {
-            EnvMode::Inherit => opts.env = EnvMode::Extend(unset().collect()),
+            EnvMode::Inherit => opts.env = EnvMode::Extend(unset_repository_vars().collect()),
             EnvMode::Extend(vars) => {
-                for (name, none) in unset() {
+                for (name, none) in unset_repository_vars() {
                     vars.entry(name).or_insert(none);
                 }
             }
