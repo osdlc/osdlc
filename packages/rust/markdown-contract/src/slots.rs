@@ -12,8 +12,8 @@
 //!   later one is a duplicate, which the structure plane reports.
 //!
 //! The block a leaf checks is [`SectionNode::block_for`]: the block whose `^anchor` is a
-//! named leaf's record key, else the section's first block. [`extra_blocks`] gives the
-//! blocks no leaf checks, which `extraBlocks: error` reports. [`reads_as_none`] says
+//! named leaf's record key, else the section's first block of a leaf kind. [`extra_blocks`]
+//! gives the blocks no leaf checks, which `extraBlocks: error` reports. [`reads_as_none`] says
 //! whether a paragraph stands in for a list or table leaf's block under its `orNone`.
 
 use std::collections::HashSet;
@@ -169,13 +169,20 @@ pub(crate) fn extra_blocks<'a>(
         .collect()
 }
 
-/// Whether a block that no leaf checks is reported under `extraBlocks: error`.
+/// Whether a block that no leaf checks is reported under `extraBlocks: error`. Content a
+/// reader sees counts. HTML (most often a comment), a thematic break and footnote definitions
+/// do not: they are markup around the content, and footnotes gather in the document's last
+/// section.
 pub(crate) fn counts_as_extra_block(block: &BlockNode) -> bool {
     match block {
         BlockNode::Table { .. }
         | BlockNode::List { .. }
         | BlockNode::Code { .. }
-        | BlockNode::Paragraph { .. } => true,
+        | BlockNode::Paragraph { .. }
+        | BlockNode::Quote { .. } => true,
+        BlockNode::Html { .. }
+        | BlockNode::ThematicBreak { .. }
+        | BlockNode::FootnoteDefinition { .. } => false,
     }
 }
 

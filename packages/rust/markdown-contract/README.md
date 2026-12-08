@@ -32,7 +32,8 @@ returns findings, each with a finding id, a level and a line number.
   glob and return the findings and an exit code (0 when no finding has level
   `error`, 1 otherwise).
 - `parse_document` gives the document tree the checks read. Every section
-  and block carries its byte range in the body.
+  and block carries its byte range in the body, and every top-level node but
+  a heading is a block.
 - `select` picks part of a note the way an Obsidian link fragment does:
   `#Heading`, `#Parent#Child` and `#^block-id`.
 - The crate never changes the documents it checks.
@@ -124,6 +125,41 @@ The document tree is a different view: there the first H1 is the title, not
 a section. Its `SectionNode::range` and `BlockNode::range()` are byte ranges
 in `DocTree::body` too.
 
+## The parse tree
+
+`parse_document` returns a `DocTree`. Each section's `blocks` hold every
+top-level node under its heading, in order, except headings: the four kinds
+a content leaf can name (`BlockNode::leaf_kind` gives the `BlockKind`:
+table, list, code, paragraph) and the kinds no leaf can name, which never
+carry an anchor: `Quote` (its paragraphs' text joined by a space), `Html`
+(as written), `ThematicBreak` and `FootnoteDefinition`. A leaf without an
+anchor checks the first block of a leaf kind, so a comment or a quote before
+a list does not hide it. `requires` and `forbids` read a quote's and a
+footnote's text as they read a paragraph's.
+
+A `List` block has a `marker` (`ListMarker`: the bullet `-`, `*`, `+`, or
+the delimiter `.`, `)`). Each `ListItem` has `text` (its paragraphs,
+flattened), `raw` (its source after the marker and checkbox, as written,
+without the indentation that continues it), `checked` and `items` (the items
+of the lists nested in it):
+
+```rust
+use markdown_contract::{BlockNode, ListMarker, parse_document};
+
+let tree = parse_document("## Log\n\n<!-- todo -->\n\n+ **2026-12-02**: shipped\n  + nested\n");
+let blocks = &tree.root.sections[0].blocks;
+assert_eq!(blocks[0].kind_name(), "html");
+let BlockNode::List { marker, items, .. } = &blocks[1] else { unreachable!() };
+assert_eq!(*marker, ListMarker::Plus);
+assert_eq!(items[0].text, "2026-12-02: shipped");
+assert_eq!(items[0].raw, "**2026-12-02**: shipped\n+ nested");
+assert_eq!(items[0].items[0].raw, "nested");
+
+// A section's own source is its byte range in the body.
+let section = &tree.root.sections[0];
+assert!(tree.body[section.range.clone()].starts_with("## Log\n"));
+```
+
 ## Parity with the TypeScript package
 
 Both packages run one conformance suite,
@@ -193,6 +229,11 @@ trimming), which follow JavaScript.
   An unknown key gets no "did you mean" suggestion.
 - Globs in a config cover the common subset of picomatch (`*`, `**`, `?`,
   `[...]`, `{a,b}`), through `globset`.
+- No block for a link reference definition (`[x]: https://example.com`).
+  comrak resolves the definition while it parses and keeps no node for it,
+  so the TypeScript package's `definition` block has no counterpart. Nothing
+  a contract checks reads one: a leaf skips it, text checks do not read it,
+  and a `^id` alone after one binds to the section in both.
 
 ## Stability
 

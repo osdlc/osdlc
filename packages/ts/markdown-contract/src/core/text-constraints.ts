@@ -7,19 +7,19 @@
  * The matching itself is in `text-match.ts`. The builders choose the text to match:
  *
  *   - `requires(specs)` and `forbids(specs)` return a section `Rule`. The text is every block
- *     (prose, list items, table cells, code) of the section and its subsections, placed on its
- *     source line, so a `forbids` hit reports the real line (and no column, since the rebuilt
- *     line's columns are not source columns). The `scopeKey` is the section's
- *     lowerCamelCase key. A `requires` miss or a count problem is placed on the section heading.
+ *     (prose, list items, table cells, code, quotes, footnotes) of the section and its
+ *     subsections, placed on its source line, so a `forbids` hit reports the real line (and no
+ *     column, since the rebuilt line's columns are not source columns). The `scopeKey` is the
+ *     section's lowerCamelCase key. A `requires` miss or a count problem is placed on the section heading.
  *   - `textRule({ requires?, forbids? })` returns a `DocRule` over the whole document. Its text
  *     is built the same way from `tree.root`, so a `forbids` hit reports the real line. The
  *     `scopeKey` is `"doc"`. A `requires` miss has no position.
  *
- * The text includes the paragraphs, list items, table cells and code blocks in
- * `SectionNode.blocks`. It does not include blockquotes, nested list items, heading text or raw
- * HTML (such as a comment), because `parse()` makes no block for them. A `forbids` aimed at one
- * of those finds nothing. "Whole document" means every section's blocks, including those under
- * the H1.
+ * The text includes the paragraphs, list items, table cells, code blocks, block quotes and
+ * footnote definitions in `SectionNode.blocks`, each paragraph of a quote or footnote on its own
+ * line. It does not include nested list items, heading text, HTML (such as a comment), thematic
+ * breaks or link reference definitions. A `forbids` aimed at one of those finds nothing. "Whole
+ * document" means every section's blocks, including those under the H1.
  *
  * A `requires` entry whose bounds mean absence (`max: 0`, or `max < min`) is an error when the
  * contract is built. Use `forbids` for that. A `forbids` entry with a negative `max` is an error
@@ -29,7 +29,7 @@
  */
 import { toCamelKey } from './camel.js'
 import { ContractBuildError } from './grammar.js'
-import { codeTextLine } from './projection.js'
+import { blockTextLines, codeTextLine } from './projection.js'
 import type { TextKind, TextMatchResult, TextMatchSpec } from './text-match.js'
 import { buildTextFindings, countBoundProblem, matchText } from './text-match.js'
 import type { BlockNode, Ctx, Doc, DocRule, DocTree, Finding, Rule, SectionNode } from './types.js'
@@ -111,12 +111,20 @@ function placeBlock(buf: LineBuffer, block: BlockNode): void {
         buf.place(block.rowPos(i).line, row.join(' '))
       })
       break
+    case 'quote':
+    case 'footnoteDefinition':
+      for (const part of blockTextLines(block)) buf.place(part.line, part.text)
+      break
+    case 'html':
+    case 'thematicBreak':
+    case 'definition':
+      break
   }
 }
 
 /**
- * The text of every block (prose, list items, table cells, code) in this section and its
- * subsections, each on its source line. It reads the `SectionNode`, not the `SectionView`,
+ * The text of every block (prose, list items, table cells, code, quotes, footnotes) in this
+ * section and its subsections, each on its source line. It reads the `SectionNode`, not the `SectionView`,
  * because the node has each block's position, so a `forbids` hit reports the real line.
  */
 function sectionScopeText(node: SectionNode): string {

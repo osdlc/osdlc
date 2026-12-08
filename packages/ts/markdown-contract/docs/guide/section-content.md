@@ -51,8 +51,9 @@ section('Releases', {
 
 What counts as extra:
 
-- **One leaf:** every block after the first. The first block is never extra,
-  even when it is of the wrong kind; that is `structure/block-kind`.
+- **One leaf:** every block except the one the leaf reads, the first table,
+  list, code block or paragraph. That block is never extra, even when it is of
+  the wrong kind; that is `structure/block-kind`.
 - **A `content` record:** every block that carries none of the record's
   anchors.
 - **No `content`:** every block. Use this for a section that must hold only
@@ -65,6 +66,10 @@ What counts as extra:
       - section: Part
         minContains: 0
   ```
+
+Only content a reader sees is counted: tables, lists, code blocks, paragraphs
+and block quotes. HTML (most often a comment), thematic breaks and link or
+footnote definitions are never extra.
 
 `extraBlocks` goes on a `section` or a `oneOf`, in code and in YAML. It does
 not reach into subsections: each one sets its own.

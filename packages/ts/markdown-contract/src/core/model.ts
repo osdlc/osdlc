@@ -33,6 +33,7 @@ import { createParsedValues, type ParsedValues } from './parsed-values.js'
 import { bindSlots, isLeafSpec, pickBlock, readsAsNone, type Slot, slotsOf } from './slots.js'
 import type {
   BlockNode,
+  LeafBlockNode,
   BlockView,
   CodeView,
   ContractDef,
@@ -149,7 +150,7 @@ function paragraphView(node: Extract<BlockNode, { kind: 'paragraph' }>): Paragra
 }
 
 /** The `BlockView` for a `BlockNode`. */
-function blockView(node: BlockNode, values: ParsedValues): BlockView {
+function blockView(node: LeafBlockNode, values: ParsedValues): BlockView {
   switch (node.kind) {
     case 'table':
       return tableView(node, values)
@@ -234,7 +235,7 @@ function sectionView(
     tables,
     lists,
     byAnchor(id: string): BlockView | undefined {
-      const block = node.blocks.find((b) => b.anchor === id)
+      const block = pickBlock(node, id)
       return block ? blockView(block, values) : undefined
     },
     // The same kind of group as `doc.body`, sorted by this section's `children` grammar.
@@ -299,7 +300,7 @@ function emptyTable(at: BlockNode, leaf: LeafSpec): TableBlock {
 /** A list block with no items, at the paragraph that stands for it. */
 function emptyList(at: BlockNode, leaf: LeafSpec): ListBlock {
   const ordered = (leaf.config as { ordered?: boolean } | undefined)?.ordered ?? false
-  return { kind: 'list', ordered, items: [], pos: at.pos }
+  return { kind: 'list', ordered, marker: ordered ? '.' : '-', items: [], pos: at.pos }
 }
 
 // ── SectionNode[] to SectionGroup ──────────────────────
@@ -430,9 +431,9 @@ function bindDeclaredElement(
 /**
  * The `TableView` a section's key returns instead of the `SectionView`, or `undefined`. This
  * applies when the section's `content` is one `table(...)` leaf and the block that leaf checks
- * (`pickBlock`: the section's first block) is a table, or a paragraph its `orNone` accepts, so
- * the key holds the table the content plane validated (or the empty table), whatever other
- * tables follow it.
+ * (`pickBlock`: the section's first block of a leaf kind) is a table, or a paragraph its `orNone`
+ * accepts, so the key holds the table the content plane validated (or the empty table), whatever
+ * other tables follow it.
  */
 function promotedTable(
   node: SectionNode,
@@ -441,7 +442,7 @@ function promotedTable(
 ): TableView | undefined {
   if (!opts || opts.content === undefined) return undefined
   if (!isLeafSpec(opts.content) || opts.content.kind !== 'table') return undefined
-  // The first block is a table or reads as one, so it is the first of `view.tables`.
+  // The first leaf block is a table or reads as one, so it is the first of `view.tables`.
   const first = pickBlock(node, undefined)
   if (!first) return undefined
   return first.kind === 'table' || readsAsNone(first, opts.content) ? view.tables[0] : undefined
@@ -491,7 +492,7 @@ export function buildModel<F, B>(
 /** Searches the section tree, depth first, for a block with anchor `id`. */
 function findAnchor(nodes: SectionNode[], id: string, values: ParsedValues): BlockView | undefined {
   for (const node of nodes) {
-    const block = node.blocks.find((b) => b.anchor === id)
+    const block = pickBlock(node, id)
     if (block) return blockView(block, values)
     const nested = findAnchor(node.sections, id, values)
     if (nested) return nested

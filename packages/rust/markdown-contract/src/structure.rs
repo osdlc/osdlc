@@ -830,7 +830,7 @@ fn run_section_checks(
                         "structure/extra-block",
                         format!(
                             "{} in section ‘{}’ is not declared in its content",
-                            block.kind(),
+                            block.kind_name(),
                             node.name
                         ),
                     )
@@ -895,7 +895,7 @@ fn kind_gate(
         );
         return;
     };
-    if candidate.kind() != expected && !reads_as_none(candidate, leaf) {
+    if candidate.leaf_kind() != Some(expected) && !reads_as_none(candidate, leaf) {
         out.push(
             ctx.finding(
                 FindingSpec::new(
@@ -903,7 +903,7 @@ fn kind_gate(
                     format!(
                         "block in section ‘{}’ is a {}; expected a {expected}",
                         node.name,
-                        candidate.kind()
+                        candidate.kind_name()
                     ),
                 )
                 .pos(candidate.pos())

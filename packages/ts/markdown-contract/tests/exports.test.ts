@@ -95,8 +95,8 @@ const EXAMPLE_FILES = readdirSync(join(PACKAGE_DIR, 'examples'))
 test('the entries export the names this test lists', () => {
   const sizes = Object.fromEntries([...BY_ENTRY].map(([spec, m]) => [spec, m.size]))
   expect(sizes).toEqual({
-    [PACKAGE_NAME]: 93,
-    [`${PACKAGE_NAME}/core`]: 89,
+    [PACKAGE_NAME]: 97,
+    [`${PACKAGE_NAME}/core`]: 93,
     [`${PACKAGE_NAME}/declarative`]: 11,
     [`${PACKAGE_NAME}/declarative/compile`]: 3,
     [`${PACKAGE_NAME}/cli`]: 2,

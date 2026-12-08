@@ -95,7 +95,7 @@ fn validate_leaf(
         return; // structure/block-missing
     };
     // structure/block-kind, or a paragraph that `or_none` accepts, which has no data to check
-    if block.kind() != leaf.kind {
+    if block.leaf_kind() != Some(leaf.kind) {
         return;
     }
     let leaf_hint = leaf.description.as_deref().or(section_hint);

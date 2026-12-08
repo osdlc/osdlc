@@ -4,7 +4,9 @@
  *
  * - Headings become a tree of `SectionNode`s: H1 is the document title, H2s are the top-level
  *   sections, deeper headings nest by depth.
- * - Blocks become `BlockNode`s with flattened text and a source position.
+ * - Every other top-level node becomes a `BlockNode` with flattened text and a source position:
+ *   the four leaf kinds (table, list, code, paragraph) and the kinds no leaf can name (block
+ *   quote, HTML, thematic break, link reference definition, footnote definition).
  * - The frontmatter keeps the source line of each key (`lineForPath`).
  * - `^anchor` ids bind to their block or section. `[[wikilinks]]` and `![[embeds]]` stay as text.
  *
@@ -16,7 +18,9 @@
  *   list item is never lifted out.
  */
 import type {
+  Blockquote,
   Code,
+  FootnoteDefinition,
   List as MdList,
   ListItem as MdListItem,
   Paragraph,
@@ -38,7 +42,9 @@ import type {
   BlockNode,
   DocTree,
   InlineSpan,
+  LeafBlockNode,
   ListItem,
+  ListMarker,
   MicromarkExtension,
   ParseOptions,
   SectionNode,
@@ -172,6 +178,69 @@ function flattenListItem(item: MdListItem): string {
 }
 
 /**
+ * The width of `line` up to index `end`, with a tab advancing to the next multiple of 4 as
+ * CommonMark counts it.
+ */
+function indentWidth(line: string, end: number): number {
+  let width = 0
+  for (let i = 0; i < end; i++) width = line[i] === '\t' ? width + 4 - (width % 4) : width + 1
+  return width
+}
+
+/**
+ * `line` without the whitespace that fills its first `width` columns. A tab that reaches past
+ * `width` leaves the columns past it as spaces.
+ */
+function stripIndent(line: string, width: number): string {
+  let used = 0
+  let i = 0
+  while (used < width && i < line.length && (line[i] === ' ' || line[i] === '\t')) {
+    used = line[i] === '\t' ? used + 4 - (used % 4) : used + 1
+    i++
+  }
+  return ' '.repeat(Math.max(0, used - width)) + line.slice(i)
+}
+
+/**
+ * A list item's source after its marker and task checkbox (see `ListItem.raw`). The content
+ * column follows CommonMark: the marker, then one to four spaces; with five or more, or none
+ * before the line ends, the content starts one column past the marker.
+ */
+function listItemRaw(item: MdListItem, source: string): string {
+  const start = item.position?.start.offset
+  const end = item.position?.end.offset
+  if (start === undefined || end === undefined) return ''
+  const lineStart = source.lastIndexOf('\n', start - 1) + 1
+  const lineEnd = source.indexOf('\n', start)
+  const firstLine = source
+    .slice(lineStart, lineEnd === -1 ? source.length : lineEnd)
+    .replace(/\r$/, '')
+
+  let i = start - lineStart
+  while (/[0-9]/.test(firstLine[i] ?? '')) i++
+  i++ // the bullet, or the delimiter after the number
+  const markerEnd = i
+  while (firstLine[i] === ' ' || firstLine[i] === '\t') i++
+  const gap = indentWidth(firstLine, i) - indentWidth(firstLine, markerEnd)
+  const blankStart = i >= firstLine.length
+  if (blankStart || gap > 4) i = markerEnd + (blankStart ? 0 : 1)
+  const width = indentWidth(firstLine, markerEnd) + (blankStart || gap > 4 ? 1 : gap)
+
+  let first = firstLine.slice(i)
+  if (item.checked === true || item.checked === false) {
+    first = first.replace(/^\[[ xX]\][ \t]*/, '')
+  }
+  const rest = source
+    .slice(lineEnd === -1 ? end : lineEnd + 1, end)
+    .split('\n')
+    .map((line) => stripIndent(line.replace(/\r$/, ''), width))
+  const lines = lineEnd === -1 || lineEnd >= end ? [first] : [first, ...rest]
+  if (lines[0] === '') lines.shift()
+  while (lines.length > 0 && lines[lines.length - 1]!.trim() === '') lines.pop()
+  return lines.join('\n')
+}
+
+/**
  * The paragraph blocks and list items whose inline content ends in a plain `text` node. Only
  * these can carry a `^block-id`: flattening drops the backticks and link brackets, so a `^id` at
  * the end of inline code (`` `git log ^main` ``) or link text would otherwise read as an anchor
@@ -237,21 +306,113 @@ function projectCode(node: Code, source: string): Extract<BlockNode, { kind: 'co
   return block
 }
 
-/** A `list` BlockNode for a `list` node. Each task list item keeps its `checked` state. */
-function projectList(node: MdList): Extract<BlockNode, { kind: 'list' }> {
-  const items: ListItem[] = node.children.map((li) => {
-    const item: ListItem = { text: flattenListItem(li), pos: posOf(li) }
-    if (li.checked === true || li.checked === false) item.checked = li.checked
-    if (listItemEndsInText(li)) anchorable.add(item)
-    return item
-  })
-
+/**
+ * A `list` BlockNode for a `list` node. Each task list item keeps its `checked` state, and each
+ * item holds the items of the lists nested in it.
+ */
+function projectList(node: MdList, source: string): Extract<BlockNode, { kind: 'list' }> {
+  const ordered = node.ordered === true
   return {
     kind: 'list',
-    ordered: node.ordered === true,
-    items,
+    ordered,
+    marker: listMarker(node, source, ordered),
+    items: node.children.map((li) => projectListItem(li, source)),
     pos: posOf(node),
   }
+}
+
+/** A `ListItem` for a `listItem` node, with the items of the lists nested directly in it. */
+function projectListItem(li: MdListItem, source: string): ListItem {
+  const item: ListItem = {
+    text: flattenListItem(li),
+    raw: listItemRaw(li, source),
+    items: [],
+    pos: posOf(li),
+  }
+  if (li.checked === true || li.checked === false) item.checked = li.checked
+  for (const child of li.children) {
+    if (child.type === 'list') {
+      for (const nested of child.children) item.items.push(projectListItem(nested, source))
+    }
+  }
+  if (listItemEndsInText(li)) anchorable.add(item)
+  return item
+}
+
+/**
+ * A list's marker, read from the source at its first item, since mdast does not keep it: the
+ * bullet of an unordered list, or the delimiter after the number of an ordered one. Every item
+ * of one list has the same marker; a different one starts a new list.
+ */
+function listMarker(node: MdList, source: string, ordered: boolean): ListMarker {
+  const start = node.children[0]?.position?.start.offset ?? node.position?.start.offset
+  let i = start ?? source.length
+  while (ordered && /[0-9]/.test(source[i] ?? '')) i++
+  const ch = source[i]
+  if (ordered) return ch === ')' ? ')' : '.'
+  return ch === '*' || ch === '+' ? ch : '-'
+}
+
+/**
+ * The text of every paragraph in `nodes`, at any depth (in nested quotes and list items too),
+ * each with the line it starts on. A paragraph with no text, such as one holding only an
+ * image, is left out.
+ */
+function paragraphTexts(nodes: readonly RootContent[]): { line: number; text: string }[] {
+  const out: { line: number; text: string }[] = []
+  const visit = (list: readonly RootContent[]): void => {
+    for (const n of list) {
+      if (n.type === 'paragraph') {
+        const text = flattenInline(n.children).trim()
+        if (text !== '') out.push({ line: posOf(n).line, text })
+      } else if ('children' in n && Array.isArray(n.children)) {
+        visit(n.children as RootContent[])
+      }
+    }
+  }
+  visit(nodes)
+  return out
+}
+
+/** Each paragraph's start line and text, for the quotes and footnotes `parse()` built. */
+const paragraphLines = new WeakMap<object, { line: number; text: string }[]>()
+
+/**
+ * The text of a quote or footnote definition, one piece per paragraph, each with the line it
+ * starts on, so a text check can place it on its own source line. A block `parse()` did not
+ * build gives its whole `text` on its first line.
+ */
+export function blockTextLines(
+  block: Extract<BlockNode, { kind: 'quote' | 'footnoteDefinition' }>,
+): { line: number; text: string }[] {
+  return paragraphLines.get(block) ?? [{ line: block.pos.line, text: block.text }]
+}
+
+/** A `quote` BlockNode for a `blockquote` node. */
+function projectQuote(node: Blockquote): Extract<BlockNode, { kind: 'quote' }> {
+  const parts = paragraphTexts(node.children)
+  const block: Extract<BlockNode, { kind: 'quote' }> = {
+    kind: 'quote',
+    text: parts.map((p) => p.text).join(' '),
+    pos: posOf(node),
+  }
+  paragraphLines.set(block, parts)
+  return block
+}
+
+/** A `footnoteDefinition` BlockNode for a `footnoteDefinition` node. */
+function projectFootnote(
+  node: FootnoteDefinition,
+): Extract<BlockNode, { kind: 'footnoteDefinition' }> {
+  const parts = paragraphTexts(node.children)
+  const block: Extract<BlockNode, { kind: 'footnoteDefinition' }> = {
+    kind: 'footnoteDefinition',
+    label: node.label ?? node.identifier,
+    text: parts.map((p) => p.text).join(' '),
+    pos: posOf(node),
+  }
+  paragraphLines.set(block, parts)
+  return block
 }
 
 /**
@@ -316,8 +477,8 @@ function projectTable(
 }
 
 /**
- * The `BlockNode` for one top-level node, or `null` for a node that is not a block kind
- * (a blockquote, a thematic break, HTML and so on). `buildTree` handles headings.
+ * The `BlockNode` for one top-level node, or `null` for a node of a type mdast and GFM do not
+ * define. `buildTree` handles headings and the frontmatter.
  */
 function projectBlock(node: RootContent, source: string): BlockNode | null {
   switch (node.type) {
@@ -326,12 +487,38 @@ function projectBlock(node: RootContent, source: string): BlockNode | null {
     case 'code':
       return projectCode(node, source)
     case 'list':
-      return projectList(node)
+      return projectList(node, source)
     case 'table':
       return projectTable(node, source).block
+    case 'blockquote':
+      return projectQuote(node)
+    case 'html':
+      return { kind: 'html', value: node.value, pos: posOf(node) }
+    case 'thematicBreak':
+      return { kind: 'thematicBreak', pos: posOf(node) }
+    case 'definition':
+      return {
+        kind: 'definition',
+        label: node.label ?? node.identifier,
+        url: node.url,
+        title: node.title ?? null,
+        pos: posOf(node),
+      }
+    case 'footnoteDefinition':
+      return projectFootnote(node)
     default:
       return null
   }
+}
+
+/** True for a block of one of the four kinds a content leaf can name. */
+export function isLeafBlock(block: BlockNode): block is LeafBlockNode {
+  return (
+    block.kind === 'table' ||
+    block.kind === 'list' ||
+    block.kind === 'code' ||
+    block.kind === 'paragraph'
+  )
 }
 
 // ── The section tree (flat headings to nested SectionNodes) ──────────────
@@ -349,9 +536,9 @@ function newSection(name: string, depth: number, pos: SourcePos): SectionNode {
  * - H3 and deeper nest under the nearest section of smaller depth. A skipped level keeps its
  *   true `depth`. Nothing is inserted.
  * - Other top-level nodes go into the current section's `blocks`.
- * - A `^block-id` binds to the block it ends (`BlockNode.anchor`). A standalone one binds to
- *   the block before it, or to the section (`SectionNode.anchors`) when there is no such block,
- *   that block already has an anchor, or the node before it is not a block kind.
+ * - A `^block-id` binds to the paragraph or list it ends (`BlockNode.anchor`). A standalone one
+ *   binds to the block before it, or to the section (`SectionNode.anchors`) when there is no
+ *   such block, that block already has an anchor, or it is not of a leaf kind.
  */
 function buildTree(
   root: Root,
@@ -396,8 +583,9 @@ function attachSection(stack: SectionNode[], child: SectionNode): void {
 }
 
 /**
- * The sections whose last top-level node was not projected to a block (a blockquote, HTML, a
- * thematic break). A standalone `^id` that follows such a node binds to the section.
+ * The sections whose last top-level node was not projected to a block (a node of a type
+ * `projectBlock` does not know). A standalone `^id` that follows such a node binds to the
+ * section.
  */
 const afterUnprojected = new WeakSet<SectionNode>()
 
@@ -429,8 +617,7 @@ function attachContentNode(sec: SectionNode, node: RootContent, source: string):
   }
 
   if (!block) {
-    // Not a block kind, such as a blockquote. A standalone `^id` after it must not reach back
-    // to the block before it.
+    // A standalone `^id` after it must not reach back to the block before it.
     afterUnprojected.add(sec)
     return
   }
@@ -470,13 +657,13 @@ function bindTrailingAnchor(block: BlockNode): void {
 }
 
 /**
- * Binds a standalone `^id`. When the node right before it is the section's last block and that
- * block has no anchor, the id goes to that block (`BlockNode.anchor`). Otherwise it goes to the
- * section (`SectionNode.anchors`).
+ * Binds a standalone `^id`. When the node right before it is the section's last block, that
+ * block is of a leaf kind and it has no anchor, the id goes to that block
+ * (`BlockNode.anchor`). Otherwise it goes to the section (`SectionNode.anchors`).
  */
 function bindAnchor(sec: SectionNode, id: string): void {
   const lastBlock = afterUnprojected.has(sec) ? undefined : sec.blocks[sec.blocks.length - 1]
-  if (lastBlock && lastBlock.anchor === undefined) {
+  if (lastBlock && isLeafBlock(lastBlock) && lastBlock.anchor === undefined) {
     lastBlock.anchor = id
   } else {
     sec.anchors.push(id)

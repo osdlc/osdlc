@@ -104,19 +104,38 @@ export interface SectionNode {
 
 /** One item of a list block. */
 export interface ListItem {
-  /** The item's text, with inline markup flattened. */
+  /**
+   * The text of the item's own paragraphs, with inline markup flattened, joined by a space.
+   * Nested lists are not in it.
+   */
   text: string
+  /**
+   * The item's source after its marker and its task checkbox, as written: inline markup, inline
+   * HTML, nested lists and every paragraph. The indentation that continues the item is removed
+   * from each later line, and trailing blank lines are dropped.
+   */
+  raw: string
   /** The checkbox state of a task list item; absent for an item without a checkbox. */
   checked?: boolean
+  /** The items of the lists nested directly in this item, in document order; `[]` when none. */
+  items: ListItem[]
   pos: SourcePos
 }
 
 /**
- * One block in the parse tree, by `kind`: a table, a list, a fenced code block or a paragraph.
- * `anchor` is the `^anchor` id bound to the block, if any. Cell and item text is raw here; the
- * values a schema transforms are in the typed model (`Contract.read`).
+ * One block in the parse tree, by `kind`. A content leaf can name the four kinds in
+ * `BlockKind`: a table, a list, a code block or a paragraph. The other kinds
+ * (`OtherBlockKind`) make the rest of a section's top-level content visible: a block quote,
+ * an HTML block, a thematic break, a link reference definition and a footnote definition.
+ *
+ * `anchor` is the `^anchor` id bound to the block, if any; only the leaf kinds carry one. Cell
+ * and item text is raw here; the values a schema transforms are in the typed model
+ * (`Contract.read`).
  */
-export type BlockNode =
+export type BlockNode = LeafBlockNode | OtherBlockNode
+
+/** A block of one of the four kinds a content leaf can name (`BlockKind`). */
+export type LeafBlockNode =
   | {
       kind: 'table'
       /** The header cells. */
@@ -135,6 +154,11 @@ export type BlockNode =
   | {
       kind: 'list'
       ordered: boolean
+      /**
+       * The bullet character of an unordered list (`-`, `*`, `+`) or the delimiter after the
+       * number of an ordered one (`.`, `)`), as written.
+       */
+      marker: ListMarker
       items: ListItem[]
       anchor?: string
       pos: SourcePos
@@ -156,6 +180,56 @@ export type BlockNode =
       /** The inline code spans in the paragraph, in document order; `[]` when it has none. */
       inlineSpans(): InlineSpan[]
     }
+
+/**
+ * A block of a kind no content leaf can name (`OtherBlockKind`). It never carries an anchor:
+ * a `^id` alone on the line after it binds to the section.
+ */
+export type OtherBlockNode =
+  | {
+      kind: 'quote'
+      /**
+       * The text of every paragraph in the quote, nested ones included, each flattened as a
+       * paragraph's text is, joined by a space.
+       */
+      text: string
+      anchor?: undefined
+      pos: SourcePos
+    }
+  | {
+      kind: 'html'
+      /** The HTML as written, such as `<!-- note -->`. */
+      value: string
+      anchor?: undefined
+      pos: SourcePos
+    }
+  | {
+      kind: 'thematicBreak'
+      anchor?: undefined
+      pos: SourcePos
+    }
+  | {
+      kind: 'definition'
+      /** The label as written, without its brackets. */
+      label: string
+      url: string
+      /** The title, or `null` when the definition has none. */
+      title: string | null
+      anchor?: undefined
+      pos: SourcePos
+    }
+  | {
+      kind: 'footnoteDefinition'
+      /** The label as written, without `[^` and `]`. */
+      label: string
+      /** The text of every paragraph in the footnote, joined by a space, as for a quote. */
+      text: string
+      anchor?: undefined
+      pos: SourcePos
+    }
+
+/** The marker of a list: an unordered list's bullet or an ordered list's delimiter. */
+export type ListMarker = '-' | '*' | '+' | '.' | ')'
 
 // ── Findings ────────────────────────────────────────────────────────────────────
 
@@ -203,6 +277,9 @@ export interface Finding {
 
 /** The four block kinds a content leaf can require. */
 export type BlockKind = 'table' | 'list' | 'code' | 'paragraph'
+
+/** The block kinds no content leaf can name. A leaf without an anchor skips these blocks. */
+export type OtherBlockKind = OtherBlockNode['kind']
 
 /**
  * A content leaf, the value `table()`, `list()`, `code()` and `maxWords()` return. It names the

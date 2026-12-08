@@ -6,7 +6,8 @@ import { loadCorpusSource, loadExpected } from '../../harness.js'
 
 // A list leaf reads the section's first block. With `extraBlocks: 'error'`, the prose and the
 // second list after it are each a `structure/extra-block` on their own line. Without it
-// (Notes), they are allowed.
+// (Notes), they are allowed. A quote is content and counts; HTML, a thematic break and a footnote
+// definition are markup and do not.
 const v50: ValidationFixture = {
   id: 'v50',
   title: 'extraBlocks on a single leaf',
@@ -33,6 +34,11 @@ const v50: ValidationFixture = {
       label: 'fail — prose and a second list after the Releases list',
       source: loadCorpusSource('./50-extra-blocks.fail.md'),
       findings: loadExpected('./50-extra-blocks.fail.expected.json'),
+    },
+    {
+      label: 'fail — a quote counts; HTML, a thematic break and a footnote definition do not',
+      source: loadCorpusSource('./50-extra-blocks.markup.md'),
+      findings: loadExpected('./50-extra-blocks.markup.expected.json'),
     },
   ],
 }

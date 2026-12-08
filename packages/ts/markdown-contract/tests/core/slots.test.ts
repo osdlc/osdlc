@@ -100,4 +100,11 @@ describe('pickBlock', () => {
   test('null for a section with no blocks', () => {
     expect(pickBlock(parse('## Empty\n').root.sections[0]!, undefined)).toBeNull()
   })
+
+  test('a single leaf skips quotes, HTML, breaks and definitions to the first leaf-kind block', () => {
+    const others = parse('## S\n\n<!-- c -->\n\n> q\n\n---\n\n[x]: http://x\n\n- item\n')
+    expect(pickBlock(others.root.sections[0]!, undefined)?.kind).toBe('list')
+    const only = parse('## S\n\n<!-- c -->\n\n> - item\n')
+    expect(pickBlock(only.root.sections[0]!, undefined)).toBeNull()
+  })
 })

@@ -2084,6 +2084,139 @@
           }
         },
         {
+          "name": "45-leaf-skips-other-blocks.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v45 — A leaf skips quotes, HTML and breaks  (TS fixture: 45-leaf-skips-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Tasks\n      content:\n        list:\n          minItems: 1\n          items: checkbox\n",
+            "source": "## Tasks\n\n<!-- generated: do not edit -->\n\n> Keep each task small.\n\n---\n\n- [ ] write the parser\n- [x] write the tests\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "45-leaf-skips-other-blocks.fail-kind.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v45 — A leaf skips quotes, HTML and breaks  (TS fixture: 45-leaf-skips-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Tasks\n      content:\n        list:\n          minItems: 1\n          items: checkbox\n",
+            "source": "## Tasks\n\n<!-- generated: do not edit -->\n\nNo tasks yet.\n\n- [ ] write the parser\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-kind",
+                "level": "error",
+                "line": 5,
+                "section": "Tasks"
+              }
+            ]
+          }
+        },
+        {
+          "name": "45-leaf-skips-other-blocks.fail-missing.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v45 — A leaf skips quotes, HTML and breaks  (TS fixture: 45-leaf-skips-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Tasks\n      content:\n        list:\n          minItems: 1\n          items: checkbox\n",
+            "source": "## Tasks\n\n<!-- generated: do not edit -->\n\n> - [ ] a task inside a quote\n\n---\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 1,
+                "section": "Tasks"
+              }
+            ]
+          }
+        },
+        {
+          "name": "46-text-forbids-in-quote.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v46 — forbids reads a block quote  (TS fixture: 46-text-forbids-in-quote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Risks\n      forbids:\n        - pattern: None\n          note: name the risks\n",
+            "source": "## Risks\n\n> Data loss on failover.\n\n<!-- None -->\n\n[None]: https://example.com/none\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "46-text-forbids-in-quote.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v46 — forbids reads a block quote  (TS fixture: 46-text-forbids-in-quote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Risks\n      forbids:\n        - pattern: None\n          note: name the risks\n",
+            "source": "## Risks\n\n> Nothing found yet.\n>\n> None\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "text/forbids/risks/1mo5xjh",
+                "level": "error",
+                "line": 5
+              }
+            ]
+          }
+        },
+        {
+          "name": "47-text-requires-quote-or-footnote.pass-quote.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — requires reads a quote or a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "source": "## Notes\n\n> The source is the 2026 survey.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "47-text-requires-quote-or-footnote.pass-footnote.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — requires reads a quote or a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "source": "## Notes\n\nSee the survey.[^1]\n\n[^1]: The source is the 2026 survey.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "47-text-requires-quote-or-footnote.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — requires reads a quote or a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "source": "## Notes\n\n<!-- source -->\n\n[source]: https://example.com\n\n***\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "text/requires/notes/1d0ux84",
+                "level": "error",
+                "line": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "48-anchor-after-other-blocks.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v48 — A ^id after a quote binds to the section  (TS fixture: 48-anchor-after-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Steps\n      content:\n        steps:\n          list:\n            minItems: 1\n",
+            "source": "## Steps\n\n<!-- generated -->\n\n- build\n- test\n\n^steps\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "48-anchor-after-other-blocks.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v48 — A ^id after a quote binds to the section  (TS fixture: 48-anchor-after-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Steps\n      content:\n        steps:\n          list:\n            minItems: 1\n",
+            "source": "## Steps\n\n- build\n- test\n\n> Run them in order.\n\n^steps\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 1,
+                "section": "Steps"
+              }
+            ]
+          }
+        },
+        {
           "name": "50-extra-blocks.pass.md",
           "input": {
             "contract": "mcVersion: 2\nkind: contract\n# fixture: v50 — extraBlocks on a single leaf  (TS fixture: 50-extra-blocks.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: One list of releases, and nothing else.\n      extraBlocks: error\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n    - section: Notes\n      content:\n        list: {}\n",
@@ -2108,6 +2241,24 @@
                 "section": "Releases",
                 "hint": "One list of releases, and nothing else."
               },
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 7,
+                "section": "Releases",
+                "hint": "One list of releases, and nothing else."
+              }
+            ]
+          }
+        },
+        {
+          "name": "50-extra-blocks.markup.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v50 — extraBlocks on a single leaf  (TS fixture: 50-extra-blocks.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: One list of releases, and nothing else.\n      extraBlocks: error\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n    - section: Notes\n      content:\n        list: {}\n",
+            "source": "## Releases\n\n- 2026 first[^1]\n\n<!-- generated from the release log -->\n\n> A quote is content, so it counts.\n\n---\n\n[^1]: The first release.\n\n## Notes\n\n- a note\n"
+          },
+          "expect": {
+            "findings": [
               {
                 "id": "structure/extra-block",
                 "level": "error",

@@ -85,5 +85,5 @@ pub use runner::{NativeRunError, run_corpus_dir, walk_dir};
 pub use schema::{ConstValue, Schema, StringFormat};
 pub use text_constraints::{TextRuleSpec, forbids, requires, text_rule};
 pub use text_match::TextMatchSpec;
-pub use tree::{BlockKind, BlockNode, DocTree, Frontmatter, ListItem, SectionNode};
+pub use tree::{BlockKind, BlockNode, DocTree, Frontmatter, ListItem, ListMarker, SectionNode};
 pub use validate::{validate, validate_tree};
