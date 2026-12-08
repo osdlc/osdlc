@@ -242,6 +242,13 @@ export interface SectionOpts {
   optional?: boolean
   /** The block the section must hold: one leaf, or leaves bound by `^anchor` id. */
   content?: LeafSpec | Record<string, LeafSpec>
+  /**
+   * `"error"` reports each block of the section that no `content` leaf reads
+   * (`structure/extra-block`): with one leaf, every block after the first; with a record of
+   * leaves, every block that does not carry one of the record's anchors; with no `content`,
+   * every block. `"ignore"` (the default) allows them.
+   */
+  extraBlocks?: 'ignore' | 'error'
   /** The grammar of the section's child sections. */
   children?: SectionSeq
   /** Rules that run on this section. */

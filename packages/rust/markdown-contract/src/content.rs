@@ -94,8 +94,9 @@ fn validate_leaf(
     let Some(block) = node.block_for(anchor) else {
         return; // structure/block-missing
     };
+    // structure/block-kind, or a paragraph that `or_none` accepts, which has no data to check
     if block.kind() != leaf.kind {
-        return; // structure/block-kind
+        return;
     }
     let leaf_hint = leaf.description.as_deref().or(section_hint);
     match (&leaf.config, block) {

@@ -12,6 +12,7 @@
  *   - duplicates and aliases   — `structure/duplicate-section`
  *   - camelCase collisions     — `structure/key-collision`
  *   - block kind               — `structure/block-missing`, `structure/block-kind`
+ *   - blocks no leaf reads     — `structure/extra-block` (under `extraBlocks: "error"`)
  *   - anchors                  — `structure/anchor-missing`
  *   - section rules            — each `rule(...)` runs here
  *
@@ -27,8 +28,10 @@ import { toCamelKey } from './camel.js'
 import { withHint } from './registry.js'
 import {
   bindSlots,
+  extraBlocks,
   isLeafSpec,
   pickBlock,
+  readsAsNone,
   type Slot,
   type SlotBinding,
   slotHint,
@@ -719,6 +722,19 @@ function runSectionChecks(
     }
   }
 
+  if (opts.extraBlocks === 'error') {
+    for (const block of extraBlocks(node, opts.content)) {
+      out.push(
+        sctx.finding({
+          id: 'structure/extra-block',
+          section: node.name,
+          message: `${block.kind} in section ‘${node.name}’ is not declared in its content`,
+          pos: block.pos,
+        }),
+      )
+    }
+  }
+
   // Section rules.
   if (opts.rules) {
     for (const r of opts.rules) {
@@ -747,7 +763,7 @@ function anchorResolves(node: SectionNode, id: string): boolean {
  * Checks that a leaf's block is present and of the right kind.
  *   - No block (or, for an anchored leaf, no block with that anchor): `structure/block-missing`.
  *   - A block (the anchored one, or the section's first) of the wrong kind:
- *     `structure/block-kind`.
+ *     `structure/block-kind`, unless it is a paragraph the leaf's `orNone` accepts.
  * The block's data (columns, rows, items) is checked by the content plane.
  */
 function kindGate(
@@ -772,7 +788,7 @@ function kindGate(
     )
     return
   }
-  if (candidate.kind !== expected) {
+  if (candidate.kind !== expected && !readsAsNone(candidate, leaf)) {
     out.push(
       ctx.finding({
         id: 'structure/block-kind',

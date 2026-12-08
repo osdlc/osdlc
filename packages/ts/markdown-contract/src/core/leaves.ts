@@ -29,12 +29,15 @@ export type RowOf<Cols extends string, C> = {
  * @param s.minRows The fewest body rows.
  * @param s.extraColumns `"error"` reports columns not in `columns`; `"ignore"` (the default) allows them.
  * @param s.cells A Zod schema per column, for the cell text.
+ * @param s.orNone Accept a paragraph that says there is nothing, such as `None.`, in place of the
+ *   table (see {@link list}). The typed model reads it as a table with no rows.
  */
 export function table<const Cols extends string = string>(s: {
   columns: Cols[]
   anchor?: string
   minRows?: number
   extraColumns?: 'ignore' | 'error'
+  orNone?: true | string[]
   cells?: undefined
 }): LeafSpec<Record<string, string>>
 export function table<
@@ -45,6 +48,7 @@ export function table<
   anchor?: string
   minRows?: number
   extraColumns?: 'ignore' | 'error'
+  orNone?: true | string[]
   cells: C
 }): LeafSpec<RowOf<Cols, C>>
 // A config built at run time, such as from YAML: the rows read back untyped.
@@ -53,6 +57,7 @@ export function table(s: {
   anchor?: string
   minRows?: number
   extraColumns?: 'ignore' | 'error'
+  orNone?: true | string[]
   cells?: Record<string, ZodType>
 }): LeafSpec
 export function table(s: {
@@ -61,6 +66,7 @@ export function table(s: {
   minRows?: number
   cells?: Record<string, unknown> | undefined
   extraColumns?: 'ignore' | 'error'
+  orNone?: true | string[]
 }): LeafSpec {
   return { kind: 'table', config: s }
 }
@@ -75,23 +81,36 @@ export function table(s: {
  * @param s.ordered Kept on `config`; this version does not check it.
  * @param s.everyItem A Zod schema for each item's text, or `"checkbox"`.
  * @param s.minItems The fewest items.
+ * @param s.orNone Accept a paragraph that says there is nothing in place of the list. `true`
+ *   means `["None"]`. When the block the leaf reads is a paragraph whose text, trimmed and
+ *   without one trailing `.`, equals one of the words (ignoring case, and read the same way), the
+ *   leaf is satisfied: no `structure/block-kind` and no item checks. The typed model reads it as
+ *   a list with no items. Any other paragraph is still `structure/block-kind`.
  */
 export function list<I extends z.core.$ZodType>(s: {
   ordered?: boolean
   everyItem: I
   minItems?: number
+  orNone?: true | string[]
 }): LeafSpec<unknown, z.output<I>>
-export function list(s: { ordered?: boolean; everyItem?: 'checkbox'; minItems?: number }): LeafSpec
+export function list(s: {
+  ordered?: boolean
+  everyItem?: 'checkbox'
+  minItems?: number
+  orNone?: true | string[]
+}): LeafSpec
 // A config built at run time, such as from YAML: the items read back untyped.
 export function list(s: {
   ordered?: boolean
   everyItem?: 'checkbox' | ZodType
   minItems?: number
+  orNone?: true | string[]
 }): LeafSpec
 export function list(s: {
   ordered?: boolean
   everyItem?: 'checkbox' | ZodType
   minItems?: number
+  orNone?: true | string[]
 }): LeafSpec {
   return { kind: 'list', config: s }
 }

@@ -98,6 +98,17 @@ pub enum ExtraColumns {
     Error,
 }
 
+/// Whether blocks of a section that no content leaf reads are allowed or reported
+/// (`structure/extra-block`), the TS `extraBlocks`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ExtraBlocks {
+    /// Extra blocks are allowed.
+    #[default]
+    Ignore,
+    /// Each extra block gives a finding.
+    Error,
+}
+
 /// A `table(...)` leaf's content config — the TS `TableConfig`.
 #[derive(Debug, Clone, Default)]
 pub struct TableConfig {
@@ -112,6 +123,8 @@ pub struct TableConfig {
     pub cells: Vec<(String, Schema)>,
     /// what to do with columns the contract does not name
     pub extra_columns: ExtraColumns,
+    /// words a paragraph may say in place of the table, as in [`ListConfig::or_none`]
+    pub or_none: Option<Vec<String>>,
 }
 
 /// A list leaf's per-item check — the checkbox gate, or a schema over each item's text.
@@ -132,6 +145,11 @@ pub struct ListConfig {
     pub every_item: Option<EveryItem>,
     /// the fewest items allowed
     pub min_items: Option<f64>,
+    /// words a paragraph may say in place of the list, the TS `orNone` (YAML `orNone: true`
+    /// is `["None"]`). When the block the leaf reads is a paragraph whose text, trimmed and
+    /// without one trailing `.`, equals one of the words read the same way, ignoring case,
+    /// the leaf is satisfied with no `structure/block-kind` and no item checks.
+    pub or_none: Option<Vec<String>>,
 }
 
 /// A `code(...)` leaf's content config — the TS `CodeConfig`.
@@ -247,6 +265,10 @@ pub struct SectionOpts {
     pub optional: bool,
     /// what the section's blocks must be
     pub content: Option<SectionContent>,
+    /// whether a block no content leaf reads gives `structure/extra-block`: with a
+    /// single leaf, every block after the first; with anchored leaves, every block that
+    /// carries none of their anchors; with no content, every block
+    pub extra_blocks: ExtraBlocks,
     /// nested subsequence (recursion)
     pub children: Option<SectionSeq>,
     /// node-local named rules

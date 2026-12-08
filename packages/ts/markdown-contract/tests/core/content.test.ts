@@ -646,3 +646,67 @@ describe('a section is checked against the slot the structure plane binds it to'
     ])
   })
 })
+
+describe('orNone: a paragraph that says there is nothing', () => {
+  const years = (orNone: true | string[]) =>
+    contract({
+      body: sections({}, [
+        section('W', {
+          content: list({ everyItem: z.string().regex(/^\d{4}/), minItems: 1, orNone }),
+        }),
+      ]),
+    })
+  const ids = (c: ReturnType<typeof contract>, source: string) => find(c, source).map((f) => f.id)
+
+  test('orNone: true accepts None, with or without one trailing dot, in any case', () => {
+    for (const text of ['None.', 'none', '  NONE.  ', '_None._']) {
+      expect(ids(years(true), `## W\n\n${text}\n`), text).toEqual([])
+    }
+  })
+
+  test('only one trailing dot is removed, and other words still fail', () => {
+    expect(ids(years(true), '## W\n\nNone..\n')).toEqual(['structure/block-kind'])
+    expect(ids(years(true), '## W\n\nNothing yet.\n')).toEqual(['structure/block-kind'])
+    expect(ids(years(true), '## W\n\nN/A\n')).toEqual(['structure/block-kind'])
+  })
+
+  test('a list of words replaces None, and each word is read the same way', () => {
+    const c = years(['N/A.', 'Nothing'])
+    expect(ids(c, '## W\n\nn/a\n')).toEqual([])
+    expect(ids(c, '## W\n\nNothing.\n')).toEqual([])
+    expect(ids(c, '## W\n\nNone.\n')).toEqual(['structure/block-kind'])
+  })
+
+  test('a real list is still checked', () => {
+    expect(shape(find(years(true), '## W\n\n- bad\n'))).toEqual([
+      { id: 'content/list/item-kind', line: 3 },
+    ])
+  })
+
+  test('a table leaf with orNone skips its column and row checks', () => {
+    const c = contract({
+      body: sections({}, [
+        section('T', { content: table({ columns: ['A'], minRows: 1, orNone: true }) }),
+      ]),
+    })
+    expect(ids(c, '## T\n\nNone.\n')).toEqual([])
+    expect(ids(c, '## T\n\n| B |\n| - |\n')).toEqual([
+      'content/table/column-missing',
+      'content/table/min-rows',
+    ])
+  })
+
+  test('an anchored leaf in a content record reads its anchored paragraph', () => {
+    const c = contract({
+      body: sections({}, [
+        section('D', {
+          content: { opts: table({ columns: ['A'] }), risks: list({ minItems: 1, orNone: true }) },
+        }),
+      ]),
+    })
+    expect(ids(c, '## D\n\n| A |\n| - |\n| 1 |\n^opts\n\nNone. ^risks\n')).toEqual([])
+    expect(ids(c, '## D\n\n| A |\n| - |\n| 1 |\n^opts\n\nLater. ^risks\n')).toEqual([
+      'structure/block-kind',
+    ])
+  })
+})

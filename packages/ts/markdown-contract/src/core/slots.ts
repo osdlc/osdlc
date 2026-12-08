@@ -13,6 +13,9 @@
  *   - {@link pickBlock}: the block a leaf checks. A named leaf (a `content` record entry) checks
  *     the block whose `^anchor` is the record key. A single leaf checks the section's first
  *     block.
+ *   - {@link extraBlocks}: the blocks no leaf checks that `extraBlocks: "error"` reports.
+ *   - {@link readsAsNone}: whether a paragraph stands in for a `list` or `table` leaf's block
+ *     under the leaf's `orNone`.
  */
 import type {
   AnyOrderSpec,
@@ -161,4 +164,55 @@ export function isLeafSpec(c: LeafSpec | Record<string, LeafSpec>): c is LeafSpe
 export function pickBlock(node: SectionNode, anchor: string | undefined): BlockNode | null {
   if (anchor !== undefined) return node.blocks.find((b) => b.anchor === anchor) ?? null
   return node.blocks[0] ?? null
+}
+
+/**
+ * The blocks of a section that no leaf of `content` checks and that {@link countsAsExtraBlock}
+ * accepts, in document order. With no `content`, no block is checked, so every block counts.
+ */
+export function extraBlocks(
+  node: SectionNode,
+  content: LeafSpec | Record<string, LeafSpec> | undefined,
+): BlockNode[] {
+  const checked = new Set<BlockNode>()
+  if (content !== undefined) {
+    const anchors = isLeafSpec(content) ? [undefined] : Object.keys(content)
+    for (const anchor of anchors) {
+      const block = pickBlock(node, anchor)
+      if (block) checked.add(block)
+    }
+  }
+  return node.blocks.filter((b) => !checked.has(b) && countsAsExtraBlock(b))
+}
+
+/** Whether a block that no leaf checks is reported under `extraBlocks: "error"`. */
+export function countsAsExtraBlock(block: BlockNode): boolean {
+  switch (block.kind) {
+    case 'table':
+    case 'list':
+    case 'code':
+    case 'paragraph':
+      return true
+  }
+}
+
+/**
+ * True when `block` is a paragraph that says there is nothing, and `leaf` is a `list` or `table`
+ * leaf whose `orNone` accepts it: the paragraph's text, trimmed and without one trailing `.`,
+ * equals one of the `orNone` words read the same way, ignoring case. `orNone: true` is
+ * `["None"]`. The comparison is plain text, so the Rust crate decides the same.
+ */
+export function readsAsNone(block: BlockNode, leaf: LeafSpec): boolean {
+  if (block.kind !== 'paragraph' || (leaf.kind !== 'list' && leaf.kind !== 'table')) return false
+  const orNone = (leaf.config as { orNone?: true | string[] } | undefined)?.orNone
+  if (orNone === undefined) return false
+  const words = orNone === true ? ['None'] : orNone
+  const text = noneKey(block.text)
+  return words.some((w) => noneKey(w) === text)
+}
+
+/** Text as `orNone` compares it: trimmed, one trailing `.` removed, lower case. */
+function noneKey(text: string): string {
+  const trimmed = text.trim()
+  return (trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed).toLowerCase()
 }
