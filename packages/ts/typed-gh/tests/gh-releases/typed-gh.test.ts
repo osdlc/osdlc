@@ -21,7 +21,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { AsyncGh, Gh } from '../../src/index.ts'
-import { startFakeGithubProcess, type FakeGithubProcess } from './harness.ts'
+import { CLONE_HOST, makeClone, startFakeGithubProcess, type FakeGithubProcess } from './harness.ts'
 import { CURRENT, GH_RELEASES, ghRelease, releasesUnavailable } from './releases.ts'
 import { READS, WRITES, type Scenario } from './scenarios.ts'
 
@@ -89,16 +89,18 @@ function changed(world: unknown): unknown {
 describe.skipIf(unavailable !== undefined)('every gh release', () => {
   let fake: FakeGithubProcess
   let cwd: string
+  let clone: string
   const binaries = new Map<string, string>()
   const answers = new Map<string, Answers>()
 
   beforeAll(async () => {
     for (const version of GH_RELEASES) binaries.set(version, await ghRelease(version))
     fake = await startFakeGithubProcess()
-    // Not a clone: every call names its repository. A clone of the fake's
-    // repository cannot be made: gh drops the port from a remote's host, so it
-    // never matches the fake's `127.0.0.1:<port>`. Unit tests cover the clone.
+    // Not a clone: every call names its repository. `clone` is one, of the
+    // same repository, on the fake's clone host.
     cwd = mkdtempSync(join(tmpdir(), 'typed-gh-releases-'))
+    clone = join(cwd, 'widgets')
+    makeClone(clone, 'acme/widgets')
   }, 600_000)
 
   afterAll(async () => {
@@ -115,9 +117,15 @@ describe.skipIf(unavailable !== undefined)('every gh release', () => {
     return withoutPort(out)
   }
 
-  /** `answers` with the fake's host, whose port changes from run to run, as `HOST`. */
+  /**
+   * `answers` with the fake's host, whose port changes from run to run, as
+   * `HOST`, and its clone host too.
+   */
   function withoutPort(answers: Answers): Answers {
-    return JSON.parse(JSON.stringify(answers).replaceAll(fake.host, 'HOST')) as Answers
+    const text = JSON.stringify(answers)
+      .replaceAll(fake.host, 'HOST')
+      .replaceAll(CLONE_HOST, 'HOST')
+    return JSON.parse(text) as Answers
   }
 
   for (const version of GH_RELEASES) {
@@ -133,6 +141,13 @@ describe.skipIf(unavailable !== undefined)('every gh release', () => {
       )
       expect(viaAsync).toEqual(sync)
       answers.set(version, sync)
+    })
+  }
+
+  for (const version of GH_RELEASES) {
+    it(`gh ${version}: in a clone, the answers it gives with the repository named`, async () => {
+      const runner = withDefaults(spawnRunner(binaries.get(version)!), { env: fake.cloneEnv })
+      expect(await runAll(new Gh(clone, { runner }))).toEqual(answers.get(version))
     })
   }
 

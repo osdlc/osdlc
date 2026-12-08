@@ -46,6 +46,13 @@ export interface LoggedRequest {
   missing?: string[]
 }
 
+/**
+ * The host a clone of the fake's repositories names in its remote
+ * (`https://fake-github.test/acme/widgets.git`). gh reaches it through the
+ * proxy `serve.ts` runs.
+ */
+export const CLONE_HOST = 'fake-github.test'
+
 export interface FakeGithub {
   /** `127.0.0.1:<port>`: the host to give gh. */
   host: string
@@ -69,7 +76,9 @@ export function startFakeGithub(tls: { key: string; cert: string }): Promise<Fak
       // The control routes are the test's own calls, not gh's.
       if (!entry.path.startsWith('/__fake/')) log.push(entry)
       try {
-        const answer = route(world, host, req, body, entry, {
+        // The host gh asked for: `127.0.0.1:<port>`, or the clone host
+        // through the proxy (see `serve.ts`). Its URLs name the same host.
+        const answer = route(world, req.headers.host ?? host, req, body, entry, {
           log,
           reset() {
             world = seedWorld()

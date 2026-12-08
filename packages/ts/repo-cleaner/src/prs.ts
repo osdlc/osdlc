@@ -15,7 +15,7 @@ import { errorText } from './util.ts'
 /** Why open pull requests cannot be ruled out, and the words for it. */
 export interface PrsUnchecked {
   kind: 'not-installed' | 'not-signed-in' | 'list-failed' | 'incomplete'
-  /** For a sentence: "`gh` is not installed", "`gh pr list` failed". */
+  /** For a sentence: "`gh` is not installed", "`gh api` failed". */
   why: string
 }
 

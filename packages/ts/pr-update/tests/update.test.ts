@@ -30,7 +30,7 @@ import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { forwarded } from './support-signal.ts'
-import { homeUnder } from './support.ts'
+import { homeUnder, listingGh } from './support.ts'
 import { prUpdateConfigSchema, type PrUpdateConfig } from '../src/config.ts'
 import type { AttemptStore, Ports } from '../src/ports.ts'
 import { prKey, type SurveyReport } from '../src/survey.ts'
@@ -597,24 +597,21 @@ describe('runUpdate — failed attempts', () => {
     }
   }
 
-  /** `gh pr list`, answered from the bare store's current refs. */
+  /** A `gh` that lists the PRs of `branches`, answered from the bare store's current refs. */
   function fakeGh(branches: readonly string[]): CommandRunner {
-    return {
-      run: () => {
-        const { git } = fx.worker
-        git.fetch('origin')
-        const prs = branches.map((head, i) => ({
-          number: i + 1,
-          state: 'OPEN',
-          title: head,
-          url: `https://github.com/o/r/pull/${i + 1}`,
-          baseRefName: 'main',
-          headRefName: head,
-          headRefOid: git.resolveRef(`origin/${head}`),
-        }))
-        return { exitCode: 0, stdout: JSON.stringify(prs), stderr: '' }
-      },
-    }
+    return listingGh(() => {
+      const { git } = fx.worker
+      git.fetch('origin')
+      return branches.map((head, i) => ({
+        number: i + 1,
+        state: 'OPEN',
+        title: head,
+        url: `https://github.com/o/r/pull/${i + 1}`,
+        baseRefName: 'main',
+        headRefName: head,
+        headRefOid: git.resolveRef(`origin/${head}`),
+      }))
+    })
   }
 
   function commitOn(branch: string, files: Record<string, string>): void {

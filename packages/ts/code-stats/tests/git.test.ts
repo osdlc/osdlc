@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { spawnRunnerBytes } from '@osdlc/command-seam'
+import { prRow } from '@osdlc/typed-gh/testing'
 import { describe, expect, test } from 'vitest'
 
 import { parseDiff } from '../src/diff/parse.ts'
@@ -164,11 +165,10 @@ describe('resolveChange and readDiff', () => {
     const r = testRepo()
     const base = r.commit('one', { 'a.txt': 'a\n' })
     const head = r.commit('two', { 'a.txt': 'b\n' })
-    const view = (b: string, h: string) => ({
-      stdout: JSON.stringify({ number: 1, baseRefOid: b, headRefOid: h }),
-    })
+    const pr = (number: number, b: string, h: string) =>
+      prRow({ number, baseRefOid: b, headRefOid: h })
 
-    const local = r.open({ 'pr view 5 --json number,baseRefOid,headRefOid': view(base, head) })
+    const local = r.open({}, [pr(5, base, head)])
     expect(resolveChange(local, { kind: 'pr', number: 5 })).toMatchObject({
       label: 'PR #5',
       pr: 5,
@@ -177,10 +177,9 @@ describe('resolveChange and readDiff', () => {
     })
 
     const missing = 'f'.repeat(40)
-    const remote = r.open({
-      'pr view 6 --json number,baseRefOid,headRefOid': view(base, missing),
-      'pr diff 6': { stdout: 'diff --git a/x b/x\n' },
-    })
+    const remote = r.open({ 'pr diff 6': { stdout: 'diff --git a/x b/x\n' } }, [
+      pr(6, base, missing),
+    ])
     const change = resolveChange(remote, { kind: 'pr', number: 6 })
     expect(change).toMatchObject({ base: null, head: null, pr: 6 })
     expect(readDiff(remote, change)).toBe('diff --git a/x b/x\n')
@@ -430,11 +429,7 @@ describe('review regressions', () => {
     r.commit('one', { 'a.txt': 'a\n' })
     const base = r.git('commit-tree', '-m', 'orphan', r.git('write-tree'))
     const head = r.commit('two', { 'a.txt': 'b\n' })
-    const repo = r.open({
-      'pr view 9 --json number,baseRefOid,headRefOid': {
-        stdout: JSON.stringify({ number: 9, baseRefOid: base, headRefOid: head }),
-      },
-    })
+    const repo = r.open({}, [prRow({ number: 9, baseRefOid: base, headRefOid: head })])
     expect(resolveChange(repo, { kind: 'pr', number: 9 })).toMatchObject({
       base: null,
       head: null,

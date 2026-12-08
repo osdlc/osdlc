@@ -31,7 +31,7 @@ export interface ProviderWords {
   tool: string
   /** What the forge calls one request: `PR`, `merge request`. */
   noun: string
-  /** The command that lists them, as a report quotes it: `gh pr list`. */
+  /** The command that lists them, as a report quotes it: `gh api`, `glab api`. */
   listing: string
 }
 

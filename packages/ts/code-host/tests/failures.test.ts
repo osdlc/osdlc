@@ -4,6 +4,7 @@
  */
 
 import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
+import { fakeGitHub } from '@osdlc/typed-gh/testing'
 import { describe, expect, test } from 'vitest'
 
 import type { CodeHostFailure } from '../src/failure.ts'
@@ -143,9 +144,10 @@ describe('GithubCodeHost failures', () => {
     })
   })
 
-  test('a declared absence is a success: no open PR for a branch', () => {
-    const host = ghFailing({ exitCode: 0, stdout: '[]', stderr: '' })
+  test('a declared absence is a success: no open PR for a branch, no PR of a number', () => {
+    const host = new GithubCodeHost('/repo', { runner: fakeGitHub().runner })
     expect(host.prForBranch('nope')).toEqual({ ok: true, value: null })
+    expect(host.getPr(1, { since: null })).toEqual({ ok: true, value: null })
   })
 })
 

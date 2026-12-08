@@ -4,10 +4,15 @@
  *
  * - `FAKE_GH_ROOT` holds `<host>/<owner>/<name>.git` (a port's `:` as `_`), bare repositories that
  *   `repo clone <owner>/<name> <dir> ... -- --bare` clones from, on the host `GH_HOST` names, and
- *   `prs.json`, `{ "<owner>/<name>": [rows] }`, which `pr list --repo <owner>/<name>` prints.
+ *   `prs.json`, `{ "<owner>/<name>": [rows] }`, the open PRs of each repository: gh's `--json`
+ *   rows, with what a row leaves out filled in by `prRow`. A `gh api` call that names
+ *   `owner` and `name` (how `@osdlc/code-host` lists PRs) is answered from them by
+ *   `@osdlc/typed-gh`'s `fakeGitHub`.
  * - `FAKE_GH_LOG` is a file each call appends `{ "argv": [...], "host": "<GH_HOST>",
  *   "hooksPath": "<core.hooksPath from GIT_CONFIG_*, or null>" }` to, one JSON line each.
  * - `repo clone` takes only the real command's flags before `--`, and needs `-- --bare`.
+ * - `repo view --json …` with no repository answers for the clone in the working directory, from
+ *   its `origin` remote; with one, it answers `diskUsage`.
  * - `auth git-credential get` answers with a fake token, as a credential helper.
  * - `FAKE_GH_FAIL_CLONE`, when set, makes `repo clone` fail with that message.
  * - `FAKE_GH_SQUAT`, when set, is a path `repo clone` fills with a file after cloning, as a run
@@ -20,6 +25,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path'
 
 import { spawnRunner } from '@osdlc/command-seam'
+import { fakeGitHub, prRow, repoRow } from '@osdlc/typed-gh/testing'
 
 const argv = process.argv.slice(2)
 const env = process.env
@@ -78,18 +84,44 @@ if (argv[0] === 'repo' && argv[1] === 'clone') {
   process.exit(0)
 }
 
+if (argv[0] === 'repo' && argv[1] === 'view' && argv[2] === '--json') {
+  // The clone in the working directory, as gh reads it from the `origin` remote.
+  const url = spawnRunner('git')
+    .run(['remote', 'get-url', 'origin'], { cwd: process.cwd() })
+    .stdout.trim()
+    .replace(/\.git$/, '')
+  const [, at, repo] = /^https:\/\/([^/]+)\/(.+)$/.exec(url) ?? []
+  if (repo === undefined)
+    fail('none of the git remotes configured for this repository point to a known GitHub host')
+  process.stdout.write(`${JSON.stringify({ nameWithOwner: repo, url: `https://${at}/${repo}` })}\n`)
+  process.exit(0)
+}
+
 if (argv[0] === 'repo' && argv[1] === 'view') {
   process.stdout.write(`${JSON.stringify({ diskUsage: 2048 })}\n`)
   process.exit(0)
 }
 
-if (argv[0] === 'pr' && argv[1] === 'list') {
-  const at = argv.indexOf('--repo')
-  const repo = at === -1 ? '' : argv[at + 1]
+if (argv[0] === 'api') {
+  /** The value of a `-F`/`-f` field of the call. */
+  const field = (key) => {
+    const at = argv.findIndex(
+      (a, i) => (a === '-F' || a === '-f') && argv[i + 1]?.startsWith(`${key}=`),
+    )
+    return at === -1 ? undefined : argv[at + 1].slice(key.length + 1)
+  }
+  const repo = `${field('owner')}/${field('name')}`
   const file = join(root, 'prs.json')
   const prs = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
-  process.stdout.write(`${JSON.stringify(prs[repo] ?? [])}\n`)
-  process.exit(0)
+  const github = fakeGitHub({
+    repo: repoRow({ nameWithOwner: repo, url: `https://${host || 'github.com'}/${repo}` }),
+    prs: (prs[repo] ?? []).map((pr) => prRow(pr)),
+  })
+  const answer = github.answer(argv)
+  if (answer === undefined) fail(`fake gh does not know: gh ${argv.join(' ')}`)
+  process.stdout.write(answer.stdout)
+  process.stderr.write(answer.stderr)
+  process.exit(answer.exitCode)
 }
 
 if (argv[0] === 'auth' && argv[1] === 'git-credential') {

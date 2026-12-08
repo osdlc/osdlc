@@ -26,7 +26,7 @@ import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 import { processIdentity } from '@osdlc/file-lock'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
-import { sh } from './helpers.ts'
+import { cannedGh, sh } from './helpers.ts'
 import { check, run, type Preview } from '../src/clean.ts'
 import { plan as planOf, type Plan } from '../src/plan.ts'
 import {
@@ -80,29 +80,9 @@ interface Fixture {
   gh: CommandRunner
 }
 
-/** A `gh` that answers `pr list` with one merged PR and fails everything else. */
+/** A `gh` that lists one PR, merged at `oid`, from `branch`. */
 function mergedGh(branch: string, oid: string): CommandRunner {
-  const rows = [
-    {
-      number: 1,
-      state: 'MERGED',
-      headRefName: branch,
-      headRefOid: oid,
-      baseRefName: 'main',
-      isCrossRepository: false,
-      mergedAt: '2020-01-02T00:00:00Z',
-      title: 'PR 1',
-      url: 'https://example.invalid/pull/1',
-    },
-  ]
-  return {
-    run(argv) {
-      const ok = (stdout = '') => ({ exitCode: 0, stdout, stderr: '' })
-      if (argv[0] === '--version' || argv[0] === 'auth') return ok()
-      if (argv[0] === 'pr' && argv[1] === 'list') return ok(JSON.stringify(rows))
-      return { exitCode: 1, stdout: '', stderr: 'not canned' }
-    },
-  }
+  return cannedGh([{ number: 1, state: 'MERGED', headRefName: branch, headRefOid: oid }])
 }
 
 /** A worktree `wt-a` on `wt-branch` with a merged PR at its tip: clean and landed. */
