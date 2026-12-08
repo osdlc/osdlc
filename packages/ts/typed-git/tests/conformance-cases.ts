@@ -2685,6 +2685,26 @@ sections['resolve_git_dirs'] = {
       input: { dir: '/wt', files: { '/wt/.git': 'nonsense\n' }, invalid: 'null' },
     },
     {
+      name: 'a .git file whose gitdir line is not first',
+      input: { dir: '/wt', files: { '/wt/.git': 'junk\ngitdir: /w/.git/worktrees/wt\n' } },
+    },
+    {
+      name: 'a .git file with no space after gitdir:',
+      input: { dir: '/wt', files: { '/wt/.git': 'gitdir:/w/.git/worktrees/wt\n' } },
+    },
+    {
+      name: 'a .git file that names an empty path',
+      input: { dir: '/wt', files: { '/wt/.git': 'gitdir: \r\n' }, invalid: 'null' },
+    },
+    {
+      name: 'a .git file whose path keeps its trailing spaces',
+      input: {
+        dir: '/wt',
+        files: { '/wt/.git': 'gitdir: /w/.git/worktrees/wt  \n\n' },
+        dirs: ['/w/.git/worktrees/wt  '],
+      },
+    },
+    {
       name: 'a commondir that is absolute',
       input: {
         dir: '/wt',

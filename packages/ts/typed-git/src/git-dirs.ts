@@ -7,8 +7,11 @@
  *
  * - `<dir>/.git` is a folder: it is the git directory, and the common
  *   directory too unless it holds a `commondir` file.
- * - `<dir>/.git` is a file: its `gitdir: <path>` line names the git
- *   directory, relative to the folder the file is in. A linked worktree's
+ * - `<dir>/.git` is a file: it starts with `gitdir: ` and names the git
+ *   directory, relative to the folder the file is in. As in git's
+ *   `read_gitfile_gently`, only the line endings at the end are dropped:
+ *   anything else after `gitdir: ` is the path, and a file that does not
+ *   start that way names nothing. A linked worktree's
  *   names `<common>/worktrees/<id>`; `git init --separate-git-dir` and a
  *   submodule's name a whole repository.
  * - A git directory holding a `commondir` file is a linked worktree's: the
@@ -51,7 +54,7 @@ export interface ResolveGitDirsOptions {
   /** How to read the files; Node's synchronous `fs` when omitted. */
   fs?: GitDirsFs | undefined
   /**
-   * What a `.git` file with no `gitdir:` line gives: `'throw'` (the default)
+   * What a `.git` file that does not start with `gitdir: <path>` gives: `'throw'` (the default)
    * an `Error` naming the file, as git refuses such a checkout; `'null'`
    * the same `null` as no `.git` at all.
    */
@@ -108,7 +111,17 @@ export interface GitDirs {
   mainCheckout: string | null
 }
 
-const GITDIR_LINE = /^gitdir:\s*(.+?)\s*$/m
+/**
+ * The path a `.git` file names, as git's `read_gitfile_gently` reads it: the
+ * file must start with `gitdir: `, and the rest, with the CRs and LFs at its
+ * end dropped, is the path, spaces and any other lines included. `undefined`
+ * when the file does not start that way or names an empty path.
+ */
+function gitfilePath(text: string): string | undefined {
+  if (!text.startsWith('gitdir: ')) return undefined
+  const path = text.slice('gitdir: '.length).replace(/[\r\n]+$/, '')
+  return path === '' ? undefined : path
+}
 
 /** Whether a read failed because nothing is at the path (or a parent is not a folder). */
 function isMissing(error: unknown): boolean {
@@ -148,7 +161,7 @@ export const nodeGitDirsFs: GitDirsFs = {
  *
  * `null` when `dir` has no `.git`. It does not walk up: pass the checkout's
  * root, from `checkoutRoot(path)` when you have a path inside it. A `.git`
- * file without a `gitdir:` line throws (see
+ * file that does not start with `gitdir: <path>` throws (see
  * {@link ResolveGitDirsOptions.invalid}), and so does a read that fails for a
  * reason other than a missing file.
  *
@@ -174,8 +187,8 @@ export function resolveGitDirs(dir: string, opts: ResolveGitDirsOptions = {}): G
   } else {
     dotGitKind = 'file'
     const text = fs.readText(dotGit)
-    const named = text === null ? undefined : GITDIR_LINE.exec(text)?.[1]
-    if (named === undefined || named === '') {
+    const named = text === null ? undefined : gitfilePath(text)
+    if (named === undefined) {
       if (opts.invalid === 'null') return null
       throw new Error(`typed-git: resolveGitDirs: ${dotGit} does not name a git directory`)
     }

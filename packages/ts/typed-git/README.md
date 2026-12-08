@@ -1511,8 +1511,9 @@ dirs.backLinkMatches; // true: the record names this .git back
 dirs.mainCheckout;    // "/repo"
 ```
 
-A `.git` file with no `gitdir:` line throws, or gives `null` with
-`invalid: "null"`. A worktree whose record was pruned still gets a common
+A `.git` file that does not start with `gitdir: <path>` throws, or gives
+`null` with `invalid: "null"`. As in git, only the line endings at its end
+are dropped: a `gitdir:` line after other text names nothing. A worktree whose record was pruned still gets a common
 directory, inferred from the record's path (`commonDirSource: "inferred"`).
 `fs` takes the four reads it makes (`readText`, `isDirectory`, `exists`,
 `realpath`) for a caller with its own file access; the default,

@@ -259,6 +259,88 @@
           ]
         },
         {
+          "name": "a .git file whose gitdir line is not first",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "junk\ngitdir: /w/.git/worktrees/wt\n"
+            }
+          },
+          "expect": {
+            "fails": {
+              "kind": "invalid_git_link",
+              "message": "/wt/.git does not name a git directory"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file with no space after gitdir:",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir:/w/.git/worktrees/wt\n"
+            }
+          },
+          "expect": {
+            "fails": {
+              "kind": "invalid_git_link",
+              "message": "/wt/.git does not name a git directory"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file that names an empty path",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: \r\n"
+            },
+            "invalid": "null"
+          },
+          "expect": {
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file whose path keeps its trailing spaces",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: /w/.git/worktrees/wt  \n\n"
+            },
+            "dirs": [
+              "/w/.git/worktrees/wt  "
+            ]
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/wt",
+              "dotGit": "/wt/.git",
+              "dotGitKind": "file",
+              "gitDir": "/w/.git/worktrees/wt  ",
+              "gitDirExists": true,
+              "commonDir": "/w/.git/worktrees/wt  ",
+              "commonDirSource": "self",
+              "linked": false,
+              "backLink": null,
+              "backLinkMatches": null,
+              "mainCheckout": null
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "a commondir that is absolute",
           "input": {
             "dir": "/wt",

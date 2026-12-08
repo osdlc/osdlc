@@ -144,6 +144,21 @@ describe('resolveGitDirs on real layouts', () => {
     expect(() => resolveGitDirs(dir)).toThrow(/does not name a git directory/)
     expect(resolveGitDirs(dir, { invalid: 'null' })).toBeNull()
   })
+
+  test('a .git file must start with `gitdir: `, as git reads it', () => {
+    const fx = fixture()
+    const dir = tempDir('typed-git-dirs-')
+    const gitDir = join(fx.dir, '.git')
+    for (const text of [`junk\ngitdir: ${gitDir}\n`, `gitdir:${gitDir}\n`]) {
+      writeFileSync(join(dir, '.git'), text)
+      expect(resolveGitDirs(dir, { invalid: 'null' }), text).toBeNull()
+      expect(new Git(dir).raw(['rev-parse', '--git-dir']).stderr, text).toContain(
+        'invalid gitfile format',
+      )
+    }
+    writeFileSync(join(dir, '.git'), `gitdir: ${gitDir}\r\n\n`)
+    expect(real(resolveGitDirs(dir)!.gitDir)).toBe(real(new Git(dir).gitDir()!))
+  })
 })
 
 describe('resolveGitDirs with its own reads', () => {

@@ -142,8 +142,8 @@ impl Default for ResolveGitDirsOptions<'_> {
 }
 
 impl<'a> ResolveGitDirsOptions<'a> {
-    /// Reads through [`StdGitDirsFs`]; a `.git` file with no `gitdir:` line
-    /// is an error.
+    /// Reads through [`StdGitDirsFs`]; a `.git` file that does not start
+    /// with `gitdir: <path>` is an error.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -156,7 +156,8 @@ impl<'a> ResolveGitDirsOptions<'a> {
         self
     }
 
-    /// What a `.git` file with no `gitdir:` line answers.
+    /// What a `.git` file that does not start with `gitdir: <path>`
+    /// answers.
     #[must_use]
     pub fn invalid(mut self, invalid: InvalidGitLink) -> Self {
         self.invalid = invalid;
@@ -228,31 +229,15 @@ pub struct GitDirs {
     pub main_checkout: Option<PathBuf>,
 }
 
-/// Is `c` a line terminator, as a JavaScript regular expression reads one?
-fn is_line_end(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
-}
-
-/// The path a `.git` file's first `gitdir:` line names, trimmed, as the
-/// twin's `/^gitdir:\s*(.+?)\s*$/m` reads it.
+/// The path a `.git` file names, as git's `read_gitfile_gently` reads it:
+/// the file must start with `gitdir: `, and the rest, with the CRs and LFs at
+/// its end dropped, is the path, spaces and any other lines included. `None`
+/// when the file does not start that way or names an empty path.
 fn gitdir_line(text: &str) -> Option<&str> {
-    let starts = std::iter::once(0).chain(
-        text.char_indices()
-            .filter(|&(_, c)| is_line_end(c))
-            .map(|(i, c)| i + c.len_utf8()),
-    );
-    for start in starts {
-        let Some(rest) = text[start..].strip_prefix("gitdir:") else {
-            continue;
-        };
-        let rest = rest.trim_start();
-        let end = rest.find(is_line_end).unwrap_or(rest.len());
-        let named = rest[..end].trim_end();
-        if !named.is_empty() {
-            return Some(named);
-        }
-    }
-    None
+    let path = text
+        .strip_prefix("gitdir: ")?
+        .trim_end_matches(['\r', '\n']);
+    (!path.is_empty()).then_some(path)
 }
 
 /// The file's trimmed text, or `None` when it is missing or blank.
@@ -281,7 +266,8 @@ fn trimmed(text: Option<String>) -> Option<String> {
 /// ```
 ///
 /// # Errors
-/// A `.git` file with no `gitdir:` line, an [`io::ErrorKind::InvalidData`]
+/// A `.git` file that does not start with `gitdir: <path>` (git's
+/// "invalid gitfile format"), an [`io::ErrorKind::InvalidData`]
 /// error naming it (see [`ResolveGitDirsOptions::invalid`]); a read that
 /// fails for a reason other than a missing file.
 pub fn resolve_git_dirs(
@@ -449,11 +435,20 @@ mod tests {
     }
 
     #[test]
-    fn a_gitdir_line_is_found_on_any_line_and_trimmed() {
-        assert_eq!(gitdir_line("gitdir: a/b \r\n"), Some("a/b"));
-        assert_eq!(gitdir_line("x\ngitdir:\t/r\n"), Some("/r"));
-        assert_eq!(gitdir_line("not a link\n"), None);
+    fn a_git_file_must_start_with_gitdir_and_only_line_ends_are_dropped() {
+        assert_eq!(gitdir_line("gitdir: a/b\r\n\n"), Some("a/b"));
+        // As git reads it: spaces and later lines are part of the path.
+        assert_eq!(gitdir_line("gitdir: a/b \n"), Some("a/b "));
+        assert_eq!(gitdir_line("gitdir:  /r"), Some(" /r"));
+        assert_eq!(gitdir_line("gitdir: /r\njunk\n"), Some("/r\njunk"));
+        // git: "invalid gitfile format".
+        assert_eq!(gitdir_line("x\ngitdir: /r\n"), None);
+        assert_eq!(gitdir_line("gitdir:/r\n"), None);
+        assert_eq!(gitdir_line("gitdir:\t/r\n"), None);
         assert_eq!(gitdir_line(" gitdir: /r"), None);
+        assert_eq!(gitdir_line("not a link\n"), None);
+        // git: "no path in gitfile".
+        assert_eq!(gitdir_line("gitdir: \n"), None);
         assert_eq!(gitdir_line("gitdir:"), None);
     }
 
