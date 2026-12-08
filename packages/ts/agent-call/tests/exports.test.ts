@@ -70,8 +70,8 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-test('the entry point exports 82 names', () => {
-  expect(EXPORTS.size).toBe(82)
+test('the entry point exports 88 names', () => {
+  expect(EXPORTS.size).toBe(88)
 })
 
 test('the runtime exports are the functions and constants, no more', () => {
@@ -84,11 +84,13 @@ test('the runtime exports are the functions and constants, no more', () => {
       'claudeSessionArgv',
       'hasInteractiveArgv',
       'interactiveArgv',
+      'KeyRing',
       'antigravityAdapter',
       'assistantText',
       'BASELINE_ENV',
       'BUILTIN_AGENTS',
       'callAgent',
+      'callWithKeys',
       'classifyFailure',
       'claudeAdapter',
       'claudePluginArgv',
@@ -101,6 +103,7 @@ test('the runtime exports are the functions and constants, no more', () => {
       'modelArgs',
       'modelArgsRefusal',
       'opencodeAdapter',
+      'parseKeyList',
       'parseOutput',
       'copilotAdapter',
       'piAdapter',
@@ -166,18 +169,24 @@ test('the README experimental list matches the @experimental tags', () => {
       'FailureCause',
       'FailureOutput',
       'InteractiveSpec',
+      'KeyRing',
+      'KeyedCall',
       'ModelChoice',
+      'RetireCause',
+      'RetiredKey',
       'TemplateAdapterOptions',
       'classifyFailure',
       'claudeHookSettings',
       'claudePluginArgv',
       'claudeResumeArgv',
+      'callWithKeys',
       'claudeResumeFlag',
       'claudeSessionArgv',
       'hasInteractiveArgv',
       'interactiveArgv',
       'modelArgs',
       'modelArgsRefusal',
+      'parseKeyList',
       'parseOutput',
       'sessionIdFromArgv',
       'templateAdapter',

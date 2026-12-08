@@ -1,0 +1,102 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.18.0",
+  "sections": {
+    "parse_key_list": {
+      "description": "parseKeyList(value): the API keys one value holds, split on commas and whitespace, empty entries dropped, in order. `null` gives [].",
+      "cases": [
+        {
+          "name": "one key",
+          "input": {
+            "value": "sk-one"
+          },
+          "expect": [
+            "sk-one"
+          ]
+        },
+        {
+          "name": "comma separated",
+          "input": {
+            "value": "sk-one,sk-two"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two"
+          ]
+        },
+        {
+          "name": "comma and space",
+          "input": {
+            "value": "sk-one, sk-two"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two"
+          ]
+        },
+        {
+          "name": "newlines, with a trailing one",
+          "input": {
+            "value": "sk-one\nsk-two\n"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two"
+          ]
+        },
+        {
+          "name": "tabs, CRLF and runs of separators",
+          "input": {
+            "value": "\tsk-one,,\r\n  sk-two , ,sk-three"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two",
+            "sk-three"
+          ]
+        },
+        {
+          "name": "stray whitespace around one key",
+          "input": {
+            "value": "  sk-one \n"
+          },
+          "expect": [
+            "sk-one"
+          ]
+        },
+        {
+          "name": "only separators",
+          "input": {
+            "value": " , \n"
+          },
+          "expect": []
+        },
+        {
+          "name": "empty",
+          "input": {
+            "value": ""
+          },
+          "expect": []
+        },
+        {
+          "name": "null",
+          "input": {
+            "value": null
+          },
+          "expect": []
+        },
+        {
+          "name": "a repeated key is kept",
+          "input": {
+            "value": "sk-one,sk-one"
+          },
+          "expect": [
+            "sk-one",
+            "sk-one"
+          ]
+        }
+      ]
+    }
+  }
+}
