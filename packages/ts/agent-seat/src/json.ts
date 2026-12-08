@@ -13,7 +13,7 @@ export function field(value: unknown, key: string): unknown {
   return isRecord(value) ? value[key] : undefined
 }
 
-/** `v` when it is a string, else null. */
+/** `v` when it is a string, even empty; anything else is null (no coercion). */
 export function strOrNull(v: unknown): string | null {
   return typeof v === 'string' ? v : null
 }
@@ -34,9 +34,4 @@ export function parseJsonOrNull(text: string): unknown {
 
 /** A value `JSON.stringify` writes as it is. */
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue }
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }

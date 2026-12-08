@@ -121,8 +121,8 @@ function listOrca(
 }
 
 /**
- * Listed terminals as results, at `cwd` (or each at its own worktree when `cwd` is null), each
- * with the session it was opened for: the remembered pane with its handle and its worktree.
+ * Listed terminals as results, each placed by {@link orcaFoundSession} and carrying the session
+ * it was opened for: the remembered pane with its handle and its worktree.
  * The worktree is compared too, as for a bound request.
  */
 function orcaFound(

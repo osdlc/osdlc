@@ -112,8 +112,7 @@ export function envPrefixLine(
 /**
  * `req.argv` under `req.env`: what a host runs for a {@link CommandRequest}. With a
  * `req.sessionId`, on POSIX, the env also sets {@link SESSION_ID_ENV} to it, unless `req.env`
- * names that variable itself. Windows gets no such variable: one alone would put a command that
- * had no env behind PowerShell (see {@link withEnv}).
+ * names that variable itself.
  *
  * @throws Error if `req.argv` is empty, even when `req.env` is set.
  */
@@ -122,7 +121,6 @@ export function commandArgv(
   platform: NodeJS.Platform = process.platform,
 ): string[] {
   if (req.argv.length === 0) throw new Error('empty argv')
-  // `req.env` is spread last, so the caller's own value for the name wins.
   return withEnv(req.argv, { ...sessionEnv(req, platform), ...req.env }, platform)
 }
 

@@ -172,7 +172,7 @@ export interface OrcaTerminalEntry {
   /** Whether an agent runs there: `agentIdentity` is present and not null. */
   alive: boolean
   connected: boolean
-  /** Whether the terminal takes input. */
+  /** Whether the terminal takes input; false unless the entry says `true`. */
   writable: boolean
   /** The recent output Orca shows for the terminal; null when the entry has none. */
   preview: string | null
@@ -213,7 +213,7 @@ function orcaListEntries(parsed: unknown): unknown[] | null {
   return Array.isArray(terminals) ? terminals : null
 }
 
-/** An epoch-milliseconds number as an ISO timestamp, a string as it is; null for anything else, or a number no `Date` holds. */
+/** `lastOutputAt` as {@link OrcaTerminalEntry.lastOutputAt} describes it. */
 function isoTimestamp(value: unknown): string | null {
   if (typeof value === 'string') return value
   if (typeof value !== 'number') return null

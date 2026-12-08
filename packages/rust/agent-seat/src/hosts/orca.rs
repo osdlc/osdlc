@@ -426,8 +426,8 @@ fn list_orca_or_failed(runner: &dyn CommandRunner, cwd: Option<&str>) -> OrcaLis
     }
 }
 
-/// Listed terminals as results, at `cwd` (or each at its own worktree when
-/// `cwd` is `None`), each with the session it was opened for.
+/// Listed terminals as results, each placed by [`orca_found_session`] and
+/// carrying the session it was opened for.
 fn orca_found(
     entries: Vec<OrcaTerminalEntry>,
     cwd: Option<&str>,

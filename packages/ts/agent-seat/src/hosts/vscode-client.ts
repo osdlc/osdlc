@@ -40,8 +40,7 @@ export interface VscodeWindow {
  * @experimental needs the `sdlc-host` companion extension, which is not published yet.
  */
 export type VscodeReply =
-  | { ok: true; result: Record<string, unknown> }
-  | { ok: false; error: string }
+  { ok: true; result: Record<string, unknown> } | { ok: false; error: string }
 
 /**
  * The transport: one request body in, one reply out. Tests substitute a fake.
