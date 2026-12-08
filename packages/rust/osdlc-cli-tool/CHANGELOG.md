@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.24.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.23.0...osdlc-cli-tool/v0.24.0)
+
+The version keeps the major.minor of the TypeScript twin, `@osdlc/cli-tool`,
+which is at 0.24.0. This release has breaking changes.
+
+### Changed
+
+- `CommandError` and `FailureClass` are `#[non_exhaustive]`. A `match` on
+  either needs a wildcard arm (`_ => ...`). Code outside the crate still builds
+  each `CommandError` variant, `CommandError::Coded { .. }` included.
+- `Failure`, `RunOptions`, `HelpDepth` and `testing::AppRun` are
+  `#[non_exhaustive]`, so a struct literal no longer compiles outside the crate.
+  Build a `Failure` with `Failure::new`, `with_hint`, `with_detail` or
+  `Failure::io`; a `RunOptions` with `RunOptions::default().cwd(..).env(..).terminal(..)`;
+  a `HelpDepth` with `HelpDepth::default().depth(..).full(..)`; and an `AppRun`
+  with `AppRun::new(exit, out, err)`. Reading their fields is unchanged.
+- The crate moves from `schemars` 0.8 to 1.x. A payload type passed to
+  `payload_schema` derives `JsonSchema` from schemars 1.x: change the
+  dependency to `schemars = "1"`, and move any `#[schemars(...)]` attributes to
+  their 1.x form. The schemas stay in the draft 2020-12 dialect.
+- The `help` and `schema` group (`HelpArgs`, `help_report`, `CommandDocs`,
+  `payload_schema` and the rest the README lists) is experimental and may
+  change in a patch release. Every other item is stable within the 0.24 line.
+
+### Added
+
+- `RunOptions::terminal`, `HelpDepth::depth`, `HelpDepth::full` and
+  `AppRun::new`.
+- A `## Stability` section in the README, and `tests/stability.rs`, which
+  checks that it and the `**Experimental.**` markers name the same items.
+- `SECURITY.md`, which says how to report a vulnerability.
+- `examples/help_and_schema.rs` and `examples/testing.rs`. The README shows
+  them, and `examples/greeter.rs`, word for word.
+- The README says who the crate is for, when not to use it and which
+  platforms it runs on, and compares it with `ctl-core` and `agcli`.
+
 ## [0.23.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.22.0...osdlc-cli-tool/v0.23.0) - 2026-11-30
 
 ### Other

@@ -648,6 +648,11 @@ it changes only with a new `SCHEMA_VERSION`.
 
 Checked 2026-11-16; `ctl-core` and `agcli` checked 2026-12-08.
 
+## Design decisions
+
+Short notes on settled design choices are in
+[docs/planning/decisions](https://github.com/osdlc/osdlc/tree/main/packages/rust/osdlc-cli-tool/docs/planning/decisions).
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
