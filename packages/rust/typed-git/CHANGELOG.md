@@ -69,9 +69,9 @@ twin's minor.
   `diff_tree_numstat`.
 - Writes and integration: `commit` (`CommitMessage` from a subject, a body,
   a file or stdin), `commit_only`, `revert`, `revert_abort`, `revert_quit`,
-  `revert_only` (which refuses when anything is staged, commits the whole
-  index, and rolls back with `reset --merge HEAD` only after a conflict or a
-  failed commit), `delete_branch`, `merge`, `merge_abort`, `rebase`,
+  `revert_only` (which refuses when anything is staged or an operation is
+  under way, commits the whole index, and rolls back with `reset --merge
+  HEAD` only after a conflict or a failed commit), `delete_branch`, `merge`, `merge_abort`, `rebase`,
   `rebase_abort`, `rebase_continue` (a conflict is a value, `Conflict`, with
   the paths and those rerere replayed), `gc`, `maintenance_run`.
 - Worktrees: `worktrees`, `worktree_add` (with `hooks_path` for the add
@@ -171,7 +171,12 @@ from the client: `Git::new(repo).x(…)`.
   `score()`), and `diff::ChangeKind` is `DiffEntryKind`.
 - `commit::commit_only`: `commit_only(paths, message, author)`.
   `commit::revert_only`: `revert_only(rev, message, author)`, `None` for a
-  commit that changed no file. `commit::upstream_of_head`:
+  commit that changed no file or whose revert changes nothing. It now
+  refuses when anything is staged and commits the whole index, where 0.4
+  committed only the commit's paths. It also refuses while a merge,
+  cherry-pick, revert, rebase or `git am` is under way or a sequence has
+  stopped, and when a rollback's `reset --merge` fails it leaves the revert
+  for `git revert --abort` and says so. `commit::upstream_of_head`:
   `upstream_of_head()`, an `Option<Upstream>`. `commit::push_upstream`:
   `push_upstream(&PushOptions::new())`, an `Option<PushReport>` in which a
   rejected ref is a value.

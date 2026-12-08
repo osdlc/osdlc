@@ -241,7 +241,7 @@ check it against values the twin produced.
 | `git.statusPorcelain({ paths })` | `git.status_porcelain(&paths)` (`&[]` for the whole tree) |
 | `git.statusEntries({ ignored })` | `git.status_entries(ignored)`; `StatusEntry { x, y, path }` with `char` columns |
 | `git.isDirty({ paths })` | `git.is_dirty(&paths)` |
-| `git.hasStagedChanges()` | `git.has_staged_changes()` |
+| `git.hasStagedChanges({ allSubmodules, intentToAdd })` | `git.has_staged_changes(&HasStagedChangesOptions::new().all_submodules(true).intent_to_add(true))` |
 | `git.checkIgnore(paths)` → `Set<string>` | `git.check_ignore(&paths)` → `BTreeSet<String>` |
 | `git.checkIgnoreVerbose(paths)` | `git.check_ignore_verbose(&paths)` → `Vec<IgnoreMatch>` (`line: u32`) |
 | `git.checkAttr(attrs, paths)` | `git.check_attr(&attrs, &paths)` → `Vec<AttrValue>` |
@@ -269,8 +269,8 @@ them and as the twin returns them, not `PathBuf`s. `check_ignore` has no
 `soft()`, as `checkIgnore` has no `git.soft` form: "could not ask" must not
 read as "nothing is ignored".
 
-`reset_hard`, `reset_merge` and `checkout` end the revision with `--`, as the twin does, so
-a branch named like a directory is the branch.
+`reset_hard`, `reset_merge` and `checkout` end the revision with `--`, as the
+twin does, so a branch named like a directory is the branch.
 
 A status entry is shaped for each language: the twin's
 `StatusReportEntry` keeps git's `kind`, `x`, `y` and the score token

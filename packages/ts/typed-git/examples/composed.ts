@@ -26,7 +26,7 @@ export function run(): void {
       cloned: false,
     })
 
-    // Revert one commit; only the paths it touched go into the new commit.
+    // Revert one commit and commit the result; nothing else may be staged.
     const reverted = fx.git.revertOnly(bad, 'Revert "two"')
     assert.equal(reverted, fx.git.resolveRef('HEAD'))
     assert.equal(readFileSync(join(fx.dir, 'a.md'), 'utf8'), 'one\n')

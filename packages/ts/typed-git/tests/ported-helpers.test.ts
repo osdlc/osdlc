@@ -1,7 +1,7 @@
 /**
  * Methods the TypeScript clients share with the Rust crate:
- * `commitPaths`, `shortSha`, `logOneline`, `fileBytesAt`, `revert`, `resetMerge` /
- * `restore` / `revertOnly`, `upstreamOfHead` / `pushUpstream`, the cache
+ * `commitPaths`, `shortSha`, `logOneline`, `fileBytesAt`, `revert`,
+ * `resetMerge`, `restore`, `revertOnly`, `upstreamOfHead` / `pushUpstream`, the cache
  * clone helpers, the worktree helpers and `gitInstall`.
  */
 

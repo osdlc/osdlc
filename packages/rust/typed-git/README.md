@@ -123,7 +123,7 @@ exit 0.
 | `status_entries(ignored)` | `status --porcelain -z --untracked-files=all [--ignored]` | `[]` on a clean tree |
 | `status_report(&StatusReportOptions)` | `status --porcelain=v2 --branch -z --untracked-files=<all\|normal\|no> --renames\|--no-renames --ahead-behind [--ignored] [--ignore-submodules=] [-- <paths>]` | — (no `entries` on a clean tree) |
 | `is_dirty(paths)` | `status_porcelain(paths)` | `false` on a clean tree |
-| `has_staged_changes()` | `diff --cached --quiet` | `false` on exit 0 (exit 1 is `true`) |
+| `has_staged_changes(opts)` | `diff --cached --quiet [--ignore-submodules=none] [--ita-visible-in-index]` | `false` on exit 0 (exit 1 is `true`) |
 | `repo_state()` | `git_paths` of the seven markers, then `symbolic_ref("HEAD")` | — |
 | `git_path(name)`, `git_paths(names)` | `rev-parse --path-format=absolute --git-path <name>…` | — (a count that does not match fails) |
 | `check_ignore(paths)` | `check-ignore --stdin -z` | empty set on exit 1; no git for no paths |
@@ -139,7 +139,7 @@ exit 0.
 | `checkout_index(paths, &CheckoutIndexOptions)` | `checkout-index [-f] [--prefix=<p>] (-a \| -- <paths>)` | — |
 | `clean(opts)` | `clean -f`, `-fd`, `-ff` or `-ffd` | — |
 | `reset_hard(rev)` | `reset --hard <rev> --` | — |
-| `reset_merge(rev)` | `reset --merge <rev> --` | — |
+| `reset_merge(rev)` | `reset --merge <rev> --` — as `merge --abort` resets: unmerged entries go back too, and unstaged changes to files the reset need not touch stay | — |
 | `checkout_side(side, paths)` | `checkout --ours\|--theirs -- <paths>` | — (no git for no paths) |
 | `checkout(ref, opts)` | `checkout [--force] [-b\|-B <branch> [--no-track]] <ref> --` | — |
 | `show_at_rev(rev, path)` | `show <rev>:<path> --` | `None` on exit 128 |
@@ -165,7 +165,7 @@ exit 0.
 | `diff_check(&opts)` | `diff --check [-- paths]` | findings on exit 1 or 2 are `ok: false` |
 | `diff_tree(rev, &opts)` | `diff-tree -r --no-commit-id [--root] [--no-renames] [-M] --name-status -z <rev> -- [paths]` | `[]` |
 | `diff_tree_numstat(rev, &opts)` | `diff-tree -r --no-commit-id [--root] [--no-renames] --numstat -z <rev> -- [paths]` | `[]`; `None` counts for a binary file |
-| `commit_paths(rev)` | `diff-tree -r -z --no-commit-id --root --no-renames --name-only <rev> --` | `[]` |
+| `commit_paths(rev)` | `diff-tree -r -z --no-commit-id --root --no-renames --ignore-submodules=none --name-only <rev> --` | `[]` |
 | `short_sha(rev, length)` | `rev-parse --verify --quiet --short[=<n>] <rev>` | `None` on exit 1 |
 | `grep(pattern, &opts)` | `grep [-n] [-E] [--no-color] -e <pattern> [rev] [-- paths]` | `[]` on exit 1 |
 | `worktree_add(path, &WorktreeAddOptions)` | `[-c core.hooksPath=<hooks>] worktree add [--detach] [-b\|-B <branch>] <path> [<start>]` | — |
@@ -181,7 +181,7 @@ exit 0.
 | `commit_only(paths, message, author)` | `commit [--author=<a>] -m <message> -- <paths>` with `GIT_LITERAL_PATHSPECS=1`, then HEAD's sha | — |
 | `revert(rev, &RevertOptions)` | `revert --no-edit [--no-commit] [-m <n>] <rev>` | — |
 | `revert_abort()`, `revert_quit()` | `revert --abort`, `revert --quit` | — |
-| `revert_only(rev, message, author)` | `commit_paths(rev)`, `diff --cached --quiet`, `revert --no-edit --no-commit <rev>`, then `commit` of the whole index | `None` when `rev` changes no file or its revert changes nothing; anything staged is refused up front; a revert git refuses is left alone; a conflict or failed commit rolls back with `reset --merge HEAD` and `revert --quit` |
+| `revert_only(rev, message, author)` | `commit_paths(rev)`, `rev-parse --git-path` for an operation under way, `diff --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit <rev>`, then `commit` of the whole index | `None` when `rev` changes no file or its revert changes nothing (after `revert --quit`); anything staged or an operation under way is refused up front; a revert git refuses is left alone; a conflict or failed commit rolls back with `reset --merge HEAD` and `revert --quit`, and a reset that fails is reported, leaving the revert for `git revert --abort` |
 | `config_set(key, value, scope)` | `config [scope] <key> <value>` | — |
 | `config_add(key, value, scope)` | `config [scope] --add <key> <value>` | — |
 | `config_unset_all(key, scope)` | `config [scope] --unset-all <key>` | `false` on exit 5 |
@@ -421,14 +421,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 `commit_only` commits the paths given, read literally, and answers the new
-commit's sha; `revert_only` reverts a commit and commits the whole index, and answers
-`None` for a commit that changed no file or whose revert changes nothing. It
-refuses, changing nothing, when anything at all is staged; it leaves a
-revert git refuses alone, and rolls back with `reset --merge HEAD` after a
-conflict or a failed commit, keeping unstaged changes to other files. `worktree_create`, `worktree_is_healthy`
-and `worktree_discard` manage a worktree under a base directory read from the
-client's directory. `WorktreeAddOptions::hooks_path` sets the hooks folder
-for the add alone, so a detached add can run no hook.
+commit's sha; `revert_only` reverts a commit and commits the whole index, and
+answers `None` for a commit that changed no file or whose revert changes
+nothing. It refuses, changing nothing, when anything at all is staged or an
+operation such as a merge is under way; it leaves a revert git refuses alone,
+and rolls back with `reset --merge HEAD` after a conflict or a failed commit,
+keeping unstaged changes to other files. When that reset fails, it says so and
+leaves the revert for `git revert --abort`. `worktree_create`,
+`worktree_is_healthy` and `worktree_discard` manage a worktree under a base
+directory read from the client's directory. `WorktreeAddOptions::hooks_path`
+sets the hooks folder for the add alone, so a detached add can run no hook.
 
 To stage everything and commit, compose it: `add(&[], &AddOptions::new()
 .all(true))`, `commit(…)`, then `resolve_ref("HEAD")`. To add with intent
