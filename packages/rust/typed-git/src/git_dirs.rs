@@ -6,9 +6,12 @@
 //!
 //! - `<dir>/.git` is a folder: it is the git directory, and the common
 //!   directory too unless it holds a `commondir` file.
-//! - `<dir>/.git` is a file: its `gitdir: <path>` line names the git
-//!   directory, relative to the folder the file is in. A linked worktree's
-//!   names `<common>/worktrees/<id>`; `git init --separate-git-dir` and a
+//! - `<dir>/.git` is a file: it starts with `gitdir: ` and names the git
+//!   directory, relative to the folder the file is in. As in git's
+//!   `read_gitfile_gently`, only the line endings at the end are dropped:
+//!   anything else after `gitdir: ` is the path, and a file that does not
+//!   start that way names nothing. A linked worktree's `.git` file names
+//!   `<common>/worktrees/<id>`; `git init --separate-git-dir` and a
 //!   submodule's name a whole repository.
 //! - A git directory holding a `commondir` file is a linked worktree's: the
 //!   file names the common directory (where the objects, the refs and the
@@ -105,8 +108,8 @@ impl GitDirsFs for StdGitDirsFs {
     }
 }
 
-/// What [`resolve_git_dirs`] answers for a `.git` file with no `gitdir:`
-/// line.
+/// What [`resolve_git_dirs`] answers for a `.git` file that does not start
+/// with `gitdir: `.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum InvalidGitLink {
     /// An [`io::ErrorKind::InvalidData`] error naming the file, as git
@@ -233,7 +236,7 @@ pub struct GitDirs {
 /// the file must start with `gitdir: `, and the rest, with the CRs and LFs at
 /// its end dropped, is the path, spaces and any other lines included. `None`
 /// when the file does not start that way or names an empty path.
-fn gitdir_line(text: &str) -> Option<&str> {
+fn gitfile_path(text: &str) -> Option<&str> {
     let path = text
         .strip_prefix("gitdir: ")?
         .trim_end_matches(['\r', '\n']);
@@ -285,7 +288,7 @@ pub fn resolve_git_dirs(
         (DotGitKind::Directory, dot_git.clone())
     } else {
         let text = fs.read_text(&dot_git)?;
-        let Some(named) = text.as_deref().and_then(gitdir_line) else {
+        let Some(named) = text.as_deref().and_then(gitfile_path) else {
             return match opts.invalid {
                 InvalidGitLink::None => Ok(None),
                 InvalidGitLink::Error => Err(io::Error::new(
@@ -436,24 +439,24 @@ mod tests {
 
     #[test]
     fn a_git_file_must_start_with_gitdir_and_only_line_ends_are_dropped() {
-        assert_eq!(gitdir_line("gitdir: a/b\r\n\n"), Some("a/b"));
+        assert_eq!(gitfile_path("gitdir: a/b\r\n\n"), Some("a/b"));
         // As git reads it: spaces and later lines are part of the path.
-        assert_eq!(gitdir_line("gitdir: a/b \n"), Some("a/b "));
-        assert_eq!(gitdir_line("gitdir:  /r"), Some(" /r"));
-        assert_eq!(gitdir_line("gitdir: /r\njunk\n"), Some("/r\njunk"));
+        assert_eq!(gitfile_path("gitdir: a/b \n"), Some("a/b "));
+        assert_eq!(gitfile_path("gitdir:  /r"), Some(" /r"));
+        assert_eq!(gitfile_path("gitdir: /r\njunk\n"), Some("/r\njunk"));
         // git: "invalid gitfile format".
-        assert_eq!(gitdir_line("x\ngitdir: /r\n"), None);
-        assert_eq!(gitdir_line("gitdir:/r\n"), None);
-        assert_eq!(gitdir_line("gitdir:\t/r\n"), None);
-        assert_eq!(gitdir_line(" gitdir: /r"), None);
-        assert_eq!(gitdir_line("not a link\n"), None);
+        assert_eq!(gitfile_path("x\ngitdir: /r\n"), None);
+        assert_eq!(gitfile_path("gitdir:/r\n"), None);
+        assert_eq!(gitfile_path("gitdir:\t/r\n"), None);
+        assert_eq!(gitfile_path(" gitdir: /r"), None);
+        assert_eq!(gitfile_path("not a link\n"), None);
         // git: "no path in gitfile".
-        assert_eq!(gitdir_line("gitdir: \n"), None);
-        assert_eq!(gitdir_line("gitdir:"), None);
+        assert_eq!(gitfile_path("gitdir: \n"), None);
+        assert_eq!(gitfile_path("gitdir:"), None);
     }
 
     #[test]
-    fn a_git_file_without_a_gitdir_line_is_an_error_or_none() {
+    fn a_git_file_without_a_gitfile_path_is_an_error_or_none() {
         let fs = memory(&[("/w/.git", "not a link\n")], &[]);
         let error = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&fs)).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
@@ -498,10 +501,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_std_fs_reports_a_symbolic_link_loop_rather_than_a_missing_path() {
-        let dir = std::env::temp_dir().join(format!("typed-git-dirs-loop-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let dir = fs::canonicalize(&dir).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = fs::canonicalize(tmp.path()).unwrap();
         let loop_path = dir.join("loop");
         std::os::unix::fs::symlink(&loop_path, &loop_path).unwrap();
 
@@ -527,7 +528,6 @@ mod tests {
         fs::create_dir_all(&tree).unwrap();
         fs::write(tree.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
         let result = resolve_git_dirs(&tree, &ResolveGitDirsOptions::new());
-        let _ = fs::remove_dir_all(&dir);
         assert!(result.is_err(), "{result:?}");
     }
 }

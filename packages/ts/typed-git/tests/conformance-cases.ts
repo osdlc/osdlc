@@ -2642,7 +2642,7 @@ sections['without_repository_vars'] = {
 const GITDIR = '/w/.git'
 sections['resolve_git_dirs'] = {
   description:
-    "`resolveGitDirs(dir, { fs, invalid })` over a virtual file system: `files` maps a path to its text, `dirs` lists folders (a file's folders exist too), and `links` maps a path to what it resolves to. `returns` is the answer; `fails` a `.git` file with no `gitdir:` line, when `invalid` is not `null`. Unix paths, so unix-only.",
+    "`resolveGitDirs(dir, { fs, invalid })` over a virtual file system: `files` maps a path to its text, `dirs` lists folders (a file's folders exist too), and `links` maps a path to what it resolves to. `returns` is the answer; `fails` a `.git` file that does not start with `gitdir: `, when `invalid` is not `null`. Unix paths, so unix-only.",
   cases: [
     { name: 'a checkout', input: { dir: '/w', dirs: [GITDIR] } },
     { name: 'no .git', input: { dir: '/w', dirs: ['/w'] } },
