@@ -113,9 +113,11 @@ function listOrca(
   const total = parseOrcaTruncatedTotal(first.stdout)
   if (total === null) return { entries: entries ?? [], complete: entries !== null }
   const full = runner.run(argv(total), opts)
-  if (ran(full) && parseOrcaTruncatedTotal(full.stdout) === null) {
-    return { entries: parseOrcaTerminalList(full.stdout) ?? [], complete: entries !== null }
+  const all = ran(full) ? parseOrcaTerminalList(full.stdout) : null
+  if (all !== null && parseOrcaTruncatedTotal(full.stdout) === null) {
+    return { entries: all, complete: entries !== null }
   }
+  // The relist failed, was no listing or was cut short again: keep the first page.
   return { entries: entries ?? [], complete: false }
 }
 
@@ -233,6 +235,9 @@ export function makeOrcaHost(
       return binary() !== null
     },
     terminal(req) {
+      // The builder opens a plain shell for an empty argv; the host launches a command, as
+      // every other host does, so a session id is never bound to a shell that runs none.
+      if (req.argv.length === 0) throw new Error('empty argv')
       const bin = binary()
       if (bin === null) throw new Error(`orca is not on PATH and ${ORCA_BUNDLED_CLI} is absent`)
       const runner = resolveRunner(bin, opts.runner)

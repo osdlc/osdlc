@@ -84,7 +84,8 @@ pub fn parse_orca_created_handle(stdout: &str) -> Option<String> {
 pub const ORCA_SEND_WAIT_SUBMIT_SECS: u32 = 10;
 
 /// Argv for `orca terminal send`, waiting `wait_submit_secs` (else
-/// [`ORCA_SEND_WAIT_SUBMIT_SECS`]) for the turn to start.
+/// [`ORCA_SEND_WAIT_SUBMIT_SECS`]) for the turn to start. A wait over 3600
+/// is passed on, for Orca to refuse.
 pub fn orca_send_argv(handle: &str, text: &str, wait_submit_secs: Option<u32>) -> Vec<String> {
     vec![
         "terminal".into(),
@@ -245,8 +246,9 @@ pub struct OrcaTerminalEntry {
     pub writable: bool,
     /// The recent output Orca shows for the terminal.
     pub preview: Option<String>,
-    /// The last output's time as an ISO timestamp; `None` when Orca gives
-    /// none or one outside the range a JavaScript `Date` holds.
+    /// The last output's time: epoch milliseconds as an ISO timestamp, a
+    /// string as Orca sent it; `None` when Orca gives neither, or a number
+    /// outside the range a JavaScript `Date` holds.
     pub last_output_at: Option<String>,
 }
 
@@ -399,16 +401,23 @@ fn list_orca_or_failed(runner: &dyn CommandRunner, cwd: Option<&str>) -> OrcaLis
     if let Some(total) = parse_orca_truncated_total(&first) {
         let full = run(runner, &argv(Some(total)), &o);
         let all = stdout(&full);
-        let whole = ran(&full) && parse_orca_truncated_total(&all).is_none();
-        return OrcaListing {
-            entries: if whole {
-                parse_orca_terminal_list(&all)
-            } else {
-                entries
-            }
-            .unwrap_or_default(),
-            complete: complete && whole,
-            failed: None,
+        let whole = ran(&full)
+            .then(|| parse_orca_terminal_list(&all))
+            .flatten()
+            .filter(|_| parse_orca_truncated_total(&all).is_none());
+        // The relist failed, was no listing or was cut short again: keep the
+        // first page.
+        return match whole {
+            Some(all) => OrcaListing {
+                entries: all,
+                complete,
+                failed: None,
+            },
+            None => OrcaListing {
+                entries: entries.unwrap_or_default(),
+                complete: false,
+                failed: None,
+            },
         };
     }
     OrcaListing {
@@ -623,6 +632,12 @@ impl Host for OrcaHost {
 
 impl TerminalPart for OrcaHost {
     fn terminal(&self, req: &CommandRequest) -> Result<i32, HostError> {
+        // The builder opens a plain shell for an empty argv; the host launches
+        // a command, as every other host does, so a session id is never bound
+        // to a shell that runs none.
+        if req.argv.is_empty() {
+            return Err(HostError::new(HostErrorKind::EmptyArgv, "empty argv"));
+        }
         let Some(runner) = self.runner() else {
             return Err(HostError::new(
                 HostErrorKind::NotInstalled,

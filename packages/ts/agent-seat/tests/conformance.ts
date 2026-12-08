@@ -52,7 +52,13 @@ import {
   type HostName,
   type HostPart,
 } from '../src/contract.ts'
-import { SESSION_ID_ENV } from '../src/command-line.ts'
+import {
+  commandArgv,
+  commandLine,
+  envPrefixLine,
+  SESSION_ID_ENV,
+  withEnv,
+} from '../src/command-line.ts'
 import {
   HarnessSchema,
   ROLLOUT_CREATED_MARGIN_MS,
@@ -69,7 +75,6 @@ import {
   walkRolloutFiles,
   wrapperSession,
 } from '../src/harness.ts'
-import { commandArgv, commandLine, envPrefixLine, withEnv } from '../src/command-line.ts'
 import { harnessOrNull } from '../src/harness-id.ts'
 import {
   cmuxCloseArgv,

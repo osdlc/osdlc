@@ -45,9 +45,8 @@ import { homedir } from 'node:os'
 import { parse } from 'node:path'
 
 import { resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { isWithin, pidAlive, realResolve } from '../util.ts'
+import { isWithin, pidAlive, realResolve, which } from '../util.ts'
 import { isRecord, parseJsonOrNull } from '../json.ts'
-import { which } from '../util.ts'
 import { Git } from '@osdlc/typed-git'
 
 import {

@@ -1,8 +1,9 @@
 /**
- * The Herdr app's command lines and replies, without the host: pure argv builders and parsers
+ * The Herdr app's command lines and replies, without the host: argv builders and parsers
  * for its core's CLI (`hc`) and its window's (`herdr-app`), for a caller that drives them
  * itself. Published as `@osdlc/agent-seat/herdr-app`. It imports neither zod nor the whole of
- * `@osdlc/detect-harness`, so it loads quickly; `./herdr-app.ts` builds the host on it.
+ * `@osdlc/detect-harness`, so it loads quickly; `./herdr-app.ts` builds the host on it. They
+ * run nothing; only {@link hcSpaceId}, and {@link hcRunArgv} without a `space`, read the disk.
  */
 
 import { ran, type CommandResult } from '@osdlc/command-seam'
@@ -53,13 +54,15 @@ export interface HcTerminal {
 /**
  * The space id for a folder the window has no space on: stable for the folder, so every
  * session opened there lands in one space. The window names a new space after the folder.
+ * It resolves `cwd` on disk (symlinks included), so it depends on this machine's folders.
  */
 export function hcSpaceId(cwd: string): string {
   return `agent-seat-${shortHash(realResolve(cwd), 12)}`
 }
 
 /**
- * Argv for `hc run` — pure, so a test can pin it. `--bg` returns once the terminal exists.
+ * Argv for `hc run`. Without `space` it reads the disk through {@link hcSpaceId}; with one it
+ * is pure, so a test can pin it. `--bg` returns once the terminal exists.
  * `--no-parent` and `--no-notify` matter when the caller itself runs in a core terminal: the
  * session then neither ends with the caller nor types its exit note into it.
  */

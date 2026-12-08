@@ -40,9 +40,8 @@ import {
 
 import { ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { withEnv } from './command-line.ts'
-import { realResolve, sleepSync } from './util.ts'
+import { realResolve, sleepSync, which } from './util.ts'
 import { isRecord, parseJsonOrNull, strOrNull } from './json.ts'
-import { which } from './util.ts'
 
 // `contract.ts` imports only types from this file (`Harness` for
 // `SessionRequest.harness`), so the value imported back here makes no runtime cycle.

@@ -83,12 +83,14 @@ pub struct HcTerminal {
 }
 
 /// The space id for a folder the window has no space on: stable for the
-/// folder, so every session opened there lands in one space.
+/// folder, so every session opened there lands in one space. It resolves
+/// `cwd` on disk (symlinks included), so it depends on this machine's folders.
 pub fn hc_space_id(cwd: &str) -> String {
     format!("agent-seat-{}", short_hash(&real_resolve(cwd), 12))
 }
 
-/// Argv for `hc run`; `space` defaults to [`hc_space_id`] of the cwd.
+/// Argv for `hc run`; `space` defaults to [`hc_space_id`] of the cwd, which
+/// reads the disk.
 ///
 /// # Errors
 /// The errors of [`command_argv`].

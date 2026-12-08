@@ -62,11 +62,21 @@ export function parseOrcaCreatedHandle(stdout: string): string | null {
  */
 export const ORCA_SEND_WAIT_SUBMIT_SECS = 10
 
+/**
+ * Argv for `orca terminal send`, waiting `opts.waitSubmitSecs` (else
+ * {@link ORCA_SEND_WAIT_SUBMIT_SECS}) for the turn to start. A wait that is not a whole number
+ * of seconds, or is negative, throws a `RangeError`; one over 3600 is passed on, for Orca to
+ * refuse.
+ */
 export function orcaSendArgv(
   handle: string,
   text: string,
   opts: { waitSubmitSecs?: number | undefined } = {},
 ): string[] {
+  const wait = opts.waitSubmitSecs ?? ORCA_SEND_WAIT_SUBMIT_SECS
+  if (!Number.isSafeInteger(wait) || wait < 0) {
+    throw new RangeError(`waitSubmitSecs must be a whole number of seconds: ${wait}`)
+  }
   return [
     'terminal',
     'send',
@@ -76,7 +86,7 @@ export function orcaSendArgv(
     text,
     '--enter',
     '--wait-submit',
-    String(opts.waitSubmitSecs ?? ORCA_SEND_WAIT_SUBMIT_SECS),
+    String(wait),
     '--json',
   ]
 }
@@ -166,7 +176,10 @@ export interface OrcaTerminalEntry {
   writable: boolean
   /** The recent output Orca shows for the terminal; null when the entry has none. */
   preview: string | null
-  /** The last output's time, as an ISO timestamp; null when Orca gives none or one no `Date` holds. */
+  /**
+   * The last output's time: epoch milliseconds as an ISO timestamp, a string as Orca sent it;
+   * null when Orca gives neither, or a number no `Date` holds.
+   */
   lastOutputAt: string | null
 }
 

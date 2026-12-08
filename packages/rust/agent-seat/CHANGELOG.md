@@ -76,3 +76,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (`socket_transport`), in place of the TypeScript package's Node.js child.
 - The shared conformance suite, `packages/conformance/agent-seat/`, run by
   `tests/conformance.rs`.
+
+### Fixed
+
+- The Orca host keeps a truncated listing's first page, marked incomplete,
+  when the re-list with `--limit` is not a listing. It used to return no
+  terminals, marked complete.

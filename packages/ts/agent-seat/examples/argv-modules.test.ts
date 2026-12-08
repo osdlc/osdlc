@@ -33,6 +33,12 @@ describe('@osdlc/agent-seat/orca', () => {
     expect(orcaSendArgv('term_1', 'go on', { waitSubmitSecs: 5 })).toContain('5')
   })
 
+  test('a wait that is not a whole number of seconds is refused', () => {
+    for (const waitSubmitSecs of [2.5, -1, Number.NaN]) {
+      expect(() => orcaSendArgv('term_1', 'go on', { waitSubmitSecs })).toThrow(RangeError)
+    }
+  })
+
   test('close can take the tab with the terminal', () => {
     expect(orcaCloseArgv('term_1', { tab: true })).toEqual([
       'terminal',
