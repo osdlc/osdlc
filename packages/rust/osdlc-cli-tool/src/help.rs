@@ -14,9 +14,7 @@ use crate::exit::{EXIT_MISSING_TOOL, EXIT_REPOSITORY, EXIT_SERVICE, EXIT_UNREACH
 use crate::schema::CommandDocs;
 
 /// One node of the command tree, as help shows it.
-// On this type and each type below that derives `JsonSchema`, the
-// `**Experimental.**` marker is for rustdoc only: schemars would copy a
-// `///` line into the published schema.
+// The marker on a `JsonSchema` type is rustdoc-only: schemars copies `///` lines into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -463,7 +463,7 @@ fn admit_one(schema: &mut Map<String, Value>, defs: &mut Map<String, Value>) {
 }
 
 /// One entry of the `schema` document: a command and its input and output schemas.
-// The marker is for rustdoc only: schemars would copy a `///` line into the schema.
+// The marker on a `JsonSchema` type is rustdoc-only: schemars copies `///` lines into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

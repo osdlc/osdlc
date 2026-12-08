@@ -38,7 +38,8 @@ fn code_lines(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Whether each run of `excerpt`, in turn, follows the last in `example`.
+/// Whether each run of `excerpt` (lines between blank lines) is consecutive
+/// lines of `example`, each run after the one before.
 fn is_excerpt_of(excerpt: &str, example: &str) -> bool {
     let theirs = code_lines(example);
     let mut from = 0;

@@ -48,9 +48,7 @@ pub struct SchemaArgs {
 }
 
 /// The tool a `help` or `schema` document describes.
-// On this type and each type below that derives `JsonSchema`, the
-// `**Experimental.**` marker is for rustdoc only: schemars would copy a
-// `///` line into the published schema.
+// The marker on a `JsonSchema` type is rustdoc-only: schemars copies `///` lines into the schema.
 #[cfg_attr(doc, doc = "\n**Experimental.**")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ToolInfo {
