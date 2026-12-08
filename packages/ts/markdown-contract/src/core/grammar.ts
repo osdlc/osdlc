@@ -4,7 +4,7 @@
  * plain data; `contract()` wires `validate()` and `read()` to the engine.
  */
 import { toCamelKey } from './camel.js'
-import { unwrapSpec } from './slots.js'
+import { slotsOf, unwrapSpec } from './slots.js'
 import type {
   AnyOrderMember,
   AnyOrderSpec,
@@ -88,25 +88,14 @@ export function sections<const S extends readonly Spec[]>(
 }
 
 /**
- * Throws `contract/key-collision` when two declared names at one level have the same camelCase
+ * Throws `contract/key-collision` when two declared slots at one level have the same camelCase
  * key. Each level runs its own check. The spellings of one `oneOf` or `section([...])` are one
- * slot, so only the first spelling of each slot is keyed. Each member of an `anyOrder` group is
- * a slot of the level.
+ * slot, so only the first spelling of each slot is keyed.
  */
 function assertNoKeyCollision(specs: readonly Spec[]): void {
   const keyToName = new Map<string, string>()
-  const primaryNames = specs.flatMap((spec): (string | undefined)[] => {
-    const { inner } = unwrapSpec(spec)
-    if (inner.kind === 'section') return [(inner as SectionSpec).names[0]]
-    if (inner.kind === 'oneOf') return [(inner as OneOfSpec).names[0]]
-    if (inner.kind === 'anyOrder') {
-      return (inner as AnyOrderSpec).members.map(
-        (m) => (unwrapSpec(m).inner as SectionSpec).names[0],
-      )
-    }
-    return []
-  })
-  for (const primaryName of primaryNames) {
+  for (const slot of slotsOf(specs)) {
+    const primaryName = slot.names[0]
     if (primaryName === undefined) continue
     const key = toCamelKey(primaryName)
     if (key === '') continue // no generated key, so nothing to collide with

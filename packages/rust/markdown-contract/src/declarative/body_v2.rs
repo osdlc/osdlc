@@ -27,6 +27,7 @@ use crate::contract::{
     LeafSpec, LevelOpts, ListConfig, OneOfSpec, Order, SectionContent, SectionOpts, SectionSeq,
     SectionSpec, Spec, TableConfig,
 };
+use crate::slots::slots_of;
 
 const LEAF_KEYS: &[&str] = &["table", "list", "code", "maxWords"];
 
@@ -152,22 +153,14 @@ fn level_opts(map: &serde_yaml::Mapping, path: &str) -> Result<LevelOpts, Declar
     Ok(opts)
 }
 
-/// The build-time key-collision guard the TS `sections()` runs: among declared
-/// section/oneOf primary names at one level, and each `anyOrder` member's, two distinct
-/// names collapsing to one camelCase key are rejected (alias spellings within one slot
-/// are one logical slot).
+/// The build-time key-collision guard the TS `sections()` runs: two declared slots at one
+/// level whose first spellings have one camelCase key are rejected. The spellings of one
+/// slot are one key, so only the first is keyed.
 fn assert_no_key_collision(specs: &[Spec], path: &str) -> Result<(), DeclarativeError> {
     let mut key_to_name: Vec<(String, String)> = Vec::new();
-    let primaries = specs.iter().flat_map(|spec| match unwrap_inner(spec) {
-        Spec::Section(s) => s.names.first().into_iter().collect::<Vec<_>>(),
-        Spec::OneOf(o) => o.names.first().into_iter().collect(),
-        Spec::AnyOrder(g) => g
-            .members
-            .iter()
-            .filter_map(|m| m.section.names.first())
-            .collect(),
-        _ => Vec::new(),
-    });
+    let primaries = slots_of(specs)
+        .into_iter()
+        .filter_map(|slot| slot.names.first());
     for primary in primaries {
         let key = to_camel_key(primary);
         if key.is_empty() {
@@ -184,13 +177,6 @@ fn assert_no_key_collision(specs: &[Spec], path: &str) -> Result<(), Declarative
         }
     }
     Ok(())
-}
-
-fn unwrap_inner(spec: &Spec) -> &Spec {
-    match spec {
-        Spec::Optional(inner) => unwrap_inner(inner),
-        other => other,
-    }
 }
 
 /// Compile a `sections:` list (required) into specs, running the key-collision guard.
