@@ -767,9 +767,10 @@ export class PruneListUnreadable extends Error {
  * `git worktree prune --verbose --dry-run` with `LC_ALL=C` because git
  * translates its lines. Unlike `git worktree list`, this shows a record whose
  * `gitdir` file is missing, which the prune drops though its checkout may be
- * intact. A locked worktree is not in it. Both streams are read, and a line
- * that is not one of git's `Removing worktrees/<id>: <reason>` lines on stderr
- * throws {@link PruneListUnreadable}.
+ * intact. A locked worktree is not in it. git prints its `Removing
+ * worktrees/<id>: <reason>` lines on stdout (git 2.34) or stderr (2.35 and
+ * later); both streams are read, and any other non-blank line on either
+ * throws {@link PruneListUnreadable}, naming the first.
  */
 export function prunableWorktrees(at: Git): PrunableWorktree[] {
   let pruned: PrunedWorktree[]
@@ -794,25 +795,14 @@ export function prunableWorktrees(at: Git): PrunableWorktree[] {
   })
 }
 
-const PRUNE_LINE = /^Removing worktrees\/(.+): (.+)$/
-
 /**
- * The {@link PruneListUnreadable} for a strict dry run that git completed
- * (exit 0) but whose output the verb did not read, naming the first such
- * line: on stderr, one that is not a `Removing worktrees/` line, then any
- * line on stdout. `null` when git itself failed, which is thrown as it is.
+ * The {@link PruneListUnreadable} for a strict dry run whose output typed-git
+ * could not read, naming the line its failure names in `unreadable`. `null`
+ * when git itself failed, which is thrown as it is.
  */
 function unreadablePrune(err: unknown): PruneListUnreadable | null {
-  const failure = failureOf(err) as GitFailure | null
-  const ran = failure?.cause?.result
-  if (failure?.exitCode !== 0 || ran === undefined) return null
-  const lines = (text: string): string[] =>
-    text
-      .split('\n')
-      .map((l) => l.replace(/\r$/, ''))
-      .filter((l) => l.trim() !== '')
-  const unread = [...lines(ran.stderr).filter((l) => !PRUNE_LINE.test(l)), ...lines(ran.stdout)]
-  return new PruneListUnreadable(unread[0] ?? '')
+  const line = (failureOf(err) as GitFailure | null)?.unreadable
+  return line === undefined ? null : new PruneListUnreadable(line)
 }
 
 /**

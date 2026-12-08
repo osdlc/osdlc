@@ -2123,23 +2123,23 @@ describe('candidatesOf and removeCandidate', () => {
         }
       })
 
-      test("git's lines are read from stderr, and a line on stdout is refused", () => {
-        // git 2.34 and later, the floor, print the lines on stderr only.
+      test("git's lines are read from stdout (git 2.34) and from stderr (2.35 and later)", () => {
         const { fx, rows } = prunable(0)
         const id = fx.worktree.split('/').at(-1)!
         const line = `Removing worktrees/${id}: gitdir file points to non-existent location`
-        const out = removeCandidate(rows[0]!, {
-          cwd: fx.root,
-          probe: idle,
-          git: dryRunSays(`${line}\n`, ''),
-        })
-        expect(out).toMatchObject({ ok: false, reason: { code: 'prune-unreadable' } })
-        expect(listed(fx.root)).toContain(fx.worktree)
-
+        for (const [stream, stdout, stderr] of [
+          ['stdout', `${line}\n`, ''],
+          ['stderr', '', `${line}\n`],
+        ] as const) {
+          expect(
+            prunableWorktrees(new Git(fx.root, { runner: dryRunSays(stdout, stderr) })),
+            stream,
+          ).toMatchObject([{ id, path: fx.worktree }])
+        }
         const ok = removeCandidate(rows[0]!, {
           cwd: fx.root,
           probe: idle,
-          git: dryRunSays('', `${line}\n`),
+          git: dryRunSays(`${line}\n`, ''),
         })
         expect(ok).toMatchObject({ ok: true })
         expect(listed(fx.root)).not.toContain(fx.worktree)
@@ -2156,6 +2156,11 @@ describe('candidatesOf and removeCandidate', () => {
         } catch (err) {
           expect((err as PruneListUnreadable).line).toBe('Entferne worktrees/x: weg')
         }
+        // A line on stdout is named too, ahead of stderr's.
+        const both = dryRunSays('hello\r\n', 'Entferne worktrees/x: weg\n')
+        expect(() => prunableWorktrees(new Git(fx.root, { runner: both }))).toThrow(
+          expect.objectContaining({ line: 'hello' }),
+        )
         expect(prunableWorktrees(new Git(fx.root))).toMatchObject([
           { path: fx.worktree, reason: 'gitdir file points to non-existent location' },
         ])
