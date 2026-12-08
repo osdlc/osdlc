@@ -1503,19 +1503,20 @@ fn pull(opts: &PullOptions) -> Result<GitVerb<()>, GitFailure> {
 pub struct RemoteUrls {
     /// The remote's name.
     pub name: String,
-    /// The URLs `fetch` uses; one, unless `remote.<name>.url` is set more
-    /// than once.
+    /// The URL `fetch` uses: the first `remote.<name>.url`, the only one
+    /// `remote -v` prints as fetch even when it is set more than once. Empty
+    /// for a remote with no URL.
     pub fetch_urls: Vec<String>,
-    /// The URLs `push` uses: the `pushurl` values, or the fetch URLs when
-    /// there are none.
+    /// The URLs `push` uses: the `pushurl` values, or every `url` value when
+    /// there are none. Empty for a remote with no URL.
     pub push_urls: Vec<String>,
 }
 
 /// `<name>\t<url> (fetch|push)`, with git's optional ` [<filter>]` after a
-/// partial clone's fetch line.
+/// partial clone's fetch line, or `<name>\t` alone for a remote with no URL.
 static REMOTE_V_LINE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"^([^\t]+)\t({ANY}*) \((fetch|push)\)(?: \[[^\]]*\])?$"
+        r"^([^\t]+)\t(?:({ANY}*) \((fetch|push)\)(?: \[[^\]]*\])?)?$"
     ))
     .expect("valid regex")
 });
@@ -1541,12 +1542,16 @@ fn remotes_with_urls() -> GitVerb<Vec<RemoteUrls>> {
                     out.len() - 1
                 }
             };
-            let urls = if &m[3] == "fetch" {
+            // A remote with no URL is listed with empty URL lists.
+            let (Some(url), Some(kind)) = (m.get(2), m.get(3)) else {
+                continue;
+            };
+            let urls = if kind.as_str() == "fetch" {
                 &mut out[at].fetch_urls
             } else {
                 &mut out[at].push_urls
             };
-            urls.push(m[2].to_string());
+            urls.push(url.as_str().to_string());
         }
         Ok(out)
     })
@@ -1809,7 +1814,8 @@ impl Git {
     }
 
     /// Every remote with its fetch and push URLs (`git remote -v`), in git's
-    /// order; `[]` with no remotes. The URLs are as git will use them: an
+    /// order; `[]` with no remotes. A remote with no URL is listed with
+    /// empty URL lists. The URLs are as git will use them: an
     /// `insteadOf` or `pushInsteadOf` rewrite is already applied, as
     /// [`remote_get_urls`](Self::remote_get_urls) applies it.
     ///

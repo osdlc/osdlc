@@ -158,6 +158,85 @@
           }
         },
         {
+          "name": "remotesWithUrls a remote with no URL",
+          "input": {
+            "method": "remotesWithUrls",
+            "replies": [
+              {
+                "stdout": "a\tu (fetch)\na\tu (push)\nnourl\t\nz\tv (fetch)\nz\tv (push)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "-v"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "name": "a",
+                "fetchUrls": [
+                  "u"
+                ],
+                "pushUrls": [
+                  "u"
+                ]
+              },
+              {
+                "name": "nourl",
+                "fetchUrls": [],
+                "pushUrls": []
+              },
+              {
+                "name": "z",
+                "fetchUrls": [
+                  "v"
+                ],
+                "pushUrls": [
+                  "v"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "remotesWithUrls a URL set twice is fetched from the first only",
+          "input": {
+            "method": "remotesWithUrls",
+            "replies": [
+              {
+                "stdout": "m\tone (fetch)\nm\tone (push)\nm\ttwo (push)\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "remote",
+                  "-v"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "name": "m",
+                "fetchUrls": [
+                  "one"
+                ],
+                "pushUrls": [
+                  "one",
+                  "two"
+                ]
+              }
+            ]
+          }
+        },
+        {
           "name": "remotesWithUrls none",
           "input": {
             "method": "remotesWithUrls",

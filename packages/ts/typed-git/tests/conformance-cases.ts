@@ -1658,6 +1658,12 @@ sections['verb_remotes'] = {
     v('remotesWithUrls a URL with spaces', 'remotesWithUrls', [], {
       replies: [ok('o\t/srv/my repo (fetch)\no\t/srv/my repo (push)\n')],
     }),
+    v('remotesWithUrls a remote with no URL', 'remotesWithUrls', [], {
+      replies: [ok('a\tu (fetch)\na\tu (push)\nnourl\t\nz\tv (fetch)\nz\tv (push)\n')],
+    }),
+    v('remotesWithUrls a URL set twice is fetched from the first only', 'remotesWithUrls', [], {
+      replies: [ok('m\tone (fetch)\nm\tone (push)\nm\ttwo (push)\n')],
+    }),
     v('remotesWithUrls none', 'remotesWithUrls', [], { replies: [ok('')] }),
     v('remoteGetUrl', 'remoteGetUrl', ['origin'], {
       replies: [ok('https://github.com/acme/widgets.git\n')],

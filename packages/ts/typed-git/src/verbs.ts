@@ -5147,17 +5147,26 @@ export function rmCached(paths: readonly string[], opts: RmCachedOptions = {}): 
 /** A remote with its URLs, from {@link remotesWithUrls}. */
 export interface RemoteUrls {
   name: string
-  /** The URLs `fetch` uses; one, unless `remote.<name>.url` is set more than once. */
+  /**
+   * The URL `fetch` uses: the first `remote.<name>.url`, the only one
+   * `remote -v` prints as fetch even when it is set more than once. Empty for
+   * a remote with no URL.
+   */
   fetchUrls: string[]
-  /** The URLs `push` uses: the `pushurl` values, or the fetch URLs when there are none. */
+  /**
+   * The URLs `push` uses: the `pushurl` values, or every `url` value when
+   * there are none. Empty for a remote with no URL.
+   */
   pushUrls: string[]
 }
 
-const REMOTE_V_LINE = /^([^\t]+)\t(.*) \((fetch|push)\)(?: \[[^\]]*\])?$/
+/** `<name>\t<url> (fetch|push)`, with an optional ` [<filter>]`, or `<name>\t` for a remote with no URL. */
+const REMOTE_V_LINE = /^([^\t]+)\t(?:(.*) \((fetch|push)\)(?: \[[^\]]*\])?)?$/
 
 /**
  * Every remote with its fetch and push URLs (`git remote -v`), in git's
- * order. The URLs are as git will use them: an `insteadOf` or
+ * order. A remote with no URL is listed with empty URL lists. The URLs are as
+ * git will use them: an `insteadOf` or
  * `pushInsteadOf` rewrite in the config is already applied, as
  * {@link remoteGetUrls} applies it.
  */
@@ -5170,12 +5179,19 @@ export function remotesWithUrls(): GitVerb<RemoteUrls[]> {
       for (const line of splitLines(r.stdout)) {
         const m = REMOTE_V_LINE.exec(line.replace(/\r$/, ''))
         if (m === null) continue
-        const [, name, url, kind] = m as unknown as [string, string, string, 'fetch' | 'push']
+        const [, name, url, kind] = m as unknown as [
+          string,
+          string,
+          string | undefined,
+          'fetch' | 'push' | undefined,
+        ]
         let entry = byName.get(name)
         if (entry === undefined) {
           entry = { name, fetchUrls: [], pushUrls: [] }
           byName.set(name, entry)
         }
+        // A remote with no URL is listed with empty URL lists.
+        if (url === undefined || kind === undefined) continue
         ;(kind === 'fetch' ? entry.fetchUrls : entry.pushUrls).push(url)
       }
       return [...byName.values()]

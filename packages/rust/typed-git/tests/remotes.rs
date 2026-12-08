@@ -1182,6 +1182,27 @@ fn remotes_with_urls_reads_push_urls_apart_from_fetch_urls() {
         ["ssh://push.invalid/up.git", "ssh://two.invalid/up.git"]
     );
 
+    // git fetches from the first of two URLs and prints only it as fetch;
+    // a remote with no URL is listed with none.
+    git.raw_checked([
+        "config",
+        "--add",
+        "remote.up.url",
+        "https://example.invalid/two.git",
+    ])
+    .unwrap();
+    git.raw_checked([
+        "config",
+        "remote.nourl.fetch",
+        "+refs/heads/*:refs/remotes/nourl/*",
+    ])
+    .unwrap();
+    let remotes = git.remotes_with_urls().unwrap();
+    let names: Vec<&str> = remotes.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["nourl", "origin", "up"]);
+    assert!(remotes[0].fetch_urls.is_empty() && remotes[0].push_urls.is_empty());
+    assert_eq!(remotes[2].fetch_urls, ["https://example.invalid/up.git"]);
+
     let scratch = tempfile::tempdir().unwrap();
     let bare = Git::new(scratch.path());
     bare.init(&InitOptions::new().quiet(true)).unwrap();

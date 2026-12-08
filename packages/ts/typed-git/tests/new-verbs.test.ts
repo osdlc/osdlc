@@ -437,6 +437,20 @@ describe('index and files', () => {
 })
 
 describe('remotes, pull and clone', () => {
+  test('remotesWithUrls: the first URL is the fetch URL, and a remote with no URL is listed', () => {
+    const fx = fixture()
+    fx.git.remoteAdd('up', 'https://example.invalid/up.git')
+    fx.git.configAdd('remote.up.url', 'https://example.invalid/two.git')
+    fx.git.configSet('remote.nourl.fetch', '+refs/heads/*:refs/remotes/nourl/*')
+    expect(fx.git.remotesWithUrls()).toEqual([
+      { name: 'nourl', fetchUrls: [], pushUrls: [] },
+      {
+        name: 'up',
+        fetchUrls: ['https://example.invalid/up.git'],
+        pushUrls: ['https://example.invalid/up.git', 'https://example.invalid/two.git'],
+      },
+    ])
+  })
   test('remotesWithUrls groups fetch and push URLs per remote', async () => {
     const fx = fixture()
     fx.git.remoteAdd('o1', 'https://example.com/a.git')
