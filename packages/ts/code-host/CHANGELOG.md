@@ -1,5 +1,15 @@
 # @osdlc/code-host
 
+## 0.8.10
+
+### Patch Changes
+
+- 9e23391: The GitHub adapter reads every page without `gh api --slurp`, so `listComments`
+  and `getPr`'s activity work with gh older than 2.48. A test fake that printed the
+  `--slurp` shape, one array of pages, must print the pages one after another.
+- Updated dependencies [9e23391]
+  - @osdlc/typed-gh@0.21.0
+
 ## 0.8.9
 
 ### Patch Changes
