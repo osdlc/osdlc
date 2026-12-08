@@ -17,22 +17,16 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use command_seam::CommandResult;
 use regex::Regex;
 
 use crate::failure::GitFailure;
 use crate::remote_url::{RemoteCoordinate, parse_remote_url};
 use crate::verb::{
-    GitVerb, Unreadable, answered, positional, split_lines, trimmed_lines, trimmed_or_none,
+    GitVerb, Unreadable, answered, nothing, positional, split_lines, trimmed_lines, trimmed_or_none,
 };
 use crate::{Git, parse_ref_rows};
 
 // ── shared helpers ──────────────────────────────────────────────────────────
-
-/// A mutation's result carries no value.
-fn nothing(_: &CommandResult) -> Result<(), Unreadable> {
-    Ok(())
-}
 
 /// `--depth=<n>`, refusing 0: git reads `--depth=0` as "no limit" on some
 /// commands and refuses it on others, and the twin refuses anything but a
@@ -1955,7 +1949,7 @@ mod tests {
     use super::*;
     use crate::GitFailureKind;
     use command_seam::testing::{FakeRunner, key_of};
-    use command_seam::{EnvMode, ProcessGroups};
+    use command_seam::{CommandResult, EnvMode, ProcessGroups};
     use std::sync::Arc;
     use std::time::Duration;
 

@@ -14,7 +14,7 @@ use command_seam::CommandResult;
 
 use crate::Git;
 use crate::failure::GitFailure;
-use crate::verb::{GitVerb, Unreadable, answered, positional, split_lines};
+use crate::verb::{GitVerb, Unreadable, answered, nothing, positional, split_lines};
 
 // ── types ───────────────────────────────────────────────────────────────────
 
@@ -623,11 +623,6 @@ fn nul_input(paths: &[&str]) -> Vec<u8> {
         input.push(0);
     }
     input
-}
-
-/// A mutation's result carries no value.
-fn nothing(_: &CommandResult) -> Result<(), Unreadable> {
-    Ok(())
 }
 
 // ── verbs ───────────────────────────────────────────────────────────────────

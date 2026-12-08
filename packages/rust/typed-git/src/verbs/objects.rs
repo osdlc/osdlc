@@ -18,7 +18,7 @@ use command_seam::CommandResult;
 
 use crate::failure::GitFailure;
 use crate::features::GitFeature;
-use crate::verb::{GitVerb, Unreadable, answered, positional, quoted, split_lines};
+use crate::verb::{GitVerb, Unreadable, answered, nul_fields, positional, quoted, split_lines};
 use crate::{CallOptions, Git, RefRow};
 
 // ── shared types ────────────────────────────────────────────────────────────
@@ -124,11 +124,6 @@ fn sha_reply(r: &CommandResult) -> Result<String, Unreadable> {
     } else {
         Err(Unreadable::output())
     }
-}
-
-/// NUL-separated fields, empties dropped: the parser for every `-z` verb.
-fn nul_fields(r: &CommandResult) -> impl Iterator<Item = &[u8]> {
-    r.stdout.split(|b| *b == 0).filter(|f| !f.is_empty())
 }
 
 fn text(bytes: &[u8]) -> String {

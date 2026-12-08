@@ -52,7 +52,8 @@
 //!      `Unreadable::saying(text)` gives the failure a message when git's
 //!      stderr is empty. Shared readers are in `crate::verb`:
 //!      `trimmed_or_none`, `path_or_none`, `native_path`, `trimmed_lines`,
-//!      `split_lines`.
+//!      `split_lines`, `nul_fields` (a `-z` verb's fields) and `nothing` (a
+//!      mutation's parse).
 //!    - Guard every ref, remote, URL, path, pattern or key positional with
 //!      `positional(method, param, value)?` (`config_key` for a config key),
 //!      wherever the twin calls `positional`. A refusal is a

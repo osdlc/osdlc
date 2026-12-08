@@ -22,7 +22,8 @@ use command_seam::CommandResult;
 use crate::Git;
 use crate::failure::GitFailure;
 use crate::verb::{
-    GitVerb, Unreadable, answered, positional, split_lines, trimmed_lines, trimmed_or_none,
+    GitVerb, Unreadable, answered, nul_fields, positional, split_lines, trimmed_lines,
+    trimmed_or_none,
 };
 
 // ── public types ────────────────────────────────────────────────────────────
@@ -993,15 +994,6 @@ fn repo_path(bytes: &[u8]) -> PathBuf {
     {
         PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
     }
-}
-
-/// NUL-separated fields, empties dropped: the parser for every `-z` verb.
-///
-/// `-z` exists because git's default output quotes a path holding a space, a
-/// quote or a non-ASCII byte, and a line-splitting caller would read the
-/// quotes as part of the name. NUL has no such escape.
-fn nul_fields(r: &CommandResult) -> impl Iterator<Item = &[u8]> {
-    r.stdout.split(|b| *b == 0).filter(|f| !f.is_empty())
 }
 
 /// Stdout as text, verbatim, invalid UTF-8 replaced.

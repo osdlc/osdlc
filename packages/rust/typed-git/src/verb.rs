@@ -311,6 +311,19 @@ pub(crate) fn trimmed_lines(r: &CommandResult) -> Vec<String> {
         .collect()
 }
 
+/// NUL-separated stdout fields, empties dropped, as bytes: the parser for a
+/// `-z` verb. `-z` exists because git's default output quotes a path holding
+/// a space, a quote or a non-ASCII byte, and a line-splitting caller would
+/// read the quotes as part of the name. NUL has no such escape.
+pub(crate) fn nul_fields(r: &CommandResult) -> impl Iterator<Item = &[u8]> {
+    r.stdout.split(|b| *b == 0).filter(|f| !f.is_empty())
+}
+
+/// The parser for a mutation: its result carries no value.
+pub(crate) fn nothing(_: &CommandResult) -> Result<(), Unreadable> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
