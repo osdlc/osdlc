@@ -340,7 +340,7 @@ function nulFields(r: CommandResult): string[] {
 function nameStatusEntries(r: CommandResult): DiffEntry[] {
   const fields = nulFields(r)
   const out: DiffEntry[] = []
-  for (let i = 0; i < fields.length; ) {
+  for (let i = 0; i < fields.length;) {
     const status = fields[i]!
     // R/C carry a similarity score and both paths; the destination is at +2.
     const renamed = status.startsWith('R') || status.startsWith('C')
@@ -486,27 +486,26 @@ const DEFAULT_CONTEXT = 3
  * the caller in the message.
  */
 function unifiedArg(verb: string, context: number | undefined): string {
-  const n = context ?? DEFAULT_CONTEXT
-  if (!Number.isSafeInteger(n) || n < 0) {
-    throw new TypeError(
-      `typed-git: ${verb}: context must be a non-negative integer (got ${shown(n)})`,
-    )
-  }
-  return `--unified=${n}`
+  return countArg(verb, 'context', 'unified', context ?? DEFAULT_CONTEXT)
 }
 
 /**
- * `--max-count=<n>`. Throws `TypeError` when `n` is not a non-negative safe
- * integer: git reads `-1` as no limit and refuses `NaN` only once it runs.
- * The Rust twin takes a `usize`, which holds no such value.
+ * `--<flag>=<n>` for the option `name`. Throws `TypeError` when `n` is not a
+ * non-negative safe integer: git reads `-1` as no limit and refuses `NaN`
+ * only once it runs. The Rust twin takes a `usize`, which holds no such value.
  */
-function maxCountArg(verb: string, n: number): string {
+function countArg(verb: string, name: string, flag: string, n: number): string {
   if (!Number.isSafeInteger(n) || n < 0) {
     throw new TypeError(
-      `typed-git: ${verb}: maxCount must be a non-negative integer (got ${shown(n)})`,
+      `typed-git: ${verb}: ${name} must be a non-negative integer (got ${shown(n)})`,
     )
   }
-  return `--max-count=${n}`
+  return `--${flag}=${n}`
+}
+
+/** `--max-count=<n>`, checked as {@link countArg} checks it. */
+function maxCountArg(verb: string, n: number): string {
+  return countArg(verb, 'maxCount', 'max-count', n)
 }
 
 /**
@@ -1610,7 +1609,10 @@ export interface ForEachRefOptions {
   format?: string | undefined
   /** `--sort=` key, e.g. `-committerdate`. */
   sort?: string | undefined
-  /** `--count=` cap on the rows returned. */
+  /**
+   * `--count=` cap on the rows returned. Throws `TypeError` when it is not a
+   * non-negative integer.
+   */
   count?: number | undefined
   /** `--contains=` commit: only refs whose history includes it. */
   contains?: string | undefined
@@ -1635,7 +1637,7 @@ export function forEachRef(
 ): GitVerb<string[]> {
   const argv = ['for-each-ref', `--format=${opts.format ?? REF_FORMAT}`]
   if (opts.sort !== undefined) argv.push(`--sort=${opts.sort}`)
-  if (opts.count !== undefined) argv.push(`--count=${opts.count}`)
+  if (opts.count !== undefined) argv.push(countArg('forEachRef', 'count', 'count', opts.count))
   if (opts.contains !== undefined) argv.push(`--contains=${opts.contains}`)
   for (const p of typeof pattern === 'string' ? [pattern] : pattern) {
     argv.push(positional('forEachRef', 'pattern', p))
