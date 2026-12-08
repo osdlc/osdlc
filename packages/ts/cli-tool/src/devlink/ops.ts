@@ -111,8 +111,8 @@ function stamp(opts: OpOptions): string {
  */
 export function defaultBinDir(env: Record<string, string | undefined> = process.env): string {
   const xdg = env['XDG_BIN_HOME']
-  // A relative XDG_BIN_HOME is ignored, as the XDG spec says. An empty or
-  // relative HOME falls back to the account's home.
+  // The XDG spec ignores a relative XDG_BIN_HOME. An empty or relative HOME
+  // falls back to the account's home.
   const home = env['HOME']
   return xdg && isAbsolute(xdg)
     ? xdg
