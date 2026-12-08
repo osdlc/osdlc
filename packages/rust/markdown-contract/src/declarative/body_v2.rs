@@ -4,8 +4,9 @@
 //! Occurrence is `minContains` / `maxContains` (both absent means exactly once; once
 //! either appears, the other takes JSON Schema's default). Nesting sits on the section
 //! node: `sections`, with `order` / `additionalSections`. The list leaf's per-item check
-//! is `items` (checkbox or a schema). `description` is accepted on levels, nodes and
-//! leaves, and stored for `Finding.hint`.
+//! is `items` (checkbox or a schema). The list and table leaves take `orNone` (`true` or
+//! a list of words). `description` is accepted on levels, nodes and leaves, and stored
+//! for `Finding.hint`.
 //!
 //! Every node is closed: a v1 key gets a pointer to its v2 spelling, anything else is an
 //! unknown key. Table `cells` and list `items` compile through [`super::schema_v2`];
@@ -545,6 +546,7 @@ fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
             "anchor",
             "minRows",
             "extraColumns",
+            "orNone",
             "cells",
             "description",
         ],
@@ -573,6 +575,7 @@ fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
             )));
         }
     };
+    out.or_none = or_none(map, &table_path)?;
     if let Some(cells) = map.get("cells") {
         let Value::Mapping(cells) = cells else {
             return Err(err(format!(
@@ -594,14 +597,14 @@ fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
     Ok(leaf)
 }
 
-/// The list leaf: `items` (checkbox or a schema), `minItems` and `ordered`.
+/// The list leaf: `items` (checkbox or a schema), `minItems`, `ordered` and `orNone`.
 fn list_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
     let Value::Mapping(map) = cfg else {
         return Err(err(format!("{path}.list must be a mapping")));
     };
     check_keys(
         map,
-        &["items", "minItems", "ordered", "description"],
+        &["items", "minItems", "ordered", "orNone", "description"],
         &format!("{path}.list"),
     )?;
     let list_path = format!("{path}.list");
@@ -609,6 +612,7 @@ fn list_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
         ordered: boolean(map, "ordered", &list_path, err)?,
         min_items: num(map, "minItems", &list_path, err)?,
         every_item: None,
+        or_none: or_none(map, &list_path)?,
     };
     if let Some(items) = map.get("items") {
         out.every_item = Some(if items.as_str() == Some("checkbox") {
@@ -620,6 +624,22 @@ fn list_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
     let mut leaf = LeafSpec::list_with(out);
     leaf.description = description_of(map, &format!("{path}.list"))?;
     Ok(leaf)
+}
+
+/// A leaf's `orNone`: `true` (the word `None`) or a non-empty list of words.
+fn or_none(map: &serde_yaml::Mapping, path: &str) -> Result<Option<Vec<String>>, DeclarativeError> {
+    let Some(v) = map.get("orNone") else {
+        return Ok(None);
+    };
+    if v.as_bool() == Some(true) {
+        return Ok(Some(vec!["None".to_string()]));
+    }
+    match strings(map, "orNone") {
+        Some(words) if !words.is_empty() => Ok(Some(words)),
+        _ => Err(err(format!(
+            "{path}.orNone must be true or a non-empty list of words"
+        ))),
+    }
 }
 
 #[cfg(test)]
@@ -980,5 +1000,50 @@ mod tests {
             msg(body("sections:\n  - section: W\n    extraBlocks: true\n")),
             "body.sections[0].extraBlocks must be \"ignore\" or \"error\""
         );
+    }
+
+    // `orNone` on list and table leaves: `true` is the word None; anything but true or a
+    // non-empty list of words is refused.
+    #[test]
+    fn or_none_compiles_on_list_and_table_leaves() {
+        let words = |leaf: &str| {
+            let seq = body(&format!("sections:\n  - section: W\n    content:\n{leaf}")).unwrap();
+            let Spec::Section(s) = &seq.specs[0] else {
+                panic!("expected a section")
+            };
+            match &s.opts.as_ref().unwrap().content {
+                Some(SectionContent::Single(LeafSpec {
+                    config: Some(crate::contract::LeafConfig::List(cfg)),
+                    ..
+                })) => cfg.or_none.clone(),
+                Some(SectionContent::Single(LeafSpec {
+                    config: Some(crate::contract::LeafConfig::Table(cfg)),
+                    ..
+                })) => cfg.or_none.clone(),
+                _ => panic!("expected a list or table leaf"),
+            }
+        };
+        assert_eq!(
+            words("      list:\n        orNone: true\n"),
+            Some(vec!["None".to_string()])
+        );
+        assert_eq!(
+            words("      list:\n        orNone: [None, N/A]\n"),
+            Some(vec!["None".to_string(), "N/A".to_string()])
+        );
+        assert_eq!(
+            words("      table:\n        columns: [A]\n        orNone: true\n"),
+            Some(vec!["None".to_string()])
+        );
+        assert_eq!(words("      list:\n        minItems: 1\n"), None);
+        for bad in ["false", "None", "[]", "[1]"] {
+            assert_eq!(
+                msg(body(&format!(
+                    "sections:\n  - section: W\n    content:\n      list:\n        orNone: {bad}\n"
+                ))),
+                "body.sections[0].content.list.orNone must be true or a non-empty list of words",
+                "{bad}"
+            );
+        }
     }
 }

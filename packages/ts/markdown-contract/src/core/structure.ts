@@ -31,6 +31,7 @@ import {
   extraBlocks,
   isLeafSpec,
   pickBlock,
+  readsAsNone,
   type Slot,
   type SlotBinding,
   slotIndexFor,
@@ -728,7 +729,7 @@ function anchorResolves(node: SectionNode, id: string): boolean {
  * Checks that a leaf's block is present and of the right kind.
  *   - No block (or, for an anchored leaf, no block with that anchor): `structure/block-missing`.
  *   - A block (the anchored one, or the section's first) of the wrong kind:
- *     `structure/block-kind`.
+ *     `structure/block-kind`, unless it is a paragraph the leaf's `orNone` accepts.
  * The block's data (columns, rows, items) is checked by the content plane.
  */
 function kindGate(
@@ -753,7 +754,7 @@ function kindGate(
     )
     return
   }
-  if (candidate.kind !== expected) {
+  if (candidate.kind !== expected && !readsAsNone(candidate, leaf)) {
     out.push(
       ctx.finding({
         id: 'structure/block-kind',

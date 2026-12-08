@@ -123,6 +123,8 @@ pub struct TableConfig {
     pub cells: Vec<(String, Schema)>,
     /// what to do with columns the contract does not name
     pub extra_columns: ExtraColumns,
+    /// words a paragraph may say in place of the table, as in [`ListConfig::or_none`]
+    pub or_none: Option<Vec<String>>,
 }
 
 /// A list leaf's per-item check — the checkbox gate, or a schema over each item's text.
@@ -143,6 +145,11 @@ pub struct ListConfig {
     pub every_item: Option<EveryItem>,
     /// the fewest items allowed
     pub min_items: Option<f64>,
+    /// words a paragraph may say in place of the list, the TS `orNone` (YAML `orNone: true`
+    /// is `["None"]`). When the block the leaf reads is a paragraph whose text, trimmed and
+    /// without one trailing `.`, equals one of the words read the same way, ignoring case,
+    /// the leaf is satisfied with no `structure/block-kind` and no item checks.
+    pub or_none: Option<Vec<String>>,
 }
 
 /// A `code(...)` leaf's content config — the TS `CodeConfig`.

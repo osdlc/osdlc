@@ -433,6 +433,25 @@ describe('compileBodyV2 — the remaining leaves', () => {
     )
   })
 
+  it('orNone on list and table leaves, and its type check', () => {
+    const ids = (content: Record<string, unknown>, doc: string): string[] =>
+      build({ sections: [{ section: 'S', content }] })
+        .validate(doc, ctx)
+        .findings.map((f) => f.id)
+    expect(ids({ list: { minItems: 1, orNone: true } }, '## S\n\nNone.\n')).toEqual([])
+    expect(ids({ list: { minItems: 1 } }, '## S\n\nNone.\n')).toEqual(['structure/block-kind'])
+    expect(ids({ list: { orNone: ['None', 'N/A'] } }, '## S\n\nn/a.\n')).toEqual([])
+    expect(ids({ table: { columns: ['A'], orNone: true } }, '## S\n\nnone\n')).toEqual([])
+    for (const bad of [false, 'None', [], [1]]) {
+      expect(() =>
+        build({ sections: [{ section: 'S', content: { list: { orNone: bad } } }] }),
+      ).toThrow(/content\.list\.orNone must be true or a non-empty list of words/)
+    }
+    expect(() =>
+      build({ sections: [{ section: 'S', content: { table: { columns: ['A'], orNone: 'x' } } }] }),
+    ).toThrow(/content\.table\.orNone must be true or a non-empty list of words/)
+  })
+
   it('list knobs are type-checked', () => {
     expect(() => build({ sections: [{ section: 'S', content: { list: 'flat' } }] })).toThrow(
       /list must be a mapping/,

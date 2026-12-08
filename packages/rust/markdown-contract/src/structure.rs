@@ -27,7 +27,9 @@ use crate::contract::{
 };
 use crate::finding::Finding;
 use crate::registry::{Ctx, FindingSpec};
-use crate::slots::{Slot, SlotBinding, bind_slots, extra_blocks, slot_for, slots_of};
+use crate::slots::{
+    Slot, SlotBinding, bind_slots, extra_blocks, reads_as_none, slot_for, slots_of,
+};
 use crate::tree::SectionNode;
 
 // ── Spec inspection helpers ──────────────────────────────────────────────────────────
@@ -802,7 +804,8 @@ fn anchor_resolves(node: &SectionNode, id: &str) -> bool {
     node.anchors.iter().any(|a| a == id) || node.blocks.iter().any(|b| b.anchor() == Some(id))
 }
 
-/// The kind-gate: a declared content slot must be filled by a block of the expected kind.
+/// The kind-gate: a declared content slot must be filled by a block of the expected kind,
+/// or by a paragraph that a list or table leaf's `or_none` accepts.
 /// Data shape (columns / rows / items) is NOT checked here — that is the content plane.
 fn kind_gate(
     node: &SectionNode,
@@ -832,7 +835,7 @@ fn kind_gate(
         );
         return;
     };
-    if candidate.kind() != expected {
+    if candidate.kind() != expected && !reads_as_none(candidate, leaf) {
         out.push(
             ctx.finding(
                 FindingSpec::new(
@@ -902,8 +905,9 @@ pub fn scan_heading_depth_jumps(root: &SectionNode, ctx: &Ctx) -> Vec<Finding> {
 #[cfg(test)]
 mod tests {
     use crate::contract::{
-        Contract, ExtraBlocks, LeafSpec, LevelOpts, Order, SectionContent, SectionOpts, Spec, gap,
-        gap_bounds, one_of, optional, rule, section, section_with, sections,
+        Contract, ExtraBlocks, LeafSpec, LevelOpts, ListConfig, Order, SectionContent, SectionOpts,
+        Spec, TableConfig, gap, gap_bounds, one_of, optional, rule, section, section_with,
+        sections,
     };
     use crate::finding::{Finding, FindingLevel};
     use crate::registry::FindingSpec;
@@ -1729,6 +1733,81 @@ mod tests {
                 ("structure/extra-block", FindingLevel::Error, Some(5)),
                 ("structure/extra-block", FindingLevel::Error, Some(7)),
             ]
+        );
+    }
+
+    // orNone: a paragraph that says there is nothing stands in for a list or table leaf.
+    #[test]
+    fn or_none_accepts_a_none_paragraph_in_place_of_the_block() {
+        let list_of = |or_none: Option<Vec<&str>>| {
+            LeafSpec::list_with(ListConfig {
+                min_items: Some(1.0),
+                or_none: or_none.map(|w| w.into_iter().map(String::from).collect()),
+                ..Default::default()
+            })
+        };
+        let with = |content: SectionContent| {
+            body(
+                ORDERED_OPEN,
+                vec![section_with(
+                    "W",
+                    SectionOpts {
+                        content: Some(content),
+                        ..Default::default()
+                    },
+                )],
+            )
+        };
+        let none = || with(SectionContent::Single(list_of(Some(vec!["None"]))));
+        let ids = |doc: &str, c: &Contract| -> Vec<String> {
+            validate(doc, c, "w.md").into_iter().map(|f| f.id).collect()
+        };
+        for text in ["None.", "none", "  NONE.  ", "_None._"] {
+            assert!(
+                ids(&format!("## W\n\n{text}\n"), &none()).is_empty(),
+                "{text}"
+            );
+        }
+        for text in ["None..", "Nothing yet.", "N/A"] {
+            assert_eq!(
+                ids(&format!("## W\n\n{text}\n"), &none()),
+                ["structure/block-kind"],
+                "{text}"
+            );
+        }
+        // Without orNone the paragraph is the wrong kind.
+        assert_eq!(
+            ids(
+                "## W\n\nNone.\n",
+                &with(SectionContent::Single(list_of(None)))
+            ),
+            ["structure/block-kind"]
+        );
+        // A list of words replaces None, and each word is read the same way.
+        let custom = with(SectionContent::Single(list_of(Some(vec![
+            "N/A.", "Nothing",
+        ]))));
+        assert!(ids("## W\n\nn/a\n", &custom).is_empty());
+        assert!(ids("## W\n\nNothing.\n", &custom).is_empty());
+        assert_eq!(ids("## W\n\nNone.\n", &custom), ["structure/block-kind"]);
+        // A real list is still checked.
+        assert_eq!(ids("## W\n\n- a\n", &none()), Vec::<String>::new());
+        // A table leaf, and an anchored leaf in a content record.
+        let table = with(SectionContent::Single(LeafSpec::table_with(TableConfig {
+            columns: vec!["A".into()],
+            min_rows: Some(1.0),
+            or_none: Some(vec!["None".into()]),
+            ..Default::default()
+        })));
+        assert!(ids("## W\n\nNone.\n", &table).is_empty());
+        let anchored = with(SectionContent::Anchored(vec![(
+            "risks".into(),
+            list_of(Some(vec!["None"])),
+        )]));
+        assert!(ids("## W\n\nNone. ^risks\n", &anchored).is_empty());
+        assert_eq!(
+            ids("## W\n\nLater. ^risks\n", &anchored),
+            ["structure/block-kind"]
         );
     }
 }

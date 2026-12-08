@@ -117,7 +117,9 @@ The files in [`examples/`](./examples) run as tests and use every export.
   `maxWords(n)`. A `content` record of leaves binds each one to a block by its
   `^anchor` id. A leaf reads one block, so other blocks in the section are
   allowed unless the section sets `extraBlocks: 'error'` (see
-  [Extra blocks](#extra-blocks)).
+  [Extra blocks](#extra-blocks)). A `list` or `table` leaf with `orNone`
+  accepts a `None.` paragraph in its place (see
+  [None in place of a list or table](#none-in-place-of-a-list-or-table)).
 - **rules**: `rule(id, fn)` on a section and `docRule(id, fn)` on the whole
   document, for checks a grammar cannot express. `requires`, `forbids` and
   `textRule` check that a phrase or a regular expression appears, or does
@@ -169,6 +171,30 @@ const findings = releases.validate(
 
 In YAML, `extraBlocks: error` sits on the `section` or `oneOf` node. The
 [section content guide](./docs/guide/section-content.md) has the details.
+
+### None in place of a list or table
+
+A section that is usually empty can say so. With `orNone` on a `list` or
+`table` leaf, a paragraph such as `None.` satisfies the leaf: no
+`structure/block-kind` and no item, row or column checks, and the typed model
+reads it as a list with no items or a table with no rows. `orNone: true`
+accepts `None`; a list of words replaces it. The paragraph's text is trimmed,
+loses one trailing `.` and is compared without case. Any other paragraph is
+still `structure/block-kind`.
+
+```ts
+const waivers = contract({
+  body: sections(LENIENT, [
+    section('Waivers', { content: list({ minItems: 1, orNone: ['None', 'N/A'] }) }),
+  ]),
+})
+
+const doc = waivers.read('## Waivers\n\nN/A\n', ctx)
+// doc.body.Waivers.lists[0].items is []
+```
+
+In YAML the key is the same, inside the leaf: `list: { minItems: 1, orNone: true }`
+or `orNone: [None, N/A]`.
 
 ## YAML contracts
 

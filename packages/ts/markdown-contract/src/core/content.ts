@@ -142,7 +142,8 @@ function validateSectionContent(
 /**
  * Checks one leaf against the block that fills it, only when a block of the right kind is
  * present. The structure plane reports a missing block (`structure/block-missing`) or a block of
- * the wrong kind (`structure/block-kind`).
+ * the wrong kind (`structure/block-kind`). A paragraph that a `list` or `table` leaf's `orNone`
+ * accepts satisfies the leaf with no data checks.
  */
 function validateLeaf(
   node: SectionNode,
@@ -155,7 +156,8 @@ function validateLeaf(
 ): void {
   const block = pickBlock(node, anchor)
   if (!block) return // structure/block-missing
-  if (block.kind !== leaf.kind) return // structure/block-kind
+  // structure/block-kind, or a paragraph that `orNone` accepts, which has no data to check
+  if (block.kind !== leaf.kind) return
 
   // The leaf's own description, else the section's.
   const ctx = withHint(baseCtx, leafHintOf(leaf, sectionHint))

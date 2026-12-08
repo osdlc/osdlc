@@ -13,6 +13,8 @@
  *     the block whose `^anchor` is the record key. A single leaf checks the section's first
  *     block.
  *   - {@link extraBlocks}: the blocks no leaf checks that `extraBlocks: "error"` reports.
+ *   - {@link readsAsNone}: whether a paragraph stands in for a `list` or `table` leaf's block
+ *     under the leaf's `orNone`.
  */
 import type {
   BlockNode,
@@ -160,4 +162,25 @@ export function countsAsExtraBlock(block: BlockNode): boolean {
     case 'paragraph':
       return true
   }
+}
+
+/**
+ * True when `block` is a paragraph that says there is nothing, and `leaf` is a `list` or `table`
+ * leaf whose `orNone` accepts it: the paragraph's text, trimmed and without one trailing `.`,
+ * equals one of the `orNone` words read the same way, ignoring case. `orNone: true` is
+ * `["None"]`. The comparison is plain text, so the Rust crate decides the same.
+ */
+export function readsAsNone(block: BlockNode, leaf: LeafSpec): boolean {
+  if (block.kind !== 'paragraph' || (leaf.kind !== 'list' && leaf.kind !== 'table')) return false
+  const orNone = (leaf.config as { orNone?: true | string[] } | undefined)?.orNone
+  if (orNone === undefined) return false
+  const words = orNone === true ? ['None'] : orNone
+  const text = noneKey(block.text)
+  return words.some((w) => noneKey(w) === text)
+}
+
+/** Text as `orNone` compares it: trimmed, one trailing `.` removed, lower case. */
+function noneKey(text: string): string {
+  const trimmed = text.trim()
+  return (trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed).toLowerCase()
 }

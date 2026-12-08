@@ -877,3 +877,70 @@ describe('the model binds the section and block the planes check (the shared slo
     expect(body.unknown).toEqual([])
   })
 })
+
+describe('orNone reads as an empty list or table', () => {
+  const c = contract({
+    body: sections({}, [
+      section('Years', {
+        content: list({
+          everyItem: z.string().transform((t) => Number(t.slice(0, 4))),
+          orNone: true,
+        }),
+      }),
+      section('Files', { content: table({ columns: ['Path', 'Change'], orNone: ['N/A'] }) }),
+      section('Decision', {
+        content: { risks: table({ columns: ['Risk'], orNone: true }) },
+      }),
+    ]),
+  })
+
+  test('a list leaf: lists[0] has no items', () => {
+    const doc = c.read(
+      '## Years\n\nNone.\n\n## Files\n\nN/A\n\n## Decision\n\nNone. ^risks\n',
+      PATH,
+    )
+    const years = doc.body.Years
+    expect(years.lists).toHaveLength(1)
+    expect(years.lists[0]!.items).toEqual([])
+    expect(years.lists[0]!.length).toBe(0)
+    expect(years.lists[0]!.ordered).toBe(false)
+    expect(years.lists[0]!.pos.line).toBe(3)
+    expect(years.text()).toBe('None.')
+    expect(years.byAnchor('x')).toBeUndefined()
+  })
+
+  test('a single table leaf: the key holds a table with the declared columns and no rows', () => {
+    const doc = c.read(
+      '## Years\n\nNone.\n\n## Files\n\nN/A\n\n## Decision\n\nNone. ^risks\n',
+      PATH,
+    )
+    const files = doc.body.Files
+    expect(files.kind).toBe('table')
+    expect(files.columns).toEqual(['Path', 'Change'])
+    expect(files.rows).toEqual([])
+    expect(files.rowCount).toBe(0)
+    expect([...files]).toEqual([])
+    expect(files.column('Path')).toEqual([])
+    expect(doc.body.section('Files')!.table).toBe(files)
+  })
+
+  test('an anchored table leaf: the field is the empty table; byAnchor is still the paragraph', () => {
+    const doc = c.read(
+      '## Years\n\nNone.\n\n## Files\n\nN/A\n\n## Decision\n\nNone. ^risks\n',
+      PATH,
+    )
+    const decision = doc.body.Decision
+    expect((decision['risks'] as TableView).rows).toEqual([])
+    expect((decision['risks'] as TableView).columns).toEqual(['Risk'])
+    expect(decision.byAnchor('risks')?.kind).toBe('paragraph')
+  })
+
+  test('a real list and table still read back as themselves', () => {
+    const doc = c.read(
+      '## Years\n\n- 2026 a\n\n## Files\n\n| Path | Change |\n| - | - |\n| a | add |\n\n## Decision\n\n| Risk |\n| - |\n| x |\n^risks\n',
+      PATH,
+    )
+    expect(doc.body.Years.lists[0]!.items).toEqual([2026])
+    expect(doc.body.Files.rows).toEqual([{ Path: 'a', Change: 'add' }])
+  })
+})

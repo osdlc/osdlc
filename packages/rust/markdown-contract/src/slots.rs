@@ -12,11 +12,12 @@
 //!
 //! The block a leaf checks is [`SectionNode::block_for`]: the block whose `^anchor` is a
 //! named leaf's record key, else the section's first block. [`extra_blocks`] gives the
-//! blocks no leaf checks, which `extraBlocks: error` reports.
+//! blocks no leaf checks, which `extraBlocks: error` reports. [`reads_as_none`] says
+//! whether a paragraph stands in for a list or table leaf's block under its `orNone`.
 
 use std::collections::HashSet;
 
-use crate::contract::{SectionContent, SectionOpts, Spec};
+use crate::contract::{LeafConfig, LeafSpec, SectionContent, SectionOpts, Spec};
 use crate::tree::{BlockNode, SectionNode};
 
 /// A declared section/oneOf slot, after `optional(...)` is unwrapped.
@@ -147,6 +148,32 @@ pub(crate) fn counts_as_extra_block(block: &BlockNode) -> bool {
         | BlockNode::Code { .. }
         | BlockNode::Paragraph { .. } => true,
     }
+}
+
+/// True when `block` is a paragraph that says there is nothing, and `leaf` is a list or
+/// table leaf whose `or_none` accepts it: the paragraph's text, trimmed and without one
+/// trailing `.`, equals one of the words read the same way, ignoring case. The comparison
+/// is plain text, so the TS package decides the same.
+pub(crate) fn reads_as_none(block: &BlockNode, leaf: &LeafSpec) -> bool {
+    let BlockNode::Paragraph { text, .. } = block else {
+        return false;
+    };
+    let words = match &leaf.config {
+        Some(LeafConfig::List(cfg)) => cfg.or_none.as_deref(),
+        Some(LeafConfig::Table(cfg)) => cfg.or_none.as_deref(),
+        _ => None,
+    };
+    let Some(words) = words else {
+        return false;
+    };
+    let text = none_key(text);
+    words.iter().any(|w| none_key(w) == text)
+}
+
+/// Text as `orNone` compares it: trimmed, one trailing `.` removed, lower case.
+fn none_key(text: &str) -> String {
+    let trimmed = crate::js::trim(text);
+    trimmed.strip_suffix('.').unwrap_or(trimmed).to_lowercase()
 }
 
 #[cfg(test)]

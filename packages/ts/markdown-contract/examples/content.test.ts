@@ -225,3 +225,19 @@ describe('extra blocks', () => {
     ])
   })
 })
+
+describe('None in place of a list', () => {
+  test('orNone reads a None paragraph as a list with no items', () => {
+    const waivers = contract({
+      body: sections(LENIENT, [
+        section('Waivers', { content: list({ minItems: 1, orNone: ['None', 'N/A'] }) }),
+      ]),
+    })
+
+    const doc = waivers.read('## Waivers\n\nN/A\n', ctx)
+    expect(doc.body.Waivers.lists[0]!.items).toEqual([])
+    expect(waivers.validate('## Waivers\n\nLater.\n', ctx).findings.map((f) => f.id)).toEqual([
+      'structure/block-kind',
+    ])
+  })
+})
