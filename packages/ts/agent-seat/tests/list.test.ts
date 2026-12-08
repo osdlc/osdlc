@@ -10,13 +10,9 @@ import { describe, expect, test } from 'vitest'
 
 import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 
-import {
-  HostPartMissing,
-  SESSION_ID_ENV,
-  requirePart,
-  type CommandRequest,
-} from '../src/contract.ts'
-import { commandArgv, commandLine } from '../src/harness.ts'
+import { HostPartMissing, requirePart, type CommandRequest } from '../src/contract.ts'
+import { SESSION_ID_ENV } from '../src/command-line.ts'
+import { commandArgv, commandLine } from '../src/command-line.ts'
 import { cmuxCreateArgv, makeCmuxHost } from '../src/hosts/cmux.ts'
 import { herdrPaneListArgv, herdrPaneRunArgv, makeHerdrHost } from '../src/hosts/herdr.ts'
 import { makeOrcaHost, orcaCreateArgv, orcaListArgv } from '../src/hosts/orca.ts'

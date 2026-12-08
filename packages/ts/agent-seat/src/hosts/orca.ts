@@ -57,6 +57,7 @@ import {
   parseOrcaSendResponse,
   parseOrcaTerminalList,
   parseOrcaTruncatedTotal,
+  type OrcaTerminalEntry,
 } from './orca-argv.ts'
 import {
   boundPane,
@@ -85,22 +86,13 @@ function isOrcaSelectorNotFound(stdout: string): boolean {
   return orcaErrorCode(stdout) === 'selector_not_found'
 }
 
-/** A listed terminal with whether it takes input, which a {@link FoundSession} does not report. */
-type OrcaTerminal = FoundSession & { writable: boolean }
-
-function toFoundSession(terminal: OrcaTerminal): FoundSession {
-  const { writable, ...session } = terminal
-  void writable // a found session does not report whether it accepts input
-  return session
-}
-
 /**
  * Every terminal of the worktree; a truncated first page is listed again with `--limit` of
  * `totalCount`. Returns [] when the first listing fails; when the full listing fails or is
  * still truncated, the first page's terminals stand (an empty find would always open a duplicate).
  */
-function listOrcaTerminals(runner: CommandRunner, cwd: string): OrcaTerminal[] {
-  return listOrca(runner, cwd).terminals
+function listOrcaTerminals(runner: CommandRunner, cwd: string): OrcaTerminalEntry[] {
+  return listOrca(runner, cwd).entries
 }
 
 /**
@@ -111,38 +103,36 @@ function listOrcaTerminals(runner: CommandRunner, cwd: string): OrcaTerminal[] {
 function listOrca(
   runner: CommandRunner,
   cwd: string | null,
-): { terminals: OrcaTerminal[]; complete: boolean; failed?: CommandResult } {
+): { entries: OrcaTerminalEntry[]; complete: boolean; failed?: CommandResult } {
   const argv = (limit?: number): string[] =>
     cwd === null ? orcaListArgv(limit) : orcaFindArgv({ cwd }, limit)
   const opts = { cwd: cwd ?? tmpdir(), timeoutMs: 30_000 }
-  let res = runner.run(argv(), opts)
-  if (!ran(res)) return { terminals: [], complete: false, failed: res }
-  let complete = parseOrcaTerminalList(res.stdout) !== null
-  const total = parseOrcaTruncatedTotal(res.stdout)
-  if (total !== null) {
-    const full = runner.run(argv(total), opts)
-    if (ran(full) && parseOrcaTruncatedTotal(full.stdout) === null) res = full
-    else complete = false
+  const first = runner.run(argv(), opts)
+  if (!ran(first)) return { entries: [], complete: false, failed: first }
+  const entries = parseOrcaTerminalList(first.stdout)
+  const total = parseOrcaTruncatedTotal(first.stdout)
+  if (total === null) return { entries: entries ?? [], complete: entries !== null }
+  const full = runner.run(argv(total), opts)
+  if (ran(full) && parseOrcaTruncatedTotal(full.stdout) === null) {
+    return { entries: parseOrcaTerminalList(full.stdout) ?? [], complete: entries !== null }
   }
-  const terminals = (parseOrcaTerminalList(res.stdout) ?? []).map((entry) => ({
-    ...orcaFoundSession(entry, cwd),
-    writable: entry.writable,
-  }))
-  return { terminals, complete }
+  return { entries: entries ?? [], complete: false }
 }
 
 /**
- * Listed terminals as results, each with the session it was opened for: the remembered pane
- * with its handle and its worktree. The worktree is compared too, as for a bound request.
+ * Listed terminals as results, at `cwd` (or each at its own worktree when `cwd` is null), each
+ * with the session it was opened for: the remembered pane with its handle and its worktree.
+ * The worktree is compared too, as for a bound request.
  */
 function orcaFound(
-  terminals: OrcaTerminal[],
+  entries: OrcaTerminalEntry[],
+  cwd: string | null,
   rememberedPanes: () => readonly SessionPane[],
 ): FoundSession[] {
-  if (terminals.length === 0) return []
+  if (entries.length === 0) return []
   const remembered = rememberedPanes()
-  return terminals.map((terminal) => {
-    const found = toFoundSession(terminal)
+  return entries.map((entry) => {
+    const found = orcaFoundSession(entry, cwd)
     const { handle } = found
     const sessionId =
       typeof handle === 'string'
@@ -175,7 +165,7 @@ export function resolveOrcaHandle(
  * is not exactly one.
  */
 function pickOrcaHandle(
-  terminals: OrcaTerminal[],
+  terminals: OrcaTerminalEntry[],
   bound: string | null,
   harness?: Harness,
 ): { handle: string } | { handle: null; why: 'bound-gone' } | { handle: null; agents: number } {
@@ -309,12 +299,13 @@ export function makeOrcaHost(
       const bound = boundHandle(query)
       const { sessionId, cwd } = query
       if (bound === null || sessionId === undefined) {
-        return orcaFound(found, () => rememberedSessionPanes(registryDir))
+        return orcaFound(found, cwd, () => rememberedSessionPanes(registryDir))
       }
       // A terminal found through the query's own record is that session's; only a find by cwd
       // reads the other records.
       return orcaFound(
         found.filter((t) => t.handle === bound),
+        cwd,
         () => [{ sessionId, pane: bound, cwd }],
       )
     },
@@ -322,9 +313,9 @@ export function makeOrcaHost(
       const bin = binary()
       if (bin === null) return { sessions: [], complete: false }
       try {
-        const { terminals, complete } = listOrca(resolveRunner(bin, opts.runner), null)
+        const { entries, complete } = listOrca(resolveRunner(bin, opts.runner), null)
         return {
-          sessions: orcaFound(terminals, () => rememberedSessionPanes(registryDir)),
+          sessions: orcaFound(entries, null, () => rememberedSessionPanes(registryDir)),
           complete,
         }
       } catch {
@@ -337,13 +328,13 @@ export function makeOrcaHost(
         return notFocused('host-unavailable', 'The orca command was not found.')
       }
       const runner = resolveRunner(bin, opts.runner)
-      const { terminals, failed } = listOrca(runner, query.cwd)
+      const { entries, failed } = listOrca(runner, query.cwd)
       // Orca saying it knows no such worktree is an answer: no terminal is there. Any other
       // failed listing means Orca did not answer, or answered with an error.
       if (failed !== undefined && !isOrcaSelectorNotFound(failed.stdout)) {
         return focusFailure('orca', orcaFindArgv(query), failed, 'host-unavailable')!
       }
-      const picked = pickOrcaHandle(terminals, boundHandle(query))
+      const picked = pickOrcaHandle(entries, boundHandle(query))
       if (picked.handle === null) {
         if ('why' in picked) {
           return noSessionToFocus(

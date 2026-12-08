@@ -7,10 +7,9 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 
+import { which as whichOn } from '@osdlc/detect-harness/which'
 import { atomicWrite } from '@osdlc/etag-write'
 import { nodeGuard } from '@osdlc/path-guard/node'
-
-export { field, isRecord, nonEmptyString, parseJsonOrNull, strOrNull } from './json.ts'
 
 /** The parsed JSON in `path`, or null when it is missing, unreadable or not JSON. */
 export function readJsonOrNull(path: string): unknown {
@@ -49,6 +48,11 @@ export function pidAlive(pid: number): boolean {
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'EPERM'
   }
+}
+
+/** `bin`'s path on `PATH` (PATHEXT-aware on Windows), or null. */
+export function which(bin: string): string | null {
+  return whichOn(bin, process.env)
 }
 
 /**

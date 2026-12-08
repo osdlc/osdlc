@@ -21,8 +21,8 @@ import {
   type EnvOverrides,
 } from '@osdlc/command-seam'
 import { err, ok, type Err, type Failure, type Result } from '@osdlc/result'
-import { field, nonEmptyString, parseJsonOrNull } from './util.ts'
-import { which } from './which.ts'
+import { field, nonEmptyString, parseJsonOrNull } from './json.ts'
+import { which } from './util.ts'
 
 import { z } from 'zod'
 
@@ -138,8 +138,6 @@ export const WAIT_TIMEOUT_EXIT = 124
 export function hostCanWait(host: HostName): boolean {
   return host === 'tmux'
 }
-
-export { SESSION_ID_ENV } from './command-line.ts'
 
 /** Run a command in a terminal the person can see. */
 export interface CommandRequest {

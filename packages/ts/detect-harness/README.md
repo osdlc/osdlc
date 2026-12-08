@@ -304,7 +304,8 @@ The ids are: `claude`, `codex`, `cursor`,
 other spellings (`claude-code`, `codex-cli`, `open-code`, `cursor-agent`, `agy`)
 to them, and `harnessId(name)` takes either. The three are also at
 `@osdlc/detect-harness/harnesses`, which loads nothing else: import them from
-there when the rest of the package is not needed.
+there when the rest of the package is not needed. `which` is likewise at
+`@osdlc/detect-harness/which`, which loads only `@osdlc/command-seam`.
 
 ## Adding a harness
 

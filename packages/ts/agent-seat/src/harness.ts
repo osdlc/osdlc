@@ -40,8 +40,9 @@ import {
 
 import { ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
 import { withEnv } from './command-line.ts'
-import { isRecord, parseJsonOrNull, realResolve, sleepSync, strOrNull } from './util.ts'
-import { which } from './which.ts'
+import { realResolve, sleepSync } from './util.ts'
+import { isRecord, parseJsonOrNull, strOrNull } from './json.ts'
+import { which } from './util.ts'
 
 // `contract.ts` imports only types from this file (`Harness` for
 // `SessionRequest.harness`), so the value imported back here makes no runtime cycle.
@@ -69,9 +70,6 @@ const HARNESS_ID_PATTERN = /^[a-z][a-z0-9-]*$/
 export const HarnessSchema = z
   .string()
   .regex(HARNESS_ID_PATTERN, 'must be a tool id: lowercase letters, digits and hyphens')
-
-export { harnessOrNull } from './harness-id.ts'
-export { commandArgv, commandLine, envPrefixLine, withEnv } from './command-line.ts'
 
 /** Whether an interactive argv can be built for `tool`; `@osdlc/agent-call` owns the table. */
 export { hasInteractiveArgv }

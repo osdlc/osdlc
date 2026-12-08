@@ -4,7 +4,8 @@
  * builders (`hosts/orca-argv.ts`, `hosts/herdr-app-argv.ts`) load without them.
  */
 
-import { commandString, shellJoin, shellQuote, type EnvOverrides } from '@osdlc/command-seam'
+import type { EnvOverrides } from '@osdlc/command-seam'
+import { commandString, shellJoin, shellQuote } from '@osdlc/command-seam/quote'
 
 import type { CommandRequest } from './contract.ts'
 

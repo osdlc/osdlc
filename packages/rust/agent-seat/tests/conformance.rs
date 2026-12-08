@@ -1188,9 +1188,10 @@ fn argv_fn(name: &str, a: &[Value], _: &W) -> Outcome {
         "herdrAppLsArgv" => ok(herdr_app::herdr_app_ls_argv()),
         "herdrAppDoArgv" => {
             let pairs: Vec<(String, Value)> = from(arg(a, 1));
-            let pairs: Vec<(&str, Value)> =
-                pairs.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-            ok(herdr_app::herdr_app_do_argv(s(0), &pairs))
+            ok(herdr_app::herdr_app_do_argv(
+                s(0),
+                pairs.iter().map(|(k, v)| (k.as_str(), v.clone())),
+            ))
         }
         "orcaCreateArgv" => res(orca::orca_create_argv(&req(0))),
         "orcaSendArgv" => ok(orca::orca_send_argv(

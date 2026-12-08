@@ -41,7 +41,6 @@ import type { CommandResult, CommandRunner, StreamResult, StreamRunner } from '@
 import {
   HOST_NAMES,
   HostPartMissing,
-  SESSION_ID_ENV,
   WAIT_TIMEOUT_EXIT,
   checkFocus,
   hostCanWait,
@@ -53,27 +52,25 @@ import {
   type HostName,
   type HostPart,
 } from '../src/contract.ts'
+import { SESSION_ID_ENV } from '../src/command-line.ts'
 import {
   HarnessSchema,
   ROLLOUT_CREATED_MARGIN_MS,
   SESSION_ID_WAIT_MS,
   codexSessionsDir,
-  commandArgv,
-  commandLine,
-  envPrefixLine,
   findCodexSessionId,
   harnessArgv,
   harnessNativeSend,
-  harnessOrNull,
   newestRolloutSessionIdSince,
   parseRolloutMeta,
   rolloutCreatedMs,
   rolloutDayDirs,
   rolloutNameTimeMs,
   walkRolloutFiles,
-  withEnv,
   wrapperSession,
 } from '../src/harness.ts'
+import { commandArgv, commandLine, envPrefixLine, withEnv } from '../src/command-line.ts'
+import { harnessOrNull } from '../src/harness-id.ts'
 import {
   cmuxCloseArgv,
   cmuxCreateArgv,

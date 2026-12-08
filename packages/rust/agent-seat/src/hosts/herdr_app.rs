@@ -182,11 +182,11 @@ pub fn herdr_app_ls_argv() -> Vec<String> {
 /// in the order given, so a value starting with `-` is never read as a flag
 /// and a string that parses as JSON (`123`, `true`) stays a string. A value
 /// is any JSON value: `space.new` takes `focus: false` and an `argv` array.
-pub fn herdr_app_do_argv(command: &str, args: &[(&str, Value)]) -> Vec<String> {
-    let obj: Map<String, Value> = args
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), v.clone()))
-        .collect();
+pub fn herdr_app_do_argv<'a>(
+    command: &str,
+    args: impl IntoIterator<Item = (&'a str, Value)>,
+) -> Vec<String> {
+    let obj: Map<String, Value> = args.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
     vec!["do".into(), command.into(), Value::Object(obj).to_string()]
 }
 
@@ -581,7 +581,7 @@ impl HerdrAppHost {
         names
     }
 
-    fn window_do(&self, command: &str, args: &[(&str, Value)]) -> bool {
+    fn window_do<const N: usize>(&self, command: &str, args: [(&str, Value); N]) -> bool {
         quiet_run(
             &*self.app(),
             &herdr_app_do_argv(command, args),
@@ -800,13 +800,13 @@ impl TerminalPart for HerdrAppHost {
             if let Some(tab) = Self::tab_of(&now, &address) {
                 self.window_do(
                     "tab.rename",
-                    &[
+                    [
                         ("id", tab.id.as_str().into()),
                         ("name", req.title.as_str().into()),
                     ],
                 );
                 if req.focus != Some(false) {
-                    self.window_do("agent.focus", &[("terminal", address.as_str().into())]);
+                    self.window_do("agent.focus", [("terminal", address.as_str().into())]);
                 }
                 break;
             }
@@ -934,7 +934,7 @@ impl FocusAttempt for HerdrAppHost {
         }
         let argv = herdr_app_do_argv(
             "agent.focus",
-            &[("terminal", target.address.as_str().into())],
+            [("terminal", target.address.as_str().into())],
         );
         let res = run(&*self.app(), &argv, &opts(tmpdir(), WINDOW_TIMEOUT_MS));
         // Exit 2 is "no Herdr window"; the listing above exits the same way,

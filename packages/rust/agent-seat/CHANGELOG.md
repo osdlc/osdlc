@@ -46,8 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - **Breaking:** `orca_send_argv` takes the seconds to wait for the turn to
   start (`None` for 10), `orca_close_argv` takes whether to close the tab
-  too (`--tab`), and `herdr_app_do_argv` takes `serde_json::Value`
-  arguments, so `space.new` can be given `focus: false` and an `argv` array.
+  too (`--tab`), and `herdr_app_do_argv` takes its arguments as any
+  iterable of `(&str, serde_json::Value)` pairs, so `space.new` can be
+  given `focus: false` and an `argv` array.
   The crate moves to 0.16.0 with it.
 - **Breaking:** a `session` part returns `conversation_id`, not
   `harness_session_id`, as in `@osdlc/agent-seat` 0.15. It is the same value

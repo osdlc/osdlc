@@ -17,7 +17,8 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
-import { isWithin, parseJsonOrNull, realResolve } from '../util.ts'
+import { isWithin, realResolve } from '../util.ts'
+import { parseJsonOrNull } from '../json.ts'
 
 /** Where host `name` keeps its state under `runtimeDir`: `<runtimeDir>/hosts/<name>`. */
 export function hostRegistryDir(runtimeDir: string, name: string): string {

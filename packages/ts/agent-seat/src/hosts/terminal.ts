@@ -14,8 +14,10 @@
 import { streamRunner, type StreamRunner } from '@osdlc/command-seam'
 
 import type { CommandRequest, Host, SessionRequest } from '../contract.ts'
-import { SESSION_ID_ENV, onPath } from '../contract.ts'
-import { withEnv, wrapperSession } from '../harness.ts'
+import { onPath } from '../contract.ts'
+import { SESSION_ID_ENV } from '../command-line.ts'
+import { wrapperSession } from '../harness.ts'
+import { withEnv } from '../command-line.ts'
 
 /**
  * The current-terminal host: runs the command right here with inherited stdio and waits for it.

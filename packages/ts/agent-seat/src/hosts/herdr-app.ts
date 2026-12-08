@@ -30,7 +30,8 @@ import {
   type CommandRunOptions,
   type CommandRunner,
 } from '@osdlc/command-seam'
-import { nonEmptyString, samePath, sleepSync } from '../util.ts'
+import { samePath, sleepSync } from '../util.ts'
+import { nonEmptyString } from '../json.ts'
 
 import {
   FOCUSED,
@@ -51,7 +52,8 @@ import {
   type SendRequest,
   type SessionListing,
 } from '../contract.ts'
-import { harnessOrNull, sessionViaTerminal, type Harness } from '../harness.ts'
+import { sessionViaTerminal, type Harness } from '../harness.ts'
+import { harnessOrNull } from '../harness-id.ts'
 import {
   HC_INTERRUPT_WATCH_SECS,
   HC_SESSION_LABEL,

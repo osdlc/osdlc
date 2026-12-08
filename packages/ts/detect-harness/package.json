@@ -44,6 +44,10 @@
       "types": "./dist/locations.d.ts",
       "default": "./dist/locations.js"
     },
+    "./which": {
+      "types": "./dist/which.d.ts",
+      "default": "./dist/which.js"
+    },
     "./model": {
       "types": "./dist/model/index.d.ts",
       "default": "./dist/model/index.js"
