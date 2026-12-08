@@ -243,6 +243,13 @@ export interface ManagedClones {
   keeping(clone: string, tree: string, keep: () => void): boolean
   /** Let go of every lock the run still holds. */
   close(): void
+  /**
+   * The clone directory, where this host's clones are (`<dir>/<host>/<owner>/<name>.git`).
+   * `update` discards a kept tree through a git directory that claims to be a managed clone, and
+   * is not one the run uses, only when it is a clone of this directory. Absent, or throwing, such
+   * a kept tree is left alone.
+   */
+  cloneDir?: (() => string) | undefined
 }
 
 export interface SurveyRow {

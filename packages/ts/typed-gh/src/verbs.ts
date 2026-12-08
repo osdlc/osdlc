@@ -23,6 +23,7 @@ import {
   parsePullRequest,
   parseRepository,
 } from './parse.ts'
+import { parseJsonPages } from './pages.ts'
 import { isAbsent, type Thing } from './failure.ts'
 import { isRepoSlug, parsePrUrl } from './repo.ts'
 import type {
@@ -599,8 +600,10 @@ export interface ApiOptions {
   /** Pass `-i` and read status/ETag off the header block (the last one, if several). */
   includeHeaders?: boolean | undefined
   /**
-   * Fetch every page (`--paginate --slurp`). `body` is then the pages joined
-   * into one array when every page is an array, else the list of pages.
+   * Fetch every page (`--paginate`). `body` is then the pages joined into one
+   * array when every page is an array, else the list of pages. When a call
+   * fails after some pages, gh 2.45 and later leaves REST array output
+   * unfinished, so `body` is null and `malformed` is true.
    * Cannot be combined with `etag` or `includeHeaders`, because with `-i` gh
    * prints a header block per page. `status` is made up from the exit code, as
    * without `-i`.
@@ -631,24 +634,44 @@ export function api(
   const argv = ['api', ...hostArgs(target)]
   if (withHeaders) argv.push('-i')
   if (conditional) argv.push('-H', `If-None-Match: ${opts.etag}`)
-  if (paginate) argv.push('--paginate', '--slurp')
+  if (paginate) argv.push('--paginate')
   argv.push(fillRepo(endpoint, target))
   return {
     argv,
     checked: false,
     readOnly: true,
     probe: true,
-    parse(r) {
-      const response = parseApi(r, withHeaders)
-      return paginate ? { ...response, body: flattenPages(response.body) } : response
-    },
+    parse: (r) => (paginate ? parseApiPages(r) : parseApi(r, withHeaders)),
   }
 }
 
-/** `--slurp` pages joined into one array when every page is an array. */
-function flattenPages(body: unknown): unknown {
-  if (!Array.isArray(body) || !body.every(Array.isArray)) return body
-  return (body as unknown[][]).flat()
+/**
+ * The pages a paginated run printed, or `null` when they cannot be read whole.
+ * Output flagged `outputIncomplete` is not read: cut between two pages it
+ * would pass for the whole answer.
+ */
+function pagesPrinted(r: CommandResult): unknown[] | null {
+  return r.outputIncomplete === true ? null : parseJsonPages(r.stdout)
+}
+
+/** {@link parseApi} for a paginated run: the pages joined into one array when every page is one. */
+function parseApiPages(r: CommandResult): ApiResponse {
+  // Everything but the body, which is not one JSON document here.
+  const response = parseApi({ ...r, stdout: '' }, false)
+  if (r.stdout.trim() === '') return response
+  const pages = pagesPrinted(r)
+  if (pages === null) return { ...response, malformed: true }
+  return { ...response, body: pages.every(Array.isArray) ? pages.flat() : pages }
+}
+
+/** `gh api graphql` output as a list of responses: one without `paginate`. */
+function graphqlResponses(r: CommandResult, paginate: boolean): unknown[] | null {
+  if (paginate) return pagesPrinted(r)
+  try {
+    return [JSON.parse(r.stdout)]
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -695,7 +718,7 @@ export type GraphqlVariable = string | number | boolean | null | FromTarget
  */
 export interface GraphqlOptions {
   /**
-   * Follow every page (`--paginate --slurp`). The query must take
+   * Follow every page (`--paginate`). The query must take
    * `$endCursor: String` and select `pageInfo { hasNextPage endCursor }` on
    * the one connection it pages through. gh follows only that connection, to
    * its end. There is no page cap: to stop early, page yourself (see the
@@ -806,14 +829,8 @@ function mentionsNextPage(value: unknown): boolean {
  * is not read.
  */
 function readPartialPages(r: CommandResult, paginate: boolean): GraphqlPage[] | null {
-  let body: unknown
-  try {
-    body = JSON.parse(r.stdout)
-  } catch {
-    return null
-  }
-  const pages = paginate ? body : [body]
-  if (!Array.isArray(pages)) return null
+  const pages = graphqlResponses(r, paginate)
+  if (pages === null) return null
   const out: GraphqlPage[] = []
   for (const page of pages) {
     if (page === null || typeof page !== 'object') return null
@@ -849,7 +866,7 @@ function writesOrStreams(document: string): boolean {
 }
 
 /**
- * `gh api graphql -f query=… [--paginate --slurp]`: a GraphQL query.
+ * `gh api graphql -f query=… [--paginate]`: a GraphQL query.
  *
  * Returns each page's `data`, one entry per page (one without `paginate`).
  * Returns null when the call failed, the output did not parse, or any page
@@ -907,7 +924,7 @@ export function graphql(
     throw new RangeError('graphql: paginate needs a query that takes $endCursor')
   }
   const argv = ['api', 'graphql', ...hostArgs(target)]
-  if (paginate) argv.push('--paginate', '--slurp')
+  if (paginate) argv.push('--paginate')
   const [owner, name] = target?.repo?.split('/') ?? []
   for (const [key, value] of Object.entries(variables)) {
     // gh lifts `query` and `operationName` out of the variables into the
@@ -956,14 +973,8 @@ export function graphql(
     readOnly: true,
     parse(r) {
       if (r.exitCode !== 0) return null
-      let data: unknown
-      try {
-        data = JSON.parse(r.stdout)
-      } catch {
-        return null
-      }
-      const pages = paginate ? data : [data]
-      if (!Array.isArray(pages)) return null
+      const pages = graphqlResponses(r, paginate)
+      if (pages === null) return null
       const out: unknown[] = []
       for (const page of pages) {
         if (page === null || typeof page !== 'object') return null

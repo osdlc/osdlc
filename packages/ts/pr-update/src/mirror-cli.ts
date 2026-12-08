@@ -130,8 +130,11 @@ const pruneOutput = z.object({
 const MIRROR_DIR_HELP =
   'The clone directory to walk, an absolute path or one starting ~/, instead of PR_UPDATE_MIRROR_DIR, mirror_dir or the default: a directory left behind by a moved mirror_dir, say.'
 
-/** The `--mirror-dir` of `list` and `prune`, made absolute. Not consent: neither command clones. */
-function walkedDir(raw: string | undefined, env: Record<string, string | undefined>) {
+/**
+ * The `--mirror-dir` of `list`, `prune` and `kept push`, made absolute; a relative one is a usage
+ * error. Not consent: none of them clones.
+ */
+export function walkedDir(raw: string | undefined, env: Record<string, string | undefined>) {
   if (raw === undefined) return undefined
   return usage(() => mirrorDirFrom(raw, homeDir({ env }), '--mirror-dir'))
 }

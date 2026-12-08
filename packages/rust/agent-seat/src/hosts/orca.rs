@@ -14,6 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use command_seam::{CommandResult, CommandRunner, failure_text, ran};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::contract::*;
@@ -26,7 +27,7 @@ use crate::hosts::{
     Runner, focus_failure, focus_move, never_exited, opts, resolve_runner, run, stderr, stdout,
     strs,
 };
-use crate::util::{as_integer, field, non_empty, on_path, parse_json, same_path, tmpdir};
+use crate::util::{as_integer, field, non_empty, on_path, parse_json, same_path, str_of, tmpdir};
 
 /// The CLI the app bundle ships when `orca` is not on `PATH`.
 pub const ORCA_BUNDLED_CLI: &str = "/Applications/Orca.app/Contents/Resources/bin/orca";
@@ -42,22 +43,23 @@ pub fn orca_binary() -> Option<String> {
 }
 
 /// Argv for `orca terminal create`. It never passes `--focus`: the host
-/// focuses afterwards with `terminal switch`.
+/// focuses afterwards with `terminal switch`. An empty `argv` opens a plain
+/// shell, with no `--command`, so `env` and `session_id` have no command to
+/// reach and are not used. An empty `title` lets Orca name the tab itself.
 ///
 /// # Errors
 /// The errors of [`command_line`].
 pub fn orca_create_argv(req: &CommandRequest) -> Result<Vec<String>, HostError> {
-    Ok(vec![
-        "terminal".into(),
-        "create".into(),
-        "--worktree".into(),
-        format!("path:{}", req.cwd),
-        "--title".into(),
-        req.title.clone(),
-        "--command".into(),
-        command_line(req, &Platform::current())?,
-        "--json".into(),
-    ])
+    let mut argv = strs(["terminal", "create", "--worktree"]);
+    argv.push(format!("path:{}", req.cwd));
+    if !req.title.is_empty() {
+        argv.extend(["--title".into(), req.title.clone()]);
+    }
+    if !req.argv.is_empty() {
+        argv.extend(["--command".into(), command_line(req, &Platform::current())?]);
+    }
+    argv.push("--json".into());
+    Ok(argv)
 }
 
 /// The new terminal's handle in `orca terminal create --json`: the first
@@ -76,11 +78,16 @@ pub fn parse_orca_created_handle(stdout: &str) -> Option<String> {
     .map(String::from)
 }
 
-/// Seconds `orca terminal send` waits for `turn_started`.
-const ORCA_SEND_WAIT_SUBMIT_SECS: u32 = 10;
+/// Seconds `orca terminal send` waits for `turn_started` unless told
+/// otherwise. Orca's own request timeout is the wait plus 10s, and it takes
+/// at most 3600.
+pub const ORCA_SEND_WAIT_SUBMIT_SECS: u32 = 10;
 
-/// Argv for `orca terminal send`, waiting for the turn to start.
-pub fn orca_send_argv(handle: &str, text: &str) -> Vec<String> {
+/// Argv for `orca terminal send`, waiting `wait_submit_secs` (else
+/// [`ORCA_SEND_WAIT_SUBMIT_SECS`]) for the turn to start. A wait over 3600
+/// is passed on, for Orca to refuse. The `u32` holds no fractional or
+/// negative wait, which the TypeScript twin refuses with a `RangeError`.
+pub fn orca_send_argv(handle: &str, text: &str, wait_submit_secs: Option<u32>) -> Vec<String> {
     vec![
         "terminal".into(),
         "send".into(),
@@ -90,7 +97,9 @@ pub fn orca_send_argv(handle: &str, text: &str) -> Vec<String> {
         text.into(),
         "--enter".into(),
         "--wait-submit".into(),
-        ORCA_SEND_WAIT_SUBMIT_SECS.to_string(),
+        wait_submit_secs
+            .unwrap_or(ORCA_SEND_WAIT_SUBMIT_SECS)
+            .to_string(),
         "--json".into(),
     ]
 }
@@ -107,14 +116,15 @@ pub fn orca_switch_argv(handle: &str) -> Vec<String> {
 }
 
 /// Argv for `orca terminal close`: closes the terminal and what runs in it.
-pub fn orca_close_argv(handle: &str) -> Vec<String> {
-    vec![
-        "terminal".into(),
-        "close".into(),
-        "--terminal".into(),
-        handle.into(),
-        "--json".into(),
-    ]
+/// With `tab`, `--tab` closes the tab that held it too.
+pub fn orca_close_argv(handle: &str, tab: bool) -> Vec<String> {
+    let mut argv = strs(["terminal", "close", "--terminal"]);
+    argv.push(handle.into());
+    if tab {
+        argv.push("--tab".into());
+    }
+    argv.push("--json".into());
+    argv
 }
 
 /// Argv for `orca terminal send --interrupt`; the terminal stays open.
@@ -146,18 +156,27 @@ pub fn parse_orca_send_response(stdout: &str) -> SendReceipt {
     }
 }
 
+/// The `error.code` of an Orca reply, or `None` when it carries none.
+pub fn orca_error_code(stdout: &str) -> Option<String> {
+    let parsed = parse_json(stdout);
+    non_empty(field(field(parsed.as_ref(), "error"), "code")).map(String::from)
+}
+
+/// Whether an Orca reply's `error.code` is `code`.
+fn has_error_code(stdout: &str, code: &str) -> bool {
+    let parsed = parse_json(stdout);
+    non_empty(field(field(parsed.as_ref(), "error"), "code")) == Some(code)
+}
+
 /// True when Orca rejected a handle issued before its last restart.
 pub fn is_orca_handle_stale(stdout: &str) -> bool {
-    let parsed = parse_json(stdout);
-    field(field(parsed.as_ref(), "error"), "code").and_then(Value::as_str)
-        == Some("terminal_handle_stale")
+    has_error_code(stdout, "terminal_handle_stale")
 }
 
 /// True when Orca answered that no workspace matches the worktree selector:
 /// it is running and holds no terminal for that folder.
 fn is_orca_selector_not_found(stdout: &str) -> bool {
-    let parsed = parse_json(stdout);
-    non_empty(field(field(parsed.as_ref(), "error"), "code")) == Some("selector_not_found")
+    has_error_code(stdout, "selector_not_found")
 }
 
 /// Argv for `orca terminal list --worktree path:<cwd> [--limit <n>] --json`.
@@ -194,55 +213,93 @@ fn response_array(parsed: Option<&Value>) -> Option<&Vec<Value>> {
 }
 
 /// Parses `orca terminal list --json` into found sessions, each at `cwd`
-/// (`--worktree` already scoped the list). `alive` means an agent runs
-/// there; `lastOutputAt` epoch milliseconds become an ISO timestamp.
+/// (`--worktree` already scoped the list). Unparseable output is empty.
 pub fn parse_orca_find_response(stdout: &str, cwd: &str) -> Vec<FoundSession> {
-    parse_terminals(stdout, Some(cwd))
+    parse_orca_terminal_list(stdout)
+        .unwrap_or_default()
         .into_iter()
-        .map(|t| t.found)
+        .map(|e| orca_found_session(e, Some(cwd)))
         .collect()
 }
 
-struct OrcaTerminal {
-    found: FoundSession,
-    writable: bool,
+/// One terminal of `orca terminal list --json`, as
+/// [`parse_orca_terminal_list`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrcaTerminalEntry {
+    /// The terminal's handle (`term_…`), good until Orca restarts.
+    pub handle: Option<String>,
+    /// The worktree the terminal is in.
+    pub worktree_path: Option<String>,
+    /// The tab that holds the terminal.
+    pub tab_id: Option<String>,
+    /// What the tab shows now: the program in it sets it, and Orca puts the
+    /// folder back when that program exits.
+    pub title: Option<String>,
+    /// `agentIdentity` as a built-in harness id; `None` for a plain shell or
+    /// an agent this crate does not know.
+    pub harness: Option<Harness>,
+    /// Whether an agent runs there: `agentIdentity` is present and not null.
+    pub alive: bool,
+    /// Whether Orca reports the terminal connected.
+    pub connected: bool,
+    /// Whether the terminal takes input; false unless the entry says `true`.
+    pub writable: bool,
+    /// The recent output Orca shows for the terminal.
+    pub preview: Option<String>,
+    /// The last output's time: epoch milliseconds as an ISO timestamp, a
+    /// string as Orca sent it; `None` when Orca gives neither, or a number
+    /// outside the range a JavaScript `Date` holds.
+    pub last_output_at: Option<String>,
 }
 
-impl OrcaTerminal {
-    fn handle(&self) -> Option<&str> {
-        self.found.handle.as_ref().and_then(|h| h.as_deref())
-    }
-}
-
-fn parse_terminals(stdout: &str, cwd: Option<&str>) -> Vec<OrcaTerminal> {
+/// Parses `orca terminal list --json`: `result.terminals`, `terminals`, or a
+/// bare array. `None` when the output is not a listing; an entry that is not
+/// an object is skipped.
+pub fn parse_orca_terminal_list(stdout: &str) -> Option<Vec<OrcaTerminalEntry>> {
     let parsed = parse_json(stdout);
-    let Some(entries) = response_array(parsed.as_ref()) else {
-        return Vec::new();
-    };
-    let mut found = Vec::new();
-    for entry in entries {
-        let Some(e) = entry.as_object() else { continue };
-        let identity = e.get("agentIdentity");
-        found.push(OrcaTerminal {
-            found: FoundSession {
-                cwd: cwd
-                    .map(String::from)
-                    .or_else(|| non_empty(e.get("worktreePath")).map(String::from))
-                    .unwrap_or_default(),
-                harness: harness_or_null(identity.and_then(Value::as_str)),
-                alive: !matches!(identity, None | Some(Value::Null)),
-                last_output_at: iso_timestamp(e.get("lastOutputAt")),
-                handle: Some(e.get("handle").and_then(Value::as_str).map(String::from)),
-                session_id: None,
-                // What the tab shows now: the program in it sets it, and Orca
-                // puts the folder back when that program exits.
-                title: Some(non_empty(e.get("title")).map(String::from)),
-                ..Default::default()
-            },
-            writable: e.get("writable") == Some(&Value::Bool(true)),
-        });
+    let entries = response_array(parsed.as_ref())?;
+    Some(
+        entries
+            .iter()
+            .filter_map(Value::as_object)
+            .map(|e| {
+                let identity = e.get("agentIdentity");
+                let string = |key: &str| str_of(e.get(key)).map(String::from);
+                let non_empty_string = |key: &str| non_empty(e.get(key)).map(String::from);
+                OrcaTerminalEntry {
+                    handle: string("handle"),
+                    worktree_path: non_empty_string("worktreePath"),
+                    tab_id: non_empty_string("tabId"),
+                    title: non_empty_string("title"),
+                    harness: harness_or_null(identity.and_then(Value::as_str)),
+                    alive: !matches!(identity, None | Some(Value::Null)),
+                    connected: e.get("connected") == Some(&Value::Bool(true)),
+                    writable: e.get("writable") == Some(&Value::Bool(true)),
+                    preview: string("preview"),
+                    last_output_at: iso_timestamp(e.get("lastOutputAt")),
+                }
+            })
+            .collect(),
+    )
+}
+
+/// A listed terminal as a found session: at `cwd`, or at its own
+/// `worktree_path` when `cwd` is `None`.
+pub fn orca_found_session(entry: OrcaTerminalEntry, cwd: Option<&str>) -> FoundSession {
+    FoundSession {
+        cwd: cwd
+            .map(String::from)
+            .or(entry.worktree_path)
+            .unwrap_or_default(),
+        harness: entry.harness,
+        alive: entry.alive,
+        last_output_at: entry.last_output_at,
+        handle: Some(entry.handle),
+        session_id: None,
+        title: Some(entry.title),
+        ..Default::default()
     }
-    found
 }
 
 /// Days since 1970-01-01 to a proleptic Gregorian (year, month, day).
@@ -294,9 +351,10 @@ fn iso_timestamp(value: Option<&Value>) -> Option<String> {
     }
 }
 
-/// The `totalCount` of a reply marked `truncated: true`, when above the
-/// page's length.
-fn truncated_total(stdout: &str) -> Option<i64> {
+/// The `totalCount` of an `orca terminal list --json` reply marked
+/// `truncated: true`, when above the page's length. List again with that
+/// `--limit` to get every terminal.
+pub fn parse_orca_truncated_total(stdout: &str) -> Option<i64> {
     let parsed = parse_json(stdout);
     let result = field(parsed.as_ref(), "result");
     let total = as_integer(field(result, "totalCount"))?;
@@ -308,15 +366,16 @@ fn truncated_total(stdout: &str) -> Option<i64> {
 
 /// Every terminal of the worktree (`cwd`), or of every worktree (`None`),
 /// with whether the listing is whole. A truncated first page is listed again
-/// with `--limit` of `totalCount`; when that fails, the first page stands.
-fn list_orca(runner: &dyn CommandRunner, cwd: Option<&str>) -> (Vec<OrcaTerminal>, bool) {
+/// with `--limit` of `totalCount`; when that relist fails, is no listing, or
+/// comes back truncated again, the first page stands.
+fn list_orca(runner: &dyn CommandRunner, cwd: Option<&str>) -> (Vec<OrcaTerminalEntry>, bool) {
     let listing = list_orca_or_failed(runner, cwd);
-    (listing.terminals, listing.complete)
+    (listing.entries, listing.complete)
 }
 
 /// What [`list_orca_or_failed`] lists.
 struct OrcaListing {
-    terminals: Vec<OrcaTerminal>,
+    entries: Vec<OrcaTerminalEntry>,
     complete: bool,
     /// The result of a first listing that failed.
     failed: Option<CommandResult>,
@@ -330,49 +389,67 @@ fn list_orca_or_failed(runner: &dyn CommandRunner, cwd: Option<&str>) -> OrcaLis
     };
     let dir = cwd.map_or_else(tmpdir, PathBuf::from);
     let o = opts(&dir, 30_000);
-    let mut res = run(runner, &argv(None), &o);
+    let res = run(runner, &argv(None), &o);
     if !ran(&res) {
         return OrcaListing {
-            terminals: Vec::new(),
+            entries: Vec::new(),
             complete: false,
             failed: Some(res),
         };
     }
     let first = stdout(&res);
-    let mut complete = response_array(parse_json(&first).as_ref()).is_some();
-    if let Some(total) = truncated_total(&first) {
+    let entries = parse_orca_terminal_list(&first);
+    let complete = entries.is_some();
+    if let Some(total) = parse_orca_truncated_total(&first) {
         let full = run(runner, &argv(Some(total)), &o);
-        if ran(&full) && truncated_total(&stdout(&full)).is_none() {
-            res = full;
-        } else {
-            complete = false;
-        }
+        let all = stdout(&full);
+        let whole = ran(&full)
+            .then(|| parse_orca_terminal_list(&all))
+            .flatten()
+            .filter(|_| parse_orca_truncated_total(&all).is_none());
+        return match whole {
+            Some(all) => OrcaListing {
+                entries: all,
+                complete,
+                failed: None,
+            },
+            None => OrcaListing {
+                entries: entries.unwrap_or_default(),
+                complete: false,
+                failed: None,
+            },
+        };
     }
     OrcaListing {
-        terminals: parse_terminals(&stdout(&res), cwd),
+        entries: entries.unwrap_or_default(),
         complete,
         failed: None,
     }
 }
 
-/// Listed terminals as results, each with the session it was opened for.
+/// Listed terminals as results, each placed by [`orca_found_session`] and
+/// carrying the session it was opened for.
 fn orca_found(
-    terminals: Vec<OrcaTerminal>,
+    entries: Vec<OrcaTerminalEntry>,
+    cwd: Option<&str>,
     remembered: impl FnOnce() -> Vec<SessionPane>,
 ) -> Vec<FoundSession> {
-    if terminals.is_empty() {
+    if entries.is_empty() {
         return Vec::new();
     }
     let remembered = remembered();
-    terminals
+    entries
         .into_iter()
-        .map(|t| {
-            let session_id = t
-                .handle()
-                .and_then(|h| session_of_pane(&remembered, h, |r| same_path(&r.cwd, &t.found.cwd)));
+        .map(|entry| {
+            let found = orca_found_session(entry, cwd);
+            let session_id = found
+                .handle
+                .as_ref()
+                .and_then(|h| h.as_deref())
+                .and_then(|h| session_of_pane(&remembered, h, |r| same_path(&r.cwd, &found.cwd)));
             FoundSession {
                 session_id: Some(session_id),
-                ..t.found
+                ..found
             }
         })
         .collect()
@@ -403,34 +480,31 @@ enum NoOrcaHandle {
 /// [`resolve_orca_handle`] among terminals already listed, with why none was
 /// picked.
 fn pick_orca_handle(
-    terminals: &[OrcaTerminal],
+    terminals: &[OrcaTerminalEntry],
     bound: Option<&str>,
     harness: Option<&str>,
 ) -> Result<String, NoOrcaHandle> {
     if let Some(b) = bound {
         return if terminals
             .iter()
-            .any(|t| t.handle() == Some(b) && t.writable)
+            .any(|t| t.handle.as_deref() == Some(b) && t.writable)
         {
             Ok(b.to_string())
         } else {
             Err(NoOrcaHandle::BoundGone)
         };
     }
-    let matches: Vec<&OrcaTerminal> = terminals
+    let matches: Vec<&OrcaTerminalEntry> = terminals
         .iter()
         .filter(|t| {
-            t.found.alive
+            t.alive
                 && t.writable
-                && t.handle().is_some_and(|h| !h.is_empty())
-                && (harness.is_none() || t.found.harness.as_deref() == harness)
+                && t.handle.as_deref().is_some_and(|h| !h.is_empty())
+                && (harness.is_none() || t.harness.as_deref() == harness)
         })
         .collect();
     match matches.as_slice() {
-        [one] => one
-            .handle()
-            .map(String::from)
-            .ok_or(NoOrcaHandle::Agents(1)),
+        [one] => one.handle.clone().ok_or(NoOrcaHandle::Agents(1)),
         _ => Err(NoOrcaHandle::Agents(matches.len())),
     }
 }
@@ -564,6 +638,12 @@ impl TerminalPart for OrcaHost {
                 format!("orca is not on PATH and {ORCA_BUNDLED_CLI} is absent"),
             ));
         };
+        // `orca_create_argv` opens a plain shell for an empty argv; the host
+        // launches a command, as every other host does, so a session id is
+        // never bound to a shell that runs none.
+        if req.argv.is_empty() {
+            return Err(HostError::new(HostErrorKind::EmptyArgv, "empty argv"));
+        }
         let argv = orca_create_argv(req)?;
         let o = opts(&req.cwd, 60_000);
         let mut res = run(&*runner, &argv, &o);
@@ -619,7 +699,7 @@ impl SendPart for OrcaHost {
                 resolve_orca_handle(&*runner, &req.cwd, bound.as_deref(), req.harness.as_deref())?;
             Some(run(
                 &*runner,
-                &orca_send_argv(&handle, &req.text),
+                &orca_send_argv(&handle, &req.text, None),
                 &opts(&req.cwd, 30_000),
             ))
         };
@@ -649,9 +729,9 @@ impl FindPart for OrcaHost {
                 // session's; only a find by cwd reads the other records.
                 let own = found
                     .into_iter()
-                    .filter(|t| t.handle() == Some(&bound))
+                    .filter(|t| t.handle.as_deref() == Some(&bound))
                     .collect();
-                orca_found(own, || {
+                orca_found(own, Some(&query.cwd), || {
                     vec![SessionPane {
                         session_id: session_id.clone(),
                         pane: bound.clone(),
@@ -659,7 +739,9 @@ impl FindPart for OrcaHost {
                     }]
                 })
             }
-            _ => orca_found(found, || remembered_session_panes(&self.registry_dir)),
+            _ => orca_found(found, Some(&query.cwd), || {
+                remembered_session_panes(&self.registry_dir)
+            }),
         }
     }
 }
@@ -671,7 +753,9 @@ impl ListPart for OrcaHost {
         };
         let (terminals, complete) = list_orca(&*runner, None);
         SessionListing {
-            sessions: orca_found(terminals, || remembered_session_panes(&self.registry_dir)),
+            sessions: orca_found(terminals, None, || {
+                remembered_session_panes(&self.registry_dir)
+            }),
             complete,
         }
     }
@@ -701,7 +785,7 @@ impl FocusAttempt for OrcaHost {
             return Err(failure);
         }
         let bound = self.bound_handle(query);
-        let handle = match pick_orca_handle(&listing.terminals, bound.as_deref(), None) {
+        let handle = match pick_orca_handle(&listing.entries, bound.as_deref(), None) {
             Ok(handle) => handle,
             Err(NoOrcaHandle::BoundGone) => {
                 return Err(FocusFailure::no_session(
@@ -740,7 +824,7 @@ impl FocusAttempt for OrcaHost {
 
 impl ClosePart for OrcaHost {
     fn close(&self, query: &FindQuery) -> bool {
-        self.run_on_bound_terminal(query, orca_close_argv)
+        self.run_on_bound_terminal(query, |handle| orca_close_argv(handle, false))
     }
 }
 

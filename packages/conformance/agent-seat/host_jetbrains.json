@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.2",
   "sections": {
     "host_jetbrains": {
       "description": "The JetBrains host over the IDE registry files and a scripted `curl`: reading the registry (dead pids, other protocols, stale files and failed pings skipped, with why), picking the IDE whose project holds the cwd, opening a terminal, sending (a 504 is uncertain), finding and focusing terminals, opening the workspace (the git root unless that is the home or a filesystem root; several IDEs need `settings.ide`), HTTP failures and the 5-second cache of running IDEs. A call is matched by its argv and the URL in its config. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",

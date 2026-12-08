@@ -15,7 +15,7 @@ import {
   type VscodeTransport,
   type VscodeWindow,
 } from '../src/hosts/vscode-client.ts'
-import { commandArgv } from '../src/harness.ts'
+import { commandArgv } from '../src/command-line.ts'
 import { RUNTIME } from './fixtures/runtime.ts'
 
 const win = (pid: number, folders: string[], startedAt = ''): VscodeWindow => ({

@@ -1,7 +1,7 @@
 {
   "family": "agent-observe",
   "reference": "ts",
-  "referenceVersion": "0.6.0",
+  "referenceVersion": "0.6.1",
   "sections": {
     "envelope_parse": {
       "description": "A parsed JSON line checked as a log envelope: the envelope it holds and its JSON text (keys in envelope order, extra keys dropped), or invalid_envelope.",

@@ -1,0 +1,35 @@
+[package]
+name = "typed-gh"
+# The minor of @osdlc/typed-gh, its TypeScript twin.
+version = "0.21.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Typed reads and writes over the GitHub CLI, gh: pull requests, reviews, threads, comments and commit statuses, paged REST and GraphQL reads that work on older gh, and classified errors. The Rust twin of @osdlc/typed-gh."
+license.workspace = true
+repository.workspace = true
+homepage = "https://github.com/osdlc/osdlc/tree/main/packages/rust/typed-gh"
+readme = "README.md"
+keywords = ["github", "gh", "pull-request", "cli", "graphql"]
+categories = ["development-tools", "api-bindings"]
+include = [
+  "src/**/*.rs",
+  "examples/**/*.rs",
+  "tests/**/*.rs",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+]
+# Held back until the owner publishes the first release from their machine
+# (packages/README.md, "Releasing a Rust crate"). release-plz.toml says the same.
+publish = false
+
+[dependencies]
+# Part of the public API: a caller passes its runner and run options.
+command-seam = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

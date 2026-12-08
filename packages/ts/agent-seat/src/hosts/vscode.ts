@@ -17,7 +17,8 @@
  * another session's.
  */
 
-import { isRecord, isWithin } from '../util.ts'
+import { isWithin } from '../util.ts'
+import { isRecord } from '../json.ts'
 
 import { FOCUSED, focusParts, noSessionToFocus, notFocused } from '../contract.ts'
 import type {
@@ -29,7 +30,8 @@ import type {
   SendRequest,
   SessionListing,
 } from '../contract.ts'
-import { commandArgv, sessionViaTerminal } from '../harness.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandArgv } from '../command-line.ts'
 import { registryDirOf, type HostStateOptions } from './registry.ts'
 
 import {

@@ -22,7 +22,7 @@ function fail(stderr = 'gh failed'): CommandResult {
   return { exitCode: 1, stdout: '', stderr }
 }
 
-/** One `--slurp`ed `prActivity` page with these timeline nodes and review threads. */
+/** One `prActivity` page with these timeline nodes and review threads. */
 function activityPage(nodes: unknown[], threads: unknown[] = []) {
   return {
     data: {
@@ -50,7 +50,7 @@ function fakeGh(opts: {
   const calls: string[][] = []
   let restIdx = 0
   const restResponses = opts.restResponses ?? [ok('[]')]
-  const activity = opts.activity ?? ok(JSON.stringify([activityPage([])]))
+  const activity = opts.activity ?? ok(JSON.stringify(activityPage([])))
   return {
     calls,
     runner: {
@@ -182,7 +182,7 @@ describe('GithubCodeHost.getPr', () => {
     }
     const { runner } = fakeGh({
       view: BASE_PR,
-      activity: ok(JSON.stringify([activityPage([review, commit, comment], [thread])])),
+      activity: ok(JSON.stringify(activityPage([review, commit, comment], [thread]))),
     })
     const pr = unwrap(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null }))!
     expect(pr.activity.map((a) => [a.kind, a.id])).toEqual([
@@ -211,7 +211,7 @@ describe('GithubCodeHost.getPr', () => {
   })
 
   test('activity that cannot be read is a failure, never less activity', () => {
-    const { runner } = fakeGh({ view: BASE_PR, activity: ok(JSON.stringify([{ data: {} }])) })
+    const { runner } = fakeGh({ view: BASE_PR, activity: ok(JSON.stringify({ data: {} })) })
     expect(new GithubCodeHost('/repo', { runner }).getPr(42, { since: null })).toMatchObject({
       ok: false,
       error: { kind: 'unreadable', host: 'github' },
@@ -708,43 +708,60 @@ describe('GithubCodeHost.mergePr / reviewThreads', () => {
   })
 
   test('reviewThreads goes through the graphql client and is a failure when it fails', () => {
-    const { runner } = fakeGh({ restResponses: [fail()] })
+    const { runner } = fakeGh({ activity: fail() })
     expect(new GithubCodeHost('/repo', { runner }).reviewThreads(42).ok).toBe(false)
   })
 })
 
 describe('GithubCodeHost.listComments', () => {
+  const read = (stdout: string) => {
+    const { runner } = fakeGh({ restResponses: [ok(stdout)] })
+    return new GithubCodeHost('/repo', { runner }).listComments(42)
+  }
+
+  test('output cut short is unreadable, though what came of it parses', () => {
+    // Cut between two pages: the first reads as a whole list.
+    const cut = { ...ok('[{"id":1,"body":"a","created_at":"t"}]'), outputIncomplete: true }
+    const { runner } = fakeGh({ restResponses: [cut] })
+    const read = new GithubCodeHost('/repo', { runner }).listComments(42)
+    expect(read.ok ? null : read.error.kind).toBe('unreadable')
+  })
+
   test('maps every page, coercing ids to strings and dropping rows with no id', () => {
+    // As gh before the pages were spliced prints them: one array after another.
+    const pages = [
+      [{ id: 1, body: 'a][', created_at: 't1' }, { id: 'x2' }, { body: 'no id' }],
+      [{ id: 3, body: 'past }{ the first page', created_at: 't3' }],
+    ]
     const { runner, calls } = fakeGh({
-      restResponses: [
-        ok(
-          JSON.stringify([
-            [{ id: 1, body: 'a', created_at: 't1' }, { id: 'x2' }, { body: 'no id' }],
-            [{ id: 3, body: 'past the first page', created_at: 't3' }],
-          ]),
-        ),
-      ],
+      restResponses: [ok(pages.map((page) => JSON.stringify(page)).join(''))],
     })
-    expect(unwrap(new GithubCodeHost('/repo', { runner }).listComments(42))).toEqual([
-      { id: '1', createdAt: 't1', body: 'a' },
+    const rows = [
+      { id: '1', createdAt: 't1', body: 'a][' },
       { id: 'x2', createdAt: '', body: '' },
-      { id: '3', createdAt: 't3', body: 'past the first page' },
-    ])
+      { id: '3', createdAt: 't3', body: 'past }{ the first page' },
+    ]
+    expect(unwrap(new GithubCodeHost('/repo', { runner }).listComments(42))).toEqual(rows)
     expect(calls[0]).toEqual([
       'api',
       '--paginate',
-      '--slurp',
       'repos/{owner}/{repo}/issues/42/comments?per_page=100',
     ])
+    // As newer gh prints the same pages: spliced into one array.
+    expect(unwrap(read(JSON.stringify(pages.flat())))).toEqual(rows)
+    // Newer gh with an empty first page.
+    expect(unwrap(read('[,{"id":9}]'))).toEqual([{ id: '9', createdAt: '', body: '' }])
   })
 
-  test('an answer that is not a list of pages is unreadable', () => {
-    const { runner } = fakeGh({ restResponses: [ok(JSON.stringify([{ id: 1 }]))] })
-    expect(new GithubCodeHost('/repo', { runner }).listComments(42)).toMatchObject({
-      ok: false,
-      error: { kind: 'unreadable', host: 'github' },
-    })
-  })
+  test.each(['{"message":"x"}', '[{"id":1}]{"message":"x"}', '[{"id":1}][', ''])(
+    'an answer that is not pages of arrays is unreadable: %j',
+    (stdout) => {
+      expect(read(stdout)).toMatchObject({
+        ok: false,
+        error: { kind: 'unreadable', host: 'github' },
+      })
+    },
+  )
 })
 
 describe('GithubCodeHost.createPr', () => {
