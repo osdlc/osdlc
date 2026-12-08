@@ -11,7 +11,8 @@ in its own way, or not at all.
 This package gives each document type one **contract**:
 
 1. **One parse.** A markdown file is parsed once into frontmatter, sections and
-   blocks (tables, lists, code blocks, paragraphs), each with its source line.
+   blocks (tables, lists, code blocks, paragraphs, quotes, HTML and the rest),
+   each with its source line.
 2. **One contract per document type.** A contract has a structure plane (which
    sections and block kinds appear, and in what order), a content plane (Zod
    schemas over the frontmatter and each block's data) and named rules for
@@ -119,9 +120,10 @@ The files in [`examples/`](./examples) run as tests and use every export.
 - **rules**: `rule(id, fn)` on a section and `docRule(id, fn)` on the whole
   document, for checks a grammar cannot express. `requires`, `forbids` and
   `textRule` check that a phrase or a regular expression appears, or does
-  not. They read the text of paragraphs, list items, table cells and code
-  blocks. They do not read blockquotes, nested list items, heading text or
-  raw HTML, so a `forbids` aimed at those finds nothing.
+  not. They read the text of paragraphs, list items, table cells, code
+  blocks, block quotes and footnote definitions. They do not read nested list
+  items, heading text, HTML, thematic breaks or link reference definitions,
+  so a `forbids` aimed at those finds nothing.
 - **description**: guidance for authors. A finding carries the nearest
   `description` as its `hint`.
 
@@ -186,6 +188,78 @@ Only `mcVersion: 2` is read. A version 1 file throws a `DeclarativeError`
 that names the fix: `markdown-contract migrate --write <file>` rewrites it as
 version 2.
 
+## The parse tree
+
+`parse(source)` returns a `DocTree`. Each section's `blocks` hold every
+top-level node under its heading, in order, except headings:
+
+- the four kinds a content leaf can name (`BlockKind`; a `LeafBlockNode`):
+  `table`, `list`, `code` and `paragraph`;
+- the kinds no leaf can name (`OtherBlockKind`; an `OtherBlockNode`): `quote`
+  (`text`: its paragraphs' text, nested ones included, joined by a space),
+  `html` (`value`: the HTML as written, such as a comment), `thematicBreak`,
+  `definition` (a link reference definition's `label`, `url` and `title`) and
+  `footnoteDefinition` (`label` and `text`).
+
+```ts
+import { parse } from '@osdlc/markdown-contract/core'
+
+const tree = parse('## Risks\n\n<!-- todo -->\n\n> None\n')
+const kinds = tree.root.sections[0]?.blocks.map((b) => b.kind) // ['html', 'quote']
+```
+
+A content leaf without an anchor checks the section's first block of a leaf
+kind, so a comment or a quote before a list does not hide the list from a
+`list()` leaf. The other kinds never carry an `^anchor`: a `^id` alone on the
+line after one binds to the section. `requires` and `forbids` read a quote's
+and a footnote's text as they read a paragraph's, so this section rule gives
+a `text/forbids` finding on line 3 of the document above:
+
+```yaml
+body:
+  sections:
+    - section: Risks
+      forbids:
+        - pattern: None
+          note: name the risks
+```
+
+An image alone in a paragraph is a `paragraph` block with the text `''`: an
+image's alt text is not part of a paragraph's text.
+
+### List items
+
+A `list` block's `marker` is its bullet (`-`, `*`, `+`), or for an ordered
+list the delimiter after the number (`.`, `)`). Each `ListItem` has:
+
+- `text`: the item's own paragraphs, inline markup flattened, joined by a
+  space. Nested lists are not in it.
+- `raw`: the item's source after its marker and task checkbox, as written:
+  inline markup, inline HTML, nested lists and every paragraph. The
+  indentation that continues the item is removed from each later line, and
+  trailing blank lines are dropped. A trailing `^id` that binds to the list
+  is cut from `text` but stays in `raw`.
+- `items`: the items of the lists nested directly in it, each a `ListItem`.
+- `checked`: a task item's checkbox state, absent on other items.
+
+```ts
+import { blocksOfKind, parse, sectionSpans } from '@osdlc/markdown-contract/core'
+
+const tree = parse('## Log\n\n+ **2026-12-02**: shipped\n  + nested\n')
+const [list] = blocksOfKind(tree.root, 'list', { recursive: true })
+const marker = list?.marker // '+'
+const item = list?.items[0]
+const text = item?.text // '2026-12-02: shipped'
+const raw = item?.raw // '**2026-12-02**: shipped\n+ nested'
+const nested = item?.items.map((i) => i.raw) // ['nested']
+
+// A section's own source: its span of lines in `tree.source`.
+const lines = tree.source.split('\n')
+const [span] = sectionSpans(tree.root, lines.length)
+const sectionSource = span && lines.slice(span.start - 1, span.end).join('\n')
+// '\n+ **2026-12-02**: shipped\n  + nested\n'
+```
+
 ## Command line
 
 ```sh
@@ -228,8 +302,9 @@ Node. `./declarative/compile` compiles a YAML contract without reading
 files, and needs no Node.
 
 - Parse: `parse(source, options)` returns a `DocTree` of `SectionNode`s and
-  `BlockNode`s (`BlockKind`), with `SourcePos` positions, `InlineSpan`s and
-  the `Mdast` tree. Positions count lines of `tree.source`, frontmatter
+  `BlockNode`s: a `LeafBlockNode` (`BlockKind`) or an `OtherBlockNode`
+  (`OtherBlockKind`), a list's items as `ListItem`s with a `ListMarker`, with
+  `SourcePos` positions, `InlineSpan`s and the `Mdast` tree. Positions count lines of `tree.source`, frontmatter
   included, not of `tree.body`. `ParseOptions` takes `MicromarkExtension`s.
   `splitFrontmatter` returns a `FrontmatterSplit` without a full parse.
 - Build a contract: `contract`, `ContractDef`, `Contract`, `sections`,

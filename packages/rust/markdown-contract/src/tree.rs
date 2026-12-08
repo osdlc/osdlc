@@ -5,8 +5,11 @@
 //! is a top-level section; other headings nest by depth under the nearest shallower
 //! heading),
 //! blocks are flattened (table cells → strings, list items → text, code verbatim,
-//! paragraph text flattened), each carrying a 1-based source position. `^block-id`
-//! anchors bind to blocks (`BlockNode` anchor) or sections (`SectionNode::anchors`).
+//! paragraph and quote text flattened), each carrying a 1-based source position. Every
+//! top-level node other than a heading becomes a block: the four kinds a content leaf can
+//! name ([`BlockKind`]) and the quotes, HTML, thematic breaks and footnote definitions no
+//! leaf can name. `^block-id` anchors bind to leaf-kind blocks (`BlockNode` anchor) or
+//! sections (`SectionNode::anchors`).
 //!
 //! This module is data-only; the comrak projection that builds it lives in
 //! [`crate::parse`].
@@ -15,7 +18,8 @@ use std::ops::Range;
 
 use crate::finding::SourcePos;
 
-/// The block kinds the structure plane's kind-gate distinguishes.
+/// The four block kinds a content leaf can name, which the structure plane's kind-gate
+/// distinguishes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(missing_docs)]
 pub enum BlockKind {
@@ -37,18 +41,57 @@ impl std::fmt::Display for BlockKind {
     }
 }
 
-/// One list item: flattened text, task-list checkbox state (when present), source position.
+/// One list item: flattened text, its source, task-list checkbox state (when present),
+/// nested items, source position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListItem {
-    /// the item text
+    /// the text of the item's own paragraphs, inline markup flattened, joined by a space;
+    /// nested lists are not in it
     pub text: String,
+    /// the item's source after its marker and task checkbox, as written (inline markup,
+    /// inline HTML, nested lists, every paragraph), with the indentation that continues the
+    /// item removed from each later line and trailing blank lines dropped
+    pub raw: String,
     /// `Some` for a task-list item: whether it is checked
     pub checked: Option<bool>,
+    /// the items of the lists nested directly in this item, in document order
+    pub items: Vec<ListItem>,
     /// where the item starts
     pub pos: SourcePos,
 }
 
-/// A flattened content block directly under a section heading.
+/// The marker of a list: an unordered list's bullet or an ordered list's delimiter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListMarker {
+    /// `-`
+    Dash,
+    /// `*`
+    Star,
+    /// `+`
+    Plus,
+    /// `.`, as in `1.`
+    Period,
+    /// `)`, as in `1)`
+    Paren,
+}
+
+impl ListMarker {
+    /// The marker character as written.
+    pub fn as_char(self) -> char {
+        match self {
+            ListMarker::Dash => '-',
+            ListMarker::Star => '*',
+            ListMarker::Plus => '+',
+            ListMarker::Period => '.',
+            ListMarker::Paren => ')',
+        }
+    }
+}
+
+/// A flattened content block directly under a section heading. A content leaf can name
+/// the table, list, code and paragraph kinds ([`BlockKind`]); the quote, HTML, thematic
+/// break and footnote definition kinds show the rest of a section's content and never
+/// carry an anchor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BlockNode {
     /// A table.
@@ -70,6 +113,8 @@ pub enum BlockNode {
     List {
         /// whether the list is ordered
         ordered: bool,
+        /// the bullet of an unordered list or the delimiter of an ordered one
+        marker: ListMarker,
         /// the items
         items: Vec<ListItem>,
         /// the `^block-id` bound to the list, if any
@@ -106,16 +151,77 @@ pub enum BlockNode {
         /// the bytes of the paragraph in [`DocTree::body`]
         range: Range<usize>,
     },
+    /// A block quote.
+    Quote {
+        /// the text of every paragraph in the quote, nested ones included, each flattened
+        /// as a paragraph's text is, joined by a space
+        text: String,
+        /// each of those paragraphs' first line and text, which the text checks place on
+        /// its own line
+        paragraphs: Vec<(u32, String)>,
+        /// where the quote starts
+        pos: SourcePos,
+        /// the bytes of the quote in [`DocTree::body`]
+        range: Range<usize>,
+    },
+    /// An HTML block, such as a comment.
+    Html {
+        /// the HTML as written
+        value: String,
+        /// where the block starts
+        pos: SourcePos,
+        /// the bytes of the block in [`DocTree::body`]
+        range: Range<usize>,
+    },
+    /// A thematic break (`---`, `***`, `___`).
+    ThematicBreak {
+        /// where the break is
+        pos: SourcePos,
+        /// the bytes of the break in [`DocTree::body`]
+        range: Range<usize>,
+    },
+    /// A footnote definition (`[^label]: text`).
+    FootnoteDefinition {
+        /// the label as written, without `[^` and `]`
+        label: String,
+        /// the text of every paragraph in the footnote, joined by a space, as for a quote
+        text: String,
+        /// each of those paragraphs' first line and text
+        paragraphs: Vec<(u32, String)>,
+        /// where the definition starts
+        pos: SourcePos,
+        /// the bytes of the definition in [`DocTree::body`]
+        range: Range<usize>,
+    },
 }
 
 impl BlockNode {
-    /// The kind of block.
-    pub fn kind(&self) -> BlockKind {
+    /// The kind a content leaf names this block by, or `None` for a block no leaf can
+    /// name (a quote, HTML, a thematic break, a footnote definition).
+    pub fn leaf_kind(&self) -> Option<BlockKind> {
         match self {
-            BlockNode::Table { .. } => BlockKind::Table,
-            BlockNode::List { .. } => BlockKind::List,
-            BlockNode::Code { .. } => BlockKind::Code,
-            BlockNode::Paragraph { .. } => BlockKind::Paragraph,
+            BlockNode::Table { .. } => Some(BlockKind::Table),
+            BlockNode::List { .. } => Some(BlockKind::List),
+            BlockNode::Code { .. } => Some(BlockKind::Code),
+            BlockNode::Paragraph { .. } => Some(BlockKind::Paragraph),
+            BlockNode::Quote { .. }
+            | BlockNode::Html { .. }
+            | BlockNode::ThematicBreak { .. }
+            | BlockNode::FootnoteDefinition { .. } => None,
+        }
+    }
+
+    /// The block's kind as the TypeScript package spells `BlockNode.kind`.
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            BlockNode::Table { .. } => "table",
+            BlockNode::List { .. } => "list",
+            BlockNode::Code { .. } => "code",
+            BlockNode::Paragraph { .. } => "paragraph",
+            BlockNode::Quote { .. } => "quote",
+            BlockNode::Html { .. } => "html",
+            BlockNode::ThematicBreak { .. } => "thematicBreak",
+            BlockNode::FootnoteDefinition { .. } => "footnoteDefinition",
         }
     }
 
@@ -125,7 +231,11 @@ impl BlockNode {
             BlockNode::Table { pos, .. }
             | BlockNode::List { pos, .. }
             | BlockNode::Code { pos, .. }
-            | BlockNode::Paragraph { pos, .. } => *pos,
+            | BlockNode::Paragraph { pos, .. }
+            | BlockNode::Quote { pos, .. }
+            | BlockNode::Html { pos, .. }
+            | BlockNode::ThematicBreak { pos, .. }
+            | BlockNode::FootnoteDefinition { pos, .. } => *pos,
         }
     }
 
@@ -136,26 +246,33 @@ impl BlockNode {
             BlockNode::Table { range, .. }
             | BlockNode::List { range, .. }
             | BlockNode::Code { range, .. }
-            | BlockNode::Paragraph { range, .. } => range.clone(),
+            | BlockNode::Paragraph { range, .. }
+            | BlockNode::Quote { range, .. }
+            | BlockNode::Html { range, .. }
+            | BlockNode::ThematicBreak { range, .. }
+            | BlockNode::FootnoteDefinition { range, .. } => range.clone(),
         }
     }
 
-    /// The `^block-id` bound to the block, if any.
+    /// The `^block-id` bound to the block, if any. Only a leaf-kind block carries one.
     pub fn anchor(&self) -> Option<&str> {
         match self {
             BlockNode::Table { anchor, .. }
             | BlockNode::List { anchor, .. }
             | BlockNode::Code { anchor, .. }
             | BlockNode::Paragraph { anchor, .. } => anchor.as_deref(),
+            _ => None,
         }
     }
 
-    pub(crate) fn anchor_mut(&mut self) -> &mut Option<String> {
+    /// The anchor slot of a leaf-kind block; `None` for a block that cannot carry one.
+    pub(crate) fn anchor_mut(&mut self) -> Option<&mut Option<String>> {
         match self {
             BlockNode::Table { anchor, .. }
             | BlockNode::List { anchor, .. }
             | BlockNode::Code { anchor, .. }
-            | BlockNode::Paragraph { anchor, .. } => anchor,
+            | BlockNode::Paragraph { anchor, .. } => Some(anchor),
+            _ => None,
         }
     }
 }
@@ -186,11 +303,11 @@ pub struct SectionNode {
 
 impl SectionNode {
     /// The block a content slot reads: the block bound to `anchor` when one is given,
-    /// else the section's first block.
+    /// else the section's first block of a leaf kind.
     pub(crate) fn block_for(&self, anchor: Option<&str>) -> Option<&BlockNode> {
         match anchor {
             Some(a) => self.blocks.iter().find(|b| b.anchor() == Some(a)),
-            None => self.blocks.first(),
+            None => self.blocks.iter().find(|b| b.leaf_kind().is_some()),
         }
     }
 
@@ -290,7 +407,8 @@ mod tests {
             pos: SourcePos::at(3, 1),
             range: 4..9,
         };
-        assert_eq!(b.kind(), BlockKind::Paragraph);
+        assert_eq!(b.leaf_kind(), Some(BlockKind::Paragraph));
+        assert_eq!(b.kind_name(), "paragraph");
         assert_eq!(b.pos(), SourcePos::at(3, 1));
         assert_eq!(b.anchor(), Some("summary"));
         assert_eq!(b.range(), 4..9);

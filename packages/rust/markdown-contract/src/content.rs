@@ -94,7 +94,7 @@ fn validate_leaf(
     let Some(block) = node.block_for(anchor) else {
         return; // structure/block-missing
     };
-    if block.kind() != leaf.kind {
+    if block.leaf_kind() != Some(leaf.kind) {
         return; // structure/block-kind
     }
     let leaf_hint = leaf.description.as_deref().or(section_hint);

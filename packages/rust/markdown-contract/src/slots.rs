@@ -11,7 +11,7 @@
 //!   later one is a duplicate, which the structure plane reports.
 //!
 //! The block a leaf checks is [`SectionNode::block_for`]: the block whose `^anchor` is a
-//! named leaf's record key, else the section's first block.
+//! named leaf's record key, else the section's first block of a leaf kind.
 
 use std::collections::HashSet;
 

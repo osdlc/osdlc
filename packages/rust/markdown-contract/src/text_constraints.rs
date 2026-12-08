@@ -3,8 +3,8 @@
 //!
 //! Each builder runs the text-match core ([`crate::text_match`]) over its scope's text.
 //! The text is rebuilt from the projected tree with every block (prose, list items,
-//! table cells, code) on its real source line, so a `forbids` hit reports its true
-//! line. A section scope's key is the heading's lowerCamelCase key; the document's is
+//! table cells, code, each paragraph of a quote or footnote) on its real source line, so
+//! a `forbids` hit reports its true line. HTML and thematic breaks are not matched. A section scope's key is the heading's lowerCamelCase key; the document's is
 //! `"doc"`.
 //!
 //! A builder panics on an authoring error, as the TS builders throw: a `requires` entry
@@ -105,6 +105,12 @@ fn place_block(buf: &mut LineBuffer, block: &BlockNode) {
                 }
             }
         }
+        BlockNode::Quote { paragraphs, .. } | BlockNode::FootnoteDefinition { paragraphs, .. } => {
+            for (line, text) in paragraphs {
+                buf.place(*line, text);
+            }
+        }
+        BlockNode::Html { .. } | BlockNode::ThematicBreak { .. } => {}
     }
 }
 
@@ -389,6 +395,31 @@ mod tests {
         assert_eq!(line_of_todo("## N\n\n```sh\nok\nTODO\n```\n"), Some(5));
         assert_eq!(line_of_todo("## N\n\n~~~\nTODO\n~~~\n"), Some(4));
         assert_eq!(line_of_todo("## N\n\n    ok\n    TODO\n"), Some(4));
+    }
+
+    #[test]
+    fn quotes_and_footnotes_are_read_paragraph_by_paragraph_and_html_is_not() {
+        let lines_of_todo = |src: &str| {
+            let tree = crate::parse::parse_document(src);
+            let text = section_scope_text(&tree.root.sections[0]);
+            text.split('\n')
+                .enumerate()
+                .filter(|(_, l)| l.contains("TODO"))
+                .map(|(i, _)| i + 1)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            lines_of_todo("## N\n\n> ok\n> TODO\n>\n> - TODO\n"),
+            vec![4, 6]
+        );
+        assert_eq!(
+            lines_of_todo("## N\n\nSee[^1].\n\n[^1]: ok\n\n    TODO\n"),
+            vec![7]
+        );
+        assert_eq!(
+            lines_of_todo("## N\n\n<!-- TODO -->\n\n---\n\n[TODO]: https://example.com/TODO\n"),
+            Vec::<usize>::new()
+        );
     }
 
     #[test]

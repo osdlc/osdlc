@@ -28,6 +28,7 @@ import { createParsedValues, type ParsedValues } from './parsed-values.js'
 import { bindSlots, isLeafSpec, pickBlock, type Slot, slotsOf } from './slots.js'
 import type {
   BlockNode,
+  LeafBlockNode,
   BlockView,
   CodeView,
   ContractDef,
@@ -141,7 +142,7 @@ function paragraphView(node: Extract<BlockNode, { kind: 'paragraph' }>): Paragra
 }
 
 /** The `BlockView` for a `BlockNode`. */
-function blockView(node: BlockNode, values: ParsedValues): BlockView {
+function blockView(node: LeafBlockNode, values: ParsedValues): BlockView {
   switch (node.kind) {
     case 'table':
       return tableView(node, values)
@@ -219,7 +220,7 @@ function sectionView(
     tables,
     lists,
     byAnchor(id: string): BlockView | undefined {
-      const block = node.blocks.find((b) => b.anchor === id)
+      const block = pickBlock(node, id)
       return block ? blockView(block, values) : undefined
     },
     // The same kind of group as `doc.body`, sorted by this section's `children` grammar.
@@ -373,7 +374,7 @@ function bindDeclaredElement(
 /**
  * The `TableView` a section's key returns instead of the `SectionView`, or `undefined`. This
  * applies when the section's `content` is one `table(...)` leaf and the block that leaf checks
- * (`pickBlock`: the section's first block) is a table, so the key holds the table the content
+ * (`pickBlock`: the section's first block of a leaf kind) is a table, so the key holds the table the content
  * plane validated, whatever other tables follow it.
  */
 function promotedTable(
@@ -383,7 +384,7 @@ function promotedTable(
 ): TableView | undefined {
   if (!opts || opts.content === undefined) return undefined
   if (!isLeafSpec(opts.content) || opts.content.kind !== 'table') return undefined
-  // The first block is a table, so it is the first of `view.tables`.
+  // The first leaf block is a table, so it is the first of `view.tables`.
   return pickBlock(node, undefined)?.kind === 'table' ? view.tables[0] : undefined
 }
 
@@ -431,7 +432,7 @@ export function buildModel<F, B>(
 /** Searches the section tree, depth first, for a block with anchor `id`. */
 function findAnchor(nodes: SectionNode[], id: string, values: ParsedValues): BlockView | undefined {
   for (const node of nodes) {
-    const block = node.blocks.find((b) => b.anchor === id)
+    const block = pickBlock(node, id)
     if (block) return blockView(block, values)
     const nested = findAnchor(node.sections, id, values)
     if (nested) return nested

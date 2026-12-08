@@ -3,7 +3,8 @@
 // text-constraint fixtures sit beside their peers here. v27–v28 are the mcVersion 2 parity
 // fixtures: description→hint and minContains/maxContains. v29–v38 pin a second H1,
 // repeated-section content, frontmatter YAML errors and lines, structure and leaf hints, a
-// null-first type union, and code-block values and lines.
+// null-first type union, and code-block values and lines. v41–v44 pin the blocks no leaf can
+// name: a leaf skips them, text checks read quotes and footnotes, and they carry no anchor.
 import type { ValidationFixture } from '../../harness.js'
 import { partA } from './_part-a.js'
 import { partB } from './_part-b.js'
@@ -30,6 +31,10 @@ import v39a from './39a-strict-order-unknown-before-gap.js'
 import v40 from './40-strict-order-past-absent-optional.js'
 import v40a from './40a-strict-order-missing-not-order.js'
 import v40b from './40b-strict-order-leading-optional.js'
+import v41 from './41-leaf-skips-other-blocks.js'
+import v42 from './42-text-forbids-in-quote.js'
+import v43 from './43-text-requires-quote-or-footnote.js'
+import v44 from './44-anchor-after-other-blocks.js'
 
 export const validationFixtures: ValidationFixture[] = [
   v01,
@@ -57,4 +62,8 @@ export const validationFixtures: ValidationFixture[] = [
   v40,
   v40a,
   v40b,
+  v41,
+  v42,
+  v43,
+  v44,
 ]

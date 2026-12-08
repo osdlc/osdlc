@@ -11,11 +11,12 @@
  *     duplicate, which the structure plane reports.
  *   - {@link pickBlock}: the block a leaf checks. A named leaf (a `content` record entry) checks
  *     the block whose `^anchor` is the record key. A single leaf checks the section's first
- *     block.
+ *     block of a leaf kind, skipping quotes, HTML, thematic breaks and definitions.
  */
+import { isLeafBlock } from './projection.js'
 import type {
-  BlockNode,
   GapSpec,
+  LeafBlockNode,
   LeafSpec,
   OneOfSpec,
   OptionalSpec,
@@ -124,9 +125,11 @@ export function isLeafSpec(c: LeafSpec | Record<string, LeafSpec>): c is LeafSpe
 
 /**
  * The block a leaf checks: the block with `anchor` (a named leaf's record key) when it is set,
- * or `null` if none has it; otherwise the section's first block, or `null` when it has none.
+ * or `null` if none has it; otherwise the section's first block of a leaf kind, or `null` when
+ * it has none. Only blocks of a leaf kind carry an anchor.
  */
-export function pickBlock(node: SectionNode, anchor: string | undefined): BlockNode | null {
-  if (anchor !== undefined) return node.blocks.find((b) => b.anchor === anchor) ?? null
-  return node.blocks[0] ?? null
+export function pickBlock(node: SectionNode, anchor: string | undefined): LeafBlockNode | null {
+  const leafBlocks = node.blocks.filter(isLeafBlock)
+  if (anchor !== undefined) return leafBlocks.find((b) => b.anchor === anchor) ?? null
+  return leafBlocks[0] ?? null
 }

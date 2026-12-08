@@ -809,7 +809,7 @@ fn kind_gate(
         );
         return;
     };
-    if candidate.kind() != expected {
+    if candidate.leaf_kind() != Some(expected) {
         out.push(
             ctx.finding(
                 FindingSpec::new(
@@ -817,7 +817,7 @@ fn kind_gate(
                     format!(
                         "block in section ‘{}’ is a {}; expected a {expected}",
                         node.name,
-                        candidate.kind()
+                        candidate.kind_name()
                     ),
                 )
                 .pos(candidate.pos())

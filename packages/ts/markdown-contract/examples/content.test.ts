@@ -186,7 +186,12 @@ describe('anchors and views', () => {
 
   test('every block has a view', () => {
     const tree = decision.validate(source, ctx).tree
-    const views: BlockView['kind'][] = tree.root.sections[0]!.blocks.map((b) => b.kind)
+    // A view exists for the four kinds a leaf can name; quotes, HTML and the like have none.
+    const views: BlockView['kind'][] = tree.root.sections[0]!.blocks.flatMap((b) =>
+      b.kind === 'table' || b.kind === 'list' || b.kind === 'code' || b.kind === 'paragraph'
+        ? [b.kind]
+        : [],
+    )
     expect(views).toEqual(['paragraph', 'table', 'table', 'code'])
 
     const paragraph: ParagraphView = {
