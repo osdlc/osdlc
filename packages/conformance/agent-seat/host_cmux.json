@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.1",
+  "referenceVersion": "0.15.2",
   "sections": {
     "host_cmux": {
       "description": "The cmux host over a scripted `cmux`: creating a workspace (with the session's marker in its description), finding agents from the hook store (`sessions list`) and falling back to the workspace list, a session id picking its own marked workspace and skipping other sessions' ones, sending only to the one agent found (and refusing text cmux would read as an escape), focus, capture and close; and a host with no binary configured. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
