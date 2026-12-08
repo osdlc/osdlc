@@ -42,8 +42,10 @@ returns findings, each with a finding id, a level and a line number.
   glob and return the findings and an exit code (0 when no finding has level
   `error`, 1 otherwise).
 - `parse_document` gives the document tree the checks read. Every section
-  and block carries its byte range in the body, and every top-level node but
-  a heading is a block.
+  and block carries its byte range in the body. Every top-level node is a
+  block except a heading, a paragraph that is only a `^id` (its id binds to
+  the block before it or the section) and a link reference definition (see
+  [Parity with the TypeScript package](#parity-with-the-typescript-package)).
 - `select` picks part of a note the way an Obsidian link fragment does:
   `#Heading`, `#Parent#Child` and `#^block-id`.
 - The crate never changes the documents it checks.
@@ -140,9 +142,10 @@ in `DocTree::body` too.
 `parse_document` returns a `DocTree`. `source` is the whole text it was
 parsed from, frontmatter included, and every `pos.line` counts lines of it;
 `body` is the text after the frontmatter. Each section's `blocks` hold every
-top-level node under its heading, in order, except headings: the four kinds
-a content leaf can name (`BlockNode::leaf_kind` gives the `BlockKind`:
-table, list, code, paragraph) and the kinds no leaf can name, which never
+top-level node under its heading, in order, except headings, a paragraph that
+is only a `^id` and a link reference definition (see the parity note below).
+They are the four kinds a content leaf can name (`BlockNode::leaf_kind` gives
+the `BlockKind`: table, list, code, paragraph) and the kinds no leaf can name, which never
 carry an anchor: `Quote` (its paragraphs' text joined by a space), `Html`
 (as written), `ThematicBreak` and `FootnoteDefinition`. A leaf without an
 anchor checks the first block of a leaf kind, so a comment or a quote before

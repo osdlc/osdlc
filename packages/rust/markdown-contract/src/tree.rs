@@ -6,10 +6,11 @@
 //! heading),
 //! blocks are flattened (table cells → strings, list items → text, code verbatim,
 //! paragraph and quote text flattened), each carrying a 1-based source position. Every
-//! top-level node other than a heading becomes a block: the kinds a content leaf can name
-//! ([`BlockKind`]) and the quotes, HTML, thematic breaks and footnote definitions no leaf
-//! can name. `^block-id` anchors bind to leaf-kind blocks (`BlockNode` anchor) or
-//! sections (`SectionNode::anchors`).
+//! top-level node becomes a block except a heading, a paragraph that is only a `^id`
+//! (its id binds instead) and a link reference definition (comrak keeps no node for it):
+//! the kinds a content leaf can name ([`BlockKind`]) and the quotes, HTML, thematic breaks
+//! and footnote definitions no leaf can name. `^block-id` anchors bind to leaf-kind blocks
+//! (`BlockNode` anchor) or sections (`SectionNode::anchors`).
 //!
 //! This module is data-only; the comrak projection that builds it lives in
 //! [`crate::parse`].

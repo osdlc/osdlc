@@ -4,9 +4,10 @@
  *
  * - Headings become a tree of `SectionNode`s: H1 is the document title, H2s are the top-level
  *   sections, deeper headings nest by depth.
- * - Every other top-level node becomes a `BlockNode` with flattened text and a source position:
- *   the leaf kinds (table, list, code, paragraph) and the kinds no leaf can name (block
- *   quote, HTML, thematic break, link reference definition, footnote definition).
+ * - Every other top-level node, but a paragraph that is only a `^id`, becomes a `BlockNode` with
+ *   flattened text and a source position: the leaf kinds (table, list, code, paragraph) and the
+ *   kinds no leaf can name (block quote, HTML, thematic break, link reference definition,
+ *   footnote definition).
  * - The frontmatter keeps the source line of each key (`lineForPath`).
  * - `^anchor` ids bind to their block or section. `[[wikilinks]]` and `![[embeds]]` stay as text.
  *

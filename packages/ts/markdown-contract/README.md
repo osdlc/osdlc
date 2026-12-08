@@ -357,7 +357,8 @@ version 2.
 ## The parse tree
 
 `parse(source)` returns a `DocTree`. Each section's `blocks` hold every
-top-level node under its heading, in order, except headings:
+top-level node under its heading, in order, except headings and a paragraph
+that is only a `^id`, whose id binds to the block before it or the section:
 
 - the kinds a content leaf can name (`BlockKind`; a `LeafBlockNode`):
   `table`, `list`, `code` and `paragraph`;
