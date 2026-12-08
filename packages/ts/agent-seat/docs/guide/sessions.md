@@ -1,12 +1,12 @@
 ---
 title: Working with open sessions
-description: Send text into a running agent, find, focus, read and close it, and what a send receipt means.
+description: Send text into a running agent, find, list, focus, read, interrupt and close it, and what a send receipt means.
 ---
 
 Once a session is open, a program often needs to reach it again: a review bot
 posts feedback into the agent that wrote the change, a scheduler checks whether
-the agent is still running, a person's "stop" button closes it. These are the
-`send`, `find`, `focus`, `capture` and `close` parts.
+the agent is still running, a person's "stop" button interrupts or closes it. These are the
+`send`, `find`, `focus`, `capture`, `interrupt` and `close` parts.
 
 ## Address a session
 
@@ -28,6 +28,7 @@ How a host finds the pane again depends on the app:
 |---|---|
 | `tmux` | Names the tmux session after the id's first 12 characters and a hash of the whole id (`sd-todo-1-d7071d09`) |
 | `wezterm`, `orca`, `herdr` | Writes `<runtimeDir>/hosts/<name>/sessions/<id prefix>-<hash>.json` with the id and the app's pane id |
+| `herdr-app` | Labels the terminal with the id (`agent-seat.session`); the app keeps the label |
 | `otty` | Puts a tag derived from the id in the tab title |
 | `vscode` | Sends the id to the companion extension, which binds the terminal |
 | `cmux`, `jetbrains` | Cannot bind a pane to an id; they use `cwd` |
@@ -57,7 +58,7 @@ Multi-line text stays one message.
 | `accepted` | `ack` | `uncertain` | Meaning | What to do |
 |---|---|---|---|---|
 | `false` | `false` | | Nothing was sent: no session, or the app refused | Try another route, or tell the person |
-| `true` | `true` | | The app confirmed the agent took the message (Orca, herdr) | Done |
+| `true` | `true` | | The app confirmed the agent took the message (Orca, herdr, the Herdr app) | Done |
 | `true` | `false` | | Sent, but the app cannot confirm it (tmux, WezTerm, VS Code, JetBrains) | Treat as unconfirmed; check later with `capture` |
 | `true` | `false` | `true` | The app accepted it but cannot say whether it landed | Do not send it again: it may be there |
 
@@ -71,23 +72,162 @@ one:
 requirePart(hosts.orca, 'send')({ cwd: '/work/my-repo', harness: 'codex', text: 'continue' })
 ```
 
-## Find, focus, read and close
+## Find, focus, read, interrupt and close
 
 ```ts
 const found = requirePart(hosts.tmux, 'find')({ cwd: '/work/my-repo' })
-// [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null, handle: 'sd-todo-1-d7071d09' }]
+// [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null,
+//    handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude' }]
 
 requirePart(hosts.tmux, 'focus')(query) // true: switched to it (inside tmux)
 requirePart(hosts.tmux, 'capture')(query) // the pane's visible text, or null
+requirePart(hosts.tmux, 'interrupt')(query) // true: Escape pressed; the agent stops its turn, the pane stays
 requirePart(hosts.tmux, 'close')(query) // true: the pane and the agent in it are gone
 ```
 
 These calls never throw. A failed call means "no session": `find` returns `[]`,
-`focus` and `close` return `false`, and `capture` returns `null`.
+`focus`, `interrupt` and `close` return `false`, and `capture` returns `null`.
 
-`close` is stricter than the others. Given a `sessionId`, it closes only the pane
-bound to that id and never falls back to "whatever runs in this directory", so
-it cannot close a session the person started by hand.
+`interrupt` stops what the agent is doing without ending the session, so a
+person or a program can send it new instructions next. tmux presses Escape in
+the pane; Orca sends its interrupt-style input to the terminal; the Herdr app
+presses the agent's stop key. Only `tmux`, `orca` and `herdr-app` offer the part;
+on any other host `requirePart` throws `HostPartMissing`.
+
+`interrupt` and `close` are stricter than the others. Given a `sessionId`, they
+act only on the pane bound to that id and never fall back to "whatever runs in
+this directory", so they cannot reach a session the person started by hand.
+
+## Why a session was not brought forward
+
+`focus` returns `false` for every failure. `tryFocus` does the same thing and says why, so
+you can tell the person what to do next:
+
+```ts
+import { tryFocus } from '@osdlc/agent-seat'
+
+const result = tryFocus(hosts.tmux, query)
+if (!result.ok) console.log(result.error.kind, result.error.message)
+```
+
+The result is `{ ok: true }` or `{ ok: false, error }`. The error is a `Failure` from
+`@osdlc/result`:
+
+| Field | What it holds |
+|---|---|
+| `kind` | The reason, to branch on |
+| `message` | One sentence for the person. When the host's command printed an error, this is its first line |
+| `detail` | Everything the host's command printed, when it printed something |
+| `hint` | What to do next, when known |
+
+| `kind` | Meaning | What a caller can do |
+|---|---|---|
+| `not-found` | The host answered and shows no such session | Offer to open one |
+| `host-unavailable` | The app is not running, is not installed or did not answer in time | Start it, or try again |
+| `unsupported` | This host cannot bring a session forward, or cannot from where the caller runs (tmux, outside a tmux client) | Nothing to retry |
+| `failed` | The host has the session and bringing it forward did not work | Show `message` |
+
+The reason does not depend on which of the host's commands met the problem. A command that is
+not installed or does not answer in time is `host-unavailable`, whether it was the lookup or
+the call that moves. A query folder that no longer exists is `not-found` on the hosts that run
+their command in it (`tmux`, `wezterm`, `otty`, `herdr`, `cmux`, `orca`).
+
+An app that is not running is `host-unavailable` where a person has to start it (Orca, cmux,
+WezTerm, otty, herdr, an editor). It is `not-found` on `tmux`, and on `herdr-app` where the
+core is known to be stopped (macOS): there the first session starts the server, so the thing
+to offer is a new session. On Linux this package cannot tell a stopped herdr-core from one it
+did not find, and answers `host-unavailable`.
+
+`checkFocus(host, query)` answers the same question without moving anything on screen, so a
+"go to session" control can be disabled, or explain itself, before anyone clicks it. It asks
+the host each time, so it costs about what `find` costs. `ok` means the host answers and shows
+the session; the focus call itself can still fail.
+
+Both work on any host. A host with no `focus` part answers `unsupported`. The built-in hosts
+give the reason through two parts, `focusResult` and `canFocus`. A host that has only the
+boolean `focus` is asked through its `find`: nothing there is `not-found`, anything else
+`failed` with no detail.
+
+### In a host of your own
+
+Write one function and let `focusParts` make `focus`, `focusResult` and `canFocus` from it,
+so the boolean and the reason always agree. `act` is false for `canFocus`: find the session
+and stop before the call that moves something.
+
+```ts
+import { focusParts, notFocused, type Host } from '@osdlc/agent-seat'
+
+const mine: Host = {
+  name: 'window',
+  platforms: 'all',
+  available: () => true,
+  ...focusParts((query, act) => {
+    const pane = lookUp(query)
+    if (pane === undefined) return notFocused('not-found', `Nothing is open at ${query.cwd}.`)
+    if (act) raise(pane)
+    return { ok: true, value: undefined }
+  }),
+}
+```
+
+What the function throws becomes `failed`. A host made by spreading another and replacing
+`focus` is asked through the new `focus`, not through the reasons of the host it copied.
+
+## List every session
+
+`find` asks about one folder. A program that has just restarted may not know which
+folders to ask about. `list` returns every session the host shows:
+
+```ts
+const { sessions, complete } = requirePart(hosts.tmux, 'list')()
+// sessions: [{ cwd: '/work/my-repo', harness: null, alive: true, lastOutputAt: null,
+//              handle: 'sd-todo-1-d7071d09', sessionId: 'todo-1', title: 'claude' }, ...]
+```
+
+Each session has the folder the host reports for it and, in `sessionId`, the id it was
+opened for. `sessionId` is null for a pane the host did not open for an id, such as a
+person's own terminal. Match on `sessionId`, not on `handle`: several apps issue new
+handles when they restart.
+
+`list` never throws. Read `complete` before you conclude anything from what is missing:
+
+| `complete` | `sessions` | Meaning |
+|---|---|---|
+| `true` | some | Every session the host shows |
+| `true` | none | The host has no sessions (also when its server is known to be stopped) |
+| `false` | any | The host did not answer in full; a session not listed may still exist |
+
+`tmux`, `wezterm`, `herdr`, `herdr-app`, `orca` and `vscode` have the part. The other
+hosts cannot enumerate their sessions, and `requirePart` throws `HostPartMissing`.
+
+`list` shows panes, not programs. For the harness processes in each pane, and the ones in
+no pane of any host, see [Harness processes](./processes.md).
+
+## The title a session shows
+
+`find` and `list` report, in `title`, what the host shows for the session now. It is not the
+title you opened the session with: a person can rename a tab, and the program in it can set
+its own.
+
+| Host | `title` is |
+|---|---|
+| `orca` | The terminal's title. The program in it sets it (Claude Code writes a summary of the conversation), and Orca puts the folder back when that program exits |
+| `herdr-app` | The name of the tab the terminal is in. Null when no Herdr window is open |
+| `tmux` | The name of the session's current window. tmux names a window after the program in it until someone renames it |
+| `wezterm` | The tab's title when one was set, else the pane's own title |
+
+`title` is null when the host reports none, and absent on the other hosts.
+
+## The session knows its id
+
+On macOS and Linux a launch with a `sessionId` sets `AGENT_SEAT_SESSION_ID` for the process
+in the pane (exported as `SESSION_ID_ENV`). A hook or a wrapper script there can read it to
+report back under the right id. Your own value for that name in `env` wins.
+
+A host that runs the command itself (tmux, WezTerm, the Herdr app) puts the variable under
+`env`. A host that types the command into your shell (Orca, cmux, otty, herdr, a new window)
+writes it as a plain prefix, `AGENT_SEAT_SESSION_ID=todo-1 claude ...`, so a `claude` that is
+a shell alias or function still runs.
 
 ## Wait for a session to finish
 

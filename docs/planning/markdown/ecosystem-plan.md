@@ -38,8 +38,8 @@ status, its milestone, the tasks that must come first, and its plan. The
 graphs. Its data is built from the records.
 
 Each task is functional or supporting work, and belongs to one milestone. The
-[task schema](tasks/tasks.schema.md) says what each kind means, and the
-[milestone schema](profile/milestones/milestones.schema.md) of the planning profile
+[task schema](_schema/tasks/tasks.schema.md) says what each kind means, and the
+[milestone schema](profile/_schema/milestones/milestones.schema.md) of the planning profile
 says how a milestone's status follows from its tasks. The order of the npm work is in
 [the milestone](#milestone-upstream-corpora-over-npm).
 
@@ -103,8 +103,8 @@ the query layer (task 15).
 
 | Layer | TypeScript | Rust |
 |---|---|---|
-| Render, edit, sites | markdown-render, markdown-render-vue, markdown-vault-astro (osdlc); markdown-editor, markdown-ui, and dev's own markdown-render and markdown-astro (dev) | none |
-| Query and store | markdown-vault-query (osdlc) | markdown-store, ontogen (rust-ontogen) |
+| Render, edit, sites | markdown-render, markdown-render-vue, markdown-vault-astro, corpus-site (osdlc); markdown-editor, markdown-ui (dev) | none |
+| Query and store | corpus-query, markdown-vault-query (osdlc) | markdown-store, ontogen (rust-ontogen) |
 | Types | model-schema and its packs (dev, open PRs); corpus-schema (osdlc) | none |
 | Corpus model | markdown-vault (osdlc); vault-graph-core (dev) | markdown-corpus, markdown-relink (osdlc) |
 | Note parts | markdown-link, frontmatter-lossless, markdown-contract, markdown-tags, gfm-table, yaml-splice (osdlc) | a twin of each (osdlc) |
@@ -113,13 +113,13 @@ the query layer (task 15).
 markdown-tags moved into osdlc in [osdlc/osdlc#714](https://github.com/osdlc/osdlc/pull/714). Both
 twins are on osdlc main with a conformance family. markdown-render, markdown-render-vue and
 markdown-vault-astro came to osdlc in [osdlc/osdlc#720](https://github.com/osdlc/osdlc/pull/720).
-markdown-vault-astro is dev's markdown-astro under a new name. dev still has its own markdown-render
-(private), markdown-tags (private) and markdown-astro, not yet switched to the published ones. The
+markdown-vault-astro is dev's markdown-astro under a new name. dev's own copies of markdown-render,
+markdown-tags and markdown-astro are gone from its main. The
 pack harness is in [sksizer/dev#4069](https://github.com/sksizer/dev/pull/4069) and the first packs
 in [sksizer/dev#4070](https://github.com/sksizer/dev/pull/4070). Neither is on dev main yet.
 
-dev no longer keeps its own copy of markdown-link. vault-graph-core and markdown-astro use the
-published `@osdlc/markdown-link` `^0.8.1`; 0.9.0 is the latest.
+dev no longer keeps its own copy of markdown-link; its packages take the published
+`@osdlc/markdown-link` from npm, where 0.11.1 is the latest.
 
 markdown-vault and markdown-vault-query moved to osdlc on 2026-11-22, under their present names
 ([D-SM4K](../../decisions/D-SM4K-markdown-ecosystem-home.md), amended). Their first releases
@@ -128,16 +128,15 @@ and frontmatter-lossless.
 
 What is published:
 
-- The osdlc note-part packages are on npm and crates.io, markdown-tags included (0.4.1 on both).
+- The osdlc note-part packages are on npm and crates.io, markdown-tags included (0.4.3 on npm, 0.4.2 on crates.io).
   One is not: the Rust gfm-pipe-table is `publish = false`.
-- markdown-render 0.8.0, markdown-render-vue 0.8.0 and markdown-vault-astro 0.8.0 are on npm,
-  published from osdlc.
+- markdown-render 0.8.3, markdown-render-vue 0.8.1 and markdown-vault-astro 0.9.2 are on npm,
+  published from osdlc, as are corpus-query 0.1.7 and corpus-site 0.1.1.
 - The Rust corpus packages (markdown-corpus, markdown-relink, markdown-vault-fs) are on crates.io.
 - From rust-ontogen, ontogen 0.11.0, ontogen-core 0.8.0, ontogen-macros 0.2.0, ontogen-jsonapi
   0.3.0 and ontogen-ts 0.2.0 are on crates.io. markdown-store is `publish = false`.
-- Nothing from dev is published. corpus-schema 0.2.1 is on npm, published from osdlc, and
-  skillwright's harness-reference uses it from there ([osdlc/skillwright#95](https://github.com/osdlc/skillwright/pull/95) removed
-  skillwright's own copy).
+- Nothing from dev is published. corpus-schema 0.6.0 is on npm, published from osdlc. The
+  harness-reference corpus moved from skillwright into osdlc/osdlc ([osdlc/osdlc#794](https://github.com/osdlc/osdlc/pull/794)).
 
 ## What is wrong
 

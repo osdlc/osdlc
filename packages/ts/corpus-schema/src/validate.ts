@@ -26,6 +26,7 @@ import {
   entries,
   hasRootFile,
   REFERENCES,
+  SCHEMA,
   listFiles,
   oneLine,
   type PackageId,
@@ -38,6 +39,7 @@ import {
   skipped,
   whyFailed,
 } from './inherit.ts'
+import { type FileMatcher, fileMatcher, filePatternProblem } from './files.ts'
 import { npmPackageUrl } from './identity.ts'
 
 // ajv-formats is CommonJS: under Node's ESM loader the plugin is the `default` property.
@@ -92,8 +94,12 @@ export interface Type {
   name: string
   /** The corpus that holds the type. */
   corpus: Corpus
+  /** The folder of the type's records: the folder at the corpus root with the type's name. */
   dir: string
+  /** The schema file, under `_schema/<name>/`. For a type `uses` gives, the folder `dir`. */
   schemaFile: string
+  /** The schema's `x-abstract`: the corpus holds no folder of records for the type. */
+  abstract: boolean
   /** The schema as written, or undefined when it does not parse. */
   schema: Data | undefined
   validate: ValidateFunction | undefined
@@ -113,7 +119,15 @@ export interface Type {
   stems: Map<string, string>
   /** The schema's `x-record-file`, as written, when it is a valid file name. */
   recordFile: string | undefined
+  /** The schema's `x-files`: for each level it lists, the patterns of the files allowed there. */
+  files: FileRules | undefined
 }
+
+/** The two levels `x-files` lists: files no record folder owns, and files a record folder owns. */
+const FILE_LEVELS = ['type', 'record'] as const
+type FileLevel = (typeof FILE_LEVELS)[number]
+/** A level that is absent allows any file. */
+type FileRules = Partial<Record<FileLevel, FileMatcher[]>>
 
 /** A record file, valid or not. */
 export interface RecordFile {
@@ -168,6 +182,8 @@ export interface Corpus {
   name: string
   id: string | undefined
   level: 1 | 2 | undefined
+  /** The record extensions the root file's `formats` allow. */
+  extensions: string[]
   files: Set<string>
   /** Files and folders by their NFC form, for relative links. */
   filesByNfc: Map<string, string>
@@ -378,7 +394,7 @@ export function idProblem(id: string): string | undefined {
 }
 
 /** Render one ajv error as `field: message`. */
-function describe(e: ErrorObject): string {
+export function describe(e: ErrorObject): string {
   const path = e.instancePath.split('/').slice(1).join('.')
   const dotted = path === '' ? '' : `${path}.`
   if (e.keyword === 'additionalProperties')
@@ -454,13 +470,18 @@ const inNarrative = (dir: string, path: string): boolean =>
     .slice(0, -1)
     .some((part) => part.startsWith('_'))
 
+/** The extension a new record gets: `.md` when `extensions` allows it, else the first. */
+export function preferredExtension(extensions: string[]): string {
+  return extensions.includes('.md') ? '.md' : (extensions[0] ?? '.md')
+}
+
 /**
  * A record's id, from `name`, its file stem or record-folder name. With no `x-id-pattern` up the
  * chain it is `name`. Otherwise it is the longest of `name` and the parts of `name` that end just
  * before a `-` that every pattern matches, so `P-0002-be-kind` with `^P-[0-9]{4}$` has the id
  * `P-0002`. Undefined when none matches.
  */
-function idOf(types: Type[], name: string): string | undefined {
+export function idOf(types: Type[], name: string): string | undefined {
   const patterns = types.flatMap((t) => (t.idPattern === undefined ? [] : [t.idPattern]))
   if (patterns.length === 0) return name
   const ends = [name.length, ...[...name.matchAll(/-/g)].map((m) => m.index).reverse()]
@@ -512,6 +533,7 @@ export function load(root: string, loader: Loader = { done: new Map(), stack: []
     name: basename(resolvePath(root)),
     id: undefined,
     level: undefined,
+    extensions: ['.md'],
     files: new Set(files),
     filesByNfc: new Map(files.map((f) => [f.normalize('NFC'), f])),
     dirsByNfc: new Set(dirs.map((d) => d.normalize('NFC'))),
@@ -539,6 +561,7 @@ export function load(root: string, loader: Loader = { done: new Map(), stack: []
     c.fatal.push(...c.errors.slice(walked))
     return c
   }
+  c.extensions = top.extensions
   loader.stack.push(c)
   readSources(c, top.file, top.data, 'extends', loader)
   readSources(c, top.file, top.data, 'references', loader)
@@ -810,9 +833,10 @@ function lookupType(
 }
 
 /**
- * Find the types: folders at the corpus root holding `<their name>.schema.{md,yaml,json}`, and
- * folders at the corpus root with no schema file named after a type `uses` names. Returns every
- * schema file, those below the root included.
+ * Find the types: folders in `_schema/` holding `<their name>.schema.{md,yaml,json}`, and folders
+ * at the corpus root with no type of their name that are named after a type `uses` names. A
+ * type's records sit in the folder at the corpus root with its name. Returns every schema file,
+ * those left outside `_schema/` included.
  */
 function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<string> {
   // strictSchema only: a misspelled keyword is an error. The other strict options reject valid
@@ -829,55 +853,80 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
   addFormats(ajv)
   for (const keyword of ['x-id-pattern', 'x-extends', 'x-identity', 'x-record-file'])
     ajv.addKeyword({ keyword, schemaType: 'string' })
+  ajv.addKeyword({ keyword: 'x-abstract', schemaType: 'boolean' })
   // readTypes checks these values itself, for clearer messages.
-  for (const keyword of ['x-ref', 'x-ref-form']) ajv.addKeyword({ keyword })
+  for (const keyword of ['x-ref', 'x-ref-form', 'x-files']) ajv.addKeyword({ keyword })
   const schemaFiles = new Set<string>()
   const typeDirs = new Map<string, string>()
   const holdsRecords = new Set(
     [...c.files].filter((f) => RECORD_EXTENSIONS.includes(extname(f))).map((f) => posix.dirname(f)),
   )
+  const schemasIn = (dir: string, name: string): string[] =>
+    RECORD_EXTENSIONS.map((ext) => `${dir}/${name}.schema${ext}`).filter((f) => c.files.has(f))
+  // A schema file named after its folder, outside _schema/, defines no type: it is where a type's
+  // schema sat before. It is still read, so its links are checked.
+  const misplaced = new Set<string>()
   for (const dir of dirs) {
+    if (dir === SCHEMA || dir.startsWith(`${SCHEMA}/`)) continue
     const name = basename(dir)
-    const found = RECORD_EXTENSIONS.map((ext) => `${dir}/${name}.schema${ext}`).filter((f) =>
-      c.files.has(f),
-    )
+    for (const f of schemasIn(dir, name)) {
+      schemaFiles.add(f)
+      misplaced.add(dir)
+      c.errors.push(
+        dir.includes('/')
+          ? `${f}: (file): a schema file sits in ${SCHEMA}/ at the corpus root, and so defines no type here`
+          : `${f}: (file): a schema file sits in ${SCHEMA}/${name}/; corpus-schema migrate moves it there`,
+      )
+      readChecked(c, f)
+    }
+  }
+  const folders = new Set(dirs.filter((d) => d !== SCHEMA && !d.includes('/')))
+  const defined = new Set(
+    dirs
+      .filter((d) => d.startsWith(`${SCHEMA}/`) && !d.slice(SCHEMA.length + 1).includes('/'))
+      .map((d) => basename(d)),
+  )
+  // By name, so the types come in the order of their names whichever way each one is given.
+  for (const name of [...new Set([...folders, ...defined])].sort()) {
+    const dir = name
+    const schemaDir = `${SCHEMA}/${name}`
+    const found = defined.has(name) ? schemasIn(schemaDir, name) : []
     const schemaFile = found[0]
-    // Type folders, and the folders `uses` gives a type, sit at the corpus root only.
-    const atRoot = !dir.includes('/')
-    const use = atRoot ? used.get(name) : undefined
+    const use = used.get(name)
     if (schemaFile === undefined) {
+      if (defined.has(name))
+        c.errors.push(
+          `${schemaDir}: (folder): holds no schema file named ${name}.schema.md, .yaml or .json`,
+        )
+      if (!folders.has(name) || defined.has(name)) continue
       if (use !== undefined) useType(c, dir, use, typeDirs)
-      else if (atRoot && holdsRecords.has(dir)) warnLikeParentType(c, dir)
+      else if (holdsRecords.has(dir) && !misplaced.has(dir)) warnLikeParentType(c, dir)
       continue
     }
     if (use !== undefined)
       c.errors.push(
-        `${schemaFile}: (schema): uses names ${use.entry}, so the folder holds no schema; to add fields, take ${name} out of uses and write x-extends here`,
+        `${schemaFile}: (schema): uses names ${use.entry}, so the corpus defines no type ${name}; to add fields, take ${name} out of uses and write x-extends here`,
       )
     for (const f of found) schemaFiles.add(f)
     for (const f of found.slice(1))
       c.errors.push(`${f}: (file): a type holds one schema file, and ${schemaFile} is one`)
-    // A rejected type's schema is still read, so its links are checked.
-    if (!atRoot) {
-      c.errors.push(`${dir}: (folder): a type folder sits at the corpus root only`)
-      readChecked(c, schemaFile)
-      continue
-    }
     const clash = typeDirs.get(fold(name))
     if (clash !== undefined) {
-      c.errors.push(`${dir}: (folder): type name is also used by ${clash}`)
+      c.errors.push(`${schemaDir}: (folder): type name is also used by ${clash}`)
+      // A rejected type's schema is still read, so its links are checked.
       readChecked(c, schemaFile)
       continue
     }
-    typeDirs.set(fold(name), dir)
+    typeDirs.set(fold(name), schemaDir)
     const nameProblem = idProblem(name)
-    if (nameProblem !== undefined) c.errors.push(`${dir}: (folder): type name ${nameProblem}`)
+    if (nameProblem !== undefined) c.errors.push(`${schemaDir}: (folder): type name ${nameProblem}`)
 
     const type: Type = {
       name,
       corpus: c,
       dir,
       schemaFile,
+      abstract: false,
       schema: undefined,
       validate: undefined,
       idPattern: undefined,
@@ -888,13 +937,27 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
       ids: new Map(),
       stems: new Map(),
       recordFile: undefined,
+      files: undefined,
     }
     c.types.set(name, type)
     const schema = readChecked(c, schemaFile)
     if (schema === undefined) continue
     type.schema = schema
-    if (c.level === 2 && Object.keys(schema).length === 0)
+    if (c.level === 2 && Object.keys(schema).every((k) => k === 'x-abstract'))
       c.errors.push(`${schemaFile}: (schema): empty, but a level 2 corpus gives each type a schema`)
+    for (const place of places('x-abstract', schema))
+      if (place.length > 0)
+        c.errors.push(`${schemaFile}: ${place.join('.')}: x-abstract sits only at the schema root`)
+    type.abstract = schema['x-abstract'] === true
+    // A type and its records are joined by name alone, so a type says when it has no records.
+    if (type.abstract && folders.has(name))
+      c.errors.push(
+        `${dir}: (folder): type ${name} is x-abstract, so it has no folder of records; take x-abstract out of ${schemaFile}`,
+      )
+    if (!type.abstract && !folders.has(name))
+      c.errors.push(
+        `${schemaFile}: (schema): type ${name} has no folder ${name}/ for its records; add the folder, or write x-abstract: true for a type with no records`,
+      )
     const pattern = schema['x-id-pattern']
     if (typeof pattern === 'string')
       try {
@@ -923,6 +986,11 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
         c.errors.push(
           `${schemaFile}: x-record-file: must be a file name with a .md, .yaml or .json extension, such as README.md`,
         )
+    for (const place of places('x-files', schema))
+      if (place.length > 0)
+        c.errors.push(`${schemaFile}: ${place.join('.')}: x-files sits only at the schema root`)
+    if (schema['x-files'] !== undefined)
+      type.files = readFileRules(c, schemaFile, schema['x-files'])
     for (const place of places('x-ref', schema)) {
       const walked = refPath(place)
       if (walked === undefined) {
@@ -979,6 +1047,8 @@ function readTypes(c: Corpus, dirs: string[], used: Map<string, Used>): Set<stri
     }
   }
   for (const n of c.nested) {
+    if (n === SCHEMA || n.startsWith(`${SCHEMA}/`))
+      c.errors.push(`${n}: (folder): a corpus must not sit inside ${SCHEMA}/`)
     const inType = [...c.types.values()].find((t) => n.startsWith(`${t.dir}/`))
     if (inType !== undefined)
       c.errors.push(`${n}: (folder): a corpus must not sit inside type folder ${inType.dir}`)
@@ -1004,7 +1074,7 @@ function checkIdentity(c: Corpus, schemaFile: string, name: string, value: unkno
 
 /** Make `dir` a type that uses a parent's type as it is, as `uses` names it. */
 function useType(c: Corpus, dir: string, use: Used, typeDirs: Map<string, string>): void {
-  const name = basename(dir)
+  const name = dir
   const clash = typeDirs.get(fold(name))
   if (clash !== undefined) {
     c.errors.push(`${dir}: (folder): type name is also used by ${clash}`)
@@ -1016,6 +1086,7 @@ function useType(c: Corpus, dir: string, use: Used, typeDirs: Map<string, string
     corpus: c,
     dir,
     schemaFile: dir,
+    abstract: false,
     schema: undefined,
     validate: undefined,
     idPattern: undefined,
@@ -1026,6 +1097,7 @@ function useType(c: Corpus, dir: string, use: Used, typeDirs: Map<string, string
     ids: new Map(),
     stems: new Map(),
     recordFile: undefined,
+    files: undefined,
   })
 }
 
@@ -1254,7 +1326,7 @@ function strayHint(
   const out = 'To keep it out of the corpus, move it under a folder starting with _.'
   if (dir !== type.dir) {
     const name = basename(dir)
-    const preferred = extensions.includes('.md') ? '.md' : (extensions[0] ?? '.md')
+    const preferred = preferredExtension(extensions)
     const record = declared ?? `${name}${preferred}`
     const add = `add ${dir}/${record}${declared === undefined ? ' (or set x-record-file)' : ''}`
     const keep = yml ? `rename it to .yaml and ${add}` : add
@@ -1265,6 +1337,84 @@ function strayHint(
   if (ext !== '.md' && mostlyMd)
     return `; this ${ext.slice(1)} file sits in the ${type.dir}/ folder, whose records are mostly .md, so it may be supporting data. To keep it with one record, move it into that record's folder. ${out}`
   return ''
+}
+
+/**
+ * Read a schema's `x-files`: a mapping with the keys `type` and `record`, each a list of file
+ * patterns. A level with a problem is reported and left out, so its files are not checked.
+ */
+function readFileRules(c: Corpus, schemaFile: string, value: unknown): FileRules | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    c.errors.push(
+      `${schemaFile}: x-files: must be a mapping with the keys type and record, each a list of file patterns`,
+    )
+    return undefined
+  }
+  const rules: FileRules = {}
+  for (const [key, list] of Object.entries(value)) {
+    const level = FILE_LEVELS.find((l) => l === key)
+    if (level === undefined) {
+      c.errors.push(`${schemaFile}: x-files.${key}: x-files holds only the keys type and record`)
+      continue
+    }
+    if (!Array.isArray(list)) {
+      c.errors.push(`${schemaFile}: x-files.${key}: must be a list of file patterns`)
+      continue
+    }
+    const before = c.errors.length
+    const matchers = list.map((pattern: unknown, i) => {
+      const problem = typeof pattern === 'string' ? filePatternProblem(pattern) : 'must be a string'
+      if (problem === undefined) return fileMatcher(pattern as string)
+      c.errors.push(`${schemaFile}: x-files.${key}.${i}: a file pattern ${problem}`)
+      return undefined
+    })
+    if (c.errors.length === before) rules[level] = matchers.filter((m) => m !== undefined)
+  }
+  return rules
+}
+
+/**
+ * Check the other files under `type`'s folder against the `x-files` of each type up its chain:
+ * every file that is not a record. A file under a record folder is that record's, and its path
+ * starts at the record folder. Any other file is the type's, and its path starts at the type
+ * folder. A file must match a pattern of every type up the chain that lists the file's level.
+ *
+ * @param folders the type's record folders, each with its record file.
+ */
+function checkOtherFiles(
+  c: Corpus,
+  type: Type,
+  files: string[],
+  folders: Map<string, string>,
+  schemaFiles: Set<string>,
+): void {
+  const types = chain(type).filter((t) => t.files !== undefined)
+  if (types.length === 0) return
+  const declared = recordFileOf(type)
+  for (const file of files) {
+    if (!file.startsWith(`${type.dir}/`) || schemaFiles.has(file)) continue
+    const folder = [...folders.keys()].find((f) => file.startsWith(`${f}/`))
+    if (folder !== undefined && folders.get(folder) === file) continue
+    if (folder === undefined) {
+      // Outside a record folder and a narrative folder, a file with a record extension is a
+      // record, or is already an error as one.
+      const ext = extname(file).toLowerCase()
+      const documentsType = declared !== undefined && file === `${type.dir}/${declared}`
+      if (
+        !inNarrative(type.dir, file) &&
+        !documentsType &&
+        (RECORD_EXTENSIONS.includes(ext) || ext === '.yml')
+      )
+        continue
+    }
+    const level: FileLevel = folder === undefined ? 'type' : 'record'
+    const path = file.slice((folder ?? type.dir).length + 1)
+    const refused = types.find((t) => t.files?.[level]?.some((match) => match(path)) === false)
+    if (refused !== undefined)
+      c.errors.push(
+        `${file}: (file): matches no pattern in x-files.${level} of type ${typeLabel(refused, c)}`,
+      )
+  }
 }
 
 /**
@@ -1282,6 +1432,7 @@ function readRecords(
   for (const type of c.types.values()) {
     const ids = type.ids
     const folders = recordFolders(c, type, dirs)
+    checkOtherFiles(c, type, files, folders, schemaFiles)
     const types = chain(type)
     const declared = recordFileOf(type)
     const top = files.filter(

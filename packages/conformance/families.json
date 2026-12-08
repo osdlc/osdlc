@@ -1,10 +1,42 @@
 {
+  "agent-call": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/agent-call conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/agent-call", "name": "@osdlc/agent-call" },
+      { "language": "rust", "dir": "packages/rust/osdlc-agent-call", "name": "osdlc-agent-call" }
+    ]
+  },
+  "agent-install": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/agent-install conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/agent-install", "name": "@osdlc/agent-install" },
+      { "language": "rust", "dir": "packages/rust/agent-install", "name": "agent-install" }
+    ]
+  },
+  "agent-observe": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/observe conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/observe", "name": "@osdlc/observe" },
+      { "language": "rust", "dir": "packages/rust/agent-observe", "name": "agent-observe" }
+    ]
+  },
   "agent-router": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/agent-router conformance:write",
     "implementations": [
       { "language": "ts", "dir": "packages/ts/agent-router", "name": "@osdlc/agent-router" },
       { "language": "rust", "dir": "packages/rust/agent-router", "name": "agent-router" }
+    ]
+  },
+  "agent-seat": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/agent-seat conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/agent-seat", "name": "@osdlc/agent-seat" },
+      { "language": "rust", "dir": "packages/rust/agent-seat", "name": "agent-seat" }
     ]
   },
   "config-layers": {
@@ -20,6 +52,14 @@
     "generator": "pnpm --filter @osdlc/corpus-schema conformance:write",
     "implementations": [
       { "language": "ts", "dir": "packages/ts/corpus-schema", "name": "@osdlc/corpus-schema" }
+    ]
+  },
+  "detect-harness": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/detect-harness conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/detect-harness", "name": "@osdlc/detect-harness" },
+      { "language": "rust", "dir": "packages/rust/detect-harness", "name": "detect-harness" }
     ]
   },
   "etag-write": {
@@ -44,14 +84,22 @@
     "implementations": [
       { "language": "rust", "dir": "packages/rust/frontmatter-lossless", "name": "frontmatter-lossless" },
       { "language": "ts", "dir": "packages/ts/frontmatter-lossless", "name": "@osdlc/frontmatter-lossless" }
-      ]
-    },
+    ]
+  },
   "gfm-table": {
     "reference": "ts",
     "generator": "pnpm --filter @osdlc/gfm-table conformance:write",
     "implementations": [
       { "language": "ts", "dir": "packages/ts/gfm-table", "name": "@osdlc/gfm-table" },
       { "language": "rust", "dir": "packages/rust/gfm-pipe-table", "name": "gfm-pipe-table" }
+    ]
+  },
+  "harness-knowledge": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/harness-knowledge conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/harness-knowledge", "name": "@osdlc/harness-knowledge" },
+      { "language": "rust", "dir": "packages/rust/harness-knowledge", "name": "harness-knowledge" }
     ]
   },
   "intersect": {
@@ -110,6 +158,14 @@
     "implementations": [
       { "language": "ts", "dir": "packages/ts/tiered-dirs", "name": "@osdlc/tiered-dirs" },
       { "language": "rust", "dir": "packages/rust/tiered-dirs", "name": "tiered-dirs" }
+    ]
+  },
+  "yaml-splice": {
+    "reference": "rust",
+    "generator": "cargo run -p yaml-splice --example conformance-write",
+    "implementations": [
+      { "language": "rust", "dir": "packages/rust/yaml-splice", "name": "yaml-splice" },
+      { "language": "ts", "dir": "packages/ts/yaml-splice", "name": "@osdlc/yaml-splice" }
     ]
   }
 }

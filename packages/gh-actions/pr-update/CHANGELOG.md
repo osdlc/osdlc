@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- `pr-update-version` defaults to 0.21.0, from 0.9.9. The repair agent now
+  takes `ANTHROPIC_API_KEY` as a list of keys separated by commas, spaces or
+  newlines, as the claude-pr action does, and passes over a key that is
+  rejected or out of credit. Before, a list reached the agent as one key, and
+  every repair failed with "Invalid API key". 0.21.0 keeps its failed-attempt
+  record in its state directory, so the first run after the upgrade starts
+  with no record and tries each conflicted PR once more (see
+  `cache-attempts`). The other changes between the two versions are in
+  `@osdlc/pr-update`'s changelog; the ones a CI run can meet are the trust store's
+  new place (the action passes `--trust`, so it needs none) and worktrees kept
+  in the cache directory rather than `.pr-update/`.
+
+- The failed-attempt cache follows pr-update's new layout. pr-update after 0.17
+  keeps its attempt records in its state directory, not `.pr-update/attempts`;
+  the action sets `OSDLC_STATE_DIR` to `$RUNNER_TEMP/pr-update-state` and caches
+  `attempts/` there as well as `.pr-update/attempts`. Between two runs of the
+  same pr-update version, either layout keeps its record. A cache entry is tied
+  to its list of paths, so when no entry saved with the new list is found, a
+  second restore step reads the newest one saved with `.pr-update/attempts`
+  alone: a repository that upgrades the action keeps its record. A repository
+  that moves `pr-update-version` past 0.17 starts that first run with no
+  record, since the new version does not read `.pr-update/attempts`; each PR
+  that conflicted is tried once more.
 - osdlc/osdlc's `.github/workflows/pr-update.yml` is callable from other
   repositories (`workflow_call`), so a repository keeps a short caller with
   `secrets: inherit` instead of a copy. Its settings come from the running

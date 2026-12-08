@@ -1,5 +1,50 @@
 # @osdlc/cli-tool
 
+## 0.24.0
+
+### Minor Changes
+
+- 258b109: A command can say what a shared exit code means for it. An `exits` entry for 0, 1, 2 or a shared failure code 22-25 now replaces that code's shared line in `help --full` and in the help JSON, so each code is listed once: the shared codes in order, then the command's own. Before, an entry for 1 added a second line for 1, and 0, 2 and 22-25 were refused. The entry changes only the help, never the code a run exits with, and its wording must still cover the shared meaning: an entry for 1 ends with "or any other failure", since any thrown error exits 1. Codes that are not shared must still be in 10-63. Commands that already declare 1 (`config explain`, and some in other tools) now show one line for it instead of two; `config explain`'s line now ends with "or any other failure".
+
+## 0.23.0
+
+### Minor Changes
+
+- f65f8b3: **Breaking:** a word after `--` in the `trust` command is now a usage error,
+  where it was ignored. Drop the words after `--`, or give the repository
+  before it to a service with `parseRepo`.
+  
+  The shared `trust` command can take a repository by name, such as
+  `tooly trust github.com/acme/api`, for a clone whose folder the tool may
+  prune and make again. A tool turns this on by giving its `TrustService` a
+  `parseRepo` (with `@osdlc/trust-repo`, its `parseTrustRepo`). The service then
+  receives the repository as `req.repo` in `trust`, `--untrust`,
+  `--untrust-all` and `--show`, and `--scope` works with it. A repository the
+  service refuses, or one given with `--list`, is a usage error, and so is
+  any word after `--`, which before was ignored. With no
+  repository the command acts on the working directory, as before, and a
+  service without `parseRepo` takes no argument at all. `untrustAll` now also
+  receives the request, and an entry can say `kind: 'repo'`.
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+
+## 0.22.0
+
+### Minor Changes
+
+- 0b3fbfa: Re-export `TieredDirsError` and `homeDir` next to `systemDirs`, so a tool can match the errors of its directory resolution with `instanceof` and expand `~` against the home its directories are built on.
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/config-layers@0.12.0
+
 ## 0.21.0
 
 ### Minor Changes

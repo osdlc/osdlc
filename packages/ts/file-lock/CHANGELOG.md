@@ -1,5 +1,24 @@
 # @osdlc/file-lock
 
+## 0.5.0
+
+### Minor Changes
+
+- 8614b27: `sameProcess` takes `toleranceMs`: how long after a recorded instant the process may have started and still match. The default stays 2000. Widen it for an instant read from a wall clock that may have been stepped. It does not widen the match of zoneless `ps` text, whose time-zone offsets are 15 minutes apart, so a wide tolerance would match any text within the range of real offsets, and it does not change the check of a Linux `processIdentity`, which counts ticks since boot. `holderGone` takes `toleranceMs` too and passes it to `sameProcess`. A `toleranceMs` that is not a finite number of 0 or more throws a `RangeError`, from `sameProcess` and when `holderGone` builds its rule.
+
+## 0.4.1
+
+### Patch Changes
+
+- cb29609: New `readHeldLock(path)`: the lock as a claim reads a held one, read without
+  claiming it or changing anything. It is the `HeldLock` a claim would hand
+  `isStale`, from one open of the file, with the content parsed by the same
+  rules: null when the file is not a JSON object, or its `token` is not a
+  string. Pass it to your staleness rule to learn what a claim would decide, for
+  a report or a dry run, without keeping a second parser that can drift from the
+  claim's. It throws `NotALockError` for anything but a regular file, and the
+  open error otherwise (`ENOENT` when there is no lock).
+
 ## 0.4.0
 
 ### Minor Changes

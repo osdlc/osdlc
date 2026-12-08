@@ -899,7 +899,7 @@ const validateCommand = defineCommand({
     },
     ...scopeFlags,
   },
-  exits: { 1: 'an error-level finding' },
+  exits: { 1: 'an error-level finding, or any other failure' },
   examples: [
     'validate docs --format json',
     'validate --config markdown-contract.yaml',
@@ -958,7 +958,7 @@ const initCommand = defineCommand({
     },
     ...scopeFlags,
   },
-  exits: { 1: 'the scaffold rejects its own corpus, or --check found drift' },
+  exits: { 1: 'the scaffold rejects its own corpus, --check found drift, or any other failure' },
   examples: ['init docs', 'init docs --meta --dry-run', 'init docs --check'],
   async run({ flags, positionals, rest }, ctx) {
     return emit(ctx, runInit(ctx.cwd, [...positionals, ...rest], flags))

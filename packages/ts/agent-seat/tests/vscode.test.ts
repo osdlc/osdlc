@@ -15,7 +15,7 @@ import {
   type VscodeTransport,
   type VscodeWindow,
 } from '../src/hosts/vscode-client.ts'
-import { commandArgv } from '../src/harness.ts'
+import { commandArgv } from '../src/command-line.ts'
 import { RUNTIME } from './fixtures/runtime.ts'
 
 const win = (pid: number, folders: string[], startedAt = ''): VscodeWindow => ({
@@ -102,7 +102,7 @@ describe('host over a fake transport', () => {
     expect(host.terminal!({ cwd: '/w', argv: ['claude', 'hi'], title: 'T' })).toBe(0)
     expect(host.send!({ cwd: '/w', text: 'go' })).toEqual({ accepted: true, ack: false })
     expect(host.find!({ cwd: '/w' })).toEqual([
-      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: 't1' },
+      { cwd: '/w', harness: null, alive: true, lastOutputAt: null, handle: 't1', sessionId: null },
     ])
     expect(host.focus!({ cwd: '/w' })).toBe(true)
     expect(calls.map((c) => c.body['op'])).toEqual(['open', 'send', 'list', 'focus'])

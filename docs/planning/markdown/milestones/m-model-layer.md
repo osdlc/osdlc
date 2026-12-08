@@ -6,7 +6,8 @@ tasks:
   - "[54 Named relations](../tasks/54%20Named%20relations.md)"
   - "[55 Augment](../tasks/55%20Augment.md)"
   - "[56 Contract spec](../tasks/56%20Contract%20spec.md)"
-  - "[57 x-body](../tasks/57%20x-body.md)"
+  - "[57 Body contract](../tasks/57%20Body%20contract.md)"
+  - "[105 Contract frontmatter](../tasks/105%20Contract%20frontmatter.md)"
   - "[58 Second store](../tasks/58%20Second%20store.md)"
   - "[76 Claims as a pack](../tasks/76%20Claims%20as%20a%20pack.md)"
   - "[77 Profile catalog](../tasks/77%20Profile%20catalog.md)"
@@ -27,5 +28,5 @@ tasks:
   - "[102 Fitness corpora consumers](../tasks/102%20Fitness%20corpora%20consumers.md)"
 ---
 
-The model gains named relations and augments, and corpus-schema's x-body points at a
-markdown-contract. A second store comes only when it is needed.
+The model gains named relations and augments, and a corpus-schema type takes a
+markdown-contract body contract. A second store comes only when it is needed.

@@ -104,3 +104,13 @@ fn a_removed_complex_key_leaves_the_next_keys_marker() {
         "t: {? b: 2}\n"
     );
 }
+
+/// A comment after the flow collection with characters wider than a byte:
+/// the collection's end is found in bytes, not characters.
+#[test]
+fn removing_the_only_element_before_a_wide_comment() {
+    assert_eq!(
+        run("a: {b: 1} # ü😀\n", remove(&["a".into(), "b".into()])),
+        Ok("a: {} # ü😀\n".to_string())
+    );
+}

@@ -22,11 +22,15 @@ export const SUITE_PATH = join(
   '../../../conformance/markdown-contract/suite.json',
 )
 
-/** One finding as the suite spells it. `line` and `hint` are left out when the finding has none. */
+/**
+ * One finding as the suite spells it. `line`, `section` and `hint` are left out when the finding
+ * has none.
+ */
 export interface SuiteFinding {
   id: string
   level: Finding['level']
   line?: number
+  section?: string
   hint?: string
 }
 
@@ -90,6 +94,7 @@ export function run(
         id: f.id,
         level: f.level,
         ...(f.pos === undefined ? {} : { line: f.pos.line }),
+        ...(f.section === undefined ? {} : { section: f.section }),
         ...(f.hint === undefined ? {} : { hint: f.hint }),
       })),
     },

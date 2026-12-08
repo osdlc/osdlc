@@ -1,5 +1,131 @@
 # @osdlc/agent-seat
 
+## 0.15.2
+
+### Patch Changes
+
+- Updated dependencies [c2736a4]
+  - @osdlc/agent-call@0.19.0
+
+## 0.15.1
+
+### Patch Changes
+
+- 50f0d78: The Orca host no longer throws when `orca terminal list` reports a
+  `lastOutputAt` number past the range a JavaScript `Date` holds; the terminal's
+  `lastOutputAt` is then `null`, as for a value that is not a number.
+- 2bcadb4: `listHarnessProcesses` reads the process table through `@osdlc/process-table`.
+  
+  The reader that was inside this package is now that package, a new dependency, and `ListHarnessProcessesOptions` extends its `ProcessTableOptions`, which adds `timeoutMs`. What `listHarnessProcesses` returns is the same, with two changes on Linux, both matching macOS:
+  
+  - A harness process that exits between the read of the table and the read of its details has `tty: null`. It used to keep the terminal the table showed.
+  - A pid that went to another program between the two reads is not read as the harness: its arguments, environment and start time are left out.
+  
+  A test that fakes `/proc` through `readText` must serve `/proc/<pid>/stat` for each process that is still there; without it the process reads as gone.
+
+## 0.15.0
+
+### Minor Changes
+
+- 10486cd: **Breaking:** a `session` part returns `conversationId`, not `harnessSessionId`.
+  
+  `session(req)` now returns `{ exitCode, conversationId }`, the same name a `HarnessProcess` from `listHarnessProcesses` has for the same value: the harness's own id for the conversation, the one its resume flag takes. The re-exported `ClaudeLaunchFlags` renames its field the same way. There is no alias; the type checker reports each place.
+
+### Patch Changes
+
+- Updated dependencies [1bc5229]
+  - @osdlc/agent-call@0.18.0
+
+## 0.14.0
+
+### Minor Changes
+
+- 4a5a1c7: `listHarnessProcesses` lists every harness process on the machine, whatever started it, and says which pane each one runs in.
+  
+  `listHarnessProcesses(opts)` reads the process table and returns each Claude Code, Codex, Cursor, OpenCode and Pi process with its `harness`, `pid`, `ppid`, working folder, terminal, the harness's own `conversationId` where it can be read, and the `sessionId` it was opened for when this package opened it. A harness a person started in a plain terminal is listed too, so a supervisor can see that work is already in hand. `complete` is false when the process table could not be read, and on Windows. It only reads: nothing sends to, focuses or closes a process.
+  
+  With `hosts`, each host is listed once and joined: a process in a listed pane has `host` and `handle`, and each listed session has `processes`, every harness process in its pane (an empty list when the pane holds none, absent when the host gives nothing to match by). `FoundSession` gains `pid` and `tty`, the join keys: `tmux` reports both, `wezterm` the `tty`, `herdr-app` the foreground `pid`. `Host.paneEnv` names a variable a host sets in each pane to its handle; `orca` declares `ORCA_TERMINAL_HANDLE`.
+  
+  The conversation id comes from the file Claude Code keeps per process (it follows `/clear`), else from an id on the command line.
+  
+  `tmuxListAllArgv` prints two more fields (the pane's process and terminal) and `parseTmuxSessions` reads that format. `tmuxPaneArgv` and `tmuxLivePaneArgv` replace `tmuxWindowNameArgv` and `tmuxSessionTitleArgv`: they print the pane's process and terminal as well as the window name.
+  
+  The process listing is experimental: placing a process in a host's pane has been run on macOS only, and Claude Code's per-process file is not documented.
+
+### Patch Changes
+
+- Updated dependencies [e798e91]
+- Updated dependencies [188fdfe]
+  - @osdlc/agent-call@0.17.0
+  - @osdlc/detect-harness@0.8.0
+
+## 0.13.0
+
+### Minor Changes
+
+- b1bc2bc: `find` and `list` report the title a session shows now, and focus can say why it failed.
+  
+  `FoundSession.title` is what the host shows for the pane now, after any rename, not the title the session was opened with: Orca's terminal title, the Herdr app's tab name, the name of a tmux session's current window, and WezTerm's tab title (else the pane's). It is null when the host reports none and absent on the other hosts.
+  
+  `tryFocus(host, query)` brings a session forward and returns `{ ok: true }` or `{ ok: false, error }`. The error is a `Failure` from `@osdlc/result`: `kind` is `not-found`, `host-unavailable`, `unsupported` or `failed`, `message` is one sentence for a person (the host's own first line when its command printed an error) and `detail` is everything the command printed. `checkFocus(host, query)` answers the same question without moving anything on screen. Both work on any host: one with no `focus` part answers `unsupported`, and one with only the boolean `focus` is asked through its `find`. The built-in hosts back them with two new optional parts, `focusResult` and `canFocus`. `focus` itself still returns a boolean.
+  
+  The kind does not depend on which host command met the problem: a command that is not installed or does not answer in time is `host-unavailable`, whether it was the lookup or the call that moves. A query folder that no longer exists is `not-found` on the hosts that run their command in it (`tmux`, `wezterm`, `otty`, `herdr`, `cmux`, `orca`).
+  
+  For a host of your own, `focusParts(fn)` makes the three focus parts from one function and `notFocused(kind, message)` builds a failure.
+  
+  Changes a caller may notice:
+  
+  - `HostPart` gains `focusResult` and `canFocus`, so a `Record<HostPart, …>` outside this package needs the two keys.
+  - The package depends on `@osdlc/result`.
+  - `tmuxListAllArgv` asks for one more field, the window name. New `tmuxWindowNameArgv(name)` reads it for one session, and `tmuxSessionTitleArgv(name)` checks the session exists and reads it in one tmux call, which is what `find` now runs in place of `has-session`.
+  - `parseOrcaFindResponse` results carry `title`.
+  - `find` and `list` run one more host command on `herdr-app` (`herdr-app ls`, when there is a terminal to name).
+
+## 0.12.0
+
+### Minor Changes
+
+- 90d217b: New optional host part `list()`: every session a host shows, in any folder, as `SessionListing { sessions, complete }`. `complete` is false when the host could not be read in full, so "no sessions" is told apart from "no answer"; a server known to be stopped is a complete, empty listing. `tmux`, `wezterm`, `herdr`, `orca`, `vscode` and the new `herdr-app` host have the part (`tmuxListAllArgv`, `orcaListArgv`).
+  
+  `FoundSession.sessionId` is the caller's session id a pane was opened for, or null. `list` sets it on every session and `find` where the host knows it. A launch with a session id also sets `AGENT_SEAT_SESSION_ID` (`SESSION_ID_ENV`) for the process in the pane on macOS and Linux; the caller's own `env` value for that name wins. New `commandLine(req)` builds the command as one shell line with the id in a plain `K=V` prefix, for hosts that type the command into the person's shell, so a harness that is a shell alias or function still runs.
+  
+  New host `herdr-app` (`makeHerdrAppHost`) for the Herdr desktop app, beside `herdr` (the terminal multiplexer). It runs each session as a herdr-core terminal through `hc` and names and shows its tab through `herdr-app`. It has `session`, `terminal`, `send` (with acknowledgement), `find`, `list`, `focus`, `capture`, `interrupt` and `close`, and binds a session id as a label on the terminal, with no state file. Opening a session may start a herdr-core; no other part does. `available()` is true when `hc` is installed.
+  
+  Breaking:
+  
+  - `HostName` and `HOST_NAMES` gain `'herdr-app'`. A `Record<HostName, …>` of your own needs the key, and `hostRegistry()` returns it.
+  - A launch with a `sessionId` on macOS or Linux now carries the id: `commandArgv`, `tmuxCreateArgv` and `weztermSpawnArgv` return `env AGENT_SEAT_SESSION_ID=<id> <command>`, and `orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv` and `windowShellCommand` return the line `AGENT_SEAT_SESSION_ID=<id> <command>`. `tmuxCreateArgv` also sets the tmux user option `@agent-seat-session` on the new session.
+  - `herdrPaneRunArgv` also takes a ready command line in place of an argv.
+  - The `window` host now applies `CommandRequest.env`, which it dropped before.
+
+## 0.11.0
+
+### Minor Changes
+
+- cd3c10f: New optional host part `interrupt(query)`: stops what a session is doing and leaves it open. tmux presses Escape in the session's pane (`tmuxInterruptArgv`), and Orca sends its interrupt-style input to the session's terminal (`orcaInterruptArgv`). Like `close`, given a `sessionId` it acts only on the pane bound to that id. It never throws, and returns `false` when there is no such session or the host call fails. Other hosts lack the part, so `requirePart(host, 'interrupt')` throws `HostPartMissing`. `ClaudeSessionFlagsSchema` also parses agent-call's new `allowedTools` session flag.
+
+### Patch Changes
+
+- Updated dependencies [cd3c10f]
+- Updated dependencies [fba8690]
+  - @osdlc/agent-call@0.16.0
+  - @osdlc/typed-git@0.24.0
+
+## 0.10.4
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/agent-call@0.15.1
+  - @osdlc/detect-harness@0.7.5
+
 ## 0.10.3
 
 ### Patch Changes

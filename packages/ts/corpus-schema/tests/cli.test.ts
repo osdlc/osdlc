@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { withRecordsFolder } from './corpora.ts'
 
 // The built program, as npm installs it. Build first (`pnpm run build`).
 const CLI = join(import.meta.dirname, '../bin/corpus-schema.js')
@@ -21,6 +22,7 @@ let dir = ''
 const put = (rel: string, text: string): void => {
   mkdirSync(dirname(join(dir, rel)), { recursive: true })
   writeFileSync(join(dir, rel), text)
+  withRecordsFolder(join(dir, rel))
 }
 const read = (rel: string): string => readFileSync(join(dir, rel), 'utf8')
 const cli = (...args: string[]): { status: number | null; stdout: string; stderr: string } => {
@@ -28,13 +30,13 @@ const cli = (...args: string[]): { status: number | null; stdout: string; stderr
   return { status: r.status, stdout: r.stdout, stderr: r.stderr }
 }
 const USAGE =
-  'usage: corpus-schema validate [--fix] [--strict] <folder>...\n       corpus-schema sync [<folder>...]\n       corpus-schema types [--out <file>] <folder>\n'
+  'usage: corpus-schema validate [--fix] [--strict] <folder>...\n       corpus-schema sync [<folder>...]\n       corpus-schema migrate [<folder>...]\n       corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>\n       corpus-schema types [--out <file>] <folder>\n'
 const corpus = (rel: string, id: string): void => {
   put(
     `${rel}/${basename(rel)}.corpus-schema.yaml`,
     `corpus-schema: 0\nid: ${id}\nformats: [md, yaml, json]\n`,
   )
-  put(`${rel}/notes/notes.schema.json`, '{}')
+  put(`${rel}/_schema/notes/notes.schema.json`, '{}')
   put(`${rel}/notes/A.md`, '---\n---\nA.\n')
 }
 
@@ -137,6 +139,9 @@ describe('corpus-schema validate', () => {
       ['validate', '.', '--bogus'],
       ['sync', '--fix'],
       ['sync', '--strict'],
+      ['new', 'c', 'notes'],
+      ['new', '--fix', 'c', 'notes', 'A'],
+      ['validate', '--folder', '.'],
     ]) {
       const r = cli(...args)
       assert.equal(r.status, 2, args.join(' '))
@@ -179,10 +184,36 @@ describe('corpus-schema validate', () => {
   })
 })
 
+describe('corpus-schema migrate', () => {
+  test('moves the schema files of every corpus below the folder, and a second run changes nothing', () => {
+    // Written with writeFileSync: put would make the new layout's folder.
+    for (const [rel, text] of [
+      ['one/one.corpus-schema.yaml', 'corpus-schema: 0\n'],
+      ['one/notes/notes.schema.yaml', 'type: object\n'],
+      ['one/notes/A.md', 'See [the schema](notes.schema.yaml).\n'],
+      ['one/base/base.schema.yaml', 'type: object\n'],
+    ] as const) {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true })
+      writeFileSync(join(dir, rel), text)
+    }
+    assert.match(cli('validate', 'one').stderr, /corpus-schema migrate moves it there$/m)
+    const r = cli('migrate', 'one')
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(
+      r.stdout,
+      'moved: base/base.schema.yaml -> _schema/base/base.schema.yaml\nmoved: notes/notes.schema.yaml -> _schema/notes/notes.schema.yaml\nrelinked: notes/A.md\nabstract: _schema/base/base.schema.yaml\nmigrated: one: 2 moved, 1 relinked\n',
+    )
+    assert.equal(read('one/notes/A.md'), 'See [the schema](../_schema/notes/notes.schema.yaml).\n')
+    assert.equal(cli('validate', 'one').status, 0)
+    assert.equal(cli('migrate', 'one').stdout, 'migrated: one: 0 moved, 0 relinked\n')
+    assert.equal(cli('migrate', '--fix', 'one').status, 2)
+  })
+})
+
 describe('corpus-schema sync', () => {
   const corpusAt = (rel: string, refs = ''): void => {
     put(`${rel}/${basename(rel)}.corpus-schema.yaml`, `corpus-schema: 0\nlevel: 2\n${refs}`)
-    put(`${rel}/notes/notes.schema.yaml`, 'type: object\n')
+    put(`${rel}/_schema/notes/notes.schema.yaml`, 'type: object\n')
     put(`${rel}/notes/A.md`, `${rel}\n`)
   }
 
@@ -245,5 +276,67 @@ describe('corpus-schema sync', () => {
       bad.stderr,
       'b.corpus-schema.yaml: references.gone: package @acme/gone is not installed\nb: 1 error(s)\n',
     )
+  })
+})
+
+describe('corpus-schema new', () => {
+  test('writes a skeleton, and a valid record from --json', () => {
+    corpus('c', 'c')
+    put(
+      'c/_schema/notes/notes.schema.json',
+      '{"required":["kind"],"properties":{"kind":{"enum":["a","b"]}}}',
+    )
+    put('c/notes/A.md', '---\nkind: a\n---\n')
+    const r = cli('new', 'c', 'notes', 'B')
+    assert.equal(r.status, 0)
+    assert.equal(r.stdout, 'wrote: notes/B.md\n')
+    assert.equal(read('c/notes/B.md'), '---\nkind: <a | b>\n---\n')
+    assert.equal(cli('new', '--folder', '--json', '{"kind":"b"}', 'c', 'notes', 'C').status, 0)
+    assert.equal(read('c/notes/C/C.md'), '---\nkind: b\n---\n')
+    assert.equal(cli('validate', 'c/notes/C').status, 1)
+  })
+
+  test('refuses a taken id and an invalid --json, and writes nothing', () => {
+    corpus('c', 'c')
+    put(
+      'c/_schema/notes/notes.schema.json',
+      '{"required":["kind"],"properties":{"kind":{"enum":["a","b"]}}}',
+    )
+    const taken = cli('new', 'c', 'notes', 'A')
+    assert.equal(taken.status, 1)
+    assert.match(taken.stderr, /id: "A" is also notes\/A\.md/)
+    const bad = cli('new', '--json', '{"kind":"z"}', 'c', 'notes', 'D')
+    assert.equal(bad.status, 1)
+    assert.match(bad.stderr, /^notes\/D\.md: kind: must be equal to one of the allowed values$/m)
+    assert.equal(existsSync(join(dir, 'c/notes/D.md')), false)
+    assert.equal(cli('new', '--json', '[1]', 'c', 'notes', 'D').status, 1)
+    const syntax = cli('new', '--json', '{kind:a}', 'c', 'notes', 'D')
+    assert.equal(syntax.status, 1)
+    assert.match(syntax.stderr, /^--json: /)
+  })
+
+  test('refuses a --json id that is not the record id, whatever the schema declares', () => {
+    corpus('c', 'c')
+    put('c/_schema/notes/notes.schema.json', '{"type":"object"}')
+    const wrong = cli('new', '--json', '{"id":"Z"}', 'c', 'notes', 'B')
+    assert.equal(wrong.status, 1)
+    assert.match(wrong.stderr, /id: "Z" is not the record's id "B"/)
+    assert.equal(existsSync(join(dir, 'c/notes/B.md')), false)
+    assert.equal(cli('new', '--json', '{"id":"b"}', 'c', 'notes', 'B').status, 0)
+  })
+
+  test('reads --json - from stdin', () => {
+    corpus('c', 'c')
+    put(
+      'c/_schema/notes/notes.schema.json',
+      '{"required":["kind"],"properties":{"kind":{"type":"string"}}}',
+    )
+    const r = spawnSync(process.execPath, [CLI, 'new', '--json', '-', 'c', 'notes', 'S'], {
+      cwd: dir,
+      encoding: 'utf8',
+      input: '{"kind":"s"}',
+    })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(read('c/notes/S.md'), '---\nkind: s\n---\n')
   })
 })

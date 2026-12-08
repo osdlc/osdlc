@@ -94,7 +94,7 @@ dependency: install it only in a tool that serves MCP. No other entry loads it.
 
 The tool's project and machine config files are a separate package,
 `@osdlc/config-layers`. The root re-exports its directory and did-you-mean
-helpers (`systemDirs`, `TieredDirs`,
+helpers (`systemDirs`, `TieredDirs`, `TieredDirsError`, `homeDir`,
 `envVars`, `closestMatches`, `didYouMean`) and their types, taken from the
 light `@osdlc/config-layers/dirs` and `/did-you-mean` subpaths so importing the
 root does not load yaml or zod.
@@ -159,6 +159,19 @@ and most GNU tools already use it.
 The 10-63 range is for outcomes of the work ("nothing to sweep" versus
 "something failed to delete"), declared by the tool and documented at its own
 `main`. It is not another spelling of the three universal codes above.
+
+A command on the command tree can say what a shared code means for it, such
+as `exits: { 1: 'the terms matched nothing, or any other failure' }`.
+`help --full` (and its JSON form) then shows that line in place of the shared
+one, so each code is listed once: the shared codes in order, then the
+command's own. The entry changes only the help. The code the run exits with,
+and what the code means across tools, stay the same.
+
+Because the line replaces the shared one, its wording must still cover the
+shared meaning. Any thrown error exits 1, so an entry for 1 ends with "or any
+other failure". An entry for 2 or 22-25 keeps what the shared line says and
+names this command's cases only as examples ("the command cannot run as
+typed, for example: ...").
 
 ### Failures
 
@@ -590,7 +603,7 @@ What a command declares:
 | `kind`, `schemaVersion` | the document's `kind` (default: the path joined with `-`) and version (default 1) |
 | `run(input, ctx)` | returns the output, or `outcome(output, exit)` to print it and exit non-zero |
 | `text(output, ctx)` | the text form. Default: the output as indented JSON |
-| `exits` | the command's own exit codes (1, or 10-63 except 22-25) and their meanings |
+| `exits` | what its exit codes mean. An entry for a shared code (0, 1, 2, 22-25) words that code for this command, still covering the shared meaning (see [Exit codes](#exit-codes)), and replaces the shared line in `help --full`; any other code is the command's own, in 10-63 |
 | `examples`, `hidden`, `readOnly` | shown under `help --full`; left out of lists; changes nothing |
 | `destructive` | deletes or overwrites something that cannot be got back. MCP's `destructiveHint` |
 | `items: { field, kind }` | the array field `--output jsonl` prints one line per element of, and each line's `kind` |
@@ -685,7 +698,7 @@ a list, for a bundler that collects the modules itself.
 | Entry | Mount it as | The tool supplies |
 |---|---|---|
 | `config-command` | `config: configCommands(store)` | a `ConfigStore`: `layers`, `defaultLayer`, `keys`, `list`, `locations`, `set`, `unset`, and optionally `cliOnlyKeys`, `resolveKey`, `dryRun` and `explain` |
-| `trust-command` | `trust: trustCommand(service)` | a `TrustService`: `trust`, `untrust`, `show`, `list`, and optionally `untrustAll` and `scopes` for `--scope` |
+| `trust-command` | `trust: trustCommand(service)` | a `TrustService`: `trust`, `untrust`, `show`, `list`, and optionally `untrustAll`, `scopes` for `--scope`, and `parseRepo` for a repository argument |
 | `guide` | `guide: guideCommand(topics, { title })` | `GuideTopic`s: `{ id, title, summary, body(ctx) }` |
 
 Each store method receives the command context, so it can read `ctx.cwd`,
@@ -729,6 +742,19 @@ Each store method receives the command context, so it can read `ctx.cwd`,
   every grant of the root. Either one with nothing to remove prints the answer
   and exits 1. A `--scope` that is empty, `*` or has controls or space at
   either end is a usage error.
+- `parseRepo` on the trust service adds an optional `repository` argument, so
+  a person can grant trust to a clone by its name rather than its folder:
+  `tooly trust github.com/acme/api`. Every mode but `--list` takes it, and the
+  service gets it as `req.repo`, as `parseRepo` returned it. With
+  `@osdlc/trust-repo`, pass `parseTrustRepo` and call the store with
+  `{ repo: req.repo }`. A repository `parseRepo` refuses is a usage error, and
+  so is one given with `--list`. Without the argument the command acts on the
+  working directory, or `-C`, as before. A service without `parseRepo` takes
+  no argument, so it never grants its working directory in place of a
+  repository it cannot read. Any word after `--` is a usage error, so
+  `trust -- github.com/acme/api` never grants the working directory either.
+  An entry for a repository has `kind: 'repo'`.
+  Through an adapter the argument is the `repository` property.
 - `guide` prints every topic; `guide topics` lists them; `guide <topic>` prints
   one. An unknown topic exits 2.
 
@@ -929,8 +955,8 @@ Experimental: the `devlink`, `command`, `config-command`, `trust-command`,
 the text and choice prompts, `openTty`, `requireInteractive`,
 `NotInteractiveError` and the `required` and `flag` prompt options; and
 `systemDirs`, `VendorDirs`, `closestMatches` and `didYouMean`, which the root
-re-exports from `@osdlc/config-layers`. `TieredDirs`, `envVars` and their types
-follow `@osdlc/tiered-dirs`.
+re-exports from `@osdlc/config-layers`. `TieredDirs`, `TieredDirsError`, `homeDir`, `envVars` and their
+types follow `@osdlc/tiered-dirs`.
 
 The experimental exports of `@osdlc/cli-tool`:
 

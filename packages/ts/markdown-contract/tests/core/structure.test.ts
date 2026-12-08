@@ -488,7 +488,7 @@ describe('order: strict — unknown sections do not affect the order of declared
       ]),
     })
     const { findings } = c.validate('## A\n\n## B\n\n## X\n\n## D\n', ctx)
-    expect(ids(findings)).toEqual(['structure/section-order'])
+    expect(ids(findings)).toEqual(['structure/section-unknown'])
     expect(findings[0]?.pos?.line).toBe(5) // ## X
     expect(findings[0]?.message).toBe('unexpected section ‘X’ after the declared sequence')
   })
@@ -582,7 +582,7 @@ describe('order: strict — unknown sections do not affect the order of declared
       ]),
     })
     const { findings } = c.validate('## A\n\n## X\n\n## B\n\n## C\n', ctx)
-    expect(ids(findings)).toEqual(['structure/section-order'])
+    expect(ids(findings)).toEqual(['structure/section-unknown'])
     expect(findings[0]?.pos?.line).toBe(3) // ## X
     expect(findings[0]?.message).toBe(
       'unexpected section ‘X’ in the strict prefix; extras are only permitted after a gap',
@@ -596,7 +596,7 @@ describe('order: strict — unknown sections do not affect the order of declared
     const source = '## A\n\n## X\n\n## C\n\n## D\n'
     expect(open.validate(source, ctx).findings).toEqual([])
     const { findings } = closed.validate(source, ctx)
-    expect(ids(findings)).toEqual(['structure/section-order'])
+    expect(ids(findings)).toEqual(['structure/section-unknown'])
     expect(findings[0]?.pos?.line).toBe(3) // ## X
   })
 })

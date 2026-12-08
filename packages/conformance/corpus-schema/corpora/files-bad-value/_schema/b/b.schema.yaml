@@ -1,0 +1,5 @@
+type: object
+x-files:
+  record: ["/abs", "a//b", "a/", "../up", "a/**b", "", 3, "back\\slash"]
+  type: "*.png"
+  other: []

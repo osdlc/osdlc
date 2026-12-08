@@ -1,5 +1,34 @@
 # @osdlc/corpus-schema
 
+## 0.9.0
+
+### Minor Changes
+
+- ea5311a: Breaking: types move to `_schema/`. A type is now a folder in `_schema/` at the corpus root that holds its schema file, `_schema/tasks/tasks.schema.md`, and its records sit in the type folder, the folder at the corpus root with the type's name. A schema file left in the folder of its records, `tasks/tasks.schema.md`, is an error that names the fix. `corpus-schema migrate [<folder>...]`, and `migrateCorpus(root)` in the library, move a corpus to the new layout: they move each schema file, rewrite the relative links the move would break, and mark a type whose folder held only its schema file. Run `migrate` on each corpus, then `sync` for the `_references/` copies.
+  
+  `x-abstract`, a new schema keyword: a type with no type folder says `x-abstract: true` at the root of its schema. A type with no type folder and no `x-abstract: true` is an error, and so is a type folder whose type says it. So a type folder that is renamed is reported, not left unchecked. `newRecord` refuses an abstract type, and a loaded type has `abstract`.
+  
+  A folder in `_schema/` with no schema file named after it is an error, and so is a corpus nested in `_schema/`. Other files in a type's `_schema/` folder are narrative. With `uses`, the error for a type that also has a schema is now reported for a type in `_schema/` named after the used type.
+
+## 0.8.1
+
+### Patch Changes
+
+- Updated dependencies [78c3f81]
+  - @osdlc/markdown-link@0.12.0
+
+## 0.8.0
+
+### Minor Changes
+
+- 2e6ae37: `x-files`, a new schema keyword: a type lists, by pattern, the files its type folder may hold besides its records. It has two lists. `record` covers the files a record folder owns, with paths from that folder, and `type` covers every other file that is not a record. A list that is present allows only what it names, an empty list allows no file, and a list that is absent leaves its level free. In a pattern `*` and `?` match within one path part and `**` matches any number of parts; a pattern with no `/` matches a file name at any depth. A file must pass the list of every type up its chain, so a type built with `x-extends` or `uses` can only narrow. A file that matches no pattern is an error: `<file>: (file): matches no pattern in x-files.record of type <type>`. Corpora with no `x-files` are checked as before.
+
+## 0.7.0
+
+### Minor Changes
+
+- 0a7762c: new: a `corpus-schema new [--folder] [--json <data>] <corpus> <type> <id>` verb that writes a record skeleton from its type's schema: every required field, with `const` and `default` values, a `<a | b>` placeholder for each `enum`, and required objects built out, across `x-extends` and `uses`. It checks the id against the id rules and `x-id-pattern`, and refuses a taken one. With `--json` the fields fill the skeleton and the record is validated before it is written. The library exports `recordSkeleton(root, type)` and `newRecord(root, type, id, options)`.
+
 ## 0.6.0
 
 ### Minor Changes

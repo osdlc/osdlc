@@ -37,18 +37,11 @@ import {
   type ModelChoice,
   type PluginSpec,
 } from '@osdlc/agent-call'
-import { harnessId } from '@osdlc/detect-harness'
 
-import {
-  commandString,
-  ran,
-  resolveRunner,
-  shellJoin,
-  shellQuote,
-  type CommandRunner,
-  type EnvOverrides,
-} from '@osdlc/command-seam'
-import { isRecord, parseJsonOrNull, realResolve, sleepSync, strOrNull, which } from './util.ts'
+import { ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
+import { withEnv } from './command-line.ts'
+import { realResolve, sleepSync, which } from './util.ts'
+import { isRecord, parseJsonOrNull, strOrNull } from './json.ts'
 
 // `contract.ts` imports only types from this file (`Harness` for
 // `SessionRequest.harness`), so the value imported back here makes no runtime cycle.
@@ -76,15 +69,6 @@ const HARNESS_ID_PATTERN = /^[a-z][a-z0-9-]*$/
 export const HarnessSchema = z
   .string()
   .regex(HARNESS_ID_PATTERN, 'must be a tool id: lowercase letters, digits and hyphens')
-
-/**
- * `value` (what a host reports running in a pane) as a built-in harness id, or null when
- * it names none. An alias or binary name maps to its id (`cursor-agent` → `cursor`), by
- * `harnessId` from `@osdlc/detect-harness`.
- */
-export function harnessOrNull(value: unknown): Harness | null {
-  return typeof value === 'string' ? (harnessId(value) ?? null) : null
-}
 
 /** Whether an interactive argv can be built for `tool`; `@osdlc/agent-call` owns the table. */
 export { hasInteractiveArgv }
@@ -140,6 +124,13 @@ export const ClaudeSessionFlagsSchema = z.object({
    * resume, since `--settings` is not persisted with the session.
    */
   hookCommand: z.string().optional(),
+  /**
+   * Tools the session may use without asking, in every turn (`claude --allowedTools`).
+   * A headless launch of a skill sets it to the skill's own `allowed-tools`: Claude
+   * keeps a skill's grant only for the turn that started the skill, and a session
+   * nobody watches has nobody to approve its next tool call.
+   */
+  allowedTools: z.array(z.string()).optional(),
 }) satisfies z.ZodType<ClaudeSessionFlags>
 
 // Fails to compile when agent-call's ClaudeSessionFlags gains a key the stored schema does not parse.
@@ -503,7 +494,7 @@ type SessionIdResolver = (sinceMs: number, cwd: string, wait: SessionIdWaitOptio
 
 /**
  * Only `codex` has a resolver. `claude` needs none: a caller presets the
- * session id with `claude --session-id` (`ClaudeLaunchFlags.harnessSessionId`)
+ * session id with `claude --session-id` (`ClaudeLaunchFlags.conversationId`)
  * and so knows it already. `cursor` has no local session index or rollout file
  * to look an id up in.
  */
@@ -513,115 +504,6 @@ const SESSION_ID_RESOLVERS: Partial<Record<Harness, SessionIdResolver>> = {
 
 /** How long {@link wrapperSession} waits for the agent to record its session after a host returned early. */
 export const SESSION_ID_WAIT_MS = 3_000
-
-/**
- * `argv` carrying `env`, so the vars reach the process whatever terminal runs it.
- * POSIX: prefixed with `env [-u K ...] [K=V ...]`. win32 has no `env`, so the
- * argv becomes a `powershell -Command` that sets (`$env:K='V'`) or clears
- * (`Remove-Item Env:K`) each variable and then runs the original command.
- *
- * Windows limits (not run on Windows): `powershell` is Windows PowerShell 5.1,
- * which passes an argument containing `"` to a native program without escaping
- * it (the program sees it split, or with the quotes gone) and drops an empty
- * argument; and `-Command` turns the program's exit code into 0 or 1. Every
- * word of the command is single-quoted, even one that needs no quoting: Windows
- * PowerShell 5.1 drops a bare `--` (the guard `harnessArgv` puts before the
- * prompt) and splits a bare `-name.value`, which a quoted word avoids.
- *
- * @throws Error if a variable name is not a plain identifier.
- */
-export function withEnv(
-  argv: string[],
-  env: EnvOverrides | undefined,
-  platform: NodeJS.Platform = process.platform,
-): string[] {
-  const entries = Object.entries(env ?? {})
-  if (entries.length === 0) return argv
-  if (platform === 'win32') {
-    for (const [k] of entries) assertEnvName(k)
-    const sets = entries.map(([k, v]) =>
-      v === undefined
-        ? `Remove-Item -ErrorAction SilentlyContinue ${powershellLiteral(`Env:${k}`)}`
-        : `$env:${k} = ${powershellLiteral(v)}`,
-    )
-    return [
-      'powershell',
-      '-NoProfile',
-      '-Command',
-      `${sets.join('; ')}; & ${argv.map(powershellLiteral).join(' ')}`,
-    ]
-  }
-  const unset: string[] = []
-  const pairs: string[] = []
-  for (const [k, v] of entries) {
-    assertEnvName(k)
-    if (v === undefined) unset.push('-u', k)
-    else pairs.push(`${k}=${v}`)
-  }
-  return ['env', ...unset, ...pairs, ...argv]
-}
-
-/**
- * Throws unless `name` is a plain identifier. PowerShell takes the name unquoted, `env`
- * misreads a name holding `=` or starting with `-`, and a shell treats `K=V` as an
- * assignment only when `K` is an identifier.
- */
-function assertEnvName(name: string): void {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
-    throw new Error(`invalid environment variable name: ${name}`)
-}
-
-/**
- * `argv` as one command line with `env` as a plain POSIX assignment prefix
- * (`K=V cmd`), for typing into an interactive shell. Unlike `env K=V cmd` (see
- * {@link withEnv}) the shell resolves the command itself, so a shell function or alias
- * still runs. It is a string, not an argv: `commandString` quotes a first word that
- * holds `=`, so an argv cannot carry the prefix.
- *
- * On win32 there is no such prefix, so the line is `commandString(withEnv(argv, env, 'win32'))`.
- *
- * @throws RangeError if argv is empty; Error if a value is `undefined` (a prefix cannot
- * unset) or a name is not a plain identifier.
- *
- * @example
- * envPrefixLine(['a', 'x y'], { K: 'v w' }, 'linux') // K='v w' a 'x y'
- */
-export function envPrefixLine(
-  argv: string[],
-  env: EnvOverrides | undefined,
-  platform: NodeJS.Platform = process.platform,
-): string {
-  if (argv.length === 0) throw new RangeError('argv must not be empty')
-  if (platform === 'win32') {
-    return commandString(withEnv(argv, env, platform), { platform })
-  }
-  const entries = Object.entries(env ?? {})
-  for (const [k, v] of entries) {
-    assertEnvName(k)
-    if (v === undefined)
-      throw new Error(`cannot unset ${k} in an assignment prefix: use withEnv for \`env -u\``)
-  }
-  const assigns = entries.map(([k, v]) => `${k}=${shellQuote(v!)}`)
-  return [...assigns, shellJoin(argv)].join(' ')
-}
-
-/**
- * `req.argv` under `req.env`: what a host runs for a {@link CommandRequest}.
- *
- * @throws Error if `req.argv` is empty, even when `req.env` is set.
- */
-export function commandArgv(
-  req: Pick<CommandRequest, 'argv' | 'env'>,
-  platform: NodeJS.Platform = process.platform,
-): string[] {
-  if (req.argv.length === 0) throw new Error('empty argv')
-  return withEnv(req.argv, req.env, platform)
-}
-
-/** `word` as a single-quoted PowerShell literal, each single quote (typographic ones too) doubled. */
-function powershellLiteral(word: string): string {
-  return `'${word.replace(/['‘’‚‛]/g, (q) => q + q)}'`
-}
 
 /**
  * The shared body of every wrapper host's `session()`: build `harnessArgv`
@@ -639,7 +521,7 @@ export function wrapperSession(
   terminal: (req: CommandRequest) => number,
   req: SessionRequest,
   opts: SessionIdWaitOptions & { hostWaited?: boolean | undefined } = {},
-): { exitCode: number; harnessSessionId: string | null } {
+): { exitCode: number; conversationId: string | null } {
   const sinceMs = (opts.now ?? Date.now)()
   const argv = [
     ...(req.wrap ?? []),
@@ -656,11 +538,11 @@ export function wrapperSession(
   const resolver = Object.hasOwn(SESSION_ID_RESOLVERS, req.harness)
     ? SESSION_ID_RESOLVERS[req.harness]
     : undefined
-  if (resolver === undefined) return { exitCode, harnessSessionId: null }
+  if (resolver === undefined) return { exitCode, conversationId: null }
   // A failed launch started no agent, and a held one has written its file: look once.
   const waitMs =
     exitCode !== 0 || opts.hostWaited === true ? 0 : (opts.waitMs ?? SESSION_ID_WAIT_MS)
-  return { exitCode, harnessSessionId: resolver(sinceMs, req.cwd, { ...opts, waitMs }) }
+  return { exitCode, conversationId: resolver(sinceMs, req.cwd, { ...opts, waitMs }) }
 }
 
 /**
@@ -673,7 +555,7 @@ export function wrapperSession(
 export function sessionViaTerminal(
   this: { name?: HostName; terminal?: (req: CommandRequest) => number },
   req: SessionRequest,
-): { exitCode: number; harnessSessionId: string | null } {
+): { exitCode: number; conversationId: string | null } {
   const terminal = this.terminal
   if (terminal === undefined) throw new Error('host has no terminal part to open a session with')
   const hostWaited = req.wait !== undefined && this.name !== undefined && hostCanWait(this.name)

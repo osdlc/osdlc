@@ -12,7 +12,8 @@
 import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 
-import { CasFailed, claim, refKey, release } from '@osdlc/ref-lease'
+import type { CommandRunner } from '@osdlc/command-seam'
+import { CasFailed, claim, gitOptionsOf, refKey, release } from '@osdlc/ref-lease'
 
 import type { BranchLease, LeaseGrant } from '../ports.ts'
 import { DEFAULT_REF_PREFIX, withRefHint } from './ref-attempts.ts'
@@ -32,6 +33,10 @@ export interface LeasePayload {
 export interface RefBranchLeaseOptions {
   remote: string
   cwd: string
+  /** Merged over the process environment for every git call (see `targetGitEnv`). */
+  env?: Readonly<Record<string, string>> | undefined
+  /** Starts every git call (see `targetGitOptions`). Default: ref-lease's own. */
+  runner?: CommandRunner | undefined
   /** The `ref_prefix` setting. Default `refs/pr-update/`. */
   refPrefix?: string
   ttlMs: number
@@ -69,7 +74,8 @@ function decode(v: unknown): LeasePayload {
 }
 
 export function refBranchLease(opts: RefBranchLeaseOptions): BranchLease {
-  const { remote, cwd } = opts
+  const { remote } = opts
+  const git = gitOptionsOf(opts)
   const refPrefix = opts.refPrefix ?? DEFAULT_REF_PREFIX
   const holder = opts.holder ?? defaultHolder()
   const now = opts.now ?? (() => new Date())
@@ -79,7 +85,7 @@ export function refBranchLease(opts: RefBranchLeaseOptions): BranchLease {
       const ref = lockRef(refPrefix, head)
       try {
         const got = claim<LeasePayload>(remote, ref, {
-          cwd,
+          ...git,
           decode,
           build: () => {
             const t = now()
@@ -98,7 +104,7 @@ export function refBranchLease(opts: RefBranchLeaseOptions): BranchLease {
           ok: true,
           release() {
             try {
-              release(remote, ref, got.sha, { cwd })
+              release(remote, ref, got.sha, git)
             } catch {
               // The remote went away. The lease ends by itself at `expiresAt`, and a failed
               // release must not hide the update's own result.

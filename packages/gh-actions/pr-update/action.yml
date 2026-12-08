@@ -14,12 +14,15 @@ inputs:
     required: true
   anthropic-api-key:
     description: >-
-      API key for the claude repair agent. Empty means no repair: a conflict
-      the built-in resolvers cannot clear is reported and left for a person.
+      API key for the claude repair agent, or several separated by commas,
+      spaces or newlines, as the claude-pr action takes them. They are tried in
+      order: one that is rejected or out of credit is passed over for the rest
+      of the run. Empty means no repair: a conflict the built-in resolvers
+      cannot clear is reported and left for a person.
     default: ""
   pr-update-version:
     description: Exact @osdlc/pr-update version to run.
-    default: 0.9.9
+    default: 0.21.0
   pr:
     description: >-
       One PR number. Updates only that PR, ignores the skip label and the draft
@@ -73,9 +76,12 @@ inputs:
     default: "false"
   cache-attempts:
     description: >-
-      Keep pr-update's failed-attempt record (.pr-update/attempts) between runs
-      with actions/cache, so a PR that already conflicted at its current head and
-      base is not retried, and no agent tokens are spent on it again.
+      Keep pr-update's failed-attempt record between runs with actions/cache
+      (attempts/ in its state directory; .pr-update/attempts for pr-update 0.17
+      and earlier), so a PR that already conflicted at its current head and base
+      is not retried, and no agent tokens are spent on it again. A pr-update
+      after 0.17 does not read .pr-update/attempts, so its first run starts with
+      no record.
     default: "true"
   extra-args:
     description: Extra arguments for `pr-update update`, split on whitespace (for example --retry-failed).
@@ -128,6 +134,19 @@ runs:
       if: inputs.cache-attempts == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
+        path: |
+          .pr-update/attempts
+          ${{ runner.temp }}/pr-update-state/osdlc/pr-update/attempts
+        key: pr-update-attempts-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: pr-update-attempts-
+
+    # actions/cache keys an entry to its `path` list as well, and a restore, by prefix too, finds
+    # only entries saved with the same list. Until this action's two-path save has run once, the
+    # newest entry is one saved with `.pr-update/attempts` alone, so restore that when the step
+    # above finds none.
+    - if: inputs.cache-attempts == 'true' && steps.restore.outputs.cache-matched-key == ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
         path: .pr-update/attempts
         key: pr-update-attempts-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: pr-update-attempts-
@@ -148,6 +167,9 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        # pr-update's state directory, whose attempts/ the cache steps keep (see `cache-attempts`).
+        # 0.17 and earlier keep their records in .pr-update/ and ignore this.
+        OSDLC_STATE_DIR: ${{ runner.temp }}/pr-update-state
         PR_UPDATE_VERSION: ${{ inputs.pr-update-version }}
         PR_NUMBER: ${{ inputs.pr }}
         STRATEGY: ${{ inputs.strategy }}
@@ -168,5 +190,7 @@ runs:
     - if: always() && inputs.cache-attempts == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: .pr-update/attempts
+        path: |
+          .pr-update/attempts
+          ${{ runner.temp }}/pr-update-state/osdlc/pr-update/attempts
         key: pr-update-attempts-${{ github.run_id }}-${{ github.run_attempt }}

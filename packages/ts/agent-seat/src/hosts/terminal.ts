@@ -15,7 +15,8 @@ import { streamRunner, type StreamRunner } from '@osdlc/command-seam'
 
 import type { CommandRequest, Host, SessionRequest } from '../contract.ts'
 import { onPath } from '../contract.ts'
-import { commandArgv, wrapperSession } from '../harness.ts'
+import { SESSION_ID_ENV, withEnv } from '../command-line.ts'
+import { wrapperSession } from '../harness.ts'
 
 /**
  * The current-terminal host: runs the command right here with inherited stdio and waits for it.
@@ -26,10 +27,13 @@ export function makeTerminalHost(
 ): Host {
   const makeRunner = opts.streamRunner ?? streamRunner
   const terminal = (req: CommandRequest): number => {
-    const [bin, ...rest] = commandArgv(req)
+    // The session id goes in the child's environment, not an `env` prefix, so the PATH check
+    // below still names the command. `req.env` stays in the argv and wins over it.
+    const [bin, ...rest] = withEnv(req.argv, req.env)
     if (bin === undefined) throw new Error('empty argv')
     if (!onPath(bin)) throw new Error(`'${bin}' is not on PATH`)
-    return makeRunner(bin).run(rest, { cwd: req.cwd }).exitCode
+    const env = req.sessionId === undefined ? undefined : { [SESSION_ID_ENV]: req.sessionId }
+    return makeRunner(bin).run(rest, { cwd: req.cwd, ...(env && { env }) }).exitCode
   }
   return {
     name: 'terminal',

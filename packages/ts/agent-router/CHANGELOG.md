@@ -1,5 +1,46 @@
 # @osdlc/agent-router
 
+## 0.4.11
+
+### Patch Changes
+
+- Updated dependencies [c2736a4]
+  - @osdlc/agent-call@0.19.0
+
+## 0.4.10
+
+### Patch Changes
+
+- Updated dependencies [1bc5229]
+  - @osdlc/agent-call@0.18.0
+
+## 0.4.9
+
+### Patch Changes
+
+- Updated dependencies [e798e91]
+  - @osdlc/agent-call@0.17.0
+
+## 0.4.8
+
+### Patch Changes
+
+- Updated dependencies [cd3c10f]
+  - @osdlc/agent-call@0.16.0
+
+## 0.4.7
+
+### Patch Changes
+
+- 87673cc: The optional `@osdlc/config-layers` peer range now admits the 0.13 line (`^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0`). 0.13 adds only an optional `app` to `machineConfigFile`; `./config` builds its sections unchanged on it.
+- @osdlc/agent-call@0.15.1
+
+## 0.4.6
+
+### Patch Changes
+
+- 081918d: The optional `@osdlc/config-layers` peer range now admits the 0.12 line (`^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0`). `./config` builds its sections unchanged on 0.12.
+
 ## 0.4.5
 
 ### Patch Changes

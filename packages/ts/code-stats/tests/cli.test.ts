@@ -13,6 +13,7 @@ import { fakeRunner } from '@osdlc/command-seam/testing'
 import { DEVLINK_SPEC } from '../src/cli/devlink.ts'
 import type { Runners } from '../src/git/repo.ts'
 import { createApp, createMain } from '../src/cli/main.ts'
+import { prepManifestSchema } from '../src/prep/schema.ts'
 import { testRepo } from './repo-fixture.ts'
 
 async function run(cwd: string, ...argv: string[]) {
@@ -54,7 +55,7 @@ describe('code-stats', () => {
 
     const schema = JSON.parse((await run(r.dir, 'schema', '--json')).out)
     const kinds = schema.commands.map((c: { kind?: string }) => c.kind)
-    expect(kinds).toEqual(expect.arrayContaining(['count', 'diff', 'compare', 'describe']))
+    expect(kinds).toEqual(expect.arrayContaining(['count', 'diff', 'compare', 'describe', 'prep']))
 
     const app = createApp()
     const count = JSON.parse((await run(r.dir, 'count', '--json')).out)
@@ -70,6 +71,23 @@ describe('code-stats', () => {
     const bad = await run(r.dir, 'diff', 'nope..HEAD', '--json')
     expect(bad.code).toBe(2)
     expect(JSON.parse(bad.out)).toMatchObject({ kind: 'error', code: 'usage', exit: 2 })
+  })
+
+  test('prep: the manifest as JSON, the same with --json plus the app envelope', async () => {
+    const r = repo()
+    const plain = await run(r.dir, 'prep', '--base', 'HEAD~1')
+    expect(plain.code).toBe(0)
+    const manifest = prepManifestSchema.parse(JSON.parse(plain.out))
+    expect(manifest.files.kept.map((f) => f.path)).toEqual(['src/a.ts'])
+    const json = JSON.parse((await run(r.dir, 'prep', '--base', 'HEAD~1', '--json')).out)
+    expect(json).toMatchObject({ kind: 'prep', schema: 2 })
+    expect(() => createApp().documentContract(['prep']).parse(json)).not.toThrow()
+    expect((await run(r.dir, 'prep', 'nope')).code).toBe(2)
+    expect((await run(r.dir, 'prep', '--base', '-x')).code).toBe(2)
+    expect((await run(r.dir, 'prep', '--base', 'HEAD~1', '--group-size', 'x')).code).toBe(2)
+    expect((await run(r.dir, 'prep', '--base', 'HEAD~1', '--group-size', '-1')).code).toBe(2)
+    expect((await run(r.dir, 'prep', '--base', 'HEAD~1', '--group-size', '0')).code).toBe(0)
+    expect((await run(r.dir, 'prep', '--help')).out).toContain('--group-size')
   })
 
   test('count: markdown, JSON, paths relative to the working directory', async () => {
@@ -141,8 +159,8 @@ describe('code-stats', () => {
     const head = r.git('rev-parse', 'HEAD')
     let body = 'Summary\n'
     const gh = fakeRunner((argv) => {
-      if (argv.join(' ') === 'pr view 3 --json baseRefOid,headRefOid') {
-        return { stdout: JSON.stringify({ baseRefOid: base, headRefOid: head }) }
+      if (argv.join(' ') === 'pr view 3 --json number,baseRefOid,headRefOid') {
+        return { stdout: JSON.stringify({ number: 3, baseRefOid: base, headRefOid: head }) }
       }
       if (argv[0] === 'pr' && argv[1] === 'view')
         return { stdout: JSON.stringify({ number: 3, body }) }
@@ -181,7 +199,7 @@ describe('code-stats', () => {
     expect(diff.code).toBe(EXIT_FAILURE.missingTool)
     expect(diff.err).toBe(
       'code-stats: git is not installed, or not on PATH Install git from https://git-scm.com.\n' +
-        'diff, compare, describe and count --rev read git history; count without --rev reads the files on disk and needs no git.\n',
+        'diff, compare, describe, prep and count --rev read git history; count without --rev reads the files on disk and needs no git.\n',
     )
     const rev = await run(dir, 'count', '--rev', 'HEAD')
     expect(rev.code).toBe(EXIT_FAILURE.repository)

@@ -12,11 +12,16 @@
  */
 
 import {
+  classifyFailure,
   ran,
+  type CommandFailureKind,
+  type CommandResult,
   type CommandRunner,
   type CommandRunOptions,
   type EnvOverrides,
 } from '@osdlc/command-seam'
+import { err, ok, type Err, type Failure, type Result } from '@osdlc/result'
+import { field, nonEmptyString, parseJsonOrNull } from './json.ts'
 import { which } from './util.ts'
 
 import { z } from 'zod'
@@ -41,6 +46,7 @@ export const HOST_NAMES = [
   'cmux',
   'tmux',
   'herdr',
+  'herdr-app',
   'otty',
   'wezterm',
   'vscode',
@@ -83,7 +89,7 @@ export interface SessionRequest extends ClaudeLaunchFlags {
    * The caller's id for this session. A host binds the pane it opens to it, so a
    * later `send`/`find`/`focus`/`capture`/`close` with the same `sessionId` finds
    * THIS pane even when another session shares the working directory. The
-   * harness's own id is {@link ClaudeLaunchFlags.harnessSessionId}.
+   * harness's own id is {@link ClaudeLaunchFlags.conversationId}.
    */
   sessionId?: string | undefined
   /** The resolved model passed as the harness's model flag (claude, codex, pi; another harness refuses one). */
@@ -144,7 +150,10 @@ export interface CommandRequest {
    * them. `wrapperSession` folds a session's env into `argv` itself and leaves this unset.
    */
   env?: EnvOverrides | undefined
-  /** The caller's session id to bind the pane to; see {@link SessionRequest.sessionId}. */
+  /**
+   * The caller's session id to bind the pane to; see {@link SessionRequest.sessionId}. The
+   * command also finds it in {@link SESSION_ID_ENV}.
+   */
   sessionId?: string | undefined
   /** See {@link SessionRequest.wait}. */
   wait?: WaitRequest | undefined
@@ -157,7 +166,7 @@ export interface CommandRequest {
  * turns the request into its own target at send time. With `sessionId` it
  * resolves the pane bound to that session at launch (tmux names its
  * session from the id, otty tags the title, wezterm/orca/herdr remember the pane
- * id, vscode tracks the terminal); without one, or on a host that cannot bind
+ * id, herdr-app labels the terminal, vscode tracks the terminal); without one, or on a host that cannot bind
  * an id (cmux, jetbrains), it falls back to `cwd`: Orca lists the worktree's
  * terminals and sends to a live agent's runtime handle; otherwise tmux derives
  * the fallback session name from `cwd` (`tmuxSessionName`).
@@ -184,16 +193,126 @@ export interface FindQuery {
   sessionId?: string | undefined
 }
 
-/** One live-or-dead session a host found at a queried cwd. */
+/** One live-or-dead session a host found: at a queried cwd (`find`), or anywhere it shows one (`list`). */
 export interface FoundSession {
+  /** The queried cwd from `find`; from `list`, the folder the host reports for the pane (empty when it reports none). */
   cwd: string
   /** Best-known harness identity, or null when the host cannot tell (e.g. tmux — see `hosts/tmux.ts`). */
   harness: Harness | null
   alive: boolean
   /** ISO timestamp of last output, or null when the host has no such signal (tmux always null). */
   lastOutputAt: string | null
-  /** The host's own identifier for the pane: Orca's terminal handle (`term_…`), tmux's session name, a pane id elsewhere; null for hosts without one. */
+  /**
+   * The host's own identifier for the pane: Orca's terminal handle (`term_…`), tmux's session
+   * name, a pane id elsewhere; null for hosts without one. Good until the host app restarts:
+   * Orca, herdr and WezTerm issue new ids then. The id that lasts is `sessionId`.
+   */
   handle?: string | null
+  /**
+   * The caller's session id the pane was opened for ({@link CommandRequest.sessionId}); null when
+   * it was opened without one or the host has no record of it. Absent from a host that cannot
+   * report it.
+   */
+  sessionId?: string | null
+  /**
+   * The title the host shows for the pane now: the name a person gave its tab, or the one the
+   * program in it set. Not the title the session was opened with. Null when the host reports
+   * none; absent from a host that cannot report it.
+   */
+  title?: string | null
+  /**
+   * A process in the pane: the one the host started in it (tmux's `pane_pid`, usually a
+   * shell), or the one in its foreground (`herdr-app`). Null when the host reports none for
+   * this pane; absent from a host that cannot report it. `listHarnessProcesses` places a
+   * process in the pane when it is this one or was started under it.
+   */
+  pid?: number | null
+  /**
+   * The pane's terminal device, such as `/dev/ttys012`. Null when the host reports none for
+   * this pane; absent from a host that cannot report it.
+   */
+  tty?: string | null
+  /**
+   * Every harness process found in the pane, in process-table order: a harness a person
+   * started after another, one that runs another harness's CLI as a child, one a wrapper
+   * script started. Set only by `listHarnessProcesses`, and only on a session whose pane it
+   * could match: the host reports a `pid` or a `tty` for it, or marks its panes in the
+   * environment ({@link Host.paneEnv}). An empty array means none was found in the pane the
+   * host reported, which for tmux is the session's current pane. A host that marks its panes
+   * has it left off while a harness process is running whose environment could not be read
+   * (another user's): that process may be in any of them.
+   */
+  processes?: HarnessProcess[]
+}
+
+/**
+ * One running harness process, as `listHarnessProcesses` reports it.
+ *
+ * @experimental placing a process in a host's pane has been run on macOS only, and the file
+ * Claude Code keeps per process is not documented.
+ */
+export interface HarnessProcess {
+  harness: Harness
+  pid: number
+  /** The process that started it. */
+  ppid: number
+  /** Its working folder, or null when that could not be read. */
+  cwd: string | null
+  /** Its terminal device, such as `/dev/ttys012`, or null for a process with none (a headless run). */
+  tty: string | null
+  /**
+   * The harness's own id for the conversation the process has open, where it can be read: from
+   * the file the harness keeps for the process (Claude Code), else from an id on its command
+   * line. Null otherwise. A harness can start another conversation inside one process
+   * (`/clear`); only an id read from the harness's own file follows that. It is the value a
+   * `session` part returns under the same name.
+   */
+  conversationId: string | null
+  /**
+   * The caller's session id the process was started for: {@link SESSION_ID_ENV} in its
+   * environment, which every host sets on a session opened with an id. Null otherwise.
+   */
+  sessionId: string | null
+  /** The host whose pane the process runs in, when one of the hosts asked shows that pane. */
+  host?: string
+  /** That pane's {@link FoundSession.handle}. */
+  handle?: string
+}
+
+/** Why a session was not, or cannot be, brought forward: the `kind` of a {@link FocusFailure}. */
+export type FocusFailureKind =
+  /** The host shows no such session. A caller can offer to open one. */
+  | 'not-found'
+  /** The host's app is not running, is not installed or did not answer. Start it, or retry. */
+  | 'host-unavailable'
+  /** This host, or this caller's place in it, cannot bring a session forward. Nothing to retry. */
+  | 'unsupported'
+  /** The host answered and bringing the session forward did not work; `detail` is what the host printed. */
+  | 'failed'
+
+/**
+ * Why a session was not brought forward, in the `@osdlc/result` shape: a `kind` to branch on,
+ * a `message` for a person, and, where the host has them, a `hint` (what to do next) and a
+ * `detail` (the host command's own output).
+ */
+export type FocusFailure = Failure<FocusFailureKind>
+
+/**
+ * What {@link HostParts.focusResult} and {@link HostParts.canFocus} return: `{ ok: true }`, or
+ * `{ ok: false, error }` with a {@link FocusFailure}.
+ */
+export type FocusResult = Result<void, FocusFailure>
+
+/** What `list` returns: every session a host shows, and whether that is all of them. */
+export interface SessionListing {
+  sessions: FoundSession[]
+  /**
+   * False when the host could not be read in full: its app did not answer, a page of a long
+   * listing was missing, or one window failed. A session absent from an incomplete listing may
+   * still be running, so a caller must not treat it as gone. True with no sessions means the
+   * host shows none (also when its server is known to be stopped).
+   */
+  complete: boolean
 }
 
 /** Ensure a workspace containing `cwd` is open in the host (see {@link HostParts.openWorkspace}). */
@@ -238,7 +357,7 @@ export interface SendReceipt {
  * The parts a host may fulfil. `terminal` returns the exit code to report:
  * the process's own for a host that waits on it, 0 for one that hands the
  * work to another app. `session` returns that same exit code alongside
- * `harnessSessionId`, the harness's own id for the session it just started
+ * `conversationId`, the harness's own id for the session it just started
  * when one can be found (`wrapperSession` resolves codex's), so a caller can
  * look a launch back up by it; `null` when there is no such id or a
  * best-effort lookup came up empty. `send`
@@ -247,7 +366,7 @@ export interface SendReceipt {
  * "what's live at this cwd right now", so a caller can tell whether a
  * recorded hands-off session is still open — it never opens
  * or delivers anything. Each throws `Error` carrying the host's stderr on
- * failure — except `send`, `find`, `focus`, `capture` and `close`, which report a failed attempt
+ * failure — except `send`, `find`, `focus`, `capture`, `close` and `interrupt`, which report a failed attempt
  * through their own return value (`SendReceipt.accepted: false`, an empty
  * `FoundSession[]`, `false`) rather than throwing, since "the target session is
  * gone/unreachable" and "nothing is running there" are both ordinary,
@@ -255,12 +374,27 @@ export interface SendReceipt {
  * reconciling stale state, not exceptional ones.
  */
 export interface HostParts {
-  session(req: SessionRequest): { exitCode: number; harnessSessionId: string | null }
+  session(req: SessionRequest): { exitCode: number; conversationId: string | null }
   terminal(req: CommandRequest): number
   send(req: SendRequest): SendReceipt
   find(query: FindQuery): FoundSession[]
+  /**
+   * Every session the host shows, whatever its folder and whoever opened it, each with the
+   * folder the host reports and the caller's `sessionId` when one is bound. Never throws: a
+   * listing that may miss sessions comes back with `complete: false` ({@link SessionListing}).
+   * Only hosts whose app can list everything fulfil it.
+   */
+  list(): SessionListing
   /** Brings the live session (`query.sessionId`, else `query.cwd`) forward; false when there is none or the host call failed. */
   focus(query: FindQuery): boolean
+  /** {@link HostParts.focus}, saying why when the session was not brought forward. Never throws. */
+  focusResult(query: FindQuery): FocusResult
+  /**
+   * Whether {@link HostParts.focus} has what it needs: the host answers and shows the session.
+   * It moves nothing on screen. `ok` is not a promise: the focus call itself can still fail.
+   * It asks the host, so it costs about what `find` costs. Never throws.
+   */
+  canFocus(query: FindQuery): FocusResult
   /** Recent screen text of the session (`query.sessionId`, else `query.cwd`); null when there is none or the host call failed. Never throws. */
   capture(query: FindQuery): string | null
   /**
@@ -269,6 +403,13 @@ export interface HostParts {
    * call failed. Never throws. Only hosts with a real close command fulfil it.
    */
   close(query: FindQuery): boolean
+  /**
+   * Stops what the session (`query.sessionId`, else `query.cwd`) is doing without ending it (an
+   * Escape keypress, Orca's interrupt-style input). True when the host reported the interrupt
+   * sent; false when there is none or the host call failed. Never throws. Hosts without the part
+   * cannot interrupt, and a caller reports them as unsupported.
+   */
+  interrupt(query: FindQuery): boolean
   /**
    * OPTIONAL: for a host whose terminals live inside a workspace (an IDE
    * project). Makes sure one containing `query.cwd` is open, opening the cwd's
@@ -310,6 +451,12 @@ export interface Host extends Partial<HostParts> {
    * `uncertain` (the host itself cannot tell).
    */
   readonly acksSend?: boolean
+  /**
+   * The environment variable this host sets, in every process it starts in a pane, to that
+   * pane's {@link FoundSession.handle}. `listHarnessProcesses` reads it to tell which pane a
+   * process runs in, for a host that reports no process or terminal for its panes.
+   */
+  readonly paneEnv?: string
   /** False when the host does not support this OS, or the binary or app it drives is not on this machine. */
   available(): boolean
 }
@@ -323,10 +470,14 @@ const HOST_PART_ACTION: Record<HostPart, string> = {
   terminal: 'run a command',
   send: 'deliver a message into an already-open session',
   find: 'find live sessions at a cwd',
+  list: 'list every session it shows',
   focus: 'bring a session forward',
+  focusResult: 'say why a session was not brought forward',
+  canFocus: 'tell whether a session can be brought forward',
   capture: 'read the recent screen text of a session',
   openWorkspace: 'open a workspace for a directory',
   close: 'close the pane of a session',
+  interrupt: 'interrupt a session',
 }
 
 /** Thrown when a host is asked for a part it does not fulfil. */
@@ -357,6 +508,235 @@ export function requirePart<P extends HostPart>(host: Host, part: P): HostParts[
   const fn = host[part]
   if (fn === undefined) throw new HostPartMissing(host.name, part)
   return fn.bind(host) as HostParts[P]
+}
+
+/** The {@link FocusResult} of a session that was, or can be, brought forward. */
+export const FOCUSED: FocusResult = ok(undefined)
+
+/** A failed {@link FocusResult}. */
+export function notFocused(
+  kind: FocusFailureKind,
+  message: string,
+  more: { hint?: string | undefined; detail?: string | undefined } = {},
+): Err<FocusFailure> {
+  return err({
+    kind,
+    message,
+    ...(more.hint === undefined ? {} : { hint: more.hint }),
+    ...(more.detail === undefined || more.detail === '' ? {} : { detail: more.detail }),
+  })
+}
+
+/** `not-found`: the host answered and shows no session for the query. */
+export function noSessionToFocus(query: FindQuery, why?: string): Err<FocusFailure> {
+  const which = query.sessionId === undefined ? '' : ` for session '${query.sessionId}'`
+  return notFocused('not-found', why ?? `No session is open at ${query.cwd}${which}.`)
+}
+
+/**
+ * Why a host command that did not succeed leaves a session where it is, or null when it
+ * succeeded. The reason comes from how the command failed, the same way for every host: a
+ * missing binary or a timeout is `host-unavailable`, a folder that no longer exists is
+ * `not-found`, and anything else (it exited nonzero, a signal ended it, it could not start) is
+ * `onExit`: `host-unavailable` for a lookup, which then says nothing about the session, and
+ * `failed` for the call that moves. `binary`
+ * names the command in the message, which is the command's own when it printed one; `detail`
+ * is everything it printed.
+ */
+export function focusFailure(
+  binary: string,
+  argv: readonly string[],
+  res: CommandResult,
+  onExit: 'host-unavailable' | 'failed',
+): Err<FocusFailure> | null {
+  const failure = classifyFailure(res, { binary, argv })
+  if (failure === null) return null
+  const kind = FOCUS_KIND_OF[failure.kind] ?? onExit
+  const said = failure.kind === 'exit' ? errorEnvelopeMessage(res) : null
+  return notFocused(kind, said ?? failure.message, { hint: failure.hint, detail: failure.detail })
+}
+
+/**
+ * The message of a JSON error envelope, `{"error":{"code":…,"message":…}}`, which Orca and
+ * herdr print for a failed command: the message, else the code. Null for any other output.
+ */
+function errorEnvelopeMessage(res: Pick<CommandResult, 'stdout' | 'stderr'>): string | null {
+  for (const text of [res.stderr, res.stdout]) {
+    const error = field(parseJsonOrNull(text), 'error')
+    const said = nonEmptyString(field(error, 'message')) ?? nonEmptyString(field(error, 'code'))
+    if (said !== null) return said
+  }
+  return null
+}
+
+/** The command failures that mean the same thing for a lookup and for the call that moves. */
+const FOCUS_KIND_OF: Partial<Record<CommandFailureKind, FocusFailureKind>> = {
+  'not-installed': 'host-unavailable',
+  'not-executable': 'host-unavailable',
+  timeout: 'host-unavailable',
+  'bad-cwd': 'not-found',
+}
+
+/**
+ * Runs one host command for a focus part: its stdout, or its {@link focusFailure}. A runner
+ * that throws is `onExit` too.
+ */
+export function focusStep(
+  binary: string,
+  runner: CommandRunner,
+  argv: string[],
+  opts: CommandRunOptions,
+  onExit: 'host-unavailable' | 'failed',
+): Result<string, FocusFailure> {
+  let res
+  try {
+    res = runner.run(argv, opts)
+  } catch (thrown) {
+    return notFocused(onExit, errorMessage(thrown))
+  }
+  return focusFailure(binary, argv, res, onExit) ?? ok(res.stdout)
+}
+
+/** {@link focusStep} for the command that brings the session forward. */
+export function focusMove(
+  binary: string,
+  runner: CommandRunner,
+  argv: string[],
+  opts: CommandRunOptions,
+): FocusResult {
+  const moved = focusStep(binary, runner, argv, opts, 'failed')
+  return moved.ok ? FOCUSED : moved
+}
+
+/** Runs one host command and gives its stdout, or null when it did not succeed. */
+export type HostRead = (argv: string[], opts: CommandRunOptions) => string | null
+
+/** A {@link HostRead} over {@link quietRun}: what a part that only needs the answer uses. */
+export function quietRead(runner: CommandRunner): HostRead {
+  return (argv, opts) => quietRun(runner, argv, opts)
+}
+
+/**
+ * A {@link HostRead} for a focus part's lookups. It reads like {@link quietRead}, so a host's
+ * lookup code serves `find` and focus alike, and it keeps the {@link focusFailure} of the
+ * first command that did not succeed, which says whether the host answered at all. One
+ * command is run once: a repeat with the same arguments gets the first answer.
+ */
+export function focusReader(
+  binary: string,
+  runner: CommandRunner,
+): { read: HostRead; failure(): Err<FocusFailure> | undefined } {
+  let failure: Err<FocusFailure> | undefined
+  const seen = new Map<string, string | null>()
+  return {
+    read(argv, opts) {
+      const key = argv.join('\0')
+      const before = seen.get(key)
+      if (before !== undefined) return before
+      const step = focusStep(binary, runner, argv, opts, 'host-unavailable')
+      if (!step.ok) failure ??= step
+      seen.set(key, step.ok ? step.value : null)
+      return step.ok ? step.value : null
+    },
+    failure: () => failure,
+  }
+}
+
+function errorMessage(thrown: unknown): string {
+  return thrown instanceof Error ? thrown.message : String(thrown)
+}
+
+/** The `focus` part each `focusResult` and `canFocus` built by {@link focusParts} came with. */
+const BUILT_WITH = new WeakMap<object, HostParts['focus']>()
+
+/**
+ * The three focus parts of a host from one function, so the boolean and the reason cannot
+ * disagree. `attempt` finds the session and, when `act` is true, brings it forward; with `act`
+ * false it stops before the host call that moves something. `this` is the host. What it throws
+ * becomes `failed`.
+ */
+export function focusParts(
+  attempt: (this: Host, query: FindQuery, act: boolean) => FocusResult,
+): Pick<HostParts, 'focus' | 'focusResult' | 'canFocus'> {
+  const safely = (host: Host, query: FindQuery, act: boolean): FocusResult => {
+    try {
+      return attempt.call(host, query, act)
+    } catch (thrown) {
+      return notFocused('failed', errorMessage(thrown))
+    }
+  }
+  const parts = {
+    focus(this: Host, query: FindQuery): boolean {
+      return safely(this, query, true).ok
+    },
+    focusResult(this: Host, query: FindQuery): FocusResult {
+      return safely(this, query, true)
+    },
+    canFocus(this: Host, query: FindQuery): FocusResult {
+      return safely(this, query, false)
+    },
+  }
+  BUILT_WITH.set(parts.focusResult, parts.focus)
+  BUILT_WITH.set(parts.canFocus, parts.focus)
+  return parts
+}
+
+/**
+ * A reason-giving part of `host`, unless it was built together with a `focus` the host no
+ * longer has: a host made by spreading another and replacing `focus` must not be answered by
+ * the original's logic.
+ */
+function reasonPart<P extends 'focusResult' | 'canFocus'>(
+  host: Host,
+  part: P,
+): HostParts[P] | undefined {
+  const fn = host[part]
+  if (fn === undefined) return undefined
+  const builtWith = BUILT_WITH.get(fn)
+  return builtWith === undefined || builtWith === host.focus
+    ? (fn.bind(host) as HostParts[P])
+    : undefined
+}
+
+/**
+ * Brings a session forward on any host and says why when it did not. A host without the
+ * `focus` part answers `unsupported`. One with only the boolean `focus` gives no reason, so
+ * its `find` is asked: nothing there is `not-found`, anything else `failed`.
+ */
+export function tryFocus(host: Host, query: FindQuery): FocusResult {
+  const focusResult = reasonPart(host, 'focusResult')
+  if (focusResult !== undefined) return focusResult(query)
+  if (host.focus === undefined) return focusUnsupported(host)
+  if (host.focus(query)) return FOCUSED
+  return (
+    notShownByFind(host, query) ??
+    notFocused(
+      'failed',
+      `Host '${host.name}' did not bring the session forward and gave no reason.`,
+    )
+  )
+}
+
+/**
+ * Whether a session can be brought forward on any host, without moving anything on screen
+ * ({@link HostParts.canFocus}). A host with only the boolean `focus` is asked through `find`.
+ */
+export function checkFocus(host: Host, query: FindQuery): FocusResult {
+  const canFocus = reasonPart(host, 'canFocus')
+  if (canFocus !== undefined) return canFocus(query)
+  if (host.focus === undefined) return focusUnsupported(host)
+  return notShownByFind(host, query) ?? FOCUSED
+}
+
+/** `not-found` when the host has a `find` and it shows nothing for the query. */
+function notShownByFind(host: Host, query: FindQuery): Err<FocusFailure> | undefined {
+  return host.find !== undefined && host.find(query).length === 0
+    ? noSessionToFocus(query)
+    : undefined
+}
+
+function focusUnsupported(host: Host): FocusResult {
+  return notFocused('unsupported', new HostPartMissing(host.name, 'focus').message)
 }
 
 /**

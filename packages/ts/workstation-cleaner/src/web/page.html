@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>workstation-cleaner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- @STYLE@ -->
+
+<div class="wrap">
+  <header class="top">
+    <h1>workstation-cleaner</h1>
+    <span class="mode">
+      the survey deletes nothing; a clean deletes only the rows you tick, after you confirm
+    </span>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="status" aria-selected="true">Status</button>
+    <button role="tab" data-tab="plugins" aria-selected="false">Plugins</button>
+    <button role="tab" data-tab="history" aria-selected="false">History</button>
+    <button role="tab" data-tab="how" aria-selected="false">How it works</button>
+  </nav>
+
+  <section id="tab-status" role="tabpanel">
+    <div class="toolbar">
+      <button class="primary" id="run">Run the survey</button>
+      <button class="plain" id="raw-plan" hidden>Raw JSON</button>
+      <span class="muted" id="run-state">
+        Runs detect, scope, roots, discover and object, as status does. Nothing is deleted.
+      </span>
+    </div>
+    <details class="card" id="progress-out" hidden>
+      <summary>Survey progress: each plugin's phase, time and finds</summary>
+      <div id="progress-body"></div>
+    </details>
+    <div class="toolbar" id="filters" hidden>
+      <label>
+        Plugin
+        <select id="f-plugin"></select>
+      </label>
+      <label>
+        Cost
+        <select id="f-cost"></select>
+      </label>
+      <label>
+        By default
+        <select id="f-action"></select>
+      </label>
+      <span class="muted" id="f-count"></span>
+    </div>
+    <section class="card select" id="select-bar" hidden>
+      <div class="toolbar">
+        <strong>Tick to clean</strong>
+        <button class="plain" id="tick-all">All shown that delete by default</button>
+        <button class="plain" id="tick-none">Clear</button>
+        <span id="tick-total" role="status">Nothing ticked.</span>
+        <button class="danger" id="clean" disabled>Clean the ticked rows...</button>
+      </div>
+      <div id="tick-groups"></div>
+      <p class="muted">
+        A group tick takes only the rows the filters show that delete by default. Tick a row held
+        for review or protested on its own: that is a yes for that row alone, as in
+        <code>clean -i</code>
+        when you answer yes. Clean checks the ticked rows again and lists every row it would delete
+        before anything is deleted.
+      </p>
+    </section>
+    <section class="card" id="clean-progress" hidden></section>
+    <div id="clean-out"></div>
+    <div id="status-out"></div>
+  </section>
+
+  <section id="tab-plugins" role="tabpanel" hidden>
+    <div id="plugins-out"><p class="muted">Loading...</p></div>
+  </section>
+
+  <section id="tab-history" role="tabpanel" hidden>
+    <div id="history-out"><p class="muted">Loading...</p></div>
+    <div id="receipt-out"></div>
+  </section>
+
+  <section id="tab-how" role="tabpanel" hidden>
+    <div class="card" id="how-out"></div>
+  </section>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Clean these rows?</h2>
+    <div id="confirm-body"></div>
+    <div class="toolbar">
+      <button class="danger" id="confirm-yes">Delete</button>
+      <button class="plain" id="confirm-no" autofocus>Cancel</button>
+    </div>
+  </dialog>
+
+  <dialog id="raw" aria-labelledby="raw-title">
+    <div class="toolbar">
+      <strong id="raw-title">Raw JSON</strong>
+      <span class="muted" id="raw-size"></span>
+      <button class="plain" id="raw-copy" disabled>Copy</button>
+      <button class="plain" id="raw-download" disabled>Download .json</button>
+      <button class="plain" id="raw-close">Close</button>
+      <span class="muted" id="raw-state" role="status"></span>
+    </div>
+    <pre id="raw-text"></pre>
+  </dialog>
+</div>
+
+<!-- @SCRIPT@ -->

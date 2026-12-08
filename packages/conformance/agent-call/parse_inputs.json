@@ -1,0 +1,215 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.19.0",
+  "sections": {
+    "parse_inputs": {
+      "description": "Parse `--input` arguments in a scratch directory holding `files`. Paths read `<dir>` for the scratch directory; an operating-system error text reads `<os error>`.",
+      "cases": [
+        {
+          "name": "literals and a file",
+          "input": {
+            "args": [
+              "a=1",
+              "b=x=y",
+              "c=@ctx.txt"
+            ],
+            "files": {
+              "ctx.txt": "CONTEXT BODY"
+            }
+          },
+          "expect": {
+            "a": {
+              "value": "1"
+            },
+            "b": {
+              "value": "x=y"
+            },
+            "c": {
+              "value": "CONTEXT BODY",
+              "path": "<dir>/ctx.txt"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "nested file",
+          "input": {
+            "args": [
+              "c=@sub/../sub/f.md"
+            ],
+            "files": {
+              "sub/f.md": "F"
+            }
+          },
+          "expect": {
+            "c": {
+              "value": "F",
+              "path": "<dir>/sub/f.md"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "empty value",
+          "input": {
+            "args": [
+              "a="
+            ],
+            "files": {}
+          },
+          "expect": {
+            "a": {
+              "value": ""
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "no equals",
+          "input": {
+            "args": [
+              "nope"
+            ],
+            "files": {}
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "--input must look like name=value or name=@file, got \"nope\""
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "leading equals",
+          "input": {
+            "args": [
+              "=x"
+            ],
+            "files": {}
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "--input must look like name=value or name=@file, got \"=x\""
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "invalid name",
+          "input": {
+            "args": [
+              "a b=1"
+            ],
+            "files": {}
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "invalid input name \"a b\""
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "unicode name",
+          "input": {
+            "args": [
+              "é=1"
+            ],
+            "files": {}
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "invalid input name \"é\""
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "duplicate",
+          "input": {
+            "args": [
+              "a=1",
+              "a=2"
+            ],
+            "files": {}
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "input \"a\" given twice"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "missing file",
+          "input": {
+            "args": [
+              "a=@missing.txt"
+            ],
+            "files": {}
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "input \"a\": cannot read <dir>/missing.txt: <os error>"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "at sign alone",
+          "input": {
+            "args": [
+              "a=@"
+            ],
+            "files": {}
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "input \"a\": cannot read <dir>: <os error>"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "order kept",
+          "input": {
+            "args": [
+              "z=1",
+              "a=2",
+              "10=3"
+            ],
+            "files": {}
+          },
+          "expect": {
+            "10": {
+              "value": "3"
+            },
+            "z": {
+              "value": "1"
+            },
+            "a": {
+              "value": "2"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

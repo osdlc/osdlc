@@ -1,5 +1,102 @@
 # @osdlc/trust-repo
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+
+## 0.6.0
+
+### Minor Changes
+
+- f65f8b3: **Breaking:** the `TrustStore` interface now has overloads that take
+  `{ repo }` beside a path. Code that implements `TrustStore` itself must
+  provide them, or delegate to the store `trustStore()` returns instead.
+  
+  A grant can now name a repository as well as a folder. Pass
+  `{ repo: 'github.com/acme/api' }` wherever a store method, `resolveExecGate`,
+  `trustDecision`, `policyDecision` or `policyExecGate` takes a root. This is for
+  a clone a tool may prune and make again in another folder: a grant on its path
+  would be lost each time, a grant on its name is not.
+  
+  A repository key is trimmed and lower-cased, and must be `host/owner/name`
+  with a real host name. A name ending in `.git` is refused, so
+  `github.com/acme/api.git` and `github.com/acme/api` are never two grants.
+  `parseTrustRepo` checks a key and throws a `TypeError` a command line can
+  report as a usage error. A repository and a folder never
+  share a grant: a folder named `github.com/acme/api` is still a path. Scopes
+  work the same for both.
+  
+  `trust` results and `listGrants` entries now carry `kind`, `path` or `repo`.
+  `list` and `listGrants` return folders first, then repositories. In a policy,
+  `paths` never matches a repository, and `owners` matches the host and owner
+  the key names, without calling `ownerOf`. A store written before reads as it
+  did.
+  
+  `resolveRoot` returns a key in the kind it was given: a path stays a string,
+  and `{ repo }` comes back as `{ repo }` with the key lower-cased, ready to pass
+  to the other methods. Code that implements `TrustStore` itself must now
+  provide these overloads.
+- 61ce0e1: **Breaking:** `list`, `listGrants` and `tighten` can now throw, when the
+  store's directory cannot be resolved (a relative `<PREFIX>_ROOT`, say). Catch
+  the error where you call them, or pass an absolute root.
+  
+  A trust store can now live where the tool's other machine-local files live.
+  Pass `vendorDirs` (the same `{ vendor, envVars }` value `machineConfigFile`
+  takes) and the store is `<state home>/<tool>/trusted/`, resolved through
+  `@osdlc/tiered-dirs`. It follows the convention, Windows' own state home, and
+  the `<PREFIX>_ROOT` and `<PREFIX>_STATE_DIR` overrides. A `dirs` factory pins
+  the convention or injects a rooted tree. A tool under a family root passes
+  `app`, as in `{ tool: 'osdlc', app: 'pr-update' }`, and gets
+  `<state home>/osdlc/pr-update/trusted/`. Its grants are its own: no other app,
+  and not the family root, sees them. `trustStoreDir` takes the same options.
+  `envVars` and the `TrustVendorDirs` type are exported.
+  
+  A tool that opts in reads only the new place. Grants made before, in the old
+  place (`$XDG_STATE_HOME/<tool>/trusted/`, or `~/.local/state/<tool>/trusted/`),
+  are not carried over, so the person runs the tool's `trust` command again,
+  once per tool per machine. The old markers are never read or touched, so an
+  older release of the tool keeps using the old place.
+  The new place is the old folder only outside Windows and macOS `native`, with
+  no `app`, no `<PREFIX>_ROOT` or `<PREFIX>_STATE_DIR`, and an `XDG_STATE_HOME`
+  that does not start with `~`. There the grants are already in place; anywhere
+  else the store starts empty.
+  
+  A `dirs` factory alone places the store. Passing `env` or `home` beside it
+  throws a `TypeError`, since they would be ignored; the factory closes over
+  them instead.
+  
+  A tool that passes neither `vendorDirs` nor `dir` keeps exactly the place it
+  used before.
+  
+  `list`, `listGrants` and `tighten` used to be documented as never throwing.
+  They now throw when the store's directory cannot be resolved, for example for
+  a relative `<PREFIX>_ROOT`.
+  
+  A per-scope marker filed in another repository's `.scopes` folder is no
+  longer listed by `listGrants`, nor reported by `untrustAll` for a repository
+  whose grants it did not remove. `isTrusted` never read it.
+
+### Patch Changes
+
+- e4fd2d8: The owner lookup in `@osdlc/trust-repo/git` runs git with hooks off, and
+  without every variable in typed-git's `REPOSITORY_VARS`, where before it
+  removed only `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and
+  `GIT_COMMON_DIR`. It still ignores inherited `GIT_CONFIG_*` variables, so an
+  `insteadOf` rule passed on from a parent git cannot change the owner. The
+  variables are now left out of git's environment only, so `process.env` is no
+  longer changed during the lookup.
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+
 ## 0.5.14
 
 ### Patch Changes

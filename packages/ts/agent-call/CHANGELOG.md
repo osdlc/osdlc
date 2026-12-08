@@ -1,5 +1,50 @@
 # @osdlc/agent-call
 
+## 0.19.0
+
+### Minor Changes
+
+- c2736a4: Several API keys for one agent, tried in order. `parseKeyList(value)` splits a
+  value such as a CI secret set to `work-key,personal-key` on commas and ASCII
+  whitespace. A `KeyRing` holds the keys for one environment variable, and
+  `callWithKeys(ring, spec, call)` runs `call` with the first key that still works
+  set in `spec.env`. A run that fails with `error.cause` `auth` or `quota` retires
+  its key for the ring's life and runs again with the next; any other result, a
+  rate limit included, is returned as it is. `KeyedCall` says which key ran, which
+  keys the call passed over (by position, never the key) and whether every key is
+  retired. Experimental. The Rust twin `osdlc-agent-call` gains the same as
+  `parse_key_list`, `KeyRing` and `call_with_keys`, and the conformance suite gains
+  the `parse_key_list` and `key_ring` sections.
+
+## 0.18.0
+
+### Minor Changes
+
+- 1bc5229: **Breaking:** `ClaudeLaunchFlags.harnessSessionId` is now `conversationId`.
+  
+  The flag that presets Claude Code's session id (`--session-id`) is named for what the value is: the id of the conversation, which `sessionIdFromArgv` reads back. There is no alias.
+
+## 0.17.0
+
+### Minor Changes
+
+- e798e91: `sessionIdFromArgv(tool, argv)` reads the session id back from a CLI's command line.
+  
+  It is the inverse of the session flags the adapters and `interactiveArgv` write: `--session-id <id>` and `--resume=<id>` for claude, `resume <id>` for codex, `--resume` and `--new-session-id` for cursor, `--session` for opencode, `--session-id` and `--session` for pi. It returns `null` when the line names no session, when what follows the flag is not an id (a picker, a session name, a file path), and for a command line that forks a session, since the id on it is the parent's. `pi --session` also takes the start of an id, which is returned as written. Use it on the command line of a process found running. Experimental.
+
+## 0.16.0
+
+### Minor Changes
+
+- cd3c10f: `ClaudeSessionFlags` gains `allowedTools`: the tools an interactive claude session may use in every turn without asking. `claudeSessionArgv` passes them as one comma-joined `--allowedTools` value, before `--append-system-prompt`, and `claudeResumeArgv` passes them again on resume, since claude does not keep them with the session. An empty list adds no flag. Existing calls are unchanged.
+
+## 0.15.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
 ## 0.15.0
 
 ### Minor Changes

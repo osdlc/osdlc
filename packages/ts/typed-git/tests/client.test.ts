@@ -21,7 +21,7 @@ import type { GitFailure } from '../src/failure.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 
 import {
   Git,
@@ -29,6 +29,7 @@ import {
   type CommandResult,
   type CommandRunner,
   type MktreeEntry,
+  type RefSets,
 } from '../src/index.ts'
 import { makeGitFixture } from '../src/testing.ts'
 
@@ -96,6 +97,8 @@ const DOTGIT_ALIASES = [
   '.g‌it',
   '﻿.GIT',
   '.git⁯',
+  // HFS+ ends the name at a directory separator, and on Windows `\` is one.
+  ...(process.platform === 'win32' ? ['.gi\u200ct\\x'] : []),
 ]
 /** Names close to those that git reads as ordinary names. */
 const DOTGIT_NEAR_MISSES = [
@@ -109,6 +112,7 @@ const DOTGIT_NEAR_MISSES = [
   '.git‌.',
   // Only ASCII letters fold.
   '.gİt',
+  ...(process.platform === 'win32' ? [] : ['.gi\u200ct\\x']),
 ]
 /** Names git's fsck treats as `.gitmodules`. */
 const GITMODULES_ALIASES = [
@@ -123,12 +127,20 @@ const GITMODULES_ALIASES = [
   'gi7eba~1',
   'GI7EBA~9',
   'gi7eb~12',
+  // fsck reads what follows each backslash as a name of its own (NTFS).
+  'x\\.gitmodules',
+  'x\\gitmod~1',
+  // HFS+ ends the name at a directory separator, and on Windows `\` is one.
+  ...(process.platform === 'win32' ? ['.gitmodules\\x', '.gitmod\u200cules\\x'] : []),
 ]
 const GITMODULES_NEAR_MISSES = [
   'gitmodules',
   '.gitmodulesx',
-  // Unlike `.git`, git does not end `.gitmodules` at a backslash.
-  '.gitmodules\\x',
+  // NTFS does not end `.gitmodules` at a backslash; HFS+ does only on Windows.
+  ...(process.platform === 'win32' ? [] : ['.gitmodules\\x', '.gitmod\u200cules\\x']),
+  'gitmod~1\\x',
+  'gi7eba~1\\x',
+  '.gitmodules.\\x',
   'gitmod~',
   'gitmod~5',
   'gi7ebc~1',
@@ -432,6 +444,44 @@ describe('Git — argv construction (fake runner)', () => {
     ])
   })
 
+  // A second `--not` would flip the exclusion back, so `notRefs` and
+  // `notRefSets` must share one.
+  test('log emits notRefs and notRefSets after a single --not', () => {
+    const { runner, calls } = recorder(OK(''))
+    const git = new Git('/repo', { runner })
+    git.log({
+      rev: 'HEAD',
+      notRefs: ['main'],
+      notRefSets: { remotes: true, branches: 'feature', tags: false, glob: ['refs/notes/*'] },
+      paths: ['.'],
+    })
+    git.log({ rev: 'HEAD', notRefSets: { remotes: 'origin/*' } })
+    git.log({ rev: 'HEAD', notRefSets: {} })
+    expect(calls[0]!.argv).toEqual([
+      'log',
+      'HEAD',
+      '--not',
+      'main',
+      '--remotes',
+      '--branches=feature',
+      '--glob=refs/notes/*',
+      '--',
+      '.',
+    ])
+    expect(calls[1]!.argv).toEqual(['log', 'HEAD', '--not', '--remotes=origin/*'])
+    expect(calls[2]!.argv).toEqual(['log', 'HEAD'])
+  })
+
+  test('log refuses an empty notRefSets pattern', () => {
+    const { runner, calls } = recorder(OK(''))
+    const git = new Git('/repo', { runner })
+    expect(() => git.log({ notRefSets: { remotes: '' } })).toThrow(
+      'typed-git: log: notRefSets.remotes is empty',
+    )
+    expect(() => git.log({ notRefSets: { glob: ['refs/x/*', ''] } })).toThrow(TypeError)
+    expect(calls).toHaveLength(0)
+  })
+
   test('fetchMany fetches every remote in one call, jobs at once', () => {
     const { runner, calls } = recorder(OK(''))
     const git = new Git('/repo', { runner })
@@ -464,6 +514,27 @@ describe('Git — argv construction (fake runner)', () => {
       'refs/notes/*:refs/notes/*',
       'main',
     ])
+  })
+
+  test('fetch passes --no-prune for prune: false and --refmap= for refmap', () => {
+    const { runner, calls } = recorder(OK(''))
+    const git = new Git('/repo', { runner })
+    git.fetch('origin', 'main', { prune: false, refmap: '' })
+    git.fetch('origin', 'main', { prune: true, refmap: '+refs/heads/*:refs/remotes/o/*' })
+    git.fetchMany(['origin'], { prune: false })
+    expect(calls.map((c) => c.argv)).toEqual([
+      ['fetch', '--no-prune', '--refmap=', 'origin', 'main'],
+      ['fetch', '--prune', '--refmap=+refs/heads/*:refs/remotes/o/*', 'origin', 'main'],
+      ['fetch', '--multiple', '--no-prune', 'origin'],
+    ])
+  })
+
+  test('fetchMany takes no refmap, which git ignores with --multiple, and never passes one', () => {
+    const { runner, calls } = recorder(OK(''))
+    const git = new Git('/repo', { runner })
+    // @ts-expect-error -- not an option of fetchMany
+    git.fetchMany(['origin', 'up'], { refmap: '' })
+    expect(calls.map((c) => c.argv)).toEqual([['fetch', '--multiple', 'origin', 'up']])
   })
 
   test('lsTree passes -z, orders -r/--long before the rev, pathspecs after --', () => {
@@ -986,9 +1057,10 @@ describe('Git — argv construction (fake runner)', () => {
     git.statusPorcelain()
     git.statusPorcelain({ paths: ['docs', 'a b.md'] })
     git.statusPorcelain({ paths: [] })
-    expect(calls[0]!.argv).toEqual(['status', '--porcelain'])
-    expect(calls[1]!.argv).toEqual(['status', '--porcelain', '--', 'docs', 'a b.md'])
-    expect(calls[2]!.argv).toEqual(['status', '--porcelain'])
+    const bare = ['status', '--porcelain', '--untracked-files=normal']
+    expect(calls[0]!.argv).toEqual(bare)
+    expect(calls[1]!.argv).toEqual([...bare, '--', 'docs', 'a b.md'])
+    expect(calls[2]!.argv).toEqual(bare)
   })
 
   test('add/commit/lsRemote keep their argv without the new options', () => {
@@ -1328,7 +1400,7 @@ describe('Git — argv construction (fake runner)', () => {
       const rows = new Git('/repo', { runner, gitVersion: version }).worktrees()
       expect(rows).toEqual([
         {
-          path: '/repo',
+          path: normalize('/repo'),
           head: 'aaaa',
           branch: 'main',
           detached: false,
@@ -1337,7 +1409,7 @@ describe('Git — argv construction (fake runner)', () => {
           lockReason: null,
         },
         {
-          path: '/repo-wt/x',
+          path: normalize('/repo-wt/x'),
           head: 'bbbb',
           branch: null,
           detached: true,
@@ -1346,7 +1418,7 @@ describe('Git — argv construction (fake runner)', () => {
           lockReason: null,
         },
         {
-          path: '/store.git',
+          path: normalize('/store.git'),
           head: null,
           branch: null,
           detached: false,
@@ -1401,7 +1473,7 @@ describe('Git — argv construction (fake runner)', () => {
   test('worktrees() reads a path with a newline under -z', () => {
     const porcelain = ['worktree /a\nb', 'HEAD aaaa', 'detached', ''].join('\x00')
     const rows = new Git('/repo', { runner: recorder(OK(porcelain)).runner }).worktrees()
-    expect(rows.map((r) => r.path)).toEqual(['/a\nb'])
+    expect(rows.map((r) => r.path)).toEqual([normalize('/a\nb')])
   })
 
   // `bare` is read from the porcelain, not inferred from a missing HEAD: an
@@ -1448,6 +1520,27 @@ describe('Git — argv construction (fake runner)', () => {
       new Git('/repo', { runner: recorder(EXIT(1)).runner }).checkIgnoreVerbose(['a']),
     ).toEqual([])
     expect(new Git('/repo', { runner }).checkIgnoreVerbose([])).toEqual([])
+  })
+
+  test('checkAttr parses three NUL fields per row and sends paths on NUL stdin', () => {
+    const { runner, calls } = recorder(
+      OK(
+        'odd\nname.txt\x00conflict-marker-size\x009\x00b.txt\x00conflict-marker-size\x00unspecified\x00',
+      ),
+    )
+    const got = new Git('/repo', { runner }).checkAttr(
+      ['conflict-marker-size'],
+      ['odd\nname.txt', 'b.txt'],
+    )
+    expect(calls[0]!.argv).toEqual(['check-attr', '--stdin', '-z', 'conflict-marker-size'])
+    expect(calls[0]!.input).toBe('odd\nname.txt\x00b.txt\x00')
+    expect(got).toEqual([
+      { path: 'odd\nname.txt', attr: 'conflict-marker-size', value: '9' },
+      { path: 'b.txt', attr: 'conflict-marker-size', value: 'unspecified' },
+    ])
+    expect(new Git('/repo', { runner }).checkAttr(['x'], [])).toEqual([])
+    expect(new Git('/repo', { runner }).checkAttr([], ['a'])).toEqual([])
+    expect(calls).toHaveLength(1)
   })
 
   // The case parsers most often get wrong: a rename record is three NUL fields, not two, so
@@ -1584,6 +1677,7 @@ describe('Git — argv construction (fake runner)', () => {
       '--work-tree=/tree',
       'status',
       '--porcelain',
+      '--untracked-files=normal',
     ])
     expect(calls[1]!.argv).toEqual(['--git-dir=/store/.git', '--work-tree=/tree', 'status'])
     expect(calls[2]!.argv).toEqual([
@@ -1727,8 +1821,19 @@ describe('Git — argv construction (fake runner)', () => {
   // checkout; the verb passes `--path-format=absolute`.
   test('gitCommonDir asks git for an absolute path itself', () => {
     const { runner, calls } = recorder(OK('/repo/.git\n'))
-    expect(new Git('/repo', { runner }).gitCommonDir()).toBe('/repo/.git')
+    expect(new Git('/repo', { runner }).gitCommonDir()).toBe(normalize('/repo/.git'))
     expect(calls[0]!.argv).toEqual(['rev-parse', '--path-format=absolute', '--git-common-dir'])
+  })
+
+  // Git for Windows prints `C:/x`; the path answers come back in Node's form.
+  test('the path answers are in the form node:path gives on this platform', () => {
+    const windows = process.platform === 'win32'
+    const answer = (stdout: string) => new Git('/repo', { runner: recorder(OK(stdout)).runner })
+    expect(answer('C:/r/.git\n').gitCommonDir()).toBe(windows ? 'C:\\r\\.git' : 'C:/r/.git')
+    expect(answer('C:/r/.git\n').gitDir()).toBe(windows ? 'C:\\r\\.git' : 'C:/r/.git')
+    expect(answer('C:/r\n').topLevel()).toBe(windows ? 'C:\\r' : 'C:/r')
+    const rows = answer('worktree C:/r\x00HEAD aaaa\x00detached\x00\x00').worktrees()
+    expect(rows.map((r) => r.path)).toEqual([windows ? 'C:\\r' : 'C:/r'])
   })
 })
 
@@ -1846,6 +1951,32 @@ describe('Git — real repo round trips', () => {
     git.add(['docs/a.md'])
     git.commit({ message: 'c2' })
     expect(git.isDirty()).toBe(false)
+  })
+
+  test('log notRefSets lists only the commits no remote-tracking ref has', () => {
+    const fx = makeGitFixture()
+    try {
+      const pushed = fx.commit('pushed')
+      fx.git.rawChecked(['update-ref', 'refs/remotes/origin/main', pushed])
+      fx.commit('local one')
+      fx.commit('local two')
+      const subjects = (notRefSets: RefSets) =>
+        fx.git.logLines({ rev: 'HEAD', notRefSets, format: '%s' })
+      expect(subjects({ remotes: true })).toEqual(['local two', 'local one'])
+      expect(subjects({ remotes: 'origin' })).toEqual(['local two', 'local one'])
+      expect(subjects({ remotes: 'upstream' })).toEqual(['local two', 'local one', 'pushed'])
+      // With notRefs too, one `--not` covers both; a second would flip them back.
+      expect(
+        fx.git.logLines({
+          rev: 'HEAD',
+          notRefs: ['HEAD~1'],
+          notRefSets: { remotes: true },
+          format: '%s',
+        }),
+      ).toEqual(['local two'])
+    } finally {
+      fx.cleanup()
+    }
   })
 
   test('worktreeAdd / worktrees / worktreeRemove / deleteBranch', () => {
@@ -2125,7 +2256,7 @@ describe("Git — probing 'does this repo have history?'", () => {
   const at = (name: string) => new Git(join(scratch, name))
 
   beforeAll(() => {
-    scratch = realpathSync(mkdtempSync(join(tmpdir(), 'typedgit-head-probe-')))
+    scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'typedgit-head-probe-')))
     // Without its object store, `noobjects` is no longer a repository to git,
     // which then searches the parent directories. If the temp dir sits inside
     // another repository (as on some CI runners), git answers for that one.
@@ -2152,10 +2283,13 @@ describe("Git — probing 'does this repo have history?'", () => {
     )
     // A HEAD ref that is fine and an object store that is gone. A plain file
     // takes its place, so nothing can recreate the directory behind the test's
-    // back and git still finds no object store there.
+    // back and git still finds no object store there. Not on Windows: Git for
+    // Windows (2.56) took that file for the object store and read the
+    // repository as sound. There the directory is only removed, and
+    // maintenance is off above.
     const objects = join(scratch, 'noobjects', '.git', 'objects')
     rmSync(objects, { recursive: true, force: true })
-    writeFileSync(objects, '')
+    if (process.platform !== 'win32') writeFileSync(objects, '')
   })
 
   afterAll(() => {
@@ -2259,7 +2393,7 @@ describe('Git — mainCheckout and symbolicRef against real git', () => {
   })
 
   test('mainCheckout names the checkout, not the store, when the store is not <checkout>/.git', () => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'typedgit-sepdir-')))
+    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'typedgit-sepdir-')))
     try {
       const checkout = join(scratch, 'checkout')
       const store = join(scratch, 'store.git')

@@ -12,7 +12,8 @@
  * through the command seam.
  */
 
-import { realpathSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { existsSync, realpathSync } from 'node:fs'
 
 import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { sameProcess } from '@osdlc/file-lock'
@@ -68,6 +69,33 @@ export function parseLockOwner(reason: string | null): LockOwner | null {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null
   const startedAt = found[2]?.trim()
   return startedAt ? { pid, startedAt } : { pid }
+}
+
+/** This process's token on the locks it takes to keep a worktree's record through a prune. */
+const RUN_TOKEN = randomBytes(6).toString('hex')
+const HOLD = 'repo-cleaner: kept through a prune'
+
+/**
+ * The reason on a lock that keeps a worktree's record through another
+ * worktree's prune: this process's token, and its pid with the time the lock
+ * was taken, which {@link parseLockOwner} reads. A process that started later
+ * with the same pid is not its owner, so a lock left by a crash reads as stale.
+ */
+export function pruneHoldReason(now: Date = new Date()): string {
+  return `${HOLD}, run ${RUN_TOKEN} (pid ${process.pid} start ${now.toISOString()})`
+}
+
+/**
+ * Whether `reason` is a lock {@link pruneHoldReason} made in this process, left by an unlock that failed.
+ *
+ * It matches every hold this process made, including one a prune still holds.
+ * That is safe only because `removeCandidate` takes its locks and releases them
+ * in one synchronous call, so no sweep or clean of this process runs while a
+ * hold is live. Making that path async, or letting a host sweep during a
+ * clean, would let this read a live hold as stale.
+ */
+export function isOwnPruneHold(reason: string | null | undefined): boolean {
+  return reason?.startsWith(`${HOLD}, run ${RUN_TOKEN} (pid ${process.pid} `) === true
 }
 
 /** Shells that sit idle in a directory and do not make a worktree live. */
@@ -179,7 +207,22 @@ function killProbe(pid: number): boolean | undefined {
  * instant, so the repeated hour of a DST fall-back cannot read as two; `LC_ALL=C`
  * keeps the month and day names English.
  */
-const PS_ENV = { TZ: 'UTC', LC_ALL: 'C' } as const
+export const PS_ENV = { TZ: 'UTC', LC_ALL: 'C' } as const
+
+/** What Linux appends to the working directory of a process whose directory was removed. */
+const DELETED = ' (deleted)'
+
+/**
+ * The directories a working directory as lsof lists it may be: itself, and,
+ * when it ends in {@link DELETED}, the removed directory it names while no
+ * directory is there again, since a process may still sit in a directory that
+ * is gone, but not in one made later at its path.
+ */
+const cwdsOf = (cwd: string): string[] => {
+  if (!cwd.endsWith(DELETED)) return [cwd]
+  const removed = cwd.slice(0, -DELETED.length)
+  return existsSync(removed) ? [cwd] : [cwd, removed]
+}
 
 /** True when the command ran and reported an exit status. */
 const answered = (r: CommandResult): boolean => r.neverExited !== true
@@ -249,10 +292,13 @@ export function defaultProcessProbe(opts: DefaultProbeOptions = {}): ProcessProb
       try {
         roots.add(realpathSync(path))
       } catch {
-        // A directory that is gone has no holders.
+        // A directory that is gone has only the path as given: `contains` follows the links above it.
       }
       return table
-        .filter((row) => [...roots].some((root) => nodeGuard.contains(root, row.cwd)))
+        .filter((row) => {
+          const cwds = cwdsOf(row.cwd)
+          return [...roots].some((root) => cwds.some((cwd) => nodeGuard.contains(root, cwd)))
+        })
         .map(({ pid, command, hasChildren }) => ({ pid, command, hasChildren }))
     },
   }

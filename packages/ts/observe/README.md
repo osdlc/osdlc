@@ -4,6 +4,8 @@
 doing, and what it did, from plain files on disk. It is not the unscoped npm
 package `agent-session`, which is an unrelated project.
 
+Its Rust twin is the `agent-observe` crate; this package takes the matching name, `@osdlc/agent-observe`, in a later release.
+
 ## The problem
 
 A tool that runs agents starts work that runs on its own: ops and CLI
@@ -440,6 +442,14 @@ see each other's sessions must agree on them.
   Before 0.3.3 they were `engine`, `claudeFlags` and `sdlcPin`. The schemas
   read the old keys as the new ones, so an existing store loads unchanged;
   what the package writes uses the new keys.
+- **The harness's own id.** `conversationId`, on the record and on the
+  `host_attached` and `harness_session_resolved` events: the id a harness
+  gives its own resumable thread. Before 0.6 it was `harnessSessionId`. The
+  old key is not read. A record or a `host_attached` line that has it loads
+  with `conversationId: null`, and a `harness_session_resolved` line that has
+  it is skipped, with the transcript path it reported. A `record.json` on disk
+  keeps its transcript path until the session's next event rebuilds it from
+  the log.
 - **Machine id.** `m-` and 16 hex characters of a SHA-256 over the platform's
   machine UUID with the seed `sdlc-machine:` (or the hostname with the seed
   `sdlc-machine-host:` when no UUID can be read), cached in

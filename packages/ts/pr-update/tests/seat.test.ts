@@ -9,7 +9,7 @@ import type { Host, SessionRequest } from '@osdlc/agent-seat'
 
 import { prUpdateConfigSchema } from '../src/config.ts'
 import type { RepairRequest } from '../src/ports.ts'
-import { seatRepair } from '../src/repair/seat.ts'
+import { seatEnv, seatRepair } from '../src/repair/seat.ts'
 import { forwarded } from './support-signal.ts'
 
 vi.mock('@osdlc/command-seam', async (original) =>
@@ -38,7 +38,7 @@ function fakeHost(exitCode: number, available = true) {
     available: () => available,
     session: (req: SessionRequest) => {
       sessions.push(req)
-      return { exitCode, harnessSessionId: null }
+      return { exitCode, conversationId: null }
     },
   } as unknown as Host
   return { host, sessions }
@@ -52,11 +52,12 @@ describe('interactive mode', () => {
     const [binary, argv, opts] = run.mock.calls[0] as unknown as [
       string,
       string[],
-      { cwd: string; timeoutMs: number },
+      { cwd: string; timeoutMs: number; env: Record<string, string | undefined> },
     ]
     expect(binary).toBe('claude')
     expect(argv.at(-1)).toContain('repairing pull request #7')
-    expect(opts).toEqual({ cwd: '/work/tree', timeoutMs: 60_000 })
+    expect(opts).toMatchObject({ cwd: '/work/tree', timeoutMs: 60_000 })
+    expect(opts.env['GH_TOKEN']).toBe('')
   })
 
   test('a session that exits non-zero is a repair that gave up', async () => {
@@ -80,6 +81,20 @@ describe('interactive mode', () => {
   })
 })
 
+describe('seatEnv', () => {
+  test('a key list gives the seat its first key', () => {
+    expect(seatEnv('claude', { ANTHROPIC_API_KEY: 'k1,k2' })['ANTHROPIC_API_KEY']).toBe('k1')
+    expect(seatEnv('codex', { CODEX_API_KEY: ' k1\nk2' })['CODEX_API_KEY']).toBe('k1')
+  })
+
+  test('no key, or an agent with no key variable, leaves the variable alone', () => {
+    expect(Object.hasOwn(seatEnv('claude', {}), 'ANTHROPIC_API_KEY')).toBe(false)
+    expect(Object.hasOwn(seatEnv('pi', { ANTHROPIC_API_KEY: 'k1,k2' }), 'ANTHROPIC_API_KEY')).toBe(
+      false,
+    )
+  })
+})
+
 describe('terminal mode', () => {
   test('opens a waiting session without host tokens and says where to attach', async () => {
     const { host, sessions } = fakeHost(0)
@@ -94,6 +109,9 @@ describe('terminal mode', () => {
       wait: { runId: `pr-update-7-${process.pid}` },
     })
     expect(sessions[0]!.env?.GH_TOKEN).toBe('')
+    // An inherited GIT_DIR is unset (`env -u`), so the agent's git works in the worktree.
+    expect(Object.hasOwn(sessions[0]!.env ?? {}, 'GIT_DIR')).toBe(true)
+    expect(sessions[0]!.env?.['GIT_DIR']).toBeUndefined()
     expect(notice).toHaveBeenCalledWith(expect.stringContaining('tmux attach -t sd-pr-update-7-'))
   })
 

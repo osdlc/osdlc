@@ -17,17 +17,12 @@ import { makeGitFixture } from '@osdlc/typed-git/testing'
 
 import { PR_UPDATE_CONFIG_FILE, createApp, expandBareBranch, main } from '../src/cli.ts'
 import { updateCommand } from '../src/commands.ts'
-import { FIXTURE_REMOTE, fakeTools } from './support.ts'
+import { FIXTURE_REMOTE, fakeTools, isolatedEnv } from './support.ts'
 
 const dirs: string[] = []
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
 })
-
-/** An explicit environment: no ambient PR_UPDATE_CONFIG, trust state in a temp dir. */
-function isolatedEnv(root: string): Record<string, string> {
-  return { PATH: process.env.PATH ?? '', XDG_STATE_HOME: join(root, 'state') }
-}
 
 /** A repository with a github origin and, when given, a `pr-update.local.yaml`. */
 function project(local?: string): { dir: string; env: Record<string, string> } {
@@ -100,6 +95,14 @@ describe('the top level', () => {
   test('help --full documents the exit codes and examples', async () => {
     const r = await run(cwd, env, 'help', 'update', '--full')
     expect(r.code).toBe(EXIT.ok)
+    expect(r.out).toMatch(/^\s+1\s+a PR ended conflict or failed/m)
+    expect(r.out).toMatch(/^\s+2\s+the command cannot run as typed, for example: a malformed/m)
+    expect(r.out.replace(/\s+/g, ' ')).toContain(
+      'a kept worktree a discard named, or any other failure',
+    )
+    expect(r.out.match(/^\s+1\s/gm)).toHaveLength(1)
+    expect(r.out.match(/^\s+2\s/gm)).toHaveLength(1)
+    expect(r.out).not.toContain('a well-formed command failed')
     expect(r.out).toMatch(/^\s+14\s+the config file is invalid/m)
     expect(r.out).toMatch(/^\s+21\s+refused/m)
     expect(r.out).toContain('pr-update update --branch --apply')

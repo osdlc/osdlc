@@ -17,8 +17,8 @@ is the latest minor release. Upgrade to it.
 
 ## What this package runs
 
-- Each host runs its app's CLI (`tmux`, `wezterm`, `cmux`, `herdr`, `orca`,
-  `otty`, `curl`) as an argument vector through the command runner it is
+- Each host runs its app's CLI (`tmux`, `wezterm`, `cmux`, `herdr`, `hc`,
+  `herdr-app`, `orca`, `otty`, `curl`) as an argument vector through the command runner it is
   given. No shell parses the arguments, except where a host must hand one
   command line to a terminal app; that line is quoted for the target shell
   (POSIX `sh`, or PowerShell on Windows).

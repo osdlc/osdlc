@@ -68,6 +68,10 @@ export interface SectionSpan {
  * The body lines of every section in `root.sections` at `opts.depth` (default `2`). A body runs
  * from the line after its heading (`start = pos.line + 1`) to the line before the next sibling
  * at the same depth (`end = next.pos.line - 1`), or to `lineCount` for the last section.
+ *
+ * Positions count lines from the top of the source, frontmatter included, so `lineCount` is the
+ * source's line count: `tree.source.split('\n').length`. The line count of `tree.body` is short
+ * by the frontmatter's lines.
  */
 export function sectionSpans(
   root: SectionNode,

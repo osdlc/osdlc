@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.1](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.9.0...markdown-vault-fs/v0.9.1) - 2026-12-06
+
+### Other
+
+- update Cargo.toml dependencies
+
+## [0.9.0] - 2026-11-29
+
+### Changed
+
+- **Breaking:** built on `vfs-seam` 0.3, whose `Vfs` trait gains the required
+  `write_if` and `write_if_guarantee` methods. A caller passes a `vfs-seam`
+  0.3 `Vfs`; a caller's own `Vfs` implementation adds the two methods (a
+  wrapper delegates them to the backend it wraps). Nothing else changed.
+
 ## [0.8.0](https://github.com/osdlc/osdlc/compare/markdown-vault-fs/v0.7.1...markdown-vault-fs/v0.8.0) - 2026-11-21
 
 ### Other

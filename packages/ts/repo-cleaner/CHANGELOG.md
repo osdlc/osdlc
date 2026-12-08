@@ -1,5 +1,107 @@
 # @osdlc/repo-cleaner
 
+## 0.27.1
+
+### Patch Changes
+
+- Updated dependencies [9e23391]
+  - @osdlc/typed-gh@0.21.0
+
+## 0.27.0
+
+### Minor Changes
+
+- 650aea7: `removeCandidate` takes `inRun`, the repository's other worktrees in the caller's run. A `git worktree prune` for the candidate keeps their records: each one the prune would drop is locked for it and unlocked after, so each goes only by its own removal. What the prune would drop is read from git itself (`git worktree prune --dry-run --verbose`, with `LC_ALL=C`, both streams), after the locks are taken, so a record `git worktree list` does not show, one whose `gitdir` file is missing, counts too. A prune that would drop any record outside `inRun` is refused with `prune-drops-others`; this also fixes a prune of a single worktree that could drop such a record. If that dry run does not list the candidate itself, or prints a line that cannot be read, the prune is refused with the new code `prune-unreadable`. A worktree no longer registered completes as gone.
+  
+  The lock's reason names this process with a token, its pid and the time: only a lock that is still exactly as taken is taken off, a lock this process could not take off reads as stale to its next clean, and one a crashed process left reads as stale to a later process. `prunableWorktrees` is exported; it throws `PruneListUnreadable`, also exported, on a line it cannot read. A candidate an archive left out keeps its own reason code (such as `needs-allow`) rather than `not-archived`.
+- 26093d7: `removeCandidate` says why it did not complete as a code as well as text: `CandidateRemoval.reason`
+  is a `RemovalReason`, such as `{ code: 'prune-drops-others', others }` for a prune that would also
+  drop other prunable worktrees, `{ code: 'live-process', path, processes }` or
+  `{ code: 'needs-allow', missing }`, and `null` when it completed. `error` keeps the same text as
+  before. `REMOVAL_CODES` lists every code.
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+  - @osdlc/typed-gh@0.20.2
+
+## 0.26.4
+
+### Patch Changes
+
+- Updated dependencies [8614b27]
+  - @osdlc/file-lock@0.5.0
+
+## 0.26.3
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.26.2
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [cb29609]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/file-lock@0.4.1
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/typed-gh@0.20.1
+
+## 0.26.1
+
+### Patch Changes
+
+- f101563: workstation-cleaner explains its held, refused, skipped and failed states. Each plugin has a `legend` of its codes (title, what it means, what to do with the exact flag), and the core keeps an explanation on objections, held rows (`heldBecause`), detect notes, dropped rows and receipt steps (`ExplainedError`). `report` and `serve` fold each one under its row and end with a "What these mean" card. What a row tells you to type is checked against the plan: an `--allow` covers every row with that code, so a step given for one row adds a `--spare` for each other row it would run, or points to `clean -i`, and a step that would not run its row is left out. Every id, path and branch name in a step is shell-quoted (`shellQuote`), so a name such as `topic$(id>PWNED)` cannot run as a command when pasted. On macOS and Linux a word with a backslash is quoted too, since a POSIX shell drops a bare one. `legendEntry` and `shellQuote` are exported from `/plugin`.
+  
+  The terminal text is unchanged, except:
+  
+  - `clean -i` allows a protest only for the row it asked about (a yes no longer allows the same code on every ticked row). A ticked row left out because of a no is listed as `not-allowed`, in the preview and the receipt.
+  - `clean --plan <file> -i` asks about the protests as they are now, not as the saved plan saw them.
+  - A yes in `clean -i` covers only its row at delete time too: a row that gains the code while the delete prompt waits is dropped as `not-allowed` (`CleanOptions.grantedFor`).
+  - A failure that runs over several lines stays indented under its row in the receipt.
+  - The hints for a plugin left out for the home, or disabled, say that `--plugin` runs only the plugins it names, and name `plugins.<name>.outsideHome: true` first.
+  - A `needs --pick <id>` hint quotes an id that needs it.
+  
+  repo-cleaner keeps each row's advice notes on its candidates, no longer suggests `git branch <name> 000…` for a gone worktree whose commit is not known, and its README describes the untracked-files fix the right way round.
+
+## 0.26.0
+
+### Minor Changes
+
+- f75dee2: A worktree whose commits ahead could not be counted, because the base does not resolve (a remote never fetched, say) or its HEAD does not (its branch deleted), is no longer read as having none. `evidence.aheadUnknown` is set, the row carries `abandon-unmerged` and is held for review, and its reason names what did not resolve, such as `commits ahead of origin/main not known: origin/main does not resolve`.
+- b120464: A worktree whose directory is gone, and whose HEAD no local branch, tag or remote-tracking branch holds (a detached worktree with its own commits, or one whose branch was deleted), is no longer pruned by default. Its prune would leave those commits unreachable, so the row is `review` with `abandon-unmerged`, and `evidence.headOnRef` says what was found; a HEAD git cannot place is held the same way. A gone worktree on a branch that still exists, or at a commit a ref holds, is pruned as before.
+
+### Patch Changes
+
+- 93e864e: The reason of a worktree that holds work leaves out counts of zero and says one and many properly: `1 commit ahead of origin/main` instead of `0 dirty file(s), 1 commit(s) ahead of origin/main`. Submodules with unpushed work read the same way: `submodule sub (1 stash) holds work no remote has`, `unpushed work in submodules a (…), b (…)`.
+- Updated dependencies [3b7fc6b]
+  - @osdlc/typed-git@0.22.1
+
+## 0.25.0
+
+### Minor Changes
+
+- 3f34046: Export `startMs`, which reads a process start time as `ps -o lstart` prints it, and `PS_LSTART_ENV`, the environment to run that `ps` under.
+- 8be1132: `archiveCandidates` pushes one archive of a repository's candidates, and `removeCandidate` takes its answer as `archived` in place of pushing an archive per candidate. A worktree that changes after an archive that had nothing to hold is no longer removed. `mayContribute` no longer counts a worktree whose directory is gone, so `run --archive` does not refuse one for a repository with no remote.
+
+### Patch Changes
+
+- 28799e2: `holders` works out a process's working folders once per process, not once per root it is checked against.
+- ac231ce: `defaultProcessProbe().holders(path)` now counts a process whose working directory was removed, which Linux's `lsof` lists as `<path> (deleted)`, as working in `path` while nothing is at `path` again.
+- Updated dependencies [0b3fbfa]
+  - @osdlc/cli-tool@0.22.0
+
 ## 0.24.1
 
 ### Patch Changes

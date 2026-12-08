@@ -1,5 +1,47 @@
 # @osdlc/corpus-query
 
+## 0.1.11
+
+### Patch Changes
+
+- Updated dependencies [ea5311a]
+  - @osdlc/corpus-schema@0.9.0
+
+## 0.1.10
+
+### Patch Changes
+
+- Updated dependencies [2e6ae37]
+  - @osdlc/corpus-schema@0.8.0
+
+## 0.1.9
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.1.8
+
+### Patch Changes
+
+- Updated dependencies [0a7762c]
+  - @osdlc/corpus-schema@0.7.0
+
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+  - @osdlc/cli-tool@0.23.0
+
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/cli-tool@0.22.0
+
 ## 0.1.5
 
 ### Patch Changes

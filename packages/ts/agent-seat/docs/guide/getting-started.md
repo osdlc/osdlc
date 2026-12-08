@@ -27,8 +27,12 @@ WezTerm; only the `harness` and `binary` fields change.
 | `terminal` | Run any command in a new visible terminal |
 | `send` | Type text into a session that is already open |
 | `find` | List the sessions open in a directory |
+| `list` | List every session the host shows, in any directory |
 | `focus` | Bring a session to the front |
+| `focusResult` | The same, with the reason when it could not (use `tryFocus`) |
+| `canFocus` | Whether a session can be brought to the front, moving nothing (use `checkFocus`) |
 | `capture` | Read what a session's screen shows |
+| `interrupt` | Stop what a session is doing, leaving it open |
 | `close` | Close a session's pane |
 | `openWorkspace` | Open a project in the app first (JetBrains) |
 
@@ -68,7 +72,7 @@ const tmux = hosts.tmux
 if (!supportsPlatform(tmux)) throw new Error('tmux does not run here')
 if (!tmux.available()) throw new Error('tmux is not installed')
 
-const { exitCode, harnessSessionId } = requirePart(tmux, 'session')({
+const { exitCode, conversationId } = requirePart(tmux, 'session')({
   cwd: '/work/my-repo',
   harness: 'claude',
   binary: 'claude',
@@ -86,7 +90,7 @@ What happens:
 2. It opens a detached tmux session in `/work/my-repo` running that command, and
    returns at once with `exitCode` 0. Only the `terminal` host blocks until the
    agent exits, because it runs in your own terminal.
-3. `harnessSessionId` is the agent's own session id when the harness exposes one
+3. `conversationId` is the agent's own session id when the harness exposes one
    (codex writes it to a file the host can find). It is `null` otherwise.
 
 `supportsPlatform(host)` says whether the host runs on this operating system at
@@ -119,8 +123,10 @@ A branch on `name === 'tmux'` breaks when the next host is added.
 
 ## Next
 
-- [Working with open sessions](./sessions.md): send, find, focus, capture and
-  close, and what a send receipt means.
+- [Working with open sessions](./sessions.md): send, find, list, focus, capture
+  and close, and what a send receipt means.
+- [Harness processes](./processes.md): every harness running on the machine,
+  whatever started it.
 - [Hosts](./hosts.md): what each host needs and how it behaves.
 - [Testing](./testing.md): drive a host with a fake command runner, or use a fake
   host.

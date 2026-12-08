@@ -77,7 +77,10 @@ same meaning under `with:` overrides a variable.
 
 Secrets: `PR_UPDATE_APP_PRIVATE_KEY` (required) is the App's private key, and
 `ANTHROPIC_API_KEY` is the key for the claude repair; without it a conflict is
-left for a person. `secrets: inherit` passes both, from the repository, the
+left for a person. It may hold several keys separated by commas, spaces or
+newlines, the same list the claude-pr action takes: pr-update tries them in
+order and passes over, for the rest of the run, one that is rejected or out of
+credit, with a warning that names it by position. `secrets: inherit` passes both, from the repository, the
 organization, or the environment named by `PR_UPDATE_ENVIRONMENT`. It works
 only inside one organization or enterprise; a repository elsewhere passes them
 by name:
@@ -156,8 +159,8 @@ git identity: the action pushes merge commits from that checkout.
 | Input                    | Default               | Meaning                                                                                                              |
 | ------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `github-token`           | required              | GitHub App token that pushes, labels and comments (see Token).                                                       |
-| `anthropic-api-key`      | none                  | Key for the claude repair. Empty means no repair.                                                                    |
-| `pr-update-version`      | `0.9.9`               | Exact `@osdlc/pr-update` version.                                                                                    |
+| `anthropic-api-key`      | none                  | Key for the claude repair, or several (see Secrets). Empty means no repair.                                          |
+| `pr-update-version`      | `0.21.0`              | Exact `@osdlc/pr-update` version.                                                                                    |
 | `pr`                     | none                  | One PR number. Ignores the skip label and draft setting for it, and posts a summary comment on it.                   |
 | `strategy`               | `merge`               | `merge` or `rebase`. Merge never needs a force-push.                                                                 |
 | `repair-agent`           | `claude`              | `claude`, `codex`, `cursor`, `pi`, or empty for no repair. claude is installed with [agent-setup](../agent-setup/). |
@@ -170,7 +173,7 @@ git identity: the action pushes merge commits from that checkout.
 | `include-bots`           | `false`               | Update PRs authored by a bot. A PR named by `pr` is updated either way.                                              |
 | `dry-run`                | `false`               | Measure and report; push, label and comment nothing.                                                                 |
 | `fail-on-conflict`       | `false`               | Fail the step when a PR ended conflict or failed (see Exit policy).                                                  |
-| `cache-attempts`         | `true`                | Persist `.pr-update/attempts` between runs with actions/cache.                                                       |
+| `cache-attempts`         | `true`                | Persist pr-update's failed-attempt record between runs with actions/cache.                                           |
 | `extra-args`             | none                  | Extra `pr-update update` arguments, for example `--retry-failed`.                                                    |
 
 Outputs: `report-path` (the pr-update JSON report), and the counts `updated`,
@@ -206,7 +209,8 @@ CI on the PR checks what was pushed.
 
 ## Conflicts
 
-1. pr-update tries git `rerere`, the lockfile rule and project `resolvers`.
+1. pr-update tries the lockfile rule and project `resolvers`. (It uses git's
+   `rerere` only in a managed clone, and the action's checkout is not one.)
 2. If a conflict is left and repair is on, `--repair-agent` runs the agent once
    in the merge worktree, with `repair-timeout-seconds` (written to a config
    file named by `PR_UPDATE_CONFIG`, which replaces any `pr-update.yaml` in the
@@ -221,7 +225,7 @@ CI on the PR checks what was pushed.
    agent's note, a link to the merge commit and the resolution as `git show
    --remerge-diff` output in a collapsed block (cut at 300 lines; `git show
    --stat` where remerge-diff is unavailable), ending `<!-- pr-update: repaired
-   head=<merge sha> -->`. Conflicts cleared by rerere, the lockfile rule,
+   head=<merge sha> -->`. Conflicts cleared by the lockfile rule,
    resolvers or generators, and clean updates, stay silent.
 5. When the PR later ends `updated` or `up-to-date`, the label is removed.
 
@@ -232,8 +236,15 @@ conflicted PR from being repaired again.
 
 ### The failed-attempt record
 
-pr-update writes `.pr-update/attempts/` (one file per repo, head and base
-branch, written atomically) for each PR that ends `conflict` or `failed`. The
+pr-update writes a record (one file per repo, head and base branch, written
+atomically) for each PR that ends `conflict` or `failed`: in `.pr-update/attempts/`
+for pr-update 0.17 and earlier, and in `attempts/` in its state directory after.
+The action points that state directory at `$RUNNER_TEMP/pr-update-state`
+(`OSDLC_STATE_DIR`) and caches both places. When no entry saved with both is
+found, it restores the newest one saved by an earlier version of the action,
+with `.pr-update/attempts` alone. A pr-update after 0.17 does not read
+`.pr-update/attempts`, so the first run after moving `pr-update-version` past
+0.17 starts with no record. The
 next run skips that PR, and spends no agent tokens on it, until its head or
 base sha changes. The action restores the directory with `actions/cache/restore`
 and saves it with `actions/cache/save` under `pr-update-attempts-<run id>-<attempt>`

@@ -1,5 +1,38 @@
 # @osdlc/typed-gh
 
+## 0.21.0
+
+### Minor Changes
+
+- 9e23391: `api` and `graphql` with `paginate` no longer pass `--slurp`, so they work with gh
+  older than 2.48, such as Debian's and Ubuntu's packages. New: `parseJsonPages`
+  reads what `gh api --paginate` prints. A gh that lacks a flag, command or
+  `--json` field now fails with a message that says it may be too old. Results are
+  unchanged, with one exception: under gh 2.45 and later, a paginated REST call
+  that fails after some pages returns `body: null` with `malformed: true`. A test
+  fake that printed the `--slurp` shape, one array of pages, must print the pages
+  one after another.
+
+## 0.20.2
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+
+## 0.20.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+
 ## 0.20.0
 
 ### Minor Changes

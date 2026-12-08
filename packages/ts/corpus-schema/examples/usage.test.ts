@@ -30,11 +30,16 @@ import {
   type LoadedCorpus,
   type LoadOptions,
   markdownLink,
+  type MigrateReport,
+  migrateCorpus,
+  newRecord,
+  type NewRecordOptions,
   npmPackageUrl,
   type PackageUrl,
   packageUrl,
   type RecordLink,
   type RecordReference,
+  recordSkeleton,
   recordsOf,
   type RecordTarget,
   type RefForm,
@@ -62,7 +67,7 @@ describe('reading a corpus', () => {
   test('the README example runs: it finds every corpus under a folder and reports its problems', async () => {
     put('Data/reading-list/reading-list.corpus-schema.md', '---\ncorpus-schema: 0\n---\n')
     put(
-      'Data/reading-list/books/books.schema.yaml',
+      'Data/reading-list/_schema/books/books.schema.yaml',
       'type: object\nrequired: [author]\nproperties:\n  author: { type: string }\n',
     )
     put('Data/reading-list/books/Dune.md', '---\nauthor: Frank Herbert\n---\n')
@@ -88,14 +93,14 @@ describe('reading a corpus', () => {
       '---\ncorpus-schema: 0\nlevel: 2\n---\n',
     )
     put(
-      'Data/node_modules/acme-books/corpus/books/books.schema.yaml',
-      'type: object\nrequired: [author]\n',
+      'Data/node_modules/acme-books/corpus/_schema/books/books.schema.yaml',
+      'x-abstract: true\ntype: object\nrequired: [author]\n',
     )
     put(
       'Data/shelf/shelf.corpus-schema.md',
       '---\ncorpus-schema: 0\nlevel: 2\nextends:\n  lib: acme-books\n---\n',
     )
-    put('Data/shelf/novels/novels.schema.yaml', 'x-extends: lib/books\n')
+    put('Data/shelf/_schema/novels/novels.schema.yaml', 'x-extends: lib/books\n')
     put('Data/shelf/novels/Emma.md', '---\ntitle: Emma\n---\n')
 
     const readme = readFileSync(join(import.meta.dirname, '../README.md'), 'utf8')
@@ -128,7 +133,7 @@ describe('reading a corpus', () => {
 
   test('a report holds each valid record and its file, by type and id', () => {
     put('c/c.corpus-schema.md', '---\ncorpus-schema: 0\n---\n')
-    put('c/books/books.schema.md', '')
+    put('c/_schema/books/books.schema.md', '')
     put('c/books/sf/Dune.md', '---\nauthor: Frank Herbert\n---\n')
 
     const report = validateCorpus(join(dir, 'c'))
@@ -145,10 +150,38 @@ describe('reading a corpus', () => {
   })
 })
 
+describe('moving a corpus to the _schema layout', () => {
+  test('migrateCorpus moves each schema file, keeps links pointing where they did, and marks a type with no records', () => {
+    put('c/c.corpus-schema.md', '---\ncorpus-schema: 0\n---\nSee [books](books/books.schema.md).\n')
+    put('c/books/books.schema.md', '---\ntype: object\n---\nSuch as [Emma](Emma.md).\n')
+    put('c/books/Emma.md', '---\ntitle: Emma\n---\n')
+    put('c/shelves/shelves.schema.yaml', 'type: object\n')
+
+    const report: MigrateReport = migrateCorpus(join(dir, 'c'))
+    expect(report.errors).toEqual([])
+    expect(report.moved).toEqual([
+      { from: 'books/books.schema.md', to: '_schema/books/books.schema.md' },
+      { from: 'shelves/shelves.schema.yaml', to: '_schema/shelves/shelves.schema.yaml' },
+    ])
+    expect(report.rewritten).toEqual(['_schema/books/books.schema.md', 'c.corpus-schema.md'])
+    expect(report.abstract).toEqual(['_schema/shelves/shelves.schema.yaml'])
+    expect(readFileSync(join(dir, 'c/_schema/books/books.schema.md'), 'utf8')).toContain(
+      '[Emma](../../books/Emma.md)',
+    )
+    expect(readFileSync(join(dir, 'c/_schema/shelves/shelves.schema.yaml'), 'utf8')).toBe(
+      'x-abstract: true\ntype: object\n',
+    )
+    expect(validateCorpus(join(dir, 'c')).errors).toEqual([])
+  })
+})
+
 describe('extends, references and uses', () => {
   test('a corpus builds on a profile type, links to a referenced record and syncs its copy', () => {
     put('profile/profile.corpus-schema.md', '---\ncorpus-schema: 0\nlevel: 2\n---\n')
-    put('profile/principles/principles.schema.yaml', 'type: object\nrequired: [statement]\n')
+    put(
+      'profile/_schema/principles/principles.schema.yaml',
+      'x-abstract: true\ntype: object\nrequired: [statement]\n',
+    )
     put(
       'org/org.corpus-schema.md',
       '---\ncorpus-schema: 0\nlevel: 2\nextends:\n  p: ../profile\nuses: [p/principles]\n---\n',
@@ -158,7 +191,7 @@ describe('extends, references and uses', () => {
       'team/team.corpus-schema.md',
       '---\ncorpus-schema: 0\nlevel: 2\nextends:\n  p: ../profile\nreferences:\n  org: ../org\n---\n',
     )
-    put('team/rules/rules.schema.yaml', 'x-extends: p/principles\n')
+    put('team/_schema/rules/rules.schema.yaml', 'x-extends: p/principles\n')
     put(
       'team/rules/Review Kindly.md',
       '---\nstatement: Review with care.\n---\nFollows [Be Kind](../_references/org/principles/Be%20Kind.md).\n',
@@ -189,10 +222,10 @@ describe('loading a corpus as data', () => {
   /** A reading list: authors, and books that name their author and link to other books. */
   const readingList = (): string => {
     put('list/list.corpus-schema.md', '---\ncorpus-schema: 0\nformats: [md, yaml]\n---\n')
-    put('list/authors/authors.schema.yaml', 'title: Author\ntype: object\n')
+    put('list/_schema/authors/authors.schema.yaml', 'title: Author\ntype: object\n')
     put('list/authors/Frank Herbert.yaml', 'born: 1920\n')
     put(
-      'list/books/books.schema.yaml',
+      'list/_schema/books/books.schema.yaml',
       'required: [author]\nproperties:\n  author: { x-ref: authors, x-ref-form: id }\n  title: { type: string }\n',
     )
     put('list/books/Dune.md', '---\nauthor: Frank Herbert\n---\nThe first one.\n')
@@ -285,11 +318,11 @@ describe('loading a corpus as data', () => {
 
   test('a referenced corpus is in the model, by the prefix that names it', () => {
     put('org/org.corpus-schema.md', '---\ncorpus-schema: 0\n---\n')
-    put('org/principles/principles.schema.yaml', 'type: object\n')
+    put('org/_schema/principles/principles.schema.yaml', 'type: object\n')
     put('org/principles/Be Kind.md', '')
     put('team/team.corpus-schema.md', '---\ncorpus-schema: 0\nreferences:\n  org: ../org\n---\n')
     put(
-      'team/rules/rules.schema.yaml',
+      'team/_schema/rules/rules.schema.yaml',
       'properties:\n  follows: { x-ref: org/principles, x-ref-form: id }\n',
     )
     put('team/rules/Review Kindly.md', '---\nfollows: Be Kind\n---\n')
@@ -313,5 +346,20 @@ describe('writing records', () => {
     expect(markdownLink('Claude Code', '../harnesses/Claude Code.md')).toBe(
       '[Claude Code](../harnesses/Claude%20Code.md)',
     )
+  })
+
+  test('a record skeleton is built from the type, and newRecord writes one valid record', () => {
+    put('c/c.corpus-schema.md', '---\ncorpus-schema: 0\n---\n')
+    put(
+      'c/_schema/claims/claims.schema.yaml',
+      'type: object\nrequired: [status, strength]\nproperties:\n  status: { enum: [draft, accepted] }\n  strength: { type: integer, default: 2 }\n',
+    )
+    expect(recordSkeleton(join(dir, 'c'), 'claims')).toEqual({
+      status: '<draft | accepted>',
+      strength: 2,
+    })
+    const options: NewRecordOptions = { values: { status: 'accepted' } }
+    expect(newRecord(join(dir, 'c'), 'claims', 'C-1', options)).toBe('claims/C-1.md')
+    expect(validateCorpus(join(dir, 'c')).errors).toEqual([])
   })
 })

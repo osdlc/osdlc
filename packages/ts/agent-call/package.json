@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/agent-call",
-  "version": "0.15.0",
+  "version": "0.19.0",
   "description": "One canonical call spec for headless coding-agent CLIs. Declare prompt, permissions, context, output shape once; best-effort translate to claude/codex/antigravity/opencode/copilot/pi/qwen/droid/cursor/deepseek invocations; normalize results and conversations for post-facto analysis.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -68,7 +68,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "oxlint .",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
+    "conformance:write": "node tests/conformance-write.ts"
   },
   "dependencies": {
     "@osdlc/command-seam": "workspace:^",

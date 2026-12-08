@@ -6,8 +6,10 @@
 import { describe, expect, test } from 'vitest'
 
 import * as root from '../src/index.ts'
+import * as harnesses from '../src/harnesses.ts'
 import * as locations from '../src/locations.ts'
 import * as model from '../src/model/index.ts'
+import * as which from '../src/which.ts'
 
 const LOCATION_EXPORTS = [
   'LOCATIONS',
@@ -53,6 +55,8 @@ describe('public exports', () => {
         'codexHookHash',
         'snakeEvent',
         'which',
+        'harnessOfCommand',
+        'processRecordPath',
         // report schemas
         'ArtifactSchema',
         'AuthSchema',
@@ -77,8 +81,20 @@ describe('public exports', () => {
     )
   })
 
+  test('./harnesses', () => {
+    expect(Object.keys(harnesses).sort()).toEqual([
+      'BUILTIN_HARNESSES',
+      'HARNESS_ALIASES',
+      'harnessId',
+    ])
+  })
+
   test('./locations', () => {
     expect(Object.keys(locations).sort()).toEqual([...LOCATION_EXPORTS].sort())
+  })
+
+  test('./which', () => {
+    expect(Object.keys(which)).toEqual(['which'])
   })
 
   test('./model', () => {

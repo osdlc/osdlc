@@ -38,13 +38,14 @@ function clients(result: CommandResult, target: { repo?: string; hostname?: stri
   }
 }
 
-const ok = (body: unknown): CommandResult => ({
+/** What `gh api graphql --paginate` prints: each page after the last. */
+const paged = (pages: unknown[]): CommandResult => ({
   exitCode: 0,
-  stdout: JSON.stringify(body),
+  stdout: pages.map((p) => JSON.stringify(p)).join(''),
   stderr: '',
 })
 
-/** One `--slurp`ed page's `data` with these timeline nodes and review threads. */
+/** One page with these timeline nodes and review threads. */
 const page = (nodes: unknown[], threads: unknown[] = []) => ({
   data: {
     repository: {
@@ -171,7 +172,7 @@ function variables(argv: readonly string[]): Record<string, string> {
 describe('the prActivity verb', () => {
   test('pages through timelineItems over GraphQL, read-only', () => {
     const verb = prActivity(7)
-    expect(verb.argv.slice(0, 4)).toEqual(['api', 'graphql', '--paginate', '--slurp'])
+    expect(verb.argv.slice(0, 4)).toEqual(['api', 'graphql', '--paginate', '-F'])
     expect(verb.readOnly).toBe(true)
     expect(verb.checked).toBe(false)
     const vars = variables(verb.argv)
@@ -260,7 +261,7 @@ describe('the prActivity verb', () => {
 })
 
 describe('reading the timeline', () => {
-  const all = prActivity(7).parse(ok([page([comment, review, commit]), page(events)]))
+  const all = prActivity(7).parse(paged([page([comment, review, commit]), page(events)]))
 
   test('every kind, in timeline order across pages, each review before its comments', () => {
     expect(all?.truncated).toBe(false)
@@ -345,7 +346,7 @@ describe('reading the timeline', () => {
 
   test('a field GitHub left out gets its "not known" value', () => {
     const bare = prActivity(7).parse(
-      ok([
+      paged([
         page([
           { __typename: 'PullRequestReview', id: 'PRR_2', comments: { nodes: [{ id: 'PRRC_3' }] } },
           { __typename: 'PullRequestCommit', id: 'PURC_2', commit: { oid: 'aaa' } },
@@ -398,7 +399,7 @@ describe('reading the timeline', () => {
 
   test('a pending review has no time yet', () => {
     const pending = { ...review, state: 'PENDING', submittedAt: null }
-    expect(prActivity(7).parse(ok([page([pending])]))?.rows[0]).toMatchObject({
+    expect(prActivity(7).parse(paged([page([pending])]))?.rows[0]).toMatchObject({
       kind: 'review',
       state: 'PENDING',
       at: null,
@@ -407,7 +408,7 @@ describe('reading the timeline', () => {
 
   test('a review with more inline comments than were read is truncated', () => {
     const many = { ...review, comments: { ...review.comments, totalCount: 101 } }
-    const read = prActivity(7).parse(ok([page([comment]), page([many])]))
+    const read = prActivity(7).parse(paged([page([comment]), page([many])]))
     expect(read?.truncated).toBe(true)
     expect(read?.rows).toHaveLength(4)
   })
@@ -417,7 +418,7 @@ describe('reading the timeline', () => {
     const labeled = { __typename: 'LabeledEvent' }
     expect(
       prActivity(7)
-        .parse(ok([page([labeled, comment])]))
+        .parse(paged([page([labeled, comment])]))
         ?.rows.map((r) => r.id),
     ).toEqual(['IC_1'])
   })
@@ -451,7 +452,7 @@ describe('reading the timeline', () => {
         nodes: [{ ...inline, pullRequestReview: review }, reply],
       },
     }
-    const read = prActivity(7).parse(ok([page([comment, review, commit], [thread])]))
+    const read = prActivity(7).parse(paged([page([comment, review, commit], [thread])]))
 
     test('comes from the threads, placed by time', () => {
       expect(read?.rows.map((r) => [r.kind, r.id])).toEqual([
@@ -478,12 +479,12 @@ describe('reading the timeline', () => {
     })
 
     test('is read from the first page only', () => {
-      const twice = prActivity(7).parse(ok([page([review], [thread]), page([commit], [thread])]))
+      const twice = prActivity(7).parse(paged([page([review], [thread]), page([commit], [thread])]))
       expect(twice?.rows.filter((r) => r.id === 'PRRC_9')).toHaveLength(1)
     })
 
     test('is kept with since only when it is at or after since', () => {
-      const answer = ok([page([], [thread])])
+      const answer = paged([page([], [thread])])
       const ids = (since: string) =>
         prActivity(7, { since })
           .parse(answer)
@@ -497,8 +498,8 @@ describe('reading the timeline', () => {
       const long = { comments: { ...thread.comments, totalCount: 101 } }
       const wide = page([])
       wide.data.repository.pullRequest.reviewThreads = many
-      expect(prActivity(7).parse(ok([wide]))?.truncated).toBe(true)
-      expect(prActivity(7).parse(ok([page([], [long])]))?.truncated).toBe(true)
+      expect(prActivity(7).parse(paged([wide]))?.truncated).toBe(true)
+      expect(prActivity(7).parse(paged([page([], [long])]))?.truncated).toBe(true)
     })
 
     test.each([
@@ -509,12 +510,12 @@ describe('reading the timeline', () => {
       ],
       ['a thread comment with no id', [{ comments: { nodes: [{ ...reply, id: undefined }] } }]],
     ])('%s is no answer', (_name, threads) => {
-      expect(prActivity(7).parse(ok([page([comment], threads)]))).toBeNull()
+      expect(prActivity(7).parse(paged([page([comment], threads)]))).toBeNull()
     })
   })
 
   test('no activity is an empty list, not null', () => {
-    expect(prActivity(7).parse(ok([page([])]))).toEqual({ rows: [], truncated: false })
+    expect(prActivity(7).parse(paged([page([])]))).toEqual({ rows: [], truncated: false })
   })
 
   test.each([
@@ -528,13 +529,12 @@ describe('reading the timeline', () => {
     ['a commit with no oid', [page([{ ...commit, commit: { committedDate: 'x' } }])]],
     ['a review with no comment list', [page([{ ...review, comments: null }])]],
     ['an inline comment with no id', [page([{ ...review, comments: { nodes: [{ body: 'x' }] } }])]],
-    ['an answer that is not a list of pages', page([comment])],
     [
       'a first page without review threads',
       [{ data: { repository: { pullRequest: { timelineItems: { nodes: [comment] } } } } }],
     ],
   ])('%s is no answer', (_name, body) => {
-    expect(prActivity(7).parse(ok(body))).toBeNull()
+    expect(prActivity(7).parse(paged(body))).toBeNull()
   })
 
   test('a failed call is null', () => {
@@ -543,7 +543,7 @@ describe('reading the timeline', () => {
 })
 
 describe('prActivity on the clients', () => {
-  const answer = ok([page([comment])])
+  const answer = paged([page([comment])])
 
   test('both clients run the verb and return the list', async () => {
     const f = clients(answer, { repo: 'acme/widgets' })
@@ -594,7 +594,7 @@ describe('prActivity on the clients', () => {
   })
 
   test('an answer that cannot be read whole throws unreadable', async () => {
-    const f = clients(ok([page([comment]), { data: {} }]))
+    const f = clients(paged([page([comment]), { data: {} }]))
     const tried = f.gh.try.prActivity(7)
     expect(tried.ok === false && tried.error.kind).toBe('unreadable')
     const atried = await f.agh.try.prActivity(7)
@@ -609,7 +609,7 @@ describe('prActivity on the clients', () => {
   })
 
   test('narrowing on kind reaches the fields of that kind', () => {
-    const rows: PrActivityItem[] = clients(ok([page([review])])).gh.prActivity(7)?.rows ?? []
+    const rows: PrActivityItem[] = clients(paged([page([review])])).gh.prActivity(7)?.rows ?? []
     const paths = rows.flatMap((r) => (r.kind === 'review-comment' ? [r.path] : []))
     expect(paths).toEqual(['src/fetch.ts', 'src/fetch.ts'])
   })

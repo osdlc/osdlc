@@ -1,0 +1,54 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.19.0",
+  "sections": {
+    "call_agent_refusal": {
+      "description": "callAgent refuses a spec before it plans or spawns anything.",
+      "cases": [
+        {
+          "name": "claude: maxOutputBytes 0",
+          "input": {
+            "agent": "claude",
+            "spec": {
+              "prompt": "p",
+              "maxOutputBytes": 0
+            }
+          },
+          "error": {
+            "kind": "invalid_max_output_bytes",
+            "message": "maxOutputBytes must be a positive number or Infinity, got 0"
+          }
+        },
+        {
+          "name": "codex: maxOutputBytes 0",
+          "input": {
+            "agent": "codex",
+            "spec": {
+              "prompt": "p",
+              "maxOutputBytes": 0
+            }
+          },
+          "error": {
+            "kind": "invalid_max_output_bytes",
+            "message": "maxOutputBytes must be a positive number or Infinity, got 0"
+          }
+        },
+        {
+          "name": "cursor: maxOutputBytes 0",
+          "input": {
+            "agent": "cursor",
+            "spec": {
+              "prompt": "p",
+              "maxOutputBytes": 0
+            }
+          },
+          "error": {
+            "kind": "invalid_max_output_bytes",
+            "message": "maxOutputBytes must be a positive number or Infinity, got 0"
+          }
+        }
+      ]
+    }
+  }
+}

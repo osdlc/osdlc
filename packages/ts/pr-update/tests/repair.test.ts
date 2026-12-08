@@ -8,11 +8,15 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import type { AgentResult } from '@osdlc/agent-call'
 
+import { KeyRing } from '@osdlc/agent-call'
+
 import {
   REPAIR_AGENTS,
+  REPAIR_KEY_VARS,
   agentRepair,
   planRepair,
   repairCallSpec,
+  repairKeyRing,
   type CallAgent,
 } from '../src/repair/agents.ts'
 import { repairPrompt } from '../src/repair/prompt.ts'
@@ -121,6 +125,12 @@ describe('the presets, planned and not run', () => {
     expect(planRepair('codex', request()).argv).not.toContain('--setting-sources')
   })
 
+  test("the agent inherits none of git's repository variables, such as a hook's GIT_DIR", () => {
+    expect(repairCallSpec(request()).unsetEnv).toEqual(
+      expect.arrayContaining(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']),
+    )
+  })
+
   test('no model and no timeout leave both unset', () => {
     const spec = repairCallSpec(request())
     expect(spec.model).toBeUndefined()
@@ -177,6 +187,127 @@ describe('agentRepair result mapping', () => {
     const res = await repair(request())
     expect(res.ok).toBe(false)
     expect(res.note).toContain('cannot plan')
+  })
+})
+
+describe('agentRepair with several API keys', () => {
+  /** A fake agent: `bad` is rejected, `spent` is out of credit, any other key works. */
+  const keyed = () => {
+    const used: (string | undefined)[] = []
+    const fake: CallAgent = async (_adapter, spec) => {
+      const key = spec.env?.['ANTHROPIC_API_KEY']
+      used.push(key)
+      if (key === 'bad' || key === 'spent') {
+        return {
+          ok: false,
+          text: 'Invalid API key · Fix external API key',
+          error: {
+            reason: 'nonzero-exit',
+            detail: 'exit 1',
+            cause: { kind: key === 'bad' ? 'auth' : 'quota' },
+          },
+        } as AgentResult
+      }
+      return { ok: true, text: `fixed with ${key}` } as AgentResult
+    }
+    return { fake, used }
+  }
+
+  test('the key variable is read as a list, and pi has none', () => {
+    expect(REPAIR_KEY_VARS).toEqual({
+      claude: 'ANTHROPIC_API_KEY',
+      codex: 'CODEX_API_KEY',
+      cursor: 'CURSOR_API_KEY',
+    })
+    const ring = repairKeyRing('claude', { ANTHROPIC_API_KEY: ' k1, k2\n' })
+    expect(ring?.variable).toBe('ANTHROPIC_API_KEY')
+    expect(ring?.size).toBe(2)
+    expect(repairKeyRing('claude', { ANTHROPIC_API_KEY: ' ' })).toBeNull()
+    expect(repairKeyRing('claude', {})).toBeNull()
+    expect(repairKeyRing('pi', { ANTHROPIC_API_KEY: 'k1' })).toBeNull()
+  })
+
+  test('a dead key is passed over with a notice, and not tried on the next repair', async () => {
+    const { fake, used } = keyed()
+    const notices: string[] = []
+    const repair = agentRepair(
+      'claude',
+      {
+        keys: new KeyRing('ANTHROPIC_API_KEY', ['bad', 'spent', 'good']),
+        notice: (l) => notices.push(l),
+      },
+      fake,
+    )
+    expect(await repair(request())).toEqual({ ok: true, note: 'fixed with good' })
+    expect(await repair(request())).toEqual({ ok: true, note: 'fixed with good' })
+    expect(used).toEqual(['bad', 'spent', 'good', 'good'])
+    expect(notices).toEqual([
+      'repair (claude): key 1 in ANTHROPIC_API_KEY failed authentication; remove it from the secret',
+      'repair (claude): key 2 in ANTHROPIC_API_KEY is out of credit or quota',
+    ])
+    // The keys themselves are never shown.
+    expect(notices.join('\n')).not.toMatch(/bad|spent|good/)
+  })
+
+  test('every key dead: the note says so, and later repairs run nothing', async () => {
+    const { fake, used } = keyed()
+    const repair = agentRepair(
+      'claude',
+      { keys: new KeyRing('ANTHROPIC_API_KEY', ['bad', 'spent']) },
+      fake,
+    )
+    const first = await repair(request())
+    expect(first).toEqual({
+      ok: false,
+      note: 'claude: no key in ANTHROPIC_API_KEY works: 1 failed authentication, 1 out of credit or quota',
+    })
+    expect(await repair(request())).toEqual(first)
+    expect(used).toEqual(['bad', 'spent'])
+  })
+
+  test('one key that is rejected is named as the key', async () => {
+    const { fake } = keyed()
+    const repair = agentRepair('claude', { keys: new KeyRing('ANTHROPIC_API_KEY', ['bad']) }, fake)
+    expect(await repair(request())).toEqual({
+      ok: false,
+      note: 'claude: the key in ANTHROPIC_API_KEY failed authentication',
+    })
+  })
+
+  test('all keys rejected, or all out of credit', async () => {
+    const { fake } = keyed()
+    const auth = agentRepair(
+      'claude',
+      { keys: new KeyRing('ANTHROPIC_API_KEY', ['bad', 'bad']) },
+      fake,
+    )
+    expect((await auth(request())).note).toBe(
+      'claude: all 2 keys in ANTHROPIC_API_KEY failed authentication',
+    )
+    const quota = agentRepair(
+      'claude',
+      { keys: new KeyRing('ANTHROPIC_API_KEY', ['spent', 'spent']) },
+      fake,
+    )
+    expect((await quota(request())).note).toBe(
+      'claude: all 2 keys in ANTHROPIC_API_KEY are out of credit or quota',
+    )
+  })
+
+  test('a run that succeeded is ok even if a repair beside it used up the ring', async () => {
+    const ring = new KeyRing('ANTHROPIC_API_KEY', ['good'])
+    const repair = agentRepair('claude', { keys: ring }, async () => {
+      // Another repair, running at the same time, finds the same key out of credit.
+      ring.retire(1, 'quota')
+      return { ok: true, text: 'fixed' } as AgentResult
+    })
+    expect(await repair(request())).toEqual({ ok: true, note: 'fixed' })
+  })
+
+  test('with no ring the spec is passed on with no key of its own', async () => {
+    const { fake, used } = keyed()
+    await agentRepair('claude', { keys: null }, fake)(request())
+    expect(used).toEqual([undefined])
   })
 })
 

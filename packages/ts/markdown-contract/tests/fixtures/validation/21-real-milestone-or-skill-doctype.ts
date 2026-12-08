@@ -46,9 +46,7 @@ const v21: ValidationFixture = {
     {
       label: 'fail — status open/wip off-enum; ## Deliverables dropped',
       source: loadCorpusSource('./21-real-milestone-or-skill-doctype.fail.md'),
-      // Golden note — structure/section-missing localizes to the first body heading (## Goal,
-      // line 9) — the engine's established structure-plane behavior (see fixtures 01/14b/18b).
-      // The example guessed line 1; the canonical engine line is the first body heading.
+      // structure/section-missing has no line: a missing section has none of its own.
       findings: loadExpected('./21-real-milestone-or-skill-doctype.fail.expected.json'),
     },
   ],

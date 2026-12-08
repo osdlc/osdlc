@@ -576,7 +576,15 @@ A **verdict** is what the sweep concluded about a row:
 | `keep` | Structural (the default branch, the current checkout, the primary worktree), or in use (an open pull request) | Never deletes a structural row; deletes one in use only when picked and `confirm-open-pr` is allowed |
 
 The report shows `prune` for a `delete` row whose worktree directory is
-already gone: only the stale record goes.
+already gone: only the stale record goes. The record holds the worktree's
+HEAD, so one on a branch that still exists, or at a commit a local branch, a
+tag or a remote-tracking branch holds, is a `delete`. A detached one with its
+own commits would leave its HEAD on no ref: its prune is a `review` that
+carries `abandon-unmerged`, and `evidence.headOnRef` is `false`. One whose
+HEAD git cannot place (`null`) is held the same way. So is one whose branch
+was deleted: git then names no commit for it (it lists an all-zero id), so the
+row says its last commit is not known and names no `git branch` command to
+restore it; its note says where the commit may still be found.
 
 A **risk** is what deleting a row would lose. Each row lists its risks, and
 you approve them by name with `--allow`:
@@ -705,7 +713,13 @@ Everything else is held back. A branch that is neither merged nor an ancestor
 is `review` with the reasons spelled out, not a guess. A worktree
 holding uncommitted or unpushed work is never proposed for removal whatever
 else is true of it — losing an hour of someone's work costs more than any
-amount of clutter.
+amount of clutter. A worktree's commits are counted against its upstream, else
+`<remote>/<default>`; when that does not resolve (a remote never fetched), or
+the worktree's HEAD does not (its branch deleted), the count is not known,
+which is not none: `evidence.aheadUnknown` is set, the reason names what did
+not resolve, and the row carries `abandon-unmerged`. Untracked files are counted
+even where `status.showUntrackedFiles=no` would hide them: the sweep runs `git
+status --untracked-files=normal`, since `git worktree remove` deletes them.
 
 A clean worktree whose HEAD is merged by ancestry alone, with no merged PR
 or patch match, needs one more sign, because a worktree that `git worktree
@@ -913,6 +927,9 @@ process table once per probe and reuses it for every worktree: `sweep` makes
 one probe per repository, and `run` uses one probe for its re-sweep and
 reads the table afresh for each pre-unlock and pre-remove check. Where the
 table cannot be read the worktree is held back as `process-probe-failed`. A
+process whose working directory was removed, which Linux's `lsof` lists as
+`<path> (deleted)`, still counts as working in `<path>` while nothing is at
+`<path>` again; a gone path is matched through the links above it. A
 host or test supplies its own probe.
 Nothing is ever killed.
 
@@ -1238,13 +1255,19 @@ const receipt = run(preview)
 | `check(plan, approval, opts?)` | Resolve `{ select, pick, spare, allow }` against the plan, sweep again, and return a `Preview`: the steps, the rows dropped and why, the allows no row needed, and `notes`, what the re-check judged without. Deletes nothing |
 | `run(preview, opts?)` | Sweep once more and take the preview's steps, writing a `Receipt` (to `receiptPath` after every step, when given). `onNotes` hears what its own re-check judged without. Each worktree it removes is measured with `du` first, into the step's `freedBytes` |
 | `inspectWorktree(path, opts?)` | One worktree judged as a sweep judges it, submodules included |
-| `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks |
-| `removeCandidate(candidate, opts?)` | Delete one candidate as `run` takes one row: archive first with `archive`, the live-process and unsafe-force checks, the removal, its verification. Returns a `CandidateRemoval` (`ok`, `steps`, `error`, and `archiveFailed` for a failed archive push, which a host should treat as fatal). Never throws for a refused or failed delete |
+| `candidatesOf(sweep)` | The sweep's deletable or objecting rows as plain data (`CleanCandidate`): id, kind, path, evidence, fingerprint, `requires`, blockers, risks, and the row's `notes` (on a blocked row, one per blocker) |
+| `removeCandidate(candidate, opts?)` | Delete one candidate as `run` takes one row: archive first with `archive`, the live-process and unsafe-force checks, the removal, its verification. Returns a `CandidateRemoval` (`ok`, `steps`, `error`, `reason`, and `archiveFailed` for a failed archive push, which a host should treat as fatal). `reason` is `error` as a code with its facts, such as `{ code: 'prune-drops-others', others }` or `{ code: 'live-process', path, processes }`; `REMOVAL_CODES` lists every code and `RemovalReason` documents each. With `inRun`, the paths of the repository's other worktrees in the caller's run, a `git worktree prune` for the candidate keeps their records: each is locked for the prune and unlocked after, so it goes only by its own removal. What the prune would drop is read from `git worktree prune --dry-run --verbose`, run with `LC_ALL=C` and after the locks are taken, so a record `git worktree list` does not show (one whose `gitdir` file is missing) counts too; a prune that would drop any record outside `inRun` is refused, and a worktree no longer registered completes as gone. The dry run must list the candidate itself and every line it prints must be read, or the prune is refused as `prune-unreadable`. With `archived`, an `archiveCandidates` answer, nothing is pushed, and a candidate whose unlanded work it does not hold as it is now is refused. Never throws for a refused or failed delete |
+| `prunableWorktrees(git)` | What a `git worktree prune` would drop now, as git says (`git worktree prune --dry-run --verbose`): each record's admin id and folder, the checkout its `gitdir` file names (null when that file is missing, so `git worktree list` does not show it), and git's reason. A locked worktree is not in it. Runs with `LC_ALL=C` and reads both streams; throws `PruneListUnreadable` on a line it cannot read |
+| `archiveCandidates(candidates, opts)` | Push one archive of the unlanded work of one repository's candidates, as `run` does, and check the remote has it. Returns a `CandidateArchive`; throws when it cannot be made. Deletes nothing |
+| `archiveProblem(candidate, archived)` | Why a candidate may not be deleted on that archive, or null when it may |
+| `mayContribute(candidate)` | True when a candidate holds work an archive could hold; never a worktree whose directory is gone |
+| `noRemote(repo)` | The refusal of an archive for a repository with no remote |
 | `readPlan`, `writePlan`, `PlanSchema` | Plans on disk |
 | `fingerprint`, `sameFingerprint` | The evidence a row rests on and the rule that compares two of them |
 | `writeJsonAtomic`, `busyHolders` | The atomic JSON write the receipt uses; the holders of a worktree that are not idle shells |
 | `render` | The command line's formats: `text`, `json`, `summary`, `commands`, `preview`, `receipt` |
 | `defaultProcessProbe`, `providers` | The defaults a host can wrap or replace |
+| `startMs`, `PS_LSTART_ENV` | A process start time as `ps -o lstart` prints it, in epoch milliseconds (NaN for other text), and the environment to run that `ps` under so it prints UTC in English |
 | `RepoCleanerError` | Every refusal, with a `code`: `conflict`, `bad-input`, `not-found`, `ambiguous`, `spared-changed`, `bad-plan` |
 
 A row is a `WorktreeRow`, `BranchRow` or `RemoteRow`, told apart by `kind`:
@@ -1303,7 +1326,9 @@ host re-checks a candidate by sweeping again and comparing `fingerprint` with
 `sameFingerprint`, and turns `blockers` and `risks` into its own objections. It
 deletes what a branch `requires` (its worktree) first. `removeCandidate` keeps the safety model of
 `run`: a risk not in `allow` is refused, and with `archive` the push is made
-and verified before the delete, one archive per candidate.
+and verified before the delete, one archive per candidate. To push one archive
+per repository, before the host deletes anything, pass its candidates to
+`archiveCandidates`, then its answer to each `removeCandidate` as `archived`.
 
 ## Providers (prototype)
 

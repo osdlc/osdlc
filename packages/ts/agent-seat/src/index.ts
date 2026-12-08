@@ -21,6 +21,7 @@
 import type { HostRegistry } from './contract.ts'
 import { makeCmuxHost } from './hosts/cmux.ts'
 import { makeHerdrHost } from './hosts/herdr.ts'
+import { makeHerdrAppHost } from './hosts/herdr-app.ts'
 import { makeJetbrainsHost, type JetbrainsSettings } from './hosts/jetbrains.ts'
 import { makeOrcaHost } from './hosts/orca.ts'
 import { makeOttyHost } from './hosts/otty.ts'
@@ -35,13 +36,21 @@ export {
   HostNameSchema,
   HostPartMissing,
   WAIT_TIMEOUT_EXIT,
+  checkFocus,
+  focusParts,
+  notFocused,
   hostCanWait,
   onPath,
   requirePart,
   supportsPlatform,
+  tryFocus,
   type CommandRequest,
   type FindQuery,
+  type FocusFailure,
+  type FocusFailureKind,
+  type FocusResult,
   type FoundSession,
+  type HarnessProcess,
   type Host,
   type HostName,
   type HostPart,
@@ -51,9 +60,15 @@ export {
   type OpenWorkspaceQuery,
   type SendReceipt,
   type SendRequest,
+  type SessionListing,
   type SessionRequest,
   type WaitRequest,
 } from './contract.ts'
+export {
+  listHarnessProcesses,
+  type HarnessProcessListing,
+  type ListHarnessProcessesOptions,
+} from './processes.ts'
 export {
   CLAUDE_HOOK_EVENTS,
   ClaudeSessionFlagsSchema,
@@ -66,19 +81,17 @@ export {
   harnessArgv,
   harnessAvailable,
   harnessNativeSend,
-  harnessOrNull,
   hasInteractiveArgv,
   parseRolloutMeta,
   walkRolloutFiles,
-  withEnv,
-  envPrefixLine,
-  commandArgv,
   wrapperSession,
   type ClaudeLaunchFlags,
   type ClaudeSessionFlags,
   type Harness,
   type NativeSendResult,
 } from './harness.ts'
+export { SESSION_ID_ENV, commandArgv, commandLine, envPrefixLine, withEnv } from './command-line.ts'
+export { harnessOrNull } from './harness-id.ts'
 export { ensureWorkspace } from './open-workspace.ts'
 export {
   cmuxCloseArgv,
@@ -102,6 +115,24 @@ export {
   herdrWorkspaceFocusArgv,
   makeHerdrHost,
 } from './hosts/herdr.ts'
+export {
+  HC_SESSION_LABEL,
+  hcConnectArgv,
+  hcCoreState,
+  hcInterruptArgv,
+  hcKillArgv,
+  hcListRequest,
+  hcReadArgv,
+  hcRmArgv,
+  hcRunArgv,
+  hcSendArgv,
+  hcSpaceId,
+  herdrAppDoArgv,
+  herdrAppLsArgv,
+  makeHerdrAppHost,
+  type HcCoreState,
+} from './hosts/herdr-app.ts'
+export type { JsonValue } from './json.ts'
 export { JETBRAINS_PROTOCOL, makeJetbrainsHost, type JetbrainsSettings } from './hosts/jetbrains.ts'
 export {
   ORCA_BUNDLED_CLI,
@@ -109,8 +140,11 @@ export {
   orcaCloseArgv,
   orcaCreateArgv,
   orcaFindArgv,
+  orcaInterruptArgv,
+  orcaListArgv,
   orcaSendArgv,
   orcaSwitchArgv,
+  type OrcaCreateRequest,
 } from './hosts/orca.ts'
 export {
   makeOttyHost,
@@ -138,7 +172,11 @@ export {
   tmuxCapturePaneArgv,
   tmuxCreateArgv,
   tmuxHasSessionArgv,
+  tmuxInterruptArgv,
   tmuxKillSessionArgv,
+  tmuxListAllArgv,
+  tmuxLivePaneArgv,
+  tmuxPaneArgv,
   tmuxListSessionsArgv,
   tmuxLoadBufferArgv,
   tmuxPaneStatusArgv,
@@ -194,6 +232,7 @@ export function hostRegistry(opts: HostRegistryOptions): HostRegistry {
     cmux: makeCmuxHost({}),
     tmux: makeTmuxHost({}),
     herdr: makeHerdrHost({ runtimeDir }),
+    'herdr-app': makeHerdrAppHost(),
     otty: makeOttyHost(),
     wezterm: makeWeztermHost({ runtimeDir }),
     vscode: makeVscodeHost({ runtimeDir }),

@@ -183,6 +183,11 @@ export interface WorktreeEvidence extends LandingEvidence {
   unpushedCommits?: number
   /** What `unpushedCommits` was counted against: the upstream, or the default branch. */
   compareAgainst?: string
+  /**
+   * True when `compareAgainst` did not resolve (a remote never fetched), so
+   * `unpushedCommits` is not known; the row then carries `abandon-unmerged`.
+   */
+  aheadUnknown?: boolean
   branchExists?: boolean
   /** Set for a worktree merged by ancestry alone; null when its branch looks freshly made. */
   branchUsed?: BranchUse | null
@@ -208,6 +213,13 @@ export interface WorktreeEvidence extends LandingEvidence {
   recoverableFrom?: string[]
   /** Its submodules make plain `git worktree remove` refuse, so the remove is forced. */
   forcedForSubmodules?: boolean
+  /**
+   * Set for a gone worktree whose branch does not hold its HEAD (detached, or
+   * the branch was deleted): whether a local branch, tag or remote-tracking
+   * branch does. Null when git could not say. Not true: the prune would leave
+   * the commit unreachable, so it needs `abandon-unmerged`.
+   */
+  headOnRef?: boolean | null
 }
 
 export interface BranchEvidence extends LandingEvidence {

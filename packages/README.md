@@ -31,8 +31,11 @@ of them.
 - `packages/profiles/system-cleanup/` and
   `packages/corpora/system-cleanup-reference/` are the system cleanup profile
   and reference: cited statements about where tools and apps keep data that
-  can be reclaimed from disk, which host-cleaner's descriptors are drafted
-  from. They live beside host-cleaner while it is their only user, and are not
+  can be reclaimed from disk. workstation-cleaner drafts its shipped
+  descriptors from them
+  ([drafting a descriptor](ts/workstation-cleaner/CONTRIBUTING.md#drafting-a-descriptor))
+  and commits them, so its users never need the corpus. They live
+  beside workstation-cleaner while it is their only user, and are not
   published yet; the reference's backlog item B-0001 says when they will be.
 - TypeScript libraries are published to npm from CI with
   [Changesets](https://changesets.dev). `.github/workflows/packages-publish.yml`
@@ -50,6 +53,15 @@ of them.
   `<crate>/vX.Y.Z`, for example `etag-write/v0.1.0`, and gets a GitHub
   release. The crate name keeps one crate's tags apart from another's, so
   it must be unique across `packages/rust/`.
+- A crate takes the bare name when it is free on crates.io: `agent-install`,
+  `detect-harness`. When the bare name is taken, it takes the `osdlc-`
+  prefix: `osdlc-agent-call`, `osdlc-file-lock`. The library name is the
+  package name, as Cargo makes it by default, so code writes
+  `use osdlc_agent_call::…`; a caller who wants the short name renames the
+  dependency in its own `Cargo.toml`. `osdlc-cli-tool`, named before this
+  rule, sets `[lib] name = "cli_tool"`. The directory is the package name, as
+  [S-package-shape-rs](../docs/planning/standards/S-package-shape-rs.md)
+  requires.
 - Composite GitHub Actions live in `packages/gh-actions/<name>/`. They are
   not published to a registry: callers reference them by path and commit,
   and all of them share one version tag, `v1`.
@@ -89,7 +101,7 @@ so a config change here runs against its build in CI.
 A family is a set of libraries, one per language, that do the same job, such
 as the `tiered-dirs` crate and `@osdlc/tiered-dirs`. Each library in it is an
 implementation. A build of one implementation for another runtime, such as
-`@osdlc/yaml-splice` (the crate built to WebAssembly), is a binding, not an
+`@osdlc/tradecraft-wasm` (the crate built to WebAssembly), is a binding, not an
 implementation, and keeps its own version. The rules below apply when the
 implementations are hosted here. They keep the same behaviour, not the same
 code. A family that states a format in a `SPEC.md`, such as `corpus-schema`, may
@@ -104,9 +116,11 @@ the standard.
   with expected values written by the reference implementation's generator.
   `pnpm run check:conformance` checks the suites with `@osdlc/conformance-suites`;
   `packages/conformance/config.json` holds its exemptions. `tiered-dirs`,
-  `agent-router`, `config-layers`, `corpus-schema`, `etag-write`, `file-lock`,
-  `frontmatter-lossless`, `gfm-table`, `intersect`, `markdown-contract`,
-  `markdown-link`, `markdown-tags`, `path-guard` and `ref-lease` are there.
+  `agent-call`, `agent-install`, `agent-observe`, `agent-router`,
+  `agent-seat`, `config-layers`, `corpus-schema`, `detect-harness`,
+  `etag-write`, `file-lock`, `frontmatter-lossless`, `gfm-table`,
+  `harness-knowledge`, `intersect`, `markdown-contract`, `markdown-link`,
+  `markdown-tags`, `path-guard`, `ref-lease` and `yaml-splice` are there.
 - **Each language's idiom.** An implementation does not copy the other's names or
   signatures when that breaks its own language's habits. Rust uses
   snake_case, `Result`, traits and the standard library's words. TypeScript
@@ -150,16 +164,39 @@ Developed here, in this repository:
 - `packages/ts/command-seam` (`@osdlc/command-seam`)
 - `packages/ts/gfm-table` (`@osdlc/gfm-table`)
 - `packages/rust/agent-adapt` (`agent-adapt` on crates.io)
+- `packages/rust/agent-install` (`agent-install`, the Rust twin of
+  `@osdlc/agent-install`: installs a pinned claude, codex or cursor CLI on
+  Linux or macOS, a library and an `agent-install` command; not on crates.io
+  yet)
+- `packages/rust/agent-observe` (`agent-observe`, the Rust twin of
+  `@osdlc/observe`: a JSONL log envelope with correlation ids, a stable
+  machine id, a crash-safe JSONL writer, hook payloads, agent session records,
+  a process scan, reconcile and a secret redactor with no rule set yet; not on
+  crates.io yet)
 - `packages/rust/agent-router` (`agent-router`, the Rust implementation of
   `@osdlc/agent-router`'s pure core; not on crates.io)
+- `packages/rust/agent-seat` (`agent-seat`, the Rust twin of
+  `@osdlc/agent-seat`: opens an interactive coding-agent session in the
+  terminal app, multiplexer or editor a person already uses, behind one host
+  contract in optional parts; not on crates.io yet)
+- `packages/rust/command-seam` (`command-seam` on crates.io, the Rust twin of
+  `@osdlc/command-seam`: a seam for running child processes)
 - `packages/rust/config-layers` (`config-layers` on crates.io)
+- `packages/rust/detect-harness` (`detect-harness`, the Rust twin of
+  `@osdlc/detect-harness`: finds the coding-agent harnesses on a machine and in
+  a project and reads what each has configured; not on crates.io yet)
 - `packages/rust/etag-write` (`etag-write` on crates.io)
+- `packages/rust/finding-formats` (`finding-formats` on crates.io: reads line-oriented text,
+  SARIF, JUnit XML and lcov into one small findings and facts model)
 - `packages/rust/frontmatter-lossless` (`frontmatter-lossless` on crates.io)
 - `packages/rust/gfm-pipe-table` (`gfm-pipe-table`, the Rust implementation of
   `@osdlc/gfm-table`: GFM pipe tables as strings and byte offsets; not on
   crates.io yet)
 - `packages/rust/glob-intersect` (`glob-intersect`, the Rust implementation of
-  `@osdlc/intersect`: do two globs share a path; not on crates.io yet)
+  `@osdlc/intersect`: do two globs share a path)
+- `packages/rust/harness-knowledge` (`harness-knowledge`, the Rust twin of
+  `@osdlc/harness-knowledge`: the compiled harness facts, shipped as a committed
+  copy, and their lookup; not on crates.io yet)
 - `packages/rust/markdown-contract` (`markdown-contract` on crates.io, the Rust implementation
   of `@osdlc/markdown-contract`: contracts for markdown documents, checked
   against the package's corpus)
@@ -170,17 +207,31 @@ Developed here, in this repository:
 - `packages/rust/markdown-relink` (`markdown-relink` on crates.io)
 - `packages/rust/markdown-vault-fs` (`markdown-vault-fs` on crates.io, the
   vault layer over `vfs-walk`)
+- `packages/rust/osdlc-agent-call` (`osdlc-agent-call`, the Rust twin
+  of `@osdlc/agent-call`: one call spec for headless coding-agent CLIs, planned,
+  run and normalized; not on crates.io yet)
+- `packages/rust/osdlc-cli-tool` (`osdlc-cli-tool` on crates.io, imported as `cli_tool`, the Rust twin of
+  `@osdlc/cli-tool`: the groundwork a standalone CLI needs over clap)
 - `packages/rust/osdlc-file-lock` (`osdlc-file-lock` on crates.io, the Rust
   implementation of `@osdlc/file-lock`, so a Rust process and a Node.js process
   can hold one lock file in turn)
 - `packages/rust/path-guard` (`path-guard` on crates.io)
-- `packages/rust/ref-lease` (`ref-lease` on crates.io, the Rust twin of
+- `packages/rust/ref-lease` (`ref-lease`, not on crates.io yet, the Rust twin of
   `@osdlc/ref-lease`: the protocol's pure half, not the git push and fetch)
+- `packages/rust/signed-request` (`signed-request`, not on crates.io yet:
+  HMAC-SHA256 request signing and verification between two services, with a
+  clock-skew window, a bounded replay cache and key rotation; optional axum
+  middleware and reqwest client)
 - `packages/rust/slug-collate` (`slug-collate` on crates.io)
 - `packages/rust/system-model` (`system-model` on crates.io, the Rust twin of `@osdlc/system-model`)
 - `packages/rust/tiered-dirs` (`tiered-dirs` on crates.io)
 - `packages/rust/tradecraft` (`tradecraft` on crates.io, the CLI's old
   name. It only points to `skillwright`.)
+- `packages/rust/trust-repo` (`trust-repo` on crates.io, the Rust port of the whole-repository part of
+  `@osdlc/trust-repo`: per-user consent to run a repository's own scripts)
+- `packages/rust/typed-gh` (`typed-gh`, not on crates.io yet, the Rust twin of
+  `@osdlc/typed-gh`: typed calls over the gh CLI for part of the package's
+  ground)
 - `packages/rust/typed-git` (`typed-git` on crates.io, the Rust implementation of
   `@osdlc/typed-git`: a typed git client)
 - `packages/rust/vfs-seam` (`vfs-seam` on crates.io, the file-access trait the
@@ -194,10 +245,8 @@ Developed here, in this repository:
   with grants and access contexts, a route permission table and a server that
   can be stopped)
 - `packages/rust/yaml-splice` (`yaml-splice` on crates.io)
-- `packages/rust/yaml-splice-wasm`, the WebAssembly build of `yaml-splice`
-  for its npm package (not published to crates.io)
-- `packages/ts/yaml-splice` (`@osdlc/yaml-splice` on npm, the crate built to
-  WebAssembly, with the built `wasm/` committed)
+- `packages/ts/yaml-splice` (`@osdlc/yaml-splice` on npm, the TypeScript
+  implementation of the `yaml-splice` crate, on the `yaml` package)
 - `packages/ts/etag-write` (`@osdlc/etag-write` on npm, the crate's TypeScript implementation)
 - `packages/ts/file-lock` (`@osdlc/file-lock` on npm, cross-process exclusive
   file locks: a held lock with an owner token and a staleness rule, and a short
@@ -208,6 +257,9 @@ Developed here, in this repository:
   contrast checks)
 - `packages/ts/agent-call` (`@osdlc/agent-call` on npm, one call spec for
   headless coding-agent CLIs)
+- `packages/ts/agent-install` (`@osdlc/agent-install` on npm, installs a
+  pinned claude, codex or cursor CLI on Linux or macOS, the cursor download
+  checked against its SHA-256; a library and an `agent-install` command for CI)
 - `packages/ts/agent-router` (`@osdlc/agent-router` on npm, picks the
   coding-agent CLI, model and effort to launch: a model catalogue, a resolver
   for references such as `claude/opus@high`, and an ordered profile walk with
@@ -215,6 +267,10 @@ Developed here, in this repository:
 - `packages/ts/agent-seat` (`@osdlc/agent-seat` on npm, opens an interactive
   coding-agent session in the terminal app, multiplexer or editor a person
   already uses, behind one host contract in optional parts)
+- `packages/ts/process-table` (`@osdlc/process-table` on npm, reads the
+  process table on macOS and Linux: every process with its parent and command
+  line, and per process the terminal, start time, environment, working folder
+  and exact arguments; read-only, used by `agent-seat`)
 - `packages/ts/observe` (`@osdlc/observe` on npm, a JSONL log envelope with
   correlation ids, a secret redactor in front of the writer, one envelope for
   agent hook payloads, agent session records, a process scan and reconcile)
@@ -267,6 +323,9 @@ Developed here, in this repository:
 - `packages/ts/intersect` (`@osdlc/intersect` on npm, a path-pattern overlap
   engine: do two globs share a path, with a witness path, a registry and an
   optional filesystem layer)
+- `packages/ts/spec-query` (`@osdlc/spec-query` on npm, minimal diffs against a
+  defaults object and a readable query string over them, so view state can
+  live in a URL)
 - `packages/ts/detect-harness` (`@osdlc/detect-harness` on npm, finds the
   coding-agent harnesses on a machine and in a project and reads what each has
   configured; read-only, with secrets redacted)
@@ -306,7 +365,7 @@ Developed here, in this repository:
   that finds the branches, worktrees and remote branches that have been merged
   and can go away, with the evidence and the command for each, and applies an
   approved plan compare-and-swap)
-- `packages/ts/host-cleaner` (`@osdlc/host-cleaner` on npm once published, a tool and
+- `packages/ts/workstation-cleaner` (`@osdlc/workstation-cleaner` on npm, a tool and
   library that runs machine cleanup as plugins, each proposing candidates and
   objecting to others', through one plan, one re-check and one receipt)
 - `packages/ts/rule-review` (`@osdlc/rule-review` on npm, a tool and library
@@ -334,17 +393,18 @@ Developed here, in this repository:
   parallel workers merge)
 - `packages/ts/code-stats` (`@osdlc/code-stats` on npm once published, a tool
   and library that counts lines of source by kind for a tree or a change, says
-  what each line of a change did (added, removed, changed, moved), and writes
-  pull-request descriptions from that)
-- `packages/ts/diffkit` (`@osdlc/diffkit` on npm once published, a tool and
-  library that writes the review-prep manifest for a pull request or branch
-  diff: kept and dropped files, review groups by package root and
-  reading-order flags, from the file facts `@osdlc/code-stats` measures)
-- `packages/ts/json-canvas-core` (`@osdlc/json-canvas-core` on npm once
-  published, the model for JSON Canvas documents: types, validation, an
-  immutable operation engine with undo and redo, geometry and a view model)
-- `packages/ts/json-canvas-vue` (`@osdlc/json-canvas-vue` on npm once
-  published, a Vue 3 board that draws and edits a JSON Canvas document on
+  what each line of a change did (added, removed, changed, moved), writes
+  pull-request descriptions from that, and writes the review-prep manifest for
+  a change: kept and dropped files, review groups by package root and
+  reading-order flags)
+- `packages/ts/ecosystem` (`@osdlc/ecosystem` on npm once published, the
+  settings every osdlc tool shares, one module per concern: the family's
+  directories, and `repositories.yaml` with the roots to scan and finding a
+  person's checkouts of a repository by their `origin`)
+- `packages/ts/json-canvas-core` (`@osdlc/json-canvas-core` on npm, the model
+  for JSON Canvas documents: types, validation, an immutable operation engine
+  with undo and redo, geometry and a view model)
+- `packages/ts/json-canvas-vue` (`@osdlc/json-canvas-vue` on npm, a Vue 3 board that draws and edits a JSON Canvas document on
   `@osdlc/json-canvas-core`, with undo, node components, a read-only mode and
   a sanitizing markdown seam)
 - `packages/ts/markdown-vault` (`@osdlc/markdown-vault` on npm once published,
@@ -458,7 +518,7 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    `git push origin etag-write/v0.1.0`, then
    `gh release create etag-write/v0.1.0 --title "etag-write v0.1.0"` with
    the CHANGELOG section as the notes.
-6. A crate that is never released, such as `yaml-splice-wasm`, has
+6. A crate that is not released, such as the `agent-router` twin, has
    `publish = false` in its `Cargo.toml` and `release = false` for it in
    `packages/rust/release-plz.toml`. The workflow and release-plz then skip
    it.
@@ -476,8 +536,10 @@ Rust crates are released by `.github/workflows/release-plz.yml` with
    Held now (each crate's `Cargo.toml` names what it waits for):
    - `gfm-pipe-table`, until its first release can have a release-plz run of
      its own: it needs `CARGO_REGISTRY_TOKEN` (rules 3, 4 and 7).
-   - `ref-lease`, for the same reason.
-   - `system-model`, for the same reason.
+   - `ref-lease`, `agent-install`, `harness-knowledge`, `detect-harness`,
+     `osdlc-agent-call`, `agent-seat`, `agent-observe` and `typed-gh`, until their owner
+     publishes each one's first release from their machine (a
+     `CARGO_REGISTRY_TOKEN` step, as above) and adds its trusted publisher.
 
 #### Versions and breaking changes
 
@@ -584,9 +646,8 @@ license, repository) and lints from it. `packages/rust/rust-toolchain.toml`
 pins the compiler, and rustup installs it on first use.
 `.github/workflows/rust-ci.yml` runs clippy and the tests on Linux, macOS
 and Windows, and the format check, docs and `cargo package` on Linux. It
-also tests on the MSRV and with minimal dependency versions, and rebuilds
-the `yaml-splice` wasm with its `build.sh` and checks that it equals the one
-committed in `packages/ts/yaml-splice/wasm/`. On a pull request it checks
+also tests on the MSRV and with minimal dependency versions, and builds the
+vault crates for `wasm32-unknown-unknown`. On a pull request it checks
 that a breaking change bumps the version. Its `rust` job is the one check to
 require.
 

@@ -8,15 +8,16 @@ answer it: a new terminal tab, a tmux session, a WezTerm pane, a VS Code
 terminal. Each of those places has its own CLI or protocol, its own way to
 name a pane, and its own failure modes. This package gives them one contract.
 
-- A **host** is one place a session can open. Ten are built in: `terminal`,
-  `tmux`, `wezterm`, `cmux`, `herdr`, `orca`, `otty`, `vscode`, `jetbrains` and `window`.
+- A **host** is one place a session can open. Eleven are built in: `terminal`,
+  `tmux`, `wezterm`, `cmux`, `herdr`, `herdr-app`, `orca`, `otty`, `vscode`,
+  `jetbrains` and `window`.
 - A **harness** is the agent CLI that runs in it: `claude`, `codex`, `cursor`,
   `pi` and `opencode` have an interactive launch.
 - The two are independent. Every host runs any harness, so where a session
   opens and which agent runs in it are separate choices.
 
 A host fulfils the contract in parts: open a session, run a command, send text
-into an open session, find, focus, capture its screen, close it, open a
+into an open session, find, list, focus, capture its screen, interrupt it, close it, open a
 workspace. A host offers only the parts its app supports. A caller asks for the
 part it needs with `requirePart` and gets a `HostPartMissing` error naming the
 host and the part when it is missing, never a silent fallback to another host.
@@ -78,8 +79,10 @@ against a recording command runner.
 
 - [Getting started](./docs/guide/getting-started.md): hosts, harnesses and parts;
   opening a session; choosing a host.
-- [Working with open sessions](./docs/guide/sessions.md): send, find, focus,
-  capture and close, and what a send receipt means.
+- [Working with open sessions](./docs/guide/sessions.md): send, find, list,
+  focus, capture and close, and what a send receipt means.
+- [Harness processes](./docs/guide/processes.md): every harness running on the
+  machine, whatever started it, and which pane each one is in.
 - [Hosts](./docs/guide/hosts.md): what each host needs and how it behaves.
 - [Testing](./docs/guide/testing.md): fake command runners and fake hosts.
 
@@ -91,13 +94,14 @@ Why the package has the shape it has, and the research on each host app, are in
 | Host | Platforms | Needs | Parts beyond `session` and `terminal` |
 |---|---|---|---|
 | `terminal` | all | nothing; runs in the caller's own terminal and blocks until the session exits | none |
-| `tmux` | macOS, Linux | `tmux` on `PATH` | send, find, focus, capture, close; can wait for the session to exit |
-| `wezterm` | all | `wezterm` on `PATH` and a running WezTerm | send, find, focus, capture, close |
+| `tmux` | macOS, Linux | `tmux` on `PATH` | send, find, list, focus, capture, interrupt, close; can wait for the session to exit |
+| `wezterm` | all | `wezterm` on `PATH` and a running WezTerm | send, find, list, focus, capture, close |
 | `cmux` | macOS | the cmux app and its CLI (`makeCmuxHost({ binary })` names it; a `sessionId` is bound through the workspace description) | send, find, focus, capture, close |
-| `herdr` | macOS, Linux | `herdr` on `PATH` | send, find, focus, capture, close |
-| `orca` | macOS | the Orca app (its bundled CLI is found) | send, find, focus, close |
+| `herdr` | macOS, Linux | `herdr` on `PATH` | send, find, list, focus, capture, close |
+| `herdr-app` | macOS, Linux | the Herdr desktop app's `hc` on `PATH`; `herdr-app` on `PATH` to name and show the tab | send, find, list, focus, capture, interrupt, close |
+| `orca` | macOS | the Orca app (its bundled CLI is found) | send, find, list, focus, interrupt, close |
 | `otty` | macOS | the otty app and its CLI | send, find, focus, capture, close |
-| `vscode` | all | a VS Code, Cursor or Windsurf window with the `sdlc-host` extension | send, find, focus, close |
+| `vscode` | all | a VS Code, Cursor or Windsurf window with the `sdlc-host` extension | send, find, list, focus, close |
 | `jetbrains` | macOS | a JetBrains IDE with the companion plugin, and `curl` | send, find, focus, open workspace |
 | `window` | macOS | Terminal.app, or an opener you supply for another app | none; opens a new window and returns |
 
@@ -112,8 +116,8 @@ unavailable.
 ## Sessions, panes and state
 
 A launch can carry a session id (`SessionRequest.sessionId`). A host binds
-the pane it opens to that id, so a later `send`, `find`, `focus`, `capture` or
-`close` reaches that pane even when another session shares the working
+the pane it opens to that id, so a later `send`, `find`, `focus`, `capture`,
+`interrupt` or `close` reaches that pane even when another session shares the working
 directory. Hosts that cannot name a pane by itself remember the binding in a
 file under `<runtimeDir>/hosts/<name>/sessions/`; the VS Code and JetBrains
 companions register their windows under `<runtimeDir>/hosts/<name>/`. Pass the
@@ -122,6 +126,98 @@ same `runtimeDir` to every process that should see the same sessions.
 Each stateful host factory (`makeOrcaHost`, `makeHerdrHost`, `makeWeztermHost`,
 `makeVscodeHost`, `makeJetbrainsHost`) takes `runtimeDir`, or `registryDir`
 for the host's own directory.
+
+The session id comes back. `find` and `list` report it as
+`FoundSession.sessionId` (null for a pane the host did not open for an id), and
+on macOS and Linux the pane's process finds it in the `AGENT_SEAT_SESSION_ID`
+variable (`SESSION_ID_ENV`), so a hook or wrapper there can tell which session
+it runs in.
+
+### List every session
+
+`find` needs a folder. `list` needs nothing: it returns every session the host
+shows, so a program that restarted can match them to its own records.
+
+```ts
+const { sessions, complete } = requirePart(hosts.tmux, 'list')()
+for (const s of sessions) console.log(s.handle, s.cwd, s.sessionId)
+if (!complete) console.log('the host did not answer in full; some sessions may be missing')
+```
+
+`complete: true` with no sessions means the host has none. `complete: false`
+means the host could not be read, so "none" must not be concluded. `tmux`,
+`wezterm`, `herdr`, `herdr-app`, `orca` and `vscode` have the part.
+
+On `orca`, `herdr-app`, `tmux` and `wezterm`, each session from `find` and
+`list` also has a `title`: what the host shows for it now, after any rename,
+not the title it was opened with.
+
+### Harness processes nobody opened here
+
+`list` shows a host's panes. A harness a person started in a plain terminal is
+in no host's listing, and a pane can hold a harness the host did not start.
+`listHarnessProcesses` reads the machine's process table and returns every
+harness process: Claude Code, Codex, Cursor's agent, OpenCode and Pi.
+
+```ts
+const { processes, complete, hosts: listed } = listHarnessProcesses({
+  hosts: [hosts.tmux, hosts.orca],
+})
+for (const p of processes) console.log(p.harness, p.pid, p.cwd, p.conversationId, p.host ?? '-')
+```
+
+Each process has its `harness`, `pid`, working folder, terminal, the harness's
+own `conversationId` where it can be read, and the `sessionId` it was opened
+for when this package opened it. With `hosts`, a process that runs in a pane
+one of them lists also has that `host` and the pane's `handle`, and each listed
+session has the `processes` in its pane. A process with no `host` is one no
+host shows. It only reads: nothing here sends to or closes a process. macOS and
+Linux; experimental. See [Harness processes](./docs/guide/processes.md).
+
+### Why focus did nothing
+
+`focus` returns a boolean. `tryFocus` brings the session forward and says why
+when it could not, and `checkFocus` asks the same without moving anything on
+screen:
+
+```ts
+import { checkFocus, tryFocus } from '@osdlc/agent-seat'
+
+const query = { cwd: '/work/repo', sessionId: 'todo-review' }
+const can = checkFocus(hosts.tmux, query) // nothing moves
+const result = tryFocus(hosts.tmux, query)
+if (!result.ok) console.log(result.error.kind, result.error.message)
+// kind: 'not-found' | 'host-unavailable' | 'unsupported' | 'failed'
+```
+
+A failure is the `@osdlc/result` shape: a `kind` to branch on, a `message` for
+the person and, where the host printed something, a `detail`. Both functions
+work on every host: one with no `focus` part answers `unsupported`. A host of
+your own gets the parts from one function with `focusParts`. See
+[Working with open sessions](./docs/guide/sessions.md).
+
+### The Herdr desktop app
+
+`herdr-app` is the Herdr desktop app; `herdr` is the older terminal
+multiplexer. They do not share sessions. The app host runs each session as a
+terminal in herdr-core through `hc`, and the window shows it as a tab:
+
+```ts
+const app = hosts['herdr-app']
+if (app.available()) {
+  requirePart(app, 'session')({
+    cwd: process.cwd(),
+    harness: 'claude',
+    binary: 'claude',
+    prompt: 'Summarise the open TODOs in this repository.',
+    title: 'todo review',
+    sessionId: 'todo-review',
+  })
+}
+```
+
+Opening a session starts a herdr-core when none is running. No other part does.
+See [Hosts](./docs/guide/hosts.md#herdr-app).
 
 ## Harnesses
 
@@ -132,7 +228,7 @@ prefix such as `['npx', '-y', 'claude']`, whose words lead the argv; the
 session flags follow them. `harnessAvailable(harness, binary)` asks
 whether `binary` (its first word, for a prefix) is on PATH.
 `claudeSessionArgv` and `claudeHookSettings` build the Claude Code flags a session can carry (plugins, a system prompt, hook
-settings). `findCodexSessionId` finds the id of a codex session from its
+settings, and `allowedTools`, the tools it may use in every turn without asking). `findCodexSessionId` finds the id of a codex session from its
 rollout file.
 
 ## Argv builders
@@ -140,17 +236,43 @@ rollout file.
 The pure functions that build each host's CLI argv are exported, so a caller
 that needs one extra flag can build the argv itself and run the rest through
 its own runner: `orcaCreateArgv`, `cmuxCreateArgv`, `ottyCreateArgv`,
-`herdrWorkspaceCreateArgv`, `weztermSpawnArgv`, `tmuxCreateArgv`, and the
-send, focus, close, list and read builders beside them (`orcaSendArgv`,
-`cmuxCloseArgv`, ...). They run nothing and read no state.
+`herdrWorkspaceCreateArgv`, `hcRunArgv`, `weztermSpawnArgv`, `tmuxCreateArgv`, and the
+send, focus, interrupt, close, list and read builders beside them (`orcaSendArgv`,
+`cmuxCloseArgv`, `tmuxListAllArgv`, ...). They run nothing and read no state, except
+that `hcRunArgv` without a `space`, like `hcSpaceId`, resolves the folder on disk.
+
+Orca's and the Herdr app's builders and reply parsers also load on their own, from
+`@osdlc/agent-seat/orca` and `@osdlc/agent-seat/herdr-app`. Those paths import
+neither zod nor the root of `@osdlc/detect-harness`, so a command-line tool that
+only borrows them does not pay for importing the rest of the package:
+
+```ts
+import { orcaCloseArgv, orcaSendArgv, parseOrcaTerminalList } from '@osdlc/agent-seat/orca'
+import { herdrAppDoArgv } from '@osdlc/agent-seat/herdr-app'
+
+orcaSendArgv(handle, 'run the tests', { waitSubmitSecs: 5 }) // --wait-submit 5, not 10; 2.5 or -1 throws a RangeError
+orcaCloseArgv(handle, { tab: true }) // closes the tab as well as the terminal
+parseOrcaTerminalList(stdout) // every entry of `orca terminal list --json`, tabId and preview included
+herdrAppDoArgv('space.new', { folder: '/work/dir', argv: ['sh'], focus: false })
+```
+
+`orcaCreateArgv` with an empty `argv` opens a plain shell (no `--command`), and without a
+`title` Orca names the tab itself. The Orca host itself still refuses an empty `argv`, as
+every host does.
+
+`listHarnessProcesses` runs `ps` and, on macOS, `lsof`, through
+[`@osdlc/process-table`](https://www.npmjs.com/package/@osdlc/process-table).
 
 ### Environment variables
 
 `SessionRequest.env` sets variables on the harness process, and
 `CommandRequest.env` sets them on a plain command, such as a workspace shell
 whose later agents inherit them. Every host applies `env` with `withEnv`
-(`commandArgv(req)` is `req.argv` under `req.env`); an `undefined` value unsets
-the variable. `withEnv` builds `env K=V cmd`, which cannot run a shell function
+(`commandArgv(req)` is `req.argv` under `req.env`, and under
+`AGENT_SEAT_SESSION_ID` when the request has a `sessionId`); an `undefined` value unsets
+the variable. A host that types the command into the person's shell (Orca, cmux, otty,
+herdr, a new window) uses `commandLine(req)` instead, which puts the session id in a plain
+`K=V` prefix, so a harness that is a shell alias or function still runs. `withEnv` builds `env K=V cmd`, which cannot run a shell function
 or alias. For a line typed into an interactive shell, use `envPrefixLine(argv, env)`,
 which builds the plain POSIX prefix `K=V cmd`.
 
@@ -179,6 +301,12 @@ factory per host, `hostRegistry`, the harness argv builders and
 `ensureWorkspace`. Each export carries TSDoc; the [guide](#guide) shows them in
 use.
 
+The Rust twin is the `agent-seat` crate in `packages/rust/agent-seat`. This
+package is the reference for their shared conformance suite,
+`packages/conformance/agent-seat/`: after a behaviour change, run
+`pnpm --filter @osdlc/agent-seat... build` and `pnpm run conformance:write` and
+commit the suite.
+
 ## Stability
 
 The package is at 0.x: a minor release may change any item. The items below are
@@ -192,6 +320,9 @@ says why.
 - tmux attach helpers, to be replaced by an `attach` part: `tmuxSessionName`,
   `tmuxIdSessionName`, `tmuxAttachArgv`, `tmuxSwitchClientArgv`, `insideTmux`.
 - `hostCanWait`, to become a declaration on the host.
+- The process listing, which has placed a process in a host's pane on macOS
+  only and reads a file Claude Code does not document: `listHarnessProcesses`, `HarnessProcess`,
+  `HarnessProcessListing`, `ListHarnessProcessesOptions`.
 - The interactive argv helpers re-exported from `@osdlc/agent-call`, which owns
   each CLI's command line and marks them experimental: `hasInteractiveArgv`,
   `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`,
@@ -199,11 +330,26 @@ says why.
 
 ## Known limits
 
+- `listHarnessProcesses`: run on macOS, and on Linux in a container with no
+  host to join. Windows is not supported (`complete: false`). On macOS a
+  process started with a prompt whose first word is a subcommand's name
+  (`claude "update the changelog"`) is told from the subcommand by a rule of
+  thumb. A
+  conversation id is certain only for Claude Code, from its per-process file;
+  for the others it is the id on the command line, when there is one. Only the
+  current pane of a tmux session is matched. On `cmux`, `otty`, `herdr` and the
+  editor hosts a process cannot be placed in a pane.
+- `herdr-app`: run on macOS only; Linux follows the app's documentation, so
+  there an empty `list` is reported as not complete unless the core's socket
+  was found. A harness that reports no status to the app (only Claude Code was
+  seen to) can be opened, found and closed there, and cannot be sent to.
 - Windows: not yet run on Windows. Env overrides (`withEnv`) and hosts that hand
   a terminal one command line go through Windows PowerShell 5.1, which passes
   an argument containing `"` to the program without escaping it and drops an
   empty argument; `powershell -Command` also reports the program's exit code
-  only as 0 or 1.
+  only as 0 or 1. A session
+  on Windows gets no `AGENT_SEAT_SESSION_ID`: the variable alone would put the
+  command behind PowerShell.
 
 ## Licence
 

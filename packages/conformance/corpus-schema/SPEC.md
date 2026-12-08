@@ -49,7 +49,8 @@ holds a root file.
 - **Root file**: `<name>.corpus-schema.md`, `<name>.corpus-schema.yaml` or
   `<name>.corpus-schema.json`, where `<name>` is the corpus's name. The suffix matches exactly,
   case included, so a corpus is the same on every file system.
-- **Type**: a folder at the corpus root holding a schema file named after the folder.
+- **Type**: a folder in `_schema/` holding a schema file named after the folder.
+- **Type folder**: the folder at the corpus root with a type's name. It holds the type's records.
 - **Record**: one file of a type. Its id is its file name.
 - **Narrative**: every other file in a corpus.
 
@@ -76,7 +77,9 @@ to the rest of osdlc.
     stops at it;
   - the folder `_references` at the corpus root, which holds copies of the corpora it references
     (see The copy).
-- A corpus MUST NOT sit inside a type folder.
+- The folder `_schema` at the corpus root is reserved for the corpus's types (see Types). It is
+  part of the corpus, and no file in it is a record.
+- A corpus MUST NOT sit inside a type folder, or inside `_schema/`.
 
 The root file has a fixed suffix so that a tool finds every corpus in a vault by its file name
 alone, without reading files. It works like `.git` for a repository or `package.json` for a
@@ -132,33 +135,65 @@ notes, even in one type.
 
 ### Types
 
-- A type is a folder at the corpus root holding a schema file named after the folder:
-  `harnesses/harnesses.schema.md`, `.yaml` or `.json`, matched exactly, case included. A type
+```text
+team-rules/
+├── team-rules.corpus-schema.md
+├── _schema/
+│   ├── tasks/
+│   │   └── tasks.schema.md         the type "tasks"
+│   └── notes/
+│       └── notes.schema.yaml       the type "notes", which is abstract
+└── tasks/                          the type folder of "tasks": its records
+    └── T-0001.md
+```
+
+- A type is a folder directly in `_schema/` holding a schema file named after the folder:
+  `_schema/harnesses/harnesses.schema.md`, `.yaml` or `.json`, matched exactly, case included. The
   folder MUST NOT hold more than one.
-- The type's name is its folder name. Type names MUST be unique within a corpus: no two match
-  (see Ids).
-- Type folders sit at the corpus root only. A folder below the root that holds a schema file named
-  after it, such as `research/claims/claims.schema.md`, is an error.
-- A folder that breaks either rule is not a type. Its schema file is still checked for links. Its
-  files are not checked as its records: under a type folder they are that type's records, and
-  elsewhere they are narrative.
+- The type's name is the name of that folder. Type names MUST be unique within a corpus: no two
+  match (see Ids).
+- A folder directly in `_schema/` that holds no schema file named after it is an error. Version 0
+  keeps such folders free for types below the corpus root (see Future work).
+- The folder in `_schema/` MAY hold other files that describe the type, and folders of them. They
+  are narrative. A file directly in `_schema/` is narrative too.
+- **The type folder** is the folder at the corpus root with the type's name: `harnesses/` for the
+  type `harnesses`. It holds the type's records (see Records). A folder gets its type by its name
+  alone. There are no match rules.
+- A type with no type folder is **abstract**: the corpus holds no records of it. It is a type that
+  others extend or use, or one that has no records yet. It MUST say so with `x-abstract: true` at
+  the root of its schema. A type with no type folder and no `x-abstract: true` is an error, and so
+  is a type folder whose type says `x-abstract: true`. `x-abstract` anywhere but the schema's
+  root, or with a value that is not a boolean, is an error. `x-abstract: false` says nothing.
+- `x-abstract` is about this corpus only. A corpus that extends or uses an abstract type holds
+  records of its own type as usual.
+- A schema file named after its folder that sits outside `_schema/`, such as
+  `harnesses/harnesses.schema.md` or `research/claims/claims.schema.md`, is an error. It defines
+  no type, and it is not a record. It is still checked for links.
 - The schema is a JSON Schema, draft 2020-12, for a record's data. In `.md` the schema is the
   frontmatter and the body documents the type. In `.yaml` and `.json` it is the whole file.
 - Each type's schema stands alone. Two types MAY give their schemas the same `$id`, and a `$ref`
   in one type's schema does not resolve to another type's schema.
 - An empty schema (an empty file, empty frontmatter, a `.md` file with no frontmatter, or `{}`)
   makes an untyped type. Its records are not checked against a schema. Their ids, formats and links
-  are. A level 2 corpus has no untyped types.
-- Renaming a type folder means renaming its schema file too.
+  are. A schema that holds only `x-abstract` is empty too. A level 2 corpus has no untyped types.
+- Renaming a type means renaming its folder in `_schema/`, its schema file and its type folder.
 
-The schema sits inside its folder so that the folder carries its own rules when it moves. It is
-named after the folder so that search and Obsidian's quick switcher find it by the type's name.
+The types sit together in `_schema/`, apart from the records, for three reasons. A type's schema
+names things outside any one folder, such as an `x-ref` to another type, so the corpus is the unit
+that moves, not the folder. A type can hold more than one file, and beside records each of those
+files would be read as a record. And a type with no records needs no folder that holds only its
+schema. The schema file is named after the type so that search and Obsidian's quick switcher find
+it by the type's name.
+
+A type and its records are joined by name alone. `x-abstract` is what keeps that safe: when a type
+folder is renamed, its type is left with no type folder and no `x-abstract`, which is an error, so
+the records do not go unchecked in silence.
 
 ### Records
 
 - Every `.md`, `.yaml` and `.json` file under a type folder, at any depth, is a record of that type,
-  except the type's schema file, the files a record folder owns (see Record folders) and the files
-  in a narrative folder. Other files there are narrative, such as attachments.
+  except the files a record folder owns (see Record folders) and the files in a narrative folder.
+  Other files there are narrative, such as attachments.
 - A folder in a type folder, at any depth, whose name starts with `_`, such as `_attachments/`, is a
   narrative folder. Every file under it is narrative. This tells it apart from the two other kinds
   of folder in a type folder: a record folder holds its record file, and a plain folder holds
@@ -202,8 +237,8 @@ a method that the record describes.
 - A record folder MUST NOT hold another record folder, at any depth. That is an error, and the
   inner folder's files belong to the outer record. A folder in a record folder whose only record file is
   the `x-record-file`, such as a `README.md`, is not a record folder: its files belong to the outer
-  record, with no error. A record folder holds no type folder, since type folders sit at the
-  corpus root only (see Types).
+  record, with no error. A record folder holds no type folder, since a type folder sits at the
+  corpus root (see Types).
 - The id rules apply across both shapes: `methods/Survey/Survey.md` and `methods/survey.md`
   collide.
 - A folder inside a type folder with no record file is not a record folder. Unless its name starts
@@ -213,6 +248,51 @@ a method that the record describes.
 This is the shape osdlc calls a [bundle](../../../docs/terms/corpus.md#not-to-be-confused-with): a note's folder holding `<name>/<name>.md` and the files
 beside it. Moving the folder moves the record and its files together, and their relative links
 keep working.
+
+### Other files
+
+A type can say which files its folder may hold besides its records. `x-files` at the root of a
+schema lists them by pattern, in two lists:
+
+```yaml
+# _schema/methods/methods.schema.yaml
+x-files:
+  type: ["README.md", "*.png"]
+  record: ["*.sql", "*.py", "results/*.csv"]
+```
+
+- The other files of a type are every file under its type folder that is not a record. The files
+  in `_schema/` are not among them. A file that is already an error as a record, such as a `.yml` file or a
+  record in a format the corpus does not allow, is not one of them.
+- `record` covers the files a record folder owns: every file under it, at any depth, but its
+  record file.
+- `type` covers the rest: the files no record folder owns. These are the files in a narrative
+  folder, the type folder's own file of the `x-record-file` name, and every file whose extension
+  is not a record's, such as an image.
+- A list that is present allows only what it names. A file at that level MUST match one or more
+  of its patterns. A file that matches none is an error at that file. An empty list allows no
+  file.
+- A list that is absent allows any file at that level. With no `x-files`, both levels are free.
+- `x-files` only allows. It does not say that a file must exist.
+- A pattern is parts joined by `/`. In a part, `*` matches any run of characters and `?` matches
+  one character, and neither matches `/`. A part that is `**` matches any number of path parts,
+  none included. Every other character matches itself, with the same case: there are no
+  character classes, braces or escapes.
+- A pattern with no `/` matches a file's name, at any depth: `*.sql` matches `query.sql` and
+  `old/query.sql`. A pattern with a `/`, and `**` alone, matches the file's whole path. For
+  `record` the path starts at the record folder, so `results/*.csv` means the same in every
+  record. For `type` it starts at the type folder.
+- A pattern MUST NOT be empty, start with `/`, hold `\`, hold an empty part, hold a part that is
+  `.` or `..`, or hold `**` as part of a longer part. Such a pattern is an error, and so is a
+  value that is not a mapping, a key other than `type` and `record`, and a list that holds
+  anything but strings. A validator does not check the files of a level whose list has an error.
+- A file MUST be allowed by every type up the type's chain that has a list for its level, each
+  checked alone. So a child narrows: it cannot allow a file that a parent's list leaves out. A
+  type that `uses` a parent type takes the parent's lists.
+- `x-files` anywhere but the schema's root is an error.
+
+The patterns follow the path globs of [mdbase](https://github.com/mdbase-dev/mdbase-spec) v0.3.0
+(MIT), without its character classes, and add the rule for a pattern with no `/`.
 
 ### Ids
 
@@ -245,7 +325,8 @@ display name.
 
 Every file in a corpus that is not the root file, a schema file or a record is narrative: READMEs,
 guides, essays, daily notes, attachments. Narrative is allowed anywhere in a corpus, and validation
-ignores it.
+ignores it. The one limit is a type's `x-files`, which says which files its type folder may hold
+(see Other files).
 
 ### Links
 
@@ -407,9 +488,10 @@ about: { type: string, x-ref: notes, x-ref-form: wikilink }
   value needs no copy.
 - `x-ref-form` anywhere but beside an `x-ref`, or with another value, is an error.
 
-`x-ref`, `x-ref-form`, `x-id-pattern`, `x-extends`, `x-identity` and `x-record-file` are
-corpus-schema's vocabulary. JSON Schema validators reject unknown keywords in strict mode, so a
-validator MUST register all six.
+`x-ref`, `x-ref-form`, `x-id-pattern`, `x-extends`, `x-identity`, `x-record-file`, `x-files` and
+`x-abstract`
+are corpus-schema's vocabulary. JSON Schema validators reject unknown keywords in strict mode, so
+a validator MUST register all eight.
 
 ### Other corpora
 
@@ -419,7 +501,7 @@ A corpus can name other corpora in its root file. Three keys do it, each for one
   brought in.
 - `references` names corpora whose **records** the corpus links to. Their types can be read, as
   `x-ref` targets, but not built on.
-- `uses` names parent types that local folders hold **as they are**, with no schema file.
+- `uses` names parent types that local folders hold **as they are**, with no type of their own.
 
 ```yaml
 corpus-schema: 0
@@ -476,8 +558,8 @@ its own. A corpus sees a grandparent's types only by extending the grandparent t
 
 #### Extends
 
-- An inherited type is read-only. A corpus uses one through a local type folder: one with a schema
-  that names it in `x-extends`, or one that `uses` names.
+- An inherited type is read-only. A corpus uses one through a local type: one whose schema names
+  it in `x-extends`, or one that `uses` gives a folder.
 - `x-extends` at the root of a schema names the one type it builds on: a local type name, or
   `<prefix>/<type>` of a parent. The types it reaches that way, one after another, are the type's
   chain.
@@ -505,11 +587,11 @@ its own. A corpus sees a grandparent's types only by extending the grandparent t
   such a field itself.
 
   ```yaml
-  # sdlc/principles/principles.schema.yaml: open
+  # sdlc/_schema/principles/principles.schema.yaml: open
   properties:
     statement: { type: string }
     status: { enum: [draft, kept] }
-  # rules/rules.schema.yaml: closed, and it sees statement and status
+  # _schema/rules/rules.schema.yaml: closed, and it sees statement and status
   x-extends: sdlc/principles
   additionalProperties: false
   properties:
@@ -530,24 +612,24 @@ its own. A corpus sees a grandparent's types only by extending the grandparent t
 
 #### Uses
 
-`uses` gives local folders a parent's type with no schema file of their own. Its value is one
-entry or a list of entries. Each entry is `<prefix>/<type>`, naming one type of a parent, or
+`uses` gives local folders a parent's type with no type of their own in `_schema/`. Its value is
+one entry or a list of entries. Each entry is `<prefix>/<type>`, naming one type of a parent, or
 `<prefix>/*`, naming every type of the parent.
 
 - `uses` applies to folders at the corpus root only, where every type folder sits (see Types). A
   folder below the root gets no type from `uses`, whatever its name.
-- A folder at the corpus root named after a used type, by its type name, with no schema file, is a
-  type folder of a local type of that name that uses the parent's type as it is. Its files are
-  records of it, as in Records. The local type's chain is the parent's type and the parent type's
-  chain.
-- A folder at the corpus root named after a used type that also holds a schema file is an error.
-  To add fields, take the type out of `uses` and write `x-extends` in the schema.
+- A folder at the corpus root named after a used type, by its type name, is the type folder of a
+  local type of that name that uses the parent's type as it is. Its files are records of it, as
+  in Records. The local type's chain is the parent's type and the parent type's chain. The parent
+  type MAY be abstract in its own corpus.
+- A type in `_schema/` named after a used type is an error. To add fields, take the type out of
+  `uses` and write `x-extends` in the schema.
 - Two used types with the same name, such as `sdlc/tasks` and `other/tasks`, are an error, and
   neither is used. Build the folder's type with `x-extends` instead.
 - A used type with no folder of its name is fine: the corpus has no records of it yet.
 - An entry that names no parent, a prefix in `references` rather than `extends`, or a type the
   parent does not have, is an error at `uses`.
-- A folder with no schema file that `uses` does not name stays a plain folder. Inside a type
+- A folder named after no type that `uses` does not name stays a plain folder. Inside a type
   folder it holds that type's records; elsewhere its files are narrative. When such a folder sits
   at the corpus root, holds record files (`.md`, `.yaml`, `.json`), and has a name that a parent's
   type has, or close to it (an edit distance of one for a name of four letters or more, or of two
@@ -574,7 +656,7 @@ results of queries, builds and exports, can be told apart or merged. Identity us
   installed package. For example `pkg:npm/%40osdlc/corpus-profile-sdlc` and
   `pkg:npm/%40osdlc/corpus-profile-sdlc@0.3.0`. A tool that knows a corpus by another source MAY
   use that purl type, such as `pkg:github/acme/principles@v3`.
-- **Type identity** adds the type folder name as the purl subpath:
+- **Type identity** adds the type's name as the purl subpath:
   `pkg:npm/%40osdlc/corpus-profile-sdlc#tasks`, or `...@0.3.0#tasks`.
 - **Record identity** adds the record id: `pkg:npm/%40osdlc/corpus-sdlc-starter@0.1.0#principles/P-0002`.
   Each subpath segment is percent-encoded alone, as purl says.
@@ -693,8 +775,10 @@ None.
 harness-reference/
 ├── harness-reference.corpus-schema.md   the root file and front page
 ├── README.md                       narrative
-└── harnesses/
-    ├── harnesses.schema.md         type "harnesses"
+├── _schema/
+│   └── harnesses/
+│       └── harnesses.schema.md     type "harnesses"
+└── harnesses/                      its type folder
     ├── Antigravity.md
     ├── Claude Code.md
     └── google/
@@ -704,8 +788,7 @@ harness-reference/
 A record folder keeps a record's own files beside it:
 
 ```text
-methods/
-├── methods.schema.yaml
+methods/                            the type folder of "methods"
 └── Survey/
     ├── Survey.md                   the record, id "Survey"
     ├── count.py                    belongs to the record
@@ -726,12 +809,17 @@ team-rules/
 ├── _references/
 │   └── org/                        a copy of ../org-principles
 │       ├── org-principles.corpus-schema.md
+│       ├── _schema/
+│       │   └── principles/
+│       │       └── principles.schema.yaml
 │       └── principles/
 │           └── Be Kind.md
-├── tasks/                          no schema file: sdlc/tasks as it is
+├── _schema/
+│   └── rules/
+│       └── rules.schema.yaml       x-extends: sdlc/principles
+├── tasks/                          no type in _schema: sdlc/tasks as it is
 │   └── T-0001.md
 └── rules/
-    ├── rules.schema.yaml           x-extends: sdlc/principles
     └── Review Kindly.md            links to ../_references/org/principles/Be%20Kind.md
 ```
 
@@ -743,10 +831,10 @@ corpus-schema: 0
 level: 2
 ---
 
-Facts about coding-agent harnesses. Start with [the harnesses](harnesses/harnesses.schema.md).
+Facts about coding-agent harnesses. Start with [the harnesses](_schema/harnesses/harnesses.schema.md).
 ```
 
-`harnesses/harnesses.schema.md`:
+`_schema/harnesses/harnesses.schema.md`:
 
 ```markdown
 ---
@@ -858,7 +946,8 @@ item later keeps every valid corpus valid.
 ### Being considered
 
 - **Type folders below the corpus root.** Would let a corpus group its types under topic folders,
-  such as `research/studies/` and `research/claims/`.
+  such as `research/studies/` and `research/claims/`. `_schema/` would mirror the corpus: the type
+  at `_schema/research/claims/claims.schema.md` would have the type folder `research/claims/`.
 - **A vault install tool.** `corpus-schema install` would fetch the corpora a root file names into
   a cache outside the vault, and pin their versions in a `corpus-schema.lock.yaml` beside the root
   file. Would let a vault use packaged corpora with no `package.json` or `node_modules/`.

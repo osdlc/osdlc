@@ -1,0 +1,136 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.19.0",
+  "sections": {
+    "substitute": {
+      "description": "Replace `{{name}}` with an input's value; an unknown name is a usage_error.",
+      "cases": [
+        {
+          "name": "known",
+          "input": {
+            "text": "PR {{pr}} and {{ pr }}",
+            "inputs": {
+              "pr": "7"
+            }
+          },
+          "expect": "PR 7 and 7"
+        },
+        {
+          "name": "unknown",
+          "input": {
+            "text": "{{nope}}",
+            "inputs": {
+              "pr": "7"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "text part uses {{nope}} but no --input nope=... was given"
+          }
+        },
+        {
+          "name": "first unknown wins",
+          "input": {
+            "text": "{{a}} {{b}} {{c}}",
+            "inputs": {
+              "b": "1"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "text part uses {{a}} but no --input a=... was given"
+          }
+        },
+        {
+          "name": "no placeholders",
+          "input": {
+            "text": "plain text",
+            "inputs": {}
+          },
+          "expect": "plain text"
+        },
+        {
+          "name": "value with dollar signs",
+          "input": {
+            "text": "x {{v}} y",
+            "inputs": {
+              "v": "$& $1 $$"
+            }
+          },
+          "expect": "x $& $1 $$ y"
+        },
+        {
+          "name": "value with braces",
+          "input": {
+            "text": "{{v}}",
+            "inputs": {
+              "v": "{{v}}"
+            }
+          },
+          "expect": "{{v}}"
+        },
+        {
+          "name": "names with dots and dashes",
+          "input": {
+            "text": "{{a.b}} {{c-d}} {{e_f}}",
+            "inputs": {
+              "a.b": "1",
+              "c-d": "2",
+              "e_f": "3"
+            }
+          },
+          "expect": "1 2 3"
+        },
+        {
+          "name": "invalid name stays",
+          "input": {
+            "text": "{{a b}} {{}} {{ }}",
+            "inputs": {}
+          },
+          "expect": "{{a b}} {{}} {{ }}"
+        },
+        {
+          "name": "tabs and newlines inside",
+          "input": {
+            "text": "{{\ta\n}}",
+            "inputs": {
+              "a": "A"
+            }
+          },
+          "expect": "A"
+        },
+        {
+          "name": "nbsp inside",
+          "input": {
+            "text": "{{ a }}",
+            "inputs": {
+              "a": "A"
+            }
+          },
+          "expect": "A"
+        },
+        {
+          "name": "triple braces",
+          "input": {
+            "text": "{{{a}}}",
+            "inputs": {
+              "a": "A"
+            }
+          },
+          "expect": "{A}"
+        },
+        {
+          "name": "unicode text",
+          "input": {
+            "text": "é {{a}} 😀",
+            "inputs": {
+              "a": "ü"
+            }
+          },
+          "expect": "é ü 😀"
+        }
+      ]
+    }
+  }
+}

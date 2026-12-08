@@ -7,6 +7,8 @@ states: [present, target]
 status: published
 version: "0.3.1"
 registry: "https://www.npmjs.com/package/@osdlc/etag-write"
+published:
+  npm: "0.3.1"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/etag-write
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"

@@ -1,5 +1,73 @@
 # @osdlc/wayfinder
 
+## 0.13.11
+
+### Patch Changes
+
+- Updated dependencies [188fdfe]
+  - @osdlc/detect-harness@0.8.0
+  - @osdlc/config-layers@0.13.1
+
+## 0.13.10
+
+### Patch Changes
+
+- Updated dependencies [fba8690]
+  - @osdlc/typed-git@0.24.0
+  - @osdlc/trust-repo@0.6.1
+
+## 0.13.9
+
+### Patch Changes
+
+- 6e9201e: The exit 1 line in `--help --full` ends with "or any other failure" for wayfinder's `clean` and `query` and markdown-contract's two commands that word it, since any thrown error also exits 1. With `@osdlc/cli-tool`'s shared-code wording, that line replaces the shared one instead of sitting beside it.
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.13.8
+
+### Patch Changes
+
+- f65f8b3: The JSON Schema of `way trust` output allows the optional `kind` field the
+  shared `trust` command now declares. wayfinder itself does not set it.
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [34cba08]
+- Updated dependencies [7c6766a]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [f65f8b3]
+- Updated dependencies [61ce0e1]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/config-layers@0.13.0
+  - @osdlc/trust-repo@0.6.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/detect-harness@0.7.5
+  - @osdlc/system-model@0.11.1
+
+## 0.13.7
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+- Updated dependencies [0b3fbfa]
+- Updated dependencies [6a7d874]
+  - @osdlc/cli-tool@0.22.0
+  - @osdlc/config-layers@0.12.0
+  - @osdlc/system-model@0.11.0
+
+## 0.13.6
+
+### Patch Changes
+
+- Updated dependencies [02afb49]
+  - @osdlc/system-model@0.10.0
+
 ## 0.13.5
 
 ### Patch Changes

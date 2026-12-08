@@ -1,0 +1,189 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.19.0",
+  "sections": {
+    "contained_path": {
+      "description": "Resolve a spec-relative path inside the root (a scratch directory holding `files` and `symlinks`, a target reading `<dir>` for it). Paths read `<dir>`.",
+      "cases": [
+        {
+          "name": "plain",
+          "input": {
+            "path": "a/b.md"
+          },
+          "expect": "<dir>/a/b.md",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dot dot inside",
+          "input": {
+            "path": "a/../b.md"
+          },
+          "expect": "<dir>/b.md",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dot",
+          "input": {
+            "path": "."
+          },
+          "expect": "<dir>",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dot slash",
+          "input": {
+            "path": "./x"
+          },
+          "expect": "<dir>/x",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "escape",
+          "input": {
+            "path": "../x"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "path \"../x\" escapes --root"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "deep escape",
+          "input": {
+            "path": "a/../../x"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "path \"a/../../x\" escapes --root"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dot dot dot name",
+          "input": {
+            "path": "..."
+          },
+          "expect": "<dir>/...",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dotdot prefix name",
+          "input": {
+            "path": "..x/y"
+          },
+          "expect": "<dir>/..x/y",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "absolute",
+          "input": {
+            "path": "/etc/passwd"
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "path \"/etc/passwd\" is absolute; spec paths must be relative to --root"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "empty",
+          "input": {
+            "path": ""
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "empty path in spec"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "trailing slash",
+          "input": {
+            "path": "a/"
+          },
+          "expect": "<dir>/a",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "double slash",
+          "input": {
+            "path": "a//b"
+          },
+          "expect": "<dir>/a/b",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "symlink inside",
+          "input": {
+            "path": "link.md",
+            "files": {
+              "real.md": "x"
+            },
+            "symlinks": {
+              "link.md": "<dir>/real.md"
+            }
+          },
+          "expect": "<dir>/link.md",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "symlink outside",
+          "input": {
+            "path": "out",
+            "symlinks": {
+              "out": "/"
+            }
+          },
+          "error": {
+            "kind": "usage_error",
+            "message": "path \"out\" escapes --root"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "dangling symlink",
+          "input": {
+            "path": "dangling",
+            "symlinks": {
+              "dangling": "/nonexistent-agent-call-target"
+            }
+          },
+          "expect": "<dir>/dangling",
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

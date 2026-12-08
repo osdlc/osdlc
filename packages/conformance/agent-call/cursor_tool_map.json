@@ -1,0 +1,716 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.19.0",
+  "sections": {
+    "cursor_tool_map": {
+      "description": "How one allowTools or denyTools entry maps to a Cursor permission rule.",
+      "cases": [
+        {
+          "name": "allow 'Read'",
+          "input": {
+            "entry": "Read",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "native",
+            "detail": "Read(**)"
+          }
+        },
+        {
+          "name": "deny 'Read'",
+          "input": {
+            "entry": "Read",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "native",
+            "detail": "Read(**)"
+          }
+        },
+        {
+          "name": "allow 'Edit'",
+          "input": {
+            "entry": "Edit",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Write(**)",
+            "support": "approximated",
+            "detail": "Edit -> Write(**)"
+          }
+        },
+        {
+          "name": "deny 'Edit'",
+          "input": {
+            "entry": "Edit",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Write(**)",
+            "support": "approximated",
+            "detail": "Edit -> Write(**)"
+          }
+        },
+        {
+          "name": "allow 'Write'",
+          "input": {
+            "entry": "Write",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Write(**)",
+            "support": "native",
+            "detail": "Write(**)"
+          }
+        },
+        {
+          "name": "deny 'Write'",
+          "input": {
+            "entry": "Write",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Write(**)",
+            "support": "native",
+            "detail": "Write(**)"
+          }
+        },
+        {
+          "name": "allow 'MultiEdit'",
+          "input": {
+            "entry": "MultiEdit",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Write(**)",
+            "support": "approximated",
+            "detail": "MultiEdit -> Write(**)"
+          }
+        },
+        {
+          "name": "deny 'MultiEdit'",
+          "input": {
+            "entry": "MultiEdit",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Write(**)",
+            "support": "approximated",
+            "detail": "MultiEdit -> Write(**)"
+          }
+        },
+        {
+          "name": "allow 'NotebookEdit'",
+          "input": {
+            "entry": "NotebookEdit",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Write(**)",
+            "support": "approximated",
+            "detail": "NotebookEdit -> Write(**)"
+          }
+        },
+        {
+          "name": "deny 'NotebookEdit'",
+          "input": {
+            "entry": "NotebookEdit",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Write(**)",
+            "support": "approximated",
+            "detail": "NotebookEdit -> Write(**)"
+          }
+        },
+        {
+          "name": "allow 'Bash'",
+          "input": {
+            "entry": "Bash",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Shell(*)",
+            "support": "approximated",
+            "detail": "Bash -> Shell(*)"
+          }
+        },
+        {
+          "name": "deny 'Bash'",
+          "input": {
+            "entry": "Bash",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Shell(*)",
+            "support": "approximated",
+            "detail": "Bash -> Shell(*)"
+          }
+        },
+        {
+          "name": "allow 'Bash(git status)'",
+          "input": {
+            "entry": "Bash(git status)",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Bash(git status)\" dropped: cursor matches the command name only; Shell(git) would allow more than Bash(git status)"
+          }
+        },
+        {
+          "name": "deny 'Bash(git status)'",
+          "input": {
+            "entry": "Bash(git status)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Shell(git)",
+            "support": "approximated",
+            "detail": "Bash(git status) -> Shell(git) (command name only)"
+          }
+        },
+        {
+          "name": "allow 'Bash(npm run *)'",
+          "input": {
+            "entry": "Bash(npm run *)",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Bash(npm run *)\" dropped: cursor matches the command name only; Shell(npm) would allow more than Bash(npm run *)"
+          }
+        },
+        {
+          "name": "deny 'Bash(npm run *)'",
+          "input": {
+            "entry": "Bash(npm run *)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Shell(npm)",
+            "support": "approximated",
+            "detail": "Bash(npm run *) -> Shell(npm) (command name only)"
+          }
+        },
+        {
+          "name": "allow 'Bash(*)'",
+          "input": {
+            "entry": "Bash(*)",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Shell(*)",
+            "support": "approximated",
+            "detail": "Bash -> Shell(*)"
+          }
+        },
+        {
+          "name": "deny 'Bash(*)'",
+          "input": {
+            "entry": "Bash(*)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Shell(*)",
+            "support": "approximated",
+            "detail": "Bash -> Shell(*)"
+          }
+        },
+        {
+          "name": "allow 'Bash(git:*)'",
+          "input": {
+            "entry": "Bash(git:*)",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Shell(git)",
+            "support": "approximated",
+            "detail": "Bash(git:*) -> Shell(git) (command name only)"
+          }
+        },
+        {
+          "name": "deny 'Bash(git:*)'",
+          "input": {
+            "entry": "Bash(git:*)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Shell(git)",
+            "support": "approximated",
+            "detail": "Bash(git:*) -> Shell(git) (command name only)"
+          }
+        },
+        {
+          "name": "allow 'Shell(ls)'",
+          "input": {
+            "entry": "Shell(ls)",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Shell(ls)",
+            "support": "native",
+            "detail": "Shell(ls) (cursor rule, passed verbatim)"
+          }
+        },
+        {
+          "name": "deny 'Shell(ls)'",
+          "input": {
+            "entry": "Shell(ls)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Shell(ls)",
+            "support": "native",
+            "detail": "Shell(ls) (cursor rule, passed verbatim)"
+          }
+        },
+        {
+          "name": "allow 'Read(src/**)'",
+          "input": {
+            "entry": "Read(src/**)",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Read(src/**)",
+            "support": "native",
+            "detail": "Read(src/**) (cursor rule, passed verbatim)"
+          }
+        },
+        {
+          "name": "deny 'Read(src/**)'",
+          "input": {
+            "entry": "Read(src/**)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Read(src/**)",
+            "support": "native",
+            "detail": "Read(src/**) (cursor rule, passed verbatim)"
+          }
+        },
+        {
+          "name": "allow 'Write(docs/*.md)'",
+          "input": {
+            "entry": "Write(docs/*.md)",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Write(docs/*.md)",
+            "support": "native",
+            "detail": "Write(docs/*.md) (cursor rule, passed verbatim)"
+          }
+        },
+        {
+          "name": "deny 'Write(docs/*.md)'",
+          "input": {
+            "entry": "Write(docs/*.md)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Write(docs/*.md)",
+            "support": "native",
+            "detail": "Write(docs/*.md) (cursor rule, passed verbatim)"
+          }
+        },
+        {
+          "name": "allow 'Edit(a.ts)'",
+          "input": {
+            "entry": "Edit(a.ts)",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Write(a.ts)",
+            "support": "approximated",
+            "detail": "Edit -> Write(a.ts)"
+          }
+        },
+        {
+          "name": "deny 'Edit(a.ts)'",
+          "input": {
+            "entry": "Edit(a.ts)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Write(a.ts)",
+            "support": "approximated",
+            "detail": "Edit -> Write(a.ts)"
+          }
+        },
+        {
+          "name": "allow 'Glob'",
+          "input": {
+            "entry": "Glob",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "approximated",
+            "detail": "Glob -> Read(**)"
+          }
+        },
+        {
+          "name": "deny 'Glob'",
+          "input": {
+            "entry": "Glob",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "approximated",
+            "detail": "Glob -> Read(**)"
+          }
+        },
+        {
+          "name": "allow 'Grep'",
+          "input": {
+            "entry": "Grep",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "approximated",
+            "detail": "Grep -> Read(**)"
+          }
+        },
+        {
+          "name": "deny 'Grep'",
+          "input": {
+            "entry": "Grep",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "approximated",
+            "detail": "Grep -> Read(**)"
+          }
+        },
+        {
+          "name": "allow 'LS'",
+          "input": {
+            "entry": "LS",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "approximated",
+            "detail": "LS -> Read(**)"
+          }
+        },
+        {
+          "name": "deny 'LS'",
+          "input": {
+            "entry": "LS",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "approximated",
+            "detail": "LS -> Read(**)"
+          }
+        },
+        {
+          "name": "allow 'WebFetch'",
+          "input": {
+            "entry": "WebFetch",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "WebFetch(*)",
+            "support": "approximated",
+            "detail": "WebFetch -> WebFetch(*)"
+          }
+        },
+        {
+          "name": "deny 'WebFetch'",
+          "input": {
+            "entry": "WebFetch",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "WebFetch(*)",
+            "support": "approximated",
+            "detail": "WebFetch -> WebFetch(*)"
+          }
+        },
+        {
+          "name": "allow 'WebFetch(domain:example.com)'",
+          "input": {
+            "entry": "WebFetch(domain:example.com)",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "WebFetch(example.com)",
+            "support": "approximated",
+            "detail": "WebFetch(domain:example.com) -> WebFetch(example.com)"
+          }
+        },
+        {
+          "name": "deny 'WebFetch(domain:example.com)'",
+          "input": {
+            "entry": "WebFetch(domain:example.com)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "WebFetch(example.com)",
+            "support": "approximated",
+            "detail": "WebFetch(domain:example.com) -> WebFetch(example.com)"
+          }
+        },
+        {
+          "name": "allow 'WebSearch'",
+          "input": {
+            "entry": "WebSearch",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"WebSearch\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "deny 'WebSearch'",
+          "input": {
+            "entry": "WebSearch",
+            "kind": "deny"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"WebSearch\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "allow 'Task'",
+          "input": {
+            "entry": "Task",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Task\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "deny 'Task'",
+          "input": {
+            "entry": "Task",
+            "kind": "deny"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Task\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "allow 'TodoWrite'",
+          "input": {
+            "entry": "TodoWrite",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"TodoWrite\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "deny 'TodoWrite'",
+          "input": {
+            "entry": "TodoWrite",
+            "kind": "deny"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"TodoWrite\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "allow 'mcp__docs__search'",
+          "input": {
+            "entry": "mcp__docs__search",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Mcp(docs:search)",
+            "support": "approximated",
+            "detail": "mcp__docs__search -> Mcp(docs:search)"
+          }
+        },
+        {
+          "name": "deny 'mcp__docs__search'",
+          "input": {
+            "entry": "mcp__docs__search",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Mcp(docs:search)",
+            "support": "approximated",
+            "detail": "mcp__docs__search -> Mcp(docs:search)"
+          }
+        },
+        {
+          "name": "allow 'mcp__docs'",
+          "input": {
+            "entry": "mcp__docs",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Mcp(docs:*)",
+            "support": "approximated",
+            "detail": "mcp__docs -> Mcp(docs:*)"
+          }
+        },
+        {
+          "name": "deny 'mcp__docs'",
+          "input": {
+            "entry": "mcp__docs",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Mcp(docs:*)",
+            "support": "approximated",
+            "detail": "mcp__docs -> Mcp(docs:*)"
+          }
+        },
+        {
+          "name": "allow 'Mcp(docs:search)'",
+          "input": {
+            "entry": "Mcp(docs:search)",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Mcp(docs:search)",
+            "support": "native",
+            "detail": "Mcp(docs:search) (cursor rule, passed verbatim)"
+          }
+        },
+        {
+          "name": "deny 'Mcp(docs:search)'",
+          "input": {
+            "entry": "Mcp(docs:search)",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Mcp(docs:search)",
+            "support": "native",
+            "detail": "Mcp(docs:search) (cursor rule, passed verbatim)"
+          }
+        },
+        {
+          "name": "allow 'read'",
+          "input": {
+            "entry": "read",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"read\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "deny 'read'",
+          "input": {
+            "entry": "read",
+            "kind": "deny"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"read\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "allow ''",
+          "input": {
+            "entry": "",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "deny ''",
+          "input": {
+            "entry": "",
+            "kind": "deny"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "allow 'Bash('",
+          "input": {
+            "entry": "Bash(",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Bash(\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "deny 'Bash('",
+          "input": {
+            "entry": "Bash(",
+            "kind": "deny"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Bash(\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "allow 'Read()'",
+          "input": {
+            "entry": "Read()",
+            "kind": "allow"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "native",
+            "detail": "Read(**)"
+          }
+        },
+        {
+          "name": "deny 'Read()'",
+          "input": {
+            "entry": "Read()",
+            "kind": "deny"
+          },
+          "expect": {
+            "rule": "Read(**)",
+            "support": "native",
+            "detail": "Read(**)"
+          }
+        },
+        {
+          "name": "allow 'Unknown(thing)'",
+          "input": {
+            "entry": "Unknown(thing)",
+            "kind": "allow"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Unknown(thing)\" dropped: no cursor permission rule for this tool"
+          }
+        },
+        {
+          "name": "deny 'Unknown(thing)'",
+          "input": {
+            "entry": "Unknown(thing)",
+            "kind": "deny"
+          },
+          "expect": {
+            "support": "dropped",
+            "detail": "\"Unknown(thing)\" dropped: no cursor permission rule for this tool"
+          }
+        }
+      ]
+    }
+  }
+}

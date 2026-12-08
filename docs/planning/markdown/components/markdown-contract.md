@@ -5,8 +5,10 @@ language: ts
 layer: "[note-parts](../layers/note-parts.md)"
 states: [present, target]
 status: published
-version: "0.7.7"
+version: "0.8.2"
 registry: "https://www.npmjs.com/package/@osdlc/markdown-contract"
+published:
+  npm: "0.8.2"
 repo_present: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
 path_present: packages/ts/markdown-contract
 repo_target: "[osdlc/osdlc](../repos/osdlc-osdlc.md)"
@@ -14,7 +16,8 @@ path_target: packages/ts/markdown-contract
 twin: "[markdown-contract-rs](markdown-contract-rs.md)"
 tasks:
   - "[56 Contract spec](../tasks/56%20Contract%20spec.md)"
-  - "[57 x-body](../tasks/57%20x-body.md)"
+  - "[57 Body contract](../tasks/57%20Body%20contract.md)"
+  - "[105 Contract frontmatter](../tasks/105%20Contract%20frontmatter.md)"
 depends:
   - "[gfm-table](gfm-table.md)"
 ---

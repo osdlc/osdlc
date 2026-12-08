@@ -1,5 +1,33 @@
 # @osdlc/observe
 
+## 0.6.1
+
+### Patch Changes
+
+- 6e5b96d: The macOS process scan no longer reads a second `ps` that never exited (a
+  timeout, a failed spawn) as "every tagged process exited". command-seam
+  reports such a run with a stand-in exit code 1 and no output, which the scan
+  took for `ps -p`'s answer when none of the pids is left, so it returned an
+  empty list and reconcile could end live sessions. It now returns `null`,
+  "could not tell".
+
+## 0.6.0
+
+### Minor Changes
+
+- b26ed6b: **Breaking:** the key `harnessSessionId` is now `conversationId`.
+  
+  It is renamed on the session record, on the `host_attached` and `harness_session_resolved` events, and `InteractiveRun.presetHarnessSessionId` is now `presetConversationId`. The value is the id a harness gives its own resumable thread, which outlives a process and can be replaced inside one; "session" already names several other things here.
+  
+  The old key is not read. A `record.json` or a `host_attached` line written before this version loads with `conversationId: null`, and a `harness_session_resolved` line written before it is skipped, with the transcript path it reported. A session that is still open across the upgrade loses its conversation id and transcript path at its next event, until the harness resolves again.
+
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [9c11a22]
+  - @osdlc/command-seam@0.16.0
+
 ## 0.5.0
 
 ### Minor Changes

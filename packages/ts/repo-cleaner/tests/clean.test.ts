@@ -21,6 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 
+import { spawnRunner, type CommandResult, type CommandRunner } from '@osdlc/command-seam'
 import { Git, PUSH_REJECTIONS } from '@osdlc/typed-git'
 import { makeBareAndWorker } from '@osdlc/typed-git/testing'
 
@@ -28,9 +29,14 @@ import { cannedGh, sh } from './helpers.ts'
 import { resolveApproval, type Approval } from '../src/approval.ts'
 import { candidatesOf } from '../src/candidates.ts'
 import {
+  archiveCandidates,
+  archiveProblem,
   check,
   networkRemoteKey,
+  prunableWorktrees,
+  PruneListUnreadable,
   removeCandidate,
+  REMOVAL_CODES,
   run,
   type CheckOptions,
   type Preview,
@@ -1625,6 +1631,111 @@ describe('candidatesOf and removeCandidate', () => {
     expect(out.ok).toBe(true)
   })
 
+  describe('archiveCandidates', () => {
+    const allow = ['abandon-unmerged', 'discard-changes'] as const
+    const pushed = (fx: Fixture): string[] =>
+      refs(fx.bare)
+        .split('\n')
+        .filter((l) => l.startsWith('refs/heads/archive/'))
+
+    test('pushes one archive of every candidate, which removeCandidate then deletes on', () => {
+      const fx = buildFixture()
+      writeFileSync(join(fx.worktree, 'wip.txt'), 'wip\n')
+      const all = [candidate(fx, wt(fx.worktree)), candidate(fx, 'branch:unmerged')]
+      const opts = { cwd: fx.root, probe: idle, allow: [...allow] }
+      const archived = archiveCandidates(all, { ...opts, archive: {} })
+      expect(archived.record?.parents.map((p) => p.rows)).toEqual(all.map((c) => [c.id]))
+      expect(pushed(fx)).toHaveLength(1)
+      for (const c of all) {
+        const out = removeCandidate(c, { ...opts, archived })
+        expect(out).toMatchObject({ ok: true, error: null })
+        expect(out.steps.map((s) => s.action)).not.toContain('archive')
+      }
+      expect(pushed(fx)).toHaveLength(1)
+      expect(existsSync(fx.worktree)).toBe(false)
+    })
+
+    test('a worktree that changed since is refused, and stays', () => {
+      const fx = buildFixture()
+      writeFileSync(join(fx.worktree, 'wip.txt'), 'wip\n')
+      const c = candidate(fx, wt(fx.worktree))
+      const opts = { cwd: fx.root, probe: idle, allow: [...allow] }
+      const archived = archiveCandidates([c], { ...opts, archive: {} })
+      expect(archiveProblem(c, archived)).toBeNull()
+      writeFileSync(join(fx.worktree, 'wip.txt'), 'changed\n')
+      expect(archiveProblem(c, archived)).toContain('changed since it was archived')
+      const out = removeCandidate(c, { ...opts, archived })
+      expect(out.ok).toBe(false)
+      expect(out.steps.map((s) => [s.action, s.result])).toEqual([['remove-worktree', 'failed']])
+      expect(out.error).toContain('changed since it was archived')
+      expect(readFileSync(join(fx.worktree, 'wip.txt'), 'utf8')).toBe('changed\n')
+    })
+
+    test('a worktree that gained a file the archive leaves out is refused, and stays', () => {
+      const fx = buildFixture()
+      writeFileSync(join(fx.worktree, 'wip.txt'), 'wip\n')
+      const c = candidate(fx, wt(fx.worktree))
+      const opts = { cwd: fx.root, probe: idle, allow: ['discard-archived' as const] }
+      const archived = archiveCandidates([c], { ...opts, archive: {} })
+      expect(archived.stamps.has(c.id)).toBe(true)
+      // A secret-shaped file is left out of a snapshot, so the stamp does not see it.
+      writeFileSync(join(fx.worktree, '.env'), 'TOKEN=1\n')
+      expect(archiveProblem(c, archived)).toBeNull()
+      const out = removeCandidate(c, { ...opts, archived })
+      expect(out).toMatchObject({ ok: false, steps: [] })
+      expect(out.error).toContain('needs discard-changes')
+      expect(existsSync(join(fx.worktree, '.env'))).toBe(true)
+    })
+
+    test('a candidate the archive lacks, or holds at another commit, is refused', () => {
+      const fx = buildFixture()
+      writeFileSync(join(fx.worktree, 'wip.txt'), 'wip\n')
+      const worktree = candidate(fx, wt(fx.worktree))
+      const branch = candidate(fx, 'branch:unmerged')
+      const opts = { cwd: fx.root, probe: idle, allow: [...allow] }
+      const archived = archiveCandidates([branch], { ...opts, archive: {} })
+      expect(removeCandidate(worktree, { ...opts, archived }).error).toContain('was not archived')
+      // The branch moves after the archive, and is found again at its new commit.
+      sh(fx.root, ['checkout', '-q', 'unmerged'])
+      sh(fx.root, ['commit', '--allow-empty', '-m', 'wip: after the archive'])
+      sh(fx.root, ['checkout', '-q', 'main'])
+      const moved = candidate(fx, 'branch:unmerged')
+      expect(moved.evidence).not.toMatchObject({ sha: (branch.evidence as { sha: string }).sha })
+      expect(archiveProblem(moved, archived)).toContain('changed since')
+      expect(removeCandidate(moved, { ...opts, archived }).error).toContain('changed since')
+      const elsewhere = { ...archived, repo: '/elsewhere' }
+      expect(removeCandidate(branch, { ...opts, archived: elsewhere }).error).toContain(
+        'was not archived',
+      )
+      expect(existsSync(fx.worktree)).toBe(true)
+      expect(refs(fx.root)).toContain('refs/heads/unmerged ')
+    })
+
+    test('a candidate whose risk is not granted is not pushed', () => {
+      const fx = buildFixture()
+      const c = candidate(fx, 'branch:unmerged')
+      const opts = { cwd: fx.root, probe: idle }
+      const archived = archiveCandidates([c], { ...opts, archive: {} })
+      expect(archived.record).toBeNull()
+      expect(archived.refused.get(c.id)).toContain('needs discard-archived')
+      expect(pushed(fx)).toEqual([])
+      expect(archiveProblem(c, archived)).toContain('needs discard-archived')
+    })
+
+    test('a repository with no remote, a failed push and two repositories throw', () => {
+      const fx = buildFixture()
+      const c = candidate(fx, 'branch:unmerged')
+      const opts = { cwd: fx.root, probe: idle, allow: [...allow], archive: {} }
+      expect(() => archiveCandidates([{ ...c, remote: null }], opts)).toThrow('no remote')
+      const gone = { ...c, remote: join(fx.root, 'no-such-remote') }
+      expect(() => archiveCandidates([gone], opts)).toThrow()
+      expect(() => archiveCandidates([c, { ...c, repo: '/elsewhere' }], opts)).toThrow(
+        "one repository's",
+      )
+      expect(refs(fx.root)).toContain('refs/heads/unmerged ')
+    })
+  })
+
   test('a failed archive push is told apart and deletes nothing', () => {
     const fx = buildFixture()
     const c = { ...candidate(fx, 'branch:unmerged'), remote: join(fx.root, 'no-such-remote') }
@@ -1635,7 +1746,433 @@ describe('candidatesOf and removeCandidate', () => {
       archive: {},
     })
     expect(out).toMatchObject({ ok: false, archiveFailed: true })
+    expect(out.reason).toEqual({ code: 'archive-failed' })
     expect(out.steps.map((s) => s.action)).toEqual(['archive'])
     expect(refs(fx.root)).toContain('refs/heads/unmerged ')
+  })
+
+  describe('a refusal carries its reason code beside its text', () => {
+    test('done: no reason', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const out = removeCandidate(candidate(fx, wt(fx.worktree)), { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({ ok: true, error: null, reason: null })
+    })
+
+    test('not-runnable, caller-inside and needs-allow, before any step', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const blocked = { ...candidate(fx, 'branch:merged-a'), verdict: 'blocked' as const }
+      expect(
+        removeCandidate({ ...blocked, action: null }, { cwd: fx.root, probe: idle }),
+      ).toMatchObject({ ok: false, steps: [], reason: { code: 'not-runnable' } })
+      const inside = removeCandidate(candidate(fx, wt(fx.worktree)), {
+        cwd: fx.worktree,
+        probe: idle,
+      })
+      expect(inside.reason).toEqual({ code: 'caller-inside' })
+      const needs = removeCandidate(candidate(fx, 'branch:unmerged'), { cwd: fx.root, probe: idle })
+      expect(needs).toMatchObject({
+        error: expect.stringContaining('needs abandon-unmerged'),
+        reason: { code: 'needs-allow', missing: ['abandon-unmerged'] },
+      })
+    })
+
+    test('no-remote, not-archived and changed-since-archived', () => {
+      const fx = buildFixture()
+      const branch = candidate(fx, 'branch:unmerged')
+      const opts = {
+        cwd: fx.root,
+        probe: idle,
+        allow: ['abandon-unmerged' as const, 'discard-changes' as const],
+      }
+      const noRemote = removeCandidate({ ...branch, remote: null }, { ...opts, archive: {} })
+      expect(noRemote.reason).toEqual({ code: 'no-remote', repo: branch.repo })
+      writeFileSync(join(fx.worktree, 'wip.txt'), 'wip\n')
+      const worktree = candidate(fx, wt(fx.worktree))
+      const archived = archiveCandidates([branch], { ...opts, archive: {} })
+      expect(removeCandidate(worktree, { ...opts, archived }).reason).toEqual({
+        code: 'not-archived',
+      })
+      sh(fx.root, ['checkout', '-q', 'unmerged'])
+      sh(fx.root, ['commit', '--allow-empty', '-m', 'wip: after the archive'])
+      sh(fx.root, ['checkout', '-q', 'main'])
+      const moved = candidate(fx, 'branch:unmerged')
+      expect(removeCandidate(moved, { ...opts, archived }).reason).toEqual({
+        code: 'changed-since-archived',
+        path: 'unmerged',
+      })
+    })
+
+    test('live-process names the programs; process-unknown when the table cannot be read', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const c = candidate(fx, wt(fx.worktree))
+      const busy = {
+        alive: () => false,
+        holders: () => [{ pid: 42, command: 'node', cwd: fx.worktree, ppid: 1 }],
+      } as never
+      expect(removeCandidate(c, { cwd: fx.root, probe: busy }).reason).toEqual({
+        code: 'live-process',
+        path: fx.worktree,
+        processes: [{ command: 'node', pid: 42 }],
+      })
+      const blind = {
+        alive: () => false,
+        holders: () => {
+          throw new Error('lsof failed')
+        },
+      } as never
+      expect(removeCandidate(c, { cwd: fx.root, probe: blind }).reason).toEqual({
+        code: 'process-unknown',
+        path: fx.worktree,
+      })
+    })
+
+    test('lock-owner-alive and lock-no-owner, at the unlock', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      sh(fx.root, ['worktree', 'lock', '--reason', 'held by pid 999999', fx.worktree])
+      const c = candidate(fx, wt(fx.worktree))
+      const alive = { alive: () => true, holders: () => [] }
+      expect(removeCandidate(c, { cwd: fx.root, probe: alive })).toMatchObject({
+        error: 'refused: lock owner pid 999999 is alive',
+        reason: { code: 'lock-owner-alive', path: fx.worktree, pid: 999999 },
+      })
+      const ownerless = { ...c, evidence: { ...c.evidence, lockReason: 'nobody said' } }
+      expect(removeCandidate(ownerless as never, { cwd: fx.root, probe: idle }).reason).toEqual({
+        code: 'lock-no-owner',
+        path: fx.worktree,
+      })
+    })
+
+    test('unsafe-force says what a forced remove would lose', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const c = candidate(fx, wt(fx.worktree))
+      // Forced because its branch is gone; a file written since the sweep is not allowed to go.
+      const forced = { ...c, evidence: { ...c.evidence, branchExists: false } }
+      writeFileSync(join(fx.worktree, 'late.txt'), 'late\n')
+      const out = removeCandidate(forced as never, { cwd: fx.root, probe: idle })
+      expect(out.reason).toMatchObject({
+        code: 'unsafe-force',
+        path: fx.worktree,
+        reasons: [expect.stringContaining('modified or untracked')],
+      })
+      expect(existsSync(join(fx.worktree, 'late.txt'))).toBe(true)
+    })
+
+    test('prune-drops-others lists every other prunable worktree', () => {
+      const fx = buildFixture()
+      const other = join(fx.root, '..', 'wt-gone')
+      sh(fx.root, ['worktree', 'add', '-q', '-b', 'gone-branch', other, 'main'])
+      const gone = realpathSync(other)
+      rmSync(join(fx.worktree, '.git'))
+      rmSync(gone, { recursive: true, force: true })
+      const out = removeCandidate(candidate(fx, wt(fx.worktree)), { cwd: fx.root, probe: idle })
+      expect(out).toMatchObject({
+        ok: false,
+        error: `refused: pruning would also drop ${gone}`,
+        reason: { code: 'prune-drops-others', others: [gone] },
+      })
+      expect(sh(fx.root, ['worktree', 'list', '--porcelain'])).toContain(gone)
+    })
+
+    describe('inRun: a prune keeps the records of the rest of the run', () => {
+      /** The fixture's worktree left without its .git, and `n` more worktrees whose folders are gone. */
+      const prunable = (n: number) => {
+        const fx = buildFixture()
+        const gone = Array.from({ length: n }, (_, i) => {
+          const at = join(fx.root, '..', `wt-gone-${i}`)
+          sh(fx.root, ['worktree', 'add', '-q', '-b', `gone-${i}`, at, 'main'])
+          return realpathSync(at)
+        })
+        rmSync(join(fx.worktree, '.git'))
+        for (const at of gone) rmSync(at, { recursive: true, force: true })
+        // Read before the prune.
+        const rows = [fx.worktree, ...gone].map((at) => candidate(fx, wt(at)))
+        return { fx, gone, rows }
+      }
+      const listed = (root: string) => sh(root, ['worktree', 'list', '--porcelain'])
+
+      test("the prune drops only the candidate's record; the others stay, unlocked, for their own removal", () => {
+        const { fx, gone, rows } = prunable(2)
+        const first = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone })
+        expect(first).toMatchObject({ ok: true, reason: null })
+        expect(first.steps.at(-1)).toMatchObject({
+          action: 'prune-worktrees',
+          result: 'ok',
+          verification: 'unregistered',
+        })
+        expect(listed(fx.root)).not.toContain(fx.worktree)
+        for (const at of gone) expect(listed(fx.root)).toContain(at)
+        // No lock was left behind.
+        expect(listed(fx.root)).not.toMatch(/^locked/m)
+        // Each other goes by its own removal.
+        for (const [i, row] of rows.slice(1).entries()) {
+          const out = removeCandidate(row, {
+            cwd: fx.root,
+            probe: idle,
+            inRun: [fx.worktree, ...gone],
+          })
+          expect(out).toMatchObject({ ok: true, reason: null })
+          expect(listed(fx.root)).not.toContain(gone[i])
+        }
+      })
+
+      test('a worktree the prune would drop that is not in the run: still refused, naming only that one', () => {
+        const { fx, gone, rows } = prunable(2)
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: [gone[0]!] })
+        expect(out).toMatchObject({
+          ok: false,
+          reason: { code: 'prune-drops-others', others: [gone[1]] },
+        })
+        for (const at of [fx.worktree, ...gone]) expect(listed(fx.root)).toContain(at)
+        expect(listed(fx.root)).not.toMatch(/^locked/m)
+      })
+
+      test('a lock someone else holds is left as it is', () => {
+        const { fx, gone, rows } = prunable(1)
+        sh(fx.root, ['worktree', 'lock', '--reason', 'mine', gone[0]!])
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone })
+        expect(out).toMatchObject({ ok: true })
+        const block = listed(fx.root)
+          .split('\n\n')
+          .find((b) => b.startsWith(`worktree ${gone[0]}\n`))
+        expect(block).toMatch(/^locked mine$/m)
+      })
+
+      /** Real git, but `hook` answers first for the calls it returns a result for. */
+      const gitWith = (hook: (argv: string[]) => CommandResult | undefined): CommandRunner => {
+        const real = spawnRunner('git')
+        return { binary: 'git', run: (argv, o) => hook(argv) ?? real.run(argv, o) }
+      }
+      const isVerb = (argv: string[], ...verb: string[]): boolean =>
+        verb.every((v, i) => argv[argv.indexOf('worktree') + 1 + i] === v)
+      const lockOf = (root: string, path: string): string | undefined =>
+        listed(root)
+          .split('\n\n')
+          .find((b) => b.startsWith(`worktree ${path}\n`))
+          ?.split('\n')
+          .find((l) => l.startsWith('locked'))
+
+      test('a checkout whose admin gitdir file is missing is never pruned with another', () => {
+        for (const n of [0, 1]) {
+          const { fx, gone, rows } = prunable(n)
+          // Intact: its folder and .git file stay, only git's gitdir file for it goes.
+          const intact = realpathSync(join(fx.root, '..'))
+          const c = join(intact, 'wt-intact')
+          // No background gc: it would prune the record itself.
+          sh(fx.root, ['config', 'gc.auto', '0'])
+          sh(fx.root, ['config', 'maintenance.auto', 'false'])
+          sh(fx.root, ['worktree', 'add', '-q', '--detach', c, 'main'])
+          sh(c, ['commit', '-q', '--allow-empty', '-m', 'only here'])
+          const admin = join(realpathSync(fx.root), '.git', 'worktrees', 'wt-intact')
+          rmSync(join(admin, 'gitdir'))
+          // `git worktree list` no longer shows it; the prune would still drop it.
+          expect(listed(fx.root)).not.toContain(c)
+          const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone })
+          expect(out, `with ${n} more`).toMatchObject({
+            ok: false,
+            reason: { code: 'prune-drops-others', others: [admin] },
+          })
+          expect(existsSync(admin)).toBe(true)
+          expect(sh(c, ['status', '--porcelain'])).toBe('')
+          for (const at of [fx.worktree, ...gone]) expect(listed(fx.root)).toContain(at)
+          expect(listed(fx.root)).not.toMatch(/^locked/m)
+        }
+      })
+
+      test('a lock that fails part way releases the locks already taken, and prunes nothing', () => {
+        const { fx, gone, rows } = prunable(2)
+        let locks = 0
+        const git = gitWith((argv) =>
+          isVerb(argv, 'lock') && ++locks === 2
+            ? { exitCode: 128, stdout: '', stderr: 'fatal: cannot lock' }
+            : undefined,
+        )
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
+        expect(out).toMatchObject({ ok: false, reason: { code: 'failed' } })
+        expect(out.error).toContain('cannot lock')
+        for (const at of [fx.worktree, ...gone]) expect(listed(fx.root)).toContain(at)
+        expect(listed(fx.root)).not.toMatch(/^locked/m)
+      })
+
+      test('an unlock that fails is named, and the next clean of this process takes the lock off', () => {
+        const { fx, gone, rows } = prunable(1)
+        const git = gitWith((argv) =>
+          isVerb(argv, 'unlock') ? { exitCode: 1, stdout: '', stderr: 'fatal: no' } : undefined,
+        )
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
+        expect(out).toMatchObject({ ok: true })
+        expect(out.steps.at(-1)!.verification).toBe(
+          `unregistered; still locked by this run: ${gone[0]} (the next clean unlocks it)`,
+        )
+        expect(lockOf(fx.root, gone[0]!)).toMatch(
+          /^locked repo-cleaner: kept through a prune, run [0-9a-f]+ \(pid \d+ start /,
+        )
+        // A survey reads this process's own lock as stale, though this process is alive.
+        const again = candidate(fx, wt(gone[0]!))
+        expect(again.evidence).toMatchObject({ staleLock: true })
+        const real = { alive: () => true, holders: () => [] }
+        const done = removeCandidate(again, { cwd: fx.root, probe: real, inRun: [fx.worktree] })
+        expect(done).toMatchObject({ ok: true })
+        expect(listed(fx.root)).not.toContain(gone[0])
+      })
+
+      test('a lock another tool put on meanwhile is left on', () => {
+        const { fx, gone, rows } = prunable(1)
+        const git = gitWith((argv) => {
+          if (!isVerb(argv, 'prune') || argv.includes('--dry-run')) return undefined
+          // Just before the prune, another tool replaces our lock with its own.
+          sh(fx.root, ['worktree', 'unlock', gone[0]!])
+          sh(fx.root, ['worktree', 'lock', '--reason', 'theirs', gone[0]!])
+          return undefined
+        })
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
+        expect(out).toMatchObject({ ok: true })
+        expect(lockOf(fx.root, gone[0]!)).toBe('locked theirs')
+      })
+
+      /** A git on this machine that translates the prune's lines into German, or null. */
+      const germanGit = (root: string): string | null => {
+        for (const bin of ['git', '/opt/homebrew/bin/git', '/usr/local/bin/git']) {
+          const r = spawnRunner(bin).run(['worktree', 'prune', '--dry-run', '--verbose'], {
+            cwd: root,
+            env: { LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', LANGUAGE: 'de' },
+          })
+          if (r.exitCode === 0 && /^Entferne /m.test(r.stderr + r.stdout)) return bin
+        }
+        return null
+      }
+      /** `fn` with the process (so every git it starts) in a German locale. */
+      const inGerman = <T>(fn: () => T): T => {
+        const keys = ['LC_ALL', 'LANG', 'LANGUAGE'] as const
+        const was = keys.map((k) => process.env[k])
+        Object.assign(process.env, { LC_ALL: 'de_DE.UTF-8', LANG: 'de_DE.UTF-8', LANGUAGE: 'de' })
+        try {
+          return fn()
+        } finally {
+          keys.forEach((k, i) => {
+            if (was[i] === undefined) delete process.env[k]
+            else process.env[k] = was[i]
+          })
+        }
+      }
+
+      test("in a translated locale git's dry run is still read: the others are refused or kept", (ctx) => {
+        const { fx, gone, rows } = prunable(1)
+        const bin = germanGit(fx.root)
+        if (bin === null) return ctx.skip()
+        const git = spawnRunner(bin)
+        const refused = inGerman(() =>
+          removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, git }),
+        )
+        expect(refused).toMatchObject({
+          ok: false,
+          reason: { code: 'prune-drops-others', others: [gone[0]] },
+        })
+        for (const at of [fx.worktree, ...gone]) expect(listed(fx.root)).toContain(at)
+        const out = inGerman(() =>
+          removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git }),
+        )
+        expect(out).toMatchObject({ ok: true })
+        expect(listed(fx.root)).not.toContain(fx.worktree)
+        expect(listed(fx.root)).toContain(gone[0])
+        expect(listed(fx.root)).not.toMatch(/^locked/m)
+      })
+
+      /** Real git, but the prune's dry run prints `stdout` and `stderr`. */
+      const dryRunSays = (stdout: string, stderr: string): CommandRunner =>
+        gitWith((argv) =>
+          isVerb(argv, 'prune') && argv.includes('--dry-run')
+            ? { exitCode: 0, stdout, stderr }
+            : undefined,
+        )
+
+      test('a dry run that prints a line not understood, or does not list the candidate, is refused', () => {
+        const cases: Array<[string, string, string]> = [
+          [
+            'translated',
+            '',
+            'Entferne worktrees/x: gitdir-Datei verweist auf nicht existierenden Ort\n',
+          ],
+          [
+            'one line not understood',
+            '',
+            'Removing worktrees/wt: gitdir file points to non-existent location\nwarning: something\n',
+          ],
+          ['silent', '', ''],
+          [
+            'only another record',
+            '',
+            'Removing worktrees/wt-gone-0: gitdir file points to non-existent location\n',
+          ],
+        ]
+        for (const [name, stdout, stderr] of cases) {
+          const { fx, gone, rows } = prunable(1)
+          const git = dryRunSays(stdout, stderr)
+          const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, inRun: gone, git })
+          expect(out, name).toMatchObject({
+            ok: false,
+            reason: { code: 'prune-unreadable', path: fx.worktree },
+          })
+          expect(out.error, name).toMatch(/^refused: git worktree prune --dry-run /)
+          for (const at of [fx.worktree, ...gone]) expect(listed(fx.root), name).toContain(at)
+          expect(listed(fx.root), name).not.toMatch(/^locked/m)
+        }
+      })
+
+      test("git's lines are read from stdout as well as stderr", () => {
+        const { fx, rows } = prunable(0)
+        const id = fx.worktree.split('/').at(-1)!
+        const git = dryRunSays(
+          `Removing worktrees/${id}: gitdir file points to non-existent location\n`,
+          '',
+        )
+        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, git })
+        expect(out).toMatchObject({ ok: true })
+        expect(listed(fx.root)).not.toContain(fx.worktree)
+      })
+
+      test('prunableWorktrees throws on a line it cannot read', () => {
+        const { fx } = prunable(0)
+        const git = dryRunSays('', 'Entferne worktrees/x: weg\n')
+        expect(() => prunableWorktrees(new Git(fx.root, { runner: git }))).toThrow(
+          PruneListUnreadable,
+        )
+        expect(prunableWorktrees(new Git(fx.root))).toMatchObject([
+          { path: fx.worktree, reason: 'gitdir file points to non-existent location' },
+        ])
+      })
+
+      test('a worktree no longer registered completes as gone', () => {
+        const { fx, rows } = prunable(1)
+        sh(fx.root, ['worktree', 'prune'])
+        const out = removeCandidate(rows[1]!, { cwd: fx.root, probe: idle })
+        expect(out).toMatchObject({ ok: true })
+        expect(out.steps.at(-1)).toMatchObject({ gone: true, verification: 'no longer registered' })
+      })
+    })
+
+    test('checked-out-elsewhere names the worktree; failed for a git error', () => {
+      const fx = buildFixture()
+      mergeWorktreeBranch(fx)
+      const branch = candidate(fx, 'branch:wt-branch')
+      expect(removeCandidate(branch, { cwd: fx.root, probe: idle }).reason).toEqual({
+        code: 'checked-out-elsewhere',
+        path: fx.worktree,
+      })
+      // Deleted once, its ref is gone: a second delete fails in git.
+      const merged = candidate(fx, 'branch:merged-a')
+      expect(removeCandidate(merged, { cwd: fx.root, probe: idle }).ok).toBe(true)
+      expect(removeCandidate(merged, { cwd: fx.root, probe: idle }).reason).toEqual({
+        code: 'failed',
+      })
+    })
+
+    test('every code is listed', () => {
+      expect(new Set(REMOVAL_CODES).size).toBe(REMOVAL_CODES.length)
+    })
   })
 })

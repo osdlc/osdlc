@@ -1,0 +1,228 @@
+{
+  "family": "agent-seat",
+  "reference": "ts",
+  "referenceVersion": "0.15.2",
+  "sections": {
+    "names": {
+      "description": "The names a host derives: tmux session names (by cwd, by session id, by run and id), the otty title tag, the cmux description marker, the Herdr app space id (from the real path of the cwd) and `hostRegistryDir`.",
+      "cases": [
+        {
+          "name": "tmuxSessionName /work/app",
+          "input": {
+            "fn": "tmuxSessionName",
+            "args": [
+              "/work/app"
+            ]
+          },
+          "expect": "sd-70467eff2e0a",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxSessionName /work/app/",
+          "input": {
+            "fn": "tmuxSessionName",
+            "args": [
+              "/work/app/"
+            ]
+          },
+          "expect": "sd-66f3a06c81ba",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxSessionName /home/me/My Project",
+          "input": {
+            "fn": "tmuxSessionName",
+            "args": [
+              "/home/me/My Project"
+            ]
+          },
+          "expect": "sd-42276b69d27a",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxSessionName /work/ünïcode",
+          "input": {
+            "fn": "tmuxSessionName",
+            "args": [
+              "/work/ünïcode"
+            ]
+          },
+          "expect": "sd-7ef6a9847059",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "tmuxIdSessionName \"abc\"",
+          "input": {
+            "fn": "tmuxIdSessionName",
+            "args": [
+              "abc"
+            ]
+          },
+          "expect": "sd-abc-ba7816bf"
+        },
+        {
+          "name": "tmuxIdSessionName \"pr 7\"",
+          "input": {
+            "fn": "tmuxIdSessionName",
+            "args": [
+              "pr 7"
+            ]
+          },
+          "expect": "sd-pr_7-4e959588"
+        },
+        {
+          "name": "tmuxIdSessionName \"id.with:dots\"",
+          "input": {
+            "fn": "tmuxIdSessionName",
+            "args": [
+              "id.with:dots"
+            ]
+          },
+          "expect": "sd-id_with_dots-c9ed7d12"
+        },
+        {
+          "name": "tmuxIdSessionName \"émoji 🎉 id\"",
+          "input": {
+            "fn": "tmuxIdSessionName",
+            "args": [
+              "émoji 🎉 id"
+            ]
+          },
+          "expect": "sd-_moji____id-23176445"
+        },
+        {
+          "name": "tmuxIdSessionName \"a-very-long-session-identifier-0001\"",
+          "input": {
+            "fn": "tmuxIdSessionName",
+            "args": [
+              "a-very-long-session-identifier-0001"
+            ]
+          },
+          "expect": "sd-a-very-long--95d1c29a"
+        },
+        {
+          "name": "tmuxIdSessionName \"a-very-long-session-identifier-0002\"",
+          "input": {
+            "fn": "tmuxIdSessionName",
+            "args": [
+              "a-very-long-session-identifier-0002"
+            ]
+          },
+          "expect": "sd-a-very-long--4c5ead1e"
+        },
+        {
+          "name": "tmuxRunSessionName without an id",
+          "input": {
+            "fn": "tmuxRunSessionName",
+            "args": [
+              "run-42",
+              null
+            ]
+          },
+          "expect": "sd-run-42"
+        },
+        {
+          "name": "tmuxRunSessionName with an id",
+          "input": {
+            "fn": "tmuxRunSessionName",
+            "args": [
+              "run 42/x",
+              "pr 7"
+            ]
+          },
+          "expect": "sd-run_42_x-pr_7-4e959588"
+        },
+        {
+          "name": "ottyTag by cwd",
+          "input": {
+            "fn": "ottyTag",
+            "args": [
+              "/work/app",
+              null
+            ]
+          },
+          "expect": "[sd-70467eff2e0a]"
+        },
+        {
+          "name": "ottyTag by session id",
+          "input": {
+            "fn": "ottyTag",
+            "args": [
+              "/work/app",
+              "pr 7"
+            ]
+          },
+          "expect": "[sd-i-pr_7-4e959588]"
+        },
+        {
+          "name": "cmuxSessionMarker",
+          "input": {
+            "fn": "cmuxSessionMarker",
+            "args": [
+              "pr 7"
+            ]
+          },
+          "expect": "agent-seat:pr_7-4e959588"
+        },
+        {
+          "name": "cmuxSessionMarker of a long id",
+          "input": {
+            "fn": "cmuxSessionMarker",
+            "args": [
+              "0b7c6c38-1e1d-4e2a-9a37-6d1d2d0c9b11"
+            ]
+          },
+          "expect": "agent-seat:0b7c6c38-1e1-88a95986"
+        },
+        {
+          "name": "hcSpaceId",
+          "input": {
+            "fn": "hcSpaceId",
+            "args": [
+              "/work/app"
+            ]
+          },
+          "expect": "agent-seat-70467eff2e0a",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "hcSpaceId ignores a trailing slash",
+          "input": {
+            "fn": "hcSpaceId",
+            "args": [
+              "/work/app/"
+            ]
+          },
+          "expect": "agent-seat-70467eff2e0a",
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "hostRegistryDir",
+          "input": {
+            "fn": "hostRegistryDir",
+            "args": [
+              "/run/seat",
+              "herdr"
+            ]
+          },
+          "expect": "/run/seat/hosts/herdr",
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

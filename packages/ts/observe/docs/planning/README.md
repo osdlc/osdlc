@@ -35,3 +35,5 @@ maintainer's sign-off. A superseded decision names the one that replaces it.
 - [D-10](decisions/D-10-hook-envelope.md): The hook envelope
 - [D-11](decisions/D-11-meta-transcript-index-and-folder-names.md): Session
   meta, a transcript index and safe folder names (proposed; stable exports)
+- [D-12](decisions/D-12-conversation-id.md): The harness's own id is
+  `conversationId`, and the old key is not read

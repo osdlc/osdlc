@@ -1,6 +1,6 @@
 {
   "name": "@osdlc/code-stats",
-  "version": "0.1.2",
+  "version": "0.3.3",
   "description": "Source code statistics by kind of line: logic, boilerplate, comments, docs and blank, for a whole tree at any revision, for a diff with added, removed, changed and moved lines, and for two changes side by side. Plus file categories, public API delta and complexity movers for a pull request. Deterministic, no LLM.",
   "license": "MIT OR Apache-2.0",
   "author": "sksizer",
@@ -17,6 +17,7 @@
     "lines-of-code",
     "code-metrics",
     "pull-request",
+    "code-review",
     "diff",
     "cyclomatic-complexity",
     "cli"
@@ -34,6 +35,14 @@
     "./scan": {
       "types": "./dist/scan/index.d.ts",
       "default": "./dist/scan/index.js"
+    },
+    "./prep": {
+      "types": "./dist/prep/index.d.ts",
+      "default": "./dist/prep/index.js"
+    },
+    "./analysis": {
+      "types": "./dist/analysis/index.d.ts",
+      "default": "./dist/analysis/index.js"
     },
     "./tree-sitter": {
       "types": "./dist/tree-sitter/index.d.ts",
@@ -78,6 +87,7 @@
     "@osdlc/cli-tool": "workspace:^",
     "@osdlc/command-seam": "workspace:^",
     "@osdlc/gfm-table": "workspace:^",
+    "@osdlc/path-guard": "workspace:^",
     "@osdlc/system-model": "workspace:^",
     "@osdlc/typed-gh": "workspace:^",
     "@osdlc/typed-git": "workspace:^",

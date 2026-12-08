@@ -302,6 +302,33 @@ const cause = classifyFailure('claude', output)
 // { kind: 'rate-limit', resetAt: '2026-...', limit: '...' }
 ```
 
+### Several API keys
+
+A CI secret often holds more than one key, so that a second account takes over
+when the first runs out of credit. `parseKeyList(value)` splits such a value on
+commas and ASCII whitespace. A `KeyRing` holds the keys for one environment variable
+in priority order, and `callWithKeys(ring, spec, call)` runs `call` with the
+first key that still works set in `spec.env`. When the run fails with
+`error.cause` `auth` (the key was rejected) or `quota` (out of credit), it
+retires that key and runs again with the next. Any other result, a rate limit
+included, comes back as it is, since the same key may work on the next run.
+
+Keep one ring for the life of the process: a key retired on one call is not
+tried on the next. `passedOver` lists the keys a call retired, by position
+counted from 1, so a warning can name a key without showing it. When every key
+is retired, `exhausted` is `true`, and a later call runs nothing and returns
+`result: undefined`. With no key at all, call the agent directly instead, so
+the CLI uses its own login. These exports are experimental. In the example,
+`agent` is any adapter, such as `claudeAdapter()`.
+
+```ts
+const keys = parseKeyList('bad,spent,good')
+const ring = new KeyRing('EXAMPLE_API_KEY', keys)
+const spec: AgentCallSpec = { prompt: 'x' }
+
+const first: KeyedCall = await callWithKeys(ring, spec, (s) => callAgent(agent, s))
+```
+
 ## Command line: `agent-call run`
 
 The package installs an `agent-call` command that runs one call from a spec
@@ -393,14 +420,29 @@ The experimental exports:
 `claudeResumeFlag`, `classifyFailure`, `parseOutput`, `FailureCause`,
 `FailureOutput`, `interactiveArgv`, `hasInteractiveArgv`, `InteractiveSpec`,
 `claudeSessionArgv`, `claudeResumeArgv`, `claudeHookSettings`,
-`CLAUDE_HOOK_EVENTS`, `ClaudeSessionFlags` and `ClaudeLaunchFlags`.
+`CLAUDE_HOOK_EVENTS`, `ClaudeSessionFlags`, `ClaudeLaunchFlags`,
+`sessionIdFromArgv`, `parseKeyList`, `KeyRing`, `callWithKeys`, `KeyedCall`,
+`RetiredKey` and `RetireCause`.
 
 `interactiveArgv(tool, spec)` is the interactive counterpart of the headless
 adapters: the command line of a session a person sits in, with the first
 message guarded behind `--`. It covers claude, codex, cursor, pi and opencode
 (`hasInteractiveArgv` says which). The `claude*` helpers build claude's session
-flags: a preset session id, session plugins, hook settings and a system-prompt
-pin, kept on resume.
+flags: a preset session id, session plugins, hook settings, a system-prompt pin
+and `allowedTools` (the tools the session may use in every turn without asking,
+one comma-joined `--allowedTools` value), kept on resume.
+
+`sessionIdFromArgv(tool, argv)` is the inverse of the session flags: the id a
+command line opens or resumes, or `null`. It reads `--session-id <id>` and
+`--resume=<id>` for claude, `resume <id>` for codex, `--resume` for cursor,
+`--session` for opencode and `--session-id` or `--session` for pi. A command
+line that forks a session (`--fork-session`, `--fork`) gives `null`, since the
+id on it is the parent's. `pi --session` also takes the start of an id, which
+is returned as written. Use it on the command line of a process you found
+running, to learn which session it has open.
+
+`parseKeyList`, `KeyRing` and `callWithKeys` try several API keys in turn;
+see Several API keys.
 
 `classifyFailure` and `parseOutput` read the output of a CLI you spawned
 yourself, and `FailureCause` is also `CallError.cause`; see Failures. The
@@ -640,6 +682,11 @@ directory, `pnpm test` runs the unit tests. Parsers are tested against
 fixtures and the runner against real processes. `pnpm run typecheck` and
 `pnpm run build` (tsc to `dist/`) check the types and the emit. See
 [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+The Rust twin is the `osdlc-agent-call` crate in `packages/rust/osdlc-agent-call`.
+This package is the reference for their shared conformance suite,
+`packages/conformance/agent-call/`: after a behaviour change, run
+`pnpm run build` and `pnpm run conformance:write` and commit the suite.
 
 The live smoke tests make real, cheap agent calls against whichever CLIs are
 installed: `pnpm run test:live`. They are skipped unless `AGENT_CALL_LIVE=1`

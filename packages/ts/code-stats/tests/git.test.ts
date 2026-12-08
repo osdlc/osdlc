@@ -165,10 +165,10 @@ describe('resolveChange and readDiff', () => {
     const base = r.commit('one', { 'a.txt': 'a\n' })
     const head = r.commit('two', { 'a.txt': 'b\n' })
     const view = (b: string, h: string) => ({
-      stdout: JSON.stringify({ baseRefOid: b, headRefOid: h }),
+      stdout: JSON.stringify({ number: 1, baseRefOid: b, headRefOid: h }),
     })
 
-    const local = r.open({ 'pr view 5 --json baseRefOid,headRefOid': view(base, head) })
+    const local = r.open({ 'pr view 5 --json number,baseRefOid,headRefOid': view(base, head) })
     expect(resolveChange(local, { kind: 'pr', number: 5 })).toMatchObject({
       label: 'PR #5',
       pr: 5,
@@ -178,7 +178,7 @@ describe('resolveChange and readDiff', () => {
 
     const missing = 'f'.repeat(40)
     const remote = r.open({
-      'pr view 6 --json baseRefOid,headRefOid': view(base, missing),
+      'pr view 6 --json number,baseRefOid,headRefOid': view(base, missing),
       'pr diff 6': { stdout: 'diff --git a/x b/x\n' },
     })
     const change = resolveChange(remote, { kind: 'pr', number: 6 })
@@ -261,18 +261,17 @@ describe('blobs and trees', () => {
       'b.bin': Buffer.from([0, 1, 2, 3]),
       'c.txt': 'third one\n',
     })
-    const repo = r.open()
     let runs = 0
-    const counted = {
-      ...repo,
+    const real = spawnRunnerBytes('git')
+    const counted = openRepo(r.dir, {
       gitBytes: {
-        ...repo.gitBytes,
-        run: (argv: string[], opts: Parameters<typeof repo.gitBytes.run>[1]) => {
+        ...real,
+        run: (argv, opts) => {
           if (argv.includes('--batch')) runs += 1
-          return repo.gitBytes.run(argv, opts)
+          return real.run(argv, opts)
         },
       },
-    }
+    })
     const blobs = readObjects(counted, ['HEAD:a.txt', 'HEAD:b.bin', 'HEAD:c.txt'], 100, 1)
     expect(runs).toBe(3)
     expect(blobs.get('HEAD:a.txt')).toEqual({ kind: 'text', text: 'first\n' })
@@ -283,18 +282,17 @@ describe('blobs and trees', () => {
   test('a stream reads one batch at a time and answers repeats from an earlier batch', () => {
     const r = testRepo()
     r.commit('one', { 'a.txt': 'same\n', 'b.txt': 'other\n', 'c.txt': 'third\n' })
-    const repo = r.open()
     let runs = 0
-    const counted = {
-      ...repo,
+    const real = spawnRunnerBytes('git')
+    const counted = openRepo(r.dir, {
       gitBytes: {
-        ...repo.gitBytes,
-        run: (argv: string[], opts: Parameters<typeof repo.gitBytes.run>[1]) => {
+        ...real,
+        run: (argv, opts) => {
           if (argv.includes('--batch')) runs += 1
-          return repo.gitBytes.run(argv, opts)
+          return real.run(argv, opts)
         },
       },
-    }
+    })
     const names = [
       'HEAD:a.txt',
       'HEAD:b.txt',
@@ -399,7 +397,7 @@ describe('blobs and trees', () => {
   test('a cat-file that cannot run says why, and carries the classified failure', () => {
     const r = testRepo()
     r.commit('one', { 'a.ts': 'a\n' })
-    const repo = { ...r.open(), gitBytes: spawnRunnerBytes('git-is-not-installed') }
+    const repo = openRepo(r.dir, { gitBytes: spawnRunnerBytes('git-is-not-installed') })
     let thrown: unknown
     try {
       readObjects(repo, ['HEAD:a.ts'])
@@ -407,7 +405,8 @@ describe('blobs and trees', () => {
       thrown = e
     }
     expect(thrown).toBeInstanceOf(CodeStatsError)
-    expect((thrown as CodeStatsError).message).toMatch(/^git cat-file failed: .*not installed/)
+    expect((thrown as CodeStatsError).message).toBe('git is not installed, or not on PATH')
+    expect((thrown as CodeStatsError).kind).toBe('needs-git')
     expect((thrown as CodeStatsError).failure?.kind).toBe('not-installed')
   })
 
@@ -439,8 +438,8 @@ describe('review regressions', () => {
     const base = r.git('commit-tree', '-m', 'orphan', r.git('write-tree'))
     const head = r.commit('two', { 'a.txt': 'b\n' })
     const repo = r.open({
-      'pr view 9 --json baseRefOid,headRefOid': {
-        stdout: JSON.stringify({ baseRefOid: base, headRefOid: head }),
+      'pr view 9 --json number,baseRefOid,headRefOid': {
+        stdout: JSON.stringify({ number: 9, baseRefOid: base, headRefOid: head }),
       },
     })
     expect(resolveChange(repo, { kind: 'pr', number: 9 })).toMatchObject({

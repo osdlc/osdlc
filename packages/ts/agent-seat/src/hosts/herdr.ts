@@ -16,6 +16,8 @@
  * time, as in `./tmux.ts` and `./orca.ts`.
  */
 
+import { tmpdir } from 'node:os'
+
 import {
   commandString,
   failureText,
@@ -24,21 +26,39 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '@osdlc/command-seam'
-import { isRecord, parseJsonOrNull, realResolve, strOrNull } from '../util.ts'
+import { samePath } from '../util.ts'
+import { isRecord, parseJsonOrNull, strOrNull } from '../json.ts'
 
 import {
+  FOCUSED,
+  focusMove,
+  focusParts,
+  focusReader,
+  noSessionToFocus,
   onPath,
+  quietRead,
   quietRun,
   supportsPlatform,
   type CommandRequest,
   type FindQuery,
   type FoundSession,
   type Host,
+  type HostRead,
   type SendReceipt,
   type SendRequest,
+  type SessionListing,
 } from '../contract.ts'
-import { commandArgv, harnessOrNull, sessionViaTerminal } from '../harness.ts'
-import { recallSessionPane, rememberSessionPane, type RememberedPane } from './session-panes.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandLine } from '../command-line.ts'
+import { harnessOrNull } from '../harness-id.ts'
+import {
+  recallSessionPane,
+  rememberSessionPane,
+  rememberedSessionPanes,
+  sessionOfPane,
+  type RememberedPane,
+  type SessionPane,
+} from './session-panes.ts'
 import { registryDirOf, type HostStateOptions } from './registry.ts'
 
 /** Milliseconds `agent prompt --wait` may wait for the agent to react. */
@@ -77,9 +97,17 @@ export function herdrWorkspaceCreateArgv(req: CommandRequest, session?: string):
   ]
 }
 
-/** Argv for `herdr pane run <pane> <command>`, which sends the text and Enter in one call. */
-export function herdrPaneRunArgv(paneId: string, argv: string[], session?: string): string[] {
-  return [...sessionPrefix(session), 'pane', 'run', paneId, commandString(argv)]
+/**
+ * Argv for `herdr pane run <pane> <command>`, which sends the text and Enter in one call.
+ * `command` is an argv, quoted here for the shell, or a line that is already one.
+ */
+export function herdrPaneRunArgv(
+  paneId: string,
+  command: string[] | string,
+  session?: string,
+): string[] {
+  const line = typeof command === 'string' ? command : commandString(command)
+  return [...sessionPrefix(session), 'pane', 'run', paneId, line]
 }
 
 export function herdrPaneListArgv(session?: string): string[] {
@@ -141,10 +169,15 @@ export function herdrErrorCode(res: Pick<CommandResult, 'stdout' | 'stderr'>): s
 
 /** Parses `herdr pane list`: `result.panes`. Unparseable output is `[]`. */
 export function parseHerdrPanes(stdout: string): HerdrPane[] {
+  return herdrPanesOrNull(stdout) ?? []
+}
+
+/** {@link parseHerdrPanes}, with null for output that holds no pane list at all. */
+function herdrPanesOrNull(stdout: string): HerdrPane[] | null {
   const parsed = parseJsonOrNull(stdout)
   const result = isRecord(parsed) ? parsed['result'] : null
   const panes = isRecord(result) ? result['panes'] : null
-  if (!Array.isArray(panes)) return []
+  if (!Array.isArray(panes)) return null
   const out: HerdrPane[] = []
   for (const pane of panes) {
     if (!isRecord(pane)) continue
@@ -174,9 +207,12 @@ export function parseHerdrRootPane(stdout: string): string | null {
   return isRecord(root) ? strOrNull(root['pane_id']) : null
 }
 
-/** herdr reports the resolved path (`/private/tmp/...` for `/tmp/...`), so compare real paths. */
-function samePath(a: string, b: string): boolean {
-  return realResolve(a) === realResolve(b)
+/**
+ * Whether the pane is at `cwd`, as its own cwd or its foreground process's. herdr reports the
+ * resolved path (`/private/tmp/...` for `/tmp/...`), so real paths are compared.
+ */
+function paneAt(p: HerdrPane, cwd: string): boolean {
+  return samePath(p.cwd, cwd) || samePath(p.foregroundCwd, cwd)
 }
 
 /**
@@ -184,7 +220,7 @@ function samePath(a: string, b: string): boolean {
  * a send never prefers a plain shell beside a live agent.
  */
 export function herdrPanesAt(panes: HerdrPane[], cwd: string): HerdrPane[] {
-  const here = panes.filter((p) => samePath(p.cwd, cwd) || samePath(p.foregroundCwd, cwd))
+  const here = panes.filter((p) => paneAt(p, cwd))
   return [...here.filter((p) => p.agent !== null), ...here.filter((p) => p.agent === null)]
 }
 
@@ -228,21 +264,36 @@ export function makeHerdrHost(
    * same id at another cwd is not the pane this session opened. `bound` is the remembered
    * pane when the caller already read it.
    */
-  const livePanes = (target: FindQuery, bound = recall(target)): HerdrPane[] => {
-    const out = quietRun(runner(), herdrPaneListArgv(opts.session), {
-      cwd: target.cwd,
-      timeoutMs: 10_000,
-    })
-    if (out === null) return []
+  const livePanes = (target: FindQuery, bound = recall(target)): HerdrPane[] =>
+    livePanesOrNull(target, bound) ?? []
+
+  /** {@link livePanes}, with null when herdr gave no pane list (not running, or the call failed). */
+  const livePanesOrNull = (
+    target: FindQuery,
+    bound = recall(target),
+    read: HostRead = quietRead(runner()),
+  ): HerdrPane[] | null => {
+    const out = read(herdrPaneListArgv(opts.session), { cwd: target.cwd, timeoutMs: 10_000 })
+    if (out === null) return null
     const panes = parseHerdrPanes(out)
     return bound === null
       ? herdrPanesAt(panes, target.cwd)
-      : panes.filter(
-          (p) =>
-            p.paneId === bound.pane &&
-            (samePath(p.cwd, bound.cwd) || samePath(p.foregroundCwd, bound.cwd)),
-        )
+      : panes.filter((p) => p.paneId === bound.pane && paneAt(p, bound.cwd))
   }
+
+  /** A listed pane as a result, with the session it was opened for (the pane id and its cwd both match). */
+  const toFound = (
+    p: HerdrPane,
+    cwd: string,
+    remembered: readonly SessionPane[],
+  ): FoundSession => ({
+    cwd,
+    harness: harnessOrNull(p.agent),
+    alive: p.agent !== null,
+    lastOutputAt: null,
+    handle: p.paneId,
+    sessionId: sessionOfPane(remembered, p.paneId, (r) => paneAt(p, r.cwd)),
+  })
 
   return {
     name: 'herdr',
@@ -253,7 +304,7 @@ export function makeHerdrHost(
       return supportsPlatform(this) && onPath('herdr')
     },
     terminal(req) {
-      const argv = commandArgv(req)
+      const line = commandLine(req)
       const create = runner().run(herdrWorkspaceCreateArgv(req, opts.session), {
         cwd: req.cwd,
         timeoutMs: 60_000,
@@ -268,7 +319,7 @@ export function makeHerdrHost(
       if (paneId === null) {
         throw new Error(`herdr workspace create returned no root pane: ${create.stdout.trim()}`)
       }
-      const run = runner().run(herdrPaneRunArgv(paneId, argv, opts.session), {
+      const run = runner().run(herdrPaneRunArgv(paneId, line, opts.session), {
         cwd: req.cwd,
         timeoutMs: 60_000,
       })
@@ -315,26 +366,56 @@ export function makeHerdrHost(
       }
     },
     find(query: FindQuery): FoundSession[] {
-      return livePanes(query).map((p) => ({
-        cwd: query.cwd,
-        harness: harnessOrNull(p.agent),
-        alive: p.agent !== null,
-        lastOutputAt: null,
-        handle: p.paneId,
-      }))
+      const bound = recall(query)
+      const panes = livePanes(query, bound)
+      if (panes.length === 0) return []
+      // A pane found through the query's own record is that session's; only a find by cwd
+      // reads the other records.
+      const { sessionId } = query
+      const remembered =
+        bound === null || sessionId === undefined
+          ? rememberedSessionPanes(registryDir)
+          : [{ sessionId, ...bound }]
+      return panes.map((p) => toFound(p, query.cwd, remembered))
     },
-    focus(query: FindQuery): boolean {
+    list(): SessionListing {
+      // Every pane of the herdr session, with the cwd herdr reports for it. No server means no
+      // pane, which is a complete answer; any other failure may hide panes.
       try {
-        const target = livePanes(query)[0]
-        if (target === undefined) return false
-        const run = { cwd: query.cwd, timeoutMs: 10_000 }
-        const ws = runner().run(herdrWorkspaceFocusArgv(target.workspaceId, opts.session), run)
-        if (!ran(ws)) return false
-        return ran(runner().run(herdrTabFocusArgv(target.tabId, opts.session), run))
+        const res = runner().run(herdrPaneListArgv(opts.session), {
+          cwd: tmpdir(),
+          timeoutMs: 10_000,
+        })
+        if (!ran(res)) {
+          return { sessions: [], complete: herdrErrorCode(res) === 'server_not_running' }
+        }
+        const panes = herdrPanesOrNull(res.stdout)
+        if (panes === null) return { sessions: [], complete: false }
+        const remembered = rememberedSessionPanes(registryDir)
+        return { sessions: panes.map((p) => toFound(p, p.cwd, remembered)), complete: true }
       } catch {
-        return false
+        return { sessions: [], complete: false }
       }
     },
+    ...focusParts((query, act) => {
+      // A herdr that is not running exits nonzero with `server_not_running`: `host-unavailable`,
+      // with that text as the detail.
+      const lookup = focusReader('herdr', runner())
+      const panes = livePanesOrNull(query, recall(query), lookup.read)
+      if (panes === null) return lookup.failure()!
+      const target = panes[0]
+      if (target === undefined) return noSessionToFocus(query)
+      if (!act) return FOCUSED
+      const run = { cwd: query.cwd, timeoutMs: 10_000 }
+      const ws = focusMove(
+        'herdr',
+        runner(),
+        herdrWorkspaceFocusArgv(target.workspaceId, opts.session),
+        run,
+      )
+      if (!ws.ok) return ws
+      return focusMove('herdr', runner(), herdrTabFocusArgv(target.tabId, opts.session), run)
+    }),
     capture(query: FindQuery): string | null {
       const target = livePanes(query)[0]
       if (target === undefined) return null

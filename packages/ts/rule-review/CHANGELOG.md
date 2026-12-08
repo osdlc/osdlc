@@ -1,5 +1,65 @@
 # @osdlc/rule-review
 
+## 0.4.18
+
+### Patch Changes
+
+- Updated dependencies [c2736a4]
+  - @osdlc/agent-call@0.19.0
+
+## 0.4.17
+
+### Patch Changes
+
+- Updated dependencies [1bc5229]
+  - @osdlc/agent-call@0.18.0
+
+## 0.4.16
+
+### Patch Changes
+
+- Updated dependencies [e798e91]
+  - @osdlc/agent-call@0.17.0
+
+## 0.4.15
+
+### Patch Changes
+
+- Updated dependencies [cd3c10f]
+- Updated dependencies [fba8690]
+  - @osdlc/agent-call@0.16.0
+  - @osdlc/typed-git@0.24.0
+
+## 0.4.14
+
+### Patch Changes
+
+- Updated dependencies [258b109]
+  - @osdlc/cli-tool@0.24.0
+
+## 0.4.13
+
+### Patch Changes
+
+- Updated dependencies [f65f8b3]
+- Updated dependencies [9c11a22]
+- Updated dependencies [e4fd2d8]
+- Updated dependencies [7d512a5]
+- Updated dependencies [5561c33]
+- Updated dependencies [bfb3e24]
+- Updated dependencies [d232f10]
+  - @osdlc/cli-tool@0.23.0
+  - @osdlc/command-seam@0.16.0
+  - @osdlc/typed-git@0.23.0
+  - @osdlc/agent-call@0.15.1
+
+## 0.4.12
+
+### Patch Changes
+
+- Updated dependencies [0b3fbfa]
+  - @osdlc/cli-tool@0.22.0
+
 ## 0.4.11
 
 ### Patch Changes

@@ -1,7 +1,7 @@
 ---
 title: Using the library
 sidebar:
-  order: 4
+  order: 5
 description: The entry points, with an example for each job the command does.
 ---
 
@@ -12,6 +12,8 @@ The library does everything the command does, and every report it returns is pla
 | --- | --- | --- |
 | `@osdlc/code-stats/scan` | The line scanner: text in, one kind per line out. | No, and no file system either. |
 | `@osdlc/code-stats` | Counting a folder or a commit, measuring changes, PR descriptions, rendering. | Only the history functions. |
+| `@osdlc/code-stats/prep` | `runPrep`: the review-prep manifest of a change. See [Review prep](./review-prep.md). | Yes |
+| `@osdlc/code-stats/analysis` | `diffApi`, `loadTypeScript`, `parseSource`: compare the public API of two versions of a file. Experimental. | No |
 | `@osdlc/code-stats/tree-sitter` | Optional syntax-tree scanners. | No |
 
 ## Label the lines of a string
@@ -111,6 +113,25 @@ writeDescription(123, description, { cwd }) // false when the PR already held it
 any one block (`STATS_SECTION`, `PACKAGES_SECTION`, `RISK_SECTION`) into a string. See
 [PR descriptions](./pr-descriptions.md).
 
+## Plan a review
+
+```ts
+import { spawnRunner } from '@osdlc/command-seam'
+import { runPrep } from '@osdlc/code-stats/prep'
+
+const manifest = runPrep(
+  { cwd: process.cwd(), pr: null, base: 'origin/main' },
+  { git: spawnRunner('git'), gh: spawnRunner('gh') },
+)
+manifest.files.dropped // generated, vendored and formatting-only files, with the reason
+manifest.groups // the kept files grouped by package root, for separate reviewers
+manifest.flags // where to look first
+```
+
+`prepManifestSchema` validates a manifest and `DEFAULT_THRESHOLDS` holds the numbers a run
+uses. The grouping pieces (`packageRoots`, `nearestRoot`, `buildGroups`, `PACKAGE_MARKERS`) are
+experimental. See [Review prep](./review-prep.md).
+
 ## Add a language
 
 A `LanguageScanner` reads files the built-in table reads poorly, or not at all:
@@ -171,9 +192,11 @@ report.skipped // [{ path: 'logo.png', reason: 'binary' }]
 both sides' files (or `null` for none).
 
 To read a change's diff yourself, `openRepo(cwd)` opens the repository and `readDiff(repo,
-change)` returns its unified diff, read with the same pinned flags `diffChange` uses.
-`@osdlc/diffkit` builds on these. To run `git diff` yourself for `parseDiff`, pass it `DIFF_FLAGS`,
-those flags, so the user's git config cannot change the diff it reads.
+change)` returns its unified diff, read as `diffChange` reads it: through typed-git's `diffText`
+with no context lines and renames found, so the user's git config cannot change it. `runPrep`, in
+`@osdlc/code-stats/prep`, builds on these. To run a `git diff` yourself for `parseDiff` that
+typed-git has no verb for, such as `--no-index` between two files, pass it `DIFF_FLAGS`, the
+same pins.
 
 ## Building blocks
 
@@ -207,7 +230,7 @@ dependencyChange(files[0]!) // dependencies a manifest diff adds, removes and bu
 reports. Each report carries `schema: 1`, which changes only when the shape does.
 
 The command's `--json` output is the report with two fields in front: `schemaVersion` (1) and
-`kind` (`count`, `diff`, `compare` or `describe`). The schemas ignore those two, so they parse the
+`kind` (`count`, `diff`, `compare`, `describe` or `prep`). The schemas ignore those two, so they parse the
 command's output too. `code-stats schema` prints the JSON Schema of each command's output.
 
 ```ts
@@ -251,7 +274,12 @@ The package is ESM and runs under Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0` (
 ## Running commands
 
 Every git and `gh` call goes through [`@osdlc/command-seam`][command-seam] runners, which you
-can replace: `runners: { git, gitBytes, gh }`. Tests use this to stand in a fake `gh`, and a
-host can use it to add timeouts or logging.
+can replace: `runners: { git, gitBytes, gh }`, where `gitBytes` is the byte-output `git` that
+reads file contents. Tests use this to stand in a fake `gh`, and a host can use it to add
+timeouts or logging. The commands themselves come from [`@osdlc/typed-git`][typed-git] and
+[`@osdlc/typed-gh`][typed-gh], which pin their output against the user's settings, such as
+forced colour.
 
 [command-seam]: https://www.npmjs.com/package/@osdlc/command-seam
+[typed-git]: https://www.npmjs.com/package/@osdlc/typed-git
+[typed-gh]: https://www.npmjs.com/package/@osdlc/typed-gh
