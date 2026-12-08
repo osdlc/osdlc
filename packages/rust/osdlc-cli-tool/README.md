@@ -384,7 +384,7 @@ The crate has no platform-specific code.
 This is a 0.x crate. Breaking changes are possible between minor versions and
 are listed in the [changelog](CHANGELOG.md).
 
-Every public item is stable within the 0.24 line, except these, which are
+Every public item is stable within a minor version line, except these, which are
 experimental and may change in a patch release:
 
 - `HelpArgs`

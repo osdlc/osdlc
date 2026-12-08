@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.24.0...osdlc-cli-tool/v0.25.0) - 2026-12-08
+
+The version keeps the major.minor of the TypeScript twin, `@osdlc/cli-tool`,
+which goes to 0.25.0 for `reveal` and `revealLine`.
+
 ### Added
 
 - `reveal` and `reveal_line`, experimental: untrusted text with each hidden
