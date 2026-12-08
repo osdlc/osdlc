@@ -68,7 +68,8 @@ It runs only when a person runs it.
 
 The package depends on its siblings as `workspace:^`: repo-cleaner,
 command-seam (every program it runs), typed-git, path-guard, config-layers,
-cli-tool and ux, plus zod. It is published as `@osdlc/workstation-cleaner`.
+cli-tool and ux, plus zod, and yaml and smol-toml for descriptors and their
+variable sources. It is published as `@osdlc/workstation-cleaner`.
 
 ## One run
 
