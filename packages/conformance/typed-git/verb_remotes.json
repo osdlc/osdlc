@@ -2915,6 +2915,62 @@
           }
         },
         {
+          "name": "cloneAtRef on a bound client clones and checks out without the binding",
+          "input": {
+            "method": "cloneAtRef",
+            "args": [
+              "https://h/a.git",
+              "dest",
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "warning: Could not find remote branch aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa to clone.\nfatal: Remote branch aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa not found in upstream origin\n"
+              }
+            ],
+            "client": {
+              "gitDir": "/srv/repo.git",
+              "workTree": "/srv/tree"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "--depth=1",
+                  "--branch",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "https://h/a.git",
+                  "dest"
+                ]
+              },
+              {
+                "argv": [
+                  "clone",
+                  "--quiet",
+                  "https://h/a.git",
+                  "dest"
+                ]
+              },
+              {
+                "argv": [
+                  "checkout",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ],
+                "cwd": "/repo/dest"
+              }
+            ],
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "cloneAtRef refuses a ref that starts with -",
           "input": {
             "method": "cloneAtRef",
@@ -3145,6 +3201,76 @@
                 "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
               }
             ],
+            "fs": {
+              "dirs": [
+                "cache/a/.git"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "fetch",
+                  "--quiet",
+                  "--depth=1",
+                  "origin",
+                  "v1"
+                ],
+                "cwd": "<root>/cache/a"
+              },
+              {
+                "argv": [
+                  "checkout",
+                  "--force",
+                  "FETCH_HEAD",
+                  "--"
+                ],
+                "cwd": "<root>/cache/a"
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/cache/a"
+              }
+            ],
+            "returns": {
+              "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "cloned": false
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "cachedCheckout on a bound client works without the binding",
+          "input": {
+            "method": "cachedCheckout",
+            "args": [
+              "https://h/a.git",
+              "cache/a",
+              "v1"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ],
+            "client": {
+              "gitDir": "/srv/repo.git",
+              "workTree": "/srv/tree"
+            },
             "fs": {
               "dirs": [
                 "cache/a/.git"

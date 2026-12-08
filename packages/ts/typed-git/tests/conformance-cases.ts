@@ -1910,6 +1910,21 @@ sections['verb_remotes'] = {
       ['https://h/a.git', 'dest', 'main'],
       { replies: [UNREACHABLE] },
     ),
+    v(
+      'cloneAtRef on a bound client clones and checks out without the binding',
+      'cloneAtRef',
+      ['https://h/a.git', 'dest', A],
+      {
+        client: { gitDir: '/srv/repo.git', workTree: '/srv/tree' },
+        replies: [
+          exit(
+            128,
+            `warning: Could not find remote branch ${A} to clone.\nfatal: Remote branch ${A} not found in upstream origin\n`,
+          ),
+        ],
+        platforms: UNIX,
+      },
+    ),
     v('cloneAtRef refuses a ref that starts with -', 'cloneAtRef', [
       'https://h/a.git',
       'dest',
@@ -1932,6 +1947,17 @@ sections['verb_remotes'] = {
       replies: [ok(), ok(), ok(`${B}\n`)],
       platforms: UNIX,
     }),
+    v(
+      'cachedCheckout on a bound client works without the binding',
+      'cachedCheckout',
+      ['https://h/a.git', 'cache/a', 'v1'],
+      {
+        client: { gitDir: '/srv/repo.git', workTree: '/srv/tree' },
+        fs: { dirs: ['cache/a/.git'] },
+        replies: [ok(), ok(), ok(`${B}\n`)],
+        platforms: UNIX,
+      },
+    ),
     v('cachedCheckout with no ref', 'cachedCheckout', ['https://h/a.git', 'cache/a', null], {
       fs: { dirs: ['cache'] },
       replies: [ok(), ok(`${A}\n`)],
@@ -2125,6 +2151,12 @@ sections['verb_worktrees'] = {
       { fs: {}, platforms: UNIX },
     ),
     v('worktreeIsHealthy', 'worktreeIsHealthy', ['wt'], {
+      fs: { dirs: ['wt'] },
+      replies: [ok('<root>/wt\n'), ok(`${A}\n`)],
+      platforms: UNIX,
+    }),
+    v('worktreeIsHealthy on a bound client asks without the binding', 'worktreeIsHealthy', ['wt'], {
+      client: { gitDir: '/srv/repo.git', workTree: '/srv/tree' },
       fs: { dirs: ['wt'] },
       replies: [ok('<root>/wt\n'), ok(`${A}\n`)],
       platforms: UNIX,

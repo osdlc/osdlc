@@ -529,6 +529,7 @@ impl Git {
     /// worktree is missing or broken (its registration pruned, its HEAD
     /// unborn or unreadable) and should be made again. A folder inside some
     /// other checkout is `false` too: `path` itself must be the top level.
+    /// A client bound to a repository asks about `path` without that binding.
     ///
     /// # Errors
     /// A `top_level` that fails rather than answering (git missing, a
@@ -537,7 +538,7 @@ impl Git {
         let Ok(path) = fs::canonicalize(self.cwd().join(path)) else {
             return Ok(false);
         };
-        let there = self.at(&path);
+        let there = self.unbound_at(&path);
         let top = there
             .top_level()?
             .and_then(|top| fs::canonicalize(top).ok());

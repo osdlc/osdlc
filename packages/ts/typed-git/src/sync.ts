@@ -289,6 +289,25 @@ export class Git {
   }
 
   /**
+   * The same client in another directory without the repository binding
+   * (`gitDir`, `workTree`): runners, `env`, `config`, `timeoutMs` and
+   * `gitVersion` are kept. The composed helpers that act on another folder
+   * ({@link Git.worktreeIsHealthy}, {@link Git.cloneAtRef},
+   * {@link Git.cachedCheckout}) run through it, so a bound client does not
+   * act on its bound repository there.
+   */
+  private unboundAt(cwd: string): Git {
+    return new Git(cwd, {
+      runner: this.runner,
+      bytesRunner: this.bytesRunner,
+      env: this.env,
+      config: this.config,
+      timeoutMs: this.timeoutMs,
+      gitVersion: this.gitVersionOption,
+    })
+  }
+
+  /**
    * Every method again, returning the failure instead of throwing.
    * `git.try.topLevel()` is a `Result<string | null, GitFailure>`: `{ ok: true, value }`
    * or `{ ok: false, error }` with a classified {@link GitFailure}.
@@ -1504,7 +1523,9 @@ export class Git {
    * a sha, it clones in full and checks out `ref` (`checkout <ref> --`, so a
    * name that is no ref is refused rather than read as a path). `dest` must
    * not exist, or be empty. A `ref` that starts with `-` throws a `TypeError`
-   * before anything is cloned.
+   * before anything is cloned. A client bound to a repository (`gitDir`,
+   * `workTree`) clones and checks out without that binding, so the bound
+   * repository is never touched.
    */
   cloneAtRef(
     url: string,
@@ -1512,17 +1533,18 @@ export class Git {
     ref?: string | undefined,
     opts: GitSyncCallOptions = {},
   ): void {
+    const free = this.unboundAt(this.cwd)
     if (ref !== undefined) {
       positional('cloneAtRef', 'ref', ref)
       try {
-        this.clone(url, dest, { ...opts, quiet: true, depth: 1, branch: ref })
+        free.clone(url, dest, { ...opts, quiet: true, depth: 1, branch: ref })
         return
       } catch (error) {
         if (!refused(error)) throw error
       }
     }
-    this.clone(url, dest, { ...opts, quiet: true })
-    if (ref !== undefined) this.at(resolve(this.cwd, dest)).checkout(ref, opts)
+    free.clone(url, dest, { ...opts, quiet: true })
+    if (ref !== undefined) this.unboundAt(resolve(this.cwd, dest)).checkout(ref, opts)
   }
 
   /**
@@ -1547,7 +1569,8 @@ export class Git {
    * `.git`, else {@link Git.refreshToRef} there. Calling it twice with the
    * same arguments leaves the same tree, and the second call fetches only
    * what the first did not. A checkout whose HEAD names no commit afterwards
-   * throws the classified git failure.
+   * throws the classified git failure. A client bound to a repository works
+   * on `dest` without that binding.
    */
   cachedCheckout(
     url: string,
@@ -1557,9 +1580,9 @@ export class Git {
   ): CachedCheckout {
     const dir = resolve(this.cwd, dest)
     const existing = existsSync(join(dir, '.git'))
-    if (existing) this.at(dir).refreshToRef(ref, opts)
+    const at = this.unboundAt(dir)
+    if (existing) at.refreshToRef(ref, opts)
     else this.cloneAtRef(url, dir, ref, opts)
-    const at = this.at(dir)
     const sha =
       at.resolveRef('HEAD', opts) ??
       noHeadCommit(
@@ -1596,12 +1619,13 @@ export class Git {
    * names a commit. A folder whose `.git` link is broken is not healthy even
    * when it sits inside another checkout, whose work tree git would find
    * instead. The HEAD check is soft: a worktree whose HEAD cannot be read
-   * (its record pruned) is `false`, not a throw.
+   * (its record pruned) is `false`, not a throw. A client bound to a
+   * repository asks about `path` without that binding.
    */
   worktreeIsHealthy(path: string, opts: GitSyncCallOptions = {}): boolean {
     const dir = resolve(this.cwd, path)
     if (!existsSync(dir)) return false
-    const at = this.at(dir)
+    const at = this.unboundAt(dir)
     const top = at.topLevel(opts)
     if (top === null || realpathSync(top) !== realpathSync(dir)) return false
     return at.soft.hasHistory(opts)

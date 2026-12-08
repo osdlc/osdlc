@@ -24,7 +24,9 @@ import { tmpdir } from 'node:os'
 import { join, normalize } from 'node:path'
 
 import {
+  AsyncGit,
   Git,
+  cliBackend,
   forceWithLeaseArg,
   type CommandResult,
   type CommandRunner,
@@ -2712,5 +2714,50 @@ describe('Git — statusPorcelain preserves the status columns', () => {
     const { runner } = recorder(OK(' M changed.ts\nM  staged.ts\n?? new.ts\n'))
     const git = new Git('/repo', { runner })
     expect(git.statusPorcelain()).toEqual([' M changed.ts', 'M  staged.ts', '?? new.ts'])
+  })
+})
+
+describe('the composed helpers on a client bound to a repository', () => {
+  test('act on the folder they are given, not the bound repository', async () => {
+    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'typedgit-bound-')))
+    const bound = makeGitFixture({ dir: join(scratch, 'bound') })
+    const origin = makeGitFixture({ dir: join(scratch, 'origin') })
+    try {
+      bound.commit('bound', { 'b.md': 'b\n' })
+      const boundHead = bound.git.resolveRef('HEAD')
+      const first = origin.commit('one', { 'a.md': 'one\n' })
+      origin.commit('two', { 'a.md': 'two\n' })
+      const other = join(scratch, 'other')
+      origin.git.worktreeAdd(other, { detach: true })
+
+      const binding = { gitDir: join(bound.dir, '.git'), workTree: bound.dir }
+      const sync = new Git(scratch, binding)
+      const asyncGit = new AsyncGit(scratch, { backend: cliBackend(binding) })
+      for (const [name, git] of [
+        ['sync', sync],
+        ['async', asyncGit],
+      ] as const) {
+        expect(await git.worktreeIsHealthy(other), name).toBe(true)
+        // A full clone, then a checkout of a sha, in the new folder.
+        const dest = join(scratch, `clone-${name}`)
+        await git.cloneAtRef(origin.dir, dest, first)
+        expect(new Git(dest).resolveRef('HEAD'), name).toBe(first)
+        const cached = await git.cachedCheckout(origin.dir, `cache-${name}`)
+        expect(cached, name).toMatchObject({ cloned: true })
+        expect(new Git(join(scratch, `cache-${name}`)).resolveRef('HEAD'), name).toBe(cached.sha)
+        expect(await git.cachedCheckout(origin.dir, `cache-${name}`), name).toEqual({
+          sha: cached.sha,
+          cloned: false,
+        })
+        // The bound repository is untouched, and its binding still holds.
+        expect(bound.git.resolveRef('HEAD'), name).toBe(boundHead)
+        expect(bound.git.statusPorcelain(), name).toEqual([])
+        expect(await git.resolveRef('HEAD'), name).toBe(boundHead)
+      }
+    } finally {
+      bound.cleanup()
+      origin.cleanup()
+      rmSync(scratch, { recursive: true, force: true })
+    }
   })
 })

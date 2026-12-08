@@ -176,6 +176,15 @@ export class AsyncGit {
   }
 
   /**
+   * The same client in another directory, on the backend without its
+   * repository binding ({@link GitBackend.withoutRepository}). The helpers
+   * that act on another folder run through it. See `Git.unboundAt`.
+   */
+  private unboundAt(cwd: string): AsyncGit {
+    return new AsyncGit(cwd, { backend: this.backend.withoutRepository?.() ?? this.backend })
+  }
+
+  /**
    * Every method again, resolving to a `Result<T, GitFailure>` instead of
    * rejecting. A declared absence is `ok: true`; see `./outcome.ts`.
    *
@@ -1331,17 +1340,18 @@ export class AsyncGit {
     ref?: string | undefined,
     opts: GitCallOptions = {},
   ): Promise<void> {
+    const free = this.unboundAt(this.cwd)
     if (ref !== undefined) {
       positional('cloneAtRef', 'ref', ref)
       try {
-        await this.clone(url, dest, { ...opts, quiet: true, depth: 1, branch: ref })
+        await free.clone(url, dest, { ...opts, quiet: true, depth: 1, branch: ref })
         return
       } catch (error) {
         if (!refused(error)) throw error
       }
     }
-    await this.clone(url, dest, { ...opts, quiet: true })
-    if (ref !== undefined) await this.at(resolve(this.cwd, dest)).checkout(ref, opts)
+    await free.clone(url, dest, { ...opts, quiet: true })
+    if (ref !== undefined) await this.unboundAt(resolve(this.cwd, dest)).checkout(ref, opts)
   }
 
   /** Put this checkout on `origin`'s `ref`, discarding local changes. See {@link Git.refreshToRef}. */
@@ -1364,10 +1374,11 @@ export class AsyncGit {
   ): Promise<CachedCheckout> {
     const dir = resolve(this.cwd, dest)
     const existing = await exists(join(dir, '.git'))
-    if (existing) await this.at(dir).refreshToRef(ref, opts)
+    const at = this.unboundAt(dir)
+    if (existing) await at.refreshToRef(ref, opts)
     else await this.cloneAtRef(url, dir, ref, opts)
     const sha =
-      (await this.at(dir).resolveRef('HEAD', opts)) ??
+      (await at.resolveRef('HEAD', opts)) ??
       noHeadCommit(
         resolveRefVerb('HEAD').argv,
         `typed-git: cachedCheckout: ${dir} has no HEAD commit`,
@@ -1396,7 +1407,7 @@ export class AsyncGit {
   async worktreeIsHealthy(path: string, opts: GitCallOptions = {}): Promise<boolean> {
     const dir = resolve(this.cwd, path)
     if (!(await exists(dir))) return false
-    const at = this.at(dir)
+    const at = this.unboundAt(dir)
     const top = await at.topLevel(opts)
     if (top === null || (await realpath(top)) !== (await realpath(dir))) return false
     return at.soft.hasHistory(opts)

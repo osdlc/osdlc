@@ -1210,3 +1210,41 @@ fn clone_with_no_checkout_leaves_the_work_tree_empty() {
         pair.origin.git().resolve_ref("HEAD").unwrap()
     );
 }
+
+#[test]
+fn the_composed_helpers_on_a_bound_client_act_on_the_folder_they_are_given() {
+    use typed_git::WorktreeAddOptions;
+    use typed_git::testing::{MakeGitFixtureOptions, make_git_fixture};
+
+    let bound = make_git_fixture(&MakeGitFixtureOptions::new()).unwrap();
+    let origin = make_git_fixture(&MakeGitFixtureOptions::new()).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let scratch = std::fs::canonicalize(tmp.path()).unwrap();
+    bound.commit("bound", &[("b.md", "b\n")]).unwrap();
+    let bound_head = bound.git().resolve_ref("HEAD").unwrap();
+    let first = origin.commit("one", &[("a.md", "one\n")]).unwrap();
+    origin.commit("two", &[("a.md", "two\n")]).unwrap();
+    let other = scratch.join("other");
+    origin
+        .git()
+        .worktree_add(&other, &WorktreeAddOptions::new().detach(true))
+        .unwrap();
+
+    let git = Git::new(&scratch)
+        .with_git_dir(bound.dir().join(".git"))
+        .with_work_tree(bound.dir());
+    assert!(git.worktree_is_healthy(&other).unwrap());
+    let url = origin.dir().to_str().unwrap();
+    git.clone_at_ref(url, "clone", Some(&first)).unwrap();
+    assert_eq!(
+        Git::new(scratch.join("clone")).resolve_ref("HEAD").unwrap(),
+        Some(first)
+    );
+    let cached = git.cached_checkout(url, "cache", None).unwrap();
+    assert!(cached.cloned);
+    let again = git.cached_checkout(url, "cache", None).unwrap();
+    assert_eq!((again.sha, again.cloned), (cached.sha, false));
+    // The bound repository is untouched, and the binding still holds.
+    assert_eq!(bound.git().resolve_ref("HEAD").unwrap(), bound_head);
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), bound_head);
+}

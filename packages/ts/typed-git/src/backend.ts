@@ -471,6 +471,14 @@ export interface GitBackend {
     request: R,
     opts?: GitCallOptions,
   ): Promise<GitResults[R['kind']]>
+  /**
+   * This backend without its repository binding (`cliBackend`'s `gitDir` and
+   * `workTree`), with everything else kept. The client's composed helpers
+   * that act on another folder (`worktreeIsHealthy`, `cloneAtRef`,
+   * `cachedCheckout`) run through it. A backend with no binding leaves it
+   * out, and the client uses the backend as it is.
+   */
+  withoutRepository?(): GitBackend
 }
 
 /** Translate a request into the CLI verb that performs it. */
@@ -793,6 +801,12 @@ export function cliBackend(
   // Checked here, so a bad key fails where the backend is built.
   const baseConfig = configPrefix(opts.config)
   return {
+    // The same runners, so the version cache is shared.
+    withoutRepository(): GitBackend {
+      return repo.length === 0
+        ? this
+        : cliBackend({ ...opts, runner, bytesRunner, gitDir: undefined, workTree: undefined })
+    },
     async execute<R extends GitRequest>(
       cwd: string,
       request: R,

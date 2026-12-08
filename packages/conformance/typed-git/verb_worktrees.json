@@ -1453,6 +1453,56 @@
           ]
         },
         {
+          "name": "worktreeIsHealthy on a bound client asks without the binding",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "stdout": "<root>/wt\n"
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ],
+            "client": {
+              "gitDir": "/srv/repo.git",
+              "workTree": "/srv/tree"
+            },
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt"
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/wt"
+              }
+            ],
+            "returns": true
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
           "name": "worktreeIsHealthy of a missing folder runs nothing",
           "input": {
             "method": "worktreeIsHealthy",

@@ -1857,7 +1857,9 @@ impl Git {
     /// a shallow clone first (`clone --quiet --depth=1 --branch <ref>`); when
     /// git refuses that (a failure of kind `exit`), as it does for a sha, it
     /// clones in full and checks out `reference` (`checkout <ref> --`).
-    /// `dest` must not exist, or be empty.
+    /// `dest` must not exist, or be empty. A client bound to a repository
+    /// (`with_git_dir`, `with_work_tree`) clones and checks out without that
+    /// binding, so the bound repository is never touched.
     ///
     /// # Errors
     /// git's failure from the full clone or the checkout, a transport
@@ -1874,18 +1876,22 @@ impl Git {
         positional("clone_at_ref", "url", url)?;
         path_arg("clone_at_ref", "dest", dest)?;
         let full = CloneOptions::new().dest(dest).quiet(true);
+        let free = self.unbound_at(self.cwd());
         if let Some(reference) = reference {
             positional("clone_at_ref", "ref", reference)?;
-            match self.clone_repo(url, &full.clone().depth(1).branch(reference)) {
+            match free.clone_repo(url, &full.clone().depth(1).branch(reference)) {
                 Ok(()) => return Ok(()),
                 Err(failure) if git_refused(&failure) => {}
                 Err(failure) => return Err(failure),
             }
         }
-        self.clone_repo(url, &full)?;
+        free.clone_repo(url, &full)?;
         if let Some(reference) = reference {
-            self.at(self.cwd().join(dest))
-                .exec(checkout_rev("clone_at_ref", reference, false)?)?;
+            self.unbound_at(self.cwd().join(dest)).exec(checkout_rev(
+                "clone_at_ref",
+                reference,
+                false,
+            )?)?;
         }
         Ok(())
     }
@@ -1916,7 +1922,8 @@ impl Git {
     /// when `dest` holds no `.git`, else
     /// [`refresh_to_ref`](Self::refresh_to_ref) there. Calling it twice with
     /// the same arguments leaves the same tree, and the second call fetches
-    /// only what the first did not.
+    /// only what the first did not. A client bound to a repository works on
+    /// `dest` without that binding.
     ///
     /// # Errors
     /// As the two methods, and a checkout with no HEAD commit afterwards.
@@ -1927,7 +1934,7 @@ impl Git {
         reference: Option<&str>,
     ) -> Result<CachedCheckout, GitFailure> {
         let dir = self.cwd().join(dest.as_ref());
-        let there = self.at(&dir);
+        let there = self.unbound_at(&dir);
         let existing = dir.join(".git").exists();
         if existing {
             there.refresh_to_ref(reference)?;

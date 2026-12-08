@@ -338,6 +338,22 @@ impl Git {
         }
     }
 
+    /// The same client in another directory without the repository binding
+    /// (`with_git_dir`, `with_work_tree`): the runner, defaults and pinned
+    /// version are kept. The composed helpers that act on another folder
+    /// ([`worktree_is_healthy`](Self::worktree_is_healthy),
+    /// [`clone_at_ref`](Self::clone_at_ref),
+    /// [`cached_checkout`](Self::cached_checkout)) run through it, so a bound
+    /// client does not act on its bound repository there.
+    pub(crate) fn unbound_at(&self, cwd: impl Into<PathBuf>) -> Git {
+        Git {
+            cwd: cwd.into(),
+            git_dir: None,
+            work_tree: None,
+            ..self.clone()
+        }
+    }
+
     /// The directory git runs in.
     pub fn cwd(&self) -> &Path {
         &self.cwd
