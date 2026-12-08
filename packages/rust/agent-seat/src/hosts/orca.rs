@@ -85,7 +85,8 @@ pub const ORCA_SEND_WAIT_SUBMIT_SECS: u32 = 10;
 
 /// Argv for `orca terminal send`, waiting `wait_submit_secs` (else
 /// [`ORCA_SEND_WAIT_SUBMIT_SECS`]) for the turn to start. A wait over 3600
-/// is passed on, for Orca to refuse.
+/// is passed on, for Orca to refuse. The `u32` holds no fractional or
+/// negative wait, which the TypeScript twin refuses with a `RangeError`.
 pub fn orca_send_argv(handle: &str, text: &str, wait_submit_secs: Option<u32>) -> Vec<String> {
     vec![
         "terminal".into(),
@@ -242,7 +243,7 @@ pub struct OrcaTerminalEntry {
     pub alive: bool,
     /// Whether Orca reports the terminal connected.
     pub connected: bool,
-    /// Whether the terminal takes input.
+    /// Whether the terminal takes input; false unless the entry says `true`.
     pub writable: bool,
     /// The recent output Orca shows for the terminal.
     pub preview: Option<String>,
@@ -631,18 +632,18 @@ impl Host for OrcaHost {
 
 impl TerminalPart for OrcaHost {
     fn terminal(&self, req: &CommandRequest) -> Result<i32, HostError> {
-        // `orca_create_argv` opens a plain shell for an empty argv; the host
-        // launches a command, as every other host does, so a session id is
-        // never bound to a shell that runs none.
-        if req.argv.is_empty() {
-            return Err(HostError::new(HostErrorKind::EmptyArgv, "empty argv"));
-        }
         let Some(runner) = self.runner() else {
             return Err(HostError::new(
                 HostErrorKind::NotInstalled,
                 format!("orca is not on PATH and {ORCA_BUNDLED_CLI} is absent"),
             ));
         };
+        // `orca_create_argv` opens a plain shell for an empty argv; the host
+        // launches a command, as every other host does, so a session id is
+        // never bound to a shell that runs none.
+        if req.argv.is_empty() {
+            return Err(HostError::new(HostErrorKind::EmptyArgv, "empty argv"));
+        }
         let argv = orca_create_argv(req)?;
         let o = opts(&req.cwd, 60_000);
         let mut res = run(&*runner, &argv, &o);

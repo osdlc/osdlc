@@ -1,8 +1,8 @@
 /**
- * The Orca CLI's command lines and replies, without the host: pure argv builders and parsers
- * for a caller that drives `orca` itself. Published as `@osdlc/agent-seat/orca`. It imports
- * neither zod nor the whole of `@osdlc/detect-harness`, so it loads quickly; `./orca.ts`
- * builds the host on it.
+ * The Orca CLI's command lines and replies, without the host: argv builders and parsers for a
+ * caller that drives `orca` itself. Published as `@osdlc/agent-seat/orca`. It imports neither
+ * zod nor the whole of `@osdlc/detect-harness`, so it loads quickly; `./orca.ts` builds the
+ * host on it. They run nothing; a builder that throws says so in its own doc.
  */
 
 import { commandLine } from '../command-line.ts'

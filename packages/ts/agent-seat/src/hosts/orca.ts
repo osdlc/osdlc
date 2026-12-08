@@ -234,11 +234,11 @@ export function makeOrcaHost(
       return binary() !== null
     },
     terminal(req) {
+      const bin = binary()
+      if (bin === null) throw new Error(`orca is not on PATH and ${ORCA_BUNDLED_CLI} is absent`)
       // orcaCreateArgv opens a plain shell for an empty argv; the host launches a command, as
       // every other host does, so a session id is never bound to a shell that runs none.
       if (req.argv.length === 0) throw new Error('empty argv')
-      const bin = binary()
-      if (bin === null) throw new Error(`orca is not on PATH and ${ORCA_BUNDLED_CLI} is absent`)
       const runner = resolveRunner(bin, opts.runner)
       const argv = orcaCreateArgv(req)
       let res = runner.run(argv, { cwd: req.cwd, timeoutMs: 60_000 })

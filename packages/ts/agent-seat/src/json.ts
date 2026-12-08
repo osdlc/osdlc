@@ -32,6 +32,6 @@ export function parseJsonOrNull(text: string): unknown {
   }
 }
 
-/** A value `JSON.stringify` writes as it is. */
+/** A value `JSON.stringify` writes as it is, for finite numbers (it writes `NaN` as `null`). */
 export type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }

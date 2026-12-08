@@ -250,7 +250,7 @@ only borrows them does not pay for importing the rest of the package:
 import { orcaCloseArgv, orcaSendArgv, parseOrcaTerminalList } from '@osdlc/agent-seat/orca'
 import { herdrAppDoArgv } from '@osdlc/agent-seat/herdr-app'
 
-orcaSendArgv(handle, 'run the tests', { waitSubmitSecs: 5 }) // --wait-submit 5, not 10
+orcaSendArgv(handle, 'run the tests', { waitSubmitSecs: 5 }) // --wait-submit 5, not 10; 2.5 or -1 throws a RangeError
 orcaCloseArgv(handle, { tab: true }) // closes the tab as well as the terminal
 parseOrcaTerminalList(stdout) // every entry of `orca terminal list --json`, tabId and preview included
 herdrAppDoArgv('space.new', { folder: '/work/dir', argv: ['sh'], focus: false })
