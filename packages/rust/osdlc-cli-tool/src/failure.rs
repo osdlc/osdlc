@@ -152,10 +152,9 @@ pub fn render_error(message: &str, name: Option<&str>) -> String {
 }
 
 /// `<name>: <message> <hint>` and a newline, leaving out a name or hint that
-/// is absent or empty. Each part is made safe by itself and then joined: an
-/// escape sequence that one part leaves unfinished would otherwise run on
-/// through the next part and the newline. The name is checked once safe, so a
-/// name of controls alone leaves no `: ` behind.
+/// is absent or empty once safe. Each part is made safe by itself and then
+/// joined: an escape sequence that one part leaves unfinished would otherwise
+/// run on through the next part and the newline.
 fn error_line(name: Option<&str>, message: &str, hint: Option<&str>) -> String {
     let mut line = String::new();
     if let Some(name) = name.map(safe).filter(|n| !n.is_empty()) {

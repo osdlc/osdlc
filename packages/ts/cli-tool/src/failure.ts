@@ -121,10 +121,9 @@ export function renderFailure(failure: Failure, name?: string): string {
 
 /**
  * `<name>: <message> <hint>` and a newline, leaving out a name or hint that
- * is absent or empty. Each part is made safe by itself and then joined: an
- * escape sequence that one part leaves unfinished would otherwise run on
- * through the next part and the newline. The name is checked once safe, so
- * a name of controls alone leaves no `: ` behind.
+ * is absent or empty once safe. Each part is made safe by itself and then
+ * joined: an escape sequence that one part leaves unfinished would otherwise
+ * run on through the next part and the newline.
  */
 function errorLine(name: string | undefined, message: string, hint: string | undefined): string {
   const safeName = name === undefined ? '' : safe(name)

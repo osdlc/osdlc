@@ -44,7 +44,7 @@ pub fn safe(text: &str) -> String {
                     {}
                     chars.next_if(|c| ('\u{30}'..='\u{7e}').contains(c));
                 }
-                // Only the escape goes; what follows it is read next turn.
+                // Only the escape goes; the next character is read on its own.
                 _ => {}
             },
             '\u{9b}' => skip_csi(&mut chars),
