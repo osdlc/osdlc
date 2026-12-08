@@ -515,9 +515,11 @@ describe('compileBodyV2 — the remaining leaves', () => {
       { list: { label: '' } },
       { list: { label: 3 } },
       { code: { label: ' ' } },
+      { table: { columns: ['A'], label: ':' } },
+      { list: { label: ' : ' } },
     ]) {
       expect(() => build({ sections: [{ section: 'S', content: leaf }] })).toThrow(
-        /content\.(list|code)\.label must be a non-empty string/,
+        /content\.(list|code|table)\.label must be a non-empty string/,
       )
     }
   })

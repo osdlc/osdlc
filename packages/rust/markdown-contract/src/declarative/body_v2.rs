@@ -618,12 +618,10 @@ fn code_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
     };
     let code_path = format!("{path}.code");
     check_keys(map, &["lang", "label", "description"], &code_path)?;
-    let mut leaf = LeafSpec::code_with(CodeConfig {
+    let leaf = LeafSpec::code_with(CodeConfig {
         lang: string(map, "lang", &code_path, err)?.map(str::to_string),
     });
-    leaf.label = label(map, &code_path)?;
-    leaf.description = description_of(map, &code_path)?;
-    Ok(leaf)
+    leaf_options(leaf, map, &code_path)
 }
 
 fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
@@ -667,7 +665,6 @@ fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
             )));
         }
     };
-    out.or_none = or_none(map, &table_path)?;
     if let Some(cells) = map.get("cells") {
         let Value::Mapping(cells) = cells else {
             return Err(err(format!(
@@ -684,10 +681,7 @@ fn table_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
             ));
         }
     }
-    let mut leaf = LeafSpec::table_with(out);
-    leaf.label = label(map, &table_path)?;
-    leaf.description = description_of(map, &table_path)?;
-    Ok(leaf)
+    leaf_options(LeafSpec::table_with(out), map, &table_path)
 }
 
 /// The list leaf: `items` (checkbox or a schema), `minItems`, `ordered`, `orNone` and
@@ -713,7 +707,6 @@ fn list_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
         ordered: boolean(map, "ordered", &list_path, err)?,
         min_items: num(map, "minItems", &list_path, err)?,
         every_item: None,
-        or_none: or_none(map, &list_path)?,
     };
     if let Some(items) = map.get("items") {
         out.every_item = Some(if items.as_str() == Some("checkbox") {
@@ -722,18 +715,34 @@ fn list_leaf(cfg: &Value, path: &str) -> Result<LeafSpec, DeclarativeError> {
             EveryItem::Schema(compile_schema_v2(items, &format!("{path}.list.items"))?)
         });
     }
-    let mut leaf = LeafSpec::list_with(out);
-    leaf.label = label(map, &list_path)?;
-    leaf.description = description_of(map, &list_path)?;
+    leaf_options(LeafSpec::list_with(out), map, &list_path)
+}
+
+/// The options every table, list and code leaf reads the same way: `label`, `orNone` and
+/// `description`. The leaf's closed keys decide which it may hold: `orNone` only on list
+/// and table.
+fn leaf_options(
+    mut leaf: LeafSpec,
+    map: &serde_yaml::Mapping,
+    path: &str,
+) -> Result<LeafSpec, DeclarativeError> {
+    leaf.label = label(map, path)?;
+    leaf.or_none = or_none(map, path)?;
+    leaf.description = description_of(map, path)?;
     Ok(leaf)
 }
 
-/// A leaf's `label`: a string with more than spaces in it.
+/// A leaf's `label`: a string that is not empty once read as a label (see
+/// [`crate::slots::select_key`]).
 fn label(map: &serde_yaml::Mapping, path: &str) -> Result<Option<String>, DeclarativeError> {
     match map.get("label") {
         None => Ok(None),
-        Some(Value::String(s)) if !crate::js::trim(s).is_empty() => Ok(Some(s.clone())),
-        Some(_) => Err(err(format!("{path}.label must be a non-empty string"))),
+        Some(Value::String(s)) if !crate::slots::select_key(s, ':').is_empty() => {
+            Ok(Some(s.clone()))
+        }
+        Some(_) => Err(err(format!(
+            "{path}.label must be a non-empty string, not only spaces and a ':'"
+        ))),
     }
 }
 
@@ -1190,15 +1199,8 @@ mod tests {
                 panic!("expected a section")
             };
             match &s.opts.as_ref().unwrap().content {
-                Some(SectionContent::Single(LeafSpec {
-                    config: Some(crate::contract::LeafConfig::List(cfg)),
-                    ..
-                })) => cfg.or_none.clone(),
-                Some(SectionContent::Single(LeafSpec {
-                    config: Some(crate::contract::LeafConfig::Table(cfg)),
-                    ..
-                })) => cfg.or_none.clone(),
-                _ => panic!("expected a list or table leaf"),
+                Some(SectionContent::Single(leaf)) => leaf.or_none.clone(),
+                _ => panic!("expected a single leaf"),
             }
         };
         assert_eq!(
@@ -1253,12 +1255,20 @@ mod tests {
             Some("Run".to_string())
         );
         assert_eq!(label_of("      list: {}\n"), None);
-        for (leaf, bad) in [("list", "''"), ("list", "3"), ("code", "' '")] {
+        for (leaf, bad) in [
+            ("list", "''"),
+            ("list", "3"),
+            ("code", "' '"),
+            ("code", "':'"),
+            ("list", "' : '"),
+        ] {
             assert_eq!(
                 msg(body(&format!(
                     "sections:\n  - section: W\n    content:\n      {leaf}:\n        label: {bad}\n"
                 ))),
-                format!("body.sections[0].content.{leaf}.label must be a non-empty string"),
+                format!(
+                    "body.sections[0].content.{leaf}.label must be a non-empty string, not only spaces and a ':'"
+                ),
                 "{bad}"
             );
         }

@@ -23,8 +23,10 @@ import type { ZodType } from 'zod'
 
 import { anyOrder, gap, oneOf, optional, section, sections } from '../core/grammar.js'
 import { code, list, maxWords, table } from '../core/leaves.js'
+import { selectKey } from '../core/slots.js'
 import type {
   AnyOrderMember,
+  BlockSelect,
   LeafSpec,
   LevelOpts,
   SectionOpts,
@@ -477,9 +479,8 @@ function codeLeaf(cfg: unknown, path: string): LeafSpec {
   if ('lang' in cfg && typeof cfg.lang !== 'string') {
     throw new DeclarativeError(`${path}.code.lang must be a string`)
   }
-  const out: { lang?: string; label?: string } = {}
+  const out: { lang?: string } & BlockSelect = readBlockSelect(cfg, `${path}.code`)
   if (typeof cfg.lang === 'string') out.lang = cfg.lang
-  if ('label' in cfg) out.label = readLabel(cfg.label, `${path}.code`)
   const description = 'description' in cfg ? readDescription(cfg, `${path}.code`) : undefined
   return attachLeafDescription(code(out), description)
 }
@@ -513,9 +514,7 @@ function tableLeaf(cfg: unknown, path: string): LeafSpec {
     minRows?: number
     cells?: Record<string, ZodType>
     extraColumns?: 'ignore' | 'error'
-    orNone?: true | string[]
-    label?: string
-  } = { columns: cfg.columns as string[] }
+  } & BlockSelect = { columns: cfg.columns as string[], ...readBlockSelect(cfg, `${path}.table`) }
   if ('anchor' in cfg) out.anchor = String(cfg.anchor)
   if ('minRows' in cfg) {
     if (typeof cfg.minRows !== 'number') {
@@ -529,8 +528,6 @@ function tableLeaf(cfg: unknown, path: string): LeafSpec {
     }
     out.extraColumns = cfg.extraColumns
   }
-  if ('orNone' in cfg) out.orNone = readOrNone(cfg.orNone, `${path}.table`)
-  if ('label' in cfg) out.label = readLabel(cfg.label, `${path}.table`)
   const cells = tableCells(cfg, path)
   if (cells !== undefined) out.cells = cells
   const description = 'description' in cfg ? readDescription(cfg, `${path}.table`) : undefined
@@ -568,9 +565,7 @@ function listLeaf(cfg: unknown, path: string): LeafSpec {
     ordered?: boolean
     everyItem?: 'checkbox' | ZodType
     minItems?: number
-    orNone?: true | string[]
-    label?: string
-  } = {}
+  } & BlockSelect = readBlockSelect(cfg, `${path}.list`)
   if ('ordered' in cfg) {
     if (typeof cfg.ordered !== 'boolean') {
       throw new DeclarativeError(`${path}.list.ordered must be a boolean`)
@@ -587,10 +582,19 @@ function listLeaf(cfg: unknown, path: string): LeafSpec {
     out.everyItem =
       cfg.items === 'checkbox' ? 'checkbox' : compileSchemaV2(cfg.items, `${path}.list.items`)
   }
-  if ('orNone' in cfg) out.orNone = readOrNone(cfg.orNone, `${path}.list`)
-  if ('label' in cfg) out.label = readLabel(cfg.label, `${path}.list`)
   const description = 'description' in cfg ? readDescription(cfg, `${path}.list`) : undefined
   return attachLeafDescription(list(out), description)
+}
+
+/**
+ * A leaf's `label` and `orNone`. The leaf's closed keys decide which it may hold: `orNone` only on
+ * `list` and `table`.
+ */
+function readBlockSelect(cfg: Record<string, unknown>, path: string): BlockSelect {
+  const select: BlockSelect = {}
+  if ('label' in cfg) select.label = readLabel(cfg.label, path)
+  if ('orNone' in cfg) select.orNone = readOrNone(cfg.orNone, path)
+  return select
 }
 
 /** A leaf's `orNone`: `true`, or a non-empty list of words. */
@@ -602,8 +606,8 @@ function readOrNone(v: unknown, path: string): true | string[] {
   throw new DeclarativeError(`${path}.orNone must be true or a non-empty list of words`)
 }
 
-/** A leaf's `label`: a string with more than spaces in it. */
+/** A leaf's `label`: a string that is not empty once read as a label (see `selectKey`). */
 function readLabel(v: unknown, path: string): string {
-  if (typeof v === 'string' && v.trim() !== '') return v
-  throw new DeclarativeError(`${path}.label must be a non-empty string`)
+  if (typeof v === 'string' && selectKey(v, ':') !== '') return v
+  throw new DeclarativeError(`${path}.label must be a non-empty string, not only spaces and a ':'`)
 }

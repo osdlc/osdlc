@@ -32,7 +32,6 @@ import {
   contentLeaves,
   extraBlocks,
   leafBlock,
-  leafLabel,
   readsAsNone,
   type Slot,
   type SlotBinding,
@@ -774,7 +773,7 @@ function kindGate(
       ctx.finding({
         id: 'structure/block-missing',
         section: node.name,
-        message: blockMissingMessage(node.name, expected, key, leafLabel(leaf), !!labelParagraph),
+        message: blockMissingMessage(node.name, expected, key, leaf.label, !!labelParagraph),
         pos: labelParagraph ? labelParagraph.pos : node.pos,
       }),
     )

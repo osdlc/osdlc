@@ -276,7 +276,11 @@ paragraph that has the label, or no block after it, the section gets
 entry's typed-model field and the finding's context. Under
 `extraBlocks: 'error'` the label paragraph and the block it selects are both
 read, so neither is extra. `table`, `list` and `code` take `label`, and
-`maxWords(n, { label })` does too.
+`maxWords(n, { label })` does too. `label` and `orNone` (the `BlockSelect`
+options) sit on the leaf itself, as `leaf.label` and `leaf.orNone`, not on
+`leaf.config`. A label that is empty once read, such as `':'`, throws
+`ContractBuildError` with the id `contract/leaf-label`, and in YAML it is a
+load error.
 
 In YAML, `label` sits inside the leaf:
 

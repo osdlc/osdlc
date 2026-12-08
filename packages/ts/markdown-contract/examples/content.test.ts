@@ -15,6 +15,7 @@ import {
   sections,
   table,
   type BlockKind,
+  type BlockSelect,
   type BlockView,
   type CodeView,
   type Doc,
@@ -270,5 +271,11 @@ describe('labelled parts of a section', () => {
         .validate('## Evidence\n\nSearches that returned nothing: None.\n', ctx)
         .findings.map((f) => f.id),
     ).toEqual(['structure/block-missing'])
+  })
+
+  test('label and orNone sit on the leaf, typed by BlockSelect', () => {
+    const select: BlockSelect = { label: 'Sources read', orNone: true }
+    const leaf = list({ ...select, minItems: 1 })
+    expect([leaf.label, leaf.orNone, leaf.config]).toEqual(['Sources read', true, { minItems: 1 }])
   })
 })

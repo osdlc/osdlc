@@ -22,8 +22,8 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use crate::contract::{LeafConfig, LeafSpec, SectionContent, SectionOpts, Spec};
-use crate::tree::{BlockNode, SectionNode};
+use crate::contract::{LeafSpec, SectionContent, SectionOpts, Spec};
+use crate::tree::{BlockKind, BlockNode, SectionNode};
 
 /// A declared section/oneOf slot, or a member of an `anyOrder` group, after
 /// `optional(...)` is unwrapped.
@@ -310,12 +310,10 @@ pub(crate) fn reads_as_none(block: &BlockNode, leaf: &LeafSpec) -> bool {
     let BlockNode::Paragraph { text, .. } = block else {
         return false;
     };
-    let words = match &leaf.config {
-        Some(LeafConfig::List(cfg)) => cfg.or_none.as_deref(),
-        Some(LeafConfig::Table(cfg)) => cfg.or_none.as_deref(),
-        _ => None,
-    };
-    let Some(words) = words else {
+    if !matches!(leaf.kind, BlockKind::List | BlockKind::Table) {
+        return false;
+    }
+    let Some(words) = leaf.or_none.as_deref() else {
         return false;
     };
     let text = select_key(text, '.');

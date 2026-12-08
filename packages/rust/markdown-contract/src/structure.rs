@@ -1997,11 +1997,14 @@ mod tests {
     #[test]
     fn or_none_accepts_a_none_paragraph_in_place_of_the_block() {
         let list_of = |or_none: Option<Vec<&str>>| {
-            LeafSpec::list_with(ListConfig {
+            let leaf = LeafSpec::list_with(ListConfig {
                 min_items: Some(1.0),
-                or_none: or_none.map(|w| w.into_iter().map(String::from).collect()),
                 ..Default::default()
-            })
+            });
+            match or_none {
+                Some(words) => leaf.or_none(words),
+                None => leaf,
+            }
         };
         let with = |content: SectionContent| {
             body(
@@ -2050,12 +2053,14 @@ mod tests {
         // A real list is still checked.
         assert_eq!(ids("## W\n\n- a\n", &none()), Vec::<String>::new());
         // A table leaf, and an anchored leaf in a content record.
-        let table = with(SectionContent::Single(LeafSpec::table_with(TableConfig {
-            columns: vec!["A".into()],
-            min_rows: Some(1.0),
-            or_none: Some(vec!["None".into()]),
-            ..Default::default()
-        })));
+        let table = with(SectionContent::Single(
+            LeafSpec::table_with(TableConfig {
+                columns: vec!["A".into()],
+                min_rows: Some(1.0),
+                ..Default::default()
+            })
+            .or_none(["None"]),
+        ));
         assert!(ids("## W\n\nNone.\n", &table).is_empty());
         let anchored = with(SectionContent::Anchored(vec![(
             "risks".into(),
@@ -2090,11 +2095,9 @@ mod tests {
                             ),
                             (
                                 "searches".into(),
-                                LeafSpec::list_with(ListConfig {
-                                    or_none: Some(vec!["None".into()]),
-                                    ..Default::default()
-                                })
-                                .labelled("Searches that returned nothing"),
+                                LeafSpec::list()
+                                    .or_none(["None"])
+                                    .labelled("Searches that returned nothing"),
                             ),
                         ])),
                         extra_blocks,

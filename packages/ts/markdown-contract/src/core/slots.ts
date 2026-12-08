@@ -188,12 +188,6 @@ export interface LeafBlock {
   labelParagraph?: ParagraphBlock | null
 }
 
-/** A leaf's `label` option, if it has one. */
-export function leafLabel(leaf: LeafSpec): string | undefined {
-  const label = (leaf.config as { label?: unknown } | undefined)?.label
-  return typeof label === 'string' ? label : undefined
-}
-
 /**
  * The block a leaf checks. `key` is a named leaf's record key, `undefined` for a single leaf.
  *
@@ -204,7 +198,7 @@ export function leafLabel(leaf: LeafSpec): string | undefined {
  * object on every call. Any other leaf checks {@link pickBlock}`(node, key)`.
  */
 export function leafBlock(node: SectionNode, key: string | undefined, leaf: LeafSpec): LeafBlock {
-  const label = leafLabel(leaf)
+  const label = leaf.label
   if (label === undefined) return { block: pickBlock(node, key) }
   const labelKey = selectKey(label, ':')
   for (const [i, b] of node.blocks.entries()) {
@@ -330,7 +324,7 @@ export function countsAsExtraBlock(block: BlockNode): boolean {
  */
 export function readsAsNone(block: BlockNode, leaf: LeafSpec): boolean {
   if (block.kind !== 'paragraph' || (leaf.kind !== 'list' && leaf.kind !== 'table')) return false
-  const orNone = (leaf.config as { orNone?: true | string[] } | undefined)?.orNone
+  const orNone = leaf.orNone
   if (orNone === undefined) return false
   const words = orNone === true ? ['None'] : orNone
   const text = selectKey(block.text, '.')

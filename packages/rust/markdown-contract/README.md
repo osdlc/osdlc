@@ -26,11 +26,13 @@ returns findings, each with a finding id, a level and a line number.
   its `^anchor`, or, with `label` (`LeafSpec::label`, set with
   `LeafSpec::labelled`), the block after the paragraph that starts with the
   label, such as `Sources read:`. When that paragraph goes on after the
-  label's `:` (`Searches: None.`), the leaf reads the rest. `extraBlocks: error` on a section (`SectionOpts::extra_blocks`
-  set to `ExtraBlocks::Error`) reports every other block as
-  `structure/extra-block`. `orNone` on a list or table leaf (`or_none` on
-  `ListConfig` and `TableConfig`) accepts a paragraph such as `None.` in place
-  of the block.
+  label's `:` (`Searches: None.`), the leaf reads the rest. `labelled` panics
+  on a label that is empty once trimmed and its `:` removed, as the
+  TypeScript builders throw `contract/leaf-label`. `extraBlocks: error` on a
+  section (`SectionOpts::extra_blocks` set to `ExtraBlocks::Error`) reports
+  every other block as `structure/extra-block`. `orNone` on a list or table
+  leaf (`LeafSpec::or_none`, set with the builder of the same name) accepts a
+  paragraph such as `None.` in place of the block.
 - `load_config` and `run_corpus` route the files of a folder to contracts by
   glob and return the findings and an exit code (0 when no finding has level
   `error`, 1 otherwise).

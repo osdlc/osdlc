@@ -288,14 +288,40 @@ export type OtherBlockKind = OtherBlockNode['kind']
  * `Row` and `Item` exist only in the type: the row a table leaf reads back as and the item a
  * list leaf reads back as. Both default to `unknown`.
  */
-export interface LeafSpec<Row = unknown, Item = unknown> {
+export interface LeafSpec<Row = unknown, Item = unknown> extends BlockSelect {
   kind: BlockKind
-  /** The leaf's options, as passed to the builder. */
+  /** The leaf's data options, as passed to the builder, without `label` and `orNone`. */
   config?: unknown
   /** Type only: the row a table leaf reads back as. Never set at run time. */
   readonly _row?: Row
   /** Type only: the item a list leaf reads back as. Never set at run time. */
   readonly _item?: Item
+}
+
+/**
+ * The options that choose the block a leaf reads. Every leaf builder takes `label`; `list()` and
+ * `table()` also take `orNone`.
+ */
+export interface BlockSelect {
+  /**
+   * Read the block after the section's first paragraph that starts with this text, such as
+   * `Sources read` for a paragraph `Sources read:`, instead of the block with the record key's
+   * `^anchor` or the section's first block. Paragraph and label are compared trimmed, without one
+   * trailing `:`, trimmed again, ignoring case. The leaf reads the next table, list, code block
+   * or paragraph after that paragraph. When the paragraph goes on after the label's `:`
+   * (`Searches: None.`), the leaf reads the rest (`None.`) as a paragraph at the label
+   * paragraph's line. No such paragraph, or no block after it, is `structure/block-missing`. A label that is empty once read this way is a
+   * `ContractBuildError` (`contract/leaf-label`).
+   */
+  label?: string
+  /**
+   * Accept a paragraph that says there is nothing in place of a `list` or `table`. `true` means
+   * `["None"]`. When the block the leaf reads is a paragraph whose text, trimmed, without one
+   * trailing `.`, trimmed again, equals one of the words read the same way, ignoring case, the
+   * leaf is satisfied: no `structure/block-kind` and no data checks. The typed model reads it as
+   * an empty list or table. Any other paragraph is still `structure/block-kind`.
+   */
+  orNone?: true | string[]
 }
 
 /** Options for one level of the body grammar: the order of sections and whether others may appear. */

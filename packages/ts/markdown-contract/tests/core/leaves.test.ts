@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
+import { ContractBuildError } from '../../src/core/grammar.js'
 import { code, list, maxWords, table } from '../../src/core/leaves.js'
 
 // leaves.ts builds a LeafSpec for each content kind. The structure plane checks the block
@@ -29,5 +30,35 @@ describe('content-leaf builders → LeafSpec { kind, config }', () => {
     const leaf = maxWords(120)
     expect(leaf.kind).toBe('paragraph')
     expect(leaf.config).toEqual({ maxWords: 120 })
+  })
+})
+
+describe('label and orNone sit on the LeafSpec, not on config', () => {
+  test('each builder moves them off its options', () => {
+    const t = table({ columns: ['A'], label: 'Options', orNone: true })
+    expect([t.label, t.orNone, t.config]).toEqual(['Options', true, { columns: ['A'] }])
+    const l = list({ minItems: 1, label: 'Sources read', orNone: ['N/A'] })
+    expect([l.label, l.orNone, l.config]).toEqual(['Sources read', ['N/A'], { minItems: 1 }])
+    const c = code({ lang: 'sh', label: 'Run' })
+    expect([c.label, c.config]).toEqual(['Run', { lang: 'sh' }])
+    const p = maxWords(5, { label: 'Summary' })
+    expect([p.label, p.config]).toEqual(['Summary', { maxWords: 5 }])
+    expect(Object.keys(list({}))).toEqual(['kind', 'config'])
+  })
+
+  test('a label that is empty once read throws contract/leaf-label', () => {
+    for (const make of [
+      () => list({ label: ':' }),
+      () => table({ columns: ['A'], label: ' : ' }),
+      () => code({ label: '' }),
+      () => maxWords(5, { label: '  ' }),
+    ]) {
+      expect(make).toThrow(ContractBuildError)
+      try {
+        make()
+      } catch (e) {
+        expect((e as ContractBuildError).id).toBe('contract/leaf-label')
+      }
+    }
   })
 })

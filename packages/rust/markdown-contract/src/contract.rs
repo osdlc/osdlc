@@ -123,8 +123,6 @@ pub struct TableConfig {
     pub cells: Vec<(String, Schema)>,
     /// what to do with columns the contract does not name
     pub extra_columns: ExtraColumns,
-    /// words a paragraph may say in place of the table, as in [`ListConfig::or_none`]
-    pub or_none: Option<Vec<String>>,
 }
 
 /// A list leaf's per-item check — the checkbox gate, or a schema over each item's text.
@@ -145,11 +143,6 @@ pub struct ListConfig {
     pub every_item: Option<EveryItem>,
     /// the fewest items allowed
     pub min_items: Option<f64>,
-    /// words a paragraph may say in place of the list, the TS `orNone` (YAML `orNone: true`
-    /// is `["None"]`). When the block the leaf reads is a paragraph whose text, trimmed and
-    /// without one trailing `.`, equals one of the words read the same way, ignoring case,
-    /// the leaf is satisfied with no `structure/block-kind` and no item checks.
-    pub or_none: Option<Vec<String>>,
 }
 
 /// A `code(...)` leaf's content config — the TS `CodeConfig`.
@@ -185,10 +178,16 @@ pub struct LeafSpec {
     /// first paragraph that starts with this text, such as `Sources read` for a paragraph
     /// `Sources read:`, instead of the block with its record key's `^anchor` or the
     /// section's first block. Text and label are compared trimmed, without one trailing `:`,
-    /// ignoring case. When the paragraph goes on after the label's `:` (`Searches: None.`),
-    /// the leaf reads the rest (`None.`) as a paragraph at the label paragraph's line, so
-    /// `or_none` works for a one-line answer.
+    /// trimmed again, ignoring case. When the paragraph goes on after the label's `:`
+    /// (`Searches: None.`), the leaf reads the rest (`None.`) as a paragraph at the label
+    /// paragraph's line, so `or_none` works for a one-line answer.
     pub label: Option<String>,
+    /// words a paragraph may say in place of a list or table, the TS `orNone` (YAML
+    /// `orNone: true` is `["None"]`, and YAML takes it on list and table leaves only). When
+    /// the block the leaf reads is a paragraph whose text, trimmed, without one trailing `.`,
+    /// trimmed again, equals one of the words read the same way, ignoring case, the leaf is
+    /// satisfied with no `structure/block-kind` and no data checks.
+    pub or_none: Option<Vec<String>>,
 }
 
 impl LeafSpec {
@@ -199,6 +198,7 @@ impl LeafSpec {
             config: None,
             description: None,
             label: None,
+            or_none: None,
         }
     }
 
@@ -212,8 +212,29 @@ impl LeafSpec {
 
     /// This leaf, reading the block after the paragraph that starts with `label` (see
     /// [`LeafSpec::label`]).
+    ///
+    /// # Panics
+    ///
+    /// When `label` is empty once trimmed and its trailing `:` removed, so it matches no
+    /// paragraph (`contract/leaf-label`), as the TS builders throw `ContractBuildError`.
     pub fn labelled(mut self, label: impl Into<String>) -> Self {
-        self.label = Some(label.into());
+        let label = label.into();
+        assert!(
+            !crate::slots::select_key(&label, ':').is_empty(),
+            "contract/leaf-label: leaf label \u{2018}{label}\u{2019} is empty once trimmed and its trailing \u{2018}:\u{2019} removed, so it matches no paragraph"
+        );
+        self.label = Some(label);
+        self
+    }
+
+    /// This leaf, accepting a paragraph that says one of `words` in place of its list or
+    /// table (see [`LeafSpec::or_none`]).
+    pub fn or_none<I, S>(mut self, words: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.or_none = Some(words.into_iter().map(Into::into).collect());
         self
     }
 
@@ -712,6 +733,30 @@ mod tests {
                 ..Default::default()
             },
         )]);
+    }
+
+    #[test]
+    fn or_none_and_label_sit_on_the_leaf() {
+        let leaf = LeafSpec::list()
+            .labelled("Sources read")
+            .or_none(["None", "N/A"]);
+        assert_eq!(leaf.label.as_deref(), Some("Sources read"));
+        assert_eq!(
+            leaf.or_none,
+            Some(vec!["None".to_string(), "N/A".to_string()])
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-label")]
+    fn labelled_rejects_a_label_that_is_only_a_colon() {
+        let _ = LeafSpec::code().labelled(" : ");
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-label")]
+    fn labelled_rejects_an_empty_label() {
+        let _ = LeafSpec::max_words(5.0).labelled("");
     }
 
     #[test]
