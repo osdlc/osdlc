@@ -27,7 +27,7 @@ use crate::hosts::{
     Runner, focus_failure, focus_move, never_exited, opts, resolve_runner, run, stderr, stdout,
     strs,
 };
-use crate::util::{as_integer, field, non_empty, on_path, parse_json, same_path, tmpdir};
+use crate::util::{as_integer, field, non_empty, on_path, parse_json, same_path, str_of, tmpdir};
 
 /// The CLI the app bundle ships when `orca` is not on `PATH`.
 pub const ORCA_BUNDLED_CLI: &str = "/Applications/Orca.app/Contents/Resources/bin/orca";
@@ -256,7 +256,7 @@ pub fn parse_orca_terminal_list(stdout: &str) -> Option<Vec<OrcaTerminalEntry>> 
             .filter_map(Value::as_object)
             .map(|e| {
                 let identity = e.get("agentIdentity");
-                let string = |key: &str| e.get(key).and_then(Value::as_str).map(String::from);
+                let string = |key: &str| str_of(e.get(key)).map(String::from);
                 let non_empty_string = |key: &str| non_empty(e.get(key)).map(String::from);
                 OrcaTerminalEntry {
                     handle: string("handle"),
