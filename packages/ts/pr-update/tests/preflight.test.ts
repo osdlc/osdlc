@@ -28,21 +28,24 @@ describe('preflight', () => {
         return real.run(argv, opts)
       },
     }
-    const check = (remote: string) =>
+    const check = (remote: string, repoGiven = false) =>
       preflight({
         cwd: fx.dir,
         git,
         remote,
-        repoGiven: false,
+        repoGiven,
         override: null,
         which: () => '/bin/x',
       })
 
     for (const remote of ['-x', '--all']) {
-      expect(check(remote)).toMatchObject({
-        kind: 'exit',
-        message: expect.stringContaining(JSON.stringify(remote)),
-      })
+      // Refused with or without `--repo`.
+      for (const repoGiven of [false, true]) {
+        expect(check(remote, repoGiven), `${remote} ${repoGiven}`).toMatchObject({
+          kind: 'exit',
+          message: expect.stringContaining(JSON.stringify(remote)),
+        })
+      }
     }
     // Only origin's read for the code host ran; the name never reached git.
     expect(calls.filter((a) => a.includes('get-url') && !a.includes('origin'))).toEqual([])

@@ -55,8 +55,9 @@ export function gitMissingFailure(cwd: string, which?: WhichSeam | undefined): F
 /**
  * Check, in order: `git` is installed; the code host the remote names (or the
  * `code_host.override`) and its tool (`gh` for GitHub, `curl` for Forgejo) are
- * installed; and, when no `--repo` names another repository, the remote can be
- * read and names a repository. Returns the first problem, or null.
+ * installed; the remote's name does not start with `-`; and, when no `--repo`
+ * names another repository, the remote can be read and names a repository.
+ * Returns the first problem, or null.
  */
 export function preflight(opts: {
   cwd: string
@@ -73,11 +74,11 @@ export function preflight(opts: {
   if (find('git') === undefined) return gitMissing()
   const { name } = resolveCodeHost(opts.cwd, opts.git, opts.override)
   if (find(name === 'github' ? 'gh' : 'curl') === undefined) return missingToolFailure(name)
+  // typed-git refuses a name git would read as an option with a TypeError, which `try` does not
+  // catch, so it is answered here.
+  if (opts.remote.startsWith('-')) return optionLikeRemote(opts.remote)
   if (opts.repoGiven) return null
 
-  // typed-git refuses a name git would read as an option with a TypeError, which `try` does not
-  // catch, so it is answered here, with the kind git's own refusal had (exit 129, `exit`).
-  if (opts.remote.startsWith('-')) return optionLikeRemote(opts.remote)
   const read = new Git(opts.cwd, { runner: opts.git }).try.remoteGetUrl(opts.remote)
   if (!read.ok) return read.error
   if (read.value === null) return noSuchRemote(opts.remote)
