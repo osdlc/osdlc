@@ -147,8 +147,8 @@ What counts as extra:
   the wrong kind; that is `structure/block-kind`.
 - **A `content` record:** every block that carries none of the record's
   anchors and is not read by a labelled leaf.
-- **A leaf with `label`:** the label paragraph and the block after it are both
-  read, so neither is extra.
+- **A leaf with `label`:** the label paragraph and the block the leaf reads
+  after it are both read, so neither is extra.
 - **No `content`:** every block. Use this for a section that must hold only
   subsections:
 

@@ -188,9 +188,11 @@ on every occurrence, and each one reads back with its transformed values.
 
 ### Extra blocks
 
-A single leaf reads the section's first block, and a `content` record reads
-its anchored blocks. With `extraBlocks: 'error'` on the section, each other
-block is a `structure/extra-block` finding on that block's line. On a section
+A single leaf reads the section's first table, list, code block or paragraph,
+and a `content` record reads its anchored and labelled blocks. With
+`extraBlocks: 'error'` on the section, each other block a reader sees, before
+or after the one read, is a `structure/extra-block` finding on that block's
+line. On a section
 with no `content`, every block is extra, so the section may hold only
 subsections. HTML, thematic breaks and link or footnote definitions are never
 extra. The default is `'ignore'`.
