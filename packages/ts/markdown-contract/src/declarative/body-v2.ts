@@ -256,35 +256,29 @@ function compileAnyOrderMember(node: unknown, path: string): AnyOrderMember {
       `${path}: an anyOrder member occurs at most once (minContains 0 or 1, maxContains 1)`,
     )
   }
-  const spec = sectionFromNode(node, path)
+  const { names, opts } = readSectionNode(node, path)
+  const spec = section(names, opts) as SectionSpec
   return lo === 0 ? optional(spec) : spec
 }
 
 /** Compiles a `section: <name>` node (with optional `aliases`) into a `section(...)` spec, with its count applied. */
 function compileSectionNode(node: Record<string, unknown>, path: string): Spec {
-  const name = readSectionName(node, path)
-  const opts = sectionOptsV2(node, path, name)
-  return applyOccurrence(node, path, (o) => section(sectionNames(node, path), o), opts)
+  const { names, opts } = readSectionNode(node, path)
+  return applyOccurrence(node, path, (o) => section(names, o), opts)
 }
 
-/** A section node's `section` and `aliases`, as one `section(...)` spec with no count. */
-function sectionFromNode(node: Record<string, unknown>, path: string): SectionSpec {
-  const name = readSectionName(node, path)
-  return section(sectionNames(node, path), sectionOptsV2(node, path, name)) as SectionSpec
-}
-
-/** A section node's heading name. Throws when it is not a string. */
-function readSectionName(node: Record<string, unknown>, path: string): string {
+/**
+ * A section node's heading names (its `section`, or that and its `aliases`) and its options,
+ * without its count. Throws when the name is not a string or the aliases are not strings.
+ */
+function readSectionNode(
+  node: Record<string, unknown>,
+  path: string,
+): { names: string | string[]; opts: SectionOpts | undefined } {
   const name = node.section
   if (typeof name !== 'string') {
     throw new DeclarativeError(`${path}.section must be a heading name (string)`)
   }
-  return name
-}
-
-/** A section node's heading name, or the name and its `aliases`. */
-function sectionNames(node: Record<string, unknown>, path: string): string | string[] {
-  const name = readSectionName(node, path)
   const aliases = node.aliases
   if (
     aliases !== undefined &&
@@ -292,7 +286,10 @@ function sectionNames(node: Record<string, unknown>, path: string): string | str
   ) {
     throw new DeclarativeError(`${path}.aliases must be a list of alias spellings`)
   }
-  return Array.isArray(aliases) ? [name, ...(aliases as string[])] : name
+  return {
+    names: Array.isArray(aliases) ? [name, ...(aliases as string[])] : name,
+    opts: sectionOptsV2(node, path, name),
+  }
 }
 
 /**

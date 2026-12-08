@@ -202,6 +202,13 @@ function stripIndent(line: string, width: number): string {
   return ' '.repeat(Math.max(0, used - width)) + line.slice(i)
 }
 
+/** The index just past the list marker at `start`: a bullet, or a number and its delimiter. */
+function markerEndAt(text: string, start: number): number {
+  let i = start
+  while (/[0-9]/.test(text[i] ?? '')) i++
+  return i + 1
+}
+
 /**
  * A list item's source after its marker and task checkbox (see `ListItem.raw`). The content
  * column follows CommonMark: the marker, then one to four spaces; with five or more, or none
@@ -217,10 +224,8 @@ function listItemRaw(item: MdListItem, source: string): string {
     .slice(lineStart, lineEnd === -1 ? source.length : lineEnd)
     .replace(/\r$/, '')
 
-  let i = start - lineStart
-  while (/[0-9]/.test(firstLine[i] ?? '')) i++
-  i++ // the bullet, or the delimiter after the number
-  const markerEnd = i
+  const markerEnd = markerEndAt(firstLine, start - lineStart)
+  let i = markerEnd
   while (firstLine[i] === ' ' || firstLine[i] === '\t') i++
   const gap = indentWidth(firstLine, i) - indentWidth(firstLine, markerEnd)
   const blankStart = i >= firstLine.length
@@ -347,9 +352,7 @@ function projectListItem(li: MdListItem, source: string): ListItem {
  */
 function listMarker(node: MdList, source: string, ordered: boolean): ListMarker {
   const start = node.children[0]?.position?.start.offset ?? node.position?.start.offset
-  let i = start ?? source.length
-  while (ordered && /[0-9]/.test(source[i] ?? '')) i++
-  const ch = source[i]
+  const ch = source[markerEndAt(source, start ?? source.length) - 1]
   if (ordered) return ch === ')' ? ')' : '.'
   return ch === '*' || ch === '+' ? ch : '-'
 }

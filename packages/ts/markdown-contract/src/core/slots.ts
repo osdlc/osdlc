@@ -168,9 +168,10 @@ export function isLeafSpec(c: LeafSpec | Record<string, LeafSpec>): c is LeafSpe
  * anchor.
  */
 export function pickBlock(node: SectionNode, anchor: string | undefined): LeafBlockNode | null {
-  const leafBlocks = node.blocks.filter(isLeafBlock)
-  if (anchor !== undefined) return leafBlocks.find((b) => b.anchor === anchor) ?? null
-  return leafBlocks[0] ?? null
+  const found = node.blocks.find(
+    (b): b is LeafBlockNode => isLeafBlock(b) && (anchor === undefined || b.anchor === anchor),
+  )
+  return found ?? null
 }
 
 /** A paragraph `BlockNode`. */

@@ -216,6 +216,12 @@ describe('list items', () => {
     expect(ordered.map((i) => i.raw)).toEqual(['x\ny', 'z'])
   })
 
+  test('raw drops carriage returns and keeps tab columns past the content', () => {
+    const crlf = listOf('## W\r\n\r\n- one\r\n  two\r\n- three\r\n').items
+    expect(crlf.map((i) => i.raw)).toEqual(['one\ntwo', 'three'])
+    expect(listOf('## W\n\n- a\n\n\t  code\n').items[0]!.raw).toBe('a\n\n    code')
+  })
+
   test('raw leaves out a task checkbox, which checked carries', () => {
     const item = listOf('## W\n\n- [x] done *now*\n').items[0]!
     expect([item.checked, item.raw]).toEqual([true, 'done *now*'])
