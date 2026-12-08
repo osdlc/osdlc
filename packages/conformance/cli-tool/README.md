@@ -25,6 +25,8 @@ to write its `expect`. Never write that by hand.
 | `failure_table` | `FAILURE_EXIT`, `EXIT_FAILURE`, `exitCodeFor` / `FailureClass::of_kind`, `exit_code` |
 | `safe` | `safe` / `safe` |
 | `safe_line` | `safeLine` / `safe_line` |
+| `reveal` | `reveal` / `reveal` |
+| `reveal_line` | `revealLine` / `reveal_line` |
 | `render_error` | `renderError` / `render_error` |
 | `render_failure` | `renderFailure` / `Failure::render` |
 | `error_document` | `errorDocument` and `JSON.stringify(doc, null, 2)` / `ErrorDocument::new` and `to_json` |

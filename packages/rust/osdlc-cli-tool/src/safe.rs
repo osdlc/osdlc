@@ -1,5 +1,5 @@
 //! Text from outside the tool (a file's keys, a path, a message) made safe to
-//! print on a terminal.
+//! print on a terminal, or shown with its hidden characters made visible.
 
 /// `text` with every terminal control removed except line feeds and tabs, so
 /// printing it cannot move the cursor, recolor the terminal or set its title.
@@ -63,6 +63,86 @@ pub fn safe_line(text: &str) -> String {
     // Cleaned first: once line feeds and tabs are escaped, an unfinished CSI
     // would end on the `\` and take the line break with it.
     safe(text).replace('\n', "\\n").replace('\t', "\\t")
+}
+
+/// `text` with every hidden character shown as a visible escape, so a person
+/// sees what the text holds. Unlike [`safe`], nothing is removed.
+///
+/// **Experimental.**
+///
+/// Each C0 control, DEL, C1 control, bidirectional control (`U+061C`,
+/// `U+200E`, `U+200F`, `U+202A` to `U+202E`, `U+2066` to `U+2069`),
+/// zero-width character (`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`),
+/// line or paragraph separator (`U+2028`, `U+2029`) and tag character
+/// (`U+E0000` to `U+E007F`) becomes `\u{XXXX}`: its code point in uppercase
+/// hex, at least four digits. An escape sequence shows as `\u{001B}[31m`.
+/// Line feeds and tabs stay as they are, so the text keeps its lines. An
+/// emoji joined by `U+200D` or tag characters shows its parts.
+///
+/// The output is for people to read, not to parse back: a backslash in `text`
+/// is left as it is, so `\u{001B}` in the output may have been in the input.
+///
+/// ```
+/// assert_eq!(cli_tool::reveal("\u{1b}[31mred\n"), "\\u{001B}[31mred\n");
+/// ```
+pub fn reveal(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' | '\t' => out.push(c),
+            c if is_revealed(c) => push_escape(&mut out, c),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// [`reveal`] for text that must stay on one line: a line feed, tab or
+/// carriage return shows as `\n`, `\t` or `\r`, and every other character
+/// [`reveal`] escapes shows as `\u{XXXX}`.
+///
+/// **Experimental.**
+///
+/// The output is for people to read, not to parse back: a backslash in `text`
+/// is left as it is.
+///
+/// ```
+/// assert_eq!(cli_tool::reveal_line("a\u{202e}b\r\n"), "a\\u{202E}b\\r\\n");
+/// ```
+pub fn reveal_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if is_revealed(c) => push_escape(&mut out, c),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The characters [`reveal`] shows as an escape.
+fn is_revealed(c: char) -> bool {
+    c.is_control()
+        || is_bidi_control(c)
+        || matches!(
+            c,
+            '\u{200b}'..='\u{200d}'
+                | '\u{2060}'
+                | '\u{feff}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{e0000}'..='\u{e007f}'
+        )
+}
+
+/// `\u{XXXX}`: the code point in uppercase hex, at least four digits.
+fn push_escape(out: &mut String, c: char) {
+    use std::fmt::Write as _;
+    // Writing to a `String` cannot fail.
+    let _ = write!(out, "\\u{{{:04X}}}", u32::from(c));
 }
 
 /// The bidirectional controls, which reorder the text around them.

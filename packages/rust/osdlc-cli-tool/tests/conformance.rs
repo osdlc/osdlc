@@ -12,7 +12,9 @@
 
 use std::collections::BTreeMap;
 
-use cli_tool::{ErrorDocument, Failure, FailureClass, render_error, safe, safe_line};
+use cli_tool::{
+    ErrorDocument, Failure, FailureClass, render_error, reveal, reveal_line, safe, safe_line,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -21,11 +23,13 @@ use serde_json::{Value, json};
 /// build error, not a late panic.
 const SUITE_JSON: &str = include_str!("../../../conformance/cli-tool/suite.json");
 
-const SECTIONS: [&str; 6] = [
+const SECTIONS: [&str; 8] = [
     "error_document",
     "failure_table",
     "render_error",
     "render_failure",
+    "reveal",
+    "reveal_line",
     "safe",
     "safe_line",
 ];
@@ -128,6 +132,14 @@ fn run(section: &str, case: &Case) -> Value {
         "safe_line" => {
             let i: TextInput = input(case);
             json!({ "text": safe_line(&i.text) })
+        }
+        "reveal" => {
+            let i: TextInput = input(case);
+            json!({ "text": reveal(&i.text) })
+        }
+        "reveal_line" => {
+            let i: TextInput = input(case);
+            json!({ "text": reveal_line(&i.text) })
         }
         "render_error" => {
             let i: ErrorInput = input(case);

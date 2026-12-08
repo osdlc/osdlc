@@ -215,7 +215,9 @@ Every error line is rendered by `renderError(message, name)`: `<name>:
 <message>` and a newline, with terminal controls removed (line feeds and tabs
 stay), since a message may quote repository or service text. `renderFailure`,
 `failWith`, `runMain` and an app's own error lines all go through it. A tool
-printing an error line of its own should too.
+printing an error line of its own should too. Each of the name, message and
+hint is made safe by itself, so a sequence left unfinished in one cannot take
+the next.
 
 ### Flags are declared, not parsed
 
@@ -308,6 +310,34 @@ terminal UI follow one rule. A JSON answer is never colored. cli-tool adds no
 `--color` flag: a tool that declares one passes it as
 `colorEnabled(ctx, { override })`, and it wins over the environment. For the
 color level as well, call `detectColorLevel` directly.
+
+### Showing untrusted text as it is
+
+Removing controls hides that they were there. To show a person exactly what
+some text holds, such as a file name in an error report, use `reveal` or
+`revealLine`. Nothing is removed. Each hidden character shows as `\u{XXXX}`,
+its code point in uppercase hex with at least four digits:
+
+```ts
+import { reveal, revealLine } from '@osdlc/cli-tool'
+
+reveal('\x1b[31mred') // '\\u{001B}[31mred'
+revealLine('file\u202etxt.exe\n') // 'file\\u{202E}txt.exe\\n'
+```
+
+The characters shown are the C0 controls, DEL, the C1 controls
+(`U+0080`-`U+009F`), the bidirectional controls (`U+061C`, `U+200E`,
+`U+200F`, `U+202A`-`U+202E`, `U+2066`-`U+2069`), the zero-width characters
+(`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`), the line and paragraph
+separators (`U+2028`, `U+2029`) and the tag characters
+(`U+E0000`-`U+E007F`). `reveal` keeps line feeds and tabs, so the text keeps
+its lines. `revealLine` shows a line feed, tab and carriage return as `\n`,
+`\t` and `\r`, and keeps the text on one line. An emoji joined by `U+200D`
+or by tag characters shows its parts.
+
+The output is for people to read, not to parse back: a backslash in the
+input is left as it is, so `\u{001B}` in the output may have been typed.
+Both are experimental. The Rust twin has `reveal` and `reveal_line`.
 
 ### `runMain`
 
@@ -952,6 +982,7 @@ prompt.
 
 Experimental: the `devlink`, `command`, `config-command`, `trust-command`,
 `guide`, `testing`, `mcp` and `http` entries; the wrapping and color helpers;
+`reveal` and `revealLine`;
 the text and choice prompts, `openTty`, `requireInteractive`,
 `NotInteractiveError` and the `required` and `flag` prompt options; and
 `systemDirs`, `VendorDirs`, `closestMatches` and `didYouMean`, which the root
@@ -962,8 +993,8 @@ The experimental exports of `@osdlc/cli-tool`:
 
 `AskChecklistOptions`, `AskChoiceOptions`, `AskTextOptions`, `AskYesNoOptions`, `ChecklistItem`, `DEFAULT_WIDTH`, `DevlinkWhere`, `MAX_WIDTH`, `NotInteractiveError`,
 `NotInteractiveReason`, `OpenTtyOptions`, `PromptTerminal`, `RequireInteractiveOptions`, `Terminal`, `VendorDirs`, `askChecklist`, `askChoice`, `askText`,
-`closestMatches`, `colorEnabled`, `columns`, `didYouMean`, `helpWidth`, `openTty`, `requireInteractive`, `systemDirs`,
-`wrapText`
+`closestMatches`, `colorEnabled`, `columns`, `didYouMean`, `helpWidth`, `openTty`, `requireInteractive`, `reveal`,
+`revealLine`, `systemDirs`, `wrapText`
 
 The experimental exports of `@osdlc/cli-tool/command`:
 

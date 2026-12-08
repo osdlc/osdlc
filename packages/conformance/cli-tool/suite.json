@@ -1274,6 +1274,520 @@
           }
         }
       ]
+    },
+    "reveal": {
+      "description": "`reveal`: every C0, DEL, C1, bidirectional, zero-width, line or paragraph separator and tag character shown as `\\u{XXXX}`, its code point in uppercase hex, at least four digits. Line feeds and tabs stay. Nothing is removed.",
+      "cases": [
+        {
+          "name": "plain ASCII stays",
+          "input": {
+            "text": "hello, world"
+          },
+          "expect": {
+            "text": "hello, world"
+          }
+        },
+        {
+          "name": "an empty text",
+          "input": {
+            "text": ""
+          },
+          "expect": {
+            "text": ""
+          }
+        },
+        {
+          "name": "plain Unicode stays: accents, CJK, a flag and a heart",
+          "input": {
+            "text": "héllo wörld 日本語 🇯🇵 ❤️"
+          },
+          "expect": {
+            "text": "héllo wörld 日本語 🇯🇵 ❤️"
+          }
+        },
+        {
+          "name": "a backslash stays as it is",
+          "input": {
+            "text": "C:\\path\\u{0041}"
+          },
+          "expect": {
+            "text": "C:\\path\\u{0041}"
+          }
+        },
+        {
+          "name": "a CSI color shows its escape and keeps the rest",
+          "input": {
+            "text": "\u001b[1;31mred\u001b[0m"
+          },
+          "expect": {
+            "text": "\\u{001B}[1;31mred\\u{001B}[0m"
+          }
+        },
+        {
+          "name": "an OSC title shows its escape and BEL",
+          "input": {
+            "text": "no \u001b]0;pwned\u0007x."
+          },
+          "expect": {
+            "text": "no \\u{001B}]0;pwned\\u{0007}x."
+          }
+        },
+        {
+          "name": "an OSC ended by ESC backslash",
+          "input": {
+            "text": "a\u001b]0;t\u001b\\b"
+          },
+          "expect": {
+            "text": "a\\u{001B}]0;t\\u{001B}\\b"
+          }
+        },
+        {
+          "name": "an 8-bit CSI and an 8-bit OSC",
+          "input": {
+            "text": "a31mb0;tc"
+          },
+          "expect": {
+            "text": "a\\u{009B}31mb\\u{009D}0;t\\u{009C}c"
+          }
+        },
+        {
+          "name": "NUL, BEL, backspace, VT, FF and U+001F",
+          "input": {
+            "text": "a\u0000b\u0007c\bd\u000be\ff\u001fg"
+          },
+          "expect": {
+            "text": "a\\u{0000}b\\u{0007}c\\u{0008}d\\u{000B}e\\u{000C}f\\u{001F}g"
+          }
+        },
+        {
+          "name": "a carriage return",
+          "input": {
+            "text": "a\rb"
+          },
+          "expect": {
+            "text": "a\\u{000D}b"
+          }
+        },
+        {
+          "name": "a line feed and a tab",
+          "input": {
+            "text": "a\nb\tc"
+          },
+          "expect": {
+            "text": "a\nb\tc"
+          }
+        },
+        {
+          "name": "CR LF",
+          "input": {
+            "text": "a\r\nb"
+          },
+          "expect": {
+            "text": "a\\u{000D}\nb"
+          }
+        },
+        {
+          "name": "DEL",
+          "input": {
+            "text": "ab"
+          },
+          "expect": {
+            "text": "a\\u{007F}b"
+          }
+        },
+        {
+          "name": "C1 controls at both ends of the range",
+          "input": {
+            "text": "abcd"
+          },
+          "expect": {
+            "text": "a\\u{0080}b\\u{0085}c\\u{009F}d"
+          }
+        },
+        {
+          "name": "U+00A0 is not a control and stays",
+          "input": {
+            "text": "a b"
+          },
+          "expect": {
+            "text": "a b"
+          }
+        },
+        {
+          "name": "bidi marks ALM, LRM and RLM",
+          "input": {
+            "text": "a؜b‎c‏d"
+          },
+          "expect": {
+            "text": "a\\u{061C}b\\u{200E}c\\u{200F}d"
+          }
+        },
+        {
+          "name": "bidi embeddings and overrides",
+          "input": {
+            "text": "a‪b‫c‬d‭e‮f"
+          },
+          "expect": {
+            "text": "a\\u{202A}b\\u{202B}c\\u{202C}d\\u{202D}e\\u{202E}f"
+          }
+        },
+        {
+          "name": "bidi isolates",
+          "input": {
+            "text": "a⁦b⁧c⁨d⁩e"
+          },
+          "expect": {
+            "text": "a\\u{2066}b\\u{2067}c\\u{2068}d\\u{2069}e"
+          }
+        },
+        {
+          "name": "a Trojan Source line",
+          "input": {
+            "text": "/* ‮ } ⁦if (isAdmin)⁩ ⁦ begin admins only */"
+          },
+          "expect": {
+            "text": "/* \\u{202E} } \\u{2066}if (isAdmin)\\u{2069} \\u{2066} begin admins only */"
+          }
+        },
+        {
+          "name": "zero-width space, non-joiner and joiner",
+          "input": {
+            "text": "a​b‌c‍d"
+          },
+          "expect": {
+            "text": "a\\u{200B}b\\u{200C}c\\u{200D}d"
+          }
+        },
+        {
+          "name": "word joiner and byte order mark",
+          "input": {
+            "text": "﻿a⁠b"
+          },
+          "expect": {
+            "text": "\\u{FEFF}a\\u{2060}b"
+          }
+        },
+        {
+          "name": "line and paragraph separators",
+          "input": {
+            "text": "a b c"
+          },
+          "expect": {
+            "text": "a\\u{2028}b\\u{2029}c"
+          }
+        },
+        {
+          "name": "tag characters at both ends of the range",
+          "input": {
+            "text": "a󠀀b󠁁c󠁿d"
+          },
+          "expect": {
+            "text": "a\\u{E0000}b\\u{E0041}c\\u{E007F}d"
+          }
+        },
+        {
+          "name": "a character just past the tag range stays",
+          "input": {
+            "text": "a󠂀b"
+          },
+          "expect": {
+            "text": "a󠂀b"
+          }
+        },
+        {
+          "name": "an emoji joined by U+200D shows its parts",
+          "input": {
+            "text": "👨‍👩‍👧"
+          },
+          "expect": {
+            "text": "👨\\u{200D}👩\\u{200D}👧"
+          }
+        },
+        {
+          "name": "a subdivision flag shows its tag characters",
+          "input": {
+            "text": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+          },
+          "expect": {
+            "text": "🏴\\u{E0067}\\u{E0062}\\u{E0065}\\u{E006E}\\u{E0067}\\u{E007F}"
+          }
+        },
+        {
+          "name": "characters next to the listed ones stay",
+          "input": {
+            "text": "a b‧c d⁥e⁪f؛g"
+          },
+          "expect": {
+            "text": "a b‧c d⁥e⁪f؛g"
+          }
+        }
+      ]
+    },
+    "reveal_line": {
+      "description": "`revealLine` / `reveal_line`: `reveal`, with line feed, tab and carriage return shown as `\\n`, `\\t` and `\\r`.",
+      "cases": [
+        {
+          "name": "plain ASCII stays",
+          "input": {
+            "text": "hello, world"
+          },
+          "expect": {
+            "text": "hello, world"
+          }
+        },
+        {
+          "name": "an empty text",
+          "input": {
+            "text": ""
+          },
+          "expect": {
+            "text": ""
+          }
+        },
+        {
+          "name": "plain Unicode stays: accents, CJK, a flag and a heart",
+          "input": {
+            "text": "héllo wörld 日本語 🇯🇵 ❤️"
+          },
+          "expect": {
+            "text": "héllo wörld 日本語 🇯🇵 ❤️"
+          }
+        },
+        {
+          "name": "a backslash stays as it is",
+          "input": {
+            "text": "C:\\path\\u{0041}"
+          },
+          "expect": {
+            "text": "C:\\path\\u{0041}"
+          }
+        },
+        {
+          "name": "a CSI color shows its escape and keeps the rest",
+          "input": {
+            "text": "\u001b[1;31mred\u001b[0m"
+          },
+          "expect": {
+            "text": "\\u{001B}[1;31mred\\u{001B}[0m"
+          }
+        },
+        {
+          "name": "an OSC title shows its escape and BEL",
+          "input": {
+            "text": "no \u001b]0;pwned\u0007x."
+          },
+          "expect": {
+            "text": "no \\u{001B}]0;pwned\\u{0007}x."
+          }
+        },
+        {
+          "name": "an OSC ended by ESC backslash",
+          "input": {
+            "text": "a\u001b]0;t\u001b\\b"
+          },
+          "expect": {
+            "text": "a\\u{001B}]0;t\\u{001B}\\b"
+          }
+        },
+        {
+          "name": "an 8-bit CSI and an 8-bit OSC",
+          "input": {
+            "text": "a31mb0;tc"
+          },
+          "expect": {
+            "text": "a\\u{009B}31mb\\u{009D}0;t\\u{009C}c"
+          }
+        },
+        {
+          "name": "NUL, BEL, backspace, VT, FF and U+001F",
+          "input": {
+            "text": "a\u0000b\u0007c\bd\u000be\ff\u001fg"
+          },
+          "expect": {
+            "text": "a\\u{0000}b\\u{0007}c\\u{0008}d\\u{000B}e\\u{000C}f\\u{001F}g"
+          }
+        },
+        {
+          "name": "a carriage return",
+          "input": {
+            "text": "a\rb"
+          },
+          "expect": {
+            "text": "a\\rb"
+          }
+        },
+        {
+          "name": "a line feed and a tab",
+          "input": {
+            "text": "a\nb\tc"
+          },
+          "expect": {
+            "text": "a\\nb\\tc"
+          }
+        },
+        {
+          "name": "CR LF",
+          "input": {
+            "text": "a\r\nb"
+          },
+          "expect": {
+            "text": "a\\r\\nb"
+          }
+        },
+        {
+          "name": "DEL",
+          "input": {
+            "text": "ab"
+          },
+          "expect": {
+            "text": "a\\u{007F}b"
+          }
+        },
+        {
+          "name": "C1 controls at both ends of the range",
+          "input": {
+            "text": "abcd"
+          },
+          "expect": {
+            "text": "a\\u{0080}b\\u{0085}c\\u{009F}d"
+          }
+        },
+        {
+          "name": "U+00A0 is not a control and stays",
+          "input": {
+            "text": "a b"
+          },
+          "expect": {
+            "text": "a b"
+          }
+        },
+        {
+          "name": "bidi marks ALM, LRM and RLM",
+          "input": {
+            "text": "a؜b‎c‏d"
+          },
+          "expect": {
+            "text": "a\\u{061C}b\\u{200E}c\\u{200F}d"
+          }
+        },
+        {
+          "name": "bidi embeddings and overrides",
+          "input": {
+            "text": "a‪b‫c‬d‭e‮f"
+          },
+          "expect": {
+            "text": "a\\u{202A}b\\u{202B}c\\u{202C}d\\u{202D}e\\u{202E}f"
+          }
+        },
+        {
+          "name": "bidi isolates",
+          "input": {
+            "text": "a⁦b⁧c⁨d⁩e"
+          },
+          "expect": {
+            "text": "a\\u{2066}b\\u{2067}c\\u{2068}d\\u{2069}e"
+          }
+        },
+        {
+          "name": "a Trojan Source line",
+          "input": {
+            "text": "/* ‮ } ⁦if (isAdmin)⁩ ⁦ begin admins only */"
+          },
+          "expect": {
+            "text": "/* \\u{202E} } \\u{2066}if (isAdmin)\\u{2069} \\u{2066} begin admins only */"
+          }
+        },
+        {
+          "name": "zero-width space, non-joiner and joiner",
+          "input": {
+            "text": "a​b‌c‍d"
+          },
+          "expect": {
+            "text": "a\\u{200B}b\\u{200C}c\\u{200D}d"
+          }
+        },
+        {
+          "name": "word joiner and byte order mark",
+          "input": {
+            "text": "﻿a⁠b"
+          },
+          "expect": {
+            "text": "\\u{FEFF}a\\u{2060}b"
+          }
+        },
+        {
+          "name": "line and paragraph separators",
+          "input": {
+            "text": "a b c"
+          },
+          "expect": {
+            "text": "a\\u{2028}b\\u{2029}c"
+          }
+        },
+        {
+          "name": "tag characters at both ends of the range",
+          "input": {
+            "text": "a󠀀b󠁁c󠁿d"
+          },
+          "expect": {
+            "text": "a\\u{E0000}b\\u{E0041}c\\u{E007F}d"
+          }
+        },
+        {
+          "name": "a character just past the tag range stays",
+          "input": {
+            "text": "a󠂀b"
+          },
+          "expect": {
+            "text": "a󠂀b"
+          }
+        },
+        {
+          "name": "an emoji joined by U+200D shows its parts",
+          "input": {
+            "text": "👨‍👩‍👧"
+          },
+          "expect": {
+            "text": "👨\\u{200D}👩\\u{200D}👧"
+          }
+        },
+        {
+          "name": "a subdivision flag shows its tag characters",
+          "input": {
+            "text": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+          },
+          "expect": {
+            "text": "🏴\\u{E0067}\\u{E0062}\\u{E0065}\\u{E006E}\\u{E0067}\\u{E007F}"
+          }
+        },
+        {
+          "name": "characters next to the listed ones stay",
+          "input": {
+            "text": "a b‧c d⁥e⁪f؛g"
+          },
+          "expect": {
+            "text": "a b‧c d⁥e⁪f؛g"
+          }
+        },
+        {
+          "name": "an unfinished CSI before a line feed",
+          "input": {
+            "text": "a\u001b[31\nb"
+          },
+          "expect": {
+            "text": "a\\u{001B}[31\\nb"
+          }
+        },
+        {
+          "name": "several lines stay on one",
+          "input": {
+            "text": "one\ntwo\r\nthree\tfour"
+          },
+          "expect": {
+            "text": "one\\ntwo\\r\\nthree\\tfour"
+          }
+        }
+      ]
     }
   }
 }

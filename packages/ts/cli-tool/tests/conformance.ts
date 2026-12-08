@@ -17,7 +17,7 @@ import {
   renderError,
   renderFailure,
 } from '../src/failure.ts'
-import { safe, safeLine } from '../src/safe.ts'
+import { reveal, revealLine, safe, safeLine } from '../src/safe.ts'
 
 /** The suite file, by its path in the repository. */
 export const SUITE_PATH = join(import.meta.dirname, '../../../conformance/cli-tool/suite.json')
@@ -51,6 +51,8 @@ export const INPUT_KEYS: Record<string, { required: string[]; optional: string[]
   render_error: { required: ['message'], optional: ['name'] },
   render_failure: { required: ['kind', 'message'], optional: ['hint', 'name'] },
   error_document: { required: ['code', 'message', 'exit'], optional: ['hint'] },
+  reveal: { required: ['text'], optional: [] },
+  reveal_line: { required: ['text'], optional: [] },
 }
 
 /**
@@ -121,6 +123,10 @@ export function run(section: string, raw: Record<string, unknown>): Record<strin
           2,
         ),
       }
+    case 'reveal':
+      return { text: reveal(input.text) }
+    case 'reveal_line':
+      return { text: revealLine(input.text) }
     default:
       throw new Error(`unknown section ${section}`)
   }

@@ -92,5 +92,7 @@ export type {
 
 export { DEFAULT_WIDTH, MAX_WIDTH, columns, helpWidth, wrapText } from './wrap.ts'
 
+export { reveal, revealLine } from './safe.ts'
+
 export { quietOnBrokenPipe, runMain } from './run-main.ts'
 export type { DevlinkHook, DevlinkWhere, MainFn, RunMainOptions } from './run-main.ts'

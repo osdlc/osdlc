@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `reveal` and `reveal_line`, experimental: untrusted text with each hidden
+  character shown as `\u{XXXX}` instead of removed. They cover the C0, DEL
+  and C1 controls, the bidirectional controls, the zero-width characters, the
+  line and paragraph separators and the tag characters. `reveal` keeps line
+  feeds and tabs; `reveal_line` shows them, and carriage returns, as `\n`,
+  `\t` and `\r`.
+
 ### Fixed
 
 - `safe` and `safe_line` remove what the TypeScript twin removes: the
