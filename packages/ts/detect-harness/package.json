@@ -36,6 +36,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./harnesses": {
+      "types": "./dist/harnesses.d.ts",
+      "default": "./dist/harnesses.js"
+    },
     "./locations": {
       "types": "./dist/locations.d.ts",
       "default": "./dist/locations.js"

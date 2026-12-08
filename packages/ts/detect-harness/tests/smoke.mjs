@@ -1,5 +1,5 @@
 // Loads the built package under plain Node: runs detect() on a tiny fixture,
-// resolves a location, and reads a tiny plugin through ./model.
+// maps a harness alias, resolves a location, and reads a tiny plugin through ./model.
 // Run after `pnpm run build`: `node tests/smoke.mjs`. The imports go by package name,
 // so `exports` resolves them: to dist/ here, to the installed tarball in
 // `check:packages`.
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { REDACTED, detect } from '@osdlc/detect-harness'
+import { harnessId } from '@osdlc/detect-harness/harnesses'
 import { resolveConfigDir } from '@osdlc/detect-harness/locations'
 import { readPlugin } from '@osdlc/detect-harness/model'
 
@@ -36,6 +37,8 @@ try {
     ['Read'],
   )
   assert.deepEqual(claude.mcpServers[0].env, { KEY: REDACTED })
+
+  assert.equal(harnessId('cursor-agent'), 'cursor')
 
   assert.equal(resolveConfigDir('codex', { home, env: {} }), join(home, '.codex'))
 

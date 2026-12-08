@@ -302,7 +302,9 @@ were seen on macOS only.
 The ids are: `claude`, `codex`, `cursor`,
 `opencode`, `pi`, `antigravity` (`BUILTIN_HARNESSES`). `HARNESS_ALIASES` maps
 other spellings (`claude-code`, `codex-cli`, `open-code`, `cursor-agent`, `agy`)
-to them, and `harnessId(name)` takes either.
+to them, and `harnessId(name)` takes either. The three are also at
+`@osdlc/detect-harness/harnesses`, which loads nothing else: import them from
+there when the rest of the package is not needed.
 
 ## Adding a harness
 

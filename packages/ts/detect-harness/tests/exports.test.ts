@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'vitest'
 
 import * as root from '../src/index.ts'
+import * as harnesses from '../src/harnesses.ts'
 import * as locations from '../src/locations.ts'
 import * as model from '../src/model/index.ts'
 
@@ -77,6 +78,14 @@ describe('public exports', () => {
         ...LOCATION_EXPORTS,
       ].sort(),
     )
+  })
+
+  test('./harnesses', () => {
+    expect(Object.keys(harnesses).sort()).toEqual([
+      'BUILTIN_HARNESSES',
+      'HARNESS_ALIASES',
+      'harnessId',
+    ])
   })
 
   test('./locations', () => {
