@@ -54,6 +54,7 @@ export type {
   AnyOrderSpec,
   BlockKind,
   BlockNode,
+  BlockParagraph,
   BlockSelect,
   BlockView,
   BodyOf,

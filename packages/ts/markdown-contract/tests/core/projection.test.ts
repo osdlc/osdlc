@@ -143,10 +143,21 @@ describe('block kinds', () => {
   test('quote: its paragraphs flattened and joined by a space, nested ones included', () => {
     const t = parse('## W\n\n> None\n')
     expect(t.root.sections[0]!.blocks).toEqual([
-      { kind: 'quote', text: 'None', pos: { line: 3, col: 1 } },
+      {
+        kind: 'quote',
+        text: 'None',
+        paragraphs: [{ line: 3, text: 'None' }],
+        pos: { line: 3, col: 1 },
+      },
     ])
     const nested = parse('## W\n\n> **One**\n> two\n>\n> - three\n> > four\n')
-    expect(blockOf(nested.root.sections[0]!.blocks[0], 'quote').text).toBe('One\ntwo three four')
+    const quote = blockOf(nested.root.sections[0]!.blocks[0], 'quote')
+    expect(quote.text).toBe('One\ntwo three four')
+    expect(quote.paragraphs).toEqual([
+      { line: 3, text: 'One\ntwo' },
+      { line: 6, text: 'three' },
+      { line: 7, text: 'four' },
+    ])
   })
 
   test('html, thematic break and definition blocks', () => {
@@ -169,6 +180,10 @@ describe('block kinds', () => {
       kind: 'footnoteDefinition',
       label: 'n',
       text: 'First. Second.',
+      paragraphs: [
+        { line: 5, text: 'First.' },
+        { line: 7, text: 'Second.' },
+      ],
       pos: { line: 5, col: 1 },
     })
   })
@@ -439,7 +454,14 @@ describe('^block-id anchors', () => {
 
   test('a trailing ^id inside a quote stays in its text and binds nowhere', () => {
     const sec = parse('## S\n\n> Quoted ^q\n').root.sections[0]!
-    expect(sec.blocks).toEqual([{ kind: 'quote', text: 'Quoted ^q', pos: { line: 3, col: 1 } }])
+    expect(sec.blocks).toEqual([
+      {
+        kind: 'quote',
+        text: 'Quoted ^q',
+        paragraphs: [{ line: 3, text: 'Quoted ^q' }],
+        pos: { line: 3, col: 1 },
+      },
+    ])
     expect(sec.anchors).toEqual([])
   })
 })

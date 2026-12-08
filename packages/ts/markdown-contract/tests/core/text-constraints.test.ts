@@ -158,10 +158,18 @@ describe('forbids — a section must NOT contain a phrase, reported at the sourc
     expect(forbids([{ pattern: 'TODO' }]).run(node, ctx)).toEqual([])
   })
 
-  it('places a quote built by hand on its first line', () => {
-    const quote: BlockNode = { kind: 'quote', text: 'a TODO', pos: { line: 4 } }
+  it('places each paragraph of a quote built by hand on its own line', () => {
+    const quote: BlockNode = {
+      kind: 'quote',
+      text: 'ok a TODO',
+      paragraphs: [
+        { line: 4, text: 'ok' },
+        { line: 6, text: 'a TODO' },
+      ],
+      pos: { line: 4 },
+    }
     const hits = forbids([{ pattern: 'TODO' }]).run(sectionNode('Notes', 1, [quote]), ctx)
-    expect(hits.map((f) => f.pos?.line)).toEqual([4])
+    expect(hits.map((f) => f.pos?.line)).toEqual([6])
   })
 })
 

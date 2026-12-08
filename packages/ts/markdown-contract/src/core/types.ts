@@ -193,6 +193,8 @@ export type OtherBlockNode =
        * paragraph's text is, joined by a space.
        */
       text: string
+      /** Each of those paragraphs, with the line it starts on. */
+      paragraphs: BlockParagraph[]
       anchor?: undefined
       pos: SourcePos
     }
@@ -224,9 +226,20 @@ export type OtherBlockNode =
       label: string
       /** The text of every paragraph in the footnote, joined by a space, as for a quote. */
       text: string
+      /** Each of those paragraphs, with the line it starts on. */
+      paragraphs: BlockParagraph[]
       anchor?: undefined
       pos: SourcePos
     }
+
+/**
+ * One paragraph inside a quote or footnote definition: its flattened text and the line it
+ * starts on, so a text check can place it on its own source line.
+ */
+export interface BlockParagraph {
+  line: number
+  text: string
+}
 
 /** The marker of a list: an unordered list's bullet or an ordered list's delimiter. */
 export type ListMarker = '-' | '*' | '+' | '.' | ')'

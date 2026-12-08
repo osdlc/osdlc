@@ -20,7 +20,7 @@
  *   - {@link extraBlocks}: the blocks no leaf reads that `extraBlocks: "error"` reports. A
  *     label paragraph counts as read by its leaf.
  */
-import { isLeafBlock } from './projection.js'
+import { isLeafBlock } from './block-kinds.js'
 import type {
   AnyOrderSpec,
   BlockNode,

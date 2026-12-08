@@ -38,11 +38,12 @@ import { unified } from 'unified'
 import { isMap, isSeq, parseDocument } from 'yaml'
 import { extractTrailingAnchor, isStandaloneAnchor } from './dialect/index.js'
 import { bodyAfterFrontmatter } from './frontmatter.js'
+import { isLeafBlock } from './block-kinds.js'
 import type {
   BlockNode,
+  BlockParagraph,
   DocTree,
   InlineSpan,
-  LeafBlockNode,
   ListItem,
   ListMarker,
   MicromarkExtension,
@@ -358,8 +359,8 @@ function listMarker(node: MdList, source: string, ordered: boolean): ListMarker 
  * each with the line it starts on. A paragraph with no text, such as one holding only an
  * image, is left out.
  */
-function paragraphTexts(nodes: readonly RootContent[]): { line: number; text: string }[] {
-  const out: { line: number; text: string }[] = []
+function paragraphTexts(nodes: readonly RootContent[]): BlockParagraph[] {
+  const out: BlockParagraph[] = []
   const visit = (list: readonly RootContent[]): void => {
     for (const n of list) {
       if (n.type === 'paragraph') {
@@ -374,45 +375,29 @@ function paragraphTexts(nodes: readonly RootContent[]): { line: number; text: st
   return out
 }
 
-/** Each paragraph's start line and text, for the quotes and footnotes `parse()` built. */
-const paragraphLines = new WeakMap<object, { line: number; text: string }[]>()
-
-/**
- * The text of a quote or footnote definition, one piece per paragraph, each with the line it
- * starts on, so a text check can place it on its own source line. A block `parse()` did not
- * build gives its whole `text` on its first line.
- */
-export function blockTextLines(
-  block: Extract<BlockNode, { kind: 'quote' | 'footnoteDefinition' }>,
-): { line: number; text: string }[] {
-  return paragraphLines.get(block) ?? [{ line: block.pos.line, text: block.text }]
-}
-
 /** A `quote` BlockNode for a `blockquote` node. */
 function projectQuote(node: Blockquote): Extract<BlockNode, { kind: 'quote' }> {
-  const parts = paragraphTexts(node.children)
-  const block: Extract<BlockNode, { kind: 'quote' }> = {
+  const paragraphs = paragraphTexts(node.children)
+  return {
     kind: 'quote',
-    text: parts.map((p) => p.text).join(' '),
+    text: paragraphs.map((p) => p.text).join(' '),
+    paragraphs,
     pos: posOf(node),
   }
-  paragraphLines.set(block, parts)
-  return block
 }
 
 /** A `footnoteDefinition` BlockNode for a `footnoteDefinition` node. */
 function projectFootnote(
   node: FootnoteDefinition,
 ): Extract<BlockNode, { kind: 'footnoteDefinition' }> {
-  const parts = paragraphTexts(node.children)
-  const block: Extract<BlockNode, { kind: 'footnoteDefinition' }> = {
+  const paragraphs = paragraphTexts(node.children)
+  return {
     kind: 'footnoteDefinition',
     label: node.label ?? node.identifier,
-    text: parts.map((p) => p.text).join(' '),
+    text: paragraphs.map((p) => p.text).join(' '),
+    paragraphs,
     pos: posOf(node),
   }
-  paragraphLines.set(block, parts)
-  return block
 }
 
 /**
@@ -509,16 +494,6 @@ function projectBlock(node: RootContent, source: string): BlockNode | null {
     default:
       return null
   }
-}
-
-/** True for a block of one of the four kinds a content leaf can name. */
-export function isLeafBlock(block: BlockNode): block is LeafBlockNode {
-  return (
-    block.kind === 'table' ||
-    block.kind === 'list' ||
-    block.kind === 'code' ||
-    block.kind === 'paragraph'
-  )
 }
 
 // ── The section tree (flat headings to nested SectionNodes) ──────────────

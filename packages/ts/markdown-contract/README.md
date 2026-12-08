@@ -351,13 +351,14 @@ version 2.
 `parse(source)` returns a `DocTree`. Each section's `blocks` hold every
 top-level node under its heading, in order, except headings:
 
-- the four kinds a content leaf can name (`BlockKind`; a `LeafBlockNode`):
+- the kinds a content leaf can name (`BlockKind`; a `LeafBlockNode`):
   `table`, `list`, `code` and `paragraph`;
 - the kinds no leaf can name (`OtherBlockKind`; an `OtherBlockNode`): `quote`
-  (`text`: its paragraphs' text, nested ones included, joined by a space),
-  `html` (`value`: the HTML as written, such as a comment), `thematicBreak`,
-  `definition` (a link reference definition's `label`, `url` and `title`) and
-  `footnoteDefinition` (`label` and `text`).
+  (`text`: its paragraphs' text, nested ones included, joined by a space;
+  `paragraphs`: each of those paragraphs as a `BlockParagraph`, its `line`
+  and `text`), `html` (`value`: the HTML as written, such as a comment),
+  `thematicBreak`, `definition` (a link reference definition's `label`, `url`
+  and `title`) and `footnoteDefinition` (`label`, `text` and `paragraphs`).
 
 ```ts
 import { parse } from '@osdlc/markdown-contract/core'

@@ -29,7 +29,7 @@
  */
 import { toCamelKey } from './camel.js'
 import { ContractBuildError } from './grammar.js'
-import { blockTextLines, codeTextLine } from './projection.js'
+import { codeTextLine } from './projection.js'
 import type { TextKind, TextMatchResult, TextMatchSpec } from './text-match.js'
 import { buildTextFindings, countBoundProblem, matchText } from './text-match.js'
 import type { BlockNode, Ctx, Doc, DocRule, DocTree, Finding, Rule, SectionNode } from './types.js'
@@ -113,7 +113,7 @@ function placeBlock(buf: LineBuffer, block: BlockNode): void {
       break
     case 'quote':
     case 'footnoteDefinition':
-      for (const part of blockTextLines(block)) buf.place(part.line, part.text)
+      for (const part of block.paragraphs) buf.place(part.line, part.text)
       break
     case 'html':
     case 'thematicBreak':

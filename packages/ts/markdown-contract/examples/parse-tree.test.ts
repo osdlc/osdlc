@@ -20,6 +20,7 @@ import {
   splitFrontmatter,
   tableRowLines,
   type BlockNode,
+  type BlockParagraph,
   type DocTree,
   type FrontmatterSplit,
   type LeafBlockNode,
@@ -84,7 +85,7 @@ describe('parse', () => {
     expect(parse(indented, options).root.sections[0]!.blocks[0]!.kind).toBe('paragraph')
   })
 
-  test('every top-level node but a heading is a block; a leaf names only four kinds', () => {
+  test('every top-level node but a heading is a block; a leaf names only the leaf kinds', () => {
     const tree = parse('## Risks\n\n<!-- todo -->\n\n> None\n')
     const kinds = tree.root.sections[0]?.blocks.map((b) => b.kind)
     expect(kinds).toEqual(['html', 'quote'])
@@ -96,6 +97,14 @@ describe('parse', () => {
     const otherKinds: OtherBlockKind[] = others.map((b) => b.kind)
     expect(otherKinds).toEqual(['html', 'quote', 'thematicBreak', 'definition'])
     expect(others[1]).toMatchObject({ kind: 'quote', text: 'None yet.' })
+
+    // A quote keeps each paragraph with its line, so a finding lands on the right one.
+    const quote = parse('## Q\n\n> One.\n>\n> Two.\n').root.sections[0]!.blocks[0]!
+    const paragraphs: BlockParagraph[] = quote.kind === 'quote' ? quote.paragraphs : []
+    expect(paragraphs).toEqual([
+      { line: 3, text: 'One.' },
+      { line: 5, text: 'Two.' },
+    ])
 
     // A `list()` leaf without an anchor checks the first block of a leaf kind: the list.
     const leafKinds: string[] = ['table', 'list', 'code', 'paragraph']
