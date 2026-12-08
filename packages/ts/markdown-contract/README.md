@@ -222,7 +222,8 @@ A section that is usually empty can say so. With `orNone` on a `list` or
 `structure/block-kind` and no item, row or column checks, and the typed model
 reads it as a list with no items or a table with no rows. `orNone: true`
 accepts `None`; a list of words replaces it. The paragraph's text is trimmed,
-loses one trailing `.` and is compared without case. Any other paragraph is
+loses one trailing `.`, is trimmed again and is compared without case, so
+`None .` counts too. Any other paragraph is
 still `structure/block-kind`.
 
 ```ts

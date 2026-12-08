@@ -2340,6 +2340,16 @@
           }
         },
         {
+          "name": "51-list-or-none.pass-4.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51 — a list leaf that accepts None  (TS fixture: 51-list-or-none.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: Releases by year, or None.\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n          orNone: true\n    - section: Waivers\n      minContains: 0\n      content:\n        list:\n          minItems: 1\n          orNone: [N/A]\n",
+            "source": "## Releases\n\nNone .\n\n## Waivers\n\nn/a .\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
           "name": "51-list-or-none.fail-1.md",
           "input": {
             "contract": "mcVersion: 2\nkind: contract\n# fixture: v51 — a list leaf that accepts None  (TS fixture: 51-list-or-none.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: Releases by year, or None.\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n          orNone: true\n    - section: Waivers\n      minContains: 0\n      content:\n        list:\n          minItems: 1\n          orNone: [N/A]\n",

@@ -12,6 +12,7 @@ import {
   labelRest,
   leafBlock,
   pickBlock,
+  selectKey,
   slotsOf,
 } from '../../src/core/slots.js'
 import { parse } from '../../src/core/projection.js'
@@ -116,28 +117,41 @@ describe('pickBlock', () => {
   })
 })
 
+describe('selectKey', () => {
+  test('trims, drops one trailing suffix, trims again and lower-cases', () => {
+    expect(selectKey('  Sources READ :  ', ':')).toBe('sources read')
+    expect(selectKey('None .', '.')).toBe('none')
+    expect(selectKey('N/A..', '.')).toBe('n/a.')
+    expect(selectKey(' : ', ':')).toBe('')
+  })
+})
+
 describe('labelRest', () => {
+  const rest = (text: string, label: string): string | null =>
+    labelRest(text, selectKey(label, ':'))
+
   test('the label alone, with or without its colon, in any case, gives the empty rest', () => {
     for (const text of ['Sources read:', 'Sources read', '  sources READ :  ']) {
-      expect(labelRest(text, 'Sources read'), text).toBe('')
+      expect(rest(text, 'Sources read'), text).toBe('')
     }
-    expect(labelRest('Sources read:', 'Sources read:')).toBe('')
+    expect(rest('Sources read:', 'Sources read:')).toBe('')
   })
 
   test('text after the label and its colon is the rest, trimmed', () => {
-    expect(
-      labelRest('Searches that returned nothing: None.', 'Searches that returned nothing'),
-    ).toBe('None.')
-    expect(labelRest('Note: see: below', 'Note: see')).toBe('below')
-    expect(labelRest('Note: see: below', 'Note')).toBe('see: below')
+    expect(rest('Searches that returned nothing: None.', 'Searches that returned nothing')).toBe(
+      'None.',
+    )
+    expect(rest('Note: see: below', 'Note: see')).toBe('below')
+    expect(rest('Note: see: below', 'Note')).toBe('see: below')
+    expect(rest('  NOTE : below', 'note')).toBe('below')
   })
 
   test('null for other text, and for a label that is empty once read', () => {
-    expect(labelRest('Sources read more:', 'Sources read')).toBeNull()
-    expect(labelRest('Sources', 'Sources read')).toBeNull()
-    expect(labelRest('Sources read - a', 'Sources read')).toBeNull()
-    expect(labelRest('', ':')).toBeNull()
-    expect(labelRest(': x', '')).toBeNull()
+    expect(rest('Sources read more:', 'Sources read')).toBeNull()
+    expect(rest('Sources', 'Sources read')).toBeNull()
+    expect(rest('Sources read - a', 'Sources read')).toBeNull()
+    expect(rest('', ':')).toBeNull()
+    expect(rest(': x', '')).toBeNull()
   })
 })
 

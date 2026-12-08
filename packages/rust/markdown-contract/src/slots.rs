@@ -191,6 +191,7 @@ pub(crate) fn leaf_block<'a>(
             label_paragraph: None,
         };
     };
+    let key = select_key(label, ':');
     for (i, b) in node.blocks.iter().enumerate() {
         let BlockNode::Paragraph {
             text, pos, range, ..
@@ -198,7 +199,7 @@ pub(crate) fn leaf_block<'a>(
         else {
             continue;
         };
-        let Some(rest) = label_rest(text, label) else {
+        let Some(rest) = label_rest(text, &key) else {
             continue;
         };
         let block = if rest.is_empty() {
@@ -208,7 +209,7 @@ pub(crate) fn leaf_block<'a>(
                 .map(Cow::Borrowed)
         } else {
             Some(Cow::Owned(BlockNode::Paragraph {
-                text: rest,
+                text: rest.to_string(),
                 anchor: None,
                 pos: *pos,
                 range: range.clone(),
@@ -225,29 +226,42 @@ pub(crate) fn leaf_block<'a>(
     }
 }
 
-/// Whether paragraph text starts with `label`, and what follows it. Text and label are
-/// compared trimmed, without one trailing `:`, ignoring case. `Some("")` when the text is
-/// only the label (`Sources read` or `Sources read:`), the rest after the label's `:`,
-/// trimmed, when the text goes on (`Searches: None.` gives `None.`), and `None` when the
-/// text does not start with the label. A label that is empty once read this way matches
-/// nothing. The TS package decides the same.
-pub(crate) fn label_rest(text: &str, label: &str) -> Option<String> {
-    let want = label_key(label);
-    if want.is_empty() {
+/// What follows a label in paragraph text. `key` is the label as [`select_key`] reads it
+/// with `:`, and the text is read the same way. `Some("")` when the text is only the label
+/// (`Sources read` or `Sources read:`), the rest after the label's `:`, trimmed, when the
+/// text goes on (`Searches: None.` gives `None.`), and `None` when the text does not start
+/// with the label. An empty key matches nothing.
+pub(crate) fn label_rest<'t>(text: &'t str, key: &str) -> Option<&'t str> {
+    if key.is_empty() {
         return None;
     }
-    if label_key(text) == want {
-        return Some(String::new());
+    let start = crate::js::trim_start(text);
+    let lower = start.to_lowercase();
+    if !lower.starts_with(key) {
+        return None;
     }
-    text.match_indices(':')
-        .find(|(i, _)| label_key(&text[..*i]) == want)
-        .map(|(i, _)| crate::js::trim(&text[i + 1..]).to_string())
+    if strip_suffix(&lower, ':') == key {
+        return Some("");
+    }
+    // Only `:` lower-cases to `:`, so the colons of `start` and `lower` pair up in order.
+    start
+        .match_indices(':')
+        .zip(lower.match_indices(':'))
+        .find(|(_, (j, _))| strip_suffix(&lower[..*j], ':') == key)
+        .map(|((i, _), _)| crate::js::trim(&start[i + 1..]))
 }
 
-/// Text as a label compares it: trimmed, one trailing `:` removed, trimmed again, lower case.
-fn label_key(text: &str) -> String {
+/// Text as a label (`suffix` `:`) or an `or_none` word (`suffix` `.`) compares it: trimmed,
+/// one trailing `suffix` removed, trimmed again, lower case. The TS `selectKey` reads text
+/// the same way.
+pub(crate) fn select_key(text: &str, suffix: char) -> String {
+    strip_suffix(text, suffix).to_lowercase()
+}
+
+/// `text` trimmed, without one trailing `suffix`, and trimmed again.
+fn strip_suffix(text: &str, suffix: char) -> &str {
     let trimmed = crate::js::trim(text);
-    crate::js::trim(trimmed.strip_suffix(':').unwrap_or(trimmed)).to_lowercase()
+    crate::js::trim(trimmed.strip_suffix(suffix).unwrap_or(trimmed))
 }
 
 /// The blocks of a section that no leaf of `content` checks and that
@@ -304,14 +318,8 @@ pub(crate) fn reads_as_none(block: &BlockNode, leaf: &LeafSpec) -> bool {
     let Some(words) = words else {
         return false;
     };
-    let text = none_key(text);
-    words.iter().any(|w| none_key(w) == text)
-}
-
-/// Text as `orNone` compares it: trimmed, one trailing `.` removed, lower case.
-fn none_key(text: &str) -> String {
-    let trimmed = crate::js::trim(text);
-    trimmed.strip_suffix('.').unwrap_or(trimmed).to_lowercase()
+    let text = select_key(text, '.');
+    words.iter().any(|w| select_key(w, '.') == text)
 }
 
 #[cfg(test)]
@@ -403,38 +411,37 @@ mod tests {
     }
 
     #[test]
+    fn select_key_trims_drops_one_suffix_and_lower_cases() {
+        assert_eq!(select_key("  Sources READ :  ", ':'), "sources read");
+        assert_eq!(select_key("None .", '.'), "none");
+        assert_eq!(select_key("N/A..", '.'), "n/a.");
+        assert_eq!(select_key(" : ", ':'), "");
+    }
+
+    #[test]
     fn label_rest_matches_the_label_with_or_without_its_colon_in_any_case() {
-        for text in ["Sources read:", "Sources read", "  sources READ :  "] {
-            assert_eq!(
-                label_rest(text, "Sources read"),
-                Some(String::new()),
-                "{text}"
-            );
+        fn rest<'t>(text: &'t str, label: &str) -> Option<&'t str> {
+            label_rest(text, &select_key(label, ':'))
         }
+        for text in ["Sources read:", "Sources read", "  sources READ :  "] {
+            assert_eq!(rest(text, "Sources read"), Some(""), "{text}");
+        }
+        assert_eq!(rest("Sources read:", "Sources read:"), Some(""));
         assert_eq!(
-            label_rest("Sources read:", "Sources read:"),
-            Some(String::new())
-        );
-        assert_eq!(
-            label_rest(
+            rest(
                 "Searches that returned nothing: None.",
                 "Searches that returned nothing"
             ),
-            Some("None.".to_string())
+            Some("None.")
         );
-        assert_eq!(
-            label_rest("Note: see: below", "Note: see"),
-            Some("below".to_string())
-        );
-        assert_eq!(
-            label_rest("Note: see: below", "Note"),
-            Some("see: below".to_string())
-        );
-        assert_eq!(label_rest("Sources read more:", "Sources read"), None);
-        assert_eq!(label_rest("Sources", "Sources read"), None);
-        assert_eq!(label_rest("Sources read - a", "Sources read"), None);
-        assert_eq!(label_rest("", ":"), None);
-        assert_eq!(label_rest(": x", ""), None);
+        assert_eq!(rest("Note: see: below", "Note: see"), Some("below"));
+        assert_eq!(rest("Note: see: below", "Note"), Some("see: below"));
+        assert_eq!(rest("  NOTE : below", "note"), Some("below"));
+        assert_eq!(rest("Sources read more:", "Sources read"), None);
+        assert_eq!(rest("Sources", "Sources read"), None);
+        assert_eq!(rest("Sources read - a", "Sources read"), None);
+        assert_eq!(rest("", ":"), None);
+        assert_eq!(rest(": x", ""), None);
     }
 
     #[test]

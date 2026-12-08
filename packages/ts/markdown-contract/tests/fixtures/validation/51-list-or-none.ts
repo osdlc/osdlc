@@ -39,6 +39,11 @@ const v51: ValidationFixture = {
       findings: loadExpected('./51-list-or-none.pass-3.expected.json'),
     },
     {
+      label: 'pass — a space before the dot, which the comparison trims',
+      source: loadCorpusSource('./51-list-or-none.pass-4.md'),
+      findings: loadExpected('./51-list-or-none.pass-4.expected.json'),
+    },
+    {
       label: 'fail — a paragraph that is not None, and None where only N/A is accepted',
       source: loadCorpusSource('./51-list-or-none.fail-1.md'),
       findings: loadExpected('./51-list-or-none.fail-1.expected.json'),

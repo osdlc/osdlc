@@ -2019,7 +2019,7 @@ mod tests {
         let ids = |doc: &str, c: &Contract| -> Vec<String> {
             validate(doc, c, "w.md").into_iter().map(|f| f.id).collect()
         };
-        for text in ["None.", "none", "  NONE.  ", "_None._"] {
+        for text in ["None.", "none", "  NONE.  ", "_None._", "None ."] {
             assert!(
                 ids(&format!("## W\n\n{text}\n"), &none()).is_empty(),
                 "{text}"

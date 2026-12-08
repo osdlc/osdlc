@@ -659,7 +659,7 @@ describe('orNone: a paragraph that says there is nothing', () => {
   const ids = (c: ReturnType<typeof contract>, source: string) => find(c, source).map((f) => f.id)
 
   test('orNone: true accepts None, with or without one trailing dot, in any case', () => {
-    for (const text of ['None.', 'none', '  NONE.  ', '_None._']) {
+    for (const text of ['None.', 'none', '  NONE.  ', '_None._', 'None .']) {
       expect(ids(years(true), `## W\n\n${text}\n`), text).toEqual([])
     }
   })

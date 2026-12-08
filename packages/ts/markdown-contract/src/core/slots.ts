@@ -206,9 +206,10 @@ export function leafLabel(leaf: LeafSpec): string | undefined {
 export function leafBlock(node: SectionNode, key: string | undefined, leaf: LeafSpec): LeafBlock {
   const label = leafLabel(leaf)
   if (label === undefined) return { block: pickBlock(node, key) }
+  const labelKey = selectKey(label, ':')
   for (const [i, b] of node.blocks.entries()) {
     if (b.kind !== 'paragraph') continue
-    const rest = labelRest(b.text, label)
+    const rest = labelRest(b.text, labelKey)
     if (rest === null) continue
     if (rest !== '') return { block: inlineAnswer(b, rest), labelParagraph: b }
     return { block: node.blocks.slice(i + 1).find(isLeafBlock) ?? null, labelParagraph: b }
@@ -217,26 +218,42 @@ export function leafBlock(node: SectionNode, key: string | undefined, leaf: Leaf
 }
 
 /**
- * Whether paragraph text starts with `label`, and what follows it. Text and label are compared
- * trimmed, without one trailing `:`, ignoring case. Returns `''` when the text is only the label
+ * What follows a label in paragraph text. `key` is the label as {@link selectKey} reads it with
+ * `:`, and the text is read the same way. Returns `''` when the text is only the label
  * (`Sources read` or `Sources read:`), the rest after the label's `:`, trimmed, when the text goes
  * on (`Searches: None.` gives `None.`), and `null` when the text does not start with the label.
- * A label that is empty once read this way matches nothing.
+ * An empty key matches nothing.
  */
-export function labelRest(text: string, label: string): string | null {
-  const want = labelKey(label)
-  if (want === '') return null
-  if (labelKey(text) === want) return ''
-  for (let i = text.indexOf(':'); i !== -1; i = text.indexOf(':', i + 1)) {
-    if (labelKey(text.slice(0, i)) === want) return text.slice(i + 1).trim()
+export function labelRest(text: string, key: string): string | null {
+  if (key === '') return null
+  const start = text.trimStart()
+  const lower = start.toLowerCase()
+  if (!lower.startsWith(key)) return null
+  if (stripSuffix(lower, ':') === key) return ''
+  // Only `:` lower-cases to `:`, so the colons of `start` and `lower` pair up in order.
+  for (
+    let i = start.indexOf(':'), j = lower.indexOf(':');
+    i !== -1 && j !== -1;
+    i = start.indexOf(':', i + 1), j = lower.indexOf(':', j + 1)
+  ) {
+    if (stripSuffix(lower.slice(0, j), ':') === key) return start.slice(i + 1).trim()
   }
   return null
 }
 
-/** Text as a label compares it: trimmed, one trailing `:` removed, trimmed again, lower case. */
-function labelKey(text: string): string {
+/**
+ * Text as a label (`suffix` `:`) or an `orNone` word (`suffix` `.`) compares it: trimmed, one
+ * trailing `suffix` removed, trimmed again, lower case. The Rust crate's `select_key` reads text
+ * the same way.
+ */
+export function selectKey(text: string, suffix: ':' | '.'): string {
+  return stripSuffix(text, suffix).toLowerCase()
+}
+
+/** `text` trimmed, without one trailing `suffix`, and trimmed again. */
+function stripSuffix(text: string, suffix: string): string {
   const trimmed = text.trim()
-  return (trimmed.endsWith(':') ? trimmed.slice(0, -1) : trimmed).trim().toLowerCase()
+  return (trimmed.endsWith(suffix) ? trimmed.slice(0, -suffix.length) : trimmed).trim()
 }
 
 /** Each label paragraph's inline answers, by text, so a leaf gets the same block on every call. */
@@ -316,12 +333,6 @@ export function readsAsNone(block: BlockNode, leaf: LeafSpec): boolean {
   const orNone = (leaf.config as { orNone?: true | string[] } | undefined)?.orNone
   if (orNone === undefined) return false
   const words = orNone === true ? ['None'] : orNone
-  const text = noneKey(block.text)
-  return words.some((w) => noneKey(w) === text)
-}
-
-/** Text as `orNone` compares it: trimmed, one trailing `.` removed, lower case. */
-function noneKey(text: string): string {
-  const trimmed = text.trim()
-  return (trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed).toLowerCase()
+  const text = selectKey(block.text, '.')
+  return words.some((w) => selectKey(w, '.') === text)
 }
