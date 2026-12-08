@@ -353,6 +353,9 @@ pub struct Frontmatter {
 pub struct DocTree {
     /// the leading `---` YAML block, position-aware; `None` when absent
     pub frontmatter: Option<Frontmatter>,
+    /// The whole source the tree was parsed from, frontmatter included. Every `pos.line`
+    /// counts lines of this text, not of [`Self::body`].
+    pub source: String,
     /// verbatim source body after the frontmatter block (the whole doc when none)
     pub body: String,
     /// synthetic root (depth 1); `root.sections` are the top-level body sections

@@ -130,6 +130,7 @@ pub fn parse_document(source: &str) -> DocTree {
     let root = project_body(body, line_offset, base);
     DocTree {
         frontmatter,
+        source: source.to_owned(),
         body: split.body,
         root,
     }
@@ -713,6 +714,16 @@ mod tests {
         assert_eq!(tree.root.sections.len(), 1);
         assert_eq!(tree.root.sections[0].name, "Background");
         assert_eq!(tree.root.sections[0].pos.line, 3);
+    }
+
+    #[test]
+    fn source_keeps_the_frontmatter_body_does_not() {
+        let text = "---\ntitle: x\n---\n## A\n\nprose\n";
+        let tree = parse_document(text);
+        assert_eq!(tree.source, text);
+        assert_eq!(tree.body, "## A\n\nprose\n");
+        let line = tree.root.sections[0].pos.line as usize;
+        assert_eq!(tree.source.lines().nth(line - 1), Some("## A"));
     }
 
     // ── Frontmatter split (mirrors the TS splitFrontmatter cases) ───────────────────

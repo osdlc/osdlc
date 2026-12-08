@@ -58,7 +58,7 @@ cargo add markdown-contract
   `default-features = false` for `wasm32-unknown-unknown`:
 
   ```toml
-  markdown-contract = { version = "0.4", default-features = false }
+  markdown-contract = { version = "0.10", default-features = false }
   ```
 
 ## Quick start
@@ -179,9 +179,9 @@ documents outside the suite are not checked. Fixtures that need custom `rule`
 or `docRule` functions cannot be written in YAML, so they stay in the
 TypeScript package's tests and the crate has no case for them.
 
-The crate and the package are versioned separately: crate 0.4.3 is checked
-against the suite as written by `@osdlc/markdown-contract` 0.7.8. `comrak` is
-pinned to an exact version: the line numbers come from its parser, and a
+The crate and the package share a major and minor version, and a crate
+release is checked against the suite the package of that minor version
+writes. `comrak` is pinned to an exact version: the line numbers come from its parser, and a
 release of `comrak` can move them.
 
 ### Regex dialect
