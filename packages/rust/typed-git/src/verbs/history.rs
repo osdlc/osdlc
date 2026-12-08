@@ -785,7 +785,8 @@ impl LogOptions {
         self
     }
 
-    /// `--max-count=<n>`.
+    /// `--max-count=<n>`. A `usize`, so never the `-1` git reads as no
+    /// limit; the twin refuses a value that is not a non-negative integer.
     #[must_use]
     pub fn max_count(mut self, n: usize) -> Self {
         self.max_count = Some(n);
@@ -901,7 +902,9 @@ impl ReflogOptions {
         Self::default()
     }
 
-    /// `--max-count=<n>`: the newest `n` entries.
+    /// `--max-count=<n>`: the newest `n` entries. A `usize`, so never the
+    /// `-1` git reads as no limit; the twin refuses a value that is not a
+    /// non-negative integer.
     #[must_use]
     pub fn max_count(mut self, n: usize) -> Self {
         self.max_count = Some(n);

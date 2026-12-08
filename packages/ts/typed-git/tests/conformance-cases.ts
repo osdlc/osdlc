@@ -1371,6 +1371,7 @@ sections['verb_history'] = {
       options: { maxCount: 1 },
       replies: [ok(`${A}\x1fmain@{0}\x1fbranch: Created from HEAD\x00`)],
     }),
+    v('reflog with a maxCount of 0', 'reflog', ['HEAD'], { options: { maxCount: 0 } }),
     v('reflog default ref', 'reflog', [null], { replies: [ok('')] }),
     v('reflog of a ref with no log', 'reflog', ['refs/heads/x'], { replies: [ok('')] }),
     dash('ref', 'reflog', ['-n']),

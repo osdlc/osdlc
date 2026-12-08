@@ -375,6 +375,29 @@ describe('worktrees', () => {
 })
 
 describe('history', () => {
+  test('reflog and log refuse a maxCount that is not a non-negative integer', async () => {
+    const calls: string[][] = []
+    const runner: CommandRunner = {
+      run: (argv) => {
+        calls.push([...argv])
+        return { exitCode: 0, stdout: '', stderr: '' }
+      },
+    }
+    const git = new Git('/r', { runner })
+    const asyncGit = new AsyncGit('/r', {
+      backend: cliBackend({ runner: { run: (a, o) => Promise.resolve(runner.run(a, o)) } }),
+    })
+    for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => git.reflog('HEAD', { maxCount: bad }), String(bad)).toThrow(TypeError)
+      expect(() => git.log({ maxCount: bad }), String(bad)).toThrow(TypeError)
+      await expect(asyncGit.reflog('HEAD', { maxCount: bad }), String(bad)).rejects.toThrow(
+        TypeError,
+      )
+    }
+    expect(calls).toEqual([])
+    git.reflog('HEAD', { maxCount: 0 })
+    expect(calls[0]).toContain('--max-count=0')
+  })
   test('revListCount, reflog and log with a pinned patch', async () => {
     const fx = fixture()
     fx.commit('one', { 'a.md': 'a\n' })

@@ -2625,6 +2625,34 @@
           }
         },
         {
+          "name": "reflog with a maxCount of 0",
+          "input": {
+            "method": "reflog",
+            "args": [
+              "HEAD"
+            ],
+            "options": {
+              "maxCount": 0
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "log",
+                  "-g",
+                  "-z",
+                  "--format=%H%x1f%gD%x1f%gs",
+                  "--max-count=0",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
           "name": "reflog default ref",
           "input": {
             "method": "reflog",

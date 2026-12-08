@@ -496,6 +496,20 @@ function unifiedArg(verb: string, context: number | undefined): string {
 }
 
 /**
+ * `--max-count=<n>`. Throws `TypeError` when `n` is not a non-negative safe
+ * integer: git reads `-1` as no limit and refuses `NaN` only once it runs.
+ * The Rust twin takes a `usize`, which holds no such value.
+ */
+function maxCountArg(verb: string, n: number): string {
+  if (!Number.isSafeInteger(n) || n < 0) {
+    throw new TypeError(
+      `typed-git: ${verb}: maxCount must be a non-negative integer (got ${shown(n)})`,
+    )
+  }
+  return `--max-count=${n}`
+}
+
+/**
  * A bad option value for an error message: a number as `String` prints it, so
  * `NaN` and `Infinity` read as themselves (`JSON.stringify` prints `null`), and
  * anything else as JSON, so a string keeps its quotes.
@@ -1893,7 +1907,7 @@ export interface LogOptions extends RevSelection {
    * usually wants.
    */
   format?: string | undefined
-  /** `--max-count=`. */
+  /** `--max-count=`. Not a non-negative integer throws a `TypeError`. */
   maxCount?: number | undefined
   /** `--no-merges`. */
   noMerges?: boolean | undefined
@@ -1998,7 +2012,7 @@ function logRevs(verb: string, opts: RevSelection): string[] {
 export function log(opts: LogOptions = {}): GitVerb<string> {
   const argv = ['log']
   if (opts.format !== undefined) argv.push(`--format=${opts.format}`)
-  if (opts.maxCount !== undefined) argv.push(`--max-count=${opts.maxCount}`)
+  if (opts.maxCount !== undefined) argv.push(maxCountArg('log', opts.maxCount))
   if (opts.noMerges) argv.push('--no-merges')
   if (opts.reverse) argv.push('--reverse')
   if (opts.noRenames) argv.push('--no-renames')
@@ -4923,7 +4937,7 @@ export interface ReflogEntry {
 
 /** Options for {@link reflog}. */
 export interface ReflogOptions {
-  /** `--max-count=<n>`: the newest `n` entries. */
+  /** `--max-count=<n>`: the newest `n` entries. Not a non-negative integer throws a `TypeError`. */
   maxCount?: number | undefined
 }
 
@@ -4935,7 +4949,7 @@ export interface ReflogOptions {
  */
 export function reflog(ref: string = 'HEAD', opts: ReflogOptions = {}): GitVerb<ReflogEntry[]> {
   const argv = ['log', '-g', '-z', '--format=%H%x1f%gD%x1f%gs']
-  if (opts.maxCount !== undefined) argv.push(`--max-count=${opts.maxCount}`)
+  if (opts.maxCount !== undefined) argv.push(maxCountArg('reflog', opts.maxCount))
   argv.push(positional('reflog', 'ref', ref), '--')
   return {
     argv,
