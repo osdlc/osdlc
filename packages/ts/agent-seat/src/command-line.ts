@@ -12,8 +12,8 @@ import type { CommandRequest } from './contract.ts'
 /**
  * The variable a host sets in the pane to the caller's session id
  * ({@link CommandRequest.sessionId}), so a process in the pane (a hook, a wrapper) can tell
- * which session it belongs to. Set through {@link commandArgv} on POSIX only:
- * on Windows it would force the command through PowerShell (see `withEnv`), so pass it in
+ * which session it belongs to. Set through {@link commandArgv} and {@link commandLine} on POSIX
+ * only: on Windows it would force the command through PowerShell (see `withEnv`), so pass it in
  * `env` there. A value the caller sets for this name in `env` wins.
  */
 export const SESSION_ID_ENV = 'AGENT_SEAT_SESSION_ID'
@@ -137,11 +137,10 @@ function sessionEnv(
 }
 
 /**
- * {@link commandArgv} as one line for a host that types the command into the person's shell
- * (Orca, cmux, otty, herdr, a new window). The session id goes in a plain `K=V` prefix
- * ({@link envPrefixLine}), not under `env`: the shell still resolves the command itself, so a
- * harness that is a shell alias or function runs. `req.env` stays under `env`, as before, and
- * so wins over the prefix.
+ * {@link commandArgv} as one line for a host that types the command into the person's shell.
+ * The session id goes in a plain `K=V` prefix ({@link envPrefixLine}), not under `env`: the
+ * shell still resolves the command itself, so a harness that is a shell alias or function runs.
+ * `req.env` stays under `env`, after the prefix, and so wins over it.
  *
  * @throws Error if `req.argv` is empty.
  *

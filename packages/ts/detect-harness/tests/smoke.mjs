@@ -1,5 +1,4 @@
-// Loads the built package under plain Node: runs detect() on a tiny fixture,
-// maps a harness alias, looks a program up on PATH, resolves a location, and reads a tiny plugin through ./model.
+// Loads the built package under plain Node and calls each entry point once on a tiny fixture.
 // Run after `pnpm run build`: `node tests/smoke.mjs`. The imports go by package name,
 // so `exports` resolves them: to dist/ here, to the installed tarball in
 // `check:packages`.

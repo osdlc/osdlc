@@ -3,7 +3,7 @@
  * for its core's CLI (`hc`) and its window's (`herdr-app`), for a caller that drives them
  * itself. Published as `@osdlc/agent-seat/herdr-app`. It imports neither zod nor the whole of
  * `@osdlc/detect-harness`, so it loads quickly; `./herdr-app.ts` builds the host on it. They
- * run nothing; only {@link hcSpaceId}, and {@link hcRunArgv} without a `space`, read the disk.
+ * run nothing; a builder that reads the disk says so in its own doc.
  */
 
 import { ran, type CommandResult } from '@osdlc/command-seam'
@@ -133,7 +133,7 @@ export function herdrAppLsArgv(): string[] {
 /**
  * Argv for `herdr-app do <command>` with its arguments as one JSON object, so a value starting
  * with `-` is never read as a flag, and a string that parses as JSON (`123`, `true`) stays a
- * string. A value is any JSON value: `space.new` takes `focus: false` and an `argv` array.
+ * string. `space.new`, for one, takes `focus: false` and an `argv` array.
  */
 export function herdrAppDoArgv(command: string, args: Record<string, JsonValue>): string[] {
   return ['do', command, JSON.stringify(args)]

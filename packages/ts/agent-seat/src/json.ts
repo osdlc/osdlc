@@ -32,6 +32,11 @@ export function parseJsonOrNull(text: string): unknown {
   }
 }
 
-/** A value `JSON.stringify` writes as it is: a string, number, boolean, null, array or object of these. */
+/** A value `JSON.stringify` writes as it is. */
 export type JsonValue =
-  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue }

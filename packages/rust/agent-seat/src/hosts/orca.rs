@@ -365,7 +365,8 @@ pub fn parse_orca_truncated_total(stdout: &str) -> Option<i64> {
 
 /// Every terminal of the worktree (`cwd`), or of every worktree (`None`),
 /// with whether the listing is whole. A truncated first page is listed again
-/// with `--limit` of `totalCount`; when that fails, the first page stands.
+/// with `--limit` of `totalCount`; when that relist fails, is no listing, or
+/// comes back truncated again, the first page stands.
 fn list_orca(runner: &dyn CommandRunner, cwd: Option<&str>) -> (Vec<OrcaTerminalEntry>, bool) {
     let listing = list_orca_or_failed(runner, cwd);
     (listing.entries, listing.complete)
@@ -405,8 +406,6 @@ fn list_orca_or_failed(runner: &dyn CommandRunner, cwd: Option<&str>) -> OrcaLis
             .then(|| parse_orca_terminal_list(&all))
             .flatten()
             .filter(|_| parse_orca_truncated_total(&all).is_none());
-        // The relist failed, was no listing or was cut short again: keep the
-        // first page.
         return match whole {
             Some(all) => OrcaListing {
                 entries: all,
@@ -632,9 +631,9 @@ impl Host for OrcaHost {
 
 impl TerminalPart for OrcaHost {
     fn terminal(&self, req: &CommandRequest) -> Result<i32, HostError> {
-        // The builder opens a plain shell for an empty argv; the host launches
-        // a command, as every other host does, so a session id is never bound
-        // to a shell that runs none.
+        // `orca_create_argv` opens a plain shell for an empty argv; the host
+        // launches a command, as every other host does, so a session id is
+        // never bound to a shell that runs none.
         if req.argv.is_empty() {
             return Err(HostError::new(HostErrorKind::EmptyArgv, "empty argv"));
         }

@@ -213,7 +213,7 @@ function orcaListEntries(parsed: unknown): unknown[] | null {
   return Array.isArray(terminals) ? terminals : null
 }
 
-/** An epoch-milliseconds number as an ISO timestamp; a string as it is; anything else null. */
+/** An epoch-milliseconds number as an ISO timestamp, a string as it is; null for anything else, or a number no `Date` holds. */
 function isoTimestamp(value: unknown): string | null {
   if (typeof value === 'string') return value
   if (typeof value !== 'number') return null

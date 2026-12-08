@@ -269,7 +269,7 @@ function readsAsPrompt(argv: readonly string[], tty: string | null): boolean {
 function withAncestors(pids: readonly number[], table: ReadonlyMap<number, ProcessRow>): number[] {
   const all = new Set<number>()
   for (const pid of pids) {
-    for (let at: number | undefined = pid; at !== undefined && at > 1 && !all.has(at);) {
+    for (let at: number | undefined = pid; at !== undefined && at > 1 && !all.has(at); ) {
       all.add(at)
       at = table.get(at)?.ppid
     }
@@ -352,7 +352,7 @@ function paneOfAncestor(
   byPid: Map<number, Pane>,
 ): Pane | undefined {
   const seen = new Set<number>()
-  for (let at: number | undefined = pid; at !== undefined && at > 0 && !seen.has(at);) {
+  for (let at: number | undefined = pid; at !== undefined && at > 0 && !seen.has(at); ) {
     const pane = byPid.get(at)
     if (pane !== undefined && (pane.tty === null || tty === null || pane.tty === tty)) return pane
     seen.add(at)

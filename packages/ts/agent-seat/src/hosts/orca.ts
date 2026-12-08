@@ -88,8 +88,8 @@ function isOrcaSelectorNotFound(stdout: string): boolean {
 
 /**
  * Every terminal of the worktree; a truncated first page is listed again with `--limit` of
- * `totalCount`. Returns [] when the first listing fails; when the full listing fails or is
- * still truncated, the first page's terminals stand (an empty find would always open a duplicate).
+ * `totalCount`. Returns [] when the first listing fails; when the full listing fails, is no
+ * listing, or is still truncated, the first page's terminals stand (an empty find would always open a duplicate).
  */
 function listOrcaTerminals(runner: CommandRunner, cwd: string): OrcaTerminalEntry[] {
   return listOrca(runner, cwd).entries
@@ -117,7 +117,6 @@ function listOrca(
   if (all !== null && parseOrcaTruncatedTotal(full.stdout) === null) {
     return { entries: all, complete: entries !== null }
   }
-  // The relist failed, was no listing or was cut short again: keep the first page.
   return { entries: entries ?? [], complete: false }
 }
 
@@ -235,7 +234,7 @@ export function makeOrcaHost(
       return binary() !== null
     },
     terminal(req) {
-      // The builder opens a plain shell for an empty argv; the host launches a command, as
+      // orcaCreateArgv opens a plain shell for an empty argv; the host launches a command, as
       // every other host does, so a session id is never bound to a shell that runs none.
       if (req.argv.length === 0) throw new Error('empty argv')
       const bin = binary()

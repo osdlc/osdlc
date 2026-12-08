@@ -182,8 +182,8 @@ pub fn herdr_app_ls_argv() -> Vec<String> {
 
 /// Argv for `herdr-app do <command>` with its arguments as one JSON object,
 /// in the order given, so a value starting with `-` is never read as a flag
-/// and a string that parses as JSON (`123`, `true`) stays a string. A value
-/// is any JSON value: `space.new` takes `focus: false` and an `argv` array.
+/// and a string that parses as JSON (`123`, `true`) stays a string.
+/// `space.new`, for one, takes `focus: false` and an `argv` array.
 pub fn herdr_app_do_argv<'a>(
     command: &str,
     args: impl IntoIterator<Item = (&'a str, Value)>,
