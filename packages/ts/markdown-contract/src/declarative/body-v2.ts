@@ -247,8 +247,10 @@ function compileAnyOrderMember(node: unknown, path: string): AnyOrderMember {
     )
   }
   assertClosedKeys(node, SECTION_NODE_KEYS, path)
-  const lo = 'minContains' in node ? occurrenceInt(node.minContains, `${path}.minContains`) : 1
-  const hi = 'maxContains' in node ? occurrenceInt(node.maxContains, `${path}.maxContains`) : 1
+  const occ = readOccurrence(node, path)
+  const lo = occ?.lo ?? 1
+  // A member's maxContains defaults to 1, where a slot's is unbounded.
+  const hi = occ !== undefined && 'maxContains' in node ? occ.hi : 1
   if (lo > 1 || hi !== 1) {
     throw new DeclarativeError(
       `${path}: an anyOrder member occurs at most once (minContains 0 or 1, maxContains 1)`,

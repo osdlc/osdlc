@@ -336,13 +336,10 @@ fn compile_any_order_member(node: &Value, path: &str) -> Result<AnyOrderMember, 
         )));
     }
     check_keys(map, SECTION_KEYS, path)?;
-    let lo = match map.get("minContains") {
-        Some(v) => occurrence_bound(v, "minContains", path)?,
-        None => 1,
-    };
-    let hi = match map.get("maxContains") {
-        Some(v) => occurrence_bound(v, "maxContains", path)?,
-        None => 1,
+    // A member's maxContains defaults to 1, where a slot's is unbounded.
+    let (lo, hi) = match occurrence(map, path)? {
+        Some((lo, hi)) => (lo, hi.unwrap_or(1)),
+        None => (1, 1),
     };
     if lo > 1 || hi != 1 {
         return Err(err(format!(
