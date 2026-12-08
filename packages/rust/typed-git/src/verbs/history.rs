@@ -1575,20 +1575,25 @@ fn log(opts: &LogOptions) -> Result<GitVerb<String>, GitFailure> {
 }
 
 /// `<short sha> <subject>` lines (`log --format=tformat:%h %s`).
+/// A format, `name_status` or `numstat` would change the line shape, and a
+/// patch (`patch`, `context`, `relative`) would put diff text among the
+/// lines, so each is refused.
 fn log_oneline(opts: &LogOptions) -> Result<GitVerb<Vec<String>>, GitFailure> {
-    if opts.format.is_some() || opts.name_status || opts.numstat {
+    if opts.format.is_some()
+        || opts.name_status
+        || opts.numstat
+        || opts.patch
+        || opts.context.is_some()
+        || opts.relative
+    {
         return Err(GitFailure::refused(
-            "typed-git: log_oneline: format, name_status and numstat are its own".to_string(),
+            "typed-git: log_oneline: takes no format, name_status, numstat, patch, context or relative"
+                .to_string(),
         ));
     }
     let opts = opts.clone().format("tformat:%h %s");
     let argv = log_argv("log_oneline", &opts)?;
-    let verb = GitVerb::new(argv, &[], |r| Ok(lines(r)));
-    Ok(if opts.patch {
-        verb.env_remove(GIT_DIFF_OPTS)
-    } else {
-        verb
-    })
+    Ok(GitVerb::new(argv, &[], |r| Ok(lines(r))))
 }
 
 /// `rev-list --count <revs> -- [paths]`.
@@ -2069,7 +2074,8 @@ impl Git {
     ///
     /// # Errors
     /// As [`log`](Self::log); refused when `opts` sets a format,
-    /// `name_status` or `numstat`, which this verb decides.
+    /// `name_status` or `numstat`, which this verb decides, or `patch`,
+    /// `context` or `relative`, whose diff text would land among the lines.
     pub fn log_oneline(&self, opts: &LogOptions) -> Result<Vec<String>, GitFailure> {
         self.exec(log_oneline(opts)?)
     }
@@ -2753,6 +2759,9 @@ mod tests {
             LogOptions::new().format("%H"),
             LogOptions::new().numstat(true),
             LogOptions::new().name_status(true),
+            LogOptions::new().patch(true),
+            LogOptions::new().context(1),
+            LogOptions::new().relative(true),
         ] {
             assert_eq!(
                 g.log_oneline(&opts).unwrap_err().kind(),

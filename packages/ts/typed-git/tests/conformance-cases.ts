@@ -1322,6 +1322,11 @@ sections['verb_history'] = {
       options: { maxCount: 2 },
       replies: [ok('abc1234 First\ndef5678 Second\n')],
     }),
+    ...(['format', 'nameStatus', 'numstat', 'patch', 'context', 'relative'] as const).map((k) =>
+      v(`logOneline refuses ${k}`, 'logOneline', [], {
+        options: { [k]: k === 'format' ? '%H' : k === 'context' ? 1 : true },
+      }),
+    ),
     v('logOneline with a range and paths', 'logOneline', [], {
       options: { range: 'a..b', paths: ['x'] },
       replies: [ok('')],

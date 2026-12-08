@@ -2194,6 +2194,96 @@
           }
         },
         {
+          "name": "logOneline refuses format",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "format": "%H"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses nameStatus",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "nameStatus": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses numstat",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "numstat": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses patch",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "patch": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses context",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "context": 1
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "logOneline refuses relative",
+          "input": {
+            "method": "logOneline",
+            "options": {
+              "relative": true
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
           "name": "logOneline with a range and paths",
           "input": {
             "method": "logOneline",

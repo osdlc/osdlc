@@ -4614,16 +4614,35 @@ export function shortSha(rev: string, opts: ShortShaOptions = {}): GitVerb<strin
   return { argv, absent: [1], parse: trimmedOrNull }
 }
 
-/** Options for {@link logOneline}: {@link log}'s, without the output shape. */
-export type LogOnelineOptions = Omit<LogOptions, 'format' | 'nameStatus' | 'numstat'>
+/**
+ * Options for {@link logOneline}: {@link log}'s revision, path and limit
+ * options, without the output shape (`format`, `nameStatus`, `numstat`) or
+ * a patch (`patch`, `context`, `relative`), whose diff text would land among
+ * the `<sha> <subject>` lines.
+ */
+export type LogOnelineOptions = Omit<
+  LogOptions,
+  'format' | 'nameStatus' | 'numstat' | 'patch' | 'context' | 'relative'
+>
+
+/** The {@link LogOptions} keys {@link logOneline} decides itself, refused when set. */
+const ONELINE_OWN = ['format', 'nameStatus', 'numstat', 'patch', 'context', 'relative'] as const
 
 /**
  * `<short sha> <subject>` lines, newest first
  * (`git log --format=tformat:%h %s … --`), as `log --oneline` prints them
  * without decorations, so `log.decorate` cannot add ref names. Takes
- * {@link log}'s revision, path and limit options.
+ * {@link log}'s revision, path and limit options; one of the output or patch
+ * options its type leaves out, set by a caller without the types, throws a
+ * `TypeError`.
  */
 export function logOneline(opts: LogOnelineOptions = {}): GitVerb<string[]> {
+  const set = opts as Partial<Record<(typeof ONELINE_OWN)[number], unknown>>
+  if (ONELINE_OWN.some((k) => set[k] !== undefined && set[k] !== false)) {
+    throw new TypeError(
+      'typed-git: logOneline: takes no format, nameStatus, numstat, patch, context or relative',
+    )
+  }
   const { argv, env, absent } = log({ ...opts, format: 'tformat:%h %s' })
   const verb: GitVerb<string[]> = { argv, absent, parse: lines }
   if (env !== undefined) verb.env = env
