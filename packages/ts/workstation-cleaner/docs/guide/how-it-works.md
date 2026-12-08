@@ -68,8 +68,8 @@ It runs only when a person runs it.
 
 The package depends on its siblings as `workspace:^`: repo-cleaner,
 command-seam (every program it runs), typed-git, path-guard, config-layers,
-cli-tool and ux, plus zod. It is private until it is renamed and released
-(k-rename, k-release1 in the plan).
+cli-tool and ux, plus zod, and yaml and smol-toml for descriptors and their
+variable sources. It is published as `@osdlc/workstation-cleaner`.
 
 ## One run
 
@@ -295,8 +295,8 @@ root <path>: <why>` on stderr. The JSON form is in the README's
 ### Files
 
 The folders are `@osdlc/tiered-dirs`' `standalone('workstation-cleaner')` tier under
-its default `native` convention, so macOS uses `~/Library` folders;
-`WORKSTATION_CLEANER_CONVENTION=xdg` gives it the Linux ones. The README's
+the `xdg` convention on Linux and macOS; Windows keeps its native folders, and
+`WORKSTATION_CLEANER_CONVENTION=native` gives the native ones anywhere. The README's
 [Files and config](../../README.md#files-and-config) lists each folder and the
 variables that move it.
 
@@ -313,6 +313,7 @@ described above where it applies.
 | `ctx.targetsGiven`, kept in the plan | [one run](#one-run), step 1; [modules](#modules), `src/plan.ts` |
 | Self roots, `{ path, self: true }` | [one run](#one-run), step 4 |
 | `kit.running({ name })` matches a word of each command line | the README's [plugin kit](../../README.md#the-plugin-kit) table |
+| `--worktrees` and `--branches` reach only the `git` plugin, through `gitDefinitionWith`, not `PluginInit` | the README's [`git` plugin](../../README.md#the-git-plugin) |
 
 The later plugins use them: `vscode` decides what to do with a
 `workspaceStorage/<hash>/` folder that holds Copilot chat sessions,
@@ -334,9 +335,9 @@ roots and checks `inUse.processes` with `kit.running({ name })`.
 | Binding | a per-call argument | per-kit state the core sets each run |
 | Contract suite | checks that `delete` returns a sentence | does not check that `delete` returns one. For `cargo` and `node`, the escaped delete is refused by their own re-check before `kit.remove` is reached. |
 | Nesting | an inner refusal refuses the outer (D1) | any inner candidate that does not run blocks the outer, and the reason names it (owner's decision) |
-| Folders | the `xdg` convention on every OS (D5) | tiered-dirs' default `native` convention, so macOS uses `~/Library` unless `WORKSTATION_CLEANER_CONVENTION=xdg` is set; k-xdg (#1018) |
-| Unknown plugin names | a name no plugin has, without `package`, is a warning | not a warning: the README's [files and config](../../README.md#files-and-config) says what a name in the config does, and its [command line](../../README.md#command-line) what one in a plan does; k-unknown (#1020) |
-| `clean --archive` | not named; the plan adds it as k-archive (#1021) | not offered; see the README's [`git` plugin](../../README.md#the-git-plugin); k-archive (#1021) |
+| Folders | the `xdg` convention on every OS (D5) | as designed, except that Windows keeps its native folders; see [files](#files); k-xdg (#1018) |
+| Unknown plugin names | a name no plugin has, without `package`, is a warning | a warning, except that `clean` stops on it; see the README's [files and config](../../README.md#files-and-config) and [command line](../../README.md#command-line); k-unknown (#1020) |
+| `clean --archive` | not named; the plan adds it as k-archive (#1021) | offered, with `--archive-exclude`; see the README's [`git` plugin](../../README.md#the-git-plugin); k-archive (#1021) |
 | Containment | inside the plugin's roots or a target (D10) | also inside a linked worktree of a target's repository, or one whose main checkout is in a target, and a self root itself (owner's decisions) |
 
 ## Out of the first version
@@ -361,11 +362,6 @@ Not decided. Each is written as open, not answered here.
   ps` lists such a record, has not been checked against a running Orca (#988
   tested it with fakes only). If it does not, a plugin may need to take over
   the deletion, and D-H3QW reopens.
-- **`PluginInit.only`.** The git kinds `--worktrees` and `--branches` leave
-  are still passed to every plugin's `create`. Whether that stays in the
-  public contract is left to a later task.
-- **The package name.** The owner chooses it (k-rename, #1032); the package
-  stays private until then.
 - **`discard-archived`.** repo-cleaner's cover for archived work is not
   offered through workstation-cleaner yet; the named risks must be granted.
 - **Archive refs.** From D-L7N5, still open: where archive refs go on a remote
