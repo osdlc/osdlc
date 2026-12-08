@@ -1233,6 +1233,22 @@ fn clone_with_no_checkout_leaves_the_work_tree_empty() {
 }
 
 #[test]
+fn a_git_dir_in_the_client_env_does_not_pick_the_repository_either() {
+    use typed_git::testing::{MakeGitFixtureOptions, make_git_fixture};
+
+    let bound = make_git_fixture(&MakeGitFixtureOptions::new()).unwrap();
+    bound.commit("bound", &[("b.md", "b\n")]).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let empty = std::fs::canonicalize(tmp.path()).unwrap();
+    // GIT_DIR alone makes git take the folder it runs in as the work tree,
+    // so a client that kept it would find the bound history there.
+    let git = Git::new(&empty).with_env("GIT_DIR", bound.dir().join(".git"));
+    assert!(!git.worktree_is_healthy(&empty).unwrap());
+    // The client itself still runs with its env.
+    assert_eq!(git.top_level().unwrap(), Some(empty));
+}
+
+#[test]
 fn the_composed_helpers_on_a_bound_client_act_on_the_folder_they_are_given() {
     use typed_git::WorktreeAddOptions;
     use typed_git::testing::{MakeGitFixtureOptions, make_git_fixture};

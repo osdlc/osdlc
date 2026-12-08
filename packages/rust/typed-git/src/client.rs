@@ -338,20 +338,28 @@ impl Git {
         }
     }
 
-    /// The same client in another directory without the repository binding
-    /// (`with_git_dir`, `with_work_tree`): the runner, defaults and pinned
-    /// version are kept. The composed helpers that act on another folder
+    /// The same client in another directory without the repository binding:
+    /// no `with_git_dir` or `with_work_tree`, and every one of
+    /// [`REPOSITORY_VARS`](crate::REPOSITORY_VARS) unset in its environment, so
+    /// a `GIT_DIR` from `with_env` or the parent's environment does not pick
+    /// the repository either. The runner, the rest of the environment, the
+    /// defaults and the pinned version are kept. The composed helpers that
+    /// act on another folder
     /// ([`worktree_is_healthy`](Self::worktree_is_healthy),
     /// [`clone_at_ref`](Self::clone_at_ref),
     /// [`cached_checkout`](Self::cached_checkout)) run through it, so a bound
     /// client does not act on its bound repository there.
     pub(crate) fn unbound_at(&self, cwd: impl Into<PathBuf>) -> Git {
-        Git {
+        let mut git = Git {
             cwd: cwd.into(),
             git_dir: None,
             work_tree: None,
             ..self.clone()
+        };
+        for var in crate::REPOSITORY_VARS {
+            git.call.env.insert(var.into(), None);
         }
+        git
     }
 
     /// The directory git runs in.

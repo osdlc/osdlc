@@ -39,6 +39,7 @@ import { versionedVerb } from './features.ts'
 import { pinnedGitVersion, probeGitVersion, type GitVersion } from './git-version.ts'
 import { softSync, triedSync, type Soft, type TriedSync } from './outcome.ts'
 import { parseRemoteUrl, type RemoteCoordinate } from './remote-url.ts'
+import { withoutRepositoryEnv } from './repository-vars.ts'
 import { SOFT_TABLE } from './soft.ts'
 import * as v from './verbs.ts'
 import {
@@ -277,34 +278,36 @@ export class Git {
    */
   at(cwd: string): Git {
     return new Git(cwd, {
-      runner: this.runner,
-      bytesRunner: this.bytesRunner,
+      ...this.sharedOptions(),
       gitDir: this.boundGitDir,
       workTree: this.workTree,
       env: this.env,
-      config: this.config,
-      timeoutMs: this.timeoutMs,
-      gitVersion: this.gitVersionOption,
     })
   }
 
   /**
-   * The same client in another directory without the repository binding
-   * (`gitDir`, `workTree`): runners, `env`, `config`, `timeoutMs` and
-   * `gitVersion` are kept. The composed helpers that act on another folder
+   * The same client in another directory without the repository binding:
+   * no `gitDir` or `workTree`, and every one of `REPOSITORY_VARS` unset in
+   * `env`, so a `GIT_DIR` from the client's `env` or the parent's does not
+   * pick the repository either. Runners, the rest of `env`, `config`,
+   * `timeoutMs` and `gitVersion` are kept. The composed helpers that act on another folder
    * ({@link Git.worktreeIsHealthy}, {@link Git.cloneAtRef},
    * {@link Git.cachedCheckout}) run through it, so a bound client does not
    * act on its bound repository there.
    */
   private unboundAt(cwd: string): Git {
-    return new Git(cwd, {
+    return new Git(cwd, { ...this.sharedOptions(), env: withoutRepositoryEnv(this.env) })
+  }
+
+  /** The options `at` and `unboundAt` both carry over. */
+  private sharedOptions() {
+    return {
       runner: this.runner,
       bytesRunner: this.bytesRunner,
-      env: this.env,
       config: this.config,
       timeoutMs: this.timeoutMs,
       gitVersion: this.gitVersionOption,
-    })
+    }
   }
 
   /**

@@ -2718,6 +2718,27 @@ describe('Git — statusPorcelain preserves the status columns', () => {
 })
 
 describe('the composed helpers on a client bound to a repository', () => {
+  test('a GIT_DIR in the client env does not pick the repository either', async () => {
+    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'typedgit-envbound-')))
+    const bound = makeGitFixture({ dir: join(scratch, 'bound') })
+    try {
+      bound.commit('bound', { 'b.md': 'b\n' })
+      const empty = join(scratch, 'empty')
+      mkdirSync(empty)
+      // GIT_DIR alone makes git take the folder it runs in as the work tree,
+      // so a client that kept it would find the bound history there.
+      const env = { GIT_DIR: join(bound.dir, '.git') }
+      const sync = new Git(scratch, { env })
+      const asyncGit = new AsyncGit(scratch, { backend: cliBackend({ env }) })
+      expect(sync.worktreeIsHealthy(empty)).toBe(false)
+      expect(await asyncGit.worktreeIsHealthy(empty)).toBe(false)
+      // The client itself still runs with its env.
+      expect(sync.at(empty).topLevel()).toBe(empty)
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  })
+
   test('act on the folder they are given, not the bound repository', async () => {
     const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'typedgit-bound-')))
     const bound = makeGitFixture({ dir: join(scratch, 'bound') })

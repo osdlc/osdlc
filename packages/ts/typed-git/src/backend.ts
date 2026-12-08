@@ -28,6 +28,7 @@ import {
 } from '@osdlc/command-seam'
 
 import { UnsupportedRequest } from './failure.ts'
+import { withoutRepositoryEnv } from './repository-vars.ts'
 import { versionedVerb } from './features.ts'
 import {
   pinnedGitVersion,
@@ -473,10 +474,10 @@ export interface GitBackend {
   ): Promise<GitResults[R['kind']]>
   /**
    * This backend without its repository binding (`cliBackend`'s `gitDir` and
-   * `workTree`), with everything else kept. The client's composed helpers
-   * that act on another folder (`worktreeIsHealthy`, `cloneAtRef`,
-   * `cachedCheckout`) run through it. A backend with no binding leaves it
-   * out, and the client uses the backend as it is.
+   * `workTree`, and every one of `REPOSITORY_VARS` unset in its `env`), with
+   * everything else kept. The client's composed helpers that act on another
+   * folder (`worktreeIsHealthy`, `cloneAtRef`, `cachedCheckout`) run through
+   * it. A backend that leaves it out is used as it is.
    */
   withoutRepository?(): GitBackend
 }
@@ -803,9 +804,14 @@ export function cliBackend(
   return {
     // The same runners, so the version cache is shared.
     withoutRepository(): GitBackend {
-      return repo.length === 0
-        ? this
-        : cliBackend({ ...opts, runner, bytesRunner, gitDir: undefined, workTree: undefined })
+      return cliBackend({
+        ...opts,
+        runner,
+        bytesRunner,
+        gitDir: undefined,
+        workTree: undefined,
+        env: withoutRepositoryEnv(opts.env),
+      })
     },
     async execute<R extends GitRequest>(
       cwd: string,

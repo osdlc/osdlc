@@ -1434,7 +1434,16 @@
                   "rev-parse",
                   "--show-toplevel"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -1443,7 +1452,16 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": true
@@ -1484,7 +1502,16 @@
                   "rev-parse",
                   "--show-toplevel"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -1493,7 +1520,89 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              }
+            ],
+            "returns": true
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy on a client whose env picks a repository asks without it",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "stdout": "<root>/wt\n"
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ],
+            "client": {
+              "env": {
+                "GIT_DIR": "/srv/repo.git",
+                "GIT_WORK_TREE": "/srv/tree",
+                "KEEP": "yes"
+              }
+            },
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null,
+                  "KEEP": "yes"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null,
+                  "KEEP": "yes"
+                }
               }
             ],
             "returns": true
@@ -1544,7 +1653,16 @@
                   "rev-parse",
                   "--show-toplevel"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": false
@@ -1579,7 +1697,16 @@
                   "rev-parse",
                   "--show-toplevel"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": false
@@ -1617,7 +1744,16 @@
                   "rev-parse",
                   "--show-toplevel"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -1626,7 +1762,16 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": false
@@ -1664,7 +1809,16 @@
                   "rev-parse",
                   "--show-toplevel"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -1673,7 +1827,16 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/wt"
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": false

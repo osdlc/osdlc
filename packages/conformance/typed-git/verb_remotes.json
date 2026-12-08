@@ -2875,7 +2875,16 @@
                   "main",
                   "https://h/a.git",
                   "dest"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": null
@@ -2899,7 +2908,16 @@
                   "--quiet",
                   "https://h/a.git",
                   "dest"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": null
@@ -2932,7 +2950,16 @@
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "https://h/a.git",
                   "dest"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -2940,7 +2967,16 @@
                   "--quiet",
                   "https://h/a.git",
                   "dest"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -2948,7 +2984,16 @@
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
                 ],
-                "cwd": "/repo/dest"
+                "cwd": "/repo/dest",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": null
@@ -2984,7 +3029,16 @@
                   "main",
                   "https://h/a.git",
                   "dest"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "fails": {
@@ -3024,7 +3078,16 @@
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "https://h/a.git",
                   "dest"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3032,7 +3095,16 @@
                   "--quiet",
                   "https://h/a.git",
                   "dest"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3040,7 +3112,16 @@
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "--"
                 ],
-                "cwd": "/repo/dest"
+                "cwd": "/repo/dest",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": null
@@ -3239,7 +3320,16 @@
                   "main",
                   "https://h/a.git",
                   "<root>/cache/a"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3248,7 +3338,16 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": {
@@ -3296,7 +3395,16 @@
                   "origin",
                   "v1"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3305,7 +3413,16 @@
                   "FETCH_HEAD",
                   "--"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3314,7 +3431,16 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": {
@@ -3366,7 +3492,16 @@
                   "origin",
                   "v1"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3375,7 +3510,16 @@
                   "FETCH_HEAD",
                   "--"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3384,7 +3528,16 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": {
@@ -3427,7 +3580,16 @@
                   "--quiet",
                   "https://h/a.git",
                   "<root>/cache/a"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3436,7 +3598,16 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "returns": {
@@ -3483,7 +3654,16 @@
                   "main",
                   "https://h/a.git",
                   "<root>/cache/a"
-                ]
+                ],
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               },
               {
                 "argv": [
@@ -3492,7 +3672,16 @@
                   "--quiet",
                   "HEAD"
                 ],
-                "cwd": "<root>/cache/a"
+                "cwd": "<root>/cache/a",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
               }
             ],
             "fails": {

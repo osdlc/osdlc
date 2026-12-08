@@ -2173,6 +2173,17 @@ sections['verb_worktrees'] = {
       replies: [ok('<root>/wt\n'), ok(`${A}\n`)],
       platforms: UNIX,
     }),
+    v(
+      'worktreeIsHealthy on a client whose env picks a repository asks without it',
+      'worktreeIsHealthy',
+      ['wt'],
+      {
+        client: { env: { GIT_DIR: '/srv/repo.git', GIT_WORK_TREE: '/srv/tree', KEEP: 'yes' } },
+        fs: { dirs: ['wt'] },
+        replies: [ok('<root>/wt\n'), ok(`${A}\n`)],
+        platforms: UNIX,
+      },
+    ),
     v('worktreeIsHealthy of a missing folder runs nothing', 'worktreeIsHealthy', ['wt'], {
       fs: {},
       platforms: UNIX,
