@@ -3,7 +3,7 @@
 ---
 
 Several API keys for one agent, tried in order. `parseKeyList(value)` splits a
-value such as a CI secret set to `work-key,personal-key` on commas and
+value such as a CI secret set to `work-key,personal-key` on commas and ASCII
 whitespace. A `KeyRing` holds the keys for one environment variable, and
 `callWithKeys(ring, spec, call)` runs `call` with the first key that still works
 set in `spec.env`. A run that fails with `error.cause` `auth` or `quota` retires

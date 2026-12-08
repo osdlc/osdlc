@@ -84,7 +84,7 @@ describe('interactive mode', () => {
 describe('seatEnv', () => {
   test('a key list gives the seat its first key', () => {
     expect(seatEnv('claude', { ANTHROPIC_API_KEY: 'k1,k2' })['ANTHROPIC_API_KEY']).toBe('k1')
-    expect(seatEnv('codex', { OPENAI_API_KEY: ' k1\nk2' })['OPENAI_API_KEY']).toBe('k1')
+    expect(seatEnv('codex', { CODEX_API_KEY: ' k1\nk2' })['CODEX_API_KEY']).toBe('k1')
   })
 
   test('no key, or an agent with no key variable, leaves the variable alone', () => {

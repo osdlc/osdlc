@@ -3,8 +3,10 @@ import type { AgentCallSpec } from './spec.js'
 
 /**
  * Splits a list of API keys held in one value, such as a CI secret set to
- * `work-key,personal-key`: commas and whitespace (spaces, tabs, newlines)
- * separate keys, and empty entries are dropped. A single key, with or without
+ * `work-key,personal-key`: commas and ASCII whitespace (space, tab, line
+ * feed, vertical tab, form feed, carriage return) separate keys, and empty
+ * entries are dropped. Other characters, a byte-order mark or a no-break
+ * space among them, stay part of the key. A single key, with or without
  * stray whitespace around it, gives a list of one. `undefined`, `null` and a
  * value with no key give `[]`.
  *
@@ -14,7 +16,7 @@ import type { AgentCallSpec } from './spec.js'
  */
 export function parseKeyList(value: string | null | undefined): string[] {
   if (value === undefined || value === null) return []
-  return value.split(/[\s,]+/).filter((key) => key !== '')
+  return value.split(/[,\t\n\v\f\r ]+/).filter((key) => key !== '')
 }
 
 /**

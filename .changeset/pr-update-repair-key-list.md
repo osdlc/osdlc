@@ -3,7 +3,7 @@
 ---
 
 A headless repair takes several API keys. The agent's key variable
-(`ANTHROPIC_API_KEY` for claude, `OPENAI_API_KEY` for codex, `CURSOR_API_KEY`
+(`ANTHROPIC_API_KEY` for claude, `CODEX_API_KEY` for codex, `CURSOR_API_KEY`
 for cursor) may hold a list separated by commas or whitespace, the format the
 `claude-pr` action already takes. The keys are tried in order: one that is
 rejected or out of credit is passed over with a notice that names it by

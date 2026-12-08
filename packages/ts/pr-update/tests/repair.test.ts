@@ -216,7 +216,7 @@ describe('agentRepair with several API keys', () => {
   test('the key variable is read as a list, and pi has none', () => {
     expect(REPAIR_KEY_VARS).toEqual({
       claude: 'ANTHROPIC_API_KEY',
-      codex: 'OPENAI_API_KEY',
+      codex: 'CODEX_API_KEY',
       cursor: 'CURSOR_API_KEY',
     })
     const ring = repairKeyRing('claude', { ANTHROPIC_API_KEY: ' k1, k2\n' })
@@ -292,6 +292,16 @@ describe('agentRepair with several API keys', () => {
     expect((await quota(request())).note).toBe(
       'claude: all 2 keys in ANTHROPIC_API_KEY are out of credit or quota',
     )
+  })
+
+  test('a run that succeeded is ok even if a repair beside it used up the ring', async () => {
+    const ring = new KeyRing('ANTHROPIC_API_KEY', ['good'])
+    const repair = agentRepair('claude', { keys: ring }, async () => {
+      // Another repair, running at the same time, finds the same key out of credit.
+      ring.retire(1, 'quota')
+      return { ok: true, text: 'fixed' } as AgentResult
+    })
+    expect(await repair(request())).toEqual({ ok: true, note: 'fixed' })
   })
 
   test('with no ring the spec is passed on with no key of its own', async () => {

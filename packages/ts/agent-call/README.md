@@ -306,7 +306,7 @@ const cause = classifyFailure('claude', output)
 
 A CI secret often holds more than one key, so that a second account takes over
 when the first runs out of credit. `parseKeyList(value)` splits such a value on
-commas and whitespace. A `KeyRing` holds the keys for one environment variable
+commas and ASCII whitespace. A `KeyRing` holds the keys for one environment variable
 in priority order, and `callWithKeys(ring, spec, call)` runs `call` with the
 first key that still works set in `spec.env`. When the run fails with
 `error.cause` `auth` (the key was rejected) or `quota` (out of credit), it
@@ -318,7 +318,8 @@ tried on the next. `passedOver` lists the keys a call retired, by position
 counted from 1, so a warning can name a key without showing it. When every key
 is retired, `exhausted` is `true`, and a later call runs nothing and returns
 `result: undefined`. With no key at all, call the agent directly instead, so
-the CLI uses its own login. These exports are experimental.
+the CLI uses its own login. These exports are experimental. In the example,
+`agent` is any adapter, such as `claudeAdapter()`.
 
 ```ts
 const keys = parseKeyList('bad,spent,good')

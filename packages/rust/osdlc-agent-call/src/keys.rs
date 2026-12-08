@@ -14,8 +14,10 @@ use crate::run::AgentResult;
 use crate::spec::AgentCallSpec;
 
 /// Splits a list of API keys held in one value, such as a CI secret set to
-/// `work-key,personal-key`: commas and whitespace (spaces, tabs, newlines)
-/// separate keys, and empty entries are dropped. A single key, with or
+/// `work-key,personal-key`: commas and ASCII whitespace (space, tab, line
+/// feed, vertical tab, form feed, carriage return) separate keys, and empty
+/// entries are dropped. Other characters, a byte-order mark or a no-break
+/// space among them, stay part of the key. A single key, with or
 /// without stray whitespace around it, gives a list of one. `None` and a
 /// value with no key give an empty list.
 ///
@@ -25,7 +27,7 @@ use crate::spec::AgentCallSpec;
 pub fn parse_key_list(value: Option<&str>) -> Vec<String> {
     value
         .unwrap_or("")
-        .split(|c: char| c == ',' || c.is_whitespace())
+        .split([',', ' ', '\t', '\n', '\x0B', '\x0C', '\r'])
         .filter(|key| !key.is_empty())
         .map(str::to_string)
         .collect()

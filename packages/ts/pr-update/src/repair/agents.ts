@@ -72,13 +72,13 @@ export interface HeadlessRepairOptions extends AgentRepairOptions {
 }
 
 /**
- * The environment variable each agent reads its API key from, the one its PR action
- * (`claude-pr`, `codex-pr`, `cursor-pr`) takes a list in. pi has none: its key depends on
- * the provider it is set up for, so its environment is passed on as it is.
+ * The environment variable each agent's headless CLI reads its API key from. `codex exec`
+ * reads `CODEX_API_KEY` and ignores `OPENAI_API_KEY`. pi has none: its key depends on the
+ * provider it is set up for, so its environment is passed on as it is.
  */
 export const REPAIR_KEY_VARS: Readonly<Partial<Record<RepairAgent, string>>> = Object.freeze({
   claude: 'ANTHROPIC_API_KEY',
-  codex: 'OPENAI_API_KEY',
+  codex: 'CODEX_API_KEY',
   cursor: 'CURSOR_API_KEY',
 })
 
@@ -218,7 +218,10 @@ export function agentRepair(
         for (const k of keyed.passedOver) {
           opts.notice?.(passedOverNotice(agent, ring.variable, k.position, k.cause))
         }
-        if (keyed.exhausted || keyed.result === undefined) {
+        // Decide from this call's own last run, not from `exhausted`: a repair running beside
+        // this one may retire the key this one just succeeded with.
+        const lastRetired = keyed.passedOver.at(-1)?.position === keyed.position
+        if (keyed.result === undefined || lastRetired) {
           return { ok: false, note: `${agent}: ${noKeyLeft(ring)}` }
         }
         result = keyed.result
