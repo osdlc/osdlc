@@ -36,7 +36,7 @@ describe('assemblePrFacts', () => {
     const facts = assemblePrFacts(pr(), '/repo', runner)
     expect(facts.behind).toBe(3)
     expect(facts.ahead).toBe(5)
-    expect(calls[0]).toEqual(['rev-list', '--left-right', '--count', 'origin/main...origin/task/x'])
+    expect(calls[0]).toEqual(['rev-list', '--left-right', '--count', 'origin/main...origin/task/x', '--'])
   })
 
   test('a ref this checkout never fetched is unknown, not zero', () => {
