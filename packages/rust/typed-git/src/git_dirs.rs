@@ -456,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn a_git_file_without_a_gitfile_path_is_an_error_or_none() {
+    fn a_git_file_that_does_not_start_with_gitdir_is_an_error_or_none() {
         let fs = memory(&[("/w/.git", "not a link\n")], &[]);
         let error = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&fs)).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
