@@ -386,23 +386,18 @@ fn stays_current(slot: &Slot<'_>) -> bool {
 /// is a repeatable slot or a group member whose position already has a section. A
 /// repeatable slot's bounds are checked separately (repeat-count), and a missing member is
 /// `structure/section-missing`.
-fn is_skippable(slot: &Slot<'_>, slot_fill: &HashMap<usize, usize>) -> bool {
-    slot.optional
-        || (stays_current(slot) && slot_fill.get(&slot.spec_idx).copied().unwrap_or(0) > 0)
+fn is_skippable(slot: &Slot<'_>, slots: &[Slot<'_>], fills: &[usize]) -> bool {
+    slot.optional || (stays_current(slot) && position_filled(slots, fills, slot.spec_idx))
 }
 
-/// Records that the slot at `slot_idx` took a section: its position's count, and, for a
-/// group member, the member itself.
-fn fill(
-    slots: &[Slot<'_>],
-    slot_idx: usize,
-    slot_fill: &mut HashMap<usize, usize>,
-    filled_members: &mut HashSet<usize>,
-) {
-    *slot_fill.entry(slots[slot_idx].spec_idx).or_insert(0) += 1;
-    if slots[slot_idx].grouped {
-        filled_members.insert(slot_idx);
-    }
+/// True when the slot at spec index `at`, or any member of the `anyOrder` group there, has a
+/// section. A filled position acts like an optional slot when a section for a later slot
+/// arrives.
+fn position_filled(slots: &[Slot<'_>], fills: &[usize], at: usize) -> bool {
+    slots
+        .iter()
+        .zip(fills)
+        .any(|(s, &n)| s.spec_idx == at && n > 0)
 }
 
 /// Set while unknown sections have moved the strict walk past declared slots.
@@ -452,14 +447,9 @@ fn check_strict(
         .map(|(i, _)| (i, 0))
         .collect();
 
-    // How many document sections the slot, or the `anyOrder` group, at a spec index has
-    // consumed so far: a repeatable slot or a group stays on the cursor to absorb
-    // consecutive matching peers.
-    let mut slot_fill: HashMap<usize, usize> = HashMap::new();
-
-    // The group members (slot indexes) that have a section, so a repeat of one is only a
-    // duplicate.
-    let mut filled_members: HashSet<usize> = HashSet::new();
+    // How many sections each slot (by index in `slots`) has taken so far. A repeatable slot
+    // stays on the cursor while matching sections follow, so its count can exceed one.
+    let mut fills = vec![0usize; slots.len()];
 
     // The next declared section that fills a slot clears it.
     let mut detour: Option<Detour> = None;
@@ -499,7 +489,7 @@ fn check_strict(
             continue;
         }
         if let (Some(passed), Some(passed_idx)) = (passed, passed_idx) {
-            let fill_count = slot_fill.get(&passed.spec_idx).copied().unwrap_or(0);
+            let filled = position_filled(slots, &fills, passed.spec_idx);
             if let Some(early_idx) = jumped_by.get(&passed_idx).copied() {
                 let early = &nodes[early_idx];
                 out.push(ctx.finding(
@@ -517,10 +507,8 @@ fn check_strict(
                 ));
                 // One finding per early section, however many of the slots it passed arrive.
                 jumped_by.retain(|_, n| *n != early_idx);
-            } else if (passed.optional && fill_count == 0)
-                || (stays_current(passed)
-                    && fill_count > 0
-                    && !filled_members.contains(&passed_idx))
+            } else if (passed.optional && !filled)
+                || (stays_current(passed) && filled && !(passed.grouped && fills[passed_idx] > 0))
             {
                 out.push(ctx.finding(
                     FindingSpec::new(
@@ -577,7 +565,7 @@ fn check_strict(
             .iter()
             .position(|s| s.spec_idx == spec_idx && s.admits(&node.name));
         if let Some(matched) = matched {
-            fill(slots, matched, &mut slot_fill, &mut filled_members);
+            fills[matched] += 1;
             detour = None;
             // A repeatable slot or a group stays on the cursor to consume consecutive
             // matching peers.
@@ -596,7 +584,7 @@ fn check_strict(
             for (i, s) in slots.iter().enumerate() {
                 if s.spec_idx >= spec_idx
                     && s.spec_idx < later.spec_idx
-                    && !is_skippable(s, &slot_fill)
+                    && !is_skippable(s, slots, &fills)
                 {
                     jumped_by.entry(i).or_insert(doc_idx);
                 }
@@ -604,7 +592,7 @@ fn check_strict(
             // This section fills the later slot. As for the cursor slot, a repeatable one or
             // a group stays on the cursor for the next matching section, and any other is
             // done.
-            fill(slots, later_idx, &mut slot_fill, &mut filled_members);
+            fills[later_idx] += 1;
             detour = None;
             spec_idx = if stays_current(later) {
                 later.spec_idx
@@ -621,7 +609,7 @@ fn check_strict(
         if slots
             .iter()
             .filter(|s| s.spec_idx == spec_idx)
-            .all(|s| is_skippable(s, &slot_fill))
+            .all(|s| is_skippable(s, slots, &fills))
         {
             detour.get_or_insert(Detour {
                 from: spec_idx,

@@ -376,14 +376,9 @@ function checkStrict(
     if (unwrapSpec(s).inner.kind === 'gap') gapCount.set(i, 0)
   })
 
-  // How many sections the slot, or the `anyOrder` group, at `specIdx` has taken so far. A
-  // repeatable slot or a group stays current while matching sections follow, so its count can
-  // exceed one. Once filled, it acts like an optional slot when a section for a later slot
-  // arrives.
-  const slotFill = new Map<number, number>()
-
-  // The group members that have a section, so a repeat of one is only a duplicate.
-  const filledMembers = new Set<Slot>()
+  // How many sections each slot has taken so far. A repeatable slot stays current while
+  // matching sections follow, so its count can exceed one.
+  const fills = new Map<Slot, number>()
 
   /** True when the slot stays current after it takes a section: repeatable, or a group member. */
   function staysCurrent(slot: Slot): boolean {
@@ -392,8 +387,15 @@ function checkStrict(
 
   /** Records that `slot` took a section. */
   function fill(slot: Slot): void {
-    slotFill.set(slot.specIdx, (slotFill.get(slot.specIdx) ?? 0) + 1)
-    if (slot.grouped) filledMembers.add(slot)
+    fills.set(slot, (fills.get(slot) ?? 0) + 1)
+  }
+
+  /**
+   * True when the slot at `at`, or any member of the `anyOrder` group there, has a section. A
+   * filled position acts like an optional slot when a section for a later slot arrives.
+   */
+  function positionFilled(at: number): boolean {
+    return slots.some((s) => s.specIdx === at && (fills.get(s) ?? 0) > 0)
   }
 
   /** The first slot at or after `fromSpecIdx` that names `name`, or `null`. */
@@ -413,7 +415,7 @@ function checkStrict(
    * `structure/section-missing`.
    */
   function isSkippable(slot: Slot): boolean {
-    return slot.optional || (staysCurrent(slot) && (slotFill.get(slot.specIdx) ?? 0) > 0)
+    return slot.optional || (staysCurrent(slot) && positionFilled(slot.specIdx))
   }
 
   // Set while undeclared sections have moved the walk past declared slots: the specIdx they
@@ -454,7 +456,7 @@ function checkStrict(
       continue
     }
     if (passed !== undefined) {
-      const fillCount = slotFill.get(passed.specIdx) ?? 0
+      const filled = positionFilled(passed.specIdx)
       const early = jumpedBy.get(passed)
       if (early !== undefined) {
         out.push(
@@ -468,8 +470,8 @@ function checkStrict(
         // One finding per early section, however many of the slots it passed arrive.
         for (const [idx, n] of jumpedBy) if (n === early) jumpedBy.delete(idx)
       } else if (
-        (passed.optional && fillCount === 0) ||
-        (staysCurrent(passed) && fillCount > 0 && !filledMembers.has(passed))
+        (passed.optional && !filled) ||
+        (staysCurrent(passed) && filled && !(passed.grouped && (fills.get(passed) ?? 0) > 0))
       ) {
         out.push(
           ctx.finding({
@@ -511,8 +513,7 @@ function checkStrict(
     }
 
     // The current spec is a `section` or `oneOf` slot, or an `anyOrder` group of member slots.
-    const current = slots.filter((s) => s.specIdx === specIdx)
-    const matched = current.find((s) => s.names.includes(node.name))
+    const matched = slots.find((s) => s.specIdx === specIdx && s.names.includes(node.name))
     if (matched !== undefined) {
       fill(matched)
       detour = null
@@ -545,7 +546,7 @@ function checkStrict(
     // The current slot, or every member of the current group, is optional or already filled:
     // skip it and check the section again. Only an undeclared section gets here, so record where
     // its detour started.
-    if (current.every(isSkippable)) {
+    if (slots.every((s) => s.specIdx !== specIdx || isSkippable(s))) {
       detour ??= { from: specIdx, gap: null, taken: 0 }
       specIdx++
       continue
