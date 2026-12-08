@@ -18,9 +18,10 @@
  *
  * The text includes the paragraphs, list items, table cells, code blocks, block quotes and, for
  * `textRule` only, footnote definitions in `SectionNode.blocks`, each paragraph of a quote or
- * footnote on its own line. Footnote definitions sit at the end of the document, under its last
- * section, so a section's rule leaves them out. It does not include nested list items, heading text, HTML (such as a comment), thematic
- * breaks or link reference definitions. A `forbids` aimed at one of those finds nothing. "Whole
+ * footnote on its own line. Footnote definitions are usually written at the end of the document,
+ * which puts them in its last section, so a section's rule leaves them out. It does not include
+ * nested list items, heading text, HTML (such as a comment), thematic breaks or link reference
+ * definitions. A `forbids` aimed at one of those finds nothing. "Whole
  * document" means every section's blocks, including those under the H1.
  *
  * A `requires` entry whose bounds mean absence (`max: 0`, or `max < min`) is an error when the
@@ -97,8 +98,7 @@ class LineBuffer {
 
 /**
  * Places one block's text on its source lines. A footnote definition is placed only when
- * `footnotes` is set: definitions sit at the end of the document, under its last section, so only
- * a document-wide rule reads them.
+ * `footnotes` is set, which only a document-wide rule does (see the module doc).
  */
 function placeBlock(buf: LineBuffer, block: BlockNode, footnotes: boolean): void {
   switch (block.kind) {

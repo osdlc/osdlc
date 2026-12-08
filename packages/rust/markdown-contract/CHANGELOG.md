@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `SectionOpts::extra_blocks` (`ExtraBlocks::Ignore`, the default, or
   `ExtraBlocks::Error`; YAML `extraBlocks:` on a `section` or `oneOf` node)
   reports each block no content leaf reads as `structure/extra-block`, a new
-  finding id.
+  finding id. HTML, thematic breaks and footnote definitions are never extra.
 - `LeafSpec::label` and the builder `LeafSpec::labelled` select the block after
   a label paragraph; `labelled` panics with `contract/leaf-label` on a label
   that is empty once read. YAML `label:` on `table:`, `list:` and `code:` leaves.

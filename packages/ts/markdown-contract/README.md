@@ -129,8 +129,8 @@ The files in [`examples/`](./examples) run as tests and use every export.
   not. They read the text of paragraphs, list items, table cells, code
   blocks and block quotes, and `textRule` (the YAML `requires:` and
   `forbids:` on `body:`) reads footnote definitions too. Footnote definitions
-  sit at the end of the document, under its last section, so a section's
-  `requires` and `forbids` leave them out. None of them read nested list
+  are usually written at the end of the document, which puts them in its last
+  section, so a section's `requires` and `forbids` leave them out. None of them read nested list
   items, heading text, HTML, thematic breaks or link reference definitions,
   so a `forbids` aimed at those finds nothing.
 - **description**: guidance for authors. A finding carries the nearest

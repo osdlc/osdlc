@@ -33,7 +33,8 @@ returns findings, each with a finding id, a level and a line number.
   on a label that is empty once trimmed and its `:` removed, as the
   TypeScript builders throw `contract/leaf-label`. `extraBlocks: error` on a
   section (`SectionOpts::extra_blocks` set to `ExtraBlocks::Error`) reports
-  every other block as `structure/extra-block`. `orNone` on a list or table
+  every other block as `structure/extra-block`, except HTML, thematic breaks
+  and footnote definitions. `orNone` on a list or table
   leaf (`LeafSpec::or_none`, set with the builder of the same name) accepts a
   paragraph such as `None.` in place of the block. The builder panics on an
   empty list of words or a word that is empty once trimmed and its `.`
@@ -152,8 +153,9 @@ anchor checks the first block of a leaf kind, so a comment or a quote before
 a list does not hide it. `requires` and `forbids` read a quote's text as
 they read a paragraph's. `text_rule` (the YAML `requires:` and `forbids:` on
 `body:`) reads a footnote definition's text the same way; a section's
-`requires` and `forbids` leave footnote definitions out, since they sit at
-the end of the document, under its last section.
+`requires` and `forbids` leave footnote definitions out, since they are
+usually written at the end of the document, which puts them in its last
+section.
 
 A `List` block has a `marker` (`ListMarker`: the bullet `-`, `*`, `+`, or
 the delimiter `.`, `)`). Each `ListItem` has `text` (its paragraphs,

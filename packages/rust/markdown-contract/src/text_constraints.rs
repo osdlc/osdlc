@@ -5,8 +5,8 @@
 //! The text is rebuilt from the projected tree with every block (prose, list items,
 //! table cells, code, each paragraph of a quote) on its real source line, so a `forbids`
 //! hit reports its true line. [`text_rule`] also reads each paragraph of a footnote
-//! definition; the section rules do not, since footnote definitions sit at the end of the
-//! document, under its last section. HTML and thematic breaks are not matched. A
+//! definition; the section rules do not, since footnote definitions are usually written at the
+//! end of the document, which puts them in its last section. HTML and thematic breaks are not matched. A
 //! section scope's key is the heading's lowerCamelCase key; the document's is `"doc"`.
 //!
 //! A builder panics on an authoring error, as the TS builders throw: a `requires` entry
