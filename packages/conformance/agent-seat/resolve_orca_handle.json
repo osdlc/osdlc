@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.1",
+  "referenceVersion": "0.15.2",
   "sections": {
     "resolve_orca_handle": {
       "description": "`resolveOrcaHandle(runner, cwd, bound, harness)` over a scripted `orca terminal list`: the bound handle when still listed writable, else the one live writable agent (of the harness when given).",

@@ -45,7 +45,8 @@ import { homedir } from 'node:os'
 import { parse } from 'node:path'
 
 import { resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import { isRecord, isWithin, parseJsonOrNull, pidAlive, realResolve, which } from '../util.ts'
+import { isWithin, pidAlive, realResolve, which } from '../util.ts'
+import { isRecord, parseJsonOrNull } from '../json.ts'
 import { Git } from '@osdlc/typed-git'
 
 import {
@@ -63,7 +64,8 @@ import {
   type SendReceipt,
   type SendRequest,
 } from '../contract.ts'
-import { commandArgv, sessionViaTerminal } from '../harness.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandArgv } from '../command-line.ts'
 import {
   deepestContaining,
   readHostRegistry,

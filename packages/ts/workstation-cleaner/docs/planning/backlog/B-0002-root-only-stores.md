@@ -37,9 +37,8 @@ may need a second look before a descriptor relies on the field.
 - workstation-cleaner refuses to run `status`, `plan`, `clean` and `plugins` as root
   (exit 1); `config` still answers
   ([README, "Command line"](../../../README.md#command-line)).
-- A descriptor may set `system: true`. Once descriptors are built (phase 4 of
-  the plan), such a descriptor is accepted, so the reference can describe the
-  store, and skipped with a note
+- A descriptor may set `system: true`. Such a descriptor is accepted, so the
+  reference can describe the store, and skipped with a note
   ([system description](../../../../../../docs/architecture/host-cleaner-system.md),
   "The fields").
 

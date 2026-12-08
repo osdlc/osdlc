@@ -28,17 +28,19 @@ use osdlc_agent_call::cli::{
     parse_spec_text, resolve_call, strict_violations, substitute,
 };
 use osdlc_agent_call::{
-    AgentAdapter, AgentCallSpec, AgentName, BASELINE_ENV, BUILTIN_AGENTS, CLAUDE_HOOK_EVENTS,
-    CONVERSATION_SCHEMA, CallAgentError, CallOptions, CancelToken, CapabilityNote, ClassifyOptions,
-    ClaudeLaunchFlags, ClaudeSessionFlags, CommandOptions, Conversation, CursorAdapterOptions,
-    CustomAdapterOptions, EFFORT_LEVELS, FailureOutput, InteractiveError, InteractiveSpec,
-    ModelChoice, OpencodeAdapterOptions, OutputFormat, ParseOptions, PlanError, PluginSpec,
-    PromptVia, RawProcessOutput, RuleKind, TMP_TOKEN, TemplateAdapterOptions, TemplateError,
-    adapter_for, assistant_text, call_agent, child_env, classify_failure, claude_hook_settings,
+    AgentAdapter, AgentCallSpec, AgentName, AgentResult, BASELINE_ENV, BUILTIN_AGENTS,
+    CLAUDE_HOOK_EVENTS, CONVERSATION_SCHEMA, CallAgentError, CallError, CallErrorReason,
+    CallOptions, CancelToken, CapabilityNote, ClassifyOptions, ClaudeLaunchFlags,
+    ClaudeSessionFlags, CommandOptions, Conversation, CursorAdapterOptions, CustomAdapterOptions,
+    EFFORT_LEVELS, FailureOutput, InteractiveError, InteractiveSpec, KeyRing, ModelChoice,
+    OpencodeAdapterOptions, OutputFormat, ParseOptions, PlanError, PluginSpec, PromptVia,
+    RawProcessOutput, RuleKind, TMP_TOKEN, TemplateAdapterOptions, TemplateError, adapter_for,
+    assistant_text, call_agent, call_with_keys, child_env, classify_failure, claude_hook_settings,
     claude_plugin_argv, claude_resume_argv, claude_resume_flag, claude_session_argv,
     cursor_adapter, custom_adapter, env_policy_lines, has_interactive_argv, interactive_argv,
     map_cursor_tool, missing_path_reason, model_args, model_args_refusal, opencode_adapter,
-    parse_output, session_id_from_argv, template_adapter, template_refusal, tool_calls,
+    parse_key_list, parse_output, session_id_from_argv, template_adapter, template_refusal,
+    tool_calls,
 };
 use regex::Regex;
 use serde::Deserialize;
@@ -399,6 +401,37 @@ fn run(section: &str, input: &Value) -> Outcome {
             Ok(to_json(&session_id_from_argv(&text(input, "tool"), &argv)))
         }
 
+        "parse_key_list" => Ok(to_json(&parse_key_list(field(input, "value").as_str()))),
+
+        "key_ring" => {
+            let mut ring = KeyRing::new(text(input, "variable"), from(field(input, "keys")));
+            let mut spec = AgentCallSpec::new("x");
+            if let Some(env) = input.get("specEnv") {
+                spec.env = Some(from(env));
+            }
+            let calls: Vec<Vec<Value>> = from(field(input, "calls"));
+            let mut out = Vec::new();
+            for runs in calls {
+                let mut queue = runs.into_iter();
+                let mut envs = Vec::new();
+                let call = call_with_keys(&mut ring, &spec, |s| {
+                    envs.push(to_json(&s.env.clone().unwrap_or_default()));
+                    let run = queue.next().expect("a run the case did not list");
+                    Ok::<_, std::convert::Infallible>(fake_result(s, &run))
+                })
+                .expect("infallible");
+                out.push(json!({
+                    "envs": envs,
+                    "position": call.position,
+                    "passedOver": call.passed_over,
+                    "exhausted": call.exhausted,
+                    "ok": call.result.as_ref().map(|r| r.ok),
+                    "lastCause": call.result.as_ref().and_then(|r| r.error.as_ref()).and_then(|e| e.cause.as_ref()),
+                }));
+            }
+            Ok(Value::Array(out))
+        }
+
         "claude_helpers" => Ok(match text(input, "op").as_str() {
             "sessionArgv" => to_json(&claude_session_argv(&from::<ClaudeLaunchFlags>(field(
                 input, "flags",
@@ -623,10 +656,12 @@ const SECTIONS: &[&str] = &[
     "env_policy_lines",
     "explain_text",
     "interactive_argv",
+    "key_ring",
     "missing_path",
     "model_args",
     "output_cap",
     "parse_inputs",
+    "parse_key_list",
     "parse_output",
     "parse_result",
     "plan",
@@ -639,6 +674,29 @@ const SECTIONS: &[&str] = &[
     "template_refusal",
     "to_conversation",
 ];
+
+/// A run's result as `call_with_keys` reads it: success (`null`), a failure
+/// with no cause (`"failed"`), or a failure with the given `FailureCause`.
+fn fake_result(spec: &AgentCallSpec, run: &Value) -> AgentResult {
+    let planned = adapter_for(AgentName::Claude, CommandOptions::default())
+        .plan(spec)
+        .expect("plans");
+    let error = (!run.is_null()).then(|| CallError {
+        reason: CallErrorReason::NonzeroExit,
+        detail: "x".into(),
+        cause: run.is_object().then(|| from(run)),
+    });
+    AgentResult {
+        output: Default::default(),
+        ok: error.is_none(),
+        exit_code: Some(i32::from(error.is_some())),
+        duration_ms: 0,
+        error,
+        planned,
+        raw: RawProcessOutput::default(),
+        conversation: None,
+    }
+}
 
 fn hex(text: &str) -> Vec<u8> {
     (0..text.len())

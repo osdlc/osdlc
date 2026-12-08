@@ -39,3 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `conversation_id`, as in `@osdlc/agent-call` 0.18. It is the id a harness
   gives its own resumable thread, which `claude --session-id` presets. The
   crate moves to 0.18.0 with it.
+- `parse_key_list`, `KeyRing` and `call_with_keys`, as `@osdlc/agent-call`
+  0.19's `parseKeyList`, `KeyRing` and `callWithKeys`: several API keys for one
+  environment variable, tried in order. A run that fails with cause `auth` or
+  `quota` retires its key for the ring's life and runs again with the next
+  key; any other result is returned as it is. `call_with_keys` takes the run
+  as a closure, so a host passes `call_agent` with its own options.
+  Experimental. The crate moves to 0.19.0 with it.

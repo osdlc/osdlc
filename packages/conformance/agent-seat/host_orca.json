@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.1",
+  "referenceVersion": "0.15.2",
   "sections": {
     "host_orca": {
       "description": "The Orca host over a scripted `orca`: creating a terminal (registering the repo and retrying once when Orca does not know the worktree, switching to it unless `focus: false`, remembering the session's handle), sending to the one live writable agent (or the remembered handle, retried once when stale) with Orca's acks, finding and listing (re-listing a truncated page with `--limit`), focus, and close and interrupt only on a resolved terminal; and no binary. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
@@ -93,6 +93,38 @@
                 "cwd": "/work/app"
               }
             }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "terminal refuses an empty argv",
+          "input": {
+            "script": [],
+            "steps": [
+              {
+                "part": "terminal",
+                "args": {
+                  "cwd": "/work/app",
+                  "argv": [],
+                  "title": "shell",
+                  "sessionId": "pr 7"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "error": {
+                  "kind": "empty_argv",
+                  "message": "empty argv"
+                }
+              }
+            ],
+            "calls": [],
+            "files": {}
           },
           "platforms": [
             "unix"
@@ -1782,6 +1814,92 @@
                     "alive": true,
                     "lastOutputAt": "2026-01-01T00:00:00.000Z",
                     "handle": "term_3",
+                    "title": null,
+                    "sessionId": null
+                  }
+                ]
+              }
+            ],
+            "calls": [
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              },
+              {
+                "bin": "orca",
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--limit",
+                  "3",
+                  "--json"
+                ],
+                "cwd": "/work/app",
+                "timeoutMs": 30000
+              }
+            ],
+            "files": {}
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "find keeps the first page when the re-list is no listing",
+          "input": {
+            "script": [
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"agentIdentity\":\"claude\",\"writable\":true,\"lastOutputAt\":1767225600000}],\"truncated\":true,\"totalCount\":3}}"
+              },
+              {
+                "argv": [
+                  "terminal",
+                  "list",
+                  "--worktree",
+                  "path:/work/app",
+                  "--limit",
+                  "3",
+                  "--json"
+                ],
+                "stdout": "{\"ok\":false,\"error\":{\"code\":\"internal\",\"message\":\"x\"}}"
+              }
+            ],
+            "steps": [
+              {
+                "part": "find",
+                "args": {
+                  "cwd": "/work/app"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "steps": [
+              {
+                "value": [
+                  {
+                    "cwd": "/work/app",
+                    "harness": "claude",
+                    "alive": true,
+                    "lastOutputAt": "2026-01-01T00:00:00.000Z",
+                    "handle": "term_1",
                     "title": null,
                     "sessionId": null
                   }

@@ -1,7 +1,7 @@
 {
   "family": "agent-call",
   "reference": "ts",
-  "referenceVersion": "0.18.0",
+  "referenceVersion": "0.19.0",
   "sections": {
     "model_args": {
       "description": "modelArgsRefusal and modelArgs for each tool and choice: `argv` is `null` when the choice is refused.",

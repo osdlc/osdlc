@@ -153,6 +153,7 @@ their names.
 | `models.ts` | `osdlc_agent_call::models`: `EFFORT_LEVELS`, `EffortLevel` |
 | `interactive.ts` | `interactive_argv`, `has_interactive_argv`, `claude_session_argv`, `claude_resume_argv`, `claude_hook_settings`, `CLAUDE_HOOK_EVENTS`, `claude_plugin_argv`, `claude_resume_flag` |
 | `session-argv.ts` | `session_id_from_argv` |
+| `keys.ts` | `parse_key_list`, `KeyRing`, `call_with_keys`, `KeyedCall`, `RetiredKey`, `RetireCause` |
 | `cli/*.ts` | `osdlc_agent_call::cli` (feature `cli`) and the `agent-call` binary |
 
 The failure reasons are `CallErrorReason`, a `#[non_exhaustive]` enum with
@@ -207,6 +208,10 @@ unix.
   Case-insensitive matching folds by Unicode rules.
 - deepseek resolves relative `context.dirs` with POSIX path rules on every
   platform.
+- `call_with_keys` takes the run as a closure returning `Result`, so an `Err`
+  from it stops the call and is returned as it is, as a rejection is in
+  TypeScript. `parse_key_list` takes `Option<&str>` where TypeScript takes
+  `string | null | undefined`.
 - `claude_resume_argv` takes a typed spec, so the TypeScript checks of a
   wrongly typed argument have no counterpart.
 - On a platform without unix signals the cursor lock treats every recorded
@@ -231,7 +236,8 @@ The crate stays on 0.x and is numbered with its TypeScript twin. A breaking
 change ships only in a new 0.x minor release, with a CHANGELOG entry. The
 items the TypeScript README calls experimental (`model_args`,
 `template_adapter`, `classify_failure`, `parse_output`, `interactive_argv`,
-the claude helpers and `session_id_from_argv`) are experimental here too and may change in any
+the claude helpers, `session_id_from_argv` and the key ring: `parse_key_list`,
+`KeyRing`, `call_with_keys` and their types) are experimental here too and may change in any
 minor release. `osdlc_agent_call::__conformance` is hidden, not part of the API,
 and may change in any release.
 
