@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.21.0]
+## [0.22.0]
 
 First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
 
@@ -31,6 +31,9 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
   `ReviewThread::comments_truncated`, labels past 100, a paged query that stops
   early.
 - `Actor::login` ends in `[bot]` exactly for a bot.
+- An `api` endpoint is filled from the target alone: `{branch}`, and gh's
+  older `:owner`, `:repo` and `:branch`, are refused, since gh would fill them
+  from the clone.
 - A call about a repository is refused unless the target names one.
 - `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
   old for the call.

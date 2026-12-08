@@ -71,8 +71,8 @@ export interface AsyncGhRepoOptions extends AsyncGhOptions {
  * repository, and optionally to one host. The two constructor forms, `repo`
  * and `hostname` work as on `Gh`: `new AsyncGh(cwd, options?)` runs in
  * `cwd`, and `new AsyncGh({ repo, hostname?, runner? })` runs each call in
- * `process.cwd()`, read when the call is made. As on `Gh`, `raw`,
- * `rawChecked` and an `api` endpoint's `{branch}` still read that directory.
+ * `process.cwd()`, read when the call is made. As on `Gh`, `raw` and
+ * `rawChecked` still read that directory.
  */
 export class AsyncGh {
   readonly repo: string | undefined

@@ -201,14 +201,29 @@ function hostEnv(target: GhTarget | undefined): Record<string, string> | undefin
 }
 
 /**
+ * A placeholder gh fills from the clone: `{owner}`, `{repo}` or `{branch}`,
+ * or the older `:owner`, `:repo` or `:branch` where no letter, digit or `_`
+ * follows.
+ */
+const GH_PLACEHOLDER = /\{(?:owner|repo|branch)\}|:(?:owner|repo|branch)(?![A-Za-z0-9_])/
+
+/**
  * `endpoint` with `{owner}` and `{repo}` filled from the target. With no
- * target repo they are left for gh to fill from the clone.
+ * target repo they are left for gh to fill from the clone. With one, any
+ * placeholder gh would still fill from the clone throws `RangeError`.
  */
 function fillRepo(endpoint: string, target: GhTarget | undefined): string {
   checkTarget(target)
   if (target?.repo === undefined) return endpoint
   const [owner, name] = target.repo.split('/') as [string, string]
-  return endpoint.replaceAll('{owner}', owner).replaceAll('{repo}', name)
+  const filled = endpoint.replaceAll('{owner}', owner).replaceAll('{repo}', name)
+  const left = GH_PLACEHOLDER.exec(filled)?.[0]
+  if (left !== undefined) {
+    throw new RangeError(
+      `api endpoint: gh would fill ${left} from the clone, not from ${target.repo}; write its value into the endpoint`,
+    )
+  }
+  return filled
 }
 
 /**
@@ -614,9 +629,9 @@ export interface ApiOptions {
 /**
  * `gh api [-i] [-H If-None-Match: …] <endpoint>`: a GET against the REST API. `{owner}` and
  * `{repo}` placeholders in the endpoint are filled from the target's repo, or by gh from the
- * cwd's repo when the target names none. gh fills `{branch}` from the cwd's checked-out branch
- * whatever the target, so it reads the working directory even on a client built from `repo`.
- * Unchecked. Failure is a value (`ok: false`), so a caller can tell a 304
+ * cwd's repo when the target names none. With a target repo, a placeholder gh would still fill
+ * from the cwd's clone throws `RangeError`: `{branch}`, or gh's older `:owner`, `:repo` and
+ * `:branch`. Write the branch into the endpoint. Unchecked. Failure is a value (`ok: false`), so a caller can tell a 304
  * from an outage.
  */
 export function api(

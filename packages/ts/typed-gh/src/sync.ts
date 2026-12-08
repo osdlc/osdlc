@@ -89,10 +89,9 @@ export interface GhRepoOptions extends GhOptions {
  * directory. Each call runs in `process.cwd()`, read when the call is made,
  * because a runner needs a directory. No typed verb depends on it: each one
  * names `repo`, and the host-only verbs (`repoList`, `searchPrs`) read no
- * clone. Two escape hatches do: `raw` and `rawChecked` add no `--repo`, and
- * an `api` endpoint's `{branch}` is filled by gh from the directory's
- * checkout. `repo` is required in this form, so `new Gh({})` does not
- * typecheck and throws `TypeError`.
+ * clone. The escape hatches do: `raw` and `rawChecked` add no `--repo`.
+ * `repo` is required in this form, so `new Gh({})` does not typecheck and
+ * throws `TypeError`.
  *
  * With `hostname`, every call goes to that GitHub host. An invalid `repo` or
  * `hostname` throws `RangeError`.

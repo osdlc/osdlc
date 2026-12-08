@@ -201,8 +201,7 @@ without `repo` gh reads the repository from the clone there.
 not typecheck and throw `TypeError`, so a client that reads a clone always
 says which one. Its calls run in `process.cwd()`, read when each call is made.
 No typed verb depends on that directory, but `raw` and `rawChecked` add no
-`--repo`, and gh fills an `api` endpoint's `{branch}` from that directory's
-checkout, so add `--repo` to a raw call or use `.at(dir)`. `gh.cwd` is that
+`--repo`, so add `--repo` to a raw call or use `.at(dir)`. `gh.cwd` is that
 directory, a `string` in both forms. `AsyncGh` takes the same two forms.
 
 ```ts
@@ -544,6 +543,9 @@ Pass `etag` for a conditional request (`If-None-Match`. A 304 comes back as
 `status: 304, body: null`). Or pass `includeHeaders: true` to read status and ETag
 without one. If `gh` prints more than one header block, the last one is read. `{owner}` and
 `{repo}` in the endpoint come from the client's repo, or are filled in by gh from the clone.
+On a client with a repo, an endpoint holding a placeholder gh would still fill from the clone
+throws `RangeError`: `{branch}`, or gh's older `:owner`, `:repo` and `:branch`. Write the
+branch into the endpoint.
 
 ## Reading every page
 

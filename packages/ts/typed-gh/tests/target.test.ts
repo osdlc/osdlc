@@ -108,6 +108,25 @@ describe('a target on an api verb', () => {
 
   test('without a target, gh fills the placeholders', () => {
     expect(api('repos/{owner}/{repo}/pulls').argv).toEqual(['api', 'repos/{owner}/{repo}/pulls'])
+    expect(api('repos/:owner/:repo/branches/{branch}').argv).toEqual([
+      'api',
+      'repos/:owner/:repo/branches/{branch}',
+    ])
+  })
+
+  test('with a target repo, a placeholder gh would fill from the clone throws', () => {
+    for (const [endpoint, left, repo] of [
+      ['repos/{owner}/{repo}/branches/{branch}', '{branch}', 'acme/widgets'],
+      ['repos/:owner/:repo/branches', ':owner', 'acme/widgets'],
+      ['repos/acme/widgets/branches/:branch', ':branch', 'acme/widgets'],
+      // The filled name would read as a placeholder.
+      ['repos/acme/x/compare/main...y:{repo}', ':repo', 'acme/repo'],
+    ] as const) {
+      expect(() => api(endpoint, {}, { repo })).toThrow(`gh would fill ${left} from the clone`)
+    }
+    for (const fine of ['repos/acme/x/compare/main...y:branches', 'repos/acme/x/{sha}']) {
+      expect(api(fine, {}, TARGET).argv.at(-1)).toBe(fine)
+    }
   })
 
   test('issueCommentEdit and createReview fill the endpoint', () => {

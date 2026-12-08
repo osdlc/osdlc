@@ -97,6 +97,11 @@ so.
   about a repository is refused without `with_repo`. With no host, gh asks
   `GH_HOST`, else its default host, whatever host the clone is on. `repo_view`
   gives the clone's repository and its host.
+- Write the branch into an `api` endpoint. `{owner}` and `{repo}` are filled
+  from the target, but `{branch}`, and gh's older `:owner`, `:repo` and
+  `:branch`, are refused: gh would fill them from the clone.
+- A paged GraphQL query pages one connection. A nested one, inside a list,
+  must fit in one page, or the read fails and names it.
 - Bind the runner to an absolute path to gh
   (`command_seam::which_absolute`) when the working directory is a checkout of
   content you do not trust: `SpawnRunner::new("gh")` searches `PATH` from that
