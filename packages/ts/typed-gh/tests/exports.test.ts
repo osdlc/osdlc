@@ -39,6 +39,7 @@ const FUNCTIONS = [
   'normalizeAuthorLogin',
   'openPrsForBranch',
   'ownerRepoSlug',
+  'parseJsonPages',
   'parseOwnerRepo',
   'parsePrRef',
   'parsePrUrl',

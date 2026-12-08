@@ -35,6 +35,8 @@ A decision is named for its topic, not numbered. Each has a `state`.
 - [GraphQL partial answers and page cap](decisions/graphql-partial-and-page-cap.md):
   `partial: true` reads `{ data, errors }` per page; no `maxPages`, callers page
   themselves
+- [Join the pages here](decisions/join-pages-here.md): paged reads pass no
+  `--slurp`, so older gh works
 - [Runtimes and package contents](decisions/runtimes-and-package-contents.md)
 - [First version and API](decisions/first-version-and-api.md): first version
   0.5.0, API signed off

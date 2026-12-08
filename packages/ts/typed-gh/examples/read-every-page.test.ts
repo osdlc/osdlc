@@ -13,6 +13,7 @@ import {
   Gh,
   graphql,
   nodesAt,
+  parseJsonPages,
   prMerge,
   prView,
   type CommandRunner,
@@ -30,7 +31,8 @@ const answering = (stdout: string): CommandRunner => ({
 })
 
 test('every branch, across REST pages', () => {
-  const pages = JSON.stringify([[{ name: 'main' }], [{ name: 'release' }]])
+  // gh prints one response after another.
+  const pages = '[{"name":"main"}][{"name":"release"}]'
   const gh = new Gh('/repo', { runner: answering(pages), repo: 'acme/widgets' })
 
   const res = gh.api('repos/{owner}/{repo}/branches', { paginate: true })
@@ -39,11 +41,22 @@ test('every branch, across REST pages', () => {
   expect(res.body).toEqual([{ name: 'main' }, { name: 'release' }])
 })
 
+test('the pages of a call you run yourself', () => {
+  // For `gh api --paginate` through `raw`. A REST list's items are the flat values.
+  const run = new Gh('/repo', { runner: answering('[1,2][3]') }).raw([
+    'api',
+    '--paginate',
+    'repos/{owner}/{repo}/branches',
+  ])
+
+  expect(parseJsonPages(run.stdout)?.flat()).toEqual([1, 2, 3])
+})
+
 test('every label, across GraphQL pages', () => {
   const page = (names: string[]) => ({
     data: { repository: { labels: { nodes: names.map((name) => ({ name })) } } },
   })
-  const stdout = JSON.stringify([page(['bug']), page(['docs'])])
+  const stdout = JSON.stringify(page(['bug'])) + JSON.stringify(page(['docs']))
   const gh = new Gh('/repo', { runner: answering(stdout) })
   const query = `query($owner: String!, $name: String!, $endCursor: String) {
     repository(owner: $owner, name: $name) {

@@ -27,6 +27,31 @@ const tried = (result: CommandResult): GhFailure => {
   return r.error
 }
 
+suite('a gh that is too old for the call', () => {
+  // The first lines gh itself prints, recorded from 2.4.0.
+  test.each([
+    'unknown flag: --slurp\n\nUsage:  gh api <endpoint> [flags]',
+    "unknown shorthand flag: 'z' in -z\n\nUsage:  gh api <endpoint> [flags]",
+    'unknown command "update-branch" for "gh pr"\n\nUsage:  gh pr <command> [flags]',
+    'Unknown JSON field: "headRefOid"\nAvailable fields:\n  additions',
+  ])('says so: %j', (stderr) => {
+    const failure = tried(fail(stderr))
+    expect(failure.kind).toBe('exit')
+    expect(failure.message).toBe(
+      'gh does not have a flag, command or field this call needs: it may be too old.',
+    )
+    expect(failure.hint).toContain('gh --version')
+    expect(failure.detail).toContain(stderr.split('\n')[0])
+  })
+
+  test('the words in the middle of a line, or on stdout, are not that', () => {
+    expect(tried(fail('GraphQL: unknown command in a title')).message).not.toContain('too old')
+    expect(
+      tried({ exitCode: 1, stdout: 'unknown flag: --x', stderr: 'boom' }).message,
+    ).not.toContain('too old')
+  })
+})
+
 suite('stderr patterns', () => {
   const cases: Array<[string, CommandResult, GhFailureKind, string, string | undefined]> = [
     [

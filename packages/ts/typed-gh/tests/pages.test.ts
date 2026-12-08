@@ -1,5 +1,5 @@
 /**
- * Reading every page: `api` with `paginate`, `graphql` (whole and partial),
+ * Reading every page: `parseJsonPages`, `api` with `paginate`, `graphql` (whole and partial),
  * `nodesAt`, and the `readOnly` flag every verb carries.
  */
 
@@ -14,6 +14,7 @@ import {
   fromTarget,
   graphql,
   nodesAt,
+  parseJsonPages,
   type CommandResult,
   type GhVerb,
   type GraphqlOptions,
@@ -28,20 +29,132 @@ const out = (body: unknown): CommandResult => ({
   stderr: '',
 })
 
+/** What `gh api --paginate` prints: each response after the last, with nothing between. */
+const printed = (...pages: unknown[]): string => pages.map((p) => JSON.stringify(p)).join('')
+
+const paged = (...pages: unknown[]): CommandResult => ({
+  exitCode: 0,
+  stdout: printed(...pages),
+  stderr: '',
+})
+
+const stdoutOnly = (stdout: string, exitCode = 0): CommandResult => ({
+  exitCode,
+  stdout,
+  stderr: '',
+})
+
+describe('parseJsonPages', () => {
+  test('reads values printed one after another', () => {
+    expect(parseJsonPages('[1][2]')).toEqual([[1], [2]])
+    expect(parseJsonPages('{"a":1}{"a":2}')).toEqual([{ a: 1 }, { a: 2 }])
+    expect(parseJsonPages('[\n  1\n]\n[\n  2\n]\n')).toEqual([[1], [2]])
+    expect(parseJsonPages(' [] ')).toEqual([[]])
+  })
+
+  test('brackets, braces, quotes and backslashes inside strings are not boundaries', () => {
+    const pages = [
+      [{ s: 'a][b', t: '"]' }],
+      [{ s: 'c}{d', t: '\\' }],
+      [{ '}{': '] [ \\"}{', u: '] é 😀' }],
+    ]
+    expect(parseJsonPages(printed(...pages))).toEqual(pages)
+    expect(parseJsonPages(printed({ k: '}{' }, { k: '][' }))).toEqual([{ k: '}{' }, { k: '][' }])
+  })
+
+  // Recorded from gh 2.45.0 to 2.103.3, which splice REST array pages on the bytes.
+  test.each([
+    ['[{"s":"a][b"},{"s":"c}{d"}]', [{ s: 'a][b' }, { s: 'c}{d' }]],
+    ['[1 ,2]', [1, 2]], // an empty middle page
+    ['[ ]', []], // every page empty
+    ['[1  ]', [1]], // empty last pages
+    ['[,1]', [1]], // an empty first page
+    ['[ ,1,2]', [1, 2]], // two empty first pages
+    // Pages that end in a newline defeat gh's splice. api.github.com's do not.
+    ['[\n  1\n]\n,\n  2\n]\n', null],
+  ])('newer gh: %j', (stdout, items) => {
+    expect(parseJsonPages(stdout)?.flat() ?? null).toEqual(items)
+  })
+
+  test('a comma is dropped only where gh leaves one, never inside a string or deeper', () => {
+    expect(parseJsonPages('["[,1]"]')).toEqual([['[,1]']])
+    expect(parseJsonPages('[[,1]]')).toBeNull()
+    expect(parseJsonPages('[1,,2]')).toBeNull()
+    expect(parseJsonPages('[,,1]')).toBeNull()
+  })
+
+  test('a value that is no object or array is read only as the last', () => {
+    expect(parseJsonPages('"a"')).toEqual(['a'])
+    expect(parseJsonPages('[1] 2')).toEqual([[1], 2])
+    expect(parseJsonPages('1[2]')).toBeNull()
+  })
+
+  test.each([
+    '',
+    '  \n',
+    'not json',
+    '[1][2',
+    '{"a":"}"',
+    '[1]]',
+    '[1}[2]',
+    '[1,2{"message":"Server Error"}', // newer gh, a failure after some pages
+  ])('null for %j', (stdout) => {
+    expect(parseJsonPages(stdout)).toBeNull()
+  })
+
+  test('reads many large pages', () => {
+    const page = [{ body: ']['.repeat(50_000) }]
+    expect(parseJsonPages(printed(page, page, page))).toHaveLength(3)
+  })
+})
+
 describe('api with paginate', () => {
-  test('asks for every page, slurped', () => {
+  test('asks for every page, without --slurp', () => {
     expect(api('repos/o/r/branches', { paginate: true }).argv).toEqual([
       'api',
       '--paginate',
-      '--slurp',
       'repos/o/r/branches',
     ])
   })
 
   test('joins pages of arrays into one array', () => {
-    const res = api('x', { paginate: true }).parse(out([[1, 2], [3]]))
+    const res = api('x', { paginate: true }).parse(paged([1, 2], [3]))
     expect(res.body).toEqual([1, 2, 3])
     expect(res.ok).toBe(true)
+  })
+
+  test("reads the one array newer gh splices as it reads older gh's pages", () => {
+    const res = api('x', { paginate: true }).parse(stdoutOnly('[,"][","}{"]'))
+    expect(res).toMatchObject({ ok: true, body: ['][', '}{'], malformed: false })
+  })
+
+  test('a failure after some pages keeps them where gh printed them whole', () => {
+    const error = { message: 'Server Error' }
+    const verb = api('x', { paginate: true })
+    // Older gh: each response whole.
+    expect(verb.parse(stdoutOnly(printed([1, 2], error), 1))).toMatchObject({
+      ok: false,
+      body: [[1, 2], error],
+      message: null,
+      malformed: false,
+    })
+    // Newer gh leaves the array open.
+    expect(verb.parse(stdoutOnly('[1,2{"message":"Server Error"}', 1))).toMatchObject({
+      ok: false,
+      body: null,
+      malformed: true,
+    })
+    // A failure on the first page.
+    expect(verb.parse(stdoutOnly('{"message":"Not Found"}', 1))).toMatchObject({
+      ok: false,
+      body: [{ message: 'Not Found' }],
+      message: null,
+    })
+  })
+
+  test('output flagged incomplete is not read: it could end between two pages', () => {
+    const res = api('x', { paginate: true }).parse({ ...paged([1]), outputIncomplete: true })
+    expect(res).toMatchObject({ body: null, malformed: true })
   })
 
   test('keeps pages of objects as a list of pages', () => {
@@ -49,7 +162,8 @@ describe('api with paginate', () => {
       { total_count: 2, items: [1] },
       { total_count: 2, items: [2] },
     ]
-    expect(api('x', { paginate: true }).parse(out(pages)).body).toEqual(pages)
+    expect(api('x', { paginate: true }).parse(paged(...pages)).body).toEqual(pages)
+    expect(api('x', { paginate: true }).parse(paged(pages[0])).body).toEqual([pages[0]])
   })
 
   test('cannot be combined with headers or an etag', () => {
@@ -131,8 +245,9 @@ describe('graphql', () => {
     expect(() => graphql('query { a }', forged)).toThrow(RangeError)
   })
 
-  test('paginate slurps the pages and needs $endCursor', () => {
-    expect(graphql(Q, {}, { paginate: true }).argv.slice(2, 4)).toEqual(['--paginate', '--slurp'])
+  test('paginate asks for every page, without --slurp, and needs $endCursor', () => {
+    expect(graphql(Q, {}, { paginate: true }).argv).toContain('--paginate')
+    expect(graphql(Q, {}, { paginate: true }).argv).not.toContain('--slurp')
     expect(() => graphql('query { a }', {}, { paginate: true })).toThrow(RangeError)
   })
 
@@ -166,36 +281,45 @@ describe('graphql', () => {
 
   test("returns each page's data", () => {
     expect(graphql('query { a }').parse(out({ data: { a: 1 } }))).toEqual([{ a: 1 }])
-    const pages = [{ data: { a: 1 } }, { data: { a: 2 } }]
-    expect(graphql(Q, {}, { paginate: true }).parse(out(pages))).toEqual([{ a: 1 }, { a: 2 }])
+    const pages = [{ data: { a: '}{' } }, { data: { a: '][' } }]
+    const verb = graphql(Q, {}, { paginate: true })
+    expect(verb.parse(paged(...pages))).toEqual([{ a: '}{' }, { a: '][' }])
+    expect(verb.parse({ ...paged(...pages), outputIncomplete: true })).toBeNull()
   })
 
   test('null on a failed, unparseable or partial result', () => {
     const verb = graphql(Q, {}, { paginate: true })
     expect(verb.parse({ exitCode: 1, stdout: '', stderr: '' })).toBeNull()
     expect(verb.parse({ exitCode: 0, stdout: 'not json', stderr: '' })).toBeNull()
-    expect(verb.parse(out({ data: {} }))).toBeNull()
+    expect(verb.parse(out([{ data: {} }]))).toBeNull()
     expect(
-      verb.parse(out([{ data: { a: 1 } }, { errors: [{ message: 'x' }], data: null }])),
+      verb.parse(paged({ data: { a: 1 } }, { errors: [{ message: 'x' }], data: null })),
     ).toBeNull()
     expect(
-      verb.parse(out([{ data: { a: 1 } }, { errors: [{ message: 'x' }], data: { a: 2 } }])),
+      verb.parse(paged({ data: { a: 1 } }, { errors: [{ message: 'x' }], data: { a: 2 } })),
     ).toBeNull()
-    expect(verb.parse(out([{ data: { a: 1 } }, {}]))).toBeNull()
-    expect(verb.parse(out([{ data: { a: 1 } }, null]))).toBeNull()
-    expect(verb.parse(out([{ data: { a: 1 }, errors: [] }]))).toEqual([{ a: 1 }])
+    expect(verb.parse(paged({ data: { a: 1 } }, {}))).toBeNull()
+    expect(verb.parse(paged({ data: { a: 1 } }, null))).toBeNull()
+    expect(verb.parse(paged({ data: { a: 1 }, errors: [] }))).toEqual([{ a: 1 }])
   })
 })
 
 /**
  * What gh prints for a GraphQL response with `errors`: the body on stdout,
- * `gh: <messages>` on stderr, and exit 1. With `--paginate --slurp`, the pages
- * up to and including the one with errors, as an array.
+ * `gh: <messages>` on stderr, and exit 1. With `--paginate`, the pages up to
+ * and including the one with errors, one after another.
  */
 const ghErrored = (body: unknown, message = 'Could not resolve'): CommandResult => ({
   exitCode: 1,
   stdout: JSON.stringify(body),
   stderr: `gh: ${message}\n`,
+})
+
+/** {@link ghErrored} for a paginated run. */
+const ghErroredAt = (...pages: unknown[]): CommandResult => ({
+  exitCode: 1,
+  stdout: printed(...pages),
+  stderr: 'gh: Could not resolve\n',
 })
 
 /** An aliased batch where `b` was deleted: `b` is null and one error names it. */
@@ -254,18 +378,20 @@ describe('graphql with partial', () => {
 
   test('any other non-zero exit is a failure, even with output', () => {
     const verb = graphql(Q, {}, { paginate: true, partial: true })
-    const twoWholePages = JSON.stringify([{ data: { a: 1 } }, { data: { a: 2 } }])
+    const twoWholePages = printed({ data: { a: 1 } }, { data: { a: 2 } })
     const cases: CommandResult[] = [
       { exitCode: 1, stdout: '', stderr: 'gh: HTTP 401' },
-      // A network error before the first page: gh closes an empty slurp.
-      { exitCode: 1, stdout: '[]', stderr: 'dial tcp: no such host' },
+      // A network error before the first page.
+      { exitCode: 1, stdout: '', stderr: 'dial tcp: no such host' },
+      // An HTTP error page after a whole one.
+      ghErroredAt({ data: { a: 1 } }, { message: 'Server Error' }),
       // A network error on page 3, after two whole pages.
       { exitCode: 1, stdout: twoWholePages, stderr: 'dial tcp: no such host' },
       // An HTTP error body with no data.
-      ghErrored([{ message: 'Bad credentials' }], 'Bad credentials (HTTP 401)'),
+      ghErrored({ message: 'Bad credentials' }, 'Bad credentials (HTTP 401)'),
       // Errors about the whole query: no data to read.
-      ghErrored([{ data: null, errors: [{ type: 'RATE_LIMITED', message: 'rate' }] }]),
-      ghErrored([{ errors: [{ message: 'syntax' }] }]),
+      ghErrored({ data: null, errors: [{ type: 'RATE_LIMITED', message: 'rate' }] }),
+      ghErrored({ errors: [{ message: 'syntax' }] }),
     ]
     for (const r of cases) {
       expect(verb.absent?.(r)).toBe(false)
@@ -276,12 +402,12 @@ describe('graphql with partial', () => {
   test('null when the output does not parse or a page has no data object', () => {
     const verb = graphql(Q, {}, { paginate: true, partial: true })
     expect(verb.parse({ exitCode: 0, stdout: 'not json', stderr: '' })).toBeNull()
-    expect(verb.parse(out({ data: { a: 1 } }))).toBeNull()
-    expect(verb.parse(out([{ data: { a: 1 } }, null]))).toBeNull()
-    expect(verb.parse(out([{ data: { a: 1 } }, {}]))).toBeNull()
-    expect(verb.parse(out([{ data: { a: 1 } }, { data: 'x' }]))).toBeNull()
+    expect(verb.parse(out([{ data: { a: 1 } }]))).toBeNull()
+    expect(verb.parse(paged({ data: { a: 1 } }, null))).toBeNull()
+    expect(verb.parse(paged({ data: { a: 1 } }, {}))).toBeNull()
+    expect(verb.parse(paged({ data: { a: 1 } }, { data: 'x' }))).toBeNull()
     const noData = [{ data: { a: 1 } }, { data: null, errors: [{ message: 'x' }] }]
-    expect(verb.parse(out(noData))).toBeNull()
+    expect(verb.parse(paged(...noData))).toBeNull()
   })
 
   test('paginate keeps every page, the last one partial', () => {
@@ -293,7 +419,7 @@ describe('graphql with partial', () => {
       data: { repo: { prs: { pageInfo: { hasNextPage: false }, nodes: [null] } } },
       errors: [{ message: 'gone', path: ['repo', 'prs', 'nodes', 0] }],
     }
-    const pages = verb.parse(ghErrored([first, last]))
+    const pages = verb.parse(ghErroredAt(first, last))
     expect(pages).toHaveLength(2)
     expect(pages?.[0]?.errors).toEqual([])
     expect(pages?.[1]?.errors).toEqual([
@@ -307,11 +433,11 @@ describe('graphql with partial', () => {
       data: { repo: { prs: { pageInfo: { hasNextPage: true, endCursor: 'c2' }, nodes: [null] } } },
       errors: [{ message: 'gone', path: ['repo', 'prs', 'nodes', 0] }],
     }
-    expect(verb.absent?.(ghErrored([stopped]))).toBe(false)
-    expect(verb.parse(ghErrored([stopped]))).toBeNull()
+    expect(verb.absent?.(ghErroredAt(stopped))).toBe(false)
+    expect(verb.parse(ghErroredAt(stopped))).toBeNull()
     // A next page named anywhere in the page counts, even inside a list.
     const nested = { data: { x: [{ pageInfo: { hasNextPage: true } }] }, errors: [{}] }
-    expect(verb.parse(ghErrored([nested]))).toBeNull()
+    expect(verb.parse(ghErroredAt(nested))).toBeNull()
   })
 
   test('without paginate, a next page is the caller to follow, not a short answer', () => {
@@ -501,13 +627,13 @@ describe('nodesAt with partial', () => {
   test('reads the pages of a partial graphql call', () => {
     const verb = graphql('query($endCursor: String) { a }', {}, { paginate: true, partial: true })
     const pages = verb.parse(
-      ghErrored([
+      ghErroredAt(
         { data: { repo: { prs: { pageInfo: { hasNextPage: true }, nodes: [1] } } } },
         {
           data: { repo: { prs: { pageInfo: { hasNextPage: false }, nodes: [2, null] } } },
           errors: [gone],
         },
-      ]),
+      ),
     )
     expect(nodesAt(pages, ['repo', 'prs'], partial)).toEqual({
       nodes: [1, 2, null],

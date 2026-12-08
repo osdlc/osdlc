@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.21.0]
+
+First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
+
+### Added
+
+- `Gh`, a client that runs `gh` through a `command_seam::CommandRunner`, with a
+  target repository and host, a deadline over many calls, and colour and
+  prompts turned off.
+- `verbs`: each call as data, with its command line and the reading of its
+  output.
+- Reads: `pr_view`, `pr_check_rollup`, `open_prs_for_branch`, `pr_commits`,
+  `pr_reviews`, `pr_review_threads`, `issue_comments`, `repo_view`,
+  `repo_owner` and `current_login`.
+- Writes: `issue_comment_create`, `issue_comment_edit` and
+  `commit_status_create`.
+- `api`, `api_paginate`, `api_write`, `graphql`, `graphql_paginate` and `raw`
+  for other calls.
+  Paged reads pass `gh api --paginate` and not `--slurp`, and
+  `parse_json_pages` reads what gh prints.
+- Reads that may be incomplete say so or fail: `Listing::truncated`,
+  `ReviewThread::comments_truncated`, labels past 100, a paged query that stops
+  early.
+- `Actor::login` ends in `[bot]` exactly for a bot.
+- A call about a repository is refused unless the target names one.
+- `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
+  old for the call.
+- The typed calls need no gh newer than 2.4.0: `pr_view` and
+  `pr_check_rollup` read over `gh api graphql`.

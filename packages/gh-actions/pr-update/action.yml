@@ -14,12 +14,15 @@ inputs:
     required: true
   anthropic-api-key:
     description: >-
-      API key for the claude repair agent. Empty means no repair: a conflict
-      the built-in resolvers cannot clear is reported and left for a person.
+      API key for the claude repair agent, or several separated by commas,
+      spaces or newlines, as the claude-pr action takes them. They are tried in
+      order: one that is rejected or out of credit is passed over for the rest
+      of the run. Empty means no repair: a conflict the built-in resolvers
+      cannot clear is reported and left for a person.
     default: ""
   pr-update-version:
     description: Exact @osdlc/pr-update version to run.
-    default: 0.9.9
+    default: 0.21.0
   pr:
     description: >-
       One PR number. Updates only that PR, ignores the skip label and the draft

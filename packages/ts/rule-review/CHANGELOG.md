@@ -1,5 +1,12 @@
 # @osdlc/rule-review
 
+## 0.4.18
+
+### Patch Changes
+
+- Updated dependencies [c2736a4]
+  - @osdlc/agent-call@0.19.0
+
 ## 0.4.17
 
 ### Patch Changes
