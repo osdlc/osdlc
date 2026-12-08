@@ -83,11 +83,11 @@ import {
   checkClone,
   claimCloneLock,
   claimsToBeClone,
-  cloneRoot,
   cloneFolders,
   cloneLockHeld,
   cloneLockPath,
   loadMirrorSetting,
+  treeOwnerProblem,
   type CloneState,
 } from './mirror.ts'
 import { realOr } from './real-path.ts'
@@ -803,12 +803,20 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
     }
     const clone = claimsToBeClone(owner.common)
     const foreign = (reason: string): { left: Left } => ({ left: { skip: 'foreign', reason } })
-    if (clone) {
-      const state = cloneState(cloneRoot(owner.common), owner.common, owned, group)
-      if (state !== 'clone') {
-        const why = state === 'missing' ? 'it is gone' : state.foreign
-        return foreign(`its owner ${owner.common} is not a clone pr-update may change: ${why}`)
-      }
+    // A claimed clone must be a sound clone of the clone directory walked. A git directory that
+    // makes no claim is not held to a located checkout's rule (`plain`): a run worktree is made
+    // only in a checkout a run served, the project root among them, and the person's git runs
+    // there anyway.
+    const problem = treeOwnerProblem(owner.common, {
+      dir: at.mirrorDir,
+      plain: false,
+      owned,
+      group,
+    })
+    if (problem !== null) {
+      // What cannot be read fails the worktree, as reading it would.
+      if (problem.readError !== undefined) throw problem.readError
+      return foreign(`its owner ${problem.reason}`)
     }
     const entry = worktreeAt(gitAt(owner.common, opts.git).worktrees(), m.path)
     if (entry === undefined) {
@@ -841,11 +849,14 @@ export function pruneMirror(opts: PruneOptions): PruneReport {
   /**
    * Whether the owner of the worktree at `path` lists it on a scratch branch: then it is a run's,
    * and a record that names it is not its own. One whose owner cannot be read is not: it stays.
+   * Nor is one whose owner `treeOwnerProblem` refuses, with no git run there: it stays too.
    */
   const listedOnScratch = (path: string): boolean => {
     try {
       const owner = worktreeOwner(path)
       if (owner === null || isGone(owner.common)) return false
+      const ownerCheck = { dir: at.mirrorDir, plain: true, owned, group }
+      if (treeOwnerProblem(owner.common, ownerCheck) !== null) return false
       return isScratchBranch(
         worktreeAt(gitAt(owner.common, opts.git).worktrees(), path)?.branch ?? null,
       )
