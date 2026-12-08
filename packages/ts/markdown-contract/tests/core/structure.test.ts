@@ -718,6 +718,28 @@ describe('anyOrder groups', () => {
     expect(found(strict(true), 'A', 'B', 'C', 'W1', 'X', 'W2', 'Z')).toEqual([])
   })
 
+  test('an undeclared section between required members stays in the group when a gap follows it', () => {
+    const withGap = (allowUnknown: boolean, g = gap()) =>
+      contract({
+        body: sections({ order: 'strict', allowUnknown }, [
+          section('S0'),
+          anyOrder(['A', 'B']),
+          g,
+          section('S2'),
+        ]),
+      })
+    expect(found(withGap(false), 'S0', 'A', 'X', 'B', 'S2')).toEqual([
+      ['structure/section-unknown', 'X', 9],
+    ])
+    // The gap does not take the section, so it is not counted against the gap's bound.
+    expect(found(withGap(false, gap({ max: 0 })), 'S0', 'A', 'X', 'B', 'S2')).toEqual([
+      ['structure/section-unknown', 'X', 9],
+    ])
+    expect(found(withGap(true), 'S0', 'A', 'X', 'B', 'S2')).toEqual([])
+    // Once every required member has a section, the gap takes what follows.
+    expect(found(withGap(false), 'S0', 'A', 'B', 'X', 'S2')).toEqual([])
+  })
+
   test('under recognized-relative order the group keeps its place among the other sections', () => {
     const c = contract({
       body: sections({ order: 'recognized-relative' }, [

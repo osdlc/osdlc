@@ -60,7 +60,11 @@ hint.
   slots, so an undeclared section between two members is handled as it is
   between two adjacent sections: with `allowUnknown: false` and no `gap()`
   there, it is `structure/section-unknown`. With `allowUnknown: true` it is
-  allowed.
+  allowed. A `gap()` after the group takes undeclared sections only once
+  each required member has a section. An undeclared section that comes
+  before a required member stays at the group, as it would before a
+  required section declared ahead of the gap, so it is
+  `structure/section-unknown` and the gap does not count it.
 
 ## Typed model
 

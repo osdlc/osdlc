@@ -346,8 +346,8 @@ function checkRecognizedRelative(
  *     way is recorded against it. When a section for one of those slots arrives later, the
  *     early section is out of order and gets `structure/section-order`. A passed slot that
  *     never arrives is only `structure/section-missing`.
- *   - An undeclared section skips optional and filled repeatable slots, and is counted toward a
- *     gap it reaches. Where a required slot or the end stops it, it gets
+ *   - An undeclared section skips optional and filled repeatable slots, and a group once each
+ *     required member has a section, and is counted toward a gap it reaches. Where a required slot or the end stops it, it gets
  *     `structure/section-unknown` under `allowUnknown: false`.
  *   - A declared section for a slot that undeclared sections skipped, before any declared
  *     section fills a slot, sends the walk back to where they started. Under
@@ -416,6 +416,15 @@ function checkStrict(
    */
   function isSkippable(slot: Slot): boolean {
     return slot.optional || (staysCurrent(slot) && positionFilled(slot.specIdx))
+  }
+
+  /**
+   * True when an undeclared section may pass `slot`: the slot is optional, or it is a repeatable
+   * slot or a group member that has a section of its own. A group with a required member still
+   * unfilled holds an undeclared section, as adjacent required slots would.
+   */
+  function undeclaredMayPass(slot: Slot): boolean {
+    return slot.optional || (staysCurrent(slot) && (fills.get(slot) ?? 0) > 0)
   }
 
   // Set while undeclared sections have moved the walk past declared slots: the specIdx they
@@ -546,7 +555,7 @@ function checkStrict(
     // The current slot, or every member of the current group, is optional or already filled:
     // skip it and check the section again. Only an undeclared section gets here, so record where
     // its detour started.
-    if (slots.every((s) => s.specIdx !== specIdx || isSkippable(s))) {
+    if (slots.every((s) => s.specIdx !== specIdx || undeclaredMayPass(s))) {
       detour ??= { from: specIdx, gap: null, taken: 0 }
       specIdx++
       continue

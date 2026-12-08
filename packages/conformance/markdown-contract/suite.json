@@ -2084,6 +2084,50 @@
           }
         },
         {
+          "name": "41b-any-order-before-gap.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41b — An undeclared section between required members, with a gap after the group  (TS fixture: 41b-any-order-before-gap.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - gap: {}\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Risks\n\n- A stale entry serves a wrong output.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41b-any-order-before-gap.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41b — An undeclared section between required members, with a gap after the group  (TS fixture: 41b-any-order-before-gap.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - gap: {}\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Risks\n\n- A stale entry serves a wrong output.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-unknown",
+                "level": "error",
+                "line": 9,
+                "section": "Notes"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41c-any-order-before-bounded-gap.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41c — An undeclared section between required members, with a gap that admits none  (TS fixture: 41c-any-order-before-bounded-gap.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - gap:\n        max: 0\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Risks\n\n- A stale entry serves a wrong output.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-unknown",
+                "level": "error",
+                "line": 9,
+                "section": "Notes"
+              }
+            ]
+          }
+        },
+        {
           "name": "45-leaf-skips-other-blocks.pass.md",
           "input": {
             "contract": "mcVersion: 2\nkind: contract\n# fixture: v45 — A leaf skips quotes, HTML and breaks  (TS fixture: 45-leaf-skips-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Tasks\n      content:\n        list:\n          minItems: 1\n          items: checkbox\n",

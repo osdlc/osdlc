@@ -4,7 +4,7 @@
 // fixtures: description→hint and minContains/maxContains. v29–v38 pin a second H1,
 // repeated-section content, frontmatter YAML errors and lines, structure and leaf hints, a
 // null-first type union, and code-block values and lines. v39–v40b pin strict order around
-// unknown and optional sections. v41–v41a pin `anyOrder` groups. v45–v48 pin the blocks no
+// unknown and optional sections. v41–v41c pin `anyOrder` groups. v45–v48 pin the blocks no
 // leaf can name: a leaf skips them, text checks read quotes and footnotes, and they carry no
 // anchor. v50–v50a pin `extraBlocks`, v51–v51a `orNone`, v52–v52a leaves selected by `label`.
 import type { ValidationFixture } from '../../harness.js'
@@ -35,6 +35,8 @@ import v40a from './40a-strict-order-missing-not-order.js'
 import v40b from './40b-strict-order-leading-optional.js'
 import v41 from './41-any-order-strict.js'
 import v41a from './41a-any-order-recognized-relative.js'
+import v41b from './41b-any-order-before-gap.js'
+import v41c from './41c-any-order-before-bounded-gap.js'
 import v45 from './45-leaf-skips-other-blocks.js'
 import v46 from './46-text-forbids-in-quote.js'
 import v47 from './47-text-requires-quote-or-footnote.js'
@@ -74,6 +76,8 @@ export const validationFixtures: ValidationFixture[] = [
   v40b,
   v41,
   v41a,
+  v41b,
+  v41c,
   v45,
   v46,
   v47,

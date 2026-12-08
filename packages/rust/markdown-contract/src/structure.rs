@@ -390,6 +390,13 @@ fn is_skippable(slot: &Slot<'_>, slots: &[Slot<'_>], fills: &[usize]) -> bool {
     slot.optional || (stays_current(slot) && position_filled(slots, fills, slot.spec_idx))
 }
 
+/// True when an unknown section may pass `slot`: the slot is optional, or it is a repeatable
+/// slot or a group member that has a section of its own. A group with a required member
+/// still unfilled holds an unknown section, as adjacent required slots would.
+fn unknown_may_pass(slot: &Slot<'_>, fills: usize) -> bool {
+    slot.optional || (stays_current(slot) && fills > 0)
+}
+
 /// True when the slot at spec index `at`, or any member of the `anyOrder` group there, has a
 /// section. A filled position acts like an optional slot when a section for a later slot
 /// arrives.
@@ -417,8 +424,8 @@ struct Detour {
 ///     the way is recorded against it. When a section for one of those slots arrives later,
 ///     the early section is out of order and gets `structure/section-order`. A passed slot
 ///     that never arrives is only `structure/section-missing`.
-///   - An unknown section skips optional and filled repeatable slots, and is counted toward
-///     a gap it reaches. Where a required slot or the end stops it, it gets
+///   - An unknown section skips optional and filled repeatable slots, and a group once each
+///     required member has a section, and is counted toward a gap it reaches. Where a required slot or the end stops it, it gets
 ///     `structure/section-unknown` under `allow_unknown: false`.
 ///   - A declared section for a slot that unknown sections skipped, before any declared
 ///     section fills a slot, sends the walk back to where they started. Under
@@ -603,13 +610,14 @@ fn check_strict(
             continue;
         }
 
-        // The cursor slot, or every member of the cursor group, is optional (or a satisfied
-        // repeatable slot or group) and unmatched → skip it. Only an unknown section gets
-        // here, so record where its detour started.
+        // The cursor slot, or every member of the cursor group, is optional or already
+        // filled → skip it. Only an unknown section gets here, so record where its detour
+        // started.
         if slots
             .iter()
-            .filter(|s| s.spec_idx == spec_idx)
-            .all(|s| is_skippable(s, slots, &fills))
+            .zip(&fills)
+            .filter(|(s, _)| s.spec_idx == spec_idx)
+            .all(|(s, &n)| unknown_may_pass(s, n))
         {
             detour.get_or_insert(Detour {
                 from: spec_idx,
@@ -1833,6 +1841,40 @@ mod tests {
         );
         assert_eq!(
             found(&strict_group(true), &["A", "B", "C", "W1", "X", "W2", "Z"]),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn any_order_unknown_between_required_members_stays_in_the_group_before_a_gap() {
+        let with_gap = |allow_unknown: bool, g: Spec| {
+            body(
+                LevelOpts {
+                    order: Order::Strict,
+                    allow_unknown,
+                },
+                vec![
+                    section("S0"),
+                    any_order(vec![section("A"), section("B")]),
+                    g,
+                    section("S2"),
+                ],
+            )
+        };
+        let headings = ["S0", "A", "X", "B", "S2"];
+        assert_eq!(
+            found(&with_gap(false, gap()), &headings),
+            vec![finding("structure/section-unknown", "X", Some(9))]
+        );
+        // The gap does not take the section, so it is not counted against the gap's bound.
+        assert_eq!(
+            found(&with_gap(false, gap_bounds(None, Some(0))), &headings),
+            vec![finding("structure/section-unknown", "X", Some(9))]
+        );
+        assert_eq!(found(&with_gap(true, gap()), &headings), vec![]);
+        // Once every required member has a section, the gap takes what follows.
+        assert_eq!(
+            found(&with_gap(false, gap()), &["S0", "A", "B", "X", "S2"]),
             vec![]
         );
     }
