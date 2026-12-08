@@ -32,6 +32,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./herdr-app": {
+      "types": "./dist/hosts/herdr-app-argv.d.ts",
+      "default": "./dist/hosts/herdr-app-argv.js"
+    },
+    "./orca": {
+      "types": "./dist/hosts/orca-argv.d.ts",
+      "default": "./dist/hosts/orca-argv.js"
     }
   },
   "files": [

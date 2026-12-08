@@ -19,14 +19,8 @@ import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { failureText, ran, resolveRunner, type CommandRunner } from '@osdlc/command-seam'
-import {
-  ensureDir,
-  isRecord,
-  nonEmptyString,
-  parseJsonOrNull,
-  readJsonOrNull,
-  writeJsonAtomic,
-} from '../util.ts'
+import { ensureDir, readJsonOrNull, writeJsonAtomic } from '../util.ts'
+import { isRecord, nonEmptyString, parseJsonOrNull } from '../json.ts'
 
 import type {
   CommandRequest,
@@ -50,7 +44,8 @@ import {
   quietRun,
   supportsPlatform,
 } from '../contract.ts'
-import { commandArgv, sessionViaTerminal } from '../harness.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandArgv } from '../command-line.ts'
 import { registryDirOf, type HostStateOptions } from './registry.ts'
 import { boundPane, recallSessionPane, rememberSessionPane } from './session-panes.ts'
 
