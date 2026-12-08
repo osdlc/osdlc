@@ -1,6 +1,5 @@
 //! Linked worktrees: `worktree list`, `add`, `remove`, `move`, `unlock` and
-//! `prune`, and the create, health-check and discard helpers the crate's
-//! earlier `worktree` module offered.
+//! `prune`, and the create, health-check and discard helpers.
 //!
 //! [`worktrees`] is the example of a version-gated verb: it needs
 //! [`GitFeature::WorktreeListZ`] and falls back to the newline form.

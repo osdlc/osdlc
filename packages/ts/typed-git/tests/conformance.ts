@@ -348,7 +348,7 @@ interface ClientInput {
   env?: Record<string, string | null>
   config?: [string, string][]
   timeoutMs?: number
-  /** A pinned git version; `null` leaves it unpinned, so a gated verb probes. Default `2.50.1`. */
+  /** A pinned git version; `null` leaves it unpinned, so a gated verb probes. Default {@link DEFAULT_GIT_VERSION}. */
   gitVersion?: string | null
 }
 

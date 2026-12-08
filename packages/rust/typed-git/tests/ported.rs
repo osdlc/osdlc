@@ -1,4 +1,5 @@
-//! The verbs ported from the TypeScript twin, on real git.
+//! History, repository-path, config, write, worktree and submodule verbs,
+//! `resolve_git_dirs` and `diff --no-index`, on real git.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -910,8 +910,6 @@ fn option_like_revs_are_refused_and_write_no_file() {
     assert_eq!(git.log(&LogOptions::new().format("%s")).unwrap(), "first\n");
 }
 
-// ── from the earlier free-function suite ────────────────────────────────────
-
 const BODY: &str = "line one\nline two\nline three\nline four\nline five\nline six\n";
 
 fn find<'a>(entries: &'a [typed_git::DiffEntry], path: &str) -> &'a typed_git::DiffEntry {

@@ -6,9 +6,9 @@ import { CASE_KEYS, SECTION_NAMES, readSections, run } from './conformance.ts'
  * Runs the typed-git conformance suite, `packages/conformance/typed-git/`
  * (`verb_refs.json`, `url_parse_remote_url.json` and so on), the cases this
  * package and the Rust `typed-git` crate must agree on. `conformance.ts`
- * holds the runner, which also writes the suite's expected values. The
- * suite is split into one file per section, and its sections must be
- * exactly the ones this package runs.
+ * holds the runner, which also gives the expected values
+ * `conformance-write.ts` writes. The suite is split into one file per
+ * section, and its sections must be exactly the ones this package runs.
  */
 
 const files = readSections()

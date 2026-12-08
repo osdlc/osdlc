@@ -95,7 +95,9 @@
 //! 4. **Test it**: a `FakeRunner` unit test in the area file for the argv,
 //!    the absence codes and each parse edge case, and a test on real git in
 //!    `tests/` (use `typed_git::testing` fixtures). Port the twin's tests
-//!    for the verb.
+//!    for the verb. Its conformance cases are written on the TypeScript side
+//!    (`packages/conformance/typed-git/README.md`); `tests/conformance.rs`
+//!    needs an arm in `dispatch` for each method they name.
 //! 5. **Document it**: add the method to the README's verb table, with its
 //!    git command and its absence.
 

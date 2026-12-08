@@ -1,5 +1,5 @@
 //! The write, integration, worktree and submodule verbs on real git, in
-//! throwaway repositories. Ported from the TypeScript twin's
+//! throwaway repositories. The TypeScript twin's cases for them are in
 //! `integration.test.ts`, `verb-options.test.ts` and `client.test.ts`.
 
 use std::fs;
@@ -230,7 +230,8 @@ fn commit_only_reads_paths_literally_and_takes_an_author() {
 
 #[test]
 fn add_all_then_commit_takes_untracked_files_too() {
-    // The twin's `commitAll`, composed: `add --all`, `commit`, HEAD's sha.
+    // `commit_all` as docs/guide/from-typescript.md composes it: `add --all`,
+    // `commit`, HEAD's sha.
     let fx = repo();
     let git = fx.git();
     fx.commit("first", &[("a.md", "a\n")]).unwrap();

@@ -161,7 +161,6 @@ const URLS = [
   'https://git.sr.ht/~acme/widgets',
   'mailto:acme@example.com',
   'not a url',
-  // From the Rust crate's former tests/url_parity.rs.
   'github:acme/widgets#v1',
   'gitlab:group/sub/repo',
   'bitbucket:team/repo',
@@ -273,7 +272,6 @@ const REPO_REFS: [string, string?][] = [
   ['acme/widgets#-x'],
   ['  acme/widgets  '],
   ['Acme/Widgets'],
-  // From the Rust crate's former tests/url_parity.rs.
   ['https://github.com/acme/widgets.git'],
   ['git@github.com:acme/widgets.git'],
   ['ssh://git@github.com/acme/widgets.git'],
@@ -319,7 +317,6 @@ const READ_REMOTES: [string, Record<string, string>?][] = [
   ['git@work:acme/widgets.git', { work: 'GitHub.COM' }],
   ['git@github.com:acme/widgets.git', { 'github.com': 'elsewhere.example' }],
   ['/srv/git/widgets.git', { work: 'github.com' }],
-  // From the Rust crate's former tests/url_parity.rs.
   [
     'git@github-work:acme/widgets.git',
     {

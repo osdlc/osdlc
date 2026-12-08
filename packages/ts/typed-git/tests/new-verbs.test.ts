@@ -1,5 +1,5 @@
 /**
- * The 0.25 verbs: `hashObjectFile` and the empty-tree ids, `configAdd`,
+ * `hashObjectFile` and the empty-tree ids, `configAdd`,
  * `configGetRegexp`, `configUnsetAll`, `worktreeLock`, `worktreePrune` with
  * `dryRun`, `revListCount`, `reflog`, `log` with `patch`, `checkoutIndex`,
  * `pull`, clone `noCheckout`, `maintenanceRun`, `submoduleSync`,

@@ -103,8 +103,7 @@ export async function resolveDiscovery(
 async function gitFiles(root: string, git: AsyncCommandRunner): Promise<string[]> {
   // Throws rather than returning `[]`. This runs only after
   // {@link gitAvailable} returned true, so a failure means a broken
-  // repository, and "no files" would report every tool as absent. `-z`
-  // because without it git quotes any path with a space or a non-ASCII byte.
+  // repository, and "no files" would report every tool as absent.
   return discoveryGit(root, git).lsFiles({ cached: true, others: true, excludeStandard: true })
 }
 

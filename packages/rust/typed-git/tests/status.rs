@@ -340,8 +340,8 @@ fn a_callers_literal_pathspecs_reach_status_and_magic_does_not_survive_them() {
 
 #[test]
 fn add_intent_to_add_reads_each_path_literally_under_literal_pathspecs() {
-    // The twin's `addIntent`: `add --intent-to-add` with
-    // `GIT_LITERAL_PATHSPECS=1`, which Rust composes per call.
+    // `add_intent` as docs/guide/from-typescript.md composes it:
+    // `add --intent-to-add` with `GIT_LITERAL_PATHSPECS=1` set per call.
     let repo = fixture();
     repo.commit("c1", &[("keep", "k\n")]).unwrap();
     write(repo.dir(), "*.md", "star\n");

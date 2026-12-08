@@ -1,5 +1,5 @@
 //! The installed git: where the clients' default runner finds git and which
-//! version it reports, the crate's earlier `info` module as one function.
+//! version it reports.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

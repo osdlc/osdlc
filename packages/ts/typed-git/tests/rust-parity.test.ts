@@ -1,5 +1,5 @@
 /**
- * Behaviour aligned with the Rust twin in 0.25: `--` after a revision in
+ * Behaviour shared with the Rust twin: `--` after a revision in
  * `show` and `checkout`, `mergeBase`'s error-line guard, output a verb cannot
  * read throwing rather than reading as `NaN` or a dropped path,
  * `commitOnly`, and the remotes composites' early refusal and git failure.

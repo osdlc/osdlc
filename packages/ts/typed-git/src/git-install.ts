@@ -1,7 +1,4 @@
-/**
- * The installed git: where it is and which version it reports. The port of
- * the Rust crate's `info::get` and `info::available`.
- */
+/** The installed git: where it is and which version it reports. */
 
 import { spawnRunner, which } from '@osdlc/command-seam'
 

@@ -2751,7 +2751,8 @@ function ntfsReadsAsDotGitmodules(name: string): boolean {
  * `/`- or NUL-bearing name, a name git reads as `.git`, a `.gitmodules` that
  * is not a file, an unknown mode, a sha that is not a full sha, and a type
  * that does not match the mode. `git mktree` writes most of these, but
- * `git fsck --strict` reports them. D-03 lists the NTFS and HFS+ spellings.
+ * `git fsck --strict` reports them. `docs/planning/decisions/D-03-plumbing-verbs.md`
+ * lists the NTFS and HFS+ spellings.
  *
  * Every sha must name an object already in the store, of the entry's type,
  * except a submodule (`160000`) commit, which git does not check; otherwise
@@ -4702,7 +4703,7 @@ export function literalPathspecs<O extends { env?: GitEnv | undefined }>(opts: O
   return { ...opts, env: { ...opts.env, GIT_LITERAL_PATHSPECS: '1' } }
 }
 
-// ── objects, config, worktrees, history and remotes (0.25) ───────────────────
+// ── objects, config, worktrees, history and remotes ─────────────────────────
 
 /** The empty tree's id in a SHA-1 repository. */
 export const EMPTY_TREE_SHA1 = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'

@@ -2147,7 +2147,7 @@ mod tests {
         g.add(&["-f", "a.ts"], &AddOptions::new()).unwrap();
         let every = AddOptions::new().all(true).update(true).intent_to_add(true);
         g.add(&["b.ts"], &every).unwrap();
-        // The twin's addIntent: `add --intent-to-add` with literal pathspecs.
+        // `add_intent` as docs/guide/from-typescript.md composes it.
         let literal = CallOptions::new().env("GIT_LITERAL_PATHSPECS", "1");
         g.with_call(&literal)
             .add(&["a.ts", "b.ts"], &AddOptions::new().intent_to_add(true))
