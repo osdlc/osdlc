@@ -12,12 +12,13 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 
-import { Git, resolveGitDirs, type GitDirsFs } from '../src/index.ts'
+import { Git, nodeGitDirsFs, resolveGitDirs, type GitDirsFs } from '../src/index.ts'
 import { makeGitFixture, type GitFixture } from '../src/testing.ts'
 
 const cleanups: (() => void)[] = []
@@ -190,6 +191,26 @@ describe('resolveGitDirs with its own reads', () => {
     }
     expect(() => resolveGitDirs('/w', { fs })).toThrow('EACCES')
   })
+
+  // A symbolic-link loop fails with ELOOP even as root, unlike a mode bit.
+  test.skipIf(process.platform === 'win32')(
+    'the default fs reports a symbolic-link loop rather than a missing path',
+    () => {
+      const dir = tempDir('typed-git-dirs-')
+      const loop = join(dir, 'loop')
+      symlinkSync(loop, loop)
+      expect(() => nodeGitDirsFs.realpath(loop)).toThrow(expect.objectContaining({ code: 'ELOOP' }))
+      expect(nodeGitDirsFs.realpath(join(dir, 'missing'))).toBeNull()
+      expect(nodeGitDirsFs.realpath(join(dir, 'missing', 'below'))).toBeNull()
+
+      // A record whose back-link cannot be resolved throws: it is not one that names another tree.
+      const fx = fixture()
+      const wt = join(dir, 'wt')
+      fx.git.worktreeAdd(wt, { detach: true })
+      writeFileSync(join(resolveGitDirs(wt)!.gitDir, 'gitdir'), `${join(loop, '.git')}\n`)
+      expect(() => resolveGitDirs(wt)).toThrow(expect.objectContaining({ code: 'ELOOP' }))
+    },
+  )
 
   // Root reads through any mode, and Windows has no mode bits.
   const canDeny = process.platform !== 'win32' && process.getuid?.() !== 0

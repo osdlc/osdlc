@@ -101,8 +101,8 @@ impl GitDirsFs for ContextFs<'_> {
         Ok(self.0.exists(&as_str(p)))
     }
 
-    fn realpath(&self, p: &Path) -> Option<PathBuf> {
-        self.0.realpath(&as_str(p)).map(PathBuf::from)
+    fn realpath(&self, p: &Path) -> io::Result<Option<PathBuf>> {
+        Ok(self.0.realpath(&as_str(p)).map(PathBuf::from))
     }
 }
 

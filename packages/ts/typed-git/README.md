@@ -1516,8 +1516,9 @@ A `.git` file with no `gitdir:` line throws, or gives `null` with
 directory, inferred from the record's path (`commonDirSource: "inferred"`).
 `fs` takes the four reads it makes (`readText`, `isDirectory`, `exists`,
 `realpath`) for a caller with its own file access; the default,
-`nodeGitDirsFs`, reports a missing file as `null` and throws any other read
-error. When git can run, `Git#gitDir()` and `Git#gitCommonDir()` give git's
+`nodeGitDirsFs`, reports a missing path as `null` (or `false`) and throws
+any other error, `realpath`'s included: a back-link that is a symbolic-link
+loop throws rather than reading as one that names another tree. When git can run, `Git#gitDir()` and `Git#gitCommonDir()` give git's
 own answer, `GIT_DIR` and `core.worktree` included.
 [Finding git directories without git](docs/guide/git-dirs-without-git.md)
 shows how the answer covers the usual hand-written readers.

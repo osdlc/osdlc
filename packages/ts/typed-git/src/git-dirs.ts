@@ -37,7 +37,12 @@ export interface GitDirsFs {
   isDirectory(path: string): boolean
   /** True when anything is at `path`, following a symbolic link. */
   exists(path: string): boolean
-  /** The real path, or `null` when it does not resolve. */
+  /**
+   * The real path, or `null` when nothing is at `path` (or a parent is not a
+   * folder). Any other error, such as a symbolic-link loop (`ELOOP`) or a
+   * permission error, should throw: a path that cannot be resolved is not
+   * one that is missing.
+   */
   realpath(path: string): string | null
 }
 
@@ -121,7 +126,10 @@ function orWhenMissing<T>(read: () => T, missing: T): T {
   }
 }
 
-/** Node's synchronous `fs`, with a missing path as `null` or `false`. */
+/**
+ * Node's synchronous `fs`, with a missing path (`ENOENT`, `ENOTDIR`) as
+ * `null` or `false`. Any other error, such as `ELOOP` or `EACCES`, throws.
+ */
 export const nodeGitDirsFs: GitDirsFs = {
   readText: (path) => orWhenMissing<string | null>(() => readFileSync(path, 'utf8'), null),
   isDirectory: (path) => orWhenMissing(() => statSync(path).isDirectory(), false),
@@ -130,13 +138,7 @@ export const nodeGitDirsFs: GitDirsFs = {
       statSync(path)
       return true
     }, false),
-  realpath(path) {
-    try {
-      return realpathSync.native(path)
-    } catch {
-      return null
-    }
-  },
+  realpath: (path) => orWhenMissing<string | null>(() => realpathSync.native(path), null),
 }
 
 /**

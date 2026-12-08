@@ -1606,9 +1606,9 @@ impl GitDirsFs for VirtualFs {
     fn exists(&self, path: &Path) -> io::Result<bool> {
         Ok(self.found(&self.real(path)))
     }
-    fn realpath(&self, path: &Path) -> Option<PathBuf> {
+    fn realpath(&self, path: &Path) -> io::Result<Option<PathBuf>> {
         let real = self.real(path);
-        self.found(&real).then(|| PathBuf::from(real))
+        Ok(self.found(&real).then(|| PathBuf::from(real)))
     }
 }
 

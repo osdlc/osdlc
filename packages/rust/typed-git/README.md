@@ -635,7 +635,10 @@ directory from files, as git's `setup.c` does: whether `.git` is a folder or
 a `gitdir:` link, a linked worktree's `commondir`, a pruned record's common
 directory inferred from its path, and whether the record's back-link still
 names this checkout. `ResolveGitDirsOptions::fs` reads through your own
-`GitDirsFs`.
+`GitDirsFs`. The default, `StdGitDirsFs`, reports a missing path as `None`
+(or `false`) and fails on any other error, `realpath`'s included: a
+back-link that is a symbolic-link loop is an `Err`, not a back-link that
+names another tree.
 
 ```rust
 use typed_git::{CommonDirSource, ResolveGitDirsOptions, resolve_git_dirs};

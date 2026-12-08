@@ -92,7 +92,10 @@ A missing file is an answer: no `.git` gives `null`, a missing `commondir`
 means the git directory is its own common directory, and a missing record
 is `gitDirExists: false`. Any other read error, such as a permission error,
 throws, because a git directory that cannot be read is not one that is gone.
-A custom `fs` keeps that rule by returning `null` only for a missing file.
+That holds for `realpath` too: a back-link that is a symbolic-link loop
+(`ELOOP`) throws, rather than making `backLinkMatches` false. A custom `fs`
+keeps that rule by returning `null` only for a missing path (`ENOENT`,
+`ENOTDIR`).
 
 ## When git can run
 

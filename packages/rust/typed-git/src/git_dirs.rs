@@ -47,8 +47,14 @@ pub trait GitDirsFs {
     /// A check that fails for a reason other than a missing path.
     fn exists(&self, path: &Path) -> io::Result<bool>;
 
-    /// The real path, or `None` when it does not resolve.
-    fn realpath(&self, path: &Path) -> Option<PathBuf>;
+    /// The real path, or `None` when nothing is at `path` (or a parent is
+    /// not a folder). Any other error, such as a symbolic-link loop or a
+    /// permission error, should be an `Err`: a path that cannot be resolved
+    /// is not one that is missing.
+    ///
+    /// # Errors
+    /// A resolution that fails for a reason other than a missing path.
+    fn realpath(&self, path: &Path) -> io::Result<Option<PathBuf>>;
 }
 
 /// The standard library's [`std::fs`], with a missing path (or a path
@@ -90,8 +96,12 @@ impl GitDirsFs for StdGitDirsFs {
         }
     }
 
-    fn realpath(&self, path: &Path) -> Option<PathBuf> {
-        fs::canonicalize(path).ok()
+    fn realpath(&self, path: &Path) -> io::Result<Option<PathBuf>> {
+        match fs::canonicalize(path) {
+            Ok(real) => Ok(Some(real)),
+            Err(error) if is_missing(&error) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 }
 
@@ -326,10 +336,13 @@ pub fn resolve_git_dirs(
 
     let back_link = trimmed(fs.read_text(&git_dir.join("gitdir"))?)
         .map(|named| resolve(&git_dir, Path::new(&named)));
-    let back_link_matches = back_link.as_deref().map(|back| {
-        fs.realpath(back)
-            .is_some_and(|real| Some(real) == fs.realpath(&dot_git))
-    });
+    let back_link_matches = match back_link.as_deref() {
+        Some(back) => Some(match fs.realpath(back)? {
+            Some(real) => Some(real) == fs.realpath(&dot_git)?,
+            None => false,
+        }),
+        None => None,
+    };
     let main_checkout = if common_dir.file_name().is_some_and(|name| name == ".git") {
         common_dir.parent().map(Path::to_path_buf)
     } else {
@@ -371,9 +384,11 @@ mod tests {
         fn exists(&self, path: &Path) -> io::Result<bool> {
             Ok(self.files.contains_key(path) || self.dirs.iter().any(|d| d == path))
         }
-        fn realpath(&self, path: &Path) -> Option<PathBuf> {
-            (self.files.contains_key(path) || self.dirs.iter().any(|d| d == path))
-                .then(|| path.to_path_buf())
+        fn realpath(&self, path: &Path) -> io::Result<Option<PathBuf>> {
+            Ok(
+                (self.files.contains_key(path) || self.dirs.iter().any(|d| d == path))
+                    .then(|| path.to_path_buf()),
+            )
         }
     }
 
@@ -476,11 +491,48 @@ mod tests {
             fn exists(&self, _: &Path) -> io::Result<bool> {
                 Ok(true)
             }
-            fn realpath(&self, _: &Path) -> Option<PathBuf> {
-                None
+            fn realpath(&self, _: &Path) -> io::Result<Option<PathBuf>> {
+                Ok(None)
             }
         }
         let error = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&Denied)).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    /// A symbolic-link loop fails even as root, unlike a mode bit.
+    #[cfg(unix)]
+    #[test]
+    fn the_std_fs_reports_a_symbolic_link_loop_rather_than_a_missing_path() {
+        let dir = std::env::temp_dir().join(format!("typed-git-dirs-loop-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let dir = fs::canonicalize(&dir).unwrap();
+        let loop_path = dir.join("loop");
+        std::os::unix::fs::symlink(&loop_path, &loop_path).unwrap();
+
+        assert!(StdGitDirsFs.realpath(&loop_path).is_err());
+        assert_eq!(StdGitDirsFs.realpath(&dir.join("missing")).unwrap(), None);
+        assert_eq!(
+            StdGitDirsFs
+                .realpath(&dir.join("missing").join("below"))
+                .unwrap(),
+            None
+        );
+
+        // A record whose back-link cannot be resolved is an error: it is not
+        // one that names another tree.
+        let record = dir.join("record");
+        fs::create_dir_all(&record).unwrap();
+        fs::write(
+            record.join("gitdir"),
+            format!("{}\n", loop_path.join(".git").display()),
+        )
+        .unwrap();
+        let tree = dir.join("wt");
+        fs::create_dir_all(&tree).unwrap();
+        fs::write(tree.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
+        let result = resolve_git_dirs(&tree, &ResolveGitDirsOptions::new());
+        let _ = fs::remove_dir_all(&dir);
+        assert!(result.is_err(), "{result:?}");
     }
 }
