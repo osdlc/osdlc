@@ -52,6 +52,8 @@ import { assistantText, CONVERSATION_SCHEMA, toolCalls } from '../dist/conversat
 import type { Conversation } from '../dist/conversation.js'
 import { BASELINE_ENV, buildChildEnv, envPolicyLines, missingPathReason } from '../dist/env.js'
 import { classifyFailure } from '../dist/failure.js'
+import type { FailureCause } from '../dist/failure.js'
+import { callWithKeys, KeyRing, parseKeyList } from '../dist/keys.js'
 import { sessionIdFromArgv } from '../dist/session-argv.js'
 import {
   CLAUDE_HOOK_EVENTS,
@@ -71,6 +73,7 @@ import type { CapabilityNote } from '../dist/plan.js'
 import { editedContent, ProjectFileError } from '../dist/project-files.js'
 import { BUILTIN_AGENTS, detectRule, versionLine } from '../dist/registry.js'
 import { assembleResult, callAgent } from '../dist/run.js'
+import type { AgentResult } from '../dist/run.js'
 import type { AgentCallSpec, AgentName, OutputFormat } from '../dist/spec.js'
 import { StreamCollector } from '../dist/spawn.js'
 
@@ -367,6 +370,37 @@ const SECTIONS: Record<string, (input: Record<string, unknown>) => Promise<Outco
   session_id_from_argv: (input) =>
     outcome(() => sessionIdFromArgv(input['tool'] as string, input['argv'] as string[])),
 
+  parse_key_list: (input) => outcome(() => parseKeyList(input['value'] as string | null)),
+
+  key_ring: (input) =>
+    outcome(async () => {
+      const ring = new KeyRing(input['variable'] as string, input['keys'] as string[])
+      const specEnv = input['specEnv'] as Record<string, string> | undefined
+      const out: unknown[] = []
+      for (const runs of input['calls'] as (FailureCause | 'failed' | null)[][]) {
+        const queue = [...runs]
+        const envs: Record<string, string>[] = []
+        const call = await callWithKeys(
+          ring,
+          { prompt: 'x', ...(specEnv === undefined ? {} : { env: specEnv }) },
+          async (s) => {
+            envs.push({ ...s.env })
+            if (queue.length === 0) throw new Error('a run the case did not list')
+            return fakeResult(queue.shift()!)
+          },
+        )
+        out.push({
+          envs,
+          position: call.position,
+          passedOver: call.passedOver,
+          exhausted: call.exhausted,
+          ok: call.result?.ok ?? null,
+          lastCause: call.result?.error?.cause ?? null,
+        })
+      }
+      return out
+    }),
+
   constants: (input) => outcome(() => CONSTANTS[input['name'] as string]!()),
 
   adapter_command: (input) =>
@@ -496,6 +530,13 @@ const SECTIONS: Record<string, (input: Record<string, unknown>) => Promise<Outco
       })
       return { exitCode, stdout, stderr }
     }),
+}
+
+/** A run's result as `callWithKeys` reads it: success, a failure with no cause, or one with a cause. */
+function fakeResult(run: FailureCause | 'failed' | null): AgentResult {
+  if (run === null) return { ok: true } as AgentResult
+  const cause = run === 'failed' ? {} : { cause: run }
+  return { ok: false, error: { reason: 'nonzero-exit', detail: 'x', ...cause } } as AgentResult
 }
 
 /** The sections this package runs. */

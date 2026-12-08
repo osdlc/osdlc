@@ -41,7 +41,6 @@ import type { CommandResult, CommandRunner, StreamResult, StreamRunner } from '@
 import {
   HOST_NAMES,
   HostPartMissing,
-  SESSION_ID_ENV,
   WAIT_TIMEOUT_EXIT,
   checkFocus,
   hostCanWait,
@@ -54,26 +53,29 @@ import {
   type HostPart,
 } from '../src/contract.ts'
 import {
+  commandArgv,
+  commandLine,
+  envPrefixLine,
+  SESSION_ID_ENV,
+  withEnv,
+} from '../src/command-line.ts'
+import {
   HarnessSchema,
   ROLLOUT_CREATED_MARGIN_MS,
   SESSION_ID_WAIT_MS,
   codexSessionsDir,
-  commandArgv,
-  commandLine,
-  envPrefixLine,
   findCodexSessionId,
   harnessArgv,
   harnessNativeSend,
-  harnessOrNull,
   newestRolloutSessionIdSince,
   parseRolloutMeta,
   rolloutCreatedMs,
   rolloutDayDirs,
   rolloutNameTimeMs,
   walkRolloutFiles,
-  withEnv,
   wrapperSession,
 } from '../src/harness.ts'
+import { harnessOrNull } from '../src/harness-id.ts'
 import {
   cmuxCloseArgv,
   cmuxCreateArgv,
@@ -149,6 +151,8 @@ import {
   parseOrcaCreatedHandle,
   parseOrcaFindResponse,
   parseOrcaSendResponse,
+  parseOrcaTerminalList,
+  parseOrcaTruncatedTotal,
   resolveOrcaHandle,
 } from '../src/hosts/orca.ts'
 import {
@@ -224,6 +228,7 @@ import {
   windowShellCommand,
   type WindowOpener,
 } from '../src/hosts/window.ts'
+import type { JsonValue } from '../src/json.ts'
 import { ensureWorkspace } from '../src/open-workspace.ts'
 import { listHarnessProcesses } from '../src/processes.ts'
 import { hostRegistry } from '../src/index.ts'
@@ -889,11 +894,17 @@ const ARGV_FNS: Record<string, Fn> = {
   hcRmArgv: ([a]) => hcRmArgv(str(a)),
   hcInterruptArgv: ([a]) => hcInterruptArgv(str(a)),
   herdrAppLsArgv: () => herdrAppLsArgv(),
-  herdrAppDoArgv: ([c, a]) => herdrAppDoArgv(str(c), Object.fromEntries(a as [string, string][])),
+  herdrAppDoArgv: ([c, a]) =>
+    herdrAppDoArgv(str(c), Object.fromEntries(a as [string, JsonValue][])),
   orcaCreateArgv: ([r]) => orcaCreateArgv(req(r)),
-  orcaSendArgv: ([h, t]) => orcaSendArgv(str(h), str(t)),
+  orcaSendArgv: ([h, t, w]) =>
+    orcaSendArgv(
+      str(h),
+      str(t),
+      w === null || w === undefined ? {} : { waitSubmitSecs: w as number },
+    ),
   orcaSwitchArgv: ([h]) => orcaSwitchArgv(str(h)),
-  orcaCloseArgv: ([h]) => orcaCloseArgv(str(h)),
+  orcaCloseArgv: ([h, tab]) => orcaCloseArgv(str(h), { tab: tab === true }),
   orcaInterruptArgv: ([h]) => orcaInterruptArgv(str(h)),
   orcaFindArgv: ([q, limit]) =>
     orcaFindArgv(q as never, limit === null || limit === undefined ? undefined : (limit as number)),
@@ -942,6 +953,8 @@ const PARSE_FNS: Record<string, Fn> = {
   parseOrcaSendResponse: ([s]) => parseOrcaSendResponse(str(s)),
   isOrcaHandleStale: ([s]) => isOrcaHandleStale(str(s)),
   parseOrcaFindResponse: ([s, cwd]) => parseOrcaFindResponse(str(s), str(cwd)),
+  parseOrcaTerminalList: ([s]) => parseOrcaTerminalList(str(s)),
+  parseOrcaTruncatedTotal: ([s]) => parseOrcaTruncatedTotal(str(s)),
   parseReply: ([s]) => {
     const r = parseReply(str(s))
     return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error }

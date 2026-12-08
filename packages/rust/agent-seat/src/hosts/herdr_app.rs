@@ -83,12 +83,14 @@ pub struct HcTerminal {
 }
 
 /// The space id for a folder the window has no space on: stable for the
-/// folder, so every session opened there lands in one space.
+/// folder, so every session opened there lands in one space. It resolves
+/// `cwd` on disk (symlinks included), so it depends on this machine's folders.
 pub fn hc_space_id(cwd: &str) -> String {
     format!("agent-seat-{}", short_hash(&real_resolve(cwd), 12))
 }
 
-/// Argv for `hc run`; `space` defaults to [`hc_space_id`] of the cwd.
+/// Argv for `hc run`; `space` defaults to [`hc_space_id`] of the cwd, which
+/// reads the disk.
 ///
 /// # Errors
 /// The errors of [`command_argv`].
@@ -179,12 +181,14 @@ pub fn herdr_app_ls_argv() -> Vec<String> {
 }
 
 /// Argv for `herdr-app do <command>` with its arguments as one JSON object,
-/// in the order given.
-pub fn herdr_app_do_argv(command: &str, args: &[(&str, &str)]) -> Vec<String> {
-    let obj: Map<String, Value> = args
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), Value::String((*v).to_string())))
-        .collect();
+/// in the order given, so a value starting with `-` is never read as a flag
+/// and a string that parses as JSON (`123`, `true`) stays a string.
+/// `space.new`, for one, takes `focus: false` and an `argv` array.
+pub fn herdr_app_do_argv<'a>(
+    command: &str,
+    args: impl IntoIterator<Item = (&'a str, Value)>,
+) -> Vec<String> {
+    let obj: Map<String, Value> = args.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
     vec!["do".into(), command.into(), Value::Object(obj).to_string()]
 }
 
@@ -579,7 +583,7 @@ impl HerdrAppHost {
         names
     }
 
-    fn window_do(&self, command: &str, args: &[(&str, &str)]) -> bool {
+    fn window_do<const N: usize>(&self, command: &str, args: [(&str, Value); N]) -> bool {
         quiet_run(
             &*self.app(),
             &herdr_app_do_argv(command, args),
@@ -796,9 +800,15 @@ impl TerminalPart for HerdrAppHost {
                 break;
             };
             if let Some(tab) = Self::tab_of(&now, &address) {
-                self.window_do("tab.rename", &[("id", &tab.id), ("name", &req.title)]);
+                self.window_do(
+                    "tab.rename",
+                    [
+                        ("id", tab.id.as_str().into()),
+                        ("name", req.title.as_str().into()),
+                    ],
+                );
                 if req.focus != Some(false) {
-                    self.window_do("agent.focus", &[("terminal", &address)]);
+                    self.window_do("agent.focus", [("terminal", address.as_str().into())]);
                 }
                 break;
             }
@@ -924,7 +934,10 @@ impl FocusAttempt for HerdrAppHost {
                 )),
             };
         }
-        let argv = herdr_app_do_argv("agent.focus", &[("terminal", &target.address)]);
+        let argv = herdr_app_do_argv(
+            "agent.focus",
+            [("terminal", target.address.as_str().into())],
+        );
         let res = run(&*self.app(), &argv, &opts(tmpdir(), WINDOW_TIMEOUT_MS));
         // Exit 2 is "no Herdr window"; the listing above exits the same way,
         // so both parts give the same reason.

@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.1",
+  "referenceVersion": "0.15.2",
   "sections": {
     "host_otty": {
       "description": "The otty host over a scripted `otty`: opening a tab titled with the cwd's (or session's) tag, sending only to a tagged agent pane, finding (an agent pane, else any pane in the cwd), focus, capture, and close (only a tagged pane; by id only that session's own tab). The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",

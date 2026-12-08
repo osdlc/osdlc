@@ -816,6 +816,25 @@ the token scrub applies: a branch's own project config for them (`.cursor/`, `.c
 may still load. In CI, prefer `claude`, or a `repair.command` you wrote yourself. A
 `repair.command` is a shell command of yours and gets the parent environment unchanged.
 
+#### Several API keys
+
+The agent's key variable may hold several keys, separated by commas or whitespace, as a CI secret
+set to `work-key,personal-key` does: `ANTHROPIC_API_KEY` for `claude`, `CODEX_API_KEY` for
+`codex` (`codex exec` ignores `OPENAI_API_KEY`), `CURSOR_API_KEY` for `cursor`
+(`REPAIR_KEY_VARS`). A headless repair tries them in order
+with agent-call's `callWithKeys`. A key that is rejected or out of credit is passed over, with a
+notice that names it by position (`repair (claude): key 1 in ANTHROPIC_API_KEY failed
+authentication; remove it from the secret`), and is not tried again for the rest of the run, so
+the repairs after it start at the key that worked. A rate limit or any other failure does not move
+to the next key. When every key is dead, the repair gives up with a note that says so (`claude:
+all 2 keys in ANTHROPIC_API_KEY are out of credit or quota`), and later repairs in the run start
+no agent. That holds for a single key too: once it fails, the run stops starting the agent. With
+no key the agent uses its own login. `pi` reads the
+key of whatever provider it is set up for, so its environment is passed on unchanged. In
+`interactive` and `terminal` mode the session gets the first key in the list. This is the same
+list the `claude-pr`, `codex-pr` and `cursor-pr` actions take, so one secret serves both; `codex-pr`
+reads its list from `OPENAI_API_KEY`, so pass that secret to pr-update as `CODEX_API_KEY`.
+
 An agent reads the repository and can run tools, so a `repair.agent` (like a
 `repair.command`) read from the project file needs trust (see Config).
 `--repair-agent` and `--repair-command` on the command line are your own

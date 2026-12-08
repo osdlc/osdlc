@@ -1,15 +1,17 @@
 # workstation-cleaner: the plan from the first version to tier 3
 
-Status: approved in review, 2026-11-22. It builds `docs/architecture/host-cleaner-system.md`. Each task has an issue;
-the tracking issue is #669.
+Status: done. Approved in review on 2026-11-22. Every task is done. All three tiers shipped together in the first
+public release, `@osdlc/workstation-cleaner` 0.10.0 (#1248), so the release tasks below (k-release2 to k-release4)
+never ran on their own. It builds `docs/architecture/host-cleaner-system.md`. Each task has an issue; the tracking
+issue is #669.
 
 ## Goal
 
 Every piece of the system description built, tested and released: the first version under its new name, then
 descriptors with fixed paths, then variables, then loadable code plugins.
 
-**Done looks like:** release 4 published; every task below merged with its acceptance criteria met; #669, #991
-and every task issue closed.
+**Done looks like:** release 4 published (in the end, 0.10.0 carried all three tiers); every task below merged with
+its acceptance criteria met; #669, #991 and every task issue closed.
 
 **Out of scope:** scheduled and unattended runs (B-0001), root-only stores (B-0002), Windows testing, cleaning
 as root.
