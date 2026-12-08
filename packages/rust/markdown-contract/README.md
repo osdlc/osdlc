@@ -127,7 +127,9 @@ in `DocTree::body` too.
 
 ## The parse tree
 
-`parse_document` returns a `DocTree`. Each section's `blocks` hold every
+`parse_document` returns a `DocTree`. `source` is the whole text it was
+parsed from, frontmatter included, and every `pos.line` counts lines of it;
+`body` is the text after the frontmatter. Each section's `blocks` hold every
 top-level node under its heading, in order, except headings: the four kinds
 a content leaf can name (`BlockNode::leaf_kind` gives the `BlockKind`:
 table, list, code, paragraph) and the kinds no leaf can name, which never
