@@ -11,12 +11,13 @@
 //!   later one is a duplicate, which the structure plane reports.
 //!
 //! The block a leaf checks is [`SectionNode::block_for`]: the block whose `^anchor` is a
-//! named leaf's record key, else the section's first block.
+//! named leaf's record key, else the section's first block. [`extra_blocks`] gives the
+//! blocks no leaf checks, which `extraBlocks: error` reports.
 
 use std::collections::HashSet;
 
-use crate::contract::{SectionOpts, Spec};
-use crate::tree::SectionNode;
+use crate::contract::{SectionContent, SectionOpts, Spec};
+use crate::tree::{BlockNode, SectionNode};
 
 /// A declared section/oneOf slot, after `optional(...)` is unwrapped.
 pub(crate) struct Slot<'a> {
@@ -115,6 +116,37 @@ pub(crate) fn bind_slots<'a>(nodes: &'a [SectionNode], slots: &[Slot<'_>]) -> Ve
             }
         })
         .collect()
+}
+
+/// The blocks of a section that no leaf of `content` checks and that
+/// [`counts_as_extra_block`] accepts, in document order. With no content, no block is
+/// checked, so every block counts.
+pub(crate) fn extra_blocks<'a>(
+    node: &'a SectionNode,
+    content: Option<&SectionContent>,
+) -> Vec<&'a BlockNode> {
+    let checked: Vec<&BlockNode> = match content {
+        None => Vec::new(),
+        Some(SectionContent::Single(_)) => node.block_for(None).into_iter().collect(),
+        Some(SectionContent::Anchored(entries)) => entries
+            .iter()
+            .filter_map(|(anchor, _)| node.block_for(Some(anchor)))
+            .collect(),
+    };
+    node.blocks
+        .iter()
+        .filter(|b| !checked.iter().any(|c| std::ptr::eq(*c, *b)) && counts_as_extra_block(b))
+        .collect()
+}
+
+/// Whether a block that no leaf checks is reported under `extraBlocks: error`.
+pub(crate) fn counts_as_extra_block(block: &BlockNode) -> bool {
+    match block {
+        BlockNode::Table { .. }
+        | BlockNode::List { .. }
+        | BlockNode::Code { .. }
+        | BlockNode::Paragraph { .. } => true,
+    }
 }
 
 #[cfg(test)]

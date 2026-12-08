@@ -2,7 +2,7 @@
  * Direct unit tests for the structure plane.
  *
  * They cover the block-kind check (`structure/block-missing`, `structure/block-kind`),
- * `structure/anchor-missing`, the `contract/key-collision` throw at build time, the
+ * `structure/extra-block`, `structure/anchor-missing`, the `contract/key-collision` throw at build time, the
  * `structure/key-collision` finding on a document, `gap({min,max})` bounds, repeatable sections
  * and the line of `structure/duplicate-section`. They run through `contract().validate(...)`,
  * which returns findings as data.
@@ -114,6 +114,68 @@ describe('kind-gate · block-missing / block-kind', () => {
     const source = ['## Decision', '', '| # |', '| - |', '| 1 |', '^components', ''].join('\n')
     // components present; risks anchor missing → one block-missing.
     expect(ids(c.validate(source, ctx).findings)).toEqual(['structure/block-missing'])
+  })
+})
+
+describe('extraBlocks · structure/extra-block', () => {
+  const years = list({ minItems: 1 })
+
+  test('the default ignores blocks after the one the leaf reads', () => {
+    const c = contract({ body: sections({}, [section('W', { content: years })]) })
+    expect(c.validate('## W\n\n- a\n\ntext\n\n- b\n', ctx).findings).toEqual([])
+  })
+
+  test('"error" reports a trailing paragraph and a second list, each on its own line', () => {
+    const c = contract({
+      body: sections({}, [
+        section('W', { content: years, extraBlocks: 'error', description: 'One list.' }),
+      ]),
+    })
+    const { findings } = c.validate('## W\n\n- a\n\ntext\n\n- b\n', ctx)
+    expect(findings.map((f) => [f.id, f.level, f.pos?.line, f.section, f.hint])).toEqual([
+      ['structure/extra-block', 'error', 5, 'W', 'One list.'],
+      ['structure/extra-block', 'error', 7, 'W', 'One list.'],
+    ])
+    expect(findings[0]?.message).toBe('paragraph in section ‘W’ is not declared in its content')
+  })
+
+  test('the block the leaf reads is never extra, even when it is of the wrong kind', () => {
+    const c = contract({
+      body: sections({}, [section('W', { content: years, extraBlocks: 'error' })]),
+    })
+    expect(ids(c.validate('## W\n\ntext\n\n- a\n', ctx).findings)).toEqual([
+      'structure/block-kind',
+      'structure/extra-block',
+    ])
+  })
+
+  test('a content record reads its anchored blocks; any other block is extra', () => {
+    const c = contract({
+      body: sections({}, [
+        section('D', {
+          content: { opts: table({ columns: ['A'] }), risks: list({}) },
+          extraBlocks: 'error',
+        }),
+      ]),
+    })
+    const source = '## D\n\nIntro.\n\n| A |\n| - |\n| 1 |\n^opts\n\n- r\n^risks\n'
+    const { findings } = c.validate(source, ctx)
+    expect(findings.map((f) => [f.id, f.pos?.line])).toEqual([['structure/extra-block', 3]])
+  })
+
+  test('with no content, every block of the section is extra', () => {
+    const c = contract({
+      body: sections({}, [
+        section('Parent', {
+          extraBlocks: 'error',
+          children: sections({}, [section('Child')]),
+        }),
+      ]),
+    })
+    expect(c.validate('## Parent\n\n### Child\n\nx\n', ctx).findings).toEqual([])
+    expect(ids(c.validate('## Parent\n\nx\n\n### Child\n\ny\n', ctx).findings)).toEqual([
+      'structure/extra-block',
+    ])
   })
 })
 

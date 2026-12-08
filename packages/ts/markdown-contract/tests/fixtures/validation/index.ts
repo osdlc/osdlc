@@ -3,7 +3,8 @@
 // text-constraint fixtures sit beside their peers here. v27–v28 are the mcVersion 2 parity
 // fixtures: description→hint and minContains/maxContains. v29–v38 pin a second H1,
 // repeated-section content, frontmatter YAML errors and lines, structure and leaf hints, a
-// null-first type union, and code-block values and lines.
+// null-first type union, and code-block values and lines. v39–v40b pin strict order around
+// unknown and optional sections. v50–v50a pin `extraBlocks`.
 import type { ValidationFixture } from '../../harness.js'
 import { partA } from './_part-a.js'
 import { partB } from './_part-b.js'
@@ -30,6 +31,8 @@ import v39a from './39a-strict-order-unknown-before-gap.js'
 import v40 from './40-strict-order-past-absent-optional.js'
 import v40a from './40a-strict-order-missing-not-order.js'
 import v40b from './40b-strict-order-leading-optional.js'
+import v50 from './50-extra-blocks.js'
+import v50a from './50a-extra-blocks-anchored.js'
 
 export const validationFixtures: ValidationFixture[] = [
   v01,
@@ -57,4 +60,6 @@ export const validationFixtures: ValidationFixture[] = [
   v40,
   v40a,
   v40b,
+  v50,
+  v50a,
 ]

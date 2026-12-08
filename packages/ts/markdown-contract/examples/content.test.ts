@@ -203,3 +203,25 @@ describe('anchors and views', () => {
     expect([paragraph.kind, block.kind]).toEqual(['paragraph', 'code'])
   })
 })
+
+describe('extra blocks', () => {
+  test('extraBlocks: "error" reports each block the list leaf does not read', () => {
+    const releases = contract({
+      body: sections(LENIENT, [
+        section('Releases', {
+          content: list({ everyItem: z.string().regex(/^\d{4}/), minItems: 1 }),
+          extraBlocks: 'error',
+        }),
+      ]),
+    })
+
+    const findings = releases.validate(
+      '## Releases\n\n- 2026 first\n\nSee also:\n\n- 2027\n',
+      ctx,
+    ).findings
+    expect(findings.map((f) => [f.id, f.pos?.line])).toEqual([
+      ['structure/extra-block', 5],
+      ['structure/extra-block', 7],
+    ])
+  })
+})

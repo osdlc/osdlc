@@ -115,7 +115,9 @@ The files in [`examples/`](./examples) run as tests and use every export.
 - **content leaves**, in a section's `content`: `table({ columns, cells,
   minRows })`, `list({ everyItem, minItems })`, `code({ lang })` and
   `maxWords(n)`. A `content` record of leaves binds each one to a block by its
-  `^anchor` id.
+  `^anchor` id. A leaf reads one block, so other blocks in the section are
+  allowed unless the section sets `extraBlocks: 'error'` (see
+  [Extra blocks](#extra-blocks)).
 - **rules**: `rule(id, fn)` on a section and `docRule(id, fn)` on the whole
   document, for checks a grammar cannot express. `requires`, `forbids` and
   `textRule` check that a phrase or a regular expression appears, or does
@@ -139,6 +141,34 @@ over it. `parse` and `validate` do not throw on it.
 In the typed model, `doc.frontmatter` is the output of the frontmatter schema:
 transforms, defaults and `trim()` are applied. A repeatable section is checked
 on every occurrence, and each one reads back with its transformed values.
+
+### Extra blocks
+
+A single leaf reads the section's first block, and a `content` record reads
+its anchored blocks. With `extraBlocks: 'error'` on the section, each other
+block is a `structure/extra-block` finding on that block's line. On a section
+with no `content`, every block is extra, so the section may hold only
+subsections. The default is `'ignore'`.
+
+```ts
+const releases = contract({
+  body: sections(LENIENT, [
+    section('Releases', {
+      content: list({ everyItem: z.string().regex(/^\d{4}/), minItems: 1 }),
+      extraBlocks: 'error',
+    }),
+  ]),
+})
+
+const findings = releases.validate(
+  '## Releases\n\n- 2026 first\n\nSee also:\n\n- 2027\n',
+  ctx,
+).findings
+// two structure/extra-block findings: the paragraph (line 5) and the second list (line 7)
+```
+
+In YAML, `extraBlocks: error` sits on the `section` or `oneOf` node. The
+[section content guide](./docs/guide/section-content.md) has the details.
 
 ## YAML contracts
 

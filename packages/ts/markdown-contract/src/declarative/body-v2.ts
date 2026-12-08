@@ -47,6 +47,7 @@ const SECTION_NODE_KEYS = new Set([
   'aliases',
   'anchor',
   'content',
+  'extraBlocks',
   'requires',
   'forbids',
   'description',
@@ -209,7 +210,10 @@ function compileSectionNode(node: Record<string, unknown>, path: string): Spec {
   return applyOccurrence(node, path, (o) => section(names, o), opts)
 }
 
-/** The `SectionOpts` of a section or `oneOf` node: anchor, content, nested level, text rules and description. */
+/**
+ * The `SectionOpts` of a section or `oneOf` node: anchor, content, `extraBlocks`, nested level,
+ * text rules and description.
+ */
 function sectionOptsV2(
   node: Record<string, unknown>,
   path: string,
@@ -227,6 +231,13 @@ function sectionOptsV2(
   }
   if ('content' in node) {
     opts.content = compileContent(node.content, `${path}.content`)
+    any = true
+  }
+  if ('extraBlocks' in node) {
+    if (node.extraBlocks !== 'ignore' && node.extraBlocks !== 'error') {
+      throw new DeclarativeError(`${path}.extraBlocks must be "ignore" or "error"`)
+    }
+    opts.extraBlocks = node.extraBlocks
     any = true
   }
   const children = hoistedChildren(node, path)

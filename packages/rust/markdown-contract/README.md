@@ -17,6 +17,10 @@ returns findings, each with a finding id, a level and a line number.
   returns the findings, sorted by line.
 - A contract can also be built in code with `Contract` and the builders
   `section`, `sections`, `optional`, `one_of`, `gap` and `rule`.
+- A content leaf reads one block of its section: the first, or the one with
+  its `^anchor`. `extraBlocks: error` on a section (`SectionOpts::extra_blocks`
+  set to `ExtraBlocks::Error`) reports every other block as
+  `structure/extra-block`.
 - `load_config` and `run_corpus` route the files of a folder to contracts by
   glob and return the findings and an exit code (0 when no finding has level
   `error`, 1 otherwise).

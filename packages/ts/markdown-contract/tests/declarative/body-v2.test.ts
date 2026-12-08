@@ -413,6 +413,26 @@ describe('compileBodyV2 — the remaining leaves', () => {
     ).toThrow(/cells must be a mapping of column → schema/)
   })
 
+  it('extraBlocks on a section or oneOf node, and its type check', () => {
+    const doc = '## S\n\n- a\n\ntext\n'
+    const ids = (body: Record<string, unknown>): string[] =>
+      build(body)
+        .validate(doc, ctx)
+        .findings.map((f) => f.id)
+    const leaf = { list: {} }
+    expect(ids({ sections: [{ section: 'S', content: leaf }] })).toEqual([])
+    expect(ids({ sections: [{ section: 'S', content: leaf, extraBlocks: 'ignore' }] })).toEqual([])
+    expect(ids({ sections: [{ section: 'S', content: leaf, extraBlocks: 'error' }] })).toEqual([
+      'structure/extra-block',
+    ])
+    expect(ids({ sections: [{ oneOf: ['S', 'T'], content: leaf, extraBlocks: 'error' }] })).toEqual(
+      ['structure/extra-block'],
+    )
+    expect(() => build({ sections: [{ section: 'S', extraBlocks: true }] })).toThrow(
+      /sections\[0\]\.extraBlocks must be "ignore" or "error"/,
+    )
+  })
+
   it('list knobs are type-checked', () => {
     expect(() => build({ sections: [{ section: 'S', content: { list: 'flat' } }] })).toThrow(
       /list must be a mapping/,

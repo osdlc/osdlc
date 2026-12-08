@@ -12,6 +12,7 @@
 //! - camelCase collisions   — `structure/key-collision`
 //! - repeatable bounds      — `structure/repeat-count`
 //! - the block kind-gate    — `structure/block-missing`, `structure/block-kind`
+//! - blocks no leaf reads   — `structure/extra-block` (under `extraBlocks: error`)
 //! - anchors                — `structure/anchor-missing`
 //! - node-local rules       — [`Rule`](crate::contract::Rule) carriers run here
 //!
@@ -21,10 +22,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::camel::to_camel_key;
-use crate::contract::{GapSpec, LeafSpec, Order, SectionContent, SectionOpts, SectionSeq, Spec};
+use crate::contract::{
+    ExtraBlocks, GapSpec, LeafSpec, Order, SectionContent, SectionOpts, SectionSeq, Spec,
+};
 use crate::finding::Finding;
 use crate::registry::{Ctx, FindingSpec};
-use crate::slots::{Slot, SlotBinding, bind_slots, slot_for, slots_of};
+use crate::slots::{Slot, SlotBinding, bind_slots, extra_blocks, slot_for, slots_of};
 use crate::tree::SectionNode;
 
 // ── Spec inspection helpers ──────────────────────────────────────────────────────────
@@ -757,6 +760,26 @@ fn run_section_checks(
         None => {}
     }
 
+    if opts.extra_blocks == ExtraBlocks::Error {
+        for block in extra_blocks(node, opts.content.as_ref()) {
+            out.push(
+                ctx.finding(
+                    FindingSpec::new(
+                        "structure/extra-block",
+                        format!(
+                            "{} in section ‘{}’ is not declared in its content",
+                            block.kind(),
+                            node.name
+                        ),
+                    )
+                    .pos(block.pos())
+                    .section(&node.name)
+                    .hint_opt(section_hint),
+                ),
+            );
+        }
+    }
+
     // Node-local rules (including section-scoped text constraints) — findings that carry
     // no nearer hint inherit the bound section's effective hint.
     for r in &opts.rules {
@@ -879,8 +902,8 @@ pub fn scan_heading_depth_jumps(root: &SectionNode, ctx: &Ctx) -> Vec<Finding> {
 #[cfg(test)]
 mod tests {
     use crate::contract::{
-        Contract, LeafSpec, LevelOpts, Order, SectionContent, SectionOpts, Spec, gap, gap_bounds,
-        one_of, optional, rule, section, section_with, sections,
+        Contract, ExtraBlocks, LeafSpec, LevelOpts, Order, SectionContent, SectionOpts, Spec, gap,
+        gap_bounds, one_of, optional, rule, section, section_with, sections,
     };
     use crate::finding::{Finding, FindingLevel};
     use crate::registry::FindingSpec;
@@ -1632,6 +1655,80 @@ mod tests {
         assert_eq!(
             brief(&validate(source, &strict(specs()), "s.md")),
             vec![("structure/section-unknown", FindingLevel::Error, Some(3))]
+        );
+    }
+
+    // extraBlocks: error reports each block no content leaf reads, on its own line.
+    #[test]
+    fn extra_blocks_reports_blocks_no_leaf_reads() {
+        let with = |content: Option<SectionContent>, extra_blocks| {
+            body(
+                ORDERED_OPEN,
+                vec![section_with(
+                    "W",
+                    SectionOpts {
+                        content,
+                        extra_blocks,
+                        ..Default::default()
+                    },
+                )],
+            )
+        };
+        let single = || Some(SectionContent::Single(LeafSpec::list()));
+        let doc = "## W\n\n- a\n\ntext\n\n- b\n";
+        assert_eq!(
+            validate(doc, &with(single(), ExtraBlocks::Ignore), "w.md"),
+            vec![]
+        );
+        let out = validate(doc, &with(single(), ExtraBlocks::Error), "w.md");
+        assert_eq!(
+            brief(&out),
+            vec![
+                ("structure/extra-block", FindingLevel::Error, Some(5)),
+                ("structure/extra-block", FindingLevel::Error, Some(7)),
+            ]
+        );
+        assert_eq!(out[0].section.as_deref(), Some("W"));
+        assert_eq!(
+            out[0].message,
+            "paragraph in section ‘W’ is not declared in its content"
+        );
+
+        // The block the leaf reads is never extra, even of the wrong kind.
+        assert_eq!(
+            brief(&validate(
+                "## W\n\ntext\n\n- a\n",
+                &with(single(), ExtraBlocks::Error),
+                "w.md"
+            )),
+            vec![
+                ("structure/block-kind", FindingLevel::Error, Some(3)),
+                ("structure/extra-block", FindingLevel::Error, Some(5)),
+            ]
+        );
+
+        // Anchored leaves read their anchored blocks; any other block is extra.
+        let anchored = Some(SectionContent::Anchored(vec![
+            ("opts".into(), LeafSpec::table()),
+            ("risks".into(), LeafSpec::list()),
+        ]));
+        assert_eq!(
+            brief(&validate(
+                "## W\n\nIntro.\n\n| A |\n| - |\n| 1 |\n^opts\n\n- r\n^risks\n",
+                &with(anchored, ExtraBlocks::Error),
+                "w.md"
+            )),
+            vec![("structure/extra-block", FindingLevel::Error, Some(3))]
+        );
+
+        // With no content, every block is extra.
+        assert_eq!(
+            brief(&validate(doc, &with(None, ExtraBlocks::Error), "w.md")),
+            vec![
+                ("structure/extra-block", FindingLevel::Error, Some(3)),
+                ("structure/extra-block", FindingLevel::Error, Some(5)),
+                ("structure/extra-block", FindingLevel::Error, Some(7)),
+            ]
         );
     }
 }

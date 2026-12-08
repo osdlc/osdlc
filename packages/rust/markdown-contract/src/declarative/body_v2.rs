@@ -19,8 +19,8 @@ use super::text::{compile_section_text_rules, has_text_keys};
 use super::yaml::{self, boolean, num, scalar_string, string, strings};
 use crate::camel::to_camel_key;
 use crate::contract::{
-    CodeConfig, EveryItem, ExtraColumns, GapSpec, LeafSpec, LevelOpts, ListConfig, OneOfSpec,
-    Order, SectionContent, SectionOpts, SectionSeq, SectionSpec, Spec, TableConfig,
+    CodeConfig, EveryItem, ExtraBlocks, ExtraColumns, GapSpec, LeafSpec, LevelOpts, ListConfig,
+    OneOfSpec, Order, SectionContent, SectionOpts, SectionSeq, SectionSpec, Spec, TableConfig,
 };
 
 const LEAF_KEYS: &[&str] = &["table", "list", "code", "maxWords"];
@@ -41,6 +41,7 @@ const SECTION_KEYS: &[&str] = &[
     "aliases",
     "anchor",
     "content",
+    "extraBlocks",
     "requires",
     "forbids",
     "description",
@@ -56,6 +57,7 @@ const ONE_OF_KEYS: &[&str] = &[
     "oneOf",
     "anchor",
     "content",
+    "extraBlocks",
     "requires",
     "forbids",
     "description",
@@ -389,7 +391,7 @@ fn occurrence_bound(v: &Value, key: &str, path: &str) -> Result<usize, Declarati
     Ok(n as usize)
 }
 
-/// A slot's options: anchor, content, text rules, description, and the nested level
+/// A slot's options: anchor, content, `extraBlocks`, text rules, description, and the nested level
 /// (`sections` with `order` / `additionalSections` on the node). `label` names the slot
 /// in text-rule messages: the section name, or a oneOf's first name.
 fn section_opts(
@@ -405,6 +407,18 @@ fn section_opts(
     }
     if let Some(content) = map.get("content") {
         opts.content = Some(compile_content(content, &format!("{path}.content"))?);
+        any = true;
+    }
+    if let Some(v) = map.get("extraBlocks") {
+        opts.extra_blocks = match v.as_str() {
+            Some("ignore") => ExtraBlocks::Ignore,
+            Some("error") => ExtraBlocks::Error,
+            _ => {
+                return Err(err(format!(
+                    "{path}.extraBlocks must be \"ignore\" or \"error\""
+                )));
+            }
+        };
         any = true;
     }
     if map.get("sections").is_some() {
@@ -941,5 +955,30 @@ mod tests {
             "sections:\n  - oneOf: [Plan, Approach]\n    requires:\n      - pattern: x\n    forbids:\n      - pattern: x\n",
         );
         assert!(msg(r).contains("contradiction in Plan"));
+    }
+
+    // `extraBlocks` on a section and a oneOf node; any value but ignore / error is refused.
+    #[test]
+    fn extra_blocks_compiles_on_section_and_one_of_nodes() {
+        let extra = |yaml: &str| {
+            let seq = body(yaml).unwrap();
+            match &seq.specs[0] {
+                Spec::Section(s) => s.opts.as_ref().unwrap().extra_blocks,
+                Spec::OneOf(o) => o.opts.as_ref().unwrap().extra_blocks,
+                _ => panic!("expected a section/oneOf slot"),
+            }
+        };
+        assert_eq!(
+            extra("sections:\n  - section: W\n    extraBlocks: error\n"),
+            ExtraBlocks::Error
+        );
+        assert_eq!(
+            extra("sections:\n  - oneOf: [W, V]\n    extraBlocks: ignore\n"),
+            ExtraBlocks::Ignore
+        );
+        assert_eq!(
+            msg(body("sections:\n  - section: W\n    extraBlocks: true\n")),
+            "body.sections[0].extraBlocks must be \"ignore\" or \"error\""
+        );
     }
 }

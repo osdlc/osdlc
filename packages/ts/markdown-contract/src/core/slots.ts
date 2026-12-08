@@ -12,6 +12,7 @@
  *   - {@link pickBlock}: the block a leaf checks. A named leaf (a `content` record entry) checks
  *     the block whose `^anchor` is the record key. A single leaf checks the section's first
  *     block.
+ *   - {@link extraBlocks}: the blocks no leaf checks that `extraBlocks: "error"` reports.
  */
 import type {
   BlockNode,
@@ -129,4 +130,34 @@ export function isLeafSpec(c: LeafSpec | Record<string, LeafSpec>): c is LeafSpe
 export function pickBlock(node: SectionNode, anchor: string | undefined): BlockNode | null {
   if (anchor !== undefined) return node.blocks.find((b) => b.anchor === anchor) ?? null
   return node.blocks[0] ?? null
+}
+
+/**
+ * The blocks of a section that no leaf of `content` checks and that {@link countsAsExtraBlock}
+ * accepts, in document order. With no `content`, no block is checked, so every block counts.
+ */
+export function extraBlocks(
+  node: SectionNode,
+  content: LeafSpec | Record<string, LeafSpec> | undefined,
+): BlockNode[] {
+  const checked = new Set<BlockNode>()
+  if (content !== undefined) {
+    const anchors = isLeafSpec(content) ? [undefined] : Object.keys(content)
+    for (const anchor of anchors) {
+      const block = pickBlock(node, anchor)
+      if (block) checked.add(block)
+    }
+  }
+  return node.blocks.filter((b) => !checked.has(b) && countsAsExtraBlock(b))
+}
+
+/** Whether a block that no leaf checks is reported under `extraBlocks: "error"`. */
+export function countsAsExtraBlock(block: BlockNode): boolean {
+  switch (block.kind) {
+    case 'table':
+    case 'list':
+    case 'code':
+    case 'paragraph':
+      return true
+  }
 }

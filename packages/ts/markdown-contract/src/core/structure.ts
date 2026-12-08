@@ -12,6 +12,7 @@
  *   - duplicates and aliases   — `structure/duplicate-section`
  *   - camelCase collisions     — `structure/key-collision`
  *   - block kind               — `structure/block-missing`, `structure/block-kind`
+ *   - blocks no leaf reads     — `structure/extra-block` (under `extraBlocks: "error"`)
  *   - anchors                  — `structure/anchor-missing`
  *   - section rules            — each `rule(...)` runs here
  *
@@ -27,6 +28,7 @@ import { toCamelKey } from './camel.js'
 import { withHint } from './registry.js'
 import {
   bindSlots,
+  extraBlocks,
   isLeafSpec,
   pickBlock,
   type Slot,
@@ -682,6 +684,19 @@ function runSectionChecks(
       for (const [anchor, leaf] of Object.entries(opts.content)) {
         kindGate(node, leaf, anchor, withHint(ctx, leafHintOf(leaf, sectionHint)), out)
       }
+    }
+  }
+
+  if (opts.extraBlocks === 'error') {
+    for (const block of extraBlocks(node, opts.content)) {
+      out.push(
+        sctx.finding({
+          id: 'structure/extra-block',
+          section: node.name,
+          message: `${block.kind} in section ‘${node.name}’ is not declared in its content`,
+          pos: block.pos,
+        }),
+      )
     }
   }
 
