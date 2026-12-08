@@ -18,9 +18,6 @@ random keys, so parallel branches do not collide.
 | [D-W6QE](D-W6QE-markdown-link-keeps-its-scanner.md)      | `markdown-link` keeps its own scanner and stops growing its code detection                     |
 | [D-ZVIA](D-ZVIA-osdlc-ecosystem-package.md)              | Settings osdlc tools share live in `@osdlc/ecosystem`                                          |
 
-`host-cleaner`, in D-L7N5, D-H3QW and D-R8KM, is the package now published as
-`@osdlc/workstation-cleaner`; it was renamed before its first release.
-
 Decisions about one package live in that package's
 `docs/planning/decisions/`, such as
 [repo-cleaner's](../../packages/ts/repo-cleaner/docs/planning/README.md).

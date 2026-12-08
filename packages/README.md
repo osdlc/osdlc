@@ -31,9 +31,10 @@ of them.
 - `packages/profiles/system-cleanup/` and
   `packages/corpora/system-cleanup-reference/` are the system cleanup profile
   and reference: cited statements about where tools and apps keep data that
-  can be reclaimed from disk. workstation-cleaner's shipped descriptors are drafted
-  from them, with its `draft:descriptor` script, and committed, so its users
-  never need the corpus. They live
+  can be reclaimed from disk. workstation-cleaner drafts its shipped
+  descriptors from them
+  ([drafting a descriptor](ts/workstation-cleaner/CONTRIBUTING.md#drafting-a-descriptor))
+  and commits them, so its users never need the corpus. They live
   beside workstation-cleaner while it is their only user, and are not
   published yet; the reference's backlog item B-0001 says when they will be.
 - TypeScript libraries are published to npm from CI with
