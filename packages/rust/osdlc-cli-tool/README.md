@@ -332,8 +332,7 @@ The characters shown are the C0 controls, DEL, the C1 controls (`U+0080` to
 separators (`U+2028`, `U+2029`) and the tag characters (`U+E0000` to
 `U+E007F`). `reveal` keeps line feeds and tabs. `reveal_line` shows a line
 feed, tab and carriage return as `\n`, `\t` and `\r`, and keeps the text on
-one line. The output is for people to read, not to parse back: a backslash in
-the input is left as it is. Both are experimental.
+one line. Both are experimental.
 
 ## Exit codes
 
@@ -441,10 +440,8 @@ it changes only with a new `SCHEMA_VERSION`.
 This crate and `@osdlc/cli-tool` form the `cli-tool` family of
 [S-conformance-suites](../../../docs/planning/standards/S-conformance-suites.md).
 Both run the cases in
-[`packages/conformance/cli-tool/suite.json`](../../conformance/cli-tool/README.md):
-the failure table, `safe`, `safe_line`, `reveal`, `reveal_line`,
-`render_error`, a failure's rendered line and the error document. The
-TypeScript package is the reference. The test is `tests/conformance.rs`.
+[`packages/conformance/cli-tool/suite.json`](../../conformance/cli-tool/README.md).
+The TypeScript package is the reference. The test is `tests/conformance.rs`.
 
 ### Not caught up with the TypeScript package
 

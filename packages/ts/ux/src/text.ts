@@ -24,8 +24,6 @@ const STRING_8BIT = new Set([0x9d, 0x90, 0x98, 0x9e, 0x9f]) // OSC DCS SOS PM AP
  * body.
  */
 const BIDI = '\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069'
-/** C0, DEL, C1 and the bidi controls: every single character {@link stripControls} removes. */
-const CONTROL = new RegExp(`[\\u0000-\\u001f\\u007f-\\u009f${BIDI}]`)
 
 /** The C0 class body for each choice of kept tab and line feed. */
 function c0Class(options: StripControlsOptions): string {
@@ -36,6 +34,13 @@ function c0Class(options: StripControlsOptions): string {
   if (newline) return '\\u0000-\\u0009\\u000b-\\u001f'
   return '\\u0000-\\u001f'
 }
+
+/** The class body of the single characters {@link stripControls} removes with `options`. */
+const controlClass = (options: StripControlsOptions): string =>
+  `${c0Class(options)}\\u007f-\\u009f${BIDI}`
+
+/** C0, DEL, C1 and the bidi controls: every single character {@link stripControls} removes. */
+const CONTROL = new RegExp(`[${controlClass({})}]`)
 
 /**
  * A global `RegExp` that matches, one character at a time, every control
@@ -49,7 +54,7 @@ function c0Class(options: StripControlsOptions): string {
  * the text stay valid.
  */
 export function controlPattern(options: StripControlsOptions = {}): RegExp {
-  return new RegExp(`[${c0Class(options)}\\u007f-\\u009f${BIDI}]`, 'g')
+  return new RegExp(`[${controlClass(options)}]`, 'g')
 }
 
 /**
@@ -139,6 +144,56 @@ export function stripControls(text: string, options: StripControlsOptions = {}):
     i++
   }
   return out
+}
+
+/**
+ * The zero-width characters, the line and paragraph separators and the tag
+ * characters: what {@link reveal} shows besides the controls. A class body
+ * for a `u` pattern.
+ */
+const HIDDEN = '\\u200b-\\u200d\\u2060\\ufeff\\u2028\\u2029\\u{e0000}-\\u{e007f}'
+/** The characters {@link reveal} shows as an escape. */
+const REVEALED = new RegExp(`[${controlClass({ newline: true, tab: true })}${HIDDEN}]`, 'gu')
+/** The characters {@link revealLine} shows as an escape. */
+const REVEALED_LINE = new RegExp(`[${controlClass({})}${HIDDEN}]`, 'gu')
+
+/** `\u{XXXX}`: the code point in uppercase hex, at least four digits. */
+const escaped = (ch: string): string =>
+  `\\u{${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}}`
+
+/**
+ * `text` with every hidden character shown as a visible escape, so a person
+ * sees what the text holds. Unlike {@link stripControls}, nothing is removed.
+ *
+ * Each C0 control, DEL, C1 control, bidirectional control (U+061C, U+200E,
+ * U+200F, U+202A to U+202E, U+2066 to U+2069), zero-width character (U+200B,
+ * U+200C, U+200D, U+2060, U+FEFF), line or paragraph separator (U+2028,
+ * U+2029) and tag character (U+E0000 to U+E007F) becomes `\u{XXXX}`: its code
+ * point in uppercase hex, at least four digits. An escape sequence shows as
+ * `\u{001B}[31m`. Line feeds and tabs stay as they are, so the text keeps its
+ * lines. An emoji joined by U+200D or tag characters shows its parts.
+ *
+ * The output is for people to read, not to parse back: a backslash in `text`
+ * is left as it is, so `\u{001B}` in the output may have been in the input.
+ * @experimental
+ */
+export function reveal(text: string): string {
+  return text.replace(REVEALED, escaped)
+}
+
+/**
+ * {@link reveal} for text that must stay on one line: a line feed, tab or
+ * carriage return shows as `\n`, `\t` or `\r`, and every other character
+ * {@link reveal} escapes shows as `\u{XXXX}`.
+ *
+ * The output is for people to read, not to parse back: a backslash in `text`
+ * is left as it is.
+ * @experimental
+ */
+export function revealLine(text: string): string {
+  return text.replace(REVEALED_LINE, (ch) =>
+    ch === '\n' ? '\\n' : ch === '\t' ? '\\t' : ch === '\r' ? '\\r' : escaped(ch),
+  )
 }
 
 let segmenter: Intl.Segmenter | undefined

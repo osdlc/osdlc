@@ -315,8 +315,8 @@ color level as well, call `detectColorLevel` directly.
 
 Removing controls hides that they were there. To show a person exactly what
 some text holds, such as a file name in an error report, use `reveal` or
-`revealLine`. Nothing is removed. Each hidden character shows as `\u{XXXX}`,
-its code point in uppercase hex with at least four digits:
+`revealLine`, re-exported from `@osdlc/ux`. Nothing is removed. Each hidden
+character shows as `\u{XXXX}`:
 
 ```ts
 import { reveal, revealLine } from '@osdlc/cli-tool'
@@ -325,19 +325,10 @@ reveal('\x1b[31mred') // '\\u{001B}[31mred'
 revealLine('file\u202etxt.exe\n') // 'file\\u{202E}txt.exe\\n'
 ```
 
-The characters shown are the C0 controls, DEL, the C1 controls
-(`U+0080`-`U+009F`), the bidirectional controls (`U+061C`, `U+200E`,
-`U+200F`, `U+202A`-`U+202E`, `U+2066`-`U+2069`), the zero-width characters
-(`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`), the line and paragraph
-separators (`U+2028`, `U+2029`) and the tag characters
-(`U+E0000`-`U+E007F`). `reveal` keeps line feeds and tabs, so the text keeps
-its lines. `revealLine` shows a line feed, tab and carriage return as `\n`,
-`\t` and `\r`, and keeps the text on one line. An emoji joined by `U+200D`
-or by tag characters shows its parts.
-
-The output is for people to read, not to parse back: a backslash in the
-input is left as it is, so `\u{001B}` in the output may have been typed.
-Both are experimental. The Rust twin has `reveal` and `reveal_line`.
+`reveal` keeps line feeds and tabs; `revealLine` shows them, and carriage
+returns, as `\n`, `\t` and `\r`. The characters shown are listed under
+"Untrusted text" in [`@osdlc/ux`](../ux#readme). Both are experimental. The
+Rust twin has `reveal` and `reveal_line`.
 
 ### `runMain`
 

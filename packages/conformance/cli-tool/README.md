@@ -1,10 +1,10 @@
 # cli-tool
 
-What a standalone CLI prints when something goes wrong, and how it makes
-outside text safe to print: the failure table (a failure kind to its class
-and exit code), `safe` and `safe_line`, which remove terminal controls, the
-error line for an error and for a classified failure, and the JSON error
-document.
+What a standalone CLI prints when something goes wrong, and how it prints
+outside text: the failure table (a failure kind to its class and exit code),
+`safe` and `safe_line`, which remove terminal controls, `reveal` and
+`reveal_line`, which show hidden characters as escapes, the error line for an
+error and for a classified failure, and the JSON error document.
 
 | Implementation | Language | Directory |
 |---|---|---|

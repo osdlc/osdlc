@@ -86,15 +86,7 @@ pub fn safe_line(text: &str) -> String {
 /// assert_eq!(cli_tool::reveal("\u{1b}[31mred\n"), "\\u{001B}[31mred\n");
 /// ```
 pub fn reveal(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '\n' | '\t' => out.push(c),
-            c if is_revealed(c) => push_escape(&mut out, c),
-            c => out.push(c),
-        }
-    }
-    out
+    reveal_with(text, false)
 }
 
 /// [`reveal`] for text that must stay on one line: a line feed, tab or
@@ -110,12 +102,18 @@ pub fn reveal(text: &str) -> String {
 /// assert_eq!(cli_tool::reveal_line("a\u{202e}b\r\n"), "a\\u{202E}b\\r\\n");
 /// ```
 pub fn reveal_line(text: &str) -> String {
+    reveal_with(text, true)
+}
+
+/// [`reveal`], or with `line` [`reveal_line`].
+fn reveal_with(text: &str, line: bool) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
+            '\n' if line => out.push_str("\\n"),
+            '\t' if line => out.push_str("\\t"),
+            '\r' if line => out.push_str("\\r"),
+            '\n' | '\t' => out.push(c),
             c if is_revealed(c) => push_escape(&mut out, c),
             c => out.push(c),
         }
@@ -167,25 +165,13 @@ fn skip_csi(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
 /// Skip a string through BEL, `U+009C` or `ESC \`. Another escape, or a line
 /// feed, ends it and is left to be read.
 fn skip_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    loop {
-        match chars.peek() {
-            None | Some('\n') => return,
-            Some('\u{7}' | '\u{9c}') => {
-                chars.next();
-                return;
-            }
-            Some('\u{1b}') => {
-                let mut ahead = chars.clone();
-                ahead.next();
-                if ahead.peek() == Some(&'\\') {
-                    chars.nth(1);
-                }
-                return;
-            }
-            Some(_) => {
-                chars.next();
-            }
+    while let Some(c) = chars.next_if(|&c| c != '\n' && c != '\u{1b}') {
+        if matches!(c, '\u{7}' | '\u{9c}') {
+            return;
         }
+    }
+    if chars.peek() == Some(&'\u{1b}') && chars.clone().nth(1) == Some('\\') {
+        chars.nth(1);
     }
 }
 

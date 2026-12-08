@@ -28,6 +28,8 @@ import {
   nearestAnsi256,
   paint,
   radii,
+  reveal,
+  revealLine,
   stripControls,
   tokensCss,
   type AnsiCodes,
@@ -109,6 +111,11 @@ describe('print untrusted text', () => {
     expect(marked).toBe('build\ufffd]0;x\ufffd\ufffd')
     expect(marked.length).toBe(name.length)
     expect('a\tb\r\n'.replace(controlPattern({ newline: true, tab: true }), '')).toBe('a\tb\n')
+  })
+
+  test('show what the text holds instead of removing it', () => {
+    expect(reveal('build\x1b[31m\nnext')).toBe('build\\u{001B}[31m\nnext')
+    expect(revealLine('file\u202etxt.exe\n')).toBe('file\\u{202E}txt.exe\\n')
   })
 
   test('errors', () => {

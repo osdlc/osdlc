@@ -1,7 +1,17 @@
-/** stripControls, controlPattern, displayWidth and fitWidth on hostile and wide text. */
+/**
+ * stripControls, controlPattern, reveal, revealLine, displayWidth and fitWidth
+ * on hostile and wide text.
+ */
 import { describe, expect, test } from 'vitest'
 
-import { controlPattern, displayWidth, fitWidth, stripControls } from '../src/index.ts'
+import {
+  controlPattern,
+  displayWidth,
+  fitWidth,
+  reveal,
+  revealLine,
+  stripControls,
+} from '../src/index.ts'
 
 const ESC = '\x1b'
 const BEL = '\x07'
@@ -93,6 +103,76 @@ describe('controlPattern', () => {
     expect(text.replace(controlPattern(), '\ufffd')).toBe('a\ufffd[31mb\ufffdc\ufffd\ufffd')
     expect(text.replace(controlPattern({ newline: true }), '')).toBe('a[31mbc\n')
     expect(controlPattern().flags).toBe('g')
+  })
+})
+
+describe('reveal', () => {
+  /** The set the doc names, written out here apart from the source. */
+  const hidden = (c: number): boolean =>
+    c <= 0x1f ||
+    (c >= 0x7f && c <= 0x9f) ||
+    c === 0x61c ||
+    (c >= 0x200b && c <= 0x200f) ||
+    (c >= 0x2028 && c <= 0x202e) ||
+    c === 0x2060 ||
+    (c >= 0x2066 && c <= 0x2069) ||
+    c === 0xfeff ||
+    (c >= 0xe0000 && c <= 0xe007f)
+
+  test('escapes exactly the hidden characters, line feed and tab excepted', () => {
+    const differ: number[] = []
+    for (let c = 0; c <= 0xe00ff; c++) {
+      if (c >= 0xd800 && c <= 0xdfff) continue
+      if (c > 0xffff && c < 0xe0000) continue
+      const ch = String.fromCodePoint(c)
+      const escaped = `\\u{${c.toString(16).toUpperCase().padStart(4, '0')}}`
+      const shown = hidden(c) && c !== 0x0a && c !== 0x09 ? escaped : ch
+      if (reveal(ch) !== shown) differ.push(c)
+    }
+    expect(differ).toEqual([])
+  })
+
+  test('keeps line feeds and tabs, and shows a carriage return', () => {
+    expect(reveal('a\tb\r\nc')).toBe('a\tb\\u{000D}\nc')
+  })
+
+  test('shows an escape sequence and leaves the rest of it', () => {
+    expect(reveal('\x1b[31mred\x1b[0m')).toBe('\\u{001B}[31mred\\u{001B}[0m')
+  })
+
+  test('shows the parts of a joined emoji and a tag sequence', () => {
+    expect(reveal('\u{1F468}\u200d\u{1F4BB}')).toBe('\u{1F468}\\u{200D}\u{1F4BB}')
+    expect(reveal('\u{1F3F4}\u{E0067}\u{E007F}')).toBe('\u{1F3F4}\\u{E0067}\\u{E007F}')
+  })
+
+  test('leaves a backslash as it is', () => {
+    expect(reveal('\\u{001B}')).toBe('\\u{001B}')
+  })
+})
+
+describe('revealLine', () => {
+  test('escapes what reveal escapes, and line feeds and tabs', () => {
+    const differ: number[] = []
+    for (let c = 0; c <= 0xe00ff; c++) {
+      if (c >= 0xd800 && c <= 0xdfff) continue
+      if (c > 0xffff && c < 0xe0000) continue
+      const ch = String.fromCodePoint(c)
+      const expected = c === 0x0a ? '\\n' : c === 0x09 ? '\\t' : c === 0x0d ? '\\r' : reveal(ch)
+      if (revealLine(ch) !== expected) differ.push(c)
+    }
+    expect(differ).toEqual([])
+  })
+
+  test('shows a line feed, tab and carriage return as \\n, \\t and \\r', () => {
+    expect(revealLine('a\tb\r\nc')).toBe('a\\tb\\r\\nc')
+  })
+
+  test('escapes the rest as reveal does', () => {
+    const text = 'file\u202etxt.exe\x1b[2J\u2028\ufeff\u{E0041}\x00\x85'
+    expect(revealLine(text)).toBe(reveal(text))
+    expect(revealLine(text)).toBe(
+      'file\\u{202E}txt.exe\\u{001B}[2J\\u{2028}\\u{FEFF}\\u{E0041}\\u{0000}\\u{0085}',
+    )
   })
 })
 
