@@ -166,7 +166,8 @@ impl ForEachRefOptions {
         self
     }
 
-    /// `--count=<n>`: at most `n` rows.
+    /// `--count=<n>`: at most `n` rows. git reads `--count=0` as no limit,
+    /// so 0 is refused.
     #[must_use]
     pub fn count(mut self, n: usize) -> Self {
         self.count = Some(n);
@@ -226,8 +227,14 @@ fn for_each_ref(
     if let Some(sort) = &opts.sort {
         argv.push(format!("--sort={sort}").into());
     }
-    if let Some(count) = opts.count {
-        argv.push(format!("--count={count}").into());
+    match opts.count {
+        Some(0) => {
+            return Err(GitFailure::refused(
+                "typed-git: for_each_ref: count must be a positive integer (got 0)".to_string(),
+            ));
+        }
+        Some(count) => argv.push(format!("--count={count}").into()),
+        None => {}
     }
     if let Some(contains) = &opts.contains {
         argv.push(format!("--contains={contains}").into());
@@ -1286,7 +1293,8 @@ impl Git {
     ///
     /// # Errors
     /// Outside a repository, and for an unknown format or sort field (exit
-    /// 128); a refused pattern.
+    /// 128); a refused pattern, or a [`count`](ForEachRefOptions::count) of
+    /// 0.
     pub fn for_each_ref(
         &self,
         patterns: &[&str],
@@ -1609,6 +1617,20 @@ mod tests {
     const FAIL: fn() -> CommandResult = || CommandResult::exited(128).stderr("fatal: nope\n");
 
     // ── for-each-ref ────────────────────────────────────────────────────────
+
+    #[test]
+    fn for_each_ref_refuses_a_count_of_0_which_git_reads_as_no_limit() {
+        let (g, r) = always(OK(""));
+        let err = g
+            .for_each_ref(&["refs/heads/"], &ForEachRefOptions::new().count(0))
+            .unwrap_err();
+        assert_eq!(err.kind(), GitFailureKind::Refused);
+        assert_eq!(
+            err.message(),
+            "typed-git: for_each_ref: count must be a positive integer (got 0)"
+        );
+        assert!(r.calls().is_empty());
+    }
 
     #[test]
     fn for_each_ref_defaults_its_format_and_takes_one_or_many_patterns() {

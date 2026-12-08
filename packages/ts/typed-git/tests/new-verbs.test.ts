@@ -399,7 +399,7 @@ describe('history', () => {
     expect(calls[0]).toContain('--max-count=0')
   })
 
-  test('forEachRef refuses a count that is not a non-negative integer', async () => {
+  test('forEachRef refuses a count that is not a positive integer, 0 included', async () => {
     const calls: string[][] = []
     const runner: CommandRunner = {
       run: (argv) => {
@@ -411,16 +411,17 @@ describe('history', () => {
     const asyncGit = new AsyncGit('/r', {
       backend: cliBackend({ runner: { run: (a, o) => Promise.resolve(runner.run(a, o)) } }),
     })
-    for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-      const message = `typed-git: forEachRef: count must be a non-negative integer (got ${String(bad)})`
+    // git reads `--count=0` as no limit.
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const message = `typed-git: forEachRef: count must be a positive integer (got ${String(bad)})`
       expect(() => git.forEachRef('refs/heads/', { count: bad }), String(bad)).toThrow(message)
       await expect(asyncGit.forEachRef('refs/heads/', { count: bad }), String(bad)).rejects.toThrow(
         message,
       )
     }
     expect(calls).toEqual([])
-    git.forEachRef('refs/heads/', { count: 0 })
-    expect(calls[0]).toContain('--count=0')
+    git.forEachRef('refs/heads/', { count: 1 })
+    expect(calls[0]).toContain('--count=1')
   })
   test('revListCount, reflog and log with a pinned patch', async () => {
     const fx = fixture()

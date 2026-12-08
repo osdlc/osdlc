@@ -104,6 +104,24 @@
           }
         },
         {
+          "name": "forEachRef a count of 0 is refused",
+          "input": {
+            "method": "forEachRef",
+            "args": [
+              "refs/heads"
+            ],
+            "options": {
+              "count": 0
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
           "name": "forEachRef with CRLF",
           "input": {
             "method": "forEachRef",

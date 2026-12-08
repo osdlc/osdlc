@@ -1469,6 +1469,10 @@ sections['verb_objects'] = {
       },
     ),
     v('forEachRef none', 'forEachRef', ['refs/nope'], { replies: [ok('')] }),
+    // git reads `--count=0` as no limit.
+    v('forEachRef a count of 0 is refused', 'forEachRef', ['refs/heads'], {
+      options: { count: 0 },
+    }),
     v('forEachRef with CRLF', 'forEachRef', ['refs/heads'], { replies: [ok('a\r\nb\r\n')] }),
     dash('pattern', 'forEachRef', ['--sort=x']),
     dash('contains', 'forEachRef', ['refs'], { contains: '-x' }),

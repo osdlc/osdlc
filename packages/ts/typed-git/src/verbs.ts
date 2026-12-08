@@ -491,14 +491,14 @@ function unifiedArg(verb: string, context: number | undefined): string {
 
 /**
  * `--<flag>=<n>` for the option `name`. Throws `TypeError` when `n` is not a
- * non-negative safe integer: git reads `-1` as no limit and refuses `NaN`
- * only once it runs. The Rust twin takes a `usize`, which holds no such value.
+ * safe integer of at least `least`: git reads `-1` as no limit and refuses
+ * `NaN` only once it runs. The Rust twin takes a `usize`, which holds no such
+ * value.
  */
-function countArg(verb: string, name: string, flag: string, n: number): string {
-  if (!Number.isSafeInteger(n) || n < 0) {
-    throw new TypeError(
-      `typed-git: ${verb}: ${name} must be a non-negative integer (got ${shown(n)})`,
-    )
+function countArg(verb: string, name: string, flag: string, n: number, least: 0 | 1 = 0): string {
+  if (!Number.isSafeInteger(n) || n < least) {
+    const kind = least === 0 ? 'a non-negative' : 'a positive'
+    throw new TypeError(`typed-git: ${verb}: ${name} must be ${kind} integer (got ${shown(n)})`)
   }
   return `--${flag}=${n}`
 }
@@ -1610,8 +1610,9 @@ export interface ForEachRefOptions {
   /** `--sort=` key, e.g. `-committerdate`. */
   sort?: string | undefined
   /**
-   * `--count=` cap on the rows returned. Throws `TypeError` when it is not a
-   * non-negative integer.
+   * `--count=` cap: at most this many rows. git reads `--count=0` as no limit,
+   * so 0 throws a `TypeError`, as does any value that is not a positive
+   * integer.
    */
   count?: number | undefined
   /** `--contains=` commit: only refs whose history includes it. */
@@ -1637,7 +1638,7 @@ export function forEachRef(
 ): GitVerb<string[]> {
   const argv = ['for-each-ref', `--format=${opts.format ?? REF_FORMAT}`]
   if (opts.sort !== undefined) argv.push(`--sort=${opts.sort}`)
-  if (opts.count !== undefined) argv.push(countArg('forEachRef', 'count', 'count', opts.count))
+  if (opts.count !== undefined) argv.push(countArg('forEachRef', 'count', 'count', opts.count, 1))
   if (opts.contains !== undefined) argv.push(`--contains=${opts.contains}`)
   for (const p of typeof pattern === 'string' ? [pattern] : pattern) {
     argv.push(positional('forEachRef', 'pattern', p))
