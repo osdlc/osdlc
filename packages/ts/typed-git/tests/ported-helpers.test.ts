@@ -1,6 +1,6 @@
 /**
  * Methods the TypeScript clients share with the Rust crate:
- * `commitPaths`, `shortSha`, `logOneline`, `fileBytesAt`, `revert` /
+ * `commitPaths`, `shortSha`, `logOneline`, `fileBytesAt`, `revert`, `resetMerge` /
  * `restore` / `revertOnly`, `upstreamOfHead` / `pushUpstream`, the cache
  * clone helpers, the worktree helpers and `gitInstall`.
  */
@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { FailureError } from '@osdlc/result'
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -74,7 +74,7 @@ function recorder() {
 }
 
 describe('argv, the same on both clients', () => {
-  test('revert, restore, commitPaths, shortSha, logOneline, lsFiles withTree, commit author', async () => {
+  test('revert, resetMerge, restore, commitPaths, shortSha, logOneline, lsFiles withTree, commit author', async () => {
     const s = recorder()
     const a = recorder()
     const sync = new Git('/r', { runner: s.sync })
@@ -83,6 +83,7 @@ describe('argv, the same on both clients', () => {
       await git.revert('abc', { noCommit: true, mainline: 2 })
       await git.revertAbort()
       await git.revertQuit()
+      await git.resetMerge('HEAD')
       await git.restore(['a b.md'], { source: 'HEAD', staged: true, worktree: true })
       await git.commitPaths('abc')
       await git.shortSha('abc')
@@ -95,6 +96,7 @@ describe('argv, the same on both clients', () => {
       ['revert', '--no-edit', '--no-commit', '-m', '2', 'abc'],
       ['revert', '--abort'],
       ['revert', '--quit'],
+      ['reset', '--merge', 'HEAD', '--'],
       ['restore', '--source=HEAD', '--staged', '--worktree', '--', 'a b.md'],
       [
         'diff-tree',
@@ -202,72 +204,78 @@ describe('fileBytesAt', () => {
 })
 
 describe('revertOnly', () => {
-  test('commits the inverse of the paths it touched and leaves other staged work staged', async () => {
-    for (const client of ['sync', 'async'] as const) {
+  const CLIENTS = ['sync', 'async'] as const
+  type Client = (typeof CLIENTS)[number]
+
+  function revertOnly(client: Client, fx: GitFixture, rev: string, at: string = fx.dir) {
+    return client === 'sync'
+      ? (async () => fx.git.at(at).revertOnly(rev, 'Revert'))()
+      : asyncAt(at).revertOnly(rev, 'Revert')
+  }
+
+  function failureOf(run: Promise<unknown>): Promise<GitFailure | null> {
+    return run.then(
+      () => null,
+      (error: unknown) => (error as FailureError<GitFailure>).failure,
+    )
+  }
+
+  /** The tree after a rollback: HEAD as it was, nothing but `u.md`'s edit left. */
+  function expectRolledBack(fx: GitFixture, head: string, label: string): void {
+    expect(fx.git.resolveRef('HEAD'), label).toBe(head)
+    expect(fx.git.statusPorcelain(), label).toEqual([' M u.md'])
+    expect(readFileSync(join(fx.dir, 'u.md'), 'utf8'), label).toBe('mine\n')
+    expect(fx.git.repoState().reverting, label).toBe(false)
+  }
+
+  test('commits the inverse of the commit, with the author given', async () => {
+    for (const client of CLIENTS) {
       const fx = fixture()
       fx.commit('base', { 'a.md': 'a\n', 'b.md': 'b\n' })
       const bad = fx.commit('bad', { 'a.md': 'broken\n' })
-      writeFileSync(join(fx.dir, 'b.md'), 'staged\n')
-      fx.git.add(['b.md'])
       const sha =
         client === 'sync'
           ? fx.git.revertOnly(bad, 'Revert bad', { author: 'Bot <bot@x>' })
           : await asyncAt(fx.dir).revertOnly(bad, 'Revert bad', { author: 'Bot <bot@x>' })
-      expect(sha).toBe(fx.git.resolveRef('HEAD'))
-      expect(fx.git.logSubject('HEAD')).toBe('Revert bad')
+      expect(sha, client).toBe(fx.git.resolveRef('HEAD'))
+      expect(fx.git.logSubject('HEAD'), client).toBe('Revert bad')
       expect(fx.git.log({ rev: 'HEAD', maxCount: 1, format: '%an <%ae>' }).trim()).toBe(
         'Bot <bot@x>',
       )
-      expect(readFileSync(join(fx.dir, 'a.md'), 'utf8')).toBe('a\n')
-      expect(fx.git.commitPaths('HEAD')).toEqual(['a.md'])
-      expect(fx.git.diffNameOnly({ cached: true })).toEqual(['b.md'])
+      expect(readFileSync(join(fx.dir, 'a.md'), 'utf8'), client).toBe('a\n')
+      expect(fx.git.commitPaths('HEAD'), client).toEqual(['a.md'])
+      expect(fx.git.statusPorcelain(), client).toEqual([])
     }
   })
 
-  test('null for a commit that changes no file', () => {
-    const fx = fixture()
-    fx.commit('base', { 'a.md': 'a\n' })
-    fx.git.commit({ message: 'empty', allowEmpty: true })
-    const head = fx.git.resolveRef('HEAD')
-    expect(fx.git.revertOnly('HEAD', 'Revert empty')).toBeNull()
-    expect(fx.git.resolveRef('HEAD')).toBe(head)
+  test('null for a commit that changes no file, or one already undone', async () => {
+    for (const client of CLIENTS) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': 'a\n' })
+      const empty = fx.commit('empty')
+      expect(await revertOnly(client, fx, empty), client).toBeNull()
+      const bad = fx.commit('bad', { 'a.md': 'b\n' })
+      const head = fx.commit('undo by hand', { 'a.md': 'a\n' })
+      // git reverts it cleanly to no change, and leaves REVERT_HEAD behind.
+      expect(await revertOnly(client, fx, bad), client).toBeNull()
+      expect(fx.git.resolveRef('HEAD'), client).toBe(head)
+      expect(fx.git.repoState().reverting, client).toBe(false)
+    }
   })
 
-  test('a conflict throws, and the paths are put back as HEAD has them', () => {
-    const fx = fixture()
-    fx.commit('base', { 'a.md': 'one\n' })
-    const bad = fx.commit('bad', { 'a.md': 'two\n' })
-    fx.commit('later', { 'a.md': 'three\n' })
-    expect(() => fx.git.revertOnly(bad, 'Revert bad')).toThrow(FailureError)
-    expect(readFileSync(join(fx.dir, 'a.md'), 'utf8')).toBe('three\n')
-    expect(fx.git.statusPorcelain()).toEqual([])
-    expect(fx.git.repoState().reverting).toBe(false)
-  })
-
-  test('staged or unstaged changes to the paths are refused up front, and stay', async () => {
-    for (const client of ['sync', 'async'] as const) {
-      for (const how of ['staged, conflicting', 'staged, clean', 'unstaged'] as const) {
-        const label = `${client}, ${how}`
+  test('anything staged is refused up front, an unrelated file too, and stays', async () => {
+    for (const client of CLIENTS) {
+      for (const path of ['a.md', 'other.md']) {
+        const label = `${client}, ${path}`
         const fx = fixture()
-        fx.commit('base', { 'a.md': 'one\n', 'b.md': 'b\n' })
+        fx.commit('base', { 'a.md': 'one\n' })
         const bad = fx.commit('bad', { 'a.md': 'two\n' })
-        // `staged, clean` stages a.md as it was before `bad`, which the
-        // revert would apply cleanly and fold into its commit.
-        writeFileSync(join(fx.dir, 'a.md'), how === 'staged, clean' ? 'one\n' : 'mine\n')
-        if (how !== 'unstaged') fx.git.add(['a.md'])
+        writeFileSync(join(fx.dir, path), 'staged\n')
+        fx.git.add([path])
         const before = fx.git.statusPorcelain()
-        const run =
-          client === 'sync'
-            ? async () => fx.git.revertOnly(bad, 'Revert bad')
-            : () => asyncAt(fx.dir).revertOnly(bad, 'Revert bad')
-        const failure = await run().then(
-          () => null,
-          (error: unknown) => (error as FailureError<GitFailure>).failure,
-        )
-        expect(failure, label).toMatchObject({
+        expect(await failureOf(revertOnly(client, fx, bad)), label).toMatchObject({
           kind: 'exit',
-          message:
-            'typed-git: revertOnly: staged or unstaged changes to a.md; commit or stash them first',
+          message: 'typed-git: revertOnly: changes are staged; commit or unstage them first',
         })
         expect(fx.git.resolveRef('HEAD'), label).toBe(bad)
         expect(fx.git.statusPorcelain(), label).toEqual(before)
@@ -276,44 +284,113 @@ describe('revertOnly', () => {
     }
   })
 
-  test('a revert git refuses before changing anything is left alone', async () => {
-    const fx = fixture()
-    fx.commit('base', { 'a.md': 'one\n', 'b.md': 'b\n' })
-    const bad = fx.commit('bad', { 'a.md': 'two\n' })
-    // An unmerged index elsewhere: git refuses the revert with exit 128.
-    const other = fx.commit('other', { 'b.md': 'b2\n' })
-    fx.git.raw(['checkout', '-q', '-b', 'side', `${other}~1`])
-    fx.commit('side', { 'b.md': 'side\n' })
-    fx.git.raw(['merge', '-q', other])
-    expect(() => fx.git.revertOnly(bad, 'Revert bad')).toThrow(FailureError)
-    expect(fx.git.repoState().merging).toBe(true)
-    expect(readFileSync(join(fx.dir, 'b.md'), 'utf8')).toContain('<<<<<<<')
+  test('a conflict rolls back, and an unstaged edit to another file stays', async () => {
+    for (const client of CLIENTS) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': 'one\n', 'u.md': 'u\n' })
+      const bad = fx.commit('bad', { 'a.md': 'two\n' })
+      const head = fx.commit('later', { 'a.md': 'three\n' })
+      writeFileSync(join(fx.dir, 'u.md'), 'mine\n')
+      expect(await failureOf(revertOnly(client, fx, bad)), client).toMatchObject({ exitCode: 1 })
+      expect(readFileSync(join(fx.dir, 'a.md'), 'utf8'), client).toBe('three\n')
+      expectRolledBack(fx, head, client)
+    }
   })
 
-  test('from a subdirectory: commits the paths from the top level, and rolls back there', async () => {
-    for (const client of ['sync', 'async'] as const) {
+  test('a modify/delete conflict rolls back', async () => {
+    for (const client of CLIENTS) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': 'a\n', 'f.md': 'f\n', 'u.md': 'u\n' })
+      const bad = fx.commit('bad', { 'a.md': 'a2\n', 'f.md': 'f2\n' })
+      fx.git.raw(['rm', '-q', 'f.md'])
+      const head = fx.commit('delete f')
+      writeFileSync(join(fx.dir, 'u.md'), 'mine\n')
+      // git stops with `DU f.md` beside a staged a.md.
+      expect(await failureOf(revertOnly(client, fx, bad)), client).toMatchObject({ exitCode: 1 })
+      expect(existsSync(join(fx.dir, 'f.md')), client).toBe(false)
+      expectRolledBack(fx, head, client)
+    }
+  })
+
+  test('a path renamed after the commit: a clean revert commits it; a conflict rolls back', async () => {
+    const lines = '1\n2\n3\n4\n5\n6\n7\n8\n'
+    for (const client of CLIENTS) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': lines, 'u.md': 'u\n' })
+      const bad = fx.commit('bad', { 'a.md': lines.replace('2\n', 'two\n') })
+      fx.git.raw(['mv', 'a.md', 'b.md'])
+      fx.commit('rename')
+      const sha = await revertOnly(client, fx, bad)
+      expect(sha, client).toBe(fx.git.resolveRef('HEAD'))
+      expect(fx.git.commitPaths('HEAD'), client).toEqual(['b.md'])
+      expect(readFileSync(join(fx.dir, 'b.md'), 'utf8'), client).toBe(lines)
+      expect(fx.git.statusPorcelain(), client).toEqual([])
+
+      const again = fx.commit('bad again', { 'b.md': lines.replace('2\n', 'two\n') })
+      fx.git.raw(['mv', 'b.md', 'c.md'])
+      const head = fx.commit('rename and edit', { 'c.md': lines.replace('2\n', 'TWO\n') })
+      writeFileSync(join(fx.dir, 'u.md'), 'mine\n')
+      // git follows the rename and stops with `UU c.md`.
+      expect(await failureOf(revertOnly(client, fx, again)), client).toMatchObject({
+        exitCode: 1,
+      })
+      expectRolledBack(fx, head, client)
+    }
+  })
+
+  test('a commit that fails after the revert re-created a file rolls back', async () => {
+    for (const client of CLIENTS) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': 'a\n', 'f.md': 'f\n', 'u.md': 'u\n' })
+      fx.git.raw(['rm', '-q', 'f.md'])
+      const bad = fx.commit('delete f')
+      writeFileSync(join(fx.dir, 'u.md'), 'mine\n')
+      writeFileSync(join(fx.dir, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\necho no\nexit 1\n', {
+        mode: 0o755,
+      })
+      const failure = await failureOf(revertOnly(client, fx, bad))
+      expect(failure?.detail, client).toContain('no')
+      expect(existsSync(join(fx.dir, 'f.md')), client).toBe(false)
+      expectRolledBack(fx, bad, client)
+    }
+  })
+
+  test('a revert git refuses, for an unstaged edit to a file it touches, is left alone', async () => {
+    const lines = '1\n2\n3\n4\n5\n6\n7\n8\n'
+    for (const client of CLIENTS) {
+      const fx = fixture()
+      fx.commit('base', { 'a.md': lines })
+      const bad = fx.commit('bad', { 'a.md': lines.replace('2\n', 'two\n') })
+      fx.git.raw(['mv', 'a.md', 'b.md'])
+      const head = fx.commit('rename')
+      // The edit is to the renamed path, which the revert would change.
+      writeFileSync(join(fx.dir, 'b.md'), `${lines}mine\n`)
+      expect(await failureOf(revertOnly(client, fx, bad)), client).toMatchObject({
+        exitCode: 128,
+      })
+      expect(fx.git.resolveRef('HEAD'), client).toBe(head)
+      expect(fx.git.statusPorcelain(), client).toEqual([' M b.md'])
+      expect(readFileSync(join(fx.dir, 'b.md'), 'utf8'), client).toBe(`${lines}mine\n`)
+      expect(fx.git.repoState().reverting, client).toBe(false)
+    }
+  })
+
+  test('from a subdirectory: commits the whole revert, and rolls back the whole tree', async () => {
+    for (const client of CLIENTS) {
       const fx = fixture()
       fx.commit('base', { 'a.md': 'a\n', 'sub/b.md': 'b\n' })
       const bad = fx.commit('bad', { 'a.md': 'broken\n', 'sub/b.md': 'broken\n' })
       const sub = join(fx.dir, 'sub')
-      const sha =
-        client === 'sync'
-          ? fx.git.at(sub).revertOnly(bad, 'Revert bad')
-          : await asyncAt(sub).revertOnly(bad, 'Revert bad')
+      const sha = await revertOnly(client, fx, bad, sub)
       expect(sha, client).toBe(fx.git.resolveRef('HEAD'))
       expect(fx.git.commitPaths('HEAD').sort(), client).toEqual(['a.md', 'sub/b.md'])
       expect(fx.git.statusPorcelain(), client).toEqual([])
 
-      // A commit that fails is rolled back at the top level too.
       const again = fx.commit('bad again', { 'a.md': 'broken\n', 'sub/b.md': 'broken\n' })
       writeFileSync(join(fx.dir, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 1\n', {
         mode: 0o755,
       })
-      const run =
-        client === 'sync'
-          ? async () => fx.git.at(sub).revertOnly(again, 'Revert again')
-          : () => asyncAt(sub).revertOnly(again, 'Revert again')
-      await expect(run(), client).rejects.toThrow(FailureError)
+      expect(await failureOf(revertOnly(client, fx, again, sub)), client).not.toBeNull()
       expect(fx.git.resolveRef('HEAD'), client).toBe(again)
       expect(fx.git.statusPorcelain(), client).toEqual([])
       expect(fx.git.repoState().reverting, client).toBe(false)

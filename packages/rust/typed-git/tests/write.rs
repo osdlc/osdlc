@@ -246,8 +246,28 @@ fn add_all_then_commit_takes_untracked_files_too() {
     assert_eq!(out(git, &["status", "--porcelain"]), "");
 }
 
+/// The tree after a rollback: HEAD as it was, nothing but `u.md`'s edit left.
+fn assert_rolled_back(fx: &GitFixture, head: &str) {
+    let git = fx.git();
+    assert_eq!(git.resolve_ref("HEAD").unwrap().as_deref(), Some(head));
+    assert_eq!(out(git, &["status", "--porcelain"]), " M u.md\n");
+    assert_eq!(fs::read_to_string(fx.dir().join("u.md")).unwrap(), "mine\n");
+    assert!(!fx.dir().join(".git/REVERT_HEAD").exists());
+}
+
+/// A pre-commit hook that prints `no` and fails, for `git` alone.
+fn failing_hook(fx: &GitFixture) -> Git {
+    let hooks = fx.dir().join(".git/test-hooks");
+    write(&hooks, "pre-commit", "#!/bin/sh\necho no\nexit 1\n");
+    make_executable(&hooks.join("pre-commit"));
+    fx.git()
+        .with_call(&typed_git::CallOptions::new().config("core.hooksPath", &hooks))
+}
+
+const LINES: &str = "1\n2\n3\n4\n5\n6\n7\n8\n";
+
 #[test]
-fn revert_only_reverts_a_branch_named_like_a_folder_and_leaves_other_staged_work() {
+fn revert_only_reverts_a_branch_named_like_a_folder() {
     let fx = with_folder_named_like_a_branch();
     let git = fx.git();
     // `next` gets a commit of its own; main reverts it by name.
@@ -256,8 +276,6 @@ fn revert_only_reverts_a_branch_named_like_a_folder_and_leaves_other_staged_work
         .unwrap();
     checkout(&fx, "main");
     git.merge("next", &MergeOptions::new()).unwrap();
-    write(fx.dir(), "other.md", "staged\n");
-    git.raw_checked(["add", "--", "other.md"]).unwrap();
 
     let sha = git.revert_only("next", "Undo next", None).unwrap();
     assert_eq!(git.resolve_ref("HEAD").unwrap(), sha);
@@ -271,98 +289,165 @@ fn revert_only_reverts_a_branch_named_like_a_folder_and_leaves_other_staged_work
     changed.sort();
     assert_eq!(changed, ["a.md", "n.md"]);
     assert_eq!(fs::read_to_string(fx.dir().join("a.md")).unwrap(), "a\n");
-    assert_eq!(staged(git), ["other.md"]);
+    assert_eq!(out(git, &["status", "--porcelain"]), "");
 }
 
 #[test]
-fn a_failed_revert_only_puts_the_paths_back_as_head_has_them() {
+fn revert_only_answers_none_for_an_empty_commit_or_one_already_undone() {
     let fx = repo();
     let git = fx.git();
-    fx.commit("first", &[("a.md", "a\n")]).unwrap();
-    let change = fx
-        .commit("change", &[("a.md", "b\n"), ("new.md", "n\n")])
-        .unwrap();
-    let hooks = fx.dir().join(".git/test-hooks");
-    write(&hooks, "pre-commit", "#!/bin/sh\necho no reverts\nexit 1\n");
-    make_executable(&hooks.join("pre-commit"));
-    let hooked = git.with_call(&typed_git::CallOptions::new().config("core.hooksPath", &hooks));
-
-    let err = hooked.revert_only(&change, "Undo", None).unwrap_err();
-    assert!(err.detail().unwrap_or("").contains("no reverts"), "{err:?}");
-    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(change));
-    assert_eq!(fs::read_to_string(fx.dir().join("a.md")).unwrap(), "b\n");
-    assert_eq!(fs::read_to_string(fx.dir().join("new.md")).unwrap(), "n\n");
-    assert_eq!(out(git, &["status", "--porcelain"]), "");
-    assert!(!fx.dir().join(".git/REVERT_HEAD").exists());
-
-    // A commit that changes no file is nothing to revert: `None`, and
-    // nothing runs past `commit_paths`.
+    fx.commit("base", &[("a.md", "a\n")]).unwrap();
     let empty = fx.commit("empty", &[]).unwrap();
     assert_eq!(git.revert_only(&empty, "Undo", None).unwrap(), None);
-    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(empty));
+    let bad = fx.commit("bad", &[("a.md", "b\n")]).unwrap();
+    let head = fx.commit("undo by hand", &[("a.md", "a\n")]).unwrap();
+    // git reverts it cleanly to no change, and leaves REVERT_HEAD behind.
+    assert_eq!(git.revert_only(&bad, "Undo", None).unwrap(), None);
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(head));
+    assert!(!fx.dir().join(".git/REVERT_HEAD").exists());
 }
 
 #[test]
-fn revert_only_refuses_staged_or_unstaged_changes_to_its_paths_and_keeps_them() {
-    for how in ["staged, conflicting", "staged, clean", "unstaged"] {
+fn revert_only_refuses_anything_staged_an_unrelated_file_too_and_keeps_it() {
+    for path in ["a.md", "other.md"] {
         let fx = repo();
         let git = fx.git();
-        fx.commit("base", &[("a.md", "one\n"), ("b.md", "b\n")])
-            .unwrap();
+        fx.commit("base", &[("a.md", "one\n")]).unwrap();
         let bad = fx.commit("bad", &[("a.md", "two\n")]).unwrap();
-        // `staged, clean` stages a.md as it was before `bad`, which the
-        // revert would apply cleanly and fold into its commit.
-        let text = if how == "staged, clean" {
-            "one\n"
-        } else {
-            "mine\n"
-        };
-        write(fx.dir(), "a.md", text);
-        if how != "unstaged" {
-            git.raw_checked(["add", "--", "a.md"]).unwrap();
-        }
+        write(fx.dir(), path, "staged\n");
+        git.raw_checked(["add", "--", path]).unwrap();
         let before = out(git, &["status", "--porcelain"]);
 
         let err = git.revert_only(&bad, "Undo", None).unwrap_err();
-        assert_eq!(err.kind(), GitFailureKind::Exit, "{how}");
+        assert_eq!(err.kind(), GitFailureKind::Exit, "{path}");
         assert_eq!(
             err.message(),
-            "typed-git: revert_only: staged or unstaged changes to a.md; commit or stash them first",
-            "{how}"
+            "typed-git: revert_only: changes are staged; commit or unstage them first"
         );
-        assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(bad), "{how}");
-        assert_eq!(out(git, &["status", "--porcelain"]), before, "{how}");
-        assert_eq!(fs::read_to_string(fx.dir().join("a.md")).unwrap(), text);
-        assert!(!fx.dir().join(".git/REVERT_HEAD").exists(), "{how}");
+        assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(bad), "{path}");
+        assert_eq!(out(git, &["status", "--porcelain"]), before, "{path}");
+        assert!(!fx.dir().join(".git/REVERT_HEAD").exists(), "{path}");
     }
 }
 
 #[test]
-fn a_revert_git_refuses_before_changing_anything_is_left_alone() {
+fn a_revert_only_conflict_rolls_back_and_keeps_an_unstaged_edit_to_another_file() {
     let fx = repo();
     let git = fx.git();
-    fx.commit("base", &[("a.md", "one\n"), ("b.md", "b\n")])
+    fx.commit("base", &[("a.md", "one\n"), ("u.md", "u\n")])
         .unwrap();
     let bad = fx.commit("bad", &[("a.md", "two\n")]).unwrap();
-    // An unmerged index elsewhere: git refuses the revert with exit 128.
-    let other = fx.commit("other", &[("b.md", "b2\n")]).unwrap();
-    git.raw_checked(["checkout", "-q", "-b", "side", &format!("{other}~1")])
-        .unwrap();
-    fx.commit("side", &[("b.md", "side\n")]).unwrap();
-    assert!(git.raw_checked(["merge", "-q", &other]).is_err());
+    let head = fx.commit("later", &[("a.md", "three\n")]).unwrap();
+    write(fx.dir(), "u.md", "mine\n");
 
-    assert!(git.revert_only(&bad, "Undo", None).is_err());
-    assert!(fx.dir().join(".git/MERGE_HEAD").exists());
-    assert!(
-        fs::read_to_string(fx.dir().join("b.md"))
-            .unwrap()
-            .contains("<<<<<<<")
+    let err = git.revert_only(&bad, "Undo", None).unwrap_err();
+    assert_eq!(err.exit_code(), Some(1));
+    assert_eq!(
+        fs::read_to_string(fx.dir().join("a.md")).unwrap(),
+        "three\n"
     );
-    assert_eq!(unmerged(git), ["b.md"]);
+    assert_rolled_back(&fx, &head);
 }
 
 #[test]
-fn revert_only_from_a_subdirectory_commits_and_rolls_back_at_the_top_level() {
+fn a_revert_only_modify_delete_conflict_rolls_back() {
+    let fx = repo();
+    let git = fx.git();
+    fx.commit("base", &[("a.md", "a\n"), ("f.md", "f\n"), ("u.md", "u\n")])
+        .unwrap();
+    let bad = fx
+        .commit("bad", &[("a.md", "a2\n"), ("f.md", "f2\n")])
+        .unwrap();
+    fs::remove_file(fx.dir().join("f.md")).unwrap();
+    let head = fx.commit("delete f", &[]).unwrap();
+    write(fx.dir(), "u.md", "mine\n");
+
+    // git stops with `DU f.md` beside a staged a.md.
+    let err = git.revert_only(&bad, "Undo", None).unwrap_err();
+    assert_eq!(err.exit_code(), Some(1));
+    assert!(!fx.dir().join("f.md").exists());
+    assert_rolled_back(&fx, &head);
+}
+
+#[test]
+fn revert_only_follows_a_later_rename_and_rolls_back_its_conflict() {
+    let fx = repo();
+    let git = fx.git();
+    fx.commit("base", &[("a.md", LINES), ("u.md", "u\n")])
+        .unwrap();
+    let edited = LINES.replace("2\n", "two\n");
+    let bad = fx.commit("bad", &[("a.md", &edited)]).unwrap();
+    git.raw_checked(["mv", "a.md", "b.md"]).unwrap();
+    fx.commit("rename", &[]).unwrap();
+
+    let sha = git.revert_only(&bad, "Undo", None).unwrap();
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), sha);
+    assert_eq!(
+        out(
+            git,
+            &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
+        ),
+        "b.md\n"
+    );
+    assert_eq!(fs::read_to_string(fx.dir().join("b.md")).unwrap(), LINES);
+    assert_eq!(out(git, &["status", "--porcelain"]), "");
+
+    let again = fx.commit("bad again", &[("b.md", &edited)]).unwrap();
+    git.raw_checked(["mv", "b.md", "c.md"]).unwrap();
+    let head = fx
+        .commit(
+            "rename and edit",
+            &[("c.md", &LINES.replace("2\n", "TWO\n"))],
+        )
+        .unwrap();
+    write(fx.dir(), "u.md", "mine\n");
+    // git follows the rename and stops with `UU c.md`.
+    let err = git.revert_only(&again, "Undo", None).unwrap_err();
+    assert_eq!(err.exit_code(), Some(1));
+    assert_rolled_back(&fx, &head);
+}
+
+#[test]
+fn a_failed_commit_after_the_revert_recreated_a_file_rolls_back() {
+    let fx = repo();
+    fx.commit("base", &[("a.md", "a\n"), ("f.md", "f\n"), ("u.md", "u\n")])
+        .unwrap();
+    fs::remove_file(fx.dir().join("f.md")).unwrap();
+    let bad = fx.commit("delete f", &[]).unwrap();
+    write(fx.dir(), "u.md", "mine\n");
+
+    let err = failing_hook(&fx)
+        .revert_only(&bad, "Undo", None)
+        .unwrap_err();
+    assert!(err.detail().unwrap_or("").contains("no"), "{err:?}");
+    assert!(!fx.dir().join("f.md").exists());
+    assert_rolled_back(&fx, &bad);
+}
+
+#[test]
+fn a_revert_git_refuses_for_an_unstaged_edit_it_would_touch_is_left_alone() {
+    let fx = repo();
+    let git = fx.git();
+    fx.commit("base", &[("a.md", LINES)]).unwrap();
+    let bad = fx
+        .commit("bad", &[("a.md", &LINES.replace("2\n", "two\n"))])
+        .unwrap();
+    git.raw_checked(["mv", "a.md", "b.md"]).unwrap();
+    let head = fx.commit("rename", &[]).unwrap();
+    // The edit is to the renamed path, which the revert would change.
+    let mine = format!("{LINES}mine\n");
+    write(fx.dir(), "b.md", &mine);
+
+    let err = git.revert_only(&bad, "Undo", None).unwrap_err();
+    assert_eq!(err.exit_code(), Some(128));
+    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(head));
+    assert_eq!(out(git, &["status", "--porcelain"]), " M b.md\n");
+    assert_eq!(fs::read_to_string(fx.dir().join("b.md")).unwrap(), mine);
+    assert!(!fx.dir().join(".git/REVERT_HEAD").exists());
+}
+
+#[test]
+fn revert_only_from_a_subdirectory_commits_and_rolls_back_the_whole_tree() {
     let fx = repo();
     let git = fx.git();
     fx.commit("base", &[("a.md", "a\n"), ("sub/b.md", "b\n")])
@@ -380,13 +465,11 @@ fn revert_only_from_a_subdirectory_commits_and_rolls_back_at_the_top_level() {
     let again = fx
         .commit("bad again", &[("a.md", "x\n"), ("sub/b.md", "x\n")])
         .unwrap();
-    let hooks = fx.dir().join(".git/test-hooks");
-    write(&hooks, "pre-commit", "#!/bin/sh\nexit 1\n");
-    make_executable(&hooks.join("pre-commit"));
-    let hooked = sub.with_call(&typed_git::CallOptions::new().config("core.hooksPath", &hooks));
+    let hooked = failing_hook(&fx).at(fx.dir().join("sub"));
     assert!(hooked.revert_only(&again, "Undo", None).is_err());
     assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(again));
     assert_eq!(out(git, &["status", "--porcelain"]), "");
+    assert!(!fx.dir().join(".git/REVERT_HEAD").exists());
 }
 
 // ── config and branches ─────────────────────────────────────────────────────

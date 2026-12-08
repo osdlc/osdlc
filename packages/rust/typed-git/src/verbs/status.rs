@@ -879,7 +879,7 @@ const MARKERS: [&str; 7] = [
 ///
 /// On an unborn HEAD (no commits yet) git compares the index against the
 /// empty tree: an empty index is `false`, and any staged file is `true`.
-fn has_staged_changes() -> GitVerb<bool> {
+pub(crate) fn has_staged_changes() -> GitVerb<bool> {
     GitVerb::new(["diff", "--cached", "--quiet"], &[1], |r| {
         Ok(r.exit_code() == Some(1))
     })
@@ -1098,6 +1098,20 @@ fn reset_hard(rev: &str) -> Result<GitVerb<()>, GitFailure> {
             OsString::from("reset"),
             "--hard".into(),
             positional("reset_hard", "rev", rev)?,
+            "--".into(),
+        ],
+        &[],
+        nothing,
+    ))
+}
+
+/// `git reset --merge <rev> --`, with `--` as in [`reset_hard`].
+fn reset_merge(rev: &str) -> Result<GitVerb<()>, GitFailure> {
+    Ok(GitVerb::new(
+        [
+            OsString::from("reset"),
+            "--merge".into(),
+            positional("reset_merge", "rev", rev)?,
             "--".into(),
         ],
         &[],
@@ -1582,6 +1596,18 @@ impl Git {
     /// A rev that does not resolve, or a refused rev.
     pub fn reset_hard(&self, rev: &str) -> Result<(), GitFailure> {
         self.exec(reset_hard(rev)?)
+    }
+
+    /// `git reset --merge <rev> --`: what `merge --abort` does. The index and
+    /// the files that differ between it and `rev` go back to `rev`, unmerged
+    /// entries included, and a file with unstaged changes the reset need not
+    /// touch keeps them.
+    ///
+    /// # Errors
+    /// A rev that does not resolve, or a refused rev; a file the reset must
+    /// touch that has unstaged changes (git exits 128 and changes nothing).
+    pub fn reset_merge(&self, rev: &str) -> Result<(), GitFailure> {
+        self.exec(reset_merge(rev)?)
     }
 
     /// Resolve conflicted `paths` to one side wholesale
@@ -2179,6 +2205,18 @@ mod tests {
             keys(&r),
             ["clean -f", "clean -fd", "clean -ff", "clean -ffd"]
         );
+    }
+
+    #[test]
+    fn reset_merge_ends_the_rev_with_dashes_and_refuses_an_option() {
+        let (g, r) = git(&[("reset --merge HEAD --", ok(""))]);
+        g.reset_merge("HEAD").unwrap();
+        assert_eq!(keys(&r), ["reset --merge HEAD --"]);
+        assert_eq!(
+            g.reset_merge("-x").unwrap_err().kind(),
+            GitFailureKind::Refused
+        );
+        assert_eq!(r.calls().len(), 1);
     }
 
     #[test]

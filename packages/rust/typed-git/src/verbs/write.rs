@@ -1,6 +1,7 @@
 //! Writes: `commit`, config writes, branch deletion, `merge` and `rebase`
-//! with their conflict outcomes, `revert`, `gc` and `maintenance run`; and
-//! the path-limited commit and revert (`commit_only`, `revert_only`).
+//! with their conflict outcomes, `revert`, `gc` and `maintenance run`; the
+//! path-limited `commit_only`; and `revert_only`, which reverts one commit
+//! and commits it.
 //!
 //! `merge`, `rebase` and `rebase --continue` are the verbs where a non-zero
 //! exit carries the answer: a conflict is the outcome a caller asked about,
@@ -53,8 +54,8 @@ use crate::failure::GitFailure;
 use crate::verb::{
     GitVerb, Unreadable, answered, config_key, positional, state_failure, trimmed_or_none,
 };
-use crate::verbs::history::diff_name_only as diff_name_only_verb;
-use crate::verbs::{ConfigScope, DiffNameOnlyOptions, LsFilesOptions, RestoreOptions};
+use crate::verbs::ConfigScope;
+use crate::verbs::status::has_staged_changes as has_staged_changes_verb;
 
 /// The child env that makes git print English, whatever the caller's locale.
 const C_LOCALE: (&str, &str) = ("LC_ALL", "C");
@@ -233,17 +234,8 @@ fn commit(message: &CommitMessage, opts: &CommitOptions) -> Result<GitVerb<()>, 
 
 /// HEAD's sha (`rev-parse --verify --quiet HEAD`), where HEAD must name a
 /// commit: an unborn HEAD (exit 1) is an `exit` failure carrying `none`, not
-/// an answer. [`Git::commit_only`] and [`Git::cached_checkout`] read it.
-/// Whether a failed `git revert --no-commit` left the tree changed: a
-/// conflict (exit 1) applies what it can and stops. Every other refusal
-/// (local changes it would overwrite, an unmerged index, a revert already
-/// under way, a rev that does not resolve) exits 128 before it changes
-/// anything, so there is nothing to put back. The twin's
-/// `revertLeftChanges`.
-fn revert_left_changes(failure: &GitFailure) -> bool {
-    failure.exit_code() == Some(1)
-}
-
+/// an answer. [`Git::commit_only`], [`Git::revert_only`] and
+/// [`Git::cached_checkout`] read it.
 pub(crate) fn head_sha(none: String) -> GitVerb<String> {
     GitVerb::new(
         ["rev-parse", "--verify", "--quiet", "HEAD"],
@@ -253,6 +245,16 @@ pub(crate) fn head_sha(none: String) -> GitVerb<String> {
 }
 
 // ── revert ──────────────────────────────────────────────────────────────────
+
+/// Whether a failed `git revert --no-commit` left the tree changed: a
+/// conflict (exit 1) applies what it can and stops. Every other refusal
+/// (local changes it would overwrite, a revert already under way, a rev that
+/// does not resolve, a merge without a mainline) exits 128 before it changes
+/// anything, so there is nothing to roll back, and rolling back could drop
+/// the user's own edits. The twin's `revertLeftChanges`.
+fn revert_left_changes(failure: &GitFailure) -> bool {
+    failure.exit_code() == Some(1)
+}
 
 /// Options for [`Git::revert`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -879,89 +881,64 @@ impl Git {
         ))
     }
 
-    /// Reverts `rev` and commits the result, touching only the paths `rev`
-    /// changed, so anything else already staged stays staged and out of the
-    /// revert. Answers the new commit's sha, or `None` when `rev` changes no
-    /// file (a merge, or an empty commit), and nothing runs past
-    /// [`commit_paths`](Self::commit_paths).
+    /// Reverts `rev` and commits the result. Answers the new commit's sha,
+    /// or `None` when `rev` changes no file (a merge, or an empty commit, and
+    /// nothing runs past [`commit_paths`](Self::commit_paths)) or reverting
+    /// it changes nothing (it was undone already).
     ///
-    /// Runs `revert --no-edit --no-commit`, then
-    /// [`commit_only`](Self::commit_only) on those paths from the top level
-    /// ([`top_level`](Self::top_level)), as `commit_paths` names them from
-    /// there; so it works from a subdirectory too.
-    ///
-    /// It first refuses, changing nothing, when any of those paths has
-    /// staged changes against HEAD or unstaged changes
-    /// (`diff --name-only --cached`, then `diff --name-only`): an `exit`
-    /// failure names them. When the revert stops on a conflict (exit 1) or
-    /// the commit fails, the stopped revert is cleared (`revert --quit`) and
-    /// those paths are put back as HEAD has them
-    /// (`restore --source=HEAD --staged --worktree`, with
-    /// `GIT_LITERAL_PATHSPECS=1`). A revert git refused before changing
-    /// anything (exit 128, such as a revert already under way) is left
-    /// alone. Then that failure is returned.
+    /// It refuses when anything at all is staged (`diff --cached --quiet`),
+    /// changing nothing: an `exit` failure says so. Then it runs
+    /// `revert --no-edit --no-commit` and commits the whole index, with no
+    /// pathspec, so a path the revert follows through a later rename is
+    /// committed too. git itself refuses, changing nothing, when a file the
+    /// revert would touch has unstaged changes (exit 128); that failure is
+    /// returned and the tree is left alone. When the revert stops on a
+    /// conflict (exit 1) or the commit fails, it rolls back with
+    /// `reset --merge HEAD`, which puts the index and the files the revert
+    /// changed back as HEAD has them (unmerged and re-created files
+    /// included) and keeps unstaged changes to other files, then
+    /// `revert --quit`. Then that failure is returned.
     ///
     /// # Errors
-    /// A refused rev; staged or unstaged changes to the commit's paths; a
-    /// failed `diff-tree`, `rev-parse --show-toplevel`, `diff`, `revert` or
-    /// commit.
+    /// A refused rev; anything staged; a failed `diff-tree`, `diff`,
+    /// `revert`, `revert --quit` or commit; no HEAD after the commit.
     pub fn revert_only(
         &self,
         rev: &str,
         message: &str,
         author: Option<&str>,
     ) -> Result<Option<String>, GitFailure> {
-        let paths = self.commit_paths(rev)?;
-        if paths.is_empty() {
+        if self.commit_paths(rev)?.is_empty() {
             return Ok(None);
         }
-        // The paths are from the top level, and literal pathspecs refuse `:/`.
-        let root = match self.top_level()? {
-            Some(top) => self.at(top),
-            None => self.clone(),
-        };
-        let literal = root.literal();
-        let staged = DiffNameOnlyOptions::new()
-            .cached(true)
-            .no_renames(true)
-            .paths(paths.iter().cloned());
-        let unstaged = DiffNameOnlyOptions::new()
-            .no_renames(true)
-            .paths(paths.iter().cloned());
-        let mut changed: Vec<PathBuf> = Vec::new();
-        for path in literal
-            .diff_name_only(&staged)?
-            .into_iter()
-            .chain(literal.diff_name_only(&unstaged)?)
-        {
-            if !changed.contains(&path) {
-                changed.push(path);
-            }
-        }
-        if !changed.is_empty() {
-            let names: Vec<String> = changed
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect();
+        if self.has_staged_changes()? {
             return Err(state_failure(
-                &diff_name_only_verb(&staged)?.argv,
-                &format!(
-                    "typed-git: revert_only: staged or unstaged changes to {}; commit or stash them first",
-                    names.join(", ")
-                ),
+                &has_staged_changes_verb().argv,
+                "typed-git: revert_only: changes are staged; commit or unstage them first",
             ));
         }
         if let Err(failure) = self.revert(rev, &RevertOptions::new().no_commit(true)) {
             if revert_left_changes(&failure) {
-                root.restore_to_head(&paths);
+                self.roll_back_revert();
             }
             return Err(failure);
         }
-        let result = root.commit_only(paths.iter().cloned(), message, author);
-        if result.is_err() {
-            root.restore_to_head(&paths);
+        if !self.has_staged_changes()? {
+            self.revert_quit()?;
+            return Ok(None);
         }
-        result.map(Some)
+        let mut opts = CommitOptions::new();
+        if let Some(author) = author {
+            opts = opts.author(author);
+        }
+        if let Err(failure) = self.commit(&CommitMessage::subject(message), &opts) {
+            self.roll_back_revert();
+            return Err(failure);
+        }
+        self.exec(head_sha(
+            "typed-git: revert_only: HEAD names no commit".to_string(),
+        ))
+        .map(Some)
     }
 
     /// This client with `GIT_LITERAL_PATHSPECS=1`.
@@ -969,33 +946,12 @@ impl Git {
         self.with_call(&CallOptions::new().env("GIT_LITERAL_PATHSPECS", "1"))
     }
 
-    /// Clears a stopped revert and puts `paths` back as HEAD has them. Best
-    /// effort: this runs after a failure whose error is the one worth
-    /// reporting.
-    fn restore_to_head(&self, paths: &[PathBuf]) {
+    /// Undoes a stopped or uncommitted revert: `reset --merge HEAD`, then
+    /// `revert --quit`. Best effort: this runs after a failure whose error is
+    /// the one worth reporting.
+    fn roll_back_revert(&self) {
+        let _ = self.reset_merge("HEAD");
         let _ = self.revert_quit();
-        // `restore` refuses the whole call when one path is in neither HEAD
-        // nor the index, so only those it knows are named.
-        let names: Vec<String> = paths
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect();
-        let literal = self.literal();
-        let Ok(known) = literal.ls_files(&LsFilesOptions::new().with_tree("HEAD").paths(names))
-        else {
-            return;
-        };
-        if known.is_empty() {
-            return;
-        }
-        let known: Vec<&str> = known.iter().map(String::as_str).collect();
-        let _ = literal.restore(
-            &known,
-            &RestoreOptions::new()
-                .source("HEAD")
-                .staged(true)
-                .worktree(true),
-        );
     }
 
     /// `git revert --no-edit [--no-commit] [-m <n>] <rev>`. `--no-edit` is
@@ -1374,230 +1330,130 @@ mod tests {
         assert!(err.message().contains("HEAD names no commit"), "{err:?}");
     }
 
+    /// A fake that answers each call in turn, and panics on a call that is
+    /// not the next one `script` names.
+    fn scripted(script: Vec<(&'static str, CommandResult)>) -> Arc<FakeRunner> {
+        let script = std::sync::Mutex::new(std::collections::VecDeque::from(script));
+        Arc::new(FakeRunner::from_fn(move |args, _| {
+            let (key, result) = script.lock().unwrap().pop_front().expect("no more calls");
+            assert_eq!(key_of(args), key);
+            Some(result)
+        }))
+    }
+
+    const PATHS: &str = "diff-tree -r -z --no-commit-id --root --no-renames --name-only abc --";
+    const STAGED: &str = "diff --cached --quiet";
+
     #[test]
-    fn revert_only_commits_the_reverted_paths_only() {
+    fn revert_only_commits_the_whole_index() {
         let sha = "e".repeat(40);
-        let paths = "diff-tree -r -z --no-commit-id --root --no-renames --name-only next --";
-        let runner = Arc::new(
-            FakeRunner::new()
-                .answer(paths, CommandResult::exited(0).stdout("a.md\0b c.md\0"))
-                .answer(
-                    "rev-parse --show-toplevel",
-                    CommandResult::exited(0).stdout("/repo\n"),
-                )
-                .answer(
-                    "diff --name-only -z --cached --no-renames -- a.md 'b c.md'",
-                    CommandResult::exited(0),
-                )
-                .answer(
-                    "diff --name-only -z --no-renames -- a.md 'b c.md'",
-                    CommandResult::exited(0),
-                )
-                .answer(
-                    "revert --no-edit --no-commit next",
-                    CommandResult::exited(0),
-                )
-                .answer(
-                    "commit '--author=A <a@x>' -m undo -- a.md 'b c.md'",
-                    CommandResult::exited(0),
-                )
-                .answer(
-                    "rev-parse --verify --quiet HEAD",
-                    CommandResult::exited(0).stdout(format!("{sha}\n")),
-                ),
-        );
-        let g = Git::new("/repo").with_runner(runner.clone());
+        let runner = scripted(vec![
+            (PATHS, CommandResult::exited(0).stdout("a.md\0b c.md\0")),
+            (STAGED, CommandResult::exited(0)),
+            ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
+            (STAGED, CommandResult::exited(1)),
+            (
+                "commit '--author=A <a@x>' -m undo",
+                CommandResult::exited(0),
+            ),
+            (
+                "rev-parse --verify --quiet HEAD",
+                CommandResult::exited(0).stdout(format!("{sha}\n")),
+            ),
+        ]);
+        let g = Git::new("/repo/sub").with_runner(runner.clone());
         assert_eq!(
-            g.revert_only("next", "undo", Some("A <a@x>"))
+            g.revert_only("abc", "undo", Some("A <a@x>"))
                 .unwrap()
                 .as_deref(),
             Some(sha.as_str())
         );
-        assert_eq!(argv(&runner, 0), paths);
-        // The paths are read as git printed them: only the commit is literal.
-        assert_eq!(env_of(&runner, 0, "GIT_LITERAL_PATHSPECS"), None);
-        // The reads of the paths' changes are literal, as is the commit.
-        for i in [2, 3, 5] {
-            assert_eq!(
-                env_of(&runner, i, "GIT_LITERAL_PATHSPECS"),
-                Some(Some("1".into()))
-            );
-        }
-    }
-
-    #[test]
-    fn revert_only_restores_the_paths_when_the_commit_fails() {
-        let paths = "diff-tree -r -z --no-commit-id --root --no-renames --name-only abc --";
-        let runner = Arc::new(
-            FakeRunner::new()
-                .answer(paths, CommandResult::exited(0).stdout("a.md\0new.md\0"))
-                .answer(
-                    "rev-parse --show-toplevel",
-                    CommandResult::exited(0).stdout("/repo\n"),
-                )
-                .answer(
-                    "diff --name-only -z --cached --no-renames -- a.md new.md",
-                    CommandResult::exited(0),
-                )
-                .answer(
-                    "diff --name-only -z --no-renames -- a.md new.md",
-                    CommandResult::exited(0),
-                )
-                .answer("revert --no-edit --no-commit abc", CommandResult::exited(0))
-                .answer(
-                    "commit -m undo -- a.md new.md",
-                    CommandResult::exited(1).stdout("hook says no\n"),
-                )
-                .answer("revert --quit", CommandResult::exited(0))
-                .answer(
-                    "ls-files -z --with-tree=HEAD -- a.md new.md",
-                    CommandResult::exited(0).stdout("a.md\0"),
-                )
-                .answer(
-                    "restore --source=HEAD --staged --worktree -- a.md",
-                    CommandResult::exited(0),
-                ),
-        );
-        let g = Git::new("/repo").with_runner(runner.clone());
-        let err = g.revert_only("abc", "undo", None).unwrap_err();
-        assert!(err.detail().unwrap_or("").contains("hook says no"));
-        let calls: Vec<String> = runner.calls().iter().map(|c| key_of(&c.args)).collect();
-        assert_eq!(
-            &calls[6..],
-            [
-                "revert --quit",
-                "ls-files -z --with-tree=HEAD -- a.md new.md",
-                "restore --source=HEAD --staged --worktree -- a.md",
-            ]
-        );
-    }
-
-    #[test]
-    fn revert_only_leaves_a_refused_revert_alone_and_cleans_up_a_conflict() {
-        let paths = "diff-tree -r -z --no-commit-id --root --no-renames --name-only abc --";
-        let answer = |code: i32, stderr: &'static str| {
-            let runner = Arc::new(
-                FakeRunner::new()
-                    .answer(paths, CommandResult::exited(0).stdout("a.md\0"))
-                    .answer(
-                        "rev-parse --show-toplevel",
-                        CommandResult::exited(0).stdout("/repo\n"),
-                    )
-                    .answer(
-                        "diff --name-only -z --cached --no-renames -- a.md",
-                        CommandResult::exited(0),
-                    )
-                    .answer(
-                        "diff --name-only -z --no-renames -- a.md",
-                        CommandResult::exited(0),
-                    )
-                    .answer(
-                        "revert --no-edit --no-commit abc",
-                        CommandResult::exited(code).stderr(stderr),
-                    )
-                    .answer("revert --quit", CommandResult::exited(0))
-                    .answer(
-                        "ls-files -z --with-tree=HEAD -- a.md",
-                        CommandResult::exited(0).stdout("a.md\0"),
-                    )
-                    .answer(
-                        "restore --source=HEAD --staged --worktree -- a.md",
-                        CommandResult::exited(0),
-                    ),
-            );
-            let g = Git::new("/repo").with_runner(runner.clone());
-            assert!(g.revert_only("abc", "undo", None).is_err());
+        assert_eq!(runner.calls().len(), 6);
+        // Nothing runs from the top level: every step is whole-tree.
+        assert!(
             runner
                 .calls()
                 .iter()
-                .map(|c| key_of(&c.args))
-                .collect::<Vec<_>>()
-        };
-        // A revert git refuses (here an unmerged index): git changed nothing,
-        // and a restore would drop the user's work.
-        let refused = answer(
-            128,
-            "error: revert is not possible because you have unmerged files.\n",
-        );
-        assert_eq!(refused.len(), 5, "{refused:?}");
-        let conflict = answer(1, "error: could not revert abc... x\n");
-        assert_eq!(
-            &conflict[5..],
-            [
-                "revert --quit",
-                "ls-files -z --with-tree=HEAD -- a.md",
-                "restore --source=HEAD --staged --worktree -- a.md",
-            ]
+                .all(|c| c.opts.cwd == Some(PathBuf::from("/repo/sub")))
         );
     }
 
     #[test]
-    fn revert_only_refuses_staged_or_unstaged_changes_to_its_paths() {
-        let paths = "diff-tree -r -z --no-commit-id --root --no-renames --name-only abc --";
-        let runner = Arc::new(
-            FakeRunner::new()
-                .answer(paths, CommandResult::exited(0).stdout("a\0b\0c\0"))
-                .answer(
-                    "rev-parse --show-toplevel",
-                    CommandResult::exited(0).stdout("/repo\n"),
-                )
-                .answer(
-                    "diff --name-only -z --cached --no-renames -- a b c",
-                    CommandResult::exited(0).stdout("b\0"),
-                )
-                .answer(
-                    "diff --name-only -z --no-renames -- a b c",
-                    CommandResult::exited(0).stdout("a\0b\0"),
-                ),
-        );
+    fn revert_only_refuses_when_anything_is_staged() {
+        let runner = scripted(vec![
+            (PATHS, CommandResult::exited(0).stdout("a\0")),
+            (STAGED, CommandResult::exited(1)),
+        ]);
         let g = Git::new("/repo").with_runner(runner.clone());
         let err = g.revert_only("abc", "undo", None).unwrap_err();
         assert_eq!(err.kind(), GitFailureKind::Exit);
         assert_eq!(
             err.message(),
-            "typed-git: revert_only: staged or unstaged changes to b, a; commit or stash them first"
+            "typed-git: revert_only: changes are staged; commit or unstage them first"
         );
-        // Nothing is reverted, so nothing is restored.
-        assert_eq!(runner.calls().len(), 4);
+        assert_eq!(runner.calls().len(), 2);
     }
 
     #[test]
-    fn revert_only_commits_at_the_top_level_from_a_subdirectory() {
-        let paths = "diff-tree -r -z --no-commit-id --root --no-renames --name-only abc --";
-        let runner = Arc::new(
-            FakeRunner::new()
-                .answer(paths, CommandResult::exited(0).stdout("sub/a.md\0"))
-                .answer(
-                    "rev-parse --show-toplevel",
-                    CommandResult::exited(0).stdout("/repo\n"),
-                )
-                .answer(
-                    "diff --name-only -z --cached --no-renames -- sub/a.md",
-                    CommandResult::exited(0),
-                )
-                .answer(
-                    "diff --name-only -z --no-renames -- sub/a.md",
-                    CommandResult::exited(0),
-                )
-                .answer("revert --no-edit --no-commit abc", CommandResult::exited(0))
-                .answer("commit -m undo -- sub/a.md", CommandResult::exited(0))
-                .answer(
-                    "rev-parse --verify --quiet HEAD",
-                    CommandResult::exited(0).stdout(format!("{}\n", "e".repeat(40))),
+    fn revert_only_answers_none_and_quits_a_revert_that_changes_nothing() {
+        let runner = scripted(vec![
+            (PATHS, CommandResult::exited(0).stdout("a\0")),
+            (STAGED, CommandResult::exited(0)),
+            ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
+            (STAGED, CommandResult::exited(0)),
+            ("revert --quit", CommandResult::exited(0)),
+        ]);
+        let g = Git::new("/repo").with_runner(runner.clone());
+        assert_eq!(g.revert_only("abc", "undo", None).unwrap(), None);
+        assert_eq!(runner.calls().len(), 5);
+    }
+
+    #[test]
+    fn revert_only_rolls_back_a_conflict_and_leaves_a_refused_revert_alone() {
+        let run = |code: i32| {
+            let mut script = vec![
+                (PATHS, CommandResult::exited(0).stdout("a\0")),
+                (STAGED, CommandResult::exited(0)),
+                (
+                    "revert --no-edit --no-commit abc",
+                    CommandResult::exited(code).stderr("error: x\n"),
                 ),
-        );
-        let g = Git::new("/repo/sub").with_runner(runner.clone());
-        g.revert_only("abc", "undo", None).unwrap();
-        let cwds: Vec<PathBuf> = runner
-            .calls()
-            .iter()
-            .map(|c| c.opts.cwd.clone().unwrap())
-            .collect();
-        // The paths' changes are read and committed at the top level.
-        assert_eq!(cwds[2], PathBuf::from("/repo"));
-        assert_eq!(cwds[3], PathBuf::from("/repo"));
-        assert_eq!(cwds[4], PathBuf::from("/repo/sub"));
-        assert_eq!(cwds[5], PathBuf::from("/repo"));
+            ];
+            if code == 1 {
+                script.push(("reset --merge HEAD --", CommandResult::exited(0)));
+                script.push(("revert --quit", CommandResult::exited(0)));
+            }
+            let runner = scripted(script);
+            let g = Git::new("/repo").with_runner(runner.clone());
+            let err = g.revert_only("abc", "undo", None).unwrap_err();
+            assert_eq!(err.exit_code(), Some(code));
+            runner.calls().len()
+        };
+        // A conflict: rolled back.
+        assert_eq!(run(1), 5);
+        // A revert git refused (unstaged changes it would overwrite): git
+        // changed nothing, and a rollback could drop the user's edit.
+        assert_eq!(run(128), 3);
+    }
+
+    #[test]
+    fn revert_only_rolls_back_when_the_commit_fails() {
+        let runner = scripted(vec![
+            (PATHS, CommandResult::exited(0).stdout("a\0")),
+            (STAGED, CommandResult::exited(0)),
+            ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
+            (STAGED, CommandResult::exited(1)),
+            (
+                "commit -m undo",
+                CommandResult::exited(1).stdout("hook says no\n"),
+            ),
+            ("reset --merge HEAD --", CommandResult::exited(0)),
+            ("revert --quit", CommandResult::exited(0)),
+        ]);
+        let g = Git::new("/repo").with_runner(runner.clone());
+        let err = g.revert_only("abc", "undo", None).unwrap_err();
+        assert!(err.detail().unwrap_or("").contains("hook says no"));
+        assert_eq!(runner.calls().len(), 7);
     }
 
     #[test]

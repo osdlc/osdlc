@@ -67,6 +67,7 @@ const CASES: Array<[string, unknown[]]> = [
   ['clone', ['--upload-pack=touch FILE', 'dest']],
   ['push', ['--receive-pack=touch FILE', 'HEAD']],
   ['resetHard', ['-x']],
+  ['resetMerge', ['-x']],
   ['deleteBranch', ['-x']],
   ['deleteRef', ['refs/heads/a', { expected: '-x' }]],
   ['updateRef', ['-x', 'a'.repeat(40), { oldSha: null }]],
@@ -176,7 +177,7 @@ describe('leading-dash positionals', () => {
   test('the cases cover every guarded verb in verbs.ts', () => {
     const cased = new Set(CASES.map(([name]) => name))
     expect([...cased].sort()).toEqual([...guardedVerbs()].sort())
-    expect(cased.size).toBe(72)
+    expect(cased.size).toBe(73)
   })
 
   test.each([...CASES, ...MORE_CASES])('Git.%s refuses before spawning', (name, args) => {

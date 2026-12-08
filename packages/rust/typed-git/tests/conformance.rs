@@ -1260,6 +1260,7 @@ fn dispatch(git: &Git, method: &str, a: &Args<'_>, o: &Opts<'_>) -> Outcome {
                 .nested(o.b("nested")),
         )),
         "resetHard" => ok(git.reset_hard(a.s(0))),
+        "resetMerge" => ok(git.reset_merge(a.s(0))),
         "checkoutSide" => {
             let side = match a.s(0) {
                 "ours" => ConflictSide::Ours,

@@ -1019,6 +1019,16 @@ sections['verb_status'] = {
     v('resetHard', 'resetHard', ['HEAD~1']),
     v('resetHard to a bad revision', 'resetHard', ['nope'], { replies: [AMBIGUOUS] }),
     dash('rev', 'resetHard', ['--soft']),
+    v('resetMerge', 'resetMerge', ['HEAD']),
+    v('resetMerge refused over unstaged changes', 'resetMerge', ['HEAD'], {
+      replies: [
+        exit(
+          128,
+          "error: Entry 'a' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'HEAD'.\n",
+        ),
+      ],
+    }),
+    dash('rev', 'resetMerge', ['--soft']),
     v('checkoutSide ours', 'checkoutSide', ['ours', ['a.txt', 'b.txt']]),
     v('checkoutSide theirs', 'checkoutSide', ['theirs', ['a.txt']]),
     v('checkoutSide of no paths', 'checkoutSide', ['ours', []]),
@@ -2268,76 +2278,58 @@ sections['verb_write'] = {
       replies: [exit(1, 'error: hook declined\n')],
     }),
     v('commitOnly of no paths is refused', 'commitOnly', [[], 'm']),
+    // The calls: `diff-tree` (commitPaths), `diff --cached --quiet`, `revert
+    // --no-commit`, `diff --cached --quiet` again, `commit`, `rev-parse HEAD`;
+    // a rollback is `reset --merge HEAD --`, then `revert --quit`.
     v('revertOnly', 'revertOnly', [A, 'Revert it'], {
-      replies: [ok('a.txt\x00b\x00'), ok('/repo\n'), ok(), ok(), ok(), ok(), ok(`${B}\n`)],
-      platforms: UNIX,
+      replies: [ok('a.txt\x00b\x00'), ok(), ok(), exit(1), ok(), ok(`${B}\n`)],
     }),
     v('revertOnly with an author', 'revertOnly', [A, 'Revert it'], {
       options: { author: 'A <a@b>' },
-      replies: [ok('a\x00'), ok('/repo\n'), ok(), ok(), ok(), ok(), ok(`${B}\n`)],
-      platforms: UNIX,
-    }),
-    v('revertOnly from a subdirectory commits at the top level', 'revertOnly', [A, 'Revert it'], {
-      replies: [ok('a\x00sub/b\x00'), ok('/top\n'), ok(), ok(), ok(), ok(), ok(`${B}\n`)],
-      platforms: UNIX,
-    }),
-    v('revertOnly with no top level runs where it is', 'revertOnly', [A, 'Revert it'], {
-      replies: [
-        ok('a\x00'),
-        exit(128, 'fatal: this operation must be run in a work tree\n'),
-        ok(),
-        ok(),
-        ok(),
-        ok(),
-        ok(`${B}\n`),
-      ],
+      replies: [ok('a\x00'), ok(), ok(), exit(1), ok(), ok(`${B}\n`)],
     }),
     v('revertOnly of a commit with no paths is null', 'revertOnly', [A, 'm'], {
       replies: [ok('')],
     }),
-    v('revertOnly a conflict cleans up and fails', 'revertOnly', [A, 'm'], {
+    v(
+      'revertOnly of a commit already undone quits the revert and is null',
+      'revertOnly',
+      [A, 'm'],
+      {
+        replies: [ok('a\x00'), ok(), ok(), ok(), ok()],
+      },
+    ),
+    v('revertOnly refuses when anything is staged', 'revertOnly', [A, 'm'], {
+      replies: [ok('a\x00'), exit(1)],
+    }),
+    v('revertOnly a conflict rolls back and fails', 'revertOnly', [A, 'm'], {
       replies: [
         ok('a\x00b\x00'),
-        ok('/repo\n'),
         ok(),
+        exit(
+          1,
+          "error: could not revert aaaaaaa... x\nhint: after resolving the conflicts, mark the corrected paths\nhint: with 'git add <paths>' or 'git rm <paths>'\n",
+        ),
         ok(),
-        exit(1, 'error: could not revert aaaaaaa... x\n'),
-        ok(),
-        ok('a\x00'),
         ok(),
       ],
-      platforms: UNIX,
     }),
-    v('revertOnly a commit failure cleans up and fails', 'revertOnly', [A, 'm'], {
+    v('revertOnly a commit failure rolls back and fails', 'revertOnly', [A, 'm'], {
+      replies: [ok('a\x00'), ok(), ok(), exit(1), exit(1, 'error: hook\n'), ok(), ok()],
+    }),
+    v('revertOnly a revert git refuses leaves the tree alone', 'revertOnly', [A, 'm'], {
+      // An unstaged edit to `b`, which the revert reaches through a rename.
       replies: [
         ok('a\x00'),
-        ok('/repo\n'),
-        ok(),
-        ok(),
-        ok(),
-        exit(1, 'error: hook\n'),
-        ok(),
-        ok(''),
-        ok(),
-      ],
-      platforms: UNIX,
-    }),
-    v('revertOnly a refused revert leaves the tree alone', 'revertOnly', [A, 'm'], {
-      replies: [
-        ok('a\x00'),
-        ok('/repo\n'),
-        ok(),
         ok(),
         exit(
           128,
-          'error: Your local changes to the following files would be overwritten by merge:\n\ta\nfatal: revert failed\n',
+          'error: Your local changes to the following files would be overwritten by merge:\n\tb\nPlease commit your changes or stash them before you merge.\nAborting\nfatal: revert failed\n',
         ),
       ],
-      platforms: UNIX,
     }),
-    v('revertOnly refuses staged or unstaged changes to its paths', 'revertOnly', [A, 'm'], {
-      replies: [ok('a\x00b\x00c\x00'), ok('/repo\n'), ok('b\x00'), ok('a\x00b\x00')],
-      platforms: UNIX,
+    v('revertOnly with no HEAD after the commit fails', 'revertOnly', [A, 'm'], {
+      replies: [ok('a\x00'), ok(), ok(), exit(1), ok(), exit(1)],
     }),
     dash('rev', 'revertOnly', ['-x', 'm']),
     v('revert', 'revert', [A]),

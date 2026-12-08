@@ -2329,6 +2329,74 @@
           }
         },
         {
+          "name": "resetMerge",
+          "input": {
+            "method": "resetMerge",
+            "args": [
+              "HEAD"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "reset",
+                  "--merge",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "resetMerge refused over unstaged changes",
+          "input": {
+            "method": "resetMerge",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "error: Entry 'a' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'HEAD'.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "reset",
+                  "--merge",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: Entry 'a' not uptodate. Cannot merge."
+            }
+          }
+        },
+        {
+          "name": "resetMerge with a rev that starts with -",
+          "input": {
+            "method": "resetMerge",
+            "args": [
+              "--soft"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
           "name": "checkoutSide ours",
           "input": {
             "method": "checkoutSide",

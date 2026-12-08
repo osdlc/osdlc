@@ -58,7 +58,7 @@ twin's minor.
   `has_staged_changes`, `repo_state`, `check_ignore`, `check_ignore_verbose`,
   `check_attr`, `ls_files`, `ls_files_tagged`, `ls_files_unmerged`,
   `submodules`, `add`, `rm_cached`, `restore`, `checkout_index`, `clean`,
-  `reset_hard`, `checkout`, `checkout_side`.
+  `reset_hard`, `reset_merge`, `checkout`, `checkout_side`.
 - History and diffs: `log`, `log_lines`, `log_oneline`, `rev_list_count`
   (with positive and negative ref sets, `RefSets`), `reflog`, `log_subject`,
   `show_at_rev`, `show_at_rev_checked`, `merge_base`,
@@ -69,9 +69,9 @@ twin's minor.
   `diff_tree_numstat`.
 - Writes and integration: `commit` (`CommitMessage` from a subject, a body,
   a file or stdin), `commit_only`, `revert`, `revert_abort`, `revert_quit`,
-  `revert_only` (which refuses a commit whose paths have staged or unstaged
-  changes, and restores the paths only after a conflict or a failed
-  commit), `delete_branch`, `merge`, `merge_abort`, `rebase`,
+  `revert_only` (which refuses when anything is staged, commits the whole
+  index, and rolls back with `reset --merge HEAD` only after a conflict or a
+  failed commit), `delete_branch`, `merge`, `merge_abort`, `rebase`,
   `rebase_abort`, `rebase_continue` (a conflict is a value, `Conflict`, with
   the paths and those rerere replayed), `gc`, `maintenance_run`.
 - Worktrees: `worktrees`, `worktree_add` (with `hooks_path` for the add

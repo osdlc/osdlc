@@ -34,14 +34,13 @@ import {
   fileBytesAtArgv,
   fileBytesAtResult,
   literalPathspecs,
-  noHeadCommit,
+  stateFailure,
   positional,
   refused,
   resolveRef as resolveRefVerb,
   revertLeftChanges,
-  changedPaths,
-  refuseChangedPaths,
-  diffNameOnly as diffNameOnlyVerb,
+  refuseStaged,
+  hasStagedChanges as hasStagedChangesVerb,
   worktreeId,
   repoStateFrom,
   REPO_STATE_MARKERS,
@@ -1031,6 +1030,11 @@ export class AsyncGit {
     return this.backend.execute(this.cwd, { kind: 'resetHard', rev }, opts)
   }
 
+  /** `git reset --merge <rev> --`. See {@link Git.resetMerge}. */
+  resetMerge(rev: string, opts: GitCallOptions = {}): Promise<void> {
+    return this.backend.execute(this.cwd, { kind: 'resetMerge', rev }, opts)
+  }
+
   /** Delete a local branch (`-d`, or `-D` with `{force: true}`). */
   deleteBranch(
     name: string,
@@ -1281,50 +1285,45 @@ export class AsyncGit {
     await this.commit(literalPathspecs({ ...call, message, paths, author }))
     return (
       (await this.resolveRef('HEAD', call)) ??
-      noHeadCommit(resolveRefVerb('HEAD').argv, 'typed-git: commitOnly: HEAD names no commit')
+      stateFailure(resolveRefVerb('HEAD').argv, 'typed-git: commitOnly: HEAD names no commit')
     )
   }
 
-  /** Revert one commit, committing only its paths. See {@link Git.revertOnly}. */
+  /** Revert one commit and commit the result, or `null`. See {@link Git.revertOnly}. */
   async revertOnly(
     rev: string,
     message: string,
     opts: GitCallOptions & { author?: string | undefined } = {},
   ): Promise<string | null> {
     const { author, ...call } = opts
-    const paths = await this.commitPaths(rev, call)
-    if (paths.length === 0) return null
-    // The paths are from the top level, and literal pathspecs refuse `:/`.
-    const top = await this.topLevel(call)
-    const root = top === null ? this : this.at(top)
-    const staged = literalPathspecs({ ...call, cached: true, noRenames: true, paths })
-    const unstaged = literalPathspecs({ ...call, noRenames: true, paths })
-    const changed = changedPaths(await root.diffNameOnly(staged), await root.diffNameOnly(unstaged))
-    if (changed.length > 0) refuseChangedPaths(diffNameOnlyVerb(staged).argv, changed)
+    if ((await this.commitPaths(rev, call)).length === 0) return null
+    if (await this.hasStagedChanges(call)) refuseStaged(hasStagedChangesVerb().argv)
     try {
       await this.revert(rev, { ...call, noCommit: true })
     } catch (error) {
-      if (revertLeftChanges(error)) await root.restoreToHead(paths, call)
+      if (revertLeftChanges(error)) await this.rollBackRevert(call)
       throw error
+    }
+    if (!(await this.hasStagedChanges(call))) {
+      await this.revertQuit(call)
+      return null
     }
     try {
-      return await root.commitOnly(paths, message, { ...call, author })
+      await this.commit({ ...call, message, author })
     } catch (error) {
-      await root.restoreToHead(paths, call)
+      await this.rollBackRevert(call)
       throw error
     }
+    return (
+      (await this.resolveRef('HEAD', call)) ??
+      stateFailure(resolveRefVerb('HEAD').argv, 'typed-git: revertOnly: HEAD names no commit')
+    )
   }
 
-  /** Clear a stopped revert and put `paths` back as HEAD has them. See `Git.restoreToHead`. */
-  private async restoreToHead(paths: string[], call: GitCallOptions): Promise<void> {
+  /** `reset --merge HEAD`, then `revert --quit`, best effort. See `Git.rollBackRevert`. */
+  private async rollBackRevert(call: GitCallOptions): Promise<void> {
+    await this.try.resetMerge('HEAD', call)
     await this.try.revertQuit(call)
-    const known = await this.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
-    if (known.ok && known.value.length > 0) {
-      await this.try.restore(
-        known.value,
-        literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
-      )
-    }
   }
 
   /** The current branch's remote and merge ref, or `null`. See {@link Git.upstreamOfHead}. */
@@ -1392,7 +1391,7 @@ export class AsyncGit {
     else await this.cloneAtRef(url, dir, ref, opts)
     const sha =
       (await at.resolveRef('HEAD', opts)) ??
-      noHeadCommit(
+      stateFailure(
         resolveRefVerb('HEAD').argv,
         `typed-git: cachedCheckout: ${dir} has no HEAD commit`,
       )

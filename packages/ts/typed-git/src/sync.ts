@@ -52,7 +52,7 @@ import {
   repoPrefix,
   repoStateFrom,
   literalPathspecs,
-  noHeadCommit,
+  stateFailure,
   positional,
   refused,
   worktreeId,
@@ -1191,6 +1191,14 @@ export class Git {
     this.exec(v.resetHard(rev), opts)
   }
 
+  /**
+   * `git reset --merge <rev> --`, as `merge --abort` resets: unmerged entries
+   * go back too, and unstaged changes to files the reset need not touch stay.
+   */
+  resetMerge(rev: string, opts: GitSyncCallOptions = {}): void {
+    this.exec(v.resetMerge(rev), opts)
+  }
+
   /** Delete a local branch (`-d`, or `-D` with `{force: true}`). */
   deleteBranch(
     name: string,
@@ -1439,7 +1447,7 @@ export class Git {
     this.commit(literalPathspecs({ ...call, message, paths, author }))
     return (
       this.resolveRef('HEAD', call) ??
-      noHeadCommit(
+      stateFailure(
         this.argv(v.resolveRef('HEAD').argv, call),
         'typed-git: commitOnly: HEAD names no commit',
       )
@@ -1447,23 +1455,23 @@ export class Git {
   }
 
   /**
-   * Revert one commit, and commit only the paths it touched, so anything else
-   * already staged stays staged and out of the revert. Returns the new
-   * commit's sha, or `null` when `rev` changes no file (a merge, or an empty
-   * commit), and nothing runs past {@link Git.commitPaths}.
+   * Revert one commit and commit the result. Returns the new commit's sha,
+   * or `null` when `rev` changes no file (a merge, or an empty commit, and
+   * nothing runs past {@link Git.commitPaths}) or reverting it changes
+   * nothing (it was undone already).
    *
-   * Runs `revert --no-edit --no-commit`, then {@link Git.commitOnly} with
-   * those paths from the top level ({@link Git.topLevel}), as `commitPaths`
-   * names them from there; so it works from a subdirectory too.
-   *
-   * It first refuses, changing nothing, when any of those paths has staged
-   * changes against HEAD or unstaged changes (`diff --name-only --cached`,
-   * then `diff --name-only`): the classified `exit` failure names them. When
-   * the revert stops on a conflict (exit 1) or the commit fails, it quits the
-   * revert and puts those paths back as HEAD has them (`restore --source=HEAD
-   * --staged --worktree`). A revert git refused before changing anything
-   * (exit 128, such as a revert already under way) is left alone. Then it
-   * throws that failure.
+   * It refuses when anything at all is staged (`diff --cached --quiet`),
+   * changing nothing: the classified `exit` failure says so. Then it runs
+   * `revert --no-edit --no-commit` and commits the whole index, with no
+   * pathspec, so a path the revert follows through a later rename is
+   * committed too. git itself refuses, changing nothing, when a file the
+   * revert would touch has unstaged changes (exit 128); that failure is
+   * thrown and the tree is left alone. When the revert stops on a conflict
+   * (exit 1) or the commit fails, it rolls back with `reset --merge HEAD`,
+   * which puts the index and the files the revert changed back as HEAD has
+   * them (unmerged and re-created files included) and keeps unstaged
+   * changes to other files, then `revert --quit`. Then it throws that
+   * failure.
    */
   revertOnly(
     rev: string,
@@ -1471,46 +1479,41 @@ export class Git {
     opts: GitSyncCallOptions & { author?: string | undefined } = {},
   ): string | null {
     const { author, ...call } = opts
-    const paths = this.commitPaths(rev, call)
-    if (paths.length === 0) return null
-    // The paths are from the top level, and literal pathspecs refuse `:/`.
-    const top = this.topLevel(call)
-    const root = top === null ? this : this.at(top)
-    const staged = literalPathspecs({ ...call, cached: true, noRenames: true, paths })
-    const unstaged = literalPathspecs({ ...call, noRenames: true, paths })
-    const changed = v.changedPaths(root.diffNameOnly(staged), root.diffNameOnly(unstaged))
-    if (changed.length > 0) {
-      v.refuseChangedPaths(root.argv(v.diffNameOnly(staged).argv, call), changed)
-    }
+    if (this.commitPaths(rev, call).length === 0) return null
+    if (this.hasStagedChanges(call)) v.refuseStaged(this.argv(v.hasStagedChanges().argv, call))
     try {
       this.revert(rev, { ...call, noCommit: true })
     } catch (error) {
-      if (v.revertLeftChanges(error)) root.restoreToHead(paths, call)
+      if (v.revertLeftChanges(error)) this.rollBackRevert(call)
       throw error
+    }
+    if (!this.hasStagedChanges(call)) {
+      this.revertQuit(call)
+      return null
     }
     try {
-      return root.commitOnly(paths, message, { ...call, author })
+      this.commit({ ...call, message, author })
     } catch (error) {
-      root.restoreToHead(paths, call)
+      this.rollBackRevert(call)
       throw error
     }
+    return (
+      this.resolveRef('HEAD', call) ??
+      stateFailure(
+        this.argv(v.resolveRef('HEAD').argv, call),
+        'typed-git: revertOnly: HEAD names no commit',
+      )
+    )
   }
 
   /**
-   * Clear a stopped revert and put `paths` back as HEAD has them. Best
-   * effort: it runs after a failure whose error is the one worth reporting.
-   * `restore` refuses the whole call when one path is in neither HEAD nor the
-   * index, so only those `ls-files --with-tree=HEAD` knows are named.
+   * Undo a stopped or uncommitted revert: `reset --merge HEAD`, then
+   * `revert --quit`. Best effort: it runs after a failure whose error is the
+   * one worth reporting.
    */
-  private restoreToHead(paths: string[], call: GitSyncCallOptions): void {
+  private rollBackRevert(call: GitSyncCallOptions): void {
+    this.try.resetMerge('HEAD', call)
     this.try.revertQuit(call)
-    const known = this.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
-    if (known.ok && known.value.length > 0) {
-      this.try.restore(
-        known.value,
-        literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
-      )
-    }
   }
 
   /**
@@ -1608,7 +1611,7 @@ export class Git {
     else this.cloneAtRef(url, dir, ref, opts)
     const sha =
       at.resolveRef('HEAD', opts) ??
-      noHeadCommit(
+      stateFailure(
         at.argv(v.resolveRef('HEAD').argv, opts),
         `typed-git: cachedCheckout: ${dir} has no HEAD commit`,
       )

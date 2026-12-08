@@ -483,16 +483,14 @@
                 "stdout": "a.txt\u0000b\u0000"
               },
               {
-                "stdout": "/repo\n"
-              },
-              {
                 "stdout": ""
               },
               {
                 "stdout": ""
               },
               {
-                "stdout": ""
+                "exitCode": 1,
+                "stderr": ""
               },
               {
                 "stdout": ""
@@ -519,38 +517,10 @@
               },
               {
                 "argv": [
-                  "rev-parse",
-                  "--show-toplevel"
-                ]
-              },
-              {
-                "argv": [
                   "diff",
-                  "--name-only",
-                  "-z",
                   "--cached",
-                  "--no-renames",
-                  "--",
-                  "a.txt",
-                  "b"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--no-renames",
-                  "--",
-                  "a.txt",
-                  "b"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "--quiet"
+                ]
               },
               {
                 "argv": [
@@ -562,16 +532,17 @@
               },
               {
                 "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              },
+              {
+                "argv": [
                   "commit",
                   "-m",
-                  "Revert it",
-                  "--",
-                  "a.txt",
-                  "b"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "Revert it"
+                ]
               },
               {
                 "argv": [
@@ -583,10 +554,7 @@
               }
             ],
             "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-          },
-          "platforms": [
-            "unix"
-          ]
+          }
         },
         {
           "name": "revertOnly with an author",
@@ -604,16 +572,14 @@
                 "stdout": "a\u0000"
               },
               {
-                "stdout": "/repo\n"
-              },
-              {
                 "stdout": ""
               },
               {
                 "stdout": ""
               },
               {
-                "stdout": ""
+                "exitCode": 1,
+                "stderr": ""
               },
               {
                 "stdout": ""
@@ -640,36 +606,10 @@
               },
               {
                 "argv": [
-                  "rev-parse",
-                  "--show-toplevel"
-                ]
-              },
-              {
-                "argv": [
                   "diff",
-                  "--name-only",
-                  "-z",
                   "--cached",
-                  "--no-renames",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--no-renames",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "--quiet"
+                ]
               },
               {
                 "argv": [
@@ -677,6 +617,13 @@
                   "--no-edit",
                   "--no-commit",
                   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
                 ]
               },
               {
@@ -684,251 +631,8 @@
                   "commit",
                   "--author=A <a@b>",
                   "-m",
-                  "Revert it",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "rev-parse",
-                  "--verify",
-                  "--quiet",
-                  "HEAD"
+                  "Revert it"
                 ]
-              }
-            ],
-            "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-          },
-          "platforms": [
-            "unix"
-          ]
-        },
-        {
-          "name": "revertOnly from a subdirectory commits at the top level",
-          "input": {
-            "method": "revertOnly",
-            "args": [
-              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "Revert it"
-            ],
-            "replies": [
-              {
-                "stdout": "a\u0000sub/b\u0000"
-              },
-              {
-                "stdout": "/top\n"
-              },
-              {
-                "stdout": ""
-              },
-              {
-                "stdout": ""
-              },
-              {
-                "stdout": ""
-              },
-              {
-                "stdout": ""
-              },
-              {
-                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
-              }
-            ]
-          },
-          "expect": {
-            "calls": [
-              {
-                "argv": [
-                  "diff-tree",
-                  "-r",
-                  "-z",
-                  "--no-commit-id",
-                  "--root",
-                  "--no-renames",
-                  "--name-only",
-                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                  "--"
-                ]
-              },
-              {
-                "argv": [
-                  "rev-parse",
-                  "--show-toplevel"
-                ]
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--cached",
-                  "--no-renames",
-                  "--",
-                  "a",
-                  "sub/b"
-                ],
-                "cwd": "/top",
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--no-renames",
-                  "--",
-                  "a",
-                  "sub/b"
-                ],
-                "cwd": "/top",
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "revert",
-                  "--no-edit",
-                  "--no-commit",
-                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-                ]
-              },
-              {
-                "argv": [
-                  "commit",
-                  "-m",
-                  "Revert it",
-                  "--",
-                  "a",
-                  "sub/b"
-                ],
-                "cwd": "/top",
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "rev-parse",
-                  "--verify",
-                  "--quiet",
-                  "HEAD"
-                ],
-                "cwd": "/top"
-              }
-            ],
-            "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-          },
-          "platforms": [
-            "unix"
-          ]
-        },
-        {
-          "name": "revertOnly with no top level runs where it is",
-          "input": {
-            "method": "revertOnly",
-            "args": [
-              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "Revert it"
-            ],
-            "replies": [
-              {
-                "stdout": "a\u0000"
-              },
-              {
-                "exitCode": 128,
-                "stderr": "fatal: this operation must be run in a work tree\n"
-              },
-              {
-                "stdout": ""
-              },
-              {
-                "stdout": ""
-              },
-              {
-                "stdout": ""
-              },
-              {
-                "stdout": ""
-              },
-              {
-                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
-              }
-            ]
-          },
-          "expect": {
-            "calls": [
-              {
-                "argv": [
-                  "diff-tree",
-                  "-r",
-                  "-z",
-                  "--no-commit-id",
-                  "--root",
-                  "--no-renames",
-                  "--name-only",
-                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                  "--"
-                ]
-              },
-              {
-                "argv": [
-                  "rev-parse",
-                  "--show-toplevel"
-                ]
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--cached",
-                  "--no-renames",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--no-renames",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "revert",
-                  "--no-edit",
-                  "--no-commit",
-                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-                ]
-              },
-              {
-                "argv": [
-                  "commit",
-                  "-m",
-                  "Revert it",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
               },
               {
                 "argv": [
@@ -976,7 +680,127 @@
           }
         },
         {
-          "name": "revertOnly a conflict cleans up and fails",
+          "name": "revertOnly of a commit already undone quits the revert and is null",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--quit"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "revertOnly refuses when anything is staged",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000"
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "changes are staged; commit or unstage them first"
+            }
+          }
+        },
+        {
+          "name": "revertOnly a conflict rolls back and fails",
           "input": {
             "method": "revertOnly",
             "args": [
@@ -988,23 +812,14 @@
                 "stdout": "a\u0000b\u0000"
               },
               {
-                "stdout": "/repo\n"
-              },
-              {
-                "stdout": ""
-              },
-              {
                 "stdout": ""
               },
               {
                 "exitCode": 1,
-                "stderr": "error: could not revert aaaaaaa... x\n"
+                "stderr": "error: could not revert aaaaaaa... x\nhint: after resolving the conflicts, mark the corrected paths\nhint: with 'git add <paths>' or 'git rm <paths>'\n"
               },
               {
                 "stdout": ""
-              },
-              {
-                "stdout": "a\u0000"
               },
               {
                 "stdout": ""
@@ -1028,38 +843,10 @@
               },
               {
                 "argv": [
-                  "rev-parse",
-                  "--show-toplevel"
-                ]
-              },
-              {
-                "argv": [
                   "diff",
-                  "--name-only",
-                  "-z",
                   "--cached",
-                  "--no-renames",
-                  "--",
-                  "a",
-                  "b"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--no-renames",
-                  "--",
-                  "a",
-                  "b"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "--quiet"
+                ]
               },
               {
                 "argv": [
@@ -1071,48 +858,27 @@
               },
               {
                 "argv": [
-                  "revert",
-                  "--quit"
+                  "reset",
+                  "--merge",
+                  "HEAD",
+                  "--"
                 ]
               },
               {
                 "argv": [
-                  "ls-files",
-                  "-z",
-                  "--with-tree=HEAD",
-                  "--",
-                  "a",
-                  "b"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "restore",
-                  "--source=HEAD",
-                  "--staged",
-                  "--worktree",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "revert",
+                  "--quit"
+                ]
               }
             ],
             "fails": {
               "kind": "exit",
               "message": "error: could not revert aaaaaaa... x"
             }
-          },
-          "platforms": [
-            "unix"
-          ]
+          }
         },
         {
-          "name": "revertOnly a commit failure cleans up and fails",
+          "name": "revertOnly a commit failure rolls back and fails",
           "input": {
             "method": "revertOnly",
             "args": [
@@ -1124,16 +890,14 @@
                 "stdout": "a\u0000"
               },
               {
-                "stdout": "/repo\n"
-              },
-              {
                 "stdout": ""
               },
               {
                 "stdout": ""
               },
               {
-                "stdout": ""
+                "exitCode": 1,
+                "stderr": ""
               },
               {
                 "exitCode": 1,
@@ -1144,9 +908,6 @@
               },
               {
                 "stdout": ""
-              },
-              {
-                "stdout": ""
               }
             ]
           },
@@ -1167,36 +928,10 @@
               },
               {
                 "argv": [
-                  "rev-parse",
-                  "--show-toplevel"
-                ]
-              },
-              {
-                "argv": [
                   "diff",
-                  "--name-only",
-                  "-z",
                   "--cached",
-                  "--no-renames",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--no-renames",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "--quiet"
+                ]
               },
               {
                 "argv": [
@@ -1208,46 +943,41 @@
               },
               {
                 "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              },
+              {
+                "argv": [
                   "commit",
                   "-m",
-                  "m",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "m"
+                ]
+              },
+              {
+                "argv": [
+                  "reset",
+                  "--merge",
+                  "HEAD",
+                  "--"
+                ]
               },
               {
                 "argv": [
                   "revert",
                   "--quit"
                 ]
-              },
-              {
-                "argv": [
-                  "ls-files",
-                  "-z",
-                  "--with-tree=HEAD",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
               }
             ],
             "fails": {
               "kind": "exit",
               "message": "error: hook"
             }
-          },
-          "platforms": [
-            "unix"
-          ]
+          }
         },
         {
-          "name": "revertOnly a refused revert leaves the tree alone",
+          "name": "revertOnly a revert git refuses leaves the tree alone",
           "input": {
             "method": "revertOnly",
             "args": [
@@ -1259,17 +989,11 @@
                 "stdout": "a\u0000"
               },
               {
-                "stdout": "/repo\n"
-              },
-              {
-                "stdout": ""
-              },
-              {
                 "stdout": ""
               },
               {
                 "exitCode": 128,
-                "stderr": "error: Your local changes to the following files would be overwritten by merge:\n\ta\nfatal: revert failed\n"
+                "stderr": "error: Your local changes to the following files would be overwritten by merge:\n\tb\nPlease commit your changes or stash them before you merge.\nAborting\nfatal: revert failed\n"
               }
             ]
           },
@@ -1290,36 +1014,10 @@
               },
               {
                 "argv": [
-                  "rev-parse",
-                  "--show-toplevel"
-                ]
-              },
-              {
-                "argv": [
                   "diff",
-                  "--name-only",
-                  "-z",
                   "--cached",
-                  "--no-renames",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
-              },
-              {
-                "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--no-renames",
-                  "--",
-                  "a"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "--quiet"
+                ]
               },
               {
                 "argv": [
@@ -1334,13 +1032,10 @@
               "kind": "exit",
               "message": "error: Your local changes to the following files would be overwritten by merge:"
             }
-          },
-          "platforms": [
-            "unix"
-          ]
+          }
         },
         {
-          "name": "revertOnly refuses staged or unstaged changes to its paths",
+          "name": "revertOnly with no HEAD after the commit fails",
           "input": {
             "method": "revertOnly",
             "args": [
@@ -1349,16 +1044,24 @@
             ],
             "replies": [
               {
-                "stdout": "a\u0000b\u0000c\u0000"
+                "stdout": "a\u0000"
               },
               {
-                "stdout": "/repo\n"
+                "stdout": ""
               },
               {
-                "stdout": "b\u0000"
+                "stdout": ""
               },
               {
-                "stdout": "a\u0000b\u0000"
+                "exitCode": 1,
+                "stderr": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
               }
             ]
           },
@@ -1379,50 +1082,47 @@
               },
               {
                 "argv": [
-                  "rev-parse",
-                  "--show-toplevel"
+                  "diff",
+                  "--cached",
+                  "--quiet"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                 ]
               },
               {
                 "argv": [
                   "diff",
-                  "--name-only",
-                  "-z",
                   "--cached",
-                  "--no-renames",
-                  "--",
-                  "a",
-                  "b",
-                  "c"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "--quiet"
+                ]
               },
               {
                 "argv": [
-                  "diff",
-                  "--name-only",
-                  "-z",
-                  "--no-renames",
-                  "--",
-                  "a",
-                  "b",
-                  "c"
-                ],
-                "env": {
-                  "GIT_LITERAL_PATHSPECS": "1"
-                }
+                  "commit",
+                  "-m",
+                  "m"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
               }
             ],
             "fails": {
               "kind": "exit",
-              "message": "staged or unstaged changes to b, a; commit or stash them first"
+              "message": "HEAD names no commit"
             }
-          },
-          "platforms": [
-            "unix"
-          ]
+          }
         },
         {
           "name": "revertOnly with a rev that starts with -",

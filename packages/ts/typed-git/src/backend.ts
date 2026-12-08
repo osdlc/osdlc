@@ -261,6 +261,7 @@ export type GitRequest =
   | ({ kind: 'clone'; url: string; dest?: string | undefined } & CloneOptions)
   | ({ kind: 'push'; remote: string; refspec: string | readonly string[] } & PushOptions)
   | { kind: 'resetHard'; rev: string }
+  | { kind: 'resetMerge'; rev: string }
   | ({ kind: 'clean' } & CleanOptions)
   | { kind: 'deleteBranch'; name: string; force?: boolean | undefined }
   | { kind: 'deleteRef'; ref: string; expected: string }
@@ -388,6 +389,7 @@ export interface GitResults {
   clone: void
   push: PushReport
   resetHard: void
+  resetMerge: void
   clean: void
   deleteBranch: void
   deleteRef: void
@@ -605,6 +607,8 @@ function toVerb(request: Exclude<GitRequest, { kind: 'rawBytes' }>): GitVerb<unk
       return v.push(request.remote, request.refspec, request)
     case 'resetHard':
       return v.resetHard(request.rev)
+    case 'resetMerge':
+      return v.resetMerge(request.rev)
     case 'clean':
       return v.clean(request)
     case 'deleteBranch':

@@ -1009,6 +1009,7 @@ Integration, declares exit 1 absent and returns the rejected refs.
 | `init(path, { bare, initialBranch, quiet })` | `init` |
 | `clone(url, dest, { depth, branch, bare, mirror, singleBranch, noTags, noCheckout, quiet })` | `clone` — `noCheckout` is `--no-checkout`; a relative `dest` resolves in the client's working directory; `branch` takes a branch or a tag, not a sha; with `mirror`, `noTags` has no effect and `singleBranch` holds for the clone only |
 | `resetHard(rev)` | `reset --hard <rev> --` |
+| `resetMerge(rev)` | `reset --merge <rev> --` — as `merge --abort` resets: unmerged entries go back too, and unstaged changes to files the reset need not touch stay |
 | `clean({ directories, nested })` | `clean -f`, `-fd`, `-ffd` with `nested` (also nested repositories) — ignored files are kept |
 | `deleteBranch(name, { force })` | `branch -d` / `-D` |
 | `deleteRef(ref, { expected })` | `update-ref -d <ref> <expected>` — refuses when `ref` has moved |
@@ -1055,7 +1056,7 @@ Each runs a few of the verbs above. They come from the Rust crate's
 | Method | Runs | Returns |
 | --- | --- | --- |
 | `commitOnly(paths, message, { author })` | `commit [--author=<a>] -m <message> -- <paths>` with `GIT_LITERAL_PATHSPECS=1`, then `rev-parse --verify --quiet HEAD` | the new sha — other staged work stays staged; a HEAD with no commit after it throws the git failure; an empty `paths` throws a `TypeError` |
-| `revertOnly(rev, message, { author })` | `commitPaths`, `revert --no-commit`, then `commitOnly` on those paths | the new sha, or `null` when `rev` changes no file — other staged work stays staged. Staged or unstaged changes to the paths are refused up front with an `exit` failure, changing nothing; a revert git refuses is left alone; after a conflict or a failed commit it runs `revert --quit`, puts the paths back as HEAD has them (`restore --source=HEAD --staged --worktree`) and throws |
+| `revertOnly(rev, message, { author })` | `commitPaths`, `diff --cached --quiet`, `revert --no-edit --no-commit`, then `commit` of the whole index and `rev-parse --verify --quiet HEAD` | the new sha, or `null` when `rev` changes no file or its revert changes nothing. It refuses with an `exit` failure, changing nothing, when anything at all is staged. A path the revert follows through a later rename is committed too. A revert git refuses (exit 128, such as unstaged changes to a file it would touch) is left alone; after a conflict or a failed commit it rolls back with `reset --merge HEAD` and `revert --quit`, keeping unstaged changes to other files, and throws |
 | `pushUpstream(pushOptions)` | `upstreamOfHead`, then `push <remote> HEAD:<merge>` with `GIT_TERMINAL_PROMPT=0` | the `PushReport`, or `null` without an upstream |
 | `cloneAtRef(url, dest, ref?)` | `clone --quiet --depth 1 --branch <ref>`; when git refuses (a sha), `clone --quiet` and `checkout <ref> --` | nothing — a transport failure is not retried; a `ref` that starts with `-` throws a `TypeError` before anything is cloned |
 | `refreshToRef(ref = "HEAD")` | `fetch --quiet --depth 1 origin <ref>` (a full fetch when git refuses), then `checkout --force FETCH_HEAD --` | nothing — local changes are discarded, HEAD is detached |

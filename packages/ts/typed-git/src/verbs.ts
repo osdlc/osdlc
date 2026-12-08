@@ -3648,6 +3648,21 @@ export function resetHard(rev: string): GitVerb<void> {
   }
 }
 
+/**
+ * `git reset --merge <rev> --`: what `merge --abort` does. The index and the
+ * files that differ between it and `rev` go back to `rev`, unmerged entries
+ * included, and a file with unstaged changes the reset need not touch keeps
+ * them. git refuses, changing nothing, when a file it must reset has
+ * unstaged changes. `--` as in {@link resetHard}.
+ */
+export function resetMerge(rev: string): GitVerb<void> {
+  return {
+    argv: ['reset', '--merge', positional('resetMerge', 'rev', rev), '--'],
+    absent: NONE,
+    parse: nothing,
+  }
+}
+
 /** Options for {@link clean}. */
 export interface CleanOptions {
   /** `-d` — also delete untracked directories. */
@@ -4731,13 +4746,12 @@ export function worktreeId(id: string): string {
 }
 
 /**
- * Throw the classified git failure for a HEAD that names no commit where one
- * must: an `exit` failure from `argv` (the `rev-parse --verify --quiet HEAD`
- * that answered `null`), whose stderr carries `message`. The composites that
- * read HEAD after making a commit or a checkout throw it, as the Rust twin
- * fails with an `exit` failure saying the same.
+ * Throw a classified `exit` failure for a repository in a state a composite
+ * cannot work in: from `argv`, the read that found it, with `message` as its
+ * stderr. A HEAD that names no commit after a commit or a checkout throws it,
+ * and so does {@link refuseStaged}. The Rust twin's `state_failure`.
  */
-export function noHeadCommit(argv: string[], message: string): never {
+export function stateFailure(argv: string[], message: string): never {
   throw gitFailureError(
     new CommandFailed(argv, { exitCode: 1, stdout: '', stderr: `${message}\n` }),
   )
@@ -4746,34 +4760,27 @@ export function noHeadCommit(argv: string[], message: string): never {
 /**
  * Whether a failed `git revert --no-commit` left the tree changed: a conflict
  * (exit 1) applies what it can and stops. Every other refusal (local changes
- * it would overwrite, an unmerged index, a revert already under way, a rev
- * that does not resolve) exits 128 before it changes anything, so there is
- * nothing to put back, and putting the paths back would drop the user's own
- * edits.
+ * it would overwrite, a revert already under way, a rev that does not
+ * resolve, a merge without a mainline) exits 128 before it changes anything,
+ * so there is nothing to roll back, and rolling back could drop the user's
+ * own edits.
  */
 export function revertLeftChanges(error: unknown): boolean {
   return thrownGitFailure(error)?.exitCode === 1
 }
 
 /**
- * The paths `revertOnly` will not touch, from its two `diffNameOnly` reads
- * (staged against HEAD, then unstaged), each named once in that order.
+ * Throw `revertOnly`'s refusal of an index that holds staged changes: a
+ * rollback would drop them, and a clean revert would fold them into its
+ * commit. An `exit` failure from `argv`, the `diff --cached --quiet` that
+ * found them, as {@link stateFailure} throws. The Rust twin's `revert_only`
+ * fails with the same message under its own name
+ * (`typed-git: revert_only: …`).
  */
-export function changedPaths(staged: string[], unstaged: string[]): string[] {
-  return [...new Set([...staged, ...unstaged])]
-}
-
-/**
- * Throw `revertOnly`'s refusal of `changed`, paths the reverted commit touched
- * that hold staged or unstaged changes: a conflict's rollback would restore
- * them from HEAD, and a clean revert would fold the staged ones into its
- * commit. An `exit` failure from `argv`, as {@link noHeadCommit} throws; the
- * Rust twin's `revert_only` fails with the same message.
- */
-export function refuseChangedPaths(argv: string[], changed: string[]): never {
-  return noHeadCommit(
+export function refuseStaged(argv: string[]): never {
+  return stateFailure(
     argv,
-    `typed-git: revertOnly: staged or unstaged changes to ${changed.join(', ')}; commit or stash them first`,
+    'typed-git: revertOnly: changes are staged; commit or unstage them first',
   )
 }
 

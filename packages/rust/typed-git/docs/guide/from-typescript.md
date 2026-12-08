@@ -260,6 +260,7 @@ check it against values the twin produced.
 | `git.add(paths, { all, update, intentToAdd })` | `git.add(&paths, &AddOptions::new().all(true)…)` |
 | `git.clean({ directories, nested })` | `git.clean(&CleanOptions::new().directories(true)…)` |
 | `git.resetHard(rev)` | `git.reset_hard(rev)` |
+| `git.resetMerge(rev)` | `git.reset_merge(rev)` |
 | `git.checkoutSide('ours', paths)` | `git.checkout_side(ConflictSide::Ours, &paths)` |
 | `git.checkout(ref, { branch, resetBranch, force, noTrack })` | `git.checkout(ref, &CheckoutOptions::new().branch(b).reset_branch(true)…)` |
 
@@ -268,7 +269,7 @@ them and as the twin returns them, not `PathBuf`s. `check_ignore` has no
 `soft()`, as `checkIgnore` has no `git.soft` form: "could not ask" must not
 read as "nothing is ignored".
 
-`reset_hard` and `checkout` end the revision with `--`, as the twin does, so
+`reset_hard`, `reset_merge` and `checkout` end the revision with `--`, as the twin does, so
 a branch named like a directory is the branch.
 
 A status entry is shaped for each language: the twin's
@@ -370,7 +371,8 @@ item):
 
 Ported to TypeScript in 0.25 rather than left out, because they are behaviour
 and not a one-line composition: `commitOnly` (literal pathspecs, and the sha
-read back), and `revertOnly` answering through it.
+read back), and `revertOnly` (which commits the whole index and rolls back
+with `reset --merge`).
 
 ## Testing
 
