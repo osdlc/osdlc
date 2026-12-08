@@ -82,7 +82,9 @@ impl<T> Verb<T> {
             .collect())
     }
 
-    /// The command line as an error shows it, a GraphQL query as `query=...`.
+    /// The command line as an error shows it: the variables the call sets
+    /// first, as a shell writes them, then `gh` and its arguments, a GraphQL
+    /// query as `query=...`.
     pub fn command_line(&self) -> String {
         let words: Vec<&str> = std::iter::once("gh")
             .chain(self.args.iter().map(|arg| {
@@ -93,7 +95,11 @@ impl<T> Verb<T> {
                 }
             }))
             .collect();
-        shell_join(&words)
+        let set = self
+            .env
+            .iter()
+            .map(|(name, value)| format!("{name}={} ", shell_join(&[value.as_str()])));
+        set.chain(std::iter::once(shell_join(&words))).collect()
     }
 
     /// What is written to gh's stdin.
@@ -107,8 +113,8 @@ impl<T> Verb<T> {
         self
     }
 
-    /// Variables the call sets on gh: `GH_HOST` where gh has no flag for the
-    /// host.
+    /// Variables the call sets on gh: `GH_HOST`, which names the host for
+    /// `gh api` and for a command given no `--repo`.
     pub fn env(&self) -> &[(&'static str, String)] {
         &self.env
     }
@@ -159,7 +165,8 @@ where
     })
 }
 
-/// `gh api [--hostname h]`, then `middle`, then the endpoint and `after`.
+/// `gh api`, then `middle`, then the endpoint and `after`, sent to the
+/// target's host (see [`on_host`]).
 fn api_call<T>(
     target: &Target,
     middle: &[&str],
@@ -168,9 +175,6 @@ fn api_call<T>(
     parse: impl Fn(&[u8]) -> Result<T, String> + Send + Sync + 'static,
 ) -> Verb<T> {
     let mut args = words(&["api"]);
-    if let Some(host) = &target.hostname {
-        args.extend(words(&["--hostname", host]));
-    }
     args.extend(words(middle));
     args.push(target.fill(endpoint));
     args.extend(words(after));
@@ -178,10 +182,20 @@ fn api_call<T>(
         .starts_with('-')
         .then(|| format!("the endpoint must not start with '-', got '{endpoint}'"));
     let unnamed = endpoint.contains("{owner}") || endpoint.contains("{repo}");
-    Verb::new(args, parse)
+    on_host(Verb::new(args, parse), target)
         .refuse_if(target.problem())
         .refuse_if(flag)
         .refuse_if(if unnamed { no_repository(target) } else { None })
+}
+
+/// `gh api` sends the call to the target's host, named in `GH_HOST`. Not
+/// `--hostname`, which refuses a host with a port in every gh release, where
+/// `GH_HOST` takes one.
+fn on_host<T>(mut verb: Verb<T>, target: &Target) -> Verb<T> {
+    if let Some(host) = &target.hostname {
+        verb.env.push(("GH_HOST", host.clone()));
+    }
+    verb
 }
 
 /// Why a call about a repository cannot be made without one: gh would take it
@@ -334,9 +348,6 @@ fn graphql_call<T>(
     parse: impl Fn(&[u8]) -> Result<T, String> + Send + Sync + 'static,
 ) -> Verb<T> {
     let mut args = words(&["api", "graphql"]);
-    if let Some(host) = &target.hostname {
-        args.extend(words(&["--hostname", host]));
-    }
     args.extend(words(flags));
     let mut refusal = target.problem();
     if writes_or_streams(query) {
@@ -364,7 +375,7 @@ fn graphql_call<T>(
         args.extend([flag.to_owned(), format!("{name}={value}")]);
     }
     args.extend(["-f".to_owned(), format!("query={query}")]);
-    Verb::new(args, parse).refuse_if(refusal)
+    on_host(Verb::new(args, parse), target).refuse_if(refusal)
 }
 
 fn page_data<T: DeserializeOwned>(mut page: Value) -> Result<T, String> {

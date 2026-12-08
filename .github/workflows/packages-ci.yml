@@ -33,6 +33,13 @@
 # git never run against a real one. A run that is not a pull request picks
 # every package, so a failure here also blocks a release.
 #
+# `old-gh` runs typed-gh's and code-host's `test:gh-releases`, which run gh
+# 2.4.0, the oldest release they support, three more and a current one
+# against a fake GitHub API, when either is picked. The other jobs run no
+# real gh. The releases are downloaded from GitHub and checked against the
+# SHA-256 in typed-gh's tests/gh-releases/releases.ts. The Rust crate's run
+# of the same releases is in rust-ci.yml. It blocks a release the same way.
+#
 # `story-harness` runs story-harness's browser tests and its `story-shots`
 # command end to end in Docker, which `verify` does not set up, when
 # story-harness is picked. It blocks a release the same way.
@@ -168,6 +175,39 @@ jobs:
         run: >-
           pnpm --filter @osdlc/typed-git --filter @osdlc/pr-update --filter @osdlc/trust-repo
           --filter @osdlc/ecosystem --workspace-concurrency=1 --no-bail run test
+
+  # Not required by the ruleset; see the header.
+  old-gh:
+    name: gh releases 2.4.0 to current (ubuntu-latest, node 24)
+    needs: packages
+    if: >-
+      !cancelled() && (
+      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/typed-gh') ||
+      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/code-host'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter '@osdlc/typed-gh...' --filter '@osdlc/code-host...'
+
+      - name: Build
+        run: pnpm --filter '@osdlc/typed-gh...' --filter '@osdlc/code-host...' --if-present run build
+
+      # One package at a time: both start a fake GitHub API and many gh runs.
+      - name: Test
+        run: >-
+          pnpm --filter @osdlc/typed-gh --filter @osdlc/code-host --workspace-concurrency=1
+          --no-bail run test:gh-releases
 
   # Not required by the ruleset; see the header.
   story-harness:

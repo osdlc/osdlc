@@ -637,17 +637,24 @@ function pullObject(
   pr: PullRecord,
 ): Record<string, unknown> {
   const head = world.accounts[pr.headOwner] ?? repo.owner
-  const threads = pr.threads.map((t) => ({
-    __typename: 'PullRequestReviewThread',
-    isResolved: t.isResolved,
-    isOutdated: t.isOutdated,
-    comments(args: Record<string, unknown>) {
-      const comments = t.comments
-        .map((id) => pr.reviews.flatMap((r) => r.comments).find((c) => c.databaseId === id))
-        .filter((c): c is ReviewCommentRecord => c !== undefined)
-      return connection(comments, args, (c) => reviewCommentObject(host, repo, pr, c))
-    },
-  }))
+  const threads = pr.threads.map((t, i) => {
+    const comments = t.comments
+      .map((id) => pr.reviews.flatMap((r) => r.comments).find((c) => c.databaseId === id))
+      .filter((c): c is ReviewCommentRecord => c !== undefined)
+    // A thread is on the line of its first comment.
+    const first = comments[0]
+    return {
+      __typename: 'PullRequestReviewThread',
+      id: nodeId('PRRT', `${pr.number}-${i}`),
+      isResolved: t.isResolved,
+      isOutdated: t.isOutdated,
+      path: first?.path ?? null,
+      line: first?.line ?? null,
+      originalLine: first?.originalLine ?? null,
+      comments: (args: Record<string, unknown>) =>
+        connection(comments, args, (c) => reviewCommentObject(host, repo, pr, c)),
+    }
+  })
   const commitNode = (c: PullRecord['commits'][number], i: number) => ({
     __typename: 'PullRequestCommit',
     id: nodeId('PURC', c.oid),

@@ -208,11 +208,10 @@ describe('graphql', () => {
   test('fromTarget comes from the target, or is left for gh to fill', () => {
     const vars = { owner: fromTarget('owner'), name: fromTarget('repo') }
     const filled = graphql('query { a }', vars, {}, { repo: 'acme/widgets', hostname: 'h.io' })
-    expect(filled.argv.slice(0, 8)).toEqual([
+    expect(filled.env).toEqual({ GH_HOST: 'h.io' })
+    expect(filled.argv.slice(0, 6)).toEqual([
       'api',
       'graphql',
-      '--hostname',
-      'h.io',
       '-f',
       'owner=acme',
       '-f',

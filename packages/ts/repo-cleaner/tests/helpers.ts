@@ -77,7 +77,8 @@ export interface CannedListing {
  * per repository, keyed `owner/name`: a listing of `owner/name` lists
  * `byRepo`'s rows for it, and `api repos/<owner/name>` reports `forks`'
  * parent for it; a repository in neither falls back to `prs` and `fork`.
- * `calls` records every argv, and `listings` every listing.
+ * `calls` records every argv, `hosts` the `GH_HOST` each call was run with,
+ * and `listings` every listing.
  */
 export function cannedGh(
   prs: CannedPr[],
@@ -97,8 +98,13 @@ export function cannedGh(
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
   } = {},
-): CommandRunner & { calls: string[][]; listings: CannedListing[] } {
+): CommandRunner & {
+  calls: string[][]
+  hosts: (string | undefined)[]
+  listings: CannedListing[]
+} {
   const calls: string[][] = []
+  const hosts: (string | undefined)[] = []
   const listings: CannedListing[] = []
   const shape = (list: CannedPr[]) =>
     list.map((pr) =>
@@ -124,9 +130,11 @@ export function cannedGh(
   }
   return {
     calls,
+    hosts,
     listings,
     run(argv, runOpts) {
       calls.push([...argv])
+      hosts.push(runOpts?.env?.['GH_HOST'])
       const ok = (stdout = '') => ({ exitCode: 0, stdout, stderr: '' })
       const fail = (stderr: string) => ({ exitCode: 1, stdout: '', stderr })
       if (argv[0] === '--version') return opts.installed === false ? fail('not installed') : ok()

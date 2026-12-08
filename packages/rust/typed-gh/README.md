@@ -18,7 +18,8 @@ cargo add typed-gh command-seam
 ```
 
 The crate is imported as `typed_gh`. It needs a `gh` binary, signed in, at run
-time.
+time: gh 2.4.0 or later. Every call is tested with gh 2.4.0 through 2.106.1
+(see [Which gh releases](#which-gh-releases)).
 
 ## Quick start
 
@@ -83,19 +84,44 @@ Newer gh joins REST array pages into one array, so do not count the values. It
 cannot join pages whose bodies end in a newline: such output does not parse, and
 the read fails. api.github.com's bodies do not.
 
-The typed calls in the table are written for gh 2.4.0 and later. For that,
-`pr_view` and `pr_check_rollup` run `gh api graphql` and not `gh pr view`,
-whose `--json` has no `baseRefOid` before gh 2.63.0.
-
 When gh refuses a flag, command or `--json` field it does not have, as a call
 you run through `raw` may, `GhError::is_too_old` is true and the message says
 so.
+
+## Which gh releases
+
+Every call in the table gives the same answer with gh 2.4.0, 2.23.0, 2.45.0,
+2.46.0 and 2.106.1, the current release. A test runs the release binaries
+against a fake GitHub API on this machine. It uses the releases and the fake of
+the TypeScript package, so it needs Node and that package's dependencies
+(`pnpm install` at the repository root), runs on Linux x64 and arm64, and is
+skipped unless `TYPED_GH_RELEASES=1`:
+
+```sh
+TYPED_GH_RELEASES=1 cargo test -p typed-gh --test gh_releases
+```
+
+The releases are downloaded on the first run, checked against their SHA-256,
+and kept in `$GH_RELEASES_CACHE` (default
+`~/.cache/osdlc-typed-gh/gh-releases`). CI runs it.
+
+Most calls already read through `gh api`, which every release has.
+`pr_view` and `pr_check_rollup` run `gh api graphql` and not `gh pr view`,
+whose `--json` has no `headRefOid` in gh 2.4.0 and no `baseRefOid` before gh
+2.63.0. `open_prs_for_branch` and `repo_view` run gh's own commands, which
+answer the same on every release tested.
+
+A call through `gh api` sends the host in `GH_HOST`, not `--hostname`, which
+refuses a host with a port in every release. A `pr` or `repo` command names it
+in `--repo`, or in `GH_HOST` when no repository is named. `Verb::env` holds the variables a call sets, and
+`Verb::command_line` shows them first.
 
 ## When a program decides something from a read
 
 - Name the repository and the host: `with_repo` and `with_hostname`. A call
   about a repository is refused without `with_repo`. With no host, gh asks
-  `GH_HOST`, else its default host, whatever host the clone is on. `repo_view`
+  `GH_HOST`, else its default host, whatever host the clone is on. A host may
+  carry a port. `repo_view`
   gives the clone's repository and its host.
 - Bind the runner to an absolute path to gh
   (`command_seam::which_absolute`) when the working directory is a checkout of
@@ -140,13 +166,13 @@ These are its own:
 - `pr_check_rollup`, `pr_commits`, `pr_reviews`, `issue_comments`,
   `issue_comment_create`, `commit_status_create`, `repo_owner` and
   `current_login`.
-- `pr_view` reads a smaller model than the package, which runs `gh pr view`.
+- `pr_view` reads a smaller model than the package's.
 - `issue_comment_edit` takes the id as a number, returns the comment and sends
   its body on stdin.
 - A bot's `login` ends in `[bot]`. The package gives the bare name and
   `is_bot`.
-- A call about a repository needs one named. The package lets gh take it from
-  the clone.
+- A call about a repository needs one named. The package asks gh which
+  repository the clone is.
 - A failed paged read is an error. The package's `api` returns the pages it
   read.
 - `GhFailureKind::Refused`, where the package throws `RangeError`, and

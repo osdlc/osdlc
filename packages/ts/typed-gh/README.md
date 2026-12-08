@@ -212,13 +212,13 @@ remote.at('/path/to/clone') // a client rooted at the clone, still naming acme/w
 local.searchPrs('is:open author:@me') // a host-only call works on either form
 ```
 
-Every call names its target, so a failure's `argv` shows which repository a
-call hit. A call through GitHub's API (the ones [Which gh releases](#which-gh-releases)
-lists) names the repository in its query or path and the host in
-`GH_HOST`. `pr` and `issue` commands (`prDiff`, `prComment`, `editPr`,
-`issueList`, ...) get `--repo github.acme.com/acme/widgets`. `api` and
-`graphql` calls get `--hostname` and a filled `{owner}/{repo}`. `authStatus`
-asks about that host. `withRepo`, `withHostname` and `at` keep the runner and
+Every call names its target. A call through GitHub's API (the ones
+[Which gh releases](#which-gh-releases) lists, and `api` and `graphql`) names
+the repository in its query or path, `{owner}/{repo}` filled, and the host in
+`GH_HOST`, not `--hostname`, which refuses a host with a port. `pr` and
+`issue` commands (`prDiff`, `prComment`, `editPr`, `issueList`, ...) get
+`--repo github.acme.com/acme/widgets`. `authStatus` asks about that host with
+`--hostname`. `withRepo`, `withHostname` and `at` keep the runner and
 the rest of the target. `at` on a client with no directory gives one rooted
 at that directory. `withRepo` keeps the client's form.
 
@@ -467,8 +467,8 @@ const calls: GhCall<unknown>[] = [prList({ state: 'open' }), prDiff(42)]
 calls.map((c) => (isSteps(c) ? 'steps' : c.argv.join(' '))) // ['steps', 'pr diff 42']
 ```
 
-Running `verb.argv` yourself is only safe for a verb with no `env` or `input`. A step that names
-a host sends it as `GH_HOST` (`env`), and `createReview` sends its payload on stdin (`input`). A
+Running `verb.argv` yourself is only safe for a verb with no `env` or `input`. A call through the
+API that names a host sends it as `GH_HOST` (`env`), and `createReview` sends its payload on stdin (`input`). A
 runner call that passes only `verb.argv` drops both, with no error. The query goes to github.com,
 and the review is never sent. `runVerb` (and `runVerbAsync`, for an `AsyncCommandRunner`) run a
 verb or steps the way `Gh` and `AsyncGh` do, with `cwd`, `env`, `input`, `timeoutMs` and the

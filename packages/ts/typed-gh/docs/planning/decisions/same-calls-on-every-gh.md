@@ -62,7 +62,7 @@ or probing the version and choosing a command, would mean one code path per
 release range, each tested only where that release is installed.
 
 `gh api` takes a path or a query and sends it. Its flags (`-X`, `-f`, `-F`,
-`--paginate`, `--hostname`, `--input`) are the same from 2.4.0 on. The REST
+`--paginate`, `--input`) are the same from 2.4.0 on. The REST
 and GraphQL schemas are GitHub's, not gh's, so a field there does not depend
 on the gh release.
 
@@ -74,6 +74,9 @@ Some of what gh's commands did for free has to be done here:
 - `gh api` with no `--hostname` goes to `GH_HOST`, else github.com, even in a
   clone of a GitHub Enterprise Server repository. So a clone is looked up
   first and its host sent as `GH_HOST`.
+- `gh api --hostname` refuses a host with a port, in every release tested,
+  and `GH_HOST` takes one. So every call through `gh api`, `api` and
+  `graphql` included, sends its host as `GH_HOST`.
 
 ## Alternatives
 

@@ -185,11 +185,22 @@ function repoArgs(target: GhTarget | undefined, repo?: string | undefined): stri
   return qualified === undefined ? [] : ['--repo', qualified]
 }
 
-/** `--hostname <host>` for `api` and `auth` verbs. */
+/** `--hostname <host>` for `auth status`. */
 function hostArgs(target: GhTarget | undefined): string[] {
   checkTarget(target)
   const hostname = hostOf(target)
   return hostname === undefined ? [] : ['--hostname', hostname]
+}
+
+/**
+ * `{ GH_HOST }` for a `gh api` verb whose target names a host. Not
+ * `--hostname`, which refuses a host with a port in every gh release, where
+ * `GH_HOST` takes one.
+ */
+function hostEnv(target: GhTarget | undefined): Record<string, string> | undefined {
+  checkTarget(target)
+  const hostname = hostOf(target)
+  return hostname === undefined ? undefined : { GH_HOST: hostname }
 }
 
 /**
@@ -487,13 +498,14 @@ export function api(
   if (paginate && withHeaders) {
     throw new RangeError('api: paginate cannot be combined with etag or includeHeaders')
   }
-  const argv = ['api', ...hostArgs(target)]
+  const argv = ['api']
   if (withHeaders) argv.push('-i')
   if (conditional) argv.push('-H', `If-None-Match: ${opts.etag}`)
   if (paginate) argv.push('--paginate')
   argv.push(fillRepo(endpoint, target))
   return {
     argv,
+    env: hostEnv(target),
     checked: false,
     readOnly: true,
     probe: true,
@@ -779,7 +791,7 @@ export function graphql(
   if (paginate && !query.includes('$endCursor')) {
     throw new RangeError('graphql: paginate needs a query that takes $endCursor')
   }
-  const argv = ['api', 'graphql', ...hostArgs(target)]
+  const argv = ['api', 'graphql']
   if (paginate) argv.push('--paginate')
   const [owner, name] = target?.repo?.split('/') ?? []
   for (const [key, value] of Object.entries(variables)) {
@@ -815,6 +827,7 @@ export function graphql(
     }
     return {
       argv,
+      env: hostEnv(target),
       checked: false,
       readOnly: true,
       // A response with errors exits 1. When it still holds the pages, it is
@@ -825,6 +838,7 @@ export function graphql(
   }
   return {
     argv,
+    env: hostEnv(target),
     checked: false,
     readOnly: true,
     parse(r) {
@@ -1144,13 +1158,13 @@ export function issueCommentEdit(commentId: string, body: string, target?: GhTar
   return {
     argv: [
       'api',
-      ...hostArgs(target),
       '-X',
       'PATCH',
       fillRepo(`repos/{owner}/{repo}/issues/comments/${commentId}`, target),
       '-f',
       `body=${body}`,
     ],
+    env: hostEnv(target),
     checked: true,
     readOnly: false,
     parse: nothing,
@@ -1186,13 +1200,13 @@ export function prReviewThreads(number: number, target?: GhTarget): GhVerb<Revie
     argv: [
       'api',
       'graphql',
-      ...hostArgs(target),
       ...repo,
       '-F',
       `number=${number}`,
       '-f',
       `query=${REVIEW_THREADS_QUERY}`,
     ],
+    env: hostEnv(target),
     checked: false,
     readOnly: true,
     parse(r) {
@@ -1512,13 +1526,13 @@ export function createReview(
   return {
     argv: [
       'api',
-      ...hostArgs(target),
       '--method',
       'POST',
       fillRepo(`repos/{owner}/{repo}/pulls/${number}/reviews`, target),
       '--input',
       '-',
     ],
+    env: hostEnv(target),
     checked: true,
     readOnly: false,
     input: JSON.stringify(payload),

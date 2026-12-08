@@ -151,6 +151,19 @@ describe.skipIf(unavailable !== undefined)('every gh release', () => {
     })
   }
 
+  for (const version of GH_RELEASES) {
+    it(`gh ${version}: with the host named, the answers it gives with gh's default host`, async () => {
+      // `GH_HOST` names a host that does not exist, so a call that dropped
+      // the target's host would fail. The fake's host has a port, which
+      // `gh api --hostname` refuses.
+      const runner = withDefaults(spawnRunner(binaries.get(version)!), {
+        env: { ...fake.env, GH_HOST: 'nowhere.invalid' },
+      })
+      const gh = new Gh(cwd, { repo: 'acme/widgets', hostname: fake.host, runner })
+      expect(await runAll(gh)).toEqual(answers.get(version))
+    })
+  }
+
   it.each(GH_RELEASES.filter((v) => v !== CURRENT))(
     'gh %s gives the answers the current release gives',
     (version) => {

@@ -1,9 +1,10 @@
 /**
  * The repository and host a client names. Every verb takes an optional
  * target. A verb on gh's own commands puts it in its argv: `--repo` on `pr`
- * and `issue` verbs, `--hostname` and filled `{owner}/{repo}` on `api`
- * verbs. A call through the API sends the owner and name in its request and
- * the host as `GH_HOST`. With no target, gh uses the clone.
+ * and `issue` verbs, `--hostname` on `auth status`, and filled
+ * `{owner}/{repo}` on `api` verbs. A call through the API, `api` verbs
+ * included, sends the host as `GH_HOST`, and the owner and name in its
+ * request. With no target, gh uses the clone.
  */
 
 import { describe, expect, test } from 'vitest'
@@ -19,6 +20,7 @@ import {
   createReview,
   editLabel,
   editPr,
+  graphql,
   issueCommentEdit,
   issueList,
   issueView,
@@ -145,13 +147,17 @@ describe('a target on a call through the API', () => {
 })
 
 describe('a target on an api verb', () => {
-  test('api fills {owner}/{repo} and passes --hostname', () => {
-    expect(api('repos/{owner}/{repo}/pulls', {}, TARGET).argv).toEqual([
-      'api',
-      '--hostname',
-      'ghe.acme.com',
-      'repos/acme/widgets/pulls',
-    ])
+  test('api fills {owner}/{repo} and sends the host as GH_HOST', () => {
+    const verb = api('repos/{owner}/{repo}/pulls', {}, TARGET)
+    expect(verb.argv).toEqual(['api', 'repos/acme/widgets/pulls'])
+    expect(verb.env).toEqual({ GH_HOST: 'ghe.acme.com' })
+  })
+
+  test('a host with a port goes as GH_HOST, which takes one, unlike --hostname', () => {
+    const ported = { repo: 'acme/widgets', hostname: 'ghe.acme.com:8443' }
+    expect(api('user', {}, ported).env).toEqual({ GH_HOST: 'ghe.acme.com:8443' })
+    expect(graphql('query { a }', {}, {}, ported).env).toEqual({ GH_HOST: 'ghe.acme.com:8443' })
+    expect(api('user').env).toBeUndefined()
   })
 
   test('without a target, gh fills the placeholders', () => {
@@ -164,7 +170,15 @@ describe('a target on an api verb', () => {
     )
     const review = createReview(7, { commitId: 'abc', body: 'b', comments: [] }, TARGET).argv
     expect(review).toContain('repos/acme/widgets/pulls/7/reviews')
-    expect(review.slice(0, 3)).toEqual(['api', '--hostname', 'ghe.acme.com'])
+    expect(review.slice(0, 3)).toEqual(['api', '--method', 'POST'])
+    for (const verb of [
+      issueCommentEdit('12', 'b', TARGET),
+      createReview(7, { commitId: 'abc', body: 'b', comments: [] }, TARGET),
+      prReviewThreads(7, TARGET),
+    ]) {
+      expect(verb.env).toEqual({ GH_HOST: 'ghe.acme.com' })
+      expect(verb.argv).not.toContain('--hostname')
+    }
   })
 
   test('prReviewThreads sends the owner and name as plain strings', () => {

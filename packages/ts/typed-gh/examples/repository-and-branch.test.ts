@@ -80,13 +80,18 @@ test('a client aimed at a repository, with no clone', () => {
   gh.api('repos/{owner}/{repo}/branches')
   gh.withHostname('github.example.com').prBody(9)
 
-  // A call through GitHub's API names the repository in its request, and the
-  // host as GH_HOST. One through gh's own commands names both in --repo.
+  // A call through GitHub's API names the repository in its request or path,
+  // and the host as GH_HOST. One through gh's own commands names both in --repo.
   expect(github.calls[0]?.variables).toEqual({ owner: 'acme', name: 'widgets', number: 9 })
-  expect(github.calls[0]?.env?.['GH_HOST']).toBe('github.acme.com')
+  expect(github.calls.map((c) => c.env?.['GH_HOST'])).toEqual([
+    'github.acme.com',
+    undefined,
+    'github.acme.com',
+    undefined,
+  ])
   expect(porcelain).toEqual([
     ['pr', 'view', '9', '--repo', 'github.acme.com/acme/gadgets', '--json', 'body', '-q', '.body'],
-    ['api', '--hostname', 'github.acme.com', 'repos/acme/widgets/branches'],
+    ['api', 'repos/acme/widgets/branches'],
     [
       'pr',
       'view',

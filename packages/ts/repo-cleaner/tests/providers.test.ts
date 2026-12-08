@@ -323,9 +323,10 @@ describe('the GitLab provider', () => {
     )
     expect(looked.incomplete).toBeNull()
     expect([...looked.prs.keys()]).toEqual(['mine'])
-    const api = canned.calls.find((argv) => argv[0] === 'api' && argv[1] !== 'graphql')!
-    expect(api).toContain('repos/fork-owner/proj')
-    expect(api).toContain('--hostname')
+    const at = canned.calls.findIndex((argv) => argv[0] === 'api' && argv[1] !== 'graphql')
+    expect(canned.calls[at]).toContain('repos/fork-owner/proj')
+    // The fork lookup names its host, as `GH_HOST`.
+    expect(canned.hosts[at]).toBe('github.example.com')
     const parent = canned.calls.filter((argv) => argv.includes('owner=upstream-owner'))
     expect(parent.some((argv) => argv.join(' ').includes('headRepositoryOwner'))).toBe(true)
   })
