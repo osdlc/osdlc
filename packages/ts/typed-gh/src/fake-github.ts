@@ -46,7 +46,11 @@ import type {
   GhSearchPrJson,
 } from './testing.ts'
 
-/** What {@link fakeGitHub} answers from. Each list is copied, so a write leaves the caller's rows alone. */
+/**
+ * What {@link fakeGitHub} answers from. Each list is copied, so a write leaves the caller's rows alone.
+ *
+ * @experimental
+ */
 export interface FakeGitHubData {
   /**
    * The repository the pull requests and labels belong to, and the one a
@@ -66,7 +70,11 @@ export interface FakeGitHubData {
   mergeQueue?: readonly string[] | undefined
 }
 
-/** One call a {@link FakeGitHub} runner was given. */
+/**
+ * One call a {@link FakeGitHub} runner was given.
+ *
+ * @experimental
+ */
 export interface FakeGitHubCall {
   argv: string[]
   /**
@@ -81,7 +89,11 @@ export interface FakeGitHubCall {
   env: Record<string, string | undefined> | undefined
 }
 
-/** A fake GitHub API, with runners that answer the library's `gh api` calls from it. */
+/**
+ * A fake GitHub API, with runners that answer the library's `gh api` calls from it.
+ *
+ * @experimental
+ */
 export interface FakeGitHub {
   /**
    * gh's result for `argv`, or `undefined` when it is not a call the fake
@@ -106,6 +118,8 @@ export interface FakeGitHub {
  * A fake GitHub holding `data`. `fallback` answers a call the fake does not;
  * without one, or when it returns `undefined`, the call fails with exit code
  * 1 and a message naming it.
+ *
+ * @experimental
  */
 export function fakeGitHub(
   data: FakeGitHubData = {},

@@ -18,9 +18,8 @@ npm install @osdlc/typed-gh
 `pnpm add @osdlc/typed-gh` and `yarn add @osdlc/typed-gh` work too.
 
 It needs Node `^22.22.2 || ^24.15.0 || >=26.0.0`, the range of its dependency `@osdlc/typed-git`. Bun also works, through the compiled `dist/`. It also needs the `gh` CLI on `PATH`, signed in with `gh auth login`.
-Asking for a field the installed `gh` does not know fails the whole call ("Unknown JSON field"), so
-the default field lists leave out `baseRefOid`, which `gh` knows only from v2.63.0. Ask for it with
-`fields: [...PR_LIST_FIELDS, 'baseRefOid']`.
+It is tested with gh 2.4.0 through 2.106.1, and every call gives the same result on each (see
+[Which gh releases](#which-gh-releases)).
 It is supported on macOS and Linux. Windows is not supported yet. It will be once a Windows CI job
 runs the tests.
 
@@ -30,7 +29,7 @@ import { Gh, type PrListOptions, type PullRequest } from '@osdlc/typed-gh'
 const gh = new Gh(process.cwd())
 
 const filter: PrListOptions = { state: 'open', base: 'main' }
-const prs: PullRequest[] = gh.prList(filter)?.rows ?? []
+const prs: PullRequest[] = gh.prList(filter).rows
 ```
 
 The `examples` folder in the repository runs the same calls as tests.
@@ -213,13 +212,20 @@ remote.at('/path/to/clone') // a client rooted at the clone, still naming acme/w
 local.searchPrs('is:open author:@me') // a host-only call works on either form
 ```
 
-The target goes into the argv, so a failure's `argv` shows which repository a
-call hit. `pr`, `issue` and `label` calls get `--repo github.acme.com/acme/widgets`.
-`api` calls get `--hostname` and a filled `{owner}/{repo}`. `authStatus`
-asks about that host. `repoList` and `searchPrs` have no host flag in gh, so
-they get `GH_HOST` in the environment. `withRepo`, `withHostname` and `at` keep the runner and
+Every call names its target, so a failure's `argv` shows which repository a
+call hit. A call through GitHub's API (the ones [Which gh releases](#which-gh-releases)
+lists) names the repository in its query or path and the host in
+`GH_HOST`. `pr` and `issue` commands (`prDiff`, `prComment`, `editPr`,
+`issueList`, ...) get `--repo github.acme.com/acme/widgets`. `api` and
+`graphql` calls get `--hostname` and a filled `{owner}/{repo}`. `authStatus`
+asks about that host. `withRepo`, `withHostname` and `at` keep the runner and
 the rest of the target. `at` on a client with no directory gives one rooted
 at that directory. `withRepo` keeps the client's form.
+
+A client that reads a clone asks gh which repository it is, with
+`gh repo view --json nameWithOwner,url`, before each call through the API:
+one more `gh` run per call. The host comes from that URL, port included. A
+client that names `repo` makes no such run.
 
 `hostname` is any GitHub host: `github.com`, a GitHub Enterprise Server host,
 or a `<tenant>.ghe.com` host. An empty string means no host, so a value read
@@ -253,12 +259,11 @@ number first and then as a branch, since a branch can be named `42`. A branch
 gives its open PR, or else its newest closed or merged one, so a tool run
 after the merge still finds it.
 
-`PullRequest.baseRefOid`, the base branch's commit, is `null` unless you ask for it, because
-`gh` before v2.63.0 rejects the field:
+`PullRequest.baseRefOid` is the base branch's commit. It is in the default fields, on every gh:
 
 ```ts
-const withBase = gh.prView(42, { fields: [...PR_VIEW_FIELDS, 'baseRefOid'] })
-withBase?.baseRefOid // the base sha; three dots, `base...head`, give the diff GitHub shows
+const pr = gh.prView(42)
+pr?.baseRefOid // the base sha; three dots, `base...head`, give the diff GitHub shows
 ```
 
 `prList({ head })` matches the head branch exactly: `task/foo` never returns
@@ -280,7 +285,8 @@ export of a pull request's author prefixes it (`app/github-actions`). REST
 (`gh api`) and `gh search` suffix it (`github-actions[bot]`). Comparing one with another
 never matches, and no error shows it. Then a bot's comments are treated as
 human review feedback. Logins are cut to the bare form once, when a payload is
-parsed, and the prefix or suffix marks the author as a bot.
+parsed, and the prefix or suffix marks the author as a bot. In a GraphQL
+answer, which has neither, an author whose `__typename` is `Bot` is one.
 
 gh's `--author` filter does not take the bare form of a bot's login: pass
 `app/<login>` or `<login>[bot]` to `prList({ author })` to list a bot's pull
@@ -370,8 +376,9 @@ gh.editLabel('status:triage', { description: 'Waiting for triage' })
 
 `issueList` returns open issues, up to `limit` (default 200). `labelList` returns up to `limit`
 labels (default 1000. `gh`'s own default is 30). `setIssueLabel` removes one label and adds
-another in one `gh issue edit` call. `createLabel` passes `--force`, so it is safe to repeat. An
-existing label gets the color and description you pass.
+another in one `gh issue edit` call. `createLabel` is safe to repeat, as `gh label create --force`
+is: an existing label gets the color and description you pass. A `#` before the color is dropped.
+`editLabel` with nothing to change throws `RangeError`.
 
 ## Diffs, reviews and comments
 
@@ -440,19 +447,32 @@ calls at once can run them through its own `AsyncCommandRunner` and reuse the
 parsing:
 
 ```ts
-import { prList } from '@osdlc/typed-gh'
+import { issueList } from '@osdlc/typed-gh'
 
-const verb = prList({ state: 'open', limit: 10 })
+const verb = issueList({ label: 'status:triage', limit: 10 })
 const result = await runner.run(verb.argv, { cwd: '/repo', timeoutMs: 5_000 })
-const prs = verb.parse(result)
+const issues = verb.parse(result)
 ```
 
-That is only safe for a verb with no `env` or `input`. `repoList` and `searchPrs` send the target
-host as `GH_HOST` (`env`), and `createReview` sends its payload on stdin (`input`). A runner call
-that passes only `verb.argv` drops both, with no error. The query goes to github.com, and the review
-is never sent. `runVerb` (and `runVerbAsync`, for an `AsyncCommandRunner`) run a verb the way `Gh` and
-`AsyncGh` do, with `cwd`, `env`, `input`, `timeoutMs` and the checked contract applied, and return
-the parsed value or throw the classified failure:
+A call that takes more than one `gh` run is a `GhSteps`, not a `GhVerb`: it has no `argv`, and
+its `steps()` generator yields one verb at a time and takes each answer back. The calls that go
+through GitHub's API ([Which gh releases](#which-gh-releases) lists them) are steps, because a
+clone is looked up first and some calls read before they write. `isSteps(call)` tells the two
+apart, and `GhCall` is either:
+
+```ts
+import { isSteps, prDiff, prList, type GhCall } from '@osdlc/typed-gh'
+
+const calls: GhCall<unknown>[] = [prList({ state: 'open' }), prDiff(42)]
+calls.map((c) => (isSteps(c) ? 'steps' : c.argv.join(' '))) // ['steps', 'pr diff 42']
+```
+
+Running `verb.argv` yourself is only safe for a verb with no `env` or `input`. A step that names
+a host sends it as `GH_HOST` (`env`), and `createReview` sends its payload on stdin (`input`). A
+runner call that passes only `verb.argv` drops both, with no error. The query goes to github.com,
+and the review is never sent. `runVerb` (and `runVerbAsync`, for an `AsyncCommandRunner`) run a
+verb or steps the way `Gh` and `AsyncGh` do, with `cwd`, `env`, `input`, `timeoutMs` and the
+checked contract applied to each run, and return the parsed value or throw the classified failure:
 
 ```ts
 import { repoList, runVerbAsync } from '@osdlc/typed-gh'
@@ -667,6 +687,33 @@ for (let n = 0; n < 3; n += 1) {
 The decision is in
 [docs/planning/decisions/graphql-partial-and-page-cap.md](docs/planning/decisions/graphql-partial-and-page-cap.md).
 
+## Which gh releases
+
+Every call is tested with gh 2.4.0, 2.23.0, 2.45.0, 2.46.0 and 2.106.1, the current release, and
+gives the same result on each. The test runs the release binaries against a fake GitHub API on
+this machine, with the repository named and in a clone of it:
+
+```sh
+pnpm --filter @osdlc/typed-gh run test:gh-releases
+```
+
+It downloads the releases on its first run, checks each against the SHA-256 written in
+`tests/gh-releases/releases.ts`, and keeps them in `$GH_RELEASES_CACHE` (default
+`~/.cache/osdlc-typed-gh/gh-releases`). It runs on Linux x64 and arm64, and CI runs it.
+
+The calls do not ask which gh is installed. Where an old gh lacks a command, flag or `--json` field,
+the call goes through GitHub's API (`gh api`, which every release has) and reads the answer itself.
+These calls do: `prList`, `prView`, `openPrsForBranch` (and so `prFind`, `openPrFor` and
+`prViewSettled`), `createPr`, `prMerge`, `prSetDraft`, `prUpdateBranch`, `repoView`,
+`repoList`, `labelList`, `createLabel`, `editLabel` and `searchPrs`, besides `api`, `graphql`,
+`prActivity`, `prReviewThreads`, `createReview` and `issueCommentEdit`. They follow what current gh
+does: `prMerge` of a merged PR, or of one already in the merge queue, does nothing; a PR whose
+base needs a merge queue is added to it; a PR the base branch protects, that is behind its base or
+that conflicts is refused with gh's message. `prSetDraft` and `prUpdateBranch` do nothing for a PR
+already in that state. The other calls run gh's own commands, which are the same on every release
+tested. Why, and what was weighed, is in
+[docs/planning/decisions/same-calls-on-every-gh.md](docs/planning/decisions/same-calls-on-every-gh.md).
+
 ## Repositories and search
 
 ```ts
@@ -681,9 +728,10 @@ come back in GitHub's casing, not as you wrote them: `repoList('ACME')` gives `o
 the account is `acme`, and `repoView` works the same way. To build paths that match your own
 config, use your own value.
 
-`gh search prs` has its own field set. A `PrSearchHit` names its `repository`, also in GitHub's
-casing, but has no head or base branch, so it is not a `PullRequest`. Its `state` is upper-cased to
-match. The query takes GitHub's search syntax and may start with `-`.
+GitHub's issue search has its own field set. A `PrSearchHit` names its `repository`, also in
+GitHub's casing, but has no head or base branch, so it is not a `PullRequest`. Its `state` is
+upper-cased to match. The query takes GitHub's search syntax and may start with `-`. It is
+grouped in parentheses, so an `OR` in it does not reach past the qualifiers `searchPrs` adds.
 
 ## Passing your own runner
 
@@ -692,10 +740,15 @@ match. The query takes GitHub's search syntax and may start with `-`.
 tests can run offline:
 
 ```ts
-const empty: CommandRunner = { run: () => ({ exitCode: 0, stdout: '[]', stderr: '' }) }
+const signedOut: CommandRunner = {
+  run: () => ({ exitCode: 4, stdout: '', stderr: 'To get started with GitHub CLI, please run:  gh auth login' }),
+}
 
-new Gh('/repo', { runner: empty }).prList() // { rows: [], truncated: false }
+new Gh('/repo', { runner: signedOut }).try.prDiff(42) // { ok: false, error: { kind: 'not-authenticated', … } }
 ```
+
+A runner that answers calls about pull requests has to answer GitHub's API. `fakeGitHub` in
+`@osdlc/typed-gh/testing` does (see [Testing](#testing)).
 
 This package re-exports `CommandFailed` and the runner and result types (`CommandRunner`,
 `AsyncCommandRunner`, `CommandResult`, `CommandRunOptions`), since they appear in its signatures.
@@ -706,8 +759,33 @@ you build a real runner yourself.
 
 ## Testing
 
-`@osdlc/typed-gh/testing` builds the rows a fake runner answers with. Each builder returns gh's raw
-`--json` shape, so the real parsers read it. Its defaults fill every field a parser requires, such
+`@osdlc/typed-gh/testing` has a fake GitHub and builders for its rows.
+
+`fakeGitHub(data, fallback?)` answers the `gh api` calls the library makes from rows: the pull
+requests, labels and repositories you give it. Its `runner` and `asyncRunner` go to `Gh` and
+`AsyncGh`. It answers in GitHub's shape, so the real parsing runs, and its writes change its own
+copy of the rows: a merge leaves the PR `MERGED`, `createLabel` adds a label. `calls` records each
+call with its GraphQL operation (or `METHOD path` for REST) and variables, `writes()` the calls
+that change something, and `prs()` and `labels()` the rows as they stand. A call it does not answer
+(`gh pr diff`, `gh issue list`, `gh auth status`) goes to `fallback`, or fails.
+
+```ts
+import { fakeGitHub, prRow } from '@osdlc/typed-gh/testing'
+
+const github = fakeGitHub({ prs: [prRow({ number: 7, headRefName: 'task/foo', isDraft: true })] })
+const client = new Gh('/repo', { runner: github.runner })
+
+client.openPrFor('task/foo')?.number // 7
+client.prSetDraft(7, false)
+github.prs()[0]?.isDraft // false
+github.writes().map((c) => c.operation) // ['PullRequestDraft']
+```
+
+The directory is taken for a clone of `data.repo` (`octo-org/hello-world` by default). It is close
+to GitHub, not the same: the module's TSDoc lists where it is not.
+
+Each builder returns gh's raw `--json` shape, the one `fakeGitHub` takes and a fake runner of gh's
+own commands prints. Its defaults fill every field a parser requires, such
 as a pull request's `number`, a repository's `nameWithOwner` and the `headRefName` that
 `prList({ head })` filters on. Without them a row is dropped with no error.
 
@@ -716,6 +794,7 @@ as a pull request's `number`, a repository's `nameWithOwner` and the `headRefNam
 - `checkRunRow`, `statusContextRow`, `commentRow` and `reviewRow`: entries of a pull request's
   `statusCheckRollup`, `comments` and `reviews`.
 - `ghResult(payload)`: a `CommandResult` with exit code 0 and the payload as JSON on stdout.
+- `fakeGitHub`, with its types `FakeGitHub`, `FakeGitHubData` and `FakeGitHubCall`.
 - Row types: `GhPrJson`, `GhIssueJson`, `GhRepoJson`, `GhSearchPrJson`, `GhLabelJson`,
   `GhCheckRunJson`, `GhStatusContextJson`, `GhCommentJson`, `GhReviewJson` and `GhActorJson`, and
   `RowOverrides<T>`, what a builder takes.
@@ -725,13 +804,11 @@ A pull request's `url` follows its `number`, and a repository's its `nameWithOwn
 you set: a default value may change in a minor release.
 
 ```ts
-import { ghResult, prRow } from '@osdlc/typed-gh/testing'
+import { ghResult, issueRow } from '@osdlc/typed-gh/testing'
 
-const runner: CommandRunner = {
-  run: () => ghResult([prRow({ number: 7, headRefName: 'task/foo' }), prRow({ number: 8 })]),
-}
+const runner: CommandRunner = { run: () => ghResult([issueRow({ number: 7 }), issueRow({ number: 8 })]) }
 
-new Gh('/repo', { runner }).openPrFor('task/foo')?.number // 7
+new Gh('/repo', { runner }).issueList().rows.length // 2
 ```
 
 ## API
@@ -779,7 +856,8 @@ Methods on both clients:
 ### Verbs
 
 A verb is plain data: argv, a `checked` flag, a `readOnly` flag, optional stdin and environment,
-and a `parse` function. `runVerb` and both clients run every verb but `raw` and `rawChecked` with
+and a `parse` function. A call that takes several `gh` runs is a `GhSteps`: a `readOnly` flag and
+a `steps()` generator that yields verbs and is given their answers. `runVerb` and both clients run every verb but `raw` and `rawChecked` with
 `NO_COLOR=1` set and `CLICOLOR_FORCE` and `GH_FORCE_TTY` removed, so a colour setting in the caller's
 environment cannot put escape codes into the JSON or diff they parse. A `raw` call keeps the
 caller's environment. `NO_COLOUR_ENV` is those variables, exported so a `raw` caller can set them
@@ -790,7 +868,9 @@ a verb before running it. Each verb takes an optional `GhTarget` last, except `r
 `withRepo`, `withHostname`, `prViewSettled`, `openPrFor`, `prFind`, `authenticated`, `ready` and `ownerRepo`.
 `openPrsForBranch` is a verb with no method.
 
-- `GhVerb`: the shape of a verb. `GhTarget`: the `repo` and `hostname` a verb talks to.
+- `GhVerb`: the shape of a verb. `GhSteps`: a call of several `gh` runs, as a generator of verbs.
+  `GhCall`: either. `isSteps`: tells them apart. `GhTarget`: the `repo` and `hostname` a verb
+  talks to. A target that is not valid throws `RangeError` when the call is built.
 - Verb builders: `prList`, `prView`, `prBody`, `openPrsForBranch`, `prReviewThreads`,
   `prActivity`, `prDiff`,
   `createPr`, `editPr`, `editPrBody`, `prComment`, `prUpdateBranch`, `prSetDraft`, `prMerge`,
@@ -809,9 +889,10 @@ a verb before running it. Each verb takes an optional `GhTarget` last, except `r
 - `nodesAt`: one connection's nodes, joined across `graphql` pages. With `{ partial: true }`, across
   partial pages, with their errors.
 - Field lists: `PR_REF_FIELDS` (enough to identify a PR), `PR_LIST_FIELDS` (for triage),
-  `PR_VIEW_FIELDS` (the full set), `REPO_FIELDS` and `SEARCH_PR_FIELDS`. `PR_LIST_FIELDS` and
-  `PR_VIEW_FIELDS` both include `headRefOid`. Neither includes `baseRefOid`, which needs `gh`
-  v2.63.0 or later: add it to `fields` to get it.
+  `PR_VIEW_FIELDS` (the full set), `PR_FIELDS` (every field a `PullRequest` can carry),
+  `REPO_FIELDS` and `SEARCH_PR_FIELDS`. `PR_LIST_FIELDS` and `PR_VIEW_FIELDS` both include
+  `headRefOid` and `baseRefOid`. A field not in `PR_FIELDS` throws `RangeError` when the call is
+  built.
 - Option and result types: `ListResult`, `PrListOptions`, `IssueListOptions`, `RepoListOptions`,
   `SearchPrsOptions`, `CreatePrOptions`, `CreateReviewOptions`, `ReviewComment`,
   `CreateLabelOptions`, `ApiOptions`, `ApiResponse`, `GraphqlOptions`, `GraphqlPartialOptions`,
@@ -871,8 +952,11 @@ The experimental items:
 - `prActivity`, the verb and the method on both clients
 - `PrActivityOptions`, `PrActivityItem` and `PrActivityKind`
 
-Every other export and method is stable, `prDiff` included. So is `@osdlc/typed-gh/testing`: its
-builders and their row types. Their default values may change in any minor release.
+- `fakeGitHub`, `FakeGitHub`, `FakeGitHubData` and `FakeGitHubCall` in `@osdlc/typed-gh/testing`
+
+Every other export and method is stable, `prDiff` included. So is the rest of
+`@osdlc/typed-gh/testing`: its builders and their row types. Their default values may change in
+any minor release.
 
 ## Platforms
 
