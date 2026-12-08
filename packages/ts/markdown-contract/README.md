@@ -127,7 +127,10 @@ The files in [`examples/`](./examples) run as tests and use every export.
   document, for checks a grammar cannot express. `requires`, `forbids` and
   `textRule` check that a phrase or a regular expression appears, or does
   not. They read the text of paragraphs, list items, table cells, code
-  blocks, block quotes and footnote definitions. They do not read nested list
+  blocks and block quotes, and `textRule` (the YAML `requires:` and
+  `forbids:` on `body:`) reads footnote definitions too. Footnote definitions
+  sit at the end of the document, under its last section, so a section's
+  `requires` and `forbids` leave them out. None of them read nested list
   items, heading text, HTML, thematic breaks or link reference definitions,
   so a `forbids` aimed at those finds nothing.
 - **description**: guidance for authors. A finding carries the nearest
@@ -373,8 +376,9 @@ A content leaf without an anchor checks the section's first block of a leaf
 kind, so a comment or a quote before a list does not hide the list from a
 `list()` leaf. The other kinds never carry an `^anchor`: a `^id` alone on the
 line after one binds to the section. `requires` and `forbids` read a quote's
-and a footnote's text as they read a paragraph's, so this section rule gives
-a `text/forbids` finding on line 3 of the document above:
+text as they read a paragraph's (and a document-wide rule reads a footnote
+definition's the same way), so this section rule gives a `text/forbids`
+finding on line 3 of the document above:
 
 ```yaml
 body:

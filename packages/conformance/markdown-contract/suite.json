@@ -2200,7 +2200,7 @@
         {
           "name": "47-text-requires-quote-or-footnote.pass-quote.md",
           "input": {
-            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — requires reads a quote or a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — A section requires reads a quote, not a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
             "source": "## Notes\n\n> The source is the 2026 survey.\n"
           },
           "expect": {
@@ -2208,19 +2208,25 @@
           }
         },
         {
-          "name": "47-text-requires-quote-or-footnote.pass-footnote.md",
+          "name": "47-text-requires-quote-or-footnote.fail-footnote.md",
           "input": {
-            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — requires reads a quote or a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — A section requires reads a quote, not a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
             "source": "## Notes\n\nSee the survey.[^1]\n\n[^1]: The source is the 2026 survey.\n"
           },
           "expect": {
-            "findings": []
+            "findings": [
+              {
+                "id": "text/requires/notes/1d0ux84",
+                "level": "error",
+                "line": 1
+              }
+            ]
           }
         },
         {
           "name": "47-text-requires-quote-or-footnote.fail.md",
           "input": {
-            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — requires reads a quote or a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — A section requires reads a quote, not a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
             "source": "## Notes\n\n<!-- source -->\n\n[source]: https://example.com\n\n***\n"
           },
           "expect": {
@@ -2229,6 +2235,31 @@
                 "id": "text/requires/notes/1d0ux84",
                 "level": "error",
                 "line": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "47a-text-requires-footnote-document-wide.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47a — A document-wide requires reads a footnote  (TS fixture: 47a-text-requires-footnote-document-wide.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n  requires:\n    - pattern: source\n",
+            "source": "## Notes\n\nSee the survey.[^1]\n\n[^1]: The source is the 2026 survey.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "47a-text-requires-footnote-document-wide.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47a — A document-wide requires reads a footnote  (TS fixture: 47a-text-requires-footnote-document-wide.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n  requires:\n    - pattern: source\n",
+            "source": "## Notes\n\nSee the survey.[^1]\n\n[^1]: The 2026 survey.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "text/requires/doc/1d0ux84",
+                "level": "error"
               }
             ]
           }

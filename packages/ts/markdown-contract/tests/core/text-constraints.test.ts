@@ -140,15 +140,23 @@ describe('forbids — a section must NOT contain a phrase, reported at the sourc
     expect(lines('## Notes\n\n    ok\n    TODO\n')).toEqual([4])
   })
 
-  it('reads a quote and a footnote, each paragraph on its own line', () => {
-    const lines = (source: string): (number | undefined)[] => {
-      const node = parse(source).root.sections[0]!
-      return forbids([{ pattern: 'TODO' }])
-        .run(node, ctx)
-        .map((f) => f.pos?.line)
-    }
-    expect(lines('## Notes\n\n> ok\n> TODO\n>\n> - TODO\n')).toEqual([4, 6])
-    expect(lines('## Notes\n\nSee[^1].\n\n[^1]: ok\n\n    TODO\n')).toEqual([7])
+  it('reads a quote, each paragraph on its own line', () => {
+    const node = parse('## Notes\n\n> ok\n> TODO\n>\n> - TODO\n').root.sections[0]!
+    const hits = forbids([{ pattern: 'TODO' }]).run(node, ctx)
+    expect(hits.map((f) => f.pos?.line)).toEqual([4, 6])
+  })
+
+  it('leaves out a footnote definition, which only a document-wide rule reads', () => {
+    const tree = parse('## Notes\n\nSee[^1].\n\n[^1]: ok\n\n    TODO\n')
+    const rule = [{ pattern: 'TODO' }]
+    expect(forbids(rule).run(tree.root.sections[0]!, ctx)).toEqual([])
+    expect(requires(rule).run(tree.root.sections[0]!, ctx)).toHaveLength(1)
+    const docWide = contract({
+      body: sections({ allowUnknown: true }, []),
+      rules: [textRule({ forbids: rule })],
+    })
+    const { findings } = docWide.validate(tree.source, { path: 'd.md' })
+    expect(findings.map((f) => f.pos?.line)).toEqual([7])
   })
 
   it('does not read HTML, thematic breaks or link reference definitions', () => {

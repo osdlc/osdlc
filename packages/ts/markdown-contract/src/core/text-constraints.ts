@@ -7,18 +7,19 @@
  * The matching itself is in `text-match.ts`. The builders choose the text to match:
  *
  *   - `requires(specs)` and `forbids(specs)` return a section `Rule`. The text is every block
- *     (prose, list items, table cells, code, quotes, footnotes) of the section and its
- *     subsections, placed on its source line, so a `forbids` hit reports the real line (and no
+ *     (prose, list items, table cells, code, quotes) of the section and its subsections, but
+ *     no footnote definition, placed on its source line, so a `forbids` hit reports the real line (and no
  *     column, since the rebuilt line's columns are not source columns). The `scopeKey` is the
  *     section's lowerCamelCase key. A `requires` miss or a count problem is placed on the
  *     section heading.
  *   - `textRule({ requires?, forbids? })` returns a `DocRule` over the whole document. Its text
- *     is built the same way from `tree.root`, so a `forbids` hit reports the real line. The
- *     `scopeKey` is `"doc"`. A `requires` miss has no position.
+ *     is built the same way from `tree.root`, footnote definitions included, so a `forbids` hit
+ *     reports the real line. The `scopeKey` is `"doc"`. A `requires` miss has no position.
  *
- * The text includes the paragraphs, list items, table cells, code blocks, block quotes and
- * footnote definitions in `SectionNode.blocks`, each paragraph of a quote or footnote on its own
- * line. It does not include nested list items, heading text, HTML (such as a comment), thematic
+ * The text includes the paragraphs, list items, table cells, code blocks, block quotes and, for
+ * `textRule` only, footnote definitions in `SectionNode.blocks`, each paragraph of a quote or
+ * footnote on its own line. Footnote definitions sit at the end of the document, under its last
+ * section, so a section's rule leaves them out. It does not include nested list items, heading text, HTML (such as a comment), thematic
  * breaks or link reference definitions. A `forbids` aimed at one of those finds nothing. "Whole
  * document" means every section's blocks, including those under the H1.
  *
@@ -94,8 +95,12 @@ class LineBuffer {
   }
 }
 
-/** Places one block's text on its source lines. */
-function placeBlock(buf: LineBuffer, block: BlockNode): void {
+/**
+ * Places one block's text on its source lines. A footnote definition is placed only when
+ * `footnotes` is set: definitions sit at the end of the document, under its last section, so only
+ * a document-wide rule reads them.
+ */
+function placeBlock(buf: LineBuffer, block: BlockNode, footnotes: boolean): void {
   switch (block.kind) {
     case 'paragraph':
       buf.place(block.pos.line, block.text)
@@ -113,8 +118,10 @@ function placeBlock(buf: LineBuffer, block: BlockNode): void {
       })
       break
     case 'quote':
-    case 'footnoteDefinition':
       for (const part of block.paragraphs) buf.place(part.line, part.text)
+      break
+    case 'footnoteDefinition':
+      if (footnotes) for (const part of block.paragraphs) buf.place(part.line, part.text)
       break
     case 'html':
     case 'thematicBreak':
@@ -124,15 +131,15 @@ function placeBlock(buf: LineBuffer, block: BlockNode): void {
 }
 
 /**
- * The text of every block (prose, list items, table cells, code, quotes, footnotes) in this
- * section and its subsections, each on its source line. It reads the `SectionNode`, not the
- * `SectionView`, because the node has each block's position, so a `forbids` hit reports the real
- * line.
+ * The text of every block (prose, list items, table cells, code, quotes, and footnote definitions
+ * when `footnotes` is set) in this section and its subsections, each on its source line. It reads
+ * the `SectionNode`, not the `SectionView`, because the node has each block's position, so a
+ * `forbids` hit reports the real line.
  */
-function sectionScopeText(node: SectionNode): string {
+function sectionScopeText(node: SectionNode, footnotes = false): string {
   const buf = new LineBuffer()
   const walk = (n: SectionNode): void => {
-    for (const block of n.blocks) placeBlock(buf, block)
+    for (const block of n.blocks) placeBlock(buf, block, footnotes)
     for (const child of n.sections) walk(child)
   }
   walk(node)
@@ -149,9 +156,9 @@ function matchScopeText(text: string, spec: TextMatchSpec): TextMatchResult {
   return { ...match, positions: match.positions.map((p) => ({ line: p.line })) }
 }
 
-/** The text of the whole document, each block on its source line. */
+/** The text of the whole document, footnote definitions included, each block on its source line. */
 function docScopeText(tree: DocTree): string {
-  return sectionScopeText(tree.root)
+  return sectionScopeText(tree.root, true)
 }
 
 // ── The builders ───────────────────────────────────────────────────────────────────────

@@ -2,11 +2,12 @@ import { contract, requires, section, sections } from '../../../src/index.js'
 import type { ValidationFixture } from '../../harness.js'
 import { loadCorpusSource, loadExpected } from '../../harness.js'
 
-// `requires` finds its phrase in a block quote or a footnote definition, but not in HTML, a
-// link reference definition or a thematic break.
+// A section's `requires` finds its phrase in a block quote, but not in a footnote definition,
+// HTML, a link reference definition or a thematic break. Footnote definitions sit at the end of
+// the document, under its last section, so only a document-wide rule reads them (v47a).
 const v47: ValidationFixture = {
   id: 'v47',
-  title: 'requires reads a quote or a footnote',
+  title: 'A section requires reads a quote, not a footnote',
   component: 'text-api',
   path: 'docs/notes.md',
   build: () =>
@@ -22,9 +23,9 @@ const v47: ValidationFixture = {
       findings: loadExpected('./47-text-requires-quote-or-footnote.pass-quote.expected.json'),
     },
     {
-      label: 'pass — the phrase in a footnote',
-      source: loadCorpusSource('./47-text-requires-quote-or-footnote.pass-footnote.md'),
-      findings: loadExpected('./47-text-requires-quote-or-footnote.pass-footnote.expected.json'),
+      label: 'fail — the phrase only in a footnote',
+      source: loadCorpusSource('./47-text-requires-quote-or-footnote.fail-footnote.md'),
+      findings: loadExpected('./47-text-requires-quote-or-footnote.fail-footnote.expected.json'),
     },
     {
       label: 'fail — the phrase only in a comment and a definition label',

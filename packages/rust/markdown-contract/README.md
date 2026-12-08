@@ -144,8 +144,11 @@ table, list, code, paragraph) and the kinds no leaf can name, which never
 carry an anchor: `Quote` (its paragraphs' text joined by a space), `Html`
 (as written), `ThematicBreak` and `FootnoteDefinition`. A leaf without an
 anchor checks the first block of a leaf kind, so a comment or a quote before
-a list does not hide it. `requires` and `forbids` read a quote's and a
-footnote's text as they read a paragraph's.
+a list does not hide it. `requires` and `forbids` read a quote's text as
+they read a paragraph's. `text_rule` (the YAML `requires:` and `forbids:` on
+`body:`) reads a footnote definition's text the same way; a section's
+`requires` and `forbids` leave footnote definitions out, since they sit at
+the end of the document, under its last section.
 
 A `List` block has a `marker` (`ListMarker`: the bullet `-`, `*`, `+`, or
 the delimiter `.`, `)`). Each `ListItem` has `text` (its paragraphs,

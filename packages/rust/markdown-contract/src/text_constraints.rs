@@ -3,8 +3,10 @@
 //!
 //! Each builder runs the text-match core ([`crate::text_match`]) over its scope's text.
 //! The text is rebuilt from the projected tree with every block (prose, list items,
-//! table cells, code, each paragraph of a quote or footnote) on its real source line, so
-//! a `forbids` hit reports its true line. HTML and thematic breaks are not matched. A
+//! table cells, code, each paragraph of a quote) on its real source line, so a `forbids`
+//! hit reports its true line. [`text_rule`] also reads each paragraph of a footnote
+//! definition; the section rules do not, since footnote definitions sit at the end of the
+//! document, under its last section. HTML and thematic breaks are not matched. A
 //! section scope's key is the heading's lowerCamelCase key; the document's is `"doc"`.
 //!
 //! A builder panics on an authoring error, as the TS builders throw: a `requires` entry
@@ -79,8 +81,9 @@ impl LineBuffer {
     }
 }
 
-/// Place one projected block's text at its real source line(s).
-fn place_block(buf: &mut LineBuffer, block: &BlockNode) {
+/// Place one projected block's text at its real source line(s). A footnote definition is
+/// placed only when `footnotes` is set.
+fn place_block(buf: &mut LineBuffer, block: &BlockNode, footnotes: bool) {
     match block {
         BlockNode::Paragraph { text, pos, .. } => buf.place(pos.line, text),
         BlockNode::List { items, .. } => {
@@ -105,9 +108,16 @@ fn place_block(buf: &mut LineBuffer, block: &BlockNode) {
                 }
             }
         }
-        BlockNode::Quote { paragraphs, .. } | BlockNode::FootnoteDefinition { paragraphs, .. } => {
+        BlockNode::Quote { paragraphs, .. } => {
             for (line, text) in paragraphs {
                 buf.place(*line, text);
+            }
+        }
+        BlockNode::FootnoteDefinition { paragraphs, .. } => {
+            if footnotes {
+                for (line, text) in paragraphs {
+                    buf.place(*line, text);
+                }
             }
         }
         BlockNode::Html { .. } | BlockNode::ThematicBreak { .. } => {}
@@ -115,24 +125,31 @@ fn place_block(buf: &mut LineBuffer, block: &BlockNode) {
 }
 
 /// The section's subtree text, reconstructed line-faithfully: every block of this
-/// section and every descendant, placed at its real source line.
+/// section and every descendant, placed at its real source line. Footnote definitions
+/// are left out.
 fn section_scope_text(node: &SectionNode) -> String {
-    fn walk(n: &SectionNode, buf: &mut LineBuffer) {
+    subtree_text(node, false)
+}
+
+/// The whole-document scope text, reconstructed line-faithfully from the projected tree,
+/// footnote definitions included.
+fn doc_scope_text(tree: &DocTree) -> String {
+    subtree_text(&tree.root, true)
+}
+
+/// The text of `node` and every descendant, each block at its real source line.
+fn subtree_text(node: &SectionNode, footnotes: bool) -> String {
+    fn walk(n: &SectionNode, buf: &mut LineBuffer, footnotes: bool) {
         for block in &n.blocks {
-            place_block(buf, block);
+            place_block(buf, block, footnotes);
         }
         for child in &n.sections {
-            walk(child, buf);
+            walk(child, buf, footnotes);
         }
     }
     let mut buf = LineBuffer::new();
-    walk(node, &mut buf);
+    walk(node, &mut buf, footnotes);
     buf.render()
-}
-
-/// The whole-document scope text, reconstructed line-faithfully from the projected tree.
-fn doc_scope_text(tree: &DocTree) -> String {
-    section_scope_text(&tree.root)
 }
 
 // ── The builders ──────────────────────────────────────────────────────────────────────
@@ -398,22 +415,27 @@ mod tests {
     }
 
     #[test]
-    fn quotes_and_footnotes_are_read_paragraph_by_paragraph_and_html_is_not() {
-        let lines_of_todo = |src: &str| {
-            let tree = crate::parse::parse_document(src);
-            let text = section_scope_text(&tree.root.sections[0]);
+    fn quotes_and_document_wide_footnotes_are_read_paragraph_by_paragraph_and_html_is_not() {
+        let todo_lines = |text: String| {
             text.split('\n')
                 .enumerate()
                 .filter(|(_, l)| l.contains("TODO"))
                 .map(|(i, _)| i + 1)
                 .collect::<Vec<_>>()
         };
+        let lines_of_todo = |src: &str| {
+            let tree = crate::parse::parse_document(src);
+            todo_lines(section_scope_text(&tree.root.sections[0]))
+        };
         assert_eq!(
             lines_of_todo("## N\n\n> ok\n> TODO\n>\n> - TODO\n"),
             vec![4, 6]
         );
+        // A footnote definition is the document's: only the document-wide text reads it.
+        let footnote = "## N\n\nSee[^1].\n\n[^1]: ok\n\n    TODO\n";
+        assert_eq!(lines_of_todo(footnote), Vec::<usize>::new());
         assert_eq!(
-            lines_of_todo("## N\n\nSee[^1].\n\n[^1]: ok\n\n    TODO\n"),
+            todo_lines(doc_scope_text(&crate::parse::parse_document(footnote))),
             vec![7]
         );
         assert_eq!(
