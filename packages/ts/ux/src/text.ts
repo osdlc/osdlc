@@ -61,8 +61,9 @@ export function controlPattern(options: StripControlsOptions = {}): RegExp {
  *
  * - Escape sequences, whole: CSI (`ESC [` … final byte), the strings opened
  *   by OSC, DCS, SOS, PM and APC up to BEL or ST, or up to the next ESC,
- *   which ends the string and starts a new sequence (or the end of the text
- *   when there is no terminator), and two-character escapes such as `ESC c`.
+ *   which ends the string and starts a new sequence, and two-character
+ *   escapes such as `ESC c`. A sequence with no end stops before a line feed,
+ *   or at the end of the text, so it cannot take the lines after it.
  * - The same sequences in their 8-bit C1 form (`U+009B` CSI, `U+009D` OSC
  *   and the rest), and every other C1 control, `U+0080`-`U+009F`.
  * - C0 controls, `U+0000`-`U+001F`, except a tab or line feed you keep with
@@ -79,10 +80,15 @@ export function stripControls(text: string, options: StripControlsOptions = {}):
   const n = text.length
   const code = (at: number) => (at < n ? text.charCodeAt(at) : -1)
 
-  /** The index after a string body that starts at `at`: past BEL or ST, or at an ESC that is not ST. */
+  /**
+   * The index after a string body that starts at `at`: past BEL or ST, or at
+   * an ESC that is not ST, or at a line feed when there is no terminator
+   * before it.
+   */
   const skipString = (at: number): number => {
     while (at < n) {
       const c = code(at)
+      if (c === 0x0a) return at
       if (c === BEL || c === C1_ST) return at + 1
       if (c === ESC) return code(at + 1) === 0x5c ? at + 2 : at
       at++

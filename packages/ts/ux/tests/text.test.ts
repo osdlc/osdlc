@@ -32,6 +32,8 @@ describe('stripControls', () => {
     ['a lone ESC at the end', `a${ESC}`, 'a'],
     ['ESC ESC', `a${ESC}${ESC}[31mb`, 'ab'],
     ['an unterminated OSC drops the rest', `a${ESC}]52;c;eA==`, 'a'],
+    ['an unterminated OSC stops at a line feed', `a${ESC}]0;t\nb${BEL}c`, 'abc'],
+    ['an unterminated 8-bit OSC stops at a line feed', 'a\x9dt\nb', 'ab'],
     ['an unterminated CSI', `a${ESC}[31`, 'a'],
     ['an ESC inside OSC starts a new sequence', `a${ESC}]0;t${ESC}[31mb`, 'ab'],
     ['a control byte ends a CSI and is removed', `a${ESC}[3\x07b`, 'ab'],
@@ -53,6 +55,11 @@ describe('stripControls', () => {
     expect(stripControls('a\r\nb\tc', { newline: true })).toBe('a\nbc')
     expect(stripControls('a\r\nb\tc', { tab: true })).toBe('ab\tc')
     expect(stripControls('a\r\nb\tc', { newline: true, tab: true })).toBe('a\nb\tc')
+  })
+
+  test('an unterminated string keeps the line feed it stops at', () => {
+    expect(stripControls(`a${ESC}]0;title\nb`, { newline: true })).toBe('a\nb')
+    expect(stripControls('a\x9dtitle\nb\x07c', { newline: true })).toBe('a\nbc')
   })
 
   test('the result has no control character left', () => {

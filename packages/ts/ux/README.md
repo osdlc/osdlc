@@ -215,8 +215,9 @@ paint('failed', ansiColors('none', 'dark')['status-error']) // 'failed'
   the result cannot move the cursor, change colors, set the window title,
   write the clipboard or send any other command. It removes whole escape
   sequences (CSI, and the OSC, DCS, SOS, PM and APC strings up to BEL or ST,
-  or up to the next ESC, which ends the string and starts a new sequence, or
-  to the end of the text when there is no terminator), their 8-bit C1
+  or up to the next ESC, which ends the string and starts a new sequence;
+  with no terminator, a string stops before a line feed or at the end of the
+  text), their 8-bit C1
   forms, every other C0 and C1 control, DEL, and the bidirectional
   controls (the marks `U+061C`, `U+200E` and `U+200F`, and the embedding,
   override and isolate controls `U+202A`-`U+202E` and `U+2066`-`U+2069`). `StripControlsOptions` keeps line feeds
