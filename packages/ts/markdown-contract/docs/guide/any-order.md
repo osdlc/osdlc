@@ -23,9 +23,10 @@ A member is one of:
   `description` and alias spellings: required;
 - an `optional(section(...))`: it may be absent.
 
-A repeatable member, an empty group, and a `oneOf`, `gap` or nested
-`anyOrder` as a member throw `ContractBuildError` with the id
-`contract/any-order-member` when the grammar is built. Each member is keyed at
+`AnyOrderMember` admits only these, so a `oneOf`, `gap` or nested `anyOrder`
+as a member, optional or not, is a type error. Built without the types, such
+a member, a repeatable member and an empty group throw `ContractBuildError`
+with the id `contract/any-order-member` when the grammar is built. Each member is keyed at
 its level, so two members, or a member and a section of the level, whose names
 have the same camelCase key throw `contract/key-collision`.
 

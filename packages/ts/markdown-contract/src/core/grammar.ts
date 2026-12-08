@@ -7,6 +7,7 @@ import { toCamelKey } from './camel.js'
 import { slotsOf, unwrapSpec } from './slots.js'
 import type {
   AnyOrderMember,
+  AnyOrderMemberSpec,
   AnyOrderSpec,
   BodyOf,
   Contract,
@@ -168,7 +169,7 @@ export function section<
  * Marks a spec as optional: the section may be absent. Around an `anyOrder` group it makes every
  * member optional.
  */
-export function optional(spec: Spec): OptionalSpec {
+export function optional<const S extends Spec>(spec: S): OptionalSpec<S> {
   return { kind: 'optional', spec }
 }
 
@@ -184,7 +185,7 @@ export function oneOf(names: string[], opts?: SectionOpts): Spec {
 }
 
 /** A member of `anyOrder()` as a spec: a heading name becomes `section(name)`. */
-type AnyOrderMemberSpec<M> = M extends string ? SectionSpec<SectionView, [M]> : M
+type MemberSpecOf<M> = M extends string ? SectionSpec<SectionView, [M]> : M
 
 /**
  * Declares sections that fill one position of the level in any order relative to each other,
@@ -213,7 +214,7 @@ type AnyOrderMemberSpec<M> = M extends string ? SectionSpec<SectionView, [M]> : 
 export function anyOrder<const M extends readonly AnyOrderMember[]>(
   members: M,
   opts?: { description?: string },
-): AnyOrderSpec<{ -readonly [I in keyof M]: AnyOrderMemberSpec<M[I]> }> {
+): AnyOrderSpec<{ -readonly [I in keyof M]: MemberSpecOf<M[I]> }> {
   if (members.length === 0) {
     throw new ContractBuildError(
       'contract/any-order-member',
@@ -224,10 +225,10 @@ export function anyOrder<const M extends readonly AnyOrderMember[]>(
   for (const member of specs) assertAnyOrderMember(member)
   const spec: AnyOrderSpec = {
     kind: 'anyOrder',
-    members: specs as (SectionSpec | OptionalSpec)[],
+    members: specs as AnyOrderMemberSpec[],
     ...(opts?.description !== undefined ? { description: opts.description } : {}),
   }
-  return spec as AnyOrderSpec<{ -readonly [I in keyof M]: AnyOrderMemberSpec<M[I]> }>
+  return spec as AnyOrderSpec<{ -readonly [I in keyof M]: MemberSpecOf<M[I]> }>
 }
 
 /** Throws `contract/any-order-member` for a member that is not a once-only section. */

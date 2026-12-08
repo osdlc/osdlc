@@ -409,10 +409,14 @@ export interface SectionSpec<Value = unknown, Names extends readonly string[] = 
   readonly _value?: Value
 }
 
-/** The value `optional()` returns: the wrapped spec, which may be absent. */
-export interface OptionalSpec {
+/**
+ * The value `optional()` returns: the wrapped spec, which may be absent. `Inner` is the wrapped
+ * spec's type, so `anyOrder()` can take `optional(section(...))` and refuse an optional `oneOf`,
+ * `gap` or group.
+ */
+export interface OptionalSpec<Inner = Spec> {
   readonly kind: 'optional'
-  readonly spec: Spec
+  readonly spec: Inner
 }
 
 /** The value `oneOf()` returns: exactly one of several headings at one position. */
@@ -426,7 +430,11 @@ export interface OneOfSpec {
  * What `anyOrder()` takes for each member: a heading name (the same as `section(name)`), a
  * `section(...)`, or an `optional(section(...))`.
  */
-export type AnyOrderMember = string | SectionSpec<unknown, readonly string[]> | OptionalSpec
+export type AnyOrderMember = string | AnyOrderMemberSpec
+
+/** A member of `anyOrder()` as a spec: a `section(...)` or an `optional(section(...))`. */
+export type AnyOrderMemberSpec =
+  SectionSpec<unknown, readonly string[]> | OptionalSpec<SectionSpec<unknown, readonly string[]>>
 
 /**
  * The value `anyOrder()` returns: sections that fill one position of the level in any order,
@@ -434,9 +442,7 @@ export type AnyOrderMember = string | SectionSpec<unknown, readonly string[]> | 
  * name given as a string turned into `section(name)`.
  */
 export interface AnyOrderSpec<
-  Members extends readonly (SectionSpec<unknown, readonly string[]> | OptionalSpec)[] = readonly (
-    SectionSpec<unknown, readonly string[]> | OptionalSpec
-  )[],
+  Members extends readonly AnyOrderMemberSpec[] = readonly AnyOrderMemberSpec[],
 > {
   readonly kind: 'anyOrder'
   readonly members: Members

@@ -168,6 +168,16 @@ describe('anyOrder', () => {
     }
   })
 
+  test('the member type admits only a section and an optional section', () => {
+    anyOrder(['A', section(['B', 'Bee']), optional(section('C')), optional(section(['D', 'Dee']))])
+    // @ts-expect-error an optional oneOf is not a member
+    expect(() => anyOrder([optional(oneOf(['X', 'Y']))])).toThrow(ContractBuildError)
+    // @ts-expect-error an optional gap is not a member
+    expect(() => anyOrder([optional(gap())])).toThrow(ContractBuildError)
+    // @ts-expect-error an optional group is not a member
+    expect(() => anyOrder([optional(anyOrder(['Z']))])).toThrow(ContractBuildError)
+  })
+
   test('each member is keyed at its level, so two that collide in camelCase are rejected', () => {
     expect(() => sections({}, [section('Risk list'), anyOrder(['Risk List'])])).toThrow(
       /both generate the camelCase key/,
