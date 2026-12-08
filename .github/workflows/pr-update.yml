@@ -32,7 +32,8 @@
 #   PR_UPDATE_STRATEGY              merge (default) or rebase
 #   PR_UPDATE_REPAIR_AGENT          claude (default), codex, cursor, pi, or none
 # Secrets: PR_UPDATE_APP_PRIVATE_KEY (required) and ANTHROPIC_API_KEY (for
-# the claude repair). The client ID is not a secret; the private key is. Any
+# the claude repair; one key, or several separated by commas, spaces or
+# newlines, tried in order). The client ID is not a secret; the private key is. Any
 # App with the permissions below will do; osdlc uses its release App.
 #
 # Concurrency: two jobs.
