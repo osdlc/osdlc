@@ -619,8 +619,8 @@ export interface ApiOptions {
    * array when every page is an array, else the list of pages. When a call
    * fails after some pages, gh 2.45 and later leaves REST array output
    * unfinished, so `body` is null and `malformed` is true.
-   * Combined with `etag` or `includeHeaders` it throws `RangeError`, because
-   * with `-i` gh prints a header block per page. `status` is made up from the exit code, as
+   * With a non-empty `etag` or `includeHeaders: true` it throws `RangeError`,
+   * because with `-i` gh prints a header block per page. `status` is made up from the exit code, as
    * without `-i`.
    */
   paginate?: boolean | undefined
@@ -632,10 +632,11 @@ export interface ApiOptions {
  * cwd's repo when the target names none. Unchecked. Failure is a value (`ok: false`), so a
  * caller can tell a 304 from an outage.
  *
- * Throws `RangeError` before gh runs for an endpoint that starts with `-`, for `paginate` with
- * `etag` or `includeHeaders`, and, with a target repo, for a placeholder gh would still fill
- * from the cwd's clone: `{branch}`, or gh's older `:owner`, `:repo` and `:branch`. Write the
- * branch into the endpoint.
+ * Throws `RangeError` before gh runs for a target whose repo is not `owner/name` or whose host
+ * is not a bare host, for an endpoint that starts with `-`, for `paginate` with a non-empty
+ * `etag` or `includeHeaders: true`, and, with a target repo, for a placeholder gh would still
+ * fill from the cwd's clone: `{branch}`, or gh's older `:owner`, `:repo` and `:branch`. Write
+ * the branch into the endpoint.
  */
 export function api(
   endpoint: string,
