@@ -11,8 +11,8 @@
  *   directory, relative to the folder the file is in. As in git's
  *   `read_gitfile_gently`, only the line endings at the end are dropped:
  *   anything else after `gitdir: ` is the path, and a file that does not
- *   start that way names nothing. A linked worktree's
- *   names `<common>/worktrees/<id>`; `git init --separate-git-dir` and a
+ *   start that way names nothing. A linked worktree's `.git` file names
+ *   `<common>/worktrees/<id>`; `git init --separate-git-dir` and a
  *   submodule's name a whole repository.
  * - A git directory holding a `commondir` file is a linked worktree's: the
  *   file names the common directory (where the objects, the refs and the

@@ -94,8 +94,8 @@ is `gitDirExists: false`. Any other read error, such as a permission error,
 throws, because a git directory that cannot be read is not one that is gone.
 That holds for `realpath` too: a back-link that is a symbolic-link loop
 (`ELOOP`) throws, rather than making `backLinkMatches` false. A custom `fs`
-keeps that rule by returning `null` only for a missing path (`ENOENT`,
-`ENOTDIR`).
+keeps that rule by returning `null` (or `false`) only for a missing path
+(`ENOENT`, `ENOTDIR`).
 
 ## When git can run
 

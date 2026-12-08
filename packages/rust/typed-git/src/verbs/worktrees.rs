@@ -459,9 +459,9 @@ impl Git {
     /// them (`worktree prune --verbose [--dry-run] [--expire=<time>]`). With
     /// [`dry_run`](WorktreePruneOptions::dry_run) nothing is removed and the
     /// answer is what would be. git reports them on stdout (git 2.34) or
-    /// stderr (2.35 and later), and both are read; the verb runs with
-    /// `LC_ALL=C` so the lines read the same in every locale. A locked
-    /// worktree is never pruned. Every such record goes, not one: to drop a
+    /// stderr (2.35 and later), and both are read, stdout first; the verb
+    /// runs with `LC_ALL=C` so the lines read the same in every locale. A
+    /// locked worktree is never pruned. Every such record goes, not one: to drop a
     /// single one, use [`worktree_remove`](Self::worktree_remove) on its
     /// path. Other lines are skipped, unless
     /// [`strict`](WorktreePruneOptions::strict) is set.
