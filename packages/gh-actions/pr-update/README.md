@@ -77,7 +77,10 @@ same meaning under `with:` overrides a variable.
 
 Secrets: `PR_UPDATE_APP_PRIVATE_KEY` (required) is the App's private key, and
 `ANTHROPIC_API_KEY` is the key for the claude repair; without it a conflict is
-left for a person. `secrets: inherit` passes both, from the repository, the
+left for a person. It may hold several keys separated by commas, spaces or
+newlines, the same list the claude-pr action takes: pr-update tries them in
+order and passes over, for the rest of the run, one that is rejected or out of
+credit, with a warning that names it by position. `secrets: inherit` passes both, from the repository, the
 organization, or the environment named by `PR_UPDATE_ENVIRONMENT`. It works
 only inside one organization or enterprise; a repository elsewhere passes them
 by name:
@@ -156,8 +159,8 @@ git identity: the action pushes merge commits from that checkout.
 | Input                    | Default               | Meaning                                                                                                              |
 | ------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `github-token`           | required              | GitHub App token that pushes, labels and comments (see Token).                                                       |
-| `anthropic-api-key`      | none                  | Key for the claude repair. Empty means no repair.                                                                    |
-| `pr-update-version`      | `0.9.9`               | Exact `@osdlc/pr-update` version.                                                                                    |
+| `anthropic-api-key`      | none                  | Key for the claude repair, or several (see Secrets). Empty means no repair.                                          |
+| `pr-update-version`      | `0.21.0`              | Exact `@osdlc/pr-update` version.                                                                                    |
 | `pr`                     | none                  | One PR number. Ignores the skip label and draft setting for it, and posts a summary comment on it.                   |
 | `strategy`               | `merge`               | `merge` or `rebase`. Merge never needs a force-push.                                                                 |
 | `repair-agent`           | `claude`              | `claude`, `codex`, `cursor`, `pi`, or empty for no repair. claude is installed with [agent-setup](../agent-setup/). |

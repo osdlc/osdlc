@@ -1,0 +1,132 @@
+{
+  "family": "agent-call",
+  "reference": "ts",
+  "referenceVersion": "0.19.0",
+  "sections": {
+    "parse_key_list": {
+      "description": "parseKeyList(value): the API keys one value holds, split on commas and ASCII whitespace (space, tab, line feed, vertical tab, form feed, carriage return), empty entries dropped, in order. Any other character, Unicode whitespace included, stays part of a key. `null` gives [].",
+      "cases": [
+        {
+          "name": "one key",
+          "input": {
+            "value": "sk-one"
+          },
+          "expect": [
+            "sk-one"
+          ]
+        },
+        {
+          "name": "comma separated",
+          "input": {
+            "value": "sk-one,sk-two"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two"
+          ]
+        },
+        {
+          "name": "comma and space",
+          "input": {
+            "value": "sk-one, sk-two"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two"
+          ]
+        },
+        {
+          "name": "newlines, with a trailing one",
+          "input": {
+            "value": "sk-one\nsk-two\n"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two"
+          ]
+        },
+        {
+          "name": "tabs, CRLF and runs of separators",
+          "input": {
+            "value": "\tsk-one,,\r\n  sk-two , ,sk-three"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two",
+            "sk-three"
+          ]
+        },
+        {
+          "name": "stray whitespace around one key",
+          "input": {
+            "value": "  sk-one \n"
+          },
+          "expect": [
+            "sk-one"
+          ]
+        },
+        {
+          "name": "only separators",
+          "input": {
+            "value": " , \n"
+          },
+          "expect": []
+        },
+        {
+          "name": "empty",
+          "input": {
+            "value": ""
+          },
+          "expect": []
+        },
+        {
+          "name": "null",
+          "input": {
+            "value": null
+          },
+          "expect": []
+        },
+        {
+          "name": "a repeated key is kept",
+          "input": {
+            "value": "sk-one,sk-one"
+          },
+          "expect": [
+            "sk-one",
+            "sk-one"
+          ]
+        },
+        {
+          "name": "vertical tab and form feed separate",
+          "input": {
+            "value": "sk-one\u000bsk-two\fsk-three"
+          },
+          "expect": [
+            "sk-one",
+            "sk-two",
+            "sk-three"
+          ]
+        },
+        {
+          "name": "a byte-order mark stays part of the key",
+          "input": {
+            "value": "﻿sk-one,sk-two"
+          },
+          "expect": [
+            "﻿sk-one",
+            "sk-two"
+          ]
+        },
+        {
+          "name": "a no-break space and a next-line character are not separators",
+          "input": {
+            "value": "sk-one sk-twosk-three"
+          },
+          "expect": [
+            "sk-one sk-twosk-three"
+          ]
+        }
+      ]
+    }
+  }
+}

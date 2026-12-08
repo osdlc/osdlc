@@ -10,13 +10,8 @@ import { describe, expect, test } from 'vitest'
 
 import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 
-import {
-  HostPartMissing,
-  SESSION_ID_ENV,
-  requirePart,
-  type CommandRequest,
-} from '../src/contract.ts'
-import { commandArgv, commandLine } from '../src/harness.ts'
+import { HostPartMissing, requirePart, type CommandRequest } from '../src/contract.ts'
+import { commandArgv, commandLine, SESSION_ID_ENV } from '../src/command-line.ts'
 import { cmuxCreateArgv, makeCmuxHost } from '../src/hosts/cmux.ts'
 import { herdrPaneListArgv, herdrPaneRunArgv, makeHerdrHost } from '../src/hosts/herdr.ts'
 import { makeOrcaHost, orcaCreateArgv, orcaListArgv } from '../src/hosts/orca.ts'
@@ -351,6 +346,16 @@ describe('orca list', () => {
     const { runner } = recorder([
       page([terminal('term_1', '/w/a')], { truncated: true, totalCount: 2 }),
       fail('timed out'),
+    ])
+    const listing = makeOrcaHost({ binary: 'orca', runner, registryDir: reg('orca') }).list!()
+    expect(listing.complete).toBe(false)
+    expect(listing.sessions.map((s) => s.handle)).toEqual(['term_1'])
+  })
+
+  test('a re-list that is no listing keeps the first page and is incomplete', () => {
+    const { runner } = recorder([
+      page([terminal('term_1', '/w/a')], { truncated: true, totalCount: 2 }),
+      ok('{"ok":false,"error":{"code":"internal"}}'),
     ])
     const listing = makeOrcaHost({ binary: 'orca', runner, registryDir: reg('orca') }).list!()
     expect(listing.complete).toBe(false)
