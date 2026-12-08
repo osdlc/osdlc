@@ -1605,6 +1605,9 @@
             "--command",
             "claude",
             "--json"
+          ],
+          "platforms": [
+            "unix"
           ]
         },
         {
