@@ -46,6 +46,7 @@ import {
   managedClones,
   markMirrorDir,
   mirrorSetting,
+  treeOwnerProblem,
   writeMirrorAnswer,
 } from '../src/mirror.ts'
 import { lstatOrNull, ownedByMe, placeProblem } from '../src/folders.ts'
@@ -1058,6 +1059,65 @@ describe('the folders above a clone are checked before any is made', () => {
       }
     },
   )
+})
+
+describe('treeOwnerProblem', () => {
+  /** A checkout beside the clone directory `clones`, with a clone marker copied into its `.git`. */
+  function setup() {
+    const clones = join(scratch, 'clones')
+    mkdirSync(clones, { mode: 0o755 })
+    const proj = makeGitFixture({ dir: join(scratch, 'proj') }).dir
+    const gitDir = join(realpathSync.native(proj), '.git')
+    writeFileSync(join(gitDir, CLONE_MARKER), '{}\n')
+    return { clones, gitDir }
+  }
+
+  test('a checkout outside the clone directory is refused, with no hint for a checkout’s .git', () => {
+    const { clones, gitDir } = setup()
+    expect(treeOwnerProblem(gitDir, { dir: clones, plain: true })).toEqual({
+      reason: `${gitDir} is not a clone pr-update may change: ${gitDir} is not in the clone directory ${clones}, so it is not used`,
+    })
+  })
+
+  test('a path spelled through `..` into the clone directory is refused before anything else', () => {
+    const { clones, gitDir } = setup()
+    // Three levels under the clone directory, as `<host>/<owner>/<name>.git` is.
+    const spelled = `${clones}/../proj/.git`
+    expect(resolve(spelled)).toBe(gitDir)
+    expect(treeOwnerProblem(spelled, { dir: clones, plain: true })).toEqual({
+      reason: `${spelled} is not used: it is not written as a plain path (${gitDir})`,
+    })
+  })
+
+  test('a clone named as a clone, in another clone directory, is told how to name it', () => {
+    const real = join(scratch, 'realclones')
+    const clone = clonePath(real, { host: 'github.com', owner: 'acme', name: 'api' })
+    mkdirSync(clone, { recursive: true })
+    writeFileSync(join(clone, CLONE_MARKER), '{}\n')
+    const other = join(scratch, 'other')
+    expect(treeOwnerProblem(clone, { dir: other, plain: true })?.reason).toBe(
+      `${clone} is not a clone pr-update may change: ${clone} is not in the clone directory ${other}, so it is not used; if pr-update made it in ${real}, name that directory with --mirror-dir, PR_UPDATE_MIRROR_DIR or the machine file's mirror_dir`,
+    )
+    // Through a link to the clone directory, or with a trailing slash, it is the same directory.
+    symlinkSync(real, join(scratch, 'linkclones'), 'dir')
+    expect(treeOwnerProblem(clone, { dir: join(scratch, 'linkclones'), plain: true })).toBeNull()
+    expect(treeOwnerProblem(clone, { dir: `${real}/`, plain: true })).toBeNull()
+  })
+
+  test('with no clone directory a claim is refused; without a claim, plain decides', () => {
+    const { gitDir } = setup()
+    expect(treeOwnerProblem(gitDir, { dir: undefined, plain: false })?.reason).toBe(
+      `${gitDir} claims to be a managed clone (it holds ${CLONE_MARKER}), and there is no clone directory to check it against`,
+    )
+    rmSync(join(gitDir, CLONE_MARKER))
+    expect(treeOwnerProblem(gitDir, { dir: undefined, plain: true })).toBeNull()
+    expect(
+      treeOwnerProblem(gitDir, { dir: undefined, plain: true, owned: () => false })?.reason,
+    ).toBe(`${gitDir} is not used: ${gitDir} belongs to another user`)
+    expect(
+      treeOwnerProblem(gitDir, { dir: undefined, plain: false, owned: () => false }),
+    ).toBeNull()
+  })
 })
 
 describe('a clone pr-update did not make, or that is not yours, is not used', () => {
