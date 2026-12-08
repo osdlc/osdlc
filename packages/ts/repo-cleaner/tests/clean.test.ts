@@ -2123,15 +2123,25 @@ describe('candidatesOf and removeCandidate', () => {
         }
       })
 
-      test("git's lines are read from stdout as well as stderr", () => {
+      test("git's lines are read from stderr, and a line on stdout is refused", () => {
+        // git 2.34 and later, the floor, print the lines on stderr only.
         const { fx, rows } = prunable(0)
         const id = fx.worktree.split('/').at(-1)!
-        const git = dryRunSays(
-          `Removing worktrees/${id}: gitdir file points to non-existent location\n`,
-          '',
-        )
-        const out = removeCandidate(rows[0]!, { cwd: fx.root, probe: idle, git })
-        expect(out).toMatchObject({ ok: true })
+        const line = `Removing worktrees/${id}: gitdir file points to non-existent location`
+        const out = removeCandidate(rows[0]!, {
+          cwd: fx.root,
+          probe: idle,
+          git: dryRunSays(`${line}\n`, ''),
+        })
+        expect(out).toMatchObject({ ok: false, reason: { code: 'prune-unreadable' } })
+        expect(listed(fx.root)).toContain(fx.worktree)
+
+        const ok = removeCandidate(rows[0]!, {
+          cwd: fx.root,
+          probe: idle,
+          git: dryRunSays('', `${line}\n`),
+        })
+        expect(ok).toMatchObject({ ok: true })
         expect(listed(fx.root)).not.toContain(fx.worktree)
       })
 
@@ -2141,6 +2151,11 @@ describe('candidatesOf and removeCandidate', () => {
         expect(() => prunableWorktrees(new Git(fx.root, { runner: git }))).toThrow(
           PruneListUnreadable,
         )
+        try {
+          prunableWorktrees(new Git(fx.root, { runner: git }))
+        } catch (err) {
+          expect((err as PruneListUnreadable).line).toBe('Entferne worktrees/x: weg')
+        }
         expect(prunableWorktrees(new Git(fx.root))).toMatchObject([
           { path: fx.worktree, reason: 'gitdir file points to non-existent location' },
         ])

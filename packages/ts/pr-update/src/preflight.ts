@@ -75,13 +75,25 @@ export function preflight(opts: {
   if (find(name === 'github' ? 'gh' : 'curl') === undefined) return missingToolFailure(name)
   if (opts.repoGiven) return null
 
-  const argv = ['remote', 'get-url', opts.remote]
-  const res = opts.git.run(argv, { cwd: opts.cwd })
-  if (res.neverExited === true || res.exitCode !== 0) {
-    return classifyGitFailure(new CommandFailed(argv, res, 'git'))
-  }
-  const url = res.stdout.trim().split('\n')[0] ?? ''
-  return remoteSlug(url) === null ? badRemoteFailure(name, opts.remote, url) : null
+  const read = new Git(opts.cwd, { runner: opts.git }).try.remoteGetUrl(opts.remote)
+  if (!read.ok) return read.error
+  if (read.value === null) return noSuchRemote(opts.remote)
+  return remoteSlug(read.value) === null ? badRemoteFailure(name, opts.remote, read.value) : null
+}
+
+/**
+ * The `no-remote` failure for a remote git does not have, worded by `@osdlc/typed-git`.
+ * `remoteGetUrl` answers that case with `null` (git's exit 2), not a failure, so the failure
+ * is made from what git writes for it.
+ */
+function noSuchRemote(remote: string): Failure {
+  return classifyGitFailure(
+    new CommandFailed(
+      ['remote', 'get-url', remote],
+      { exitCode: 2, stdout: '', stderr: `error: No such remote '${remote}'\n` },
+      'git',
+    ),
+  )
 }
 
 /**

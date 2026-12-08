@@ -806,6 +806,9 @@ importers:
       '@osdlc/tiered-dirs':
         specifier: workspace:^
         version: link:../tiered-dirs
+      '@osdlc/typed-git':
+        specifier: workspace:^
+        version: link:../typed-git
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -1012,6 +1015,9 @@ importers:
       '@osdlc/tsconfig':
         specifier: workspace:^
         version: link:../tsconfig
+      '@osdlc/typed-git':
+        specifier: workspace:^
+        version: link:../typed-git
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.5
@@ -1553,6 +1559,9 @@ importers:
       '@osdlc/command-seam':
         specifier: workspace:^
         version: link:../command-seam
+      '@osdlc/typed-git':
+        specifier: workspace:^
+        version: link:../typed-git
       publint:
         specifier: 'catalog:'
         version: 0.3.24
@@ -1974,6 +1983,9 @@ importers:
       '@osdlc/path-guard':
         specifier: workspace:^
         version: link:../path-guard
+      '@osdlc/typed-git':
+        specifier: workspace:^
+        version: link:../typed-git
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
