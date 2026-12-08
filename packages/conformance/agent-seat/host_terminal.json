@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.2",
   "sections": {
     "host_terminal": {
       "description": "The terminal host over a scripted stream runner: running the command in the caller's terminal (its env through `env`, the session id in `AGENT_SEAT_SESSION_ID`) and returning its exit code, a binary not on PATH, an empty argv, and a session (the host waits, so the session id is looked up once). The commands run are `sh` and `env`, found on every POSIX PATH. `tryFocus` and `checkFocus` on a host with no focus part answer `unsupported`.",

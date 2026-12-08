@@ -42,6 +42,15 @@ const PR = {
   updatedAt: null,
 }
 
+/** The one page of a pull request with no activity. */
+const NO_ACTIVITY = {
+  data: {
+    repository: {
+      pullRequest: { timelineItems: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] } },
+    },
+  },
+}
+
 /** A `gh` that answers `pr view` from a fixed payload and records every call. */
 function fakeGh(): { runner: CommandRunner; calls: string[][] } {
   const calls: string[][] = []
@@ -54,6 +63,7 @@ function fakeGh(): { runner: CommandRunner; calls: string[][] } {
         if (argv[0] === 'api' && argv.includes('POST')) {
           return ok(JSON.stringify({ id: 7, created_at: '2026-10-20T00:00:00Z' }))
         }
+        if (argv[0] === 'api' && argv[1] === 'graphql') return ok(JSON.stringify(NO_ACTIVITY))
         if (argv[0] === 'api') return ok('[]')
         return ok('')
       },

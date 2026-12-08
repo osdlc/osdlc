@@ -3,7 +3,9 @@
 Status: approved design, 2026-11-22. This covers workstation-cleaner from the first
 version through the three tiers in #991. It was approved in the
 review on #951. The plan that builds it is
-`docs/planning/host-cleaner-plan.md`. All three tiers exist in code today;
+`docs/planning/host-cleaner-plan.md`. All three tiers exist in code today, and
+shipped together in the first public release, 0.10.0, not in the staged releases
+below;
 `packages/ts/workstation-cleaner/docs/guide/how-it-works.md` says where the code differs.
 
 It's ordered from simple to complex: first the core every tier shares, then

@@ -28,11 +28,9 @@ import {
   parseRolloutMeta,
   ROLLOUT_CREATED_MARGIN_MS,
   sessionViaTerminal,
-  withEnv,
-  envPrefixLine,
-  commandArgv,
   wrapperSession,
 } from '../src/harness.ts'
+import { withEnv, envPrefixLine, commandArgv } from '../src/command-line.ts'
 import {
   makeOrcaHost,
   orcaCreateArgv,

@@ -1,5 +1,28 @@
 # @osdlc/agent-seat
 
+## 0.15.2
+
+### Patch Changes
+
+- Updated dependencies [c2736a4]
+  - @osdlc/agent-call@0.19.0
+
+## 0.15.1
+
+### Patch Changes
+
+- 50f0d78: The Orca host no longer throws when `orca terminal list` reports a
+  `lastOutputAt` number past the range a JavaScript `Date` holds; the terminal's
+  `lastOutputAt` is then `null`, as for a value that is not a number.
+- 2bcadb4: `listHarnessProcesses` reads the process table through `@osdlc/process-table`.
+  
+  The reader that was inside this package is now that package, a new dependency, and `ListHarnessProcessesOptions` extends its `ProcessTableOptions`, which adds `timeoutMs`. What `listHarnessProcesses` returns is the same, with two changes on Linux, both matching macOS:
+  
+  - A harness process that exits between the read of the table and the read of its details has `tty: null`. It used to keep the terminal the table showed.
+  - A pid that went to another program between the two reads is not read as the harness: its arguments, environment and start time are left out.
+  
+  A test that fakes `/proc` through `readText` must serve `/proc/<pid>/stat` for each process that is still there; without it the process reads as gone.
+
 ## 0.15.0
 
 ### Minor Changes

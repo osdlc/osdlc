@@ -24,7 +24,8 @@ import {
 } from '@osdlc/command-seam'
 
 import { supportsPlatform, type CommandRequest, type Host } from '../contract.ts'
-import { commandLine, sessionViaTerminal } from '../harness.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandLine } from '../command-line.ts'
 
 export const TERMINAL_APP_PATH = '/System/Applications/Utilities/Terminal.app'
 

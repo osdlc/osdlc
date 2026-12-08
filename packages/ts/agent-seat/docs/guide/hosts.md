@@ -88,6 +88,13 @@ stays in the background. `find` sees every terminal, not only Orca's first page.
 session's terminal; like `close`, it acts only on a terminal the host remembers for the id.
 `list` reads every worktree's terminals in one call.
 
+To drive Orca yourself, take its builders and parsers from `@osdlc/agent-seat/orca`, which
+loads quickly (see the README's "Argv builders"). `orcaCreateArgv` opens a plain shell for
+an empty `argv` and lets Orca name the tab when there is no `title`; `orcaCloseArgv(handle,
+{ tab: true })` closes the tab too; `orcaSendArgv(handle, text, { waitSubmitSecs })` sets
+how long the send waits for the turn to start (10 seconds by default). `parseOrcaTerminalList`
+reads every field of a listing entry, where `find` keeps only those a `FoundSession` has.
+
 ## `herdr-app`
 
 The Herdr desktop app. It is a different program from the `herdr` multiplexer, and the two
@@ -128,6 +135,16 @@ import { makeHerdrAppHost } from '@osdlc/agent-seat'
 
 // A named core (HC_SESSION), kept apart from the person's own.
 const host = makeHerdrAppHost({ session: 'ci' })
+```
+
+The builders and parsers are also at `@osdlc/agent-seat/herdr-app`. `herdrAppDoArgv`
+passes its arguments to `herdr-app do` as one JSON object, of any JSON values:
+
+```ts
+import { herdrAppDoArgv } from '@osdlc/agent-seat/herdr-app'
+
+// A space on a folder, running a command, without moving the person's view.
+herdrAppDoArgv('space.new', { folder: '/work/dir', argv: ['sh', '-c', 'make'], focus: false })
 ```
 
 Run on macOS; Linux follows the app's documentation. Research:

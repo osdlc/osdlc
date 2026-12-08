@@ -175,9 +175,10 @@ their names.
 | --- | --- |
 | `contract.ts` | `agent_seat::contract`, re-exported at the root: `Host` and one trait per part (`SessionPart` … `OpenWorkspacePart`), `require_part` with the `part::*` markers, `has_part`, `HostPartMissing`, `HostError` and `HostErrorKind`, `supports_platform`, `HostName`, `HOST_NAMES`, `HostPart`, `HOST_PARTS`, the request and reply types, `SESSION_ID_ENV`, `WAIT_TIMEOUT_EXIT`, `host_can_wait`; `try_focus`, `check_focus`, `FocusFailure`, `FocusFailureKind`, `FocusResult` and `FocusAttempt` (for `focusParts` and `notFocused`); `HarnessProcess` |
 | `processes.ts` | `list_harness_processes`, `HarnessProcessListing`, `ListHarnessProcessesOptions` |
-| `harness.ts` | `agent_seat::harness`: `harness_argv`, `validate_harness`, `harness_or_null`, `harness_available`, `harness_native_send`, `with_env`, `env_prefix_line`, `command_argv`, `command_line`, `wrapper_session`, `session_via_terminal`; the claude helpers re-exported from `osdlc-agent-call` |
+| `harness.ts`, `command-line.ts`, `harness-id.ts` | `agent_seat::harness`: `harness_argv`, `validate_harness`, `harness_or_null`, `harness_available`, `harness_native_send`, `with_env`, `env_prefix_line`, `command_argv`, `command_line`, `wrapper_session`, `session_via_terminal`; the claude helpers re-exported from `osdlc-agent-call` |
 | `harness.ts` (codex) | `agent_seat::codex`: `find_codex_session_id`, `codex_sessions_dir`, `walk_rollout_files`, `parse_rollout_meta` and the rollout time readers |
 | `hosts/*.ts` | `agent_seat::hosts::<name>`: `make_<name>_host` with its `<Name>Options`, and the host's argv builders and parsers |
+| `hosts/orca-argv.ts`, `hosts/herdr-app-argv.ts` | `agent_seat::hosts::orca` and `agent_seat::hosts::herdr_app`: the builders and parsers stay in the host's module |
 | `hosts/registry.ts` | `agent_seat::hosts::registry`: `host_registry_dir`, `HostStateOptions`, `read_host_registry`, `deepest_containing` |
 | `hosts/session-panes.ts` | `agent_seat::hosts::session_panes` |
 | `hosts/vscode-client.ts` | `agent_seat::hosts::vscode_client`: `VscodeTransport`, `socket_transport`, `live_windows`, `window_for_cwd`, `parse_reply` |

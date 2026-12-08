@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.0",
+  "referenceVersion": "0.15.2",
   "sections": {
     "parse": {
       "description": "Every host's parsers of its app's output: tmux's session list, WezTerm's `cli list` and spawn output and its cwd URLs, cmux's session and workspace lists, otty's pane list, herdr's panes and errors, the Herdr app's terminal list and window spaces, Orca's replies, a VS Code window's reply and a JetBrains registry entry; and the send receipts built from a command result (`{exitCode, stdout, stderr}`, or `stop` for a run that never exited). Paths are compared as real paths, so cases with paths run on POSIX only.",
@@ -1376,6 +1376,91 @@
               "title": null
             }
           ]
+        },
+        {
+          "name": "parseOrcaTerminalList",
+          "input": {
+            "fn": "parseOrcaTerminalList",
+            "args": [
+              "{\"ok\":true,\"result\":{\"terminals\":[{\"handle\":\"term_1\",\"worktreePath\":\"/work/app\",\"tabId\":\"tab_1\",\"title\":\"Fix the tests\",\"agentIdentity\":\"claude-code\",\"connected\":true,\"writable\":true,\"preview\":\"> running\",\"lastOutputAt\":1767225600000},{\"handle\":\"term_2\",\"worktreePath\":\"/work/app\",\"agentIdentity\":null,\"connected\":false,\"writable\":false,\"preview\":\"\"},\"not an entry\"]}}"
+            ]
+          },
+          "expect": [
+            {
+              "handle": "term_1",
+              "worktreePath": "/work/app",
+              "tabId": "tab_1",
+              "title": "Fix the tests",
+              "harness": "claude",
+              "alive": true,
+              "connected": true,
+              "writable": true,
+              "preview": "> running",
+              "lastOutputAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "handle": "term_2",
+              "worktreePath": "/work/app",
+              "tabId": null,
+              "title": null,
+              "harness": null,
+              "alive": false,
+              "connected": false,
+              "writable": false,
+              "preview": "",
+              "lastOutputAt": null
+            }
+          ]
+        },
+        {
+          "name": "parseOrcaTerminalList of an empty listing",
+          "input": {
+            "fn": "parseOrcaTerminalList",
+            "args": [
+              "[]"
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "parseOrcaTerminalList of garbage",
+          "input": {
+            "fn": "parseOrcaTerminalList",
+            "args": [
+              "{\"result\":5}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseOrcaTruncatedTotal",
+          "input": {
+            "fn": "parseOrcaTruncatedTotal",
+            "args": [
+              "{\"result\":{\"terminals\":[{\"handle\":\"a\"}],\"truncated\":true,\"totalCount\":3}}"
+            ]
+          },
+          "expect": 3
+        },
+        {
+          "name": "parseOrcaTruncatedTotal of a whole listing",
+          "input": {
+            "fn": "parseOrcaTruncatedTotal",
+            "args": [
+              "{\"result\":{\"terminals\":[{\"handle\":\"a\"}],\"truncated\":false,\"totalCount\":1}}"
+            ]
+          },
+          "expect": null
+        },
+        {
+          "name": "parseOrcaTruncatedTotal with no count above the page",
+          "input": {
+            "fn": "parseOrcaTruncatedTotal",
+            "args": [
+              "{\"result\":{\"terminals\":[{\"handle\":\"a\"}],\"truncated\":true,\"totalCount\":1}}"
+            ]
+          },
+          "expect": null
         },
         {
           "name": "parseReply ok",
