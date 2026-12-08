@@ -78,7 +78,7 @@ command-seam kind for a run whose output could not all be read, and
 | `worktreeAdd(path, opts)` with `core.hooksPath` set through the call's `env` (`gitConfigEnv`) | `WorktreeAddOptions::hooks_path(dir)` (Rust only), or `with_call(&CallOptions::new().config("core.hooksPath", dir))` |
 | `worktreeRemove(path, { force })`, `worktreeMove(from, to, { force })` | `worktree_remove(path, force)`, `worktree_move(from, to, force)` |
 | `worktreeLock(path, { reason })`, `worktreeUnlock(path)` | `worktree_lock(path, Some(reason))`, `worktree_unlock(path)` |
-| `worktreePrune({ dryRun, expire, strict })` → `PrunedWorktree[]` | `worktree_prune(&WorktreePruneOptions::new().dry_run(true).expire(t).strict(true))` → `Vec<PrunedWorktree>`; `strict` fails as unreadable on a line it cannot read, as the twin throws |
+| `worktreePrune({ dryRun, expire, strict })` → `PrunedWorktree[]` | `worktree_prune(&WorktreePruneOptions::new().dry_run(true).expire(t).strict(true))` → `Vec<PrunedWorktree>`; `strict` fails as unreadable on a line it cannot read, as the twin throws; `GitFailure::unreadable()` is the twin's `failure.unreadable` |
 | `worktreeCreate(base, branch, id, { hooksPath })` | `worktree_create(base, branch, id, Some(hooks))` |
 | `worktreeIsHealthy(path)`, `worktreeDiscard(path)` | `worktree_is_healthy(path)`, `worktree_discard(path)` |
 | `submoduleUpdate()`, `submoduleSync({ recursive, quiet, paths })` | `submodule_update()`, `submodule_sync(&SubmoduleSyncOptions::new().recursive(true))` |

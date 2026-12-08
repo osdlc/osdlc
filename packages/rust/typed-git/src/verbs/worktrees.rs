@@ -287,11 +287,13 @@ impl WorktreePruneOptions {
 
     /// Fail on any output line that is not one of git's `Removing
     /// worktrees/<name>: <reason>` lines, instead of skipping it. Both
-    /// streams are read; blank lines are ignored. An unreadable line is an
-    /// [`Exit`](crate::GitFailureKind::Exit) failure whose detail holds the
-    /// line. Use it where acting on a partly understood answer would be
-    /// wrong, such as deciding what a prune would drop. Changes no argument
-    /// git sees.
+    /// streams are read, stdout first; blank lines are ignored. An
+    /// unreadable line is an [`Exit`](crate::GitFailureKind::Exit) failure
+    /// (or a git kind its output shows) whose
+    /// [`unreadable`](crate::GitFailure::unreadable) is the first such line,
+    /// so a caller can report it without reading git's output again. Use it
+    /// where acting on a partly understood answer would be wrong, such as
+    /// deciding what a prune would drop. Changes no argument git sees.
     #[must_use]
     pub fn strict(mut self, on: bool) -> Self {
         self.strict = on;
@@ -322,10 +324,11 @@ fn pruned_line(line: &str) -> Option<PrunedWorktree> {
     })
 }
 
-/// `git worktree prune --verbose [--dry-run] [--expire=<time>]`, reading
-/// git's `Removing worktrees/<name>: <reason>` lines from stderr under
-/// `LC_ALL=C`; with `strict`, any other non-blank line on either stream is
-/// unreadable.
+/// `git worktree prune --verbose [--dry-run] [--expire=<time>]` under
+/// `LC_ALL=C`, reading git's `Removing worktrees/<name>: <reason>` lines from
+/// stdout, then stderr: git 2.34 prints them on stdout, 2.35 and later on
+/// stderr. With `strict`, the first other non-blank line on either stream is
+/// unreadable, and the failure names it.
 fn worktree_prune(opts: &WorktreePruneOptions) -> Result<GitVerb<Vec<PrunedWorktree>>, GitFailure> {
     let mut argv: Vec<OsString> = vec!["worktree".into(), "prune".into(), "--verbose".into()];
     if opts.dry_run {
@@ -339,15 +342,17 @@ fn worktree_prune(opts: &WorktreePruneOptions) -> Result<GitVerb<Vec<PrunedWorkt
     let strict = opts.strict;
     Ok(GitVerb::new(argv, &[], move |r| {
         let mut out = Vec::new();
-        for line in r.stderr_lossy().split('\n') {
-            match pruned_line(line) {
-                Some(pruned) => out.push(pruned),
-                None if strict && !line.trim().is_empty() => return Err(Unreadable::output()),
-                None => {}
+        for stream in [r.stdout_lossy(), r.stderr_lossy()] {
+            for line in stream.split('\n') {
+                match pruned_line(line) {
+                    Some(pruned) => out.push(pruned),
+                    None if strict && !line.trim().is_empty() => {
+                        let line = line.strip_suffix('\r').unwrap_or(line);
+                        return Err(Unreadable::at_line(line));
+                    }
+                    None => {}
+                }
             }
-        }
-        if strict && !r.stdout_lossy().trim().is_empty() {
-            return Err(Unreadable::output());
         }
         Ok(out)
     })
@@ -453,8 +458,9 @@ impl Git {
     /// Drops the records of worktrees whose folders are gone, and answers
     /// them (`worktree prune --verbose [--dry-run] [--expire=<time>]`). With
     /// [`dry_run`](WorktreePruneOptions::dry_run) nothing is removed and the
-    /// answer is what would be. git reports them on stderr; the verb runs
-    /// with `LC_ALL=C` so the lines read the same in every locale. A locked
+    /// answer is what would be. git reports them on stdout (git 2.34) or
+    /// stderr (2.35 and later), and both are read; the verb runs with
+    /// `LC_ALL=C` so the lines read the same in every locale. A locked
     /// worktree is never pruned. Every such record goes, not one: to drop a
     /// single one, use [`worktree_remove`](Self::worktree_remove) on its
     /// path. Other lines are skipped, unless
@@ -462,7 +468,8 @@ impl Git {
     ///
     /// # Errors
     /// Outside a repository; a refused expiry; with `strict`, a non-blank
-    /// line on either stream that is not a `Removing worktrees/` line.
+    /// line on either stream that is not a `Removing worktrees/` line,
+    /// named by [`GitFailure::unreadable`].
     pub fn worktree_prune(
         &self,
         opts: &WorktreePruneOptions,
@@ -787,11 +794,7 @@ mod tests {
             .worktree_prune(&WorktreePruneOptions::new().dry_run(true).strict(true))
             .unwrap_err();
         assert_eq!(err.kind(), GitFailureKind::Exit);
-        assert!(
-            err.detail()
-                .is_some_and(|d| d.contains("warning: something else")),
-            "{err:?}"
-        );
+        assert_eq!(err.unreadable(), Some("warning: something else"));
 
         let clean = answer(
             "",
@@ -804,16 +807,54 @@ mod tests {
                 .len(),
             1
         );
-        // stdout is read too.
-        let said = answer("hello\n", "");
+        // stdout is read too, before stderr, and the line is named without
+        // its CR.
+        let said = answer("hello\r\n", "warning: later\n");
         assert!(
             said.worktree_prune(&WorktreePruneOptions::new())
                 .unwrap()
                 .is_empty()
         );
-        assert!(
-            said.worktree_prune(&WorktreePruneOptions::new().strict(true))
-                .is_err()
+        let err = said
+            .worktree_prune(&WorktreePruneOptions::new().strict(true))
+            .unwrap_err();
+        assert_eq!(err.unreadable(), Some("hello"));
+        // Other failures name no line.
+        let broken = Git::new("/r").with_runner(Arc::new(FakeRunner::from_fn(|_, _| {
+            Some(CommandResult::exited(128).stderr("fatal: not a git repository\n"))
+        })));
+        let err = broken
+            .worktree_prune(&WorktreePruneOptions::new().strict(true))
+            .unwrap_err();
+        assert_eq!(err.unreadable(), None);
+    }
+
+    #[test]
+    fn worktree_prune_reads_git_2_34s_report_from_stdout() {
+        // git 2.34 prints the lines on stdout; 2.35 and later on stderr.
+        let runner = Arc::new(FakeRunner::from_fn(|_, _| {
+            Some(
+                CommandResult::exited(0)
+                    .stdout("Removing worktrees/old: gitdir file points to non-existent location\n")
+                    .stderr("Removing worktrees/new: not a valid directory\n"),
+            )
+        }));
+        let g = Git::new("/r").with_runner(runner);
+        let pruned = g
+            .worktree_prune(&WorktreePruneOptions::new().strict(true))
+            .unwrap();
+        assert_eq!(
+            pruned,
+            [
+                PrunedWorktree {
+                    name: "old".into(),
+                    reason: "gitdir file points to non-existent location".into(),
+                },
+                PrunedWorktree {
+                    name: "new".into(),
+                    reason: "not a valid directory".into(),
+                },
+            ]
         );
     }
 

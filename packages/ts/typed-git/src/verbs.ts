@@ -17,7 +17,7 @@ import { normalize } from 'node:path'
 
 import { CommandFailed, notAnOption, runFailed, type CommandResult } from '@osdlc/command-seam'
 
-import { gitFailureError, thrownGitFailure } from './failure.ts'
+import { gitFailureError, thrownGitFailure, UnreadableLine } from './failure.ts'
 import type { GitFeature } from './features.ts'
 
 /**
@@ -340,7 +340,7 @@ function nulFields(r: CommandResult): string[] {
 function nameStatusEntries(r: CommandResult): DiffEntry[] {
   const fields = nulFields(r)
   const out: DiffEntry[] = []
-  for (let i = 0; i < fields.length;) {
+  for (let i = 0; i < fields.length; ) {
     const status = fields[i]!
     // R/C carry a similarity score and both paths; the destination is at +2.
     const renamed = status.startsWith('R') || status.startsWith('C')
@@ -3841,10 +3841,12 @@ export interface WorktreePruneOptions {
   /**
    * Fail on any output line that is not one of git's `Removing
    * worktrees/<name>: <reason>` lines, instead of skipping it. Both streams
-   * are read; blank lines are ignored. An unreadable line throws the
-   * classified failure, whose detail holds the line. Use it where acting on a
-   * partly understood answer would be wrong, such as deciding what a prune
-   * would drop. Changes no argument git sees.
+   * are read, stdout first; blank lines are ignored. An unreadable line throws
+   * the classified failure (`exit`, or a git kind its output shows), whose
+   * `unreadable` is the first such line, so a caller can report it without
+   * reading git's output again. Use it where acting on a partly understood
+   * answer would be wrong, such as deciding what a prune would drop. Changes
+   * no argument git sees.
    */
   strict?: boolean | undefined
 }
@@ -3863,10 +3865,11 @@ const PRUNE_LINE = /^Removing worktrees\/(.+): (.+)$/
  * `git worktree prune --verbose [--dry-run] [--expire=<time>]`: drop the
  * records of worktrees whose folder is gone, and return them. With `dryRun`
  * nothing is removed and the answer is what would be. git reports them on
- * stderr; the verb runs with `LC_ALL=C` so the lines read the same in every
+ * stdout (git 2.34) or stderr (2.35 and later), and both are read, stdout
+ * first; the verb runs with `LC_ALL=C` so the lines read the same in every
  * locale. A locked worktree is never pruned. Other lines are skipped, unless
- * `strict` is set: then any non-blank line on either stream that is not a
- * `Removing worktrees/` line throws.
+ * `strict` is set: then the first non-blank line on either stream that is not
+ * a `Removing worktrees/` line throws, named in the failure's `unreadable`.
  */
 export function worktreePrune(opts: WorktreePruneOptions = {}): GitVerb<PrunedWorktree[]> {
   const argv = ['worktree', 'prune', '--verbose']
@@ -3880,12 +3883,16 @@ export function worktreePrune(opts: WorktreePruneOptions = {}): GitVerb<PrunedWo
     absent: NONE,
     parse(r, ranArgv) {
       const out: PrunedWorktree[] = []
-      for (const line of splitLines(r.stderr)) {
-        const m = PRUNE_LINE.exec(line.replace(/\r$/, ''))
-        if (m !== null) out.push({ name: m[1]!, reason: m[2]! })
-        else if (opts.strict === true && line.trim() !== '') throw new CommandFailed(ranArgv, r)
+      for (const stream of [r.stdout, r.stderr]) {
+        for (const raw of splitLines(stream)) {
+          const line = raw.replace(/\r$/, '')
+          const m = PRUNE_LINE.exec(line)
+          if (m !== null) out.push({ name: m[1]!, reason: m[2]! })
+          else if (opts.strict === true && line.trim() !== '') {
+            throw new UnreadableLine(ranArgv, r, line)
+          }
+        }
       }
-      if (opts.strict === true && r.stdout.trim() !== '') throw new CommandFailed(ranArgv, r)
       return out
     },
   }

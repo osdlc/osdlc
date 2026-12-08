@@ -25,6 +25,7 @@ import {
   type AsyncCommandRunner,
   type CommandResult,
   type CommandRunner,
+  type GitFailure,
 } from '../src/index.ts'
 import {
   IDENTITY,
@@ -330,18 +331,46 @@ describe('worktrees', () => {
       thrown = err
     }
     expect(thrown).toBeInstanceOf(FailureError)
-    expect(
-      (thrown as FailureError<{ kind: string; message: string; detail: string }>).failure.detail,
-    ).toContain('warning: something else')
-    await expect(noisy.async.worktreePrune({ strict: true })).rejects.toThrow(FailureError)
+    expect((thrown as FailureError<GitFailure>).failure.kind).toBe('exit')
+    expect((thrown as FailureError<GitFailure>).failure.unreadable).toBe('warning: something else')
+    await expect(noisy.async.worktreePrune({ strict: true })).rejects.toMatchObject({
+      failure: { unreadable: 'warning: something else' },
+    })
+    const tried = noisy.sync.try.worktreePrune({ strict: true })
+    expect(tried.ok ? null : tried.error.unreadable).toBe('warning: something else')
 
     const clean = at({ stderr: stderr.replace('warning: something else\n', '\n  \n') })
     expect(clean.sync.worktreePrune({ strict: true })).toEqual(read)
-    // stdout is read too.
-    expect(() => at({ stdout: 'hello\n' }).sync.worktreePrune({ strict: true })).toThrow(
-      FailureError,
+    // stdout is read too, before stderr, and the line is named without its CR.
+    const said = at({ stdout: 'hello\r\n', stderr: 'warning: later\n' })
+    expect(() => said.sync.worktreePrune({ strict: true })).toThrow(
+      expect.objectContaining({ failure: expect.objectContaining({ unreadable: 'hello' }) }),
     )
-    expect(at({ stdout: 'hello\n' }).sync.worktreePrune()).toEqual([])
+    expect(said.sync.worktreePrune()).toEqual([])
+    // Other failures name no line.
+    const broken = new Git('/r', {
+      runner: {
+        run: () => ({ exitCode: 128, stdout: '', stderr: 'fatal: not a git repository\n' }),
+      },
+    })
+    const failed = broken.try.worktreePrune({ strict: true })
+    expect(failed.ok ? null : failed.error.unreadable).toBeUndefined()
+  })
+  test("prune reads git 2.34's report from stdout", () => {
+    // git 2.34 prints the lines on stdout; 2.35 and later on stderr.
+    const git = new Git('/r', {
+      runner: {
+        run: () => ({
+          exitCode: 0,
+          stdout: 'Removing worktrees/old: gitdir file points to non-existent location\n',
+          stderr: 'Removing worktrees/new: not a valid directory\n',
+        }),
+      },
+    })
+    expect(git.worktreePrune({ strict: true })).toEqual([
+      { name: 'old', reason: 'gitdir file points to non-existent location' },
+      { name: 'new', reason: 'not a valid directory' },
+    ])
   })
 })
 

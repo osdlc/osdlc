@@ -113,6 +113,9 @@ pub(crate) struct Unreadable {
     /// What to say when git's stderr is empty, so the failure says what was
     /// wrong.
     said: Option<String>,
+    /// The one line the parse could not read, for
+    /// [`GitFailure::unreadable`](crate::GitFailure::unreadable).
+    line: Option<String>,
 }
 
 impl Unreadable {
@@ -125,6 +128,16 @@ impl Unreadable {
     pub(crate) fn saying(text: impl Into<String>) -> Self {
         Self {
             said: Some(text.into()),
+            line: None,
+        }
+    }
+
+    /// The run's own output is the explanation, and `line` is the line of it
+    /// the parse could not read.
+    pub(crate) fn at_line(line: impl Into<String>) -> Self {
+        Self {
+            said: None,
+            line: Some(line.into()),
         }
     }
 }
@@ -155,7 +168,7 @@ pub(crate) fn gate<T>(
     }
     match (verb.parse)(&result) {
         Ok(value) => Ok(value),
-        Err(Unreadable { said }) => {
+        Err(Unreadable { said, line }) => {
             let mut result = result;
             if let Some(said) = said
                 && result.stderr_lossy().trim().is_empty()
@@ -166,10 +179,10 @@ pub(crate) fn gate<T>(
                 ok_exit_codes: &[],
                 ..context
             };
-            Err(GitFailure::classify(
-                build_failure(&result, &context),
-                result,
-            ))
+            Err(
+                GitFailure::classify(build_failure(&result, &context), result)
+                    .with_unreadable(line),
+            )
         }
     }
 }

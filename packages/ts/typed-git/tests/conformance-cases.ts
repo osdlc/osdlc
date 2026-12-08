@@ -2066,6 +2066,20 @@ sections['verb_worktrees'] = {
       options: { strict: true },
       replies: [ok('', 'Removing worktrees/x: reason\n')],
     }),
+    v('worktreePrune reads git 2.34 stdout', 'worktreePrune', [], {
+      options: { strict: true },
+      replies: [
+        ok('Removing worktrees/old: not a valid directory\n', 'Removing worktrees/new: reason\n'),
+      ],
+    }),
+    v('worktreePrune strict names an unreadable stdout line', 'worktreePrune', [], {
+      options: { strict: true },
+      replies: [ok('Removing worktrees/x: reason\nhello\r\n', 'warning: later\n')],
+    }),
+    v('worktreePrune strict names an unreadable line under a prune line', 'worktreePrune', [], {
+      options: { strict: true },
+      replies: [ok('', 'Removing worktrees/x: reason\n  \nwarning: something\n')],
+    }),
     v('worktreePrune a CRLF answer', 'worktreePrune', [], {
       replies: [ok('', 'Removing worktrees/x: reason\r\n')],
     }),

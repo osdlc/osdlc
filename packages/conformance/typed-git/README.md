@@ -74,7 +74,9 @@ before git ran: a `TypeError` or `RangeError` in TypeScript, a
 `GitFailureKind::Refused` failure in Rust. A refusal's message is each
 language's own, so the suite records the kind alone. Any other message is
 compared without the `typed-git: <name>: ` lead some carry, which names the
-function in each language's spelling.
+function in each language's spelling. `fails.unreadable`, where present, is
+the line of git's output a parse could not read (`GitFailure.unreadable` in
+TypeScript, `GitFailure::unreadable()` in Rust).
 
 Returned values are in the TypeScript shapes: a key whose value is
 `undefined` is left out, a `Set` is a sorted list, and bytes are text, or

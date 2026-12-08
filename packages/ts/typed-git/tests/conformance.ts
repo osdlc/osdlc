@@ -482,7 +482,15 @@ export function messageOf(message: string): string {
 function failureOf(error: unknown, unroot: (s: string) => string): Record<string, unknown> {
   if (error instanceof NoSuchMethod) throw error
   const failure = thrownGitFailure(error)
-  if (failure !== null) return { kind: failure.kind, message: messageOf(unroot(failure.message)) }
+  if (failure !== null) {
+    const out: Record<string, unknown> = {
+      kind: failure.kind,
+      message: messageOf(unroot(failure.message)),
+    }
+    // The line a parse could not read, when it names one.
+    if (failure.unreadable !== undefined) out['unreadable'] = failure.unreadable
+    return out
+  }
   if (error instanceof TypeError || error instanceof RangeError) return { kind: 'refused' }
   throw error
 }

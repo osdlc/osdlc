@@ -611,15 +611,18 @@ fn message_of(message: &str) -> String {
     message.to_string()
 }
 
-/// A failure as the suite records it: the kind and message, or only the
-/// kind for an argument refused before git ran, whose message is each
-/// language's own.
+/// A failure as the suite records it: the kind and message, and the line a
+/// parse could not read when there is one; or only the kind for an argument
+/// refused before git ran, whose message is each language's own.
 fn failure_json(f: &GitFailure, unroot: &dyn Fn(&str) -> String) -> Value {
     if f.kind() == GitFailureKind::Refused {
-        json!({ "kind": "refused" })
-    } else {
-        json!({ "kind": f.kind().as_str(), "message": message_of(&unroot(f.message())) })
+        return json!({ "kind": "refused" });
     }
+    let mut out = json!({ "kind": f.kind().as_str(), "message": message_of(&unroot(f.message())) });
+    if let Some(line) = f.unreadable() {
+        out["unreadable"] = json!(line);
+    }
+    out
 }
 
 // ---------------------------------------------------------------- verbs

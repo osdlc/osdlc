@@ -201,7 +201,10 @@ The error is a `GitFailure`: a `Failure` from `@osdlc/result` with a `kind` to
 branch on, a one-line `message` and a `hint` for a person (`describe(error)`
 joins them), git's own output in `detail`, the `argv` and `exitCode`, and the
 `CommandFailed` it was read from in `cause`. An `unsupported-git` failure has
-no `cause`, because git did not run; it carries `unsupported` instead.
+no `cause`, because git did not run; it carries `unsupported` instead. When
+a parse failed on one line of git's output, as `worktreePrune({ strict: true })`
+does, `unreadable` is that line, so the caller can report it without reading
+the output again.
 
 The methods that throw (`git.push()` and the rest) throw the same failure,
 wrapped in a `FailureError` (`error.failure`). So a CLI that reports a thrown
@@ -1015,7 +1018,7 @@ Integration, declares exit 1 absent and returns the rejected refs.
 | `worktreeMove(from, to, { force })` | `worktree move` |
 | `worktreeUnlock(path)` | `worktree unlock` |
 | `worktreeLock(path, { reason })` | `worktree lock [--reason=<text>]` — a worktree already locked throws |
-| `worktreePrune({ dryRun, expire, strict })` | `worktree prune --verbose [--dry-run] [--expire=<time>]`, with `LC_ALL=C` — `{ name, reason }` per record removed, or that would be with `dryRun`; other lines are skipped, or with `strict: true` any non-blank line on either stream that is not a `Removing worktrees/` line throws the classified failure |
+| `worktreePrune({ dryRun, expire, strict })` | `worktree prune --verbose [--dry-run] [--expire=<time>]`, with `LC_ALL=C` — `{ name, reason }` per record removed, or that would be with `dryRun`; git's lines are read from stdout (git 2.34) and stderr (2.35 and later); other lines are skipped, or with `strict: true` any non-blank line on either stream that is not a `Removing worktrees/` line throws the classified failure, with the first such line in its `unreadable` |
 | `pull(remote?, refspec?, { ffOnly, noFf, rebase, autostash, quiet })` | `pull --no-edit` — `rebase: true` is `--rebase`, `false` is `--no-rebase`, omitted leaves it to `pull.rebase`; a conflict or a refused fast-forward throws |
 | `remoteAdd(name, url)` | `remote add` |
 | `remoteSetHead(remote, { branch } \| { auto: true } \| { delete: true })` | `remote set-head <remote> <branch>\|--auto\|--delete` — exactly one, enforced by the types and at run time |

@@ -172,7 +172,7 @@ exit 0.
 | `worktree_move(from, to, force)` | `worktree move [--force] <from> <to>` | — |
 | `worktree_lock(path, reason)` | `worktree lock [--reason=<r>] <path>` | — |
 | `worktree_unlock(path)` | `worktree unlock <path>` | — |
-| `worktree_prune(&WorktreePruneOptions)` | `worktree prune --verbose [--dry-run] [--expire=<t>]` (`LC_ALL=C`), its stderr read into `PrunedWorktree`s; other lines are skipped, or with `strict(true)` any non-blank line on either stream that is not a `Removing worktrees/` line is an `Exit` failure | `[]` |
+| `worktree_prune(&WorktreePruneOptions)` | `worktree prune --verbose [--dry-run] [--expire=<t>]` (`LC_ALL=C`), its stdout (git 2.34) and stderr (2.35 and later) read into `PrunedWorktree`s; other lines are skipped, or with `strict(true)` any non-blank line on either stream that is not a `Removing worktrees/` line is an `Exit` failure whose `unreadable()` is the first such line | `[]` |
 | `worktree_create(base, branch, id, hooks_path)` | `worktree_add` at `<base>/<id>`, making `base` and `branch` unless they exist | — (an existing path is answered as it is) |
 | `worktree_is_healthy(path)` | `top_level` and `has_history` in `path` | `false` for a missing, broken or nested path |
 | `worktree_discard(path)` | `worktree remove --force <path>` | — (nothing done when `path` is missing) |
@@ -443,9 +443,12 @@ older than a verb needs and `refused` for an argument refused before git ran.
 `kind().as_str()` spells each as the TypeScript twin does.
 
 The failure also carries the argv, the exit code or signal, a one-line
-message, a hint where there is one, git's stderr as `detail`, and the
-`CommandResult`. `classify_git_failure` classifies a command-seam
-`CommandFailed` from your own git call the same way.
+message, a hint where there is one, git's own words (stderr, then stdout) as
+`detail`, and the `CommandResult`. When a parse failed on one line of git's
+output, as `worktree_prune` with `strict(true)` does, `unreadable()` is that
+line, so the caller can report it without reading the output again.
+`classify_git_failure` classifies a command-seam `CommandFailed` from your
+own git call the same way.
 
 An exit code a verb lists as an absence is an answer only when git exited:
 a run that timed out, was killed, or whose output was cut short is a failure

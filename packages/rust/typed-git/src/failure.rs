@@ -153,6 +153,7 @@ struct Inner {
     signal: Option<i32>,
     result: Option<CommandResult>,
     unsupported: Option<UnsupportedGit>,
+    unreadable: Option<String>,
 }
 
 // The result is left out: its output can be large.
@@ -168,6 +169,7 @@ impl fmt::Debug for GitFailure {
             .field("exit_code", &i.exit_code)
             .field("signal", &i.signal)
             .field("unsupported", &i.unsupported)
+            .field("unreadable", &i.unreadable)
             .finish_non_exhaustive()
     }
 }
@@ -234,6 +236,23 @@ impl GitFailure {
         self.0.unsupported.as_ref()
     }
 
+    /// The first line of git's output a verb could not read, when its parse
+    /// failed on one line: for [`worktree_prune`](crate::Git::worktree_prune)
+    /// with [`strict`](crate::WorktreePruneOptions::strict), the first
+    /// non-blank line, stdout before stderr, that is not a `Removing
+    /// worktrees/` line, without its line ending. `None` for every other
+    /// failure. Read it here rather than from [`detail`](Self::detail), which
+    /// holds the whole output.
+    pub fn unreadable(&self) -> Option<&str> {
+        self.0.unreadable.as_deref()
+    }
+
+    /// This failure, naming `line` as the output its parse could not read.
+    pub(crate) fn with_unreadable(mut self, line: Option<String>) -> Self {
+        self.0.unreadable = line;
+        self
+    }
+
     /// One line that names the git command: `git <verb>: <message>`, then
     /// the hint when there is one. A [`Refused`](GitFailureKind::Refused)
     /// call's message already names the method, so it is the message alone.
@@ -266,6 +285,7 @@ impl GitFailure {
             signal: failure.signal,
             result: None,
             unsupported: None,
+            unreadable: None,
         };
         match kind {
             GitFailureKind::NotInstalled => inner.hint = Some(INSTALL_HINT.to_string()),
@@ -296,6 +316,7 @@ impl GitFailure {
             signal: None,
             result: None,
             unsupported: None,
+            unreadable: None,
         }))
     }
 
@@ -318,6 +339,7 @@ impl GitFailure {
             signal: None,
             result: None,
             unsupported: Some(unsupported),
+            unreadable: None,
         }))
     }
 }

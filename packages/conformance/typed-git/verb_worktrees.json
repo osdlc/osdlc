@@ -975,7 +975,8 @@
             ],
             "fails": {
               "kind": "exit",
-              "message": "warning: something"
+              "message": "warning: something",
+              "unreadable": "warning: something"
             }
           }
         },
@@ -1012,6 +1013,113 @@
                 "reason": "reason"
               }
             ]
+          }
+        },
+        {
+          "name": "worktreePrune reads git 2.34 stdout",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "strict": true
+            },
+            "replies": [
+              {
+                "stdout": "Removing worktrees/old: not a valid directory\n",
+                "stderr": "Removing worktrees/new: reason\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": [
+              {
+                "name": "old",
+                "reason": "not a valid directory"
+              },
+              {
+                "name": "new",
+                "reason": "reason"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worktreePrune strict names an unreadable stdout line",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "strict": true
+            },
+            "replies": [
+              {
+                "stdout": "Removing worktrees/x: reason\nhello\r\n",
+                "stderr": "warning: later\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "warning: later",
+              "unreadable": "hello"
+            }
+          }
+        },
+        {
+          "name": "worktreePrune strict names an unreadable line under a prune line",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "strict": true
+            },
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "Removing worktrees/x: reason\n  \nwarning: something\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "Removing worktrees/x: reason",
+              "unreadable": "warning: something"
+            }
           }
         },
         {
