@@ -30,6 +30,9 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
 - Reads that may be incomplete say so or fail: `Listing::truncated`,
   `ReviewThread::comments_truncated`, labels past 100, a paged query that stops
   early.
+- `graphql_paginate` pages one connection, so a nested one, inside a list,
+  must fit in one page. A last page that leaves any connection with a next
+  page fails the read, naming it.
 - `Actor::login` ends in `[bot]` exactly for a bot.
 - An `api` endpoint is filled from the target alone: `{branch}`, and gh's
   older `:owner`, `:repo` and `:branch`, are refused, since gh would fill them

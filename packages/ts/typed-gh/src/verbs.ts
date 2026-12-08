@@ -631,8 +631,8 @@ export interface ApiOptions {
  * `{repo}` placeholders in the endpoint are filled from the target's repo, or by gh from the
  * cwd's repo when the target names none. With a target repo, a placeholder gh would still fill
  * from the cwd's clone throws `RangeError`: `{branch}`, or gh's older `:owner`, `:repo` and
- * `:branch`. Write the branch into the endpoint. Unchecked. Failure is a value (`ok: false`), so a caller can tell a 304
- * from an outage.
+ * `:branch`. Write the branch into the endpoint. Unchecked. Failure is a value (`ok: false`),
+ * so a caller can tell a 304 from an outage.
  */
 export function api(
   endpoint: string,

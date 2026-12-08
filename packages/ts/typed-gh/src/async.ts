@@ -262,7 +262,11 @@ export class AsyncGh {
     return this.read(v.prBody(number, this.target), opts)
   }
 
-  /** A REST GET through `gh api`. Failure is `ok: false`, never a rejection. */
+  /**
+   * A REST GET through `gh api`. A failed call is `ok: false`, never a
+   * rejection. An endpoint or options the `api` verb will not send reject with
+   * `RangeError` before gh runs.
+   */
   async api(endpoint: string, opts: ApiOptions & AsyncCallOptions = {}): Promise<ApiResponse> {
     return this.exec(v.api(endpoint, opts, this.target), opts)
   }

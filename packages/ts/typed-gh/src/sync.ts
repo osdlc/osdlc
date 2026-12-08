@@ -327,7 +327,9 @@ export class Gh {
 
   /**
    * A REST GET through `gh api`. Never throws for a failed call, in any call
-   * style. Failure is `ok: false` on the returned {@link ApiResponse}.
+   * style. Failure is `ok: false` on the returned {@link ApiResponse}. An
+   * endpoint or options the `api` verb will not send throw `RangeError` before
+   * gh runs.
    */
   api(endpoint: string, opts: ApiOptions & { timeoutMs?: number | undefined } = {}): ApiResponse {
     return this.exec(v.api(endpoint, opts, this.target), opts.timeoutMs)

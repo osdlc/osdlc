@@ -325,14 +325,13 @@ pub fn graphql_paginate<T: DeserializeOwned + 'static>(
 }
 
 /// Why the last page is not the end, if a connection in it has a next page.
-/// gh pages one connection, by the one `$endCursor`, so one inside a list,
-/// one per item, is never paged: such a connection is named as nested.
+/// gh pages one connection, by the one `$endCursor`. A connection inside a
+/// list has a cursor per item, so it is named as nested.
 fn unread_page(page: &Value) -> Option<String> {
     let mut unread = Vec::new();
     more_pages(page.get("data").unwrap_or(page), "", false, &mut unread);
     // An outer connection first.
-    unread.sort_by_key(|(_, nested)| *nested);
-    let (path, nested) = unread.into_iter().next()?;
+    let (path, nested) = unread.into_iter().min_by_key(|(_, nested)| *nested)?;
     Some(if nested {
         format!(
             "the nested connection {path} has another page, and gh pages only the \
