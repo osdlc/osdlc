@@ -69,7 +69,9 @@ twin's minor.
   `diff_tree_numstat`.
 - Writes and integration: `commit` (`CommitMessage` from a subject, a body,
   a file or stdin), `commit_only`, `revert`, `revert_abort`, `revert_quit`,
-  `revert_only`, `delete_branch`, `merge`, `merge_abort`, `rebase`,
+  `revert_only` (which refuses a commit whose paths have staged or unstaged
+  changes, and restores the paths only after a conflict or a failed
+  commit), `delete_branch`, `merge`, `merge_abort`, `rebase`,
   `rebase_abort`, `rebase_continue` (a conflict is a value, `Conflict`, with
   the paths and those rerere replayed), `gc`, `maintenance_run`.
 - Worktrees: `worktrees`, `worktree_add` (with `hooks_path` for the add

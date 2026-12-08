@@ -187,6 +187,19 @@ pub(crate) fn gate<T>(
     }
 }
 
+/// The [`Exit`](crate::GitFailureKind::Exit) failure for a git state a
+/// composed method will not act on: `message` stands as git's stderr and
+/// `argv` as what ran, as the twin's `noHeadCommit` throws.
+pub(crate) fn state_failure(argv: &[OsString], message: &str) -> GitFailure {
+    let result = CommandResult::exited(1).stderr(format!("{message}\n"));
+    let context = ClassifyContext {
+        binary: Some(OsStr::new("git")),
+        args: argv,
+        ok_exit_codes: &[],
+    };
+    GitFailure::classify(build_failure(&result, &context), result)
+}
+
 // ── argument guards ─────────────────────────────────────────────────────────
 
 /// `value` as JSON writes a string, for a refusal message.

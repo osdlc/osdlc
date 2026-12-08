@@ -340,7 +340,7 @@ function nulFields(r: CommandResult): string[] {
 function nameStatusEntries(r: CommandResult): DiffEntry[] {
   const fields = nulFields(r)
   const out: DiffEntry[] = []
-  for (let i = 0; i < fields.length;) {
+  for (let i = 0; i < fields.length; ) {
     const status = fields[i]!
     // R/C carry a similarity score and both paths; the destination is at +2.
     const renamed = status.startsWith('R') || status.startsWith('C')
@@ -4748,6 +4748,28 @@ export function noHeadCommit(argv: string[], message: string): never {
  */
 export function revertLeftChanges(error: unknown): boolean {
   return thrownGitFailure(error)?.exitCode === 1
+}
+
+/**
+ * The paths `revertOnly` will not touch, from its two `diffNameOnly` reads
+ * (staged against HEAD, then unstaged), each named once in that order.
+ */
+export function changedPaths(staged: string[], unstaged: string[]): string[] {
+  return [...new Set([...staged, ...unstaged])]
+}
+
+/**
+ * Throw `revertOnly`'s refusal of `changed`, paths the reverted commit touched
+ * that hold staged or unstaged changes: a conflict's rollback would restore
+ * them from HEAD, and a clean revert would fold the staged ones into its
+ * commit. An `exit` failure from `argv`, as {@link noHeadCommit} throws; the
+ * Rust twin's `revert_only` fails with the same message.
+ */
+export function refuseChangedPaths(argv: string[], changed: string[]): never {
+  return noHeadCommit(
+    argv,
+    `typed-git: revertOnly: staged or unstaged changes to ${changed.join(', ')}; commit or stash them first`,
+  )
 }
 
 /** The call options with `GIT_LITERAL_PATHSPECS=1` added, so a path is never read as a glob. */

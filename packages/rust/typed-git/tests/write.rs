@@ -303,19 +303,62 @@ fn a_failed_revert_only_puts_the_paths_back_as_head_has_them() {
 }
 
 #[test]
-fn a_revert_only_git_refuses_keeps_the_unstaged_edit() {
+fn revert_only_refuses_staged_or_unstaged_changes_to_its_paths_and_keeps_them() {
+    for how in ["staged, conflicting", "staged, clean", "unstaged"] {
+        let fx = repo();
+        let git = fx.git();
+        fx.commit("base", &[("a.md", "one\n"), ("b.md", "b\n")])
+            .unwrap();
+        let bad = fx.commit("bad", &[("a.md", "two\n")]).unwrap();
+        // `staged, clean` stages a.md as it was before `bad`, which the
+        // revert would apply cleanly and fold into its commit.
+        let text = if how == "staged, clean" {
+            "one\n"
+        } else {
+            "mine\n"
+        };
+        write(fx.dir(), "a.md", text);
+        if how != "unstaged" {
+            git.raw_checked(["add", "--", "a.md"]).unwrap();
+        }
+        let before = out(git, &["status", "--porcelain"]);
+
+        let err = git.revert_only(&bad, "Undo", None).unwrap_err();
+        assert_eq!(err.kind(), GitFailureKind::Exit, "{how}");
+        assert_eq!(
+            err.message(),
+            "typed-git: revert_only: staged or unstaged changes to a.md; commit or stash them first",
+            "{how}"
+        );
+        assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(bad), "{how}");
+        assert_eq!(out(git, &["status", "--porcelain"]), before, "{how}");
+        assert_eq!(fs::read_to_string(fx.dir().join("a.md")).unwrap(), text);
+        assert!(!fx.dir().join(".git/REVERT_HEAD").exists(), "{how}");
+    }
+}
+
+#[test]
+fn a_revert_git_refuses_before_changing_anything_is_left_alone() {
     let fx = repo();
     let git = fx.git();
-    fx.commit("base", &[("a.md", "one\n")]).unwrap();
+    fx.commit("base", &[("a.md", "one\n"), ("b.md", "b\n")])
+        .unwrap();
     let bad = fx.commit("bad", &[("a.md", "two\n")]).unwrap();
-    write(fx.dir(), "a.md", "my edit\n");
+    // An unmerged index elsewhere: git refuses the revert with exit 128.
+    let other = fx.commit("other", &[("b.md", "b2\n")]).unwrap();
+    git.raw_checked(["checkout", "-q", "-b", "side", &format!("{other}~1")])
+        .unwrap();
+    fx.commit("side", &[("b.md", "side\n")]).unwrap();
+    assert!(git.raw_checked(["merge", "-q", &other]).is_err());
 
     assert!(git.revert_only(&bad, "Undo", None).is_err());
-    assert_eq!(
-        fs::read_to_string(fx.dir().join("a.md")).unwrap(),
-        "my edit\n"
+    assert!(fx.dir().join(".git/MERGE_HEAD").exists());
+    assert!(
+        fs::read_to_string(fx.dir().join("b.md"))
+            .unwrap()
+            .contains("<<<<<<<")
     );
-    assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(bad));
+    assert_eq!(unmerged(git), ["b.md"]);
 }
 
 #[test]

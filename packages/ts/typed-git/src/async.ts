@@ -39,6 +39,9 @@ import {
   refused,
   resolveRef as resolveRefVerb,
   revertLeftChanges,
+  changedPaths,
+  refuseChangedPaths,
+  diffNameOnly as diffNameOnlyVerb,
   worktreeId,
   repoStateFrom,
   REPO_STATE_MARKERS,
@@ -1294,23 +1297,33 @@ export class AsyncGit {
     // The paths are from the top level, and literal pathspecs refuse `:/`.
     const top = await this.topLevel(call)
     const root = top === null ? this : this.at(top)
-    let reverted = false
+    const staged = literalPathspecs({ ...call, cached: true, noRenames: true, paths })
+    const unstaged = literalPathspecs({ ...call, noRenames: true, paths })
+    const changed = changedPaths(await root.diffNameOnly(staged), await root.diffNameOnly(unstaged))
+    if (changed.length > 0) refuseChangedPaths(diffNameOnlyVerb(staged).argv, changed)
     try {
       await this.revert(rev, { ...call, noCommit: true })
-      reverted = true
+    } catch (error) {
+      if (revertLeftChanges(error)) await root.restoreToHead(paths, call)
+      throw error
+    }
+    try {
       return await root.commitOnly(paths, message, { ...call, author })
     } catch (error) {
-      if (reverted || revertLeftChanges(error)) {
-        await root.try.revertQuit(call)
-        const known = await root.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
-        if (known.ok && known.value.length > 0) {
-          await root.try.restore(
-            known.value,
-            literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
-          )
-        }
-      }
+      await root.restoreToHead(paths, call)
       throw error
+    }
+  }
+
+  /** Clear a stopped revert and put `paths` back as HEAD has them. See `Git.restoreToHead`. */
+  private async restoreToHead(paths: string[], call: GitCallOptions): Promise<void> {
+    await this.try.revertQuit(call)
+    const known = await this.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
+    if (known.ok && known.value.length > 0) {
+      await this.try.restore(
+        known.value,
+        literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
+      )
     }
   }
 

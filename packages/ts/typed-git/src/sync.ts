@@ -1449,15 +1449,18 @@ export class Git {
    * commit's sha, or `null` when `rev` changes no file (a merge, or an empty
    * commit), and nothing runs past {@link Git.commitPaths}.
    *
-   * Runs `revert --no-commit`, then {@link Git.commitOnly} with those paths
-   * from the top level ({@link Git.topLevel}), as `commitPaths` names them
-   * from there; so it works from a subdirectory too. When the revert went
-   * through and the commit failed, or the revert stopped on a conflict
-   * (exit 1), it quits the revert and puts those paths back as HEAD has them
-   * (`restore --source=HEAD --staged --worktree`). A revert git refused
-   * before changing anything (exit 128: local changes it would overwrite, a
-   * revert already under way) is left alone, so the user's edits stay. Then
-   * it throws the first failure.
+   * Runs `revert --no-edit --no-commit`, then {@link Git.commitOnly} with
+   * those paths from the top level ({@link Git.topLevel}), as `commitPaths`
+   * names them from there; so it works from a subdirectory too.
+   *
+   * It first refuses, changing nothing, when any of those paths has staged
+   * changes against HEAD or unstaged changes (`diff --name-only --cached`,
+   * then `diff --name-only`): the classified `exit` failure names them. When
+   * the revert stops on a conflict (exit 1) or the commit fails, it quits the
+   * revert and puts those paths back as HEAD has them (`restore --source=HEAD
+   * --staged --worktree`). A revert git refused before changing anything
+   * (exit 128, such as a revert already under way) is left alone. Then it
+   * throws that failure.
    */
   revertOnly(
     rev: string,
@@ -1470,23 +1473,40 @@ export class Git {
     // The paths are from the top level, and literal pathspecs refuse `:/`.
     const top = this.topLevel(call)
     const root = top === null ? this : this.at(top)
-    let reverted = false
+    const staged = literalPathspecs({ ...call, cached: true, noRenames: true, paths })
+    const unstaged = literalPathspecs({ ...call, noRenames: true, paths })
+    const changed = v.changedPaths(root.diffNameOnly(staged), root.diffNameOnly(unstaged))
+    if (changed.length > 0) {
+      v.refuseChangedPaths(root.argv(v.diffNameOnly(staged).argv, call), changed)
+    }
     try {
       this.revert(rev, { ...call, noCommit: true })
-      reverted = true
+    } catch (error) {
+      if (v.revertLeftChanges(error)) root.restoreToHead(paths, call)
+      throw error
+    }
+    try {
       return root.commitOnly(paths, message, { ...call, author })
     } catch (error) {
-      if (reverted || v.revertLeftChanges(error)) {
-        root.try.revertQuit(call)
-        const known = root.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
-        if (known.ok && known.value.length > 0) {
-          root.try.restore(
-            known.value,
-            literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
-          )
-        }
-      }
+      root.restoreToHead(paths, call)
       throw error
+    }
+  }
+
+  /**
+   * Clear a stopped revert and put `paths` back as HEAD has them. Best
+   * effort: it runs after a failure whose error is the one worth reporting.
+   * `restore` refuses the whole call when one path is in neither HEAD nor the
+   * index, so only those `ls-files --with-tree=HEAD` knows are named.
+   */
+  private restoreToHead(paths: string[], call: GitSyncCallOptions): void {
+    this.try.revertQuit(call)
+    const known = this.try.lsFiles(literalPathspecs({ ...call, withTree: 'HEAD', paths }))
+    if (known.ok && known.value.length > 0) {
+      this.try.restore(
+        known.value,
+        literalPathspecs({ ...call, source: 'HEAD', staged: true, worktree: true }),
+      )
     }
   }
 

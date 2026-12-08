@@ -492,6 +492,12 @@
                 "stdout": ""
               },
               {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
                 "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
               }
             ]
@@ -516,6 +522,35 @@
                   "rev-parse",
                   "--show-toplevel"
                 ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--no-renames",
+                  "--",
+                  "a.txt",
+                  "b"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames",
+                  "--",
+                  "a.txt",
+                  "b"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
               },
               {
                 "argv": [
@@ -578,6 +613,12 @@
                 "stdout": ""
               },
               {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
                 "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
               }
             ]
@@ -602,6 +643,33 @@
                   "rev-parse",
                   "--show-toplevel"
                 ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--no-renames",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
               },
               {
                 "argv": [
@@ -661,6 +729,12 @@
                 "stdout": ""
               },
               {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
                 "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
               }
             ]
@@ -685,6 +759,37 @@
                   "rev-parse",
                   "--show-toplevel"
                 ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--no-renames",
+                  "--",
+                  "a",
+                  "sub/b"
+                ],
+                "cwd": "/top",
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames",
+                  "--",
+                  "a",
+                  "sub/b"
+                ],
+                "cwd": "/top",
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
               },
               {
                 "argv": [
@@ -747,6 +852,12 @@
                 "stdout": ""
               },
               {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
                 "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
               }
             ]
@@ -771,6 +882,33 @@
                   "rev-parse",
                   "--show-toplevel"
                 ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--no-renames",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
               },
               {
                 "argv": [
@@ -853,6 +991,12 @@
                 "stdout": "/repo\n"
               },
               {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
                 "exitCode": 1,
                 "stderr": "error: could not revert aaaaaaa... x\n"
               },
@@ -887,6 +1031,35 @@
                   "rev-parse",
                   "--show-toplevel"
                 ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--no-renames",
+                  "--",
+                  "a",
+                  "b"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames",
+                  "--",
+                  "a",
+                  "b"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
               },
               {
                 "argv": [
@@ -957,6 +1130,12 @@
                 "stdout": ""
               },
               {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
                 "exitCode": 1,
                 "stderr": "error: hook\n"
               },
@@ -991,6 +1170,33 @@
                   "rev-parse",
                   "--show-toplevel"
                 ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--no-renames",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
               },
               {
                 "argv": [
@@ -1056,6 +1262,12 @@
                 "stdout": "/repo\n"
               },
               {
+                "stdout": ""
+              },
+              {
+                "stdout": ""
+              },
+              {
                 "exitCode": 128,
                 "stderr": "error: Your local changes to the following files would be overwritten by merge:\n\ta\nfatal: revert failed\n"
               }
@@ -1084,6 +1296,33 @@
               },
               {
                 "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--no-renames",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames",
+                  "--",
+                  "a"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
                   "revert",
                   "--no-edit",
                   "--no-commit",
@@ -1094,6 +1333,91 @@
             "fails": {
               "kind": "exit",
               "message": "error: Your local changes to the following files would be overwritten by merge:"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly refuses staged or unstaged changes to its paths",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "a\u0000b\u0000c\u0000"
+              },
+              {
+                "stdout": "/repo\n"
+              },
+              {
+                "stdout": "b\u0000"
+              },
+              {
+                "stdout": "a\u0000b\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--cached",
+                  "--no-renames",
+                  "--",
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--name-only",
+                  "-z",
+                  "--no-renames",
+                  "--",
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "env": {
+                  "GIT_LITERAL_PATHSPECS": "1"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "staged or unstaged changes to b, a; commit or stash them first"
             }
           },
           "platforms": [

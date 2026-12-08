@@ -180,7 +180,7 @@ exit 0.
 | `commit_only(paths, message, author)` | `commit [--author=<a>] -m <message> -- <paths>` with `GIT_LITERAL_PATHSPECS=1`, then HEAD's sha | — |
 | `revert(rev, &RevertOptions)` | `revert --no-edit [--no-commit] [-m <n>] <rev>` | — |
 | `revert_abort()`, `revert_quit()` | `revert --abort`, `revert --quit` | — |
-| `revert_only(rev, message, author)` | `commit_paths(rev)`, `revert --no-edit --no-commit <rev>`, `commit_only` on its paths | `None` when `rev` changes no file (a failure restores the paths) |
+| `revert_only(rev, message, author)` | `commit_paths(rev)`, `revert --no-edit --no-commit <rev>`, `commit_only` on its paths | `None` when `rev` changes no file; staged or unstaged changes to its paths are refused up front, a revert git refuses is left alone, and a conflict or failed commit restores the paths |
 | `config_set(key, value, scope)` | `config [scope] <key> <value>` | — |
 | `config_add(key, value, scope)` | `config [scope] --add <key> <value>` | — |
 | `config_unset_all(key, scope)` | `config [scope] --unset-all <key>` | `false` on exit 5 |
@@ -421,8 +421,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `commit_only` commits the paths given, read literally, and answers the new
 commit's sha; `revert_only` commits only the paths the reverted commit
-changed, puts them back as HEAD has them when it fails, and answers `None`
-for a commit that changed no file. `worktree_create`, `worktree_is_healthy`
+changed and answers `None` for a commit that changed no file. It refuses,
+changing nothing, when those paths have staged or unstaged changes; it
+leaves a revert git refuses alone, and puts the paths back as HEAD has them
+after a conflict or a failed commit. `worktree_create`, `worktree_is_healthy`
 and `worktree_discard` manage a worktree under a base directory read from the
 client's directory. `WorktreeAddOptions::hooks_path` sets the hooks folder
 for the add alone, so a detached add can run no hook.

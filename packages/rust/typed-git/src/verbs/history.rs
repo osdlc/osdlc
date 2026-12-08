@@ -1293,7 +1293,9 @@ fn rename_arg(
     }
 }
 
-fn diff_name_only(opts: &DiffNameOnlyOptions) -> Result<GitVerb<Vec<PathBuf>>, GitFailure> {
+pub(crate) fn diff_name_only(
+    opts: &DiffNameOnlyOptions,
+) -> Result<GitVerb<Vec<PathBuf>>, GitFailure> {
     let mut argv: Vec<OsString> = vec!["diff".into(), "--name-only".into(), "-z".into()];
     if opts.cached {
         argv.push("--cached".into());

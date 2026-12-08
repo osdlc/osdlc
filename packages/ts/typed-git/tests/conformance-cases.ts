@@ -2255,22 +2255,24 @@ sections['verb_write'] = {
     }),
     v('commitOnly of no paths is refused', 'commitOnly', [[], 'm']),
     v('revertOnly', 'revertOnly', [A, 'Revert it'], {
-      replies: [ok('a.txt\x00b\x00'), ok('/repo\n'), ok(), ok(), ok(`${B}\n`)],
+      replies: [ok('a.txt\x00b\x00'), ok('/repo\n'), ok(), ok(), ok(), ok(), ok(`${B}\n`)],
       platforms: UNIX,
     }),
     v('revertOnly with an author', 'revertOnly', [A, 'Revert it'], {
       options: { author: 'A <a@b>' },
-      replies: [ok('a\x00'), ok('/repo\n'), ok(), ok(), ok(`${B}\n`)],
+      replies: [ok('a\x00'), ok('/repo\n'), ok(), ok(), ok(), ok(), ok(`${B}\n`)],
       platforms: UNIX,
     }),
     v('revertOnly from a subdirectory commits at the top level', 'revertOnly', [A, 'Revert it'], {
-      replies: [ok('a\x00sub/b\x00'), ok('/top\n'), ok(), ok(), ok(`${B}\n`)],
+      replies: [ok('a\x00sub/b\x00'), ok('/top\n'), ok(), ok(), ok(), ok(), ok(`${B}\n`)],
       platforms: UNIX,
     }),
     v('revertOnly with no top level runs where it is', 'revertOnly', [A, 'Revert it'], {
       replies: [
         ok('a\x00'),
         exit(128, 'fatal: this operation must be run in a work tree\n'),
+        ok(),
+        ok(),
         ok(),
         ok(),
         ok(`${B}\n`),
@@ -2283,6 +2285,8 @@ sections['verb_write'] = {
       replies: [
         ok('a\x00b\x00'),
         ok('/repo\n'),
+        ok(),
+        ok(),
         exit(1, 'error: could not revert aaaaaaa... x\n'),
         ok(),
         ok('a\x00'),
@@ -2291,18 +2295,34 @@ sections['verb_write'] = {
       platforms: UNIX,
     }),
     v('revertOnly a commit failure cleans up and fails', 'revertOnly', [A, 'm'], {
-      replies: [ok('a\x00'), ok('/repo\n'), ok(), exit(1, 'error: hook\n'), ok(), ok(''), ok()],
+      replies: [
+        ok('a\x00'),
+        ok('/repo\n'),
+        ok(),
+        ok(),
+        ok(),
+        exit(1, 'error: hook\n'),
+        ok(),
+        ok(''),
+        ok(),
+      ],
       platforms: UNIX,
     }),
     v('revertOnly a refused revert leaves the tree alone', 'revertOnly', [A, 'm'], {
       replies: [
         ok('a\x00'),
         ok('/repo\n'),
+        ok(),
+        ok(),
         exit(
           128,
           'error: Your local changes to the following files would be overwritten by merge:\n\ta\nfatal: revert failed\n',
         ),
       ],
+      platforms: UNIX,
+    }),
+    v('revertOnly refuses staged or unstaged changes to its paths', 'revertOnly', [A, 'm'], {
+      replies: [ok('a\x00b\x00c\x00'), ok('/repo\n'), ok('b\x00'), ok('a\x00b\x00')],
       platforms: UNIX,
     }),
     dash('rev', 'revertOnly', ['-x', 'm']),

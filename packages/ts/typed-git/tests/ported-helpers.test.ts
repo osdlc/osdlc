@@ -13,6 +13,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import type { GitFailure } from '../src/failure.ts'
 import { PROBE_TIMEOUT_MS, probeGitVersion, runGitVersion } from '../src/git-version.ts'
 
 import {
@@ -243,20 +244,50 @@ describe('revertOnly', () => {
     expect(fx.git.repoState().reverting).toBe(false)
   })
 
-  test("a revert git refuses changes nothing, and the user's unstaged edit stays", async () => {
+  test('staged or unstaged changes to the paths are refused up front, and stay', async () => {
     for (const client of ['sync', 'async'] as const) {
-      const fx = fixture()
-      fx.commit('base', { 'a.md': 'one\n' })
-      const bad = fx.commit('bad', { 'a.md': 'two\n' })
-      writeFileSync(join(fx.dir, 'a.md'), 'my edit\n')
-      const run =
-        client === 'sync'
-          ? async () => fx.git.revertOnly(bad, 'Revert bad')
-          : () => asyncAt(fx.dir).revertOnly(bad, 'Revert bad')
-      await expect(run(), client).rejects.toThrow(FailureError)
-      expect(readFileSync(join(fx.dir, 'a.md'), 'utf8'), client).toBe('my edit\n')
-      expect(fx.git.resolveRef('HEAD'), client).toBe(bad)
+      for (const how of ['staged, conflicting', 'staged, clean', 'unstaged'] as const) {
+        const label = `${client}, ${how}`
+        const fx = fixture()
+        fx.commit('base', { 'a.md': 'one\n', 'b.md': 'b\n' })
+        const bad = fx.commit('bad', { 'a.md': 'two\n' })
+        // `staged, clean` stages a.md as it was before `bad`, which the
+        // revert would apply cleanly and fold into its commit.
+        writeFileSync(join(fx.dir, 'a.md'), how === 'staged, clean' ? 'one\n' : 'mine\n')
+        if (how !== 'unstaged') fx.git.add(['a.md'])
+        const before = fx.git.statusPorcelain()
+        const run =
+          client === 'sync'
+            ? async () => fx.git.revertOnly(bad, 'Revert bad')
+            : () => asyncAt(fx.dir).revertOnly(bad, 'Revert bad')
+        const failure = await run().then(
+          () => null,
+          (error: unknown) => (error as FailureError<GitFailure>).failure,
+        )
+        expect(failure, label).toMatchObject({
+          kind: 'exit',
+          message:
+            'typed-git: revertOnly: staged or unstaged changes to a.md; commit or stash them first',
+        })
+        expect(fx.git.resolveRef('HEAD'), label).toBe(bad)
+        expect(fx.git.statusPorcelain(), label).toEqual(before)
+        expect(fx.git.repoState().reverting, label).toBe(false)
+      }
     }
+  })
+
+  test('a revert git refuses before changing anything is left alone', async () => {
+    const fx = fixture()
+    fx.commit('base', { 'a.md': 'one\n', 'b.md': 'b\n' })
+    const bad = fx.commit('bad', { 'a.md': 'two\n' })
+    // An unmerged index elsewhere: git refuses the revert with exit 128.
+    const other = fx.commit('other', { 'b.md': 'b2\n' })
+    fx.git.raw(['checkout', '-q', '-b', 'side', `${other}~1`])
+    fx.commit('side', { 'b.md': 'side\n' })
+    fx.git.raw(['merge', '-q', other])
+    expect(() => fx.git.revertOnly(bad, 'Revert bad')).toThrow(FailureError)
+    expect(fx.git.repoState().merging).toBe(true)
+    expect(readFileSync(join(fx.dir, 'b.md'), 'utf8')).toContain('<<<<<<<')
   })
 
   test('from a subdirectory: commits the paths from the top level, and rolls back there', async () => {
