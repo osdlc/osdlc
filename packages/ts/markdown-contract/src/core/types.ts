@@ -339,7 +339,9 @@ export interface BlockSelect {
    * `["None"]`. When the block the leaf reads is a paragraph whose text, trimmed, without one
    * trailing `.`, trimmed again, equals one of the words read the same way, ignoring case, the
    * leaf is satisfied: no `structure/block-kind` and no data checks. The typed model reads it as
-   * an empty list or table. Any other paragraph is still `structure/block-kind`.
+   * an empty list or table. Any other paragraph is still `structure/block-kind`. An empty list,
+   * or a word that is empty once read this way (such as `' . '`), is a `ContractBuildError`
+   * (`contract/leaf-or-none`).
    */
   orNone?: true | string[]
 }

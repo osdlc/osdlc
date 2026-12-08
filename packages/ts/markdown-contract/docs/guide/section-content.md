@@ -197,7 +197,11 @@ section's first, or the anchored one) satisfies the leaf when it is a
 paragraph whose text, trimmed, with one trailing `.` removed and trimmed
 again, equals one of the words, compared without case. The words are read the
 same way, so `N/A.`, `N/A .` and `N/A` are one word. Inline markup is flattened first, so `*None.*`
-matches. The match is plain text, not a regular expression.
+matches. The match is plain text, not a regular expression. A word that is
+empty once read, such as `''` or `' . '`, would match an empty paragraph (an
+image alone in one), so it and an empty list of words throw
+`ContractBuildError` (`contract/leaf-or-none`); in YAML they are a load
+error.
 
 | Paragraph | `orNone: true` | `orNone: [N/A]` |
 | --- | --- | --- |

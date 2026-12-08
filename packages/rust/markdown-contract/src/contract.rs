@@ -190,7 +190,8 @@ pub struct LeafSpec {
     /// `orNone: true` is `["None"]`, and YAML takes it on list and table leaves only). When
     /// the block the leaf reads is a paragraph whose text, trimmed, without one trailing `.`,
     /// trimmed again, equals one of the words read the same way, ignoring case, the leaf is
-    /// satisfied with no `structure/block-kind` and no data checks.
+    /// satisfied with no `structure/block-kind` and no data checks. [`LeafSpec::or_none`]
+    /// and the YAML loader refuse an empty list and a word that is empty once read so.
     pub or_none: Option<Vec<String>>,
 }
 
@@ -233,12 +234,31 @@ impl LeafSpec {
 
     /// This leaf, accepting a paragraph that says one of `words` in place of its list or
     /// table (see [`LeafSpec::or_none`]).
+    ///
+    /// # Panics
+    ///
+    /// When `words` is empty, or a word is empty once trimmed and its trailing `.` removed,
+    /// so it matches an empty paragraph (`contract/leaf-or-none`), as the TS builders throw
+    /// `ContractBuildError`.
     pub fn or_none<I, S>(mut self, words: I) -> Self
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
-        self.or_none = Some(words.into_iter().map(Into::into).collect());
+        let words: Vec<String> = words.into_iter().map(Into::into).collect();
+        assert!(
+            !words.is_empty(),
+            "contract/leaf-or-none: orNone needs at least one word"
+        );
+        if let Some(blank) = words
+            .iter()
+            .find(|w| crate::slots::select_key(w, '.').is_empty())
+        {
+            panic!(
+                "contract/leaf-or-none: orNone word \u{2018}{blank}\u{2019} is empty once trimmed and its trailing \u{2018}.\u{2019} removed, so it matches an empty paragraph"
+            );
+        }
+        self.or_none = Some(words);
         self
     }
 
@@ -751,6 +771,24 @@ mod tests {
             leaf.or_none,
             Some(vec!["None".to_string(), "N/A".to_string()])
         );
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-or-none")]
+    fn or_none_rejects_an_empty_list() {
+        let _ = LeafSpec::list().or_none(Vec::<String>::new());
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-or-none")]
+    fn or_none_rejects_an_empty_word() {
+        let _ = LeafSpec::list().or_none([""]);
+    }
+
+    #[test]
+    #[should_panic(expected = "contract/leaf-or-none")]
+    fn or_none_rejects_a_word_that_is_only_a_dot() {
+        let _ = LeafSpec::table().or_none(["None", " . "]);
     }
 
     #[test]

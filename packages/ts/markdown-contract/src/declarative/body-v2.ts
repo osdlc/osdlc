@@ -597,11 +597,20 @@ function readBlockSelect(cfg: Record<string, unknown>, path: string): BlockSelec
   return select
 }
 
-/** A leaf's `orNone`: `true`, or a non-empty list of words. */
+/**
+ * A leaf's `orNone`: `true`, or a non-empty list of words, none empty once read as an `orNone`
+ * word (see `selectKey`).
+ */
 function readOrNone(v: unknown, path: string): true | string[] {
   if (v === true) return true
   if (Array.isArray(v) && v.length > 0 && v.every((w) => typeof w === 'string')) {
-    return v as string[]
+    const words = v as string[]
+    if (words.some((w) => selectKey(w, '.') === '')) {
+      throw new DeclarativeError(
+        `${path}.orNone words must not be empty, nor only spaces and a '.'`,
+      )
+    }
+    return words
   }
   throw new DeclarativeError(`${path}.orNone must be true or a non-empty list of words`)
 }

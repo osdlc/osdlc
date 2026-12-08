@@ -730,7 +730,8 @@ fn label(map: &serde_yaml::Mapping, path: &str) -> Result<Option<String>, Declar
     }
 }
 
-/// A leaf's `orNone`: `true` (the word `None`) or a non-empty list of words.
+/// A leaf's `orNone`: `true` (the word `None`) or a non-empty list of words, none empty
+/// once read as an `orNone` word (see [`crate::slots::select_key`]).
 fn or_none(map: &serde_yaml::Mapping, path: &str) -> Result<Option<Vec<String>>, DeclarativeError> {
     let Some(v) = map.get("orNone") else {
         return Ok(None);
@@ -739,6 +740,15 @@ fn or_none(map: &serde_yaml::Mapping, path: &str) -> Result<Option<Vec<String>>,
         return Ok(Some(vec!["None".to_string()]));
     }
     match strings(map, "orNone") {
+        Some(words)
+            if words
+                .iter()
+                .any(|w| crate::slots::select_key(w, '.').is_empty()) =>
+        {
+            Err(err(format!(
+                "{path}.orNone words must not be empty, nor only spaces and a '.'"
+            )))
+        }
         Some(words) if !words.is_empty() => Ok(Some(words)),
         _ => Err(err(format!(
             "{path}.orNone must be true or a non-empty list of words"
@@ -1206,6 +1216,15 @@ mod tests {
                     "sections:\n  - section: W\n    content:\n      list:\n        orNone: {bad}\n"
                 ))),
                 "body.sections[0].content.list.orNone must be true or a non-empty list of words",
+                "{bad}"
+            );
+        }
+        for bad in ["['']", "[' . ']", "[None, '.']"] {
+            assert_eq!(
+                msg(body(&format!(
+                    "sections:\n  - section: W\n    content:\n      list:\n        orNone: {bad}\n"
+                ))),
+                "body.sections[0].content.list.orNone words must not be empty, nor only spaces and a '.'",
                 "{bad}"
             );
         }

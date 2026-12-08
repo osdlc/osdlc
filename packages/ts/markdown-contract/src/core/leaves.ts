@@ -44,7 +44,8 @@ interface TableOptions {
  * @param s.label See {@link BlockSelect.label}.
  * @param s.orNone See {@link BlockSelect.orNone}. The typed model reads the paragraph as a table
  *   with the leaf's columns and no rows.
- * @throws {ContractBuildError} When `label` is empty once read (`contract/leaf-label`).
+ * @throws {ContractBuildError} When `label` is empty once read (`contract/leaf-label`), or
+ *   `orNone` is an empty list or has a word that is empty once read (`contract/leaf-or-none`).
  */
 export function table<const Cols extends string = string>(
   s: TableOptions & BlockSelect & { columns: Cols[]; cells?: undefined },
@@ -83,7 +84,8 @@ interface ListOptions {
  * @param s.label See {@link BlockSelect.label}.
  * @param s.orNone See {@link BlockSelect.orNone}. The typed model reads the paragraph as a list
  *   with no items.
- * @throws {ContractBuildError} When `label` is empty once read (`contract/leaf-label`).
+ * @throws {ContractBuildError} When `label` is empty once read (`contract/leaf-label`), or
+ *   `orNone` is an empty list or has a word that is empty once read (`contract/leaf-or-none`).
  */
 export function list<I extends z.core.$ZodType>(
   s: ListOptions & BlockSelect & { everyItem: I },
@@ -133,6 +135,18 @@ function leaf(
       'contract/leaf-label',
       `leaf label ‘${label}’ is empty once trimmed and its trailing ‘:’ removed, so it matches no paragraph`,
     )
+  }
+  if (Array.isArray(orNone)) {
+    if (orNone.length === 0) {
+      throw new ContractBuildError('contract/leaf-or-none', 'orNone needs at least one word')
+    }
+    const blank = orNone.find((w) => selectKey(w, '.') === '')
+    if (blank !== undefined) {
+      throw new ContractBuildError(
+        'contract/leaf-or-none',
+        `orNone word ‘${blank}’ is empty once trimmed and its trailing ‘.’ removed, so it matches an empty paragraph`,
+      )
+    }
   }
   return {
     kind,

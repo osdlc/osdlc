@@ -492,6 +492,11 @@ describe('compileBodyV2 — the remaining leaves', () => {
     expect(() =>
       build({ sections: [{ section: 'S', content: { table: { columns: ['A'], orNone: 'x' } } }] }),
     ).toThrow(/content\.table\.orNone must be true or a non-empty list of words/)
+    for (const bad of [[''], [' . '], ['None', '.']]) {
+      expect(() =>
+        build({ sections: [{ section: 'S', content: { list: { orNone: bad } } }] }),
+      ).toThrow(/content\.list\.orNone words must not be empty, nor only spaces and a '\.'/)
+    }
   })
 
   it('label on table, list and code leaves, and its type check', () => {

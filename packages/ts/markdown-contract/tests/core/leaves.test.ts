@@ -61,4 +61,20 @@ describe('label and orNone sit on the LeafSpec, not on config', () => {
       }
     }
   })
+
+  test('an empty orNone list, or a word that is empty once read, throws contract/leaf-or-none', () => {
+    for (const make of [
+      () => list({ orNone: [] }),
+      () => list({ orNone: [''] }),
+      () => table({ columns: ['A'], orNone: ['None', ' . '] }),
+    ]) {
+      expect(make).toThrow(ContractBuildError)
+      try {
+        make()
+      } catch (e) {
+        expect((e as ContractBuildError).id).toBe('contract/leaf-or-none')
+      }
+    }
+    expect(list({ orNone: ['N/A.'] }).orNone).toEqual(['N/A.'])
+  })
 })

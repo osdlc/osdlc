@@ -229,7 +229,10 @@ reads it as a list with no items or a table with no rows. `orNone: true`
 accepts `None`; a list of words replaces it. The paragraph's text is trimmed,
 loses one trailing `.`, is trimmed again and is compared without case, so
 `None .` counts too. Any other paragraph is
-still `structure/block-kind`.
+still `structure/block-kind`. An empty list of words, or a word that is empty
+once read this way, such as `''` or `' . '`, would match an empty paragraph
+(an image alone in one has the text `''`), so it throws `ContractBuildError`
+with the id `contract/leaf-or-none`, and in YAML it is a load error.
 
 ```ts
 const waivers = contract({
