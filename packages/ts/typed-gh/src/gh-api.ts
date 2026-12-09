@@ -15,7 +15,7 @@ import { CommandFailed, type CommandResult } from '@osdlc/command-seam'
 import { FailureError } from '@osdlc/result'
 
 import { classifyGhFailure, type Thing } from './failure.ts'
-import { noSuch, type GhTarget, type GhVerb, checkTarget, hostOf } from './verbs.ts'
+import { noSuch, type GhSteps, type GhTarget, type GhVerb, checkTarget, hostOf } from './verbs.ts'
 
 /**
  * The repository a call is about, and the host to send it to: `undefined`
@@ -28,8 +28,16 @@ export interface Place {
 }
 
 /** `{ GH_HOST }` for a place with a host. `gh api` sends the request there. */
-function hostEnv(host: string | undefined): Record<string, string> | undefined {
+export function hostEnv(host: string | undefined): Record<string, string> | undefined {
   return host === undefined ? undefined : { GH_HOST: host }
+}
+
+/** A {@link GhSteps} that runs `run`'s generator. */
+export function steps<T>(
+  readOnly: boolean,
+  run: () => Generator<GhVerb<unknown>, T, unknown>,
+): GhSteps<T> {
+  return { readOnly, steps: run }
 }
 
 /** Run `verb` as one step of a {@link GhSteps}, and get its parsed value back. */
@@ -104,6 +112,35 @@ function jsonOf(r: CommandResult): Record<string, unknown> | null {
       : null
   } catch {
     return null
+  }
+}
+
+/** One page of a GraphQL connection: its nodes, and the cursor of the next page or null. */
+export type Page = { nodes: unknown[]; next: string | null }
+
+/**
+ * Up to `want` nodes that `accept` takes, in order, read from the connection
+ * `page(first, after)` asks for. A page asks for the nodes still wanted, at
+ * most 100. When `filters` says `accept` drops nodes, each page after the
+ * first asks for twice as many as the one before, up to 100.
+ */
+export function* pages(
+  want: number,
+  page: (first: number, after: string | undefined) => GhVerb<Page | null>,
+  opts: { accept?: (node: unknown) => boolean; filters?: boolean } = {},
+): Generator<GhVerb<unknown>, unknown[], unknown> {
+  const rows: unknown[] = []
+  let after: string | undefined
+  let size = Math.min(100, want)
+  for (;;) {
+    const first = opts.filters === true ? size : Math.min(100, want - rows.length)
+    size = Math.min(100, size * 2)
+    const got = yield* ask(page(first, after))
+    for (const node of got!.nodes) {
+      if (rows.length < want && (opts.accept?.(node) ?? true)) rows.push(node)
+    }
+    if (rows.length >= want || got!.next === null) return rows
+    after = got!.next
   }
 }
 
@@ -257,9 +294,7 @@ export function field(node: unknown, key: string): Record<string, unknown> | nul
 }
 
 /** A connection's `nodes` and `pageInfo`, or null when it has no `nodes` array. */
-export function connection(
-  node: Record<string, unknown> | null,
-): { nodes: unknown[]; next: string | null } | null {
+export function connection(node: Record<string, unknown> | null): Page | null {
   if (node === null) return null
   const nodes = node['nodes']
   if (!Array.isArray(nodes)) return null

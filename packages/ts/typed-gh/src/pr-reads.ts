@@ -14,13 +14,23 @@
  * named, to ask gh which repository the clone is.
  */
 
-import { ask, connection, field, locate, query, searchValue, type Place } from './gh-api.ts'
+import {
+  ask,
+  connection,
+  field,
+  locate,
+  pages,
+  query,
+  searchValue,
+  steps,
+  type Page,
+  type Place,
+} from './gh-api.ts'
 import { parsePullRequest } from './parse.ts'
 import { parsePrUrl } from './repo.ts'
 import type { PullRequest } from './types.ts'
 import {
   checkLimit,
-  limited,
   notAFlag,
   PR_LIST_FIELDS,
   PR_REF_FIELDS,
@@ -163,11 +173,6 @@ function exported(pr: Record<string, unknown>, fields: readonly string[]): Recor
   return out
 }
 
-/** Build a {@link GhSteps}. */
-function steps<T>(run: () => Generator<GhVerb<unknown>, T, unknown>): GhSteps<T> {
-  return { readOnly: true, steps: run }
-}
-
 // ── prList ──────────────────────────────────────────────────────────────────
 
 /** GraphQL `states` for each `state` option, as gh's `pr list` sends them. */
@@ -201,11 +206,14 @@ function prQualifiers(
 /**
  * `prList`'s query, as gh's `pr list` sends it: through the repository's
  * `pullRequests`, newest first, or through GitHub search when there is a
- * `search` or an `author`.
+ * `search`, an `author` or a `headPrefix`. A `head` or `headPrefix` filters
+ * the rows on their head branch before they are cut to `limit`.
  *
  * `opts.repo` overrides the target's repo. With neither, gh is asked which
  * repository the clone is (one more gh run). The list is read 100 rows a
- * page, so a `limit` of 100 or more runs gh once per page.
+ * page, so a `limit` of 100 or more runs gh once per page. A head filter
+ * through search may take more runs, since it reads on past the rows it
+ * drops.
  *
  * Every field in `opts.fields` must be one {@link PR_FIELDS} lists, or it
  * throws `RangeError`. GitHub search answers at most 1000 rows, so a list
@@ -247,106 +255,123 @@ export function prList(
     head !== undefined ? name === head : headPrefix === undefined || name.startsWith(headPrefix)
 
   const where = locate(target, opts.repo)
-  return steps(function* () {
+  return steps(true, function* () {
     const at = yield* where()
     // One row past the limit says whether the list goes on.
     const want = limit + 1
-    const rows = searching
-      ? yield* searchRows(at, want, fields, {
-          // The caller's search is grouped so its `OR` cannot escape the
-          // qualifiers: GitHub search binds AND tighter than OR.
-          keywords: own === '' ? '' : `( ${own} )`,
-          qualifiers: prQualifiers(at, state, {
-            author: opts.author,
-            base: opts.base,
-            head: head ?? headPrefix,
-          }),
-        })
-      : yield* repositoryRows(at, want, fields, states, { base: opts.base, head })
+    // Search's `head:` matches more than the head asked for, so a search
+    // keeps reading until `want` rows pass the head filter.
+    const { rows, read } = searching
+      ? yield* searchRows(
+          at,
+          want,
+          fields,
+          {
+            // The caller's search is grouped so its `OR` cannot escape the
+            // qualifiers: GitHub search binds AND tighter than OR.
+            keywords: own === '' ? '' : `( ${own} )`,
+            qualifiers: prQualifiers(at, state, {
+              author: opts.author,
+              base: opts.base,
+              head: head ?? headPrefix,
+            }),
+          },
+          filtered ? keep : undefined,
+        )
+      : yield* repositoryRows(at, want, fields, states, { base: opts.base, head }, keep)
     const parsed = rows
       .map((row) => parsePullRequest(exported(row, fields)))
       .filter((pr): pr is PullRequest => pr !== null)
-    // A search stops at 1000 results, so 1000 rows may be a cut, not the end.
-    const result = limited(parsed, limit, searching ? SEARCH_RESULT_CAP : undefined)!
-    if (!filtered) return result
-    return { ...result, rows: result.rows.filter((pr) => keep(pr.headRefName)) }
+    return {
+      rows: parsed.slice(0, limit),
+      // A search stops at 1000 results, so 1000 rows read may be a cut, not the end.
+      truncated: parsed.length > limit || (searching && read >= SEARCH_RESULT_CAP),
+    }
   })
 }
 
-/** Each node once, by `number`, in order: a list read page by page can repeat a row. */
-function adder(rows: Record<string, unknown>[]): (nodes: readonly unknown[], want: number) => void {
+/** Pull request nodes, and how many nodes were read to find them. */
+interface PrRows {
+  rows: Record<string, unknown>[]
+  read: number
+}
+
+/**
+ * Up to `want` pull request nodes from the connection `page(first, after)`
+ * asks for, whose head branch `keep` takes when given. Each node once, by
+ * `number`, in order: a list read page by page can repeat a row. `wide` asks
+ * for full pages, for a `keep` that drops many rows.
+ */
+function* prRows(
+  want: number,
+  page: (first: number, after: string | undefined) => GhVerb<Page | null>,
+  keep: ((headRefName: string) => boolean) | undefined,
+  wide: boolean,
+): Generator<GhVerb<unknown>, PrRows, unknown> {
   const seen = new Set<number>()
-  return (nodes, want) => {
-    for (const n of nodes) {
-      const node = record(n)
-      // A search node that is not a pull request comes back empty.
-      if (node === null || typeof node['number'] !== 'number' || rows.length >= want) continue
-      if (seen.has(node['number'] as number)) continue
-      seen.add(node['number'] as number)
-      rows.push(node)
+  let read = 0
+  const accept = (n: unknown): boolean => {
+    read += 1
+    const node = record(n)
+    // A search node that is not a pull request comes back empty.
+    if (node === null || typeof node['number'] !== 'number' || seen.has(node['number'])) {
+      return false
     }
+    if (keep !== undefined && !keep(String(node['headRefName']))) return false
+    seen.add(node['number'])
+    return true
   }
+  const rows = yield* pages(want, page, { accept, filters: wide })
+  return { rows: rows as Record<string, unknown>[], read }
 }
 
 /** Up to `want` pull requests from the repository's `pullRequests`, newest first. */
-function* repositoryRows(
+function repositoryRows(
   at: Place,
   want: number,
   fields: readonly string[],
   states: string,
   filters: { base?: string | undefined; head?: string | undefined },
-): Generator<GhVerb<unknown>, Record<string, unknown>[], unknown> {
+  keep: (headRefName: string) => boolean,
+): Generator<GhVerb<unknown>, PrRows, unknown> {
   const document = `query PullRequestList($owner:String!,$name:String!,$first:Int!,$after:String,$base:String,$head:String){repository(owner:$owner,name:$name){pullRequests(states:${states},baseRefName:$base,headRefName:$head,first:$first,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){nodes{${selection(fields)}} ${PAGE_INFO}}}}`
-  const rows: Record<string, unknown>[] = []
-  const add = adder(rows)
-  let after: string | undefined
-  for (;;) {
-    const page = yield* ask(
+  // `headRefName` filters exactly already; `keep` checks the answer again.
+  return prRows(
+    want,
+    (first, after) =>
       query(
         document,
-        {
-          owner: at.owner,
-          name: at.name,
-          first: Math.min(100, want - rows.length),
-          after,
-          base: filters.base,
-          head: filters.head,
-        },
+        { owner: at.owner, name: at.name, first, after, base: filters.base, head: filters.head },
         at.host,
         (data) => connection(field(field(data, 'repository'), 'pullRequests')),
       ),
-    )
-    add(page!.nodes, want)
-    if (rows.length >= want || page!.next === null) return rows
-    after = page!.next
-  }
+    filters.head === undefined ? undefined : keep,
+    false,
+  )
 }
 
-/** Up to `want` pull requests GitHub search finds for `keywords` and `qualifiers`. */
-function* searchRows(
+/**
+ * Up to `want` pull requests GitHub search finds for `keywords` and
+ * `qualifiers`, whose head branch `keep` takes when given.
+ */
+function searchRows(
   at: Place,
   want: number,
   fields: readonly string[],
   q: { keywords: string; qualifiers: string },
-): Generator<GhVerb<unknown>, Record<string, unknown>[], unknown> {
+  keep?: (headRefName: string) => boolean,
+): Generator<GhVerb<unknown>, PrRows, unknown> {
   const document = `query PullRequestSearch($q:String!,$first:Int!,$after:String){search(query:$q,type:ISSUE,first:$first,after:$after){nodes{...on PullRequest{${selection(fields)}}} ${PAGE_INFO}}}`
   const text = q.keywords === '' ? q.qualifiers : `${q.keywords} ${q.qualifiers}`
-  const rows: Record<string, unknown>[] = []
-  const add = adder(rows)
-  let after: string | undefined
-  for (;;) {
-    const page = yield* ask(
-      query(
-        document,
-        { q: text, first: Math.min(100, want - rows.length), after },
-        at.host,
-        (data) => connection(field(data, 'search')),
+  return prRows(
+    want,
+    (first, after) =>
+      query(document, { q: text, first, after }, at.host, (data) =>
+        connection(field(data, 'search')),
       ),
-    )
-    add(page!.nodes, want)
-    if (rows.length >= want || page!.next === null) return rows
-    after = page!.next
-  }
+    keep,
+    keep !== undefined,
+  )
 }
 
 // ── prView ──────────────────────────────────────────────────────────────────
@@ -381,7 +406,7 @@ export function prView(
   const number = typeof ref === 'number' ? ref : digits !== null ? Number(digits[1]) : null
 
   const where = locate(target)
-  return steps(function* () {
+  return steps(true, function* () {
     let at: Place
     let node: Record<string, unknown> | null
     if (url !== null) {

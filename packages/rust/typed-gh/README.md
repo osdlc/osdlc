@@ -157,16 +157,21 @@ answer the same on every release tested.
 
 A call through `gh api` sends the host in `GH_HOST`, not `--hostname`, which
 refuses a host with a port in every release. A `pr` or `repo` command names it
-in `--repo`, or in `GH_HOST` when no repository is named. `Verb::env` holds the variables a call sets, and
-`Verb::command_line` shows them first.
+in `--repo`, or in `GH_HOST` when no repository is named. `Verb::env` holds the
+variables a call sets, and `Verb::command_line` shows them first.
 
 ## When a program decides something from a read
 
 - Name the repository and the host: `with_repo` and `with_hostname`. A call
   about a repository is refused without `with_repo`. With no host, gh asks
   `GH_HOST`, else its default host, whatever host the clone is on. A host may
-  carry a port. `repo_view`
-  gives the clone's repository and its host.
+  carry a port. `repo_view` gives the clone's repository and its host.
+- Write the branch into an `api` endpoint. `{owner}` and `{repo}` are filled
+  from the target, but `{branch}`, and gh's older `:owner`, `:repo` and
+  `:branch`, are refused: gh would fill them from the clone.
+- A paged GraphQL query pages one connection. A nested one, inside a list,
+  must fit in one page. The read fails and names it when the last page shows
+  it cut short; a cut on an earlier page is not seen.
 - Bind the runner to an absolute path to gh
   (`command_seam::which_absolute`) when the working directory is a checkout of
   content you do not trust: `SpawnRunner::new("gh")` searches `PATH` from that

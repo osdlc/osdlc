@@ -30,7 +30,11 @@ export function noSuch(thing: Thing): (r: CommandResult) => boolean {
 /** One `gh` invocation: what to run, and how to read what came back. */
 export interface GhVerb<T> {
   argv: string[]
-  /** True for every mutation, `prDiff` and `rawChecked`: throw on a non-zero exit instead of parsing. */
+  /**
+   * Throw on a non-zero exit instead of parsing. True for `prDiff`,
+   * `rawChecked` and a mutation, unless the mutation's `absent` takes some
+   * failures as answers (as `createLabel`'s create does an existing label).
+   */
   checked: boolean
   /**
    * True when the call only reads and changes nothing on GitHub. Every query
@@ -222,14 +226,29 @@ export const NO_COLOUR_ENV: Readonly<Record<string, string | undefined>> = {
 }
 
 /**
+ * A placeholder gh fills from the clone: `{owner}`, `{repo}` or `{branch}`,
+ * or the older `:owner`, `:repo` or `:branch` where no letter, digit or `_`
+ * follows.
+ */
+const GH_PLACEHOLDER = /\{(?:owner|repo|branch)\}|:(?:owner|repo|branch)(?![A-Za-z0-9_])/
+
+/**
  * `endpoint` with `{owner}` and `{repo}` filled from the target. With no
- * target repo they are left for gh to fill from the clone.
+ * target repo they are left for gh to fill from the clone. With one, any
+ * placeholder gh would still fill from the clone throws `RangeError`.
  */
 function fillRepo(endpoint: string, target: GhTarget | undefined): string {
   checkTarget(target)
   if (target?.repo === undefined) return endpoint
   const [owner, name] = target.repo.split('/') as [string, string]
-  return endpoint.replaceAll('{owner}', owner).replaceAll('{repo}', name)
+  const filled = endpoint.replaceAll('{owner}', owner).replaceAll('{repo}', name)
+  const left = GH_PLACEHOLDER.exec(filled)?.[0]
+  if (left !== undefined) {
+    throw new RangeError(
+      `api endpoint: gh would fill ${left} from the clone, not from ${target.repo}; write its value into the endpoint`,
+    )
+  }
+  return filled
 }
 
 /**
@@ -306,9 +325,7 @@ export function checkLimit(limit: number): void {
 /**
  * The most results GitHub search returns for one query. A call that goes
  * through search and gets this many rows may have been cut off by search,
- * whatever the `limit`. gh uses search for `pr list` with a non-empty
- * `--search` or with `--author`, for `issue list` with `--label`, and for
- * `search prs`.
+ * whatever the `limit`.
  */
 export const SEARCH_RESULT_CAP = 1000
 
@@ -376,8 +393,9 @@ export interface PrListOptions {
   /** Exact base branch filter (gh-side). */
   base?: string | undefined
   /**
-   * Head branch filter, exact: `task/foo` does not match `task/foo-2`. Passed
-   * as gh's `--head`, and the rows are filtered again on `headRefName`. Two
+   * Head branch filter, exact: `task/foo` does not match `task/foo-2`. Sent
+   * as the `headRefName` of the list, or as a `head:` qualifier when the list
+   * goes through search, and the rows are filtered again on `headRefName`. Two
    * forks can share a branch name. Ask for `headRepositoryOwner` to tell them
    * apart; it parses to {@link PullRequest.headRepositoryOwner}.
    */
@@ -385,15 +403,15 @@ export interface PrListOptions {
   /**
    * Every PR whose head branch starts with this prefix, such as `task/`.
    *
-   * Sent as a `head:<prefix>` term of a GitHub search, with any `search`
-   * grouped after it in parentheses, so an `OR` there cannot escape the
-   * prefix. The rows are filtered again on `headRefName`, since GitHub's
-   * `head:` match ignores case and git branch names do not.
+   * Sent as a `head:<prefix>` qualifier of a GitHub search, with any `search`
+   * grouped in parentheses ahead of it, so an `OR` there cannot escape the
+   * prefix. The rows are filtered again on `headRefName` as they are read,
+   * since GitHub's `head:` match ignores case and git branch names do not.
    *
    * Going through search brings search's limits: a short index lag after a
    * push, the search rate limit, and at most 1000 results, so a `limit` over
-   * 999 throws `RangeError`. `truncated` counts the rows gh returned before
-   * the case filter, so it can be true with fewer than `limit` rows.
+   * 999 throws `RangeError`. `truncated` is true when more than `limit` rows
+   * match, or when search's 1000 results were read.
    *
    * Passing it with `head` throws `RangeError`, as does an empty prefix or
    * one holding whitespace, `"`, `(` or `)`, which GitHub search would read
@@ -472,8 +490,8 @@ export interface ApiOptions {
    * fails after some pages, gh 2.45 and later leaves REST array output
    * unfinished, so `body` is null and `malformed` is true. gh asks for 100
    * rows a page when the endpoint names no `per_page`.
-   * Cannot be combined with `etag` or `includeHeaders`, because with `-i` gh
-   * prints a header block per page. `status` is made up from the exit code, as
+   * With a non-empty `etag` or `includeHeaders: true` it throws `RangeError`,
+   * because with `-i` gh prints a header block per page. `status` is made up from the exit code, as
    * without `-i`.
    */
   paginate?: boolean | undefined
@@ -482,10 +500,14 @@ export interface ApiOptions {
 /**
  * `gh api [-i] [-H If-None-Match: …] <endpoint>`: a GET against the REST API. `{owner}` and
  * `{repo}` placeholders in the endpoint are filled from the target's repo, or by gh from the
- * cwd's repo when the target names none. gh fills `{branch}` from the cwd's checked-out branch
- * whatever the target, so it reads the working directory even on a client built from `repo`.
- * Unchecked. Failure is a value (`ok: false`), so a caller can tell a 304
- * from an outage.
+ * cwd's repo when the target names none. Unchecked. Failure is a value (`ok: false`), so a
+ * caller can tell a 304 from an outage.
+ *
+ * Throws `RangeError` before gh runs for a target whose repo is not `owner/name` or whose host
+ * is not a bare host, for an endpoint that starts with `-`, for `paginate` with a non-empty
+ * `etag` or `includeHeaders: true`, and, with a target repo, for a placeholder gh would still
+ * fill from the cwd's clone: `{branch}`, or gh's older `:owner`, `:repo` and `:branch`. Write
+ * the branch into the endpoint.
  */
 export function api(
   endpoint: string,
