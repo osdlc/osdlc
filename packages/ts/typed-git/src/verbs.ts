@@ -348,7 +348,7 @@ function nulFields(r: CommandResult): string[] {
 function nameStatusEntries(r: CommandResult): DiffEntry[] {
   const fields = nulFields(r)
   const out: DiffEntry[] = []
-  for (let i = 0; i < fields.length; ) {
+  for (let i = 0; i < fields.length;) {
     const status = fields[i]!
     // R/C carry a similarity score and both paths; the destination is at +2.
     const renamed = status.startsWith('R') || status.startsWith('C')

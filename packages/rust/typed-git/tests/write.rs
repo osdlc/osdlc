@@ -563,7 +563,8 @@ fn revert_only_counts_an_intent_to_add_entry_and_a_hidden_submodule_commit_as_st
     // revert "nothing to commit" but for `--allow-empty`.
     git.commit(&CommitMessage::subject("bump sub"), &CommitOptions::new())
         .unwrap();
-    git.config_set("diff.ignoreSubmodules", "all", None).unwrap();
+    git.config_set("diff.ignoreSubmodules", "all", None)
+        .unwrap();
     let bump = git.resolve_ref("HEAD").unwrap().unwrap();
     let sha = git.revert_only(&bump, "Undo", None).unwrap();
     assert_eq!(git.resolve_ref("HEAD").unwrap(), sha);
