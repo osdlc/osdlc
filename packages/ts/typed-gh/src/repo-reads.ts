@@ -15,6 +15,7 @@ import {
   field,
   hostEnv,
   locate,
+  pages,
   query,
   rest,
   searchValue,
@@ -41,24 +42,6 @@ import {
   type RepoListOptions,
   type SearchPrsOptions,
 } from './verbs.ts'
-
-/** The nodes of each page, in order, up to `want`. */
-function* pages(
-  want: number,
-  page: (
-    first: number,
-    after: string | undefined,
-  ) => GhVerb<{ nodes: unknown[]; next: string | null } | null>,
-): Generator<GhVerb<unknown>, unknown[], unknown> {
-  const rows: unknown[] = []
-  let after: string | undefined
-  for (;;) {
-    const got = yield* ask(page(Math.min(100, want - rows.length), after))
-    rows.push(...got!.nodes.slice(0, want - rows.length))
-    if (rows.length >= want || got!.next === null) return rows
-    after = got!.next
-  }
-}
 
 // ── repositories ────────────────────────────────────────────────────────────
 

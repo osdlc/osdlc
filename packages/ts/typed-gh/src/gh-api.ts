@@ -115,6 +115,32 @@ function jsonOf(r: CommandResult): Record<string, unknown> | null {
   }
 }
 
+/** One page of a GraphQL connection, as {@link connection} reads it. */
+export type Page = { nodes: unknown[]; next: string | null }
+
+/**
+ * Up to `want` nodes that `accept` takes, in order, read from the connection
+ * `page(first, after)` asks for. A page asks for the nodes still wanted, at
+ * most 100, or always 100 when `filters` says `accept` drops nodes.
+ */
+export function* pages(
+  want: number,
+  page: (first: number, after: string | undefined) => GhVerb<Page | null>,
+  opts: { accept?: (node: unknown) => boolean; filters?: boolean } = {},
+): Generator<GhVerb<unknown>, unknown[], unknown> {
+  const rows: unknown[] = []
+  let after: string | undefined
+  for (;;) {
+    const first = opts.filters === true ? 100 : Math.min(100, want - rows.length)
+    const got = yield* ask(page(first, after))
+    for (const node of got!.nodes) {
+      if (rows.length < want && (opts.accept?.(node) ?? true)) rows.push(node)
+    }
+    if (rows.length >= want || got!.next === null) return rows
+    after = got!.next
+  }
+}
+
 /** A GraphQL variable: a string goes with `-f` as written, a number or boolean with `-F`. `undefined` is left out. */
 export type Variables = Record<string, string | number | boolean | undefined>
 

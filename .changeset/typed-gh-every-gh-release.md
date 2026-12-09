@@ -1,5 +1,5 @@
 ---
-'@osdlc/typed-gh': minor
+"@osdlc/typed-gh": minor
 ---
 
 Every call now works with gh 2.4.0 and later, and gives the same result on
@@ -49,7 +49,9 @@ write GraphQL answers. A test fake that answered `gh pr list`, `gh pr view`,
 `gh repo view`, `gh label` or `gh search prs` for these calls must answer
 their `gh api` calls instead, or use `fakeGitHub`.
 
-Fixed: `prList` with `head` or `headPrefix` filters the rows on the head
-branch before it cuts them to `limit`, so a search that also matched other
-branches no longer hides a matching PR. `runVerbAsync` stops a call of several
-runs when its signal aborts between two of them, with an `aborted` failure.
+Fixed: `prList` with `head` or `headPrefix` through search filters the rows on
+the head branch as it reads them, and reads on until `limit` rows pass, so
+newer PRs from other branches that search's `head:` also matched no longer hide
+a matching one. `runVerbAsync` starts no `gh` run once its signal has aborted:
+a call of several runs aborted between two of them rejects with an `aborted`
+failure.

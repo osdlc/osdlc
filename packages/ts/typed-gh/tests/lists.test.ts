@@ -68,16 +68,32 @@ describe('a list', () => {
     expect(gh.prList({ headPrefix: 'x-', limit: 2 }).truncated).toBe(true)
   })
 
-  test("an exact head through search is filtered before the cut, so search's wider match cannot hide it", () => {
-    // `head:fix` in search also matches `fix-a`, which is newer.
+  test("an exact head through search is filtered as it is read, so search's wider match cannot hide it", () => {
+    // `head:fix` in search also matches `fix-a` and `fix-b`, which are newer.
     const rows = [
-      prRow({ number: 2, headRefName: 'fix-a' }),
+      prRow({ number: 3, headRefName: 'fix-a' }),
+      prRow({ number: 2, headRefName: 'fix-b' }),
       prRow({ number: 1, headRefName: 'fix' }),
     ]
+    const { gh, github } = client({ prs: rows })
+    expect(gh.prList({ author: 'octocat', head: 'fix', limit: 1 })).toEqual({
+      rows: [expect.objectContaining({ number: 1 })],
+      truncated: false,
+    })
+    // A filtered read asks for full pages, not the one row still wanted.
+    expect(apiCalls(github).at(-1)?.variables['first']).toBe(100)
+  })
+
+  test('a head prefix through search reads past rows that do not start with it', () => {
+    const rows = [
+      prRow({ number: 3, headRefName: 'xa' }),
+      prRow({ number: 2, headRefName: 'xb' }),
+      prRow({ number: 1, headRefName: 'x-1' }),
+    ]
     const { gh } = client({ prs: rows })
-    const result = gh.prList({ author: 'octocat', head: 'fix', limit: 1 })
+    const result = gh.prList({ headPrefix: 'x-', limit: 1 })
     expect(result.rows.map((pr) => pr.number)).toEqual([1])
-    expect(result.truncated).toBe(true)
+    expect(result.truncated).toBe(false)
   })
 })
 

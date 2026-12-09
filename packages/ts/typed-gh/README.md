@@ -172,12 +172,12 @@ if (page.truncated) console.warn('more than 50 open PRs; raise the limit')
 `prList`, `issueList`, `labelList`, `repoList` and `searchPrs` all work this
 way. A `limit` that is not a positive integer throws `RangeError`.
 
-GitHub search returns at most 1000 results, whatever the `limit`. gh uses
-search for `searchPrs`, for `prList` with a non-empty `search` or an `author`,
-and for `issueList` with a `label`. Those report `truncated: true` when 1000
-rows come back: there may be more that search would not return. Narrow the
-query to see them. `searchPrs` asks gh for at most 1000 rows, since gh refuses
-a larger search limit.
+GitHub search returns at most 1000 results, whatever the `limit`. Search
+serves `searchPrs`, `prList` with a non-empty `search`, an `author` or a
+`headPrefix`, `issueList` with a `label`, and `repoList` with `archived` or
+`visibility: 'internal'`. Those report `truncated: true` when 1000 rows come
+back: there may be more that search would not return. Narrow the query to see
+them. `searchPrs` asks for at most 1000 rows.
 
 ## A repository without a clone
 
@@ -553,8 +553,8 @@ await gh.prUpdateBranch(42, 'rebase')
 These methods take `AsyncCallOptions`: `raw`, `rawChecked`, `prList`, `prView`, `prFind`,
 `openPrFor`, `prViewSettled`, `prBody`, `prActivity`, `api`, `graphql`, `labelList`, `issueList`,
 `issueView`, `repoList`, `repoView` and `searchPrs`. The options are `timeoutMs` and an `AbortSignal` in
-`signal`. `timeoutMs` caps each `gh` run. A call of several runs that is aborted between two runs
-starts no more, and rejects with an `aborted` failure.
+`signal`. `timeoutMs` caps each `gh` run. Once the signal aborts, no further `gh` run starts, so a
+call of several runs aborted between two of them rejects with an `aborted` failure.
 
 `api(endpoint, opts)` (on `Gh` and `AsyncGh`) is a REST GET through `gh api`.
 It never throws. The result is `{ ok, status, etag, body, message, malformed, stderr, error? }`.

@@ -197,6 +197,18 @@ describe('runVerbAsync', () => {
     expect(github.prs()[0]?.isDraft).toBe(true)
   })
 
+  test('a verb whose signal is already aborted never reaches the runner', async () => {
+    const { calls, runner } = spy(ok('[]'))
+    const controller = new AbortController()
+    controller.abort()
+    const failure = await runVerbAsync(issueList(), runner, {
+      cwd: '/repo',
+      signal: controller.signal,
+    }).catch((e: unknown) => (e as FailureError<GhFailure>).failure)
+    expect(failure?.kind).toBe('aborted')
+    expect(calls).toEqual([])
+  })
+
   test('rejects with the classified failure', async () => {
     const { runner } = spy({ exitCode: 1, stdout: '', stderr: 'boom' })
     await expect(runVerbAsync(repoList('acme', {}), runner, { cwd: '/repo' })).rejects.toThrow(

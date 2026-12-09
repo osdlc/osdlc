@@ -74,8 +74,9 @@ function runOne<T>(verb: GhVerb<T>, runner: CommandRunner, opts: RunVerbOptions)
 
 /**
  * {@link runVerb} for an `AsyncCommandRunner`. It rejects where `runVerb`
- * throws. An aborted `signal` stops the run in progress, and no later step
- * of a {@link GhSteps} runs.
+ * throws. An aborted `signal` stops the run in progress, and no later run
+ * starts: a verb or step whose signal is already aborted rejects with the
+ * `aborted` failure without reaching the runner.
  */
 export async function runVerbAsync<T>(
   call: GhCall<T>,
@@ -85,16 +86,11 @@ export async function runVerbAsync<T>(
   if (!isSteps(call)) return runOneAsync(call, runner, opts)
   const steps = call.steps()
   let step = steps.next()
-  while (step.done !== true) {
-    // A signal aborted between two runs would otherwise reach only a runner
-    // that honours it, and the next step may be a write.
-    if (opts.signal?.aborted === true) throw abortedBefore(step.value, runner)
-    step = steps.next(await runOneAsync(step.value, runner, opts))
-  }
+  while (step.done !== true) step = steps.next(await runOneAsync(step.value, runner, opts))
   return step.value
 }
 
-/** The classified `aborted` failure for a step the signal stopped before it ran. */
+/** The classified `aborted` failure for a run the signal stopped before it started. */
 function abortedBefore(verb: GhVerb<unknown>, runner: AsyncCommandRunner): unknown {
   const result = {
     exitCode: 1,
@@ -112,6 +108,9 @@ async function runOneAsync<T>(
   runner: AsyncCommandRunner,
   opts: RunVerbAsyncOptions,
 ): Promise<T> {
+  // An aborted signal would otherwise stop only a runner that honours it, and
+  // the run may be a write: the next step after an abort between two runs.
+  if (opts.signal?.aborted === true) throw abortedBefore(verb, runner)
   const run: AsyncCommandRunOptions = { cwd: opts.cwd }
   if (verb.input !== undefined) run.input = verb.input
   const env = verbEnv(verb)
