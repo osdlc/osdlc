@@ -14,6 +14,7 @@ import {
   CommandFailed,
   type AsyncCommandRunner,
   type AsyncCommandRunOptions,
+  type CommandResult,
   type CommandRunner,
   type CommandRunOptions,
 } from '@osdlc/command-seam'
@@ -74,18 +75,24 @@ function runOne<T>(verb: GhVerb<T>, runner: CommandRunner, opts: RunVerbOptions)
 
 /**
  * {@link runVerb} for an `AsyncCommandRunner`. It rejects where `runVerb`
- * throws. An aborted `signal` stops the run in progress. A step of a
- * {@link GhSteps} whose signal is already aborted rejects with the `aborted`
- * failure without reaching the runner, so no later step runs. A single verb
- * goes to the runner, which reports the abort, so a probe such as `api`
- * still answers with it rather than rejecting.
+ * throws. An aborted `signal` stops the run in progress, and no run starts
+ * once it has aborted: a step of a {@link GhSteps}, or a single verb, whose
+ * signal is already aborted rejects with the `aborted` failure without
+ * reaching the runner. A probe such as `api` answers with that failure
+ * instead, as it answers any failed run, rather than rejecting.
  */
 export async function runVerbAsync<T>(
   call: GhCall<T>,
   runner: AsyncCommandRunner,
   opts: RunVerbAsyncOptions,
 ): Promise<T> {
-  if (!isSteps(call)) return runOneAsync(call, runner, opts)
+  if (!isSteps(call)) {
+    if (opts.signal?.aborted === true) {
+      if (call.probe === true) return call.parse(ABORTED)
+      throw abortedBefore(call, runner)
+    }
+    return runOneAsync(call, runner, opts)
+  }
   const steps = call.steps()
   let step = steps.next()
   while (step.done !== true) {
@@ -97,17 +104,19 @@ export async function runVerbAsync<T>(
   return step.value
 }
 
-/** The classified `aborted` failure for a step the signal stopped before it started. */
+/** What a runner reports for a run its signal stopped: no exit, `reason: 'abort'`. */
+const ABORTED: CommandResult = {
+  exitCode: 1,
+  stdout: '',
+  stderr: '',
+  neverExited: true,
+  reason: 'abort',
+  error: 'The operation was aborted',
+}
+
+/** The classified `aborted` failure for a run the signal stopped before it started. */
 function abortedBefore(verb: GhVerb<unknown>, runner: AsyncCommandRunner): unknown {
-  const result = {
-    exitCode: 1,
-    stdout: '',
-    stderr: '',
-    neverExited: true,
-    reason: 'abort' as const,
-    error: 'The operation was aborted',
-  }
-  return ghFailureError(new CommandFailed(verb.argv, result, runner.binary))
+  return ghFailureError(new CommandFailed(verb.argv, ABORTED, runner.binary))
 }
 
 async function runOneAsync<T>(
