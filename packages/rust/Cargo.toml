@@ -94,7 +94,8 @@ signal-hook = { version = "0.4.1", default-features = false }
 sha2 = "0.10"
 # web-access compares tokens in constant time.
 subtle = "2.5"
-tempfile = "3"
+# typed-git's testing fixture keeps a directory with `TempDir::keep`, new in 3.20.
+tempfile = "3.20"
 # 2.0.17 is what saphyr-parser 0.0.11 needs. The workspace resolves one
 # thiserror 2.x, so the minimal-versions job needs every member to agree.
 thiserror = "2.0.17"
