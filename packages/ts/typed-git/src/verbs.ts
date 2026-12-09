@@ -17,7 +17,15 @@ import { normalize } from 'node:path'
 
 import { CommandFailed, notAnOption, runFailed, type CommandResult } from '@osdlc/command-seam'
 
-import { gitFailureError, thrownGitFailure, UnreadableLine, type GitFailure } from './failure.ts'
+import { FailureError } from '@osdlc/result'
+
+import {
+  describeGitFailure,
+  gitFailureError,
+  thrownGitFailure,
+  UnreadableLine,
+  type GitFailure,
+} from './failure.ts'
 import type { GitFeature } from './features.ts'
 
 /**
@@ -340,7 +348,7 @@ function nulFields(r: CommandResult): string[] {
 function nameStatusEntries(r: CommandResult): DiffEntry[] {
   const fields = nulFields(r)
   const out: DiffEntry[] = []
-  for (let i = 0; i < fields.length;) {
+  for (let i = 0; i < fields.length; ) {
     const status = fields[i]!
     // R/C carry a similarity score and both paths; the destination is at +2.
     const renamed = status.startsWith('R') || status.startsWith('C')
@@ -4811,6 +4819,18 @@ export const REVERT_ONLY_MARKERS = [
 export const REVERT_ONLY_INDEX: HasStagedChangesOptions = { allSubmodules: true, intentToAdd: true }
 
 /**
+ * The first of {@link REVERT_ONLY_MARKERS} that exists, given whether each
+ * does, in order (`present[i]` for `REVERT_ONLY_MARKERS[i]`); `undefined` when
+ * none does, so no operation is under way.
+ */
+export function underWayMarker(
+  present: readonly boolean[],
+): (typeof REVERT_ONLY_MARKERS)[number] | undefined {
+  const at = present.indexOf(true)
+  return at === -1 ? undefined : REVERT_ONLY_MARKERS[at]
+}
+
+/**
  * Throw `revertOnly`'s refusal of an operation under way, named by its
  * marker, one of {@link REVERT_ONLY_MARKERS}. An `exit` failure from `argv`,
  * the `rev-parse --git-path` that found it. The Rust twin's `revert_only`
@@ -4839,19 +4859,38 @@ export function refuseStaged(argv: string[]): never {
 }
 
 /**
- * Throw `revertOnly`'s report of a rollback that failed: `reset --merge HEAD`
- * (from `argv`) refused, so `revert --quit` was not run and the revert is
- * left for `git revert --abort`. That reruns the same reset, so the unstaged
- * changes the reset names, such as a hook's edit, must be put back first. The
- * message carries `original`, the failure that called for the rollback, and
- * `rollback`'s own.
+ * One step of `revertOnly` that failed, for its rollback report: the command
+ * and its message, as {@link describeGitFailure} gives them, then its real
+ * exit code unless the message is that code already (`git commit: exit 1`
+ * for a hook that printed nothing).
  */
-export function rollbackFailed(argv: string[], original: unknown, rollback: GitFailure): never {
-  const first = thrownGitFailure(original)?.message ?? String(original)
-  return stateFailure(
-    argv,
-    `typed-git: revertOnly: ${first}; the rollback failed too (${rollback.message}), so the revert is left in place: put back or stash the unstaged changes it names, then run git revert --abort`,
-  )
+function failedStep(failure: GitFailure): string {
+  const line = describeGitFailure(failure)
+  const code = failure.exitCode
+  return code === null || failure.message === `exit ${code}` ? line : `${line} (exit ${code})`
+}
+
+/**
+ * Throw `revertOnly`'s report of a rollback that failed: `reset --merge HEAD`
+ * failed with `rollback`, so `revert --quit` was not run and the revert is
+ * left for `git revert --abort`. That reruns the same reset, so the files the
+ * reset names, such as one a pre-commit hook edited, must be restored first
+ * (`git restore <path>`); `git stash` would clear the revert, and the abort
+ * would then fail. The failure thrown is `rollback` itself, with its own
+ * argv, kind and exit code, and a message that names both steps: `original`,
+ * the failure that called for the rollback, and the reset. The Rust twin's
+ * `roll_back_revert`.
+ */
+export function rollbackFailed(original: unknown, rollback: GitFailure): never {
+  const failed = thrownGitFailure(original)
+  const first = failed === null ? String(original) : failedStep(failed)
+  const failure: GitFailure = {
+    ...rollback,
+    message: `typed-git: revertOnly: ${first}; the rollback failed too: ${failedStep(rollback)}, so the revert is left in place: restore the files it names (git restore <path>), then run git revert --abort`,
+  }
+  const thrown = new FailureError(failure)
+  thrown.message = describeGitFailure(failure)
+  throw thrown
 }
 
 /** The call options with `GIT_LITERAL_PATHSPECS=1` added, so a path is never read as a glob. */

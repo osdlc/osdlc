@@ -1477,7 +1477,10 @@ export class Git {
    *
    * Then it runs `revert --no-edit --no-commit` and commits the whole index,
    * with no pathspec, so a path the revert follows through a later rename is
-   * committed too. git itself refuses, changing nothing, when a file the
+   * committed too. The commit passes `--allow-empty`: the staged check has
+   * already found the index differs from HEAD, and older git (2.34, for one)
+   * obeys `diff.ignoreSubmodules=all` in `commit` and calls a revert of a
+   * submodule commit alone "nothing to commit". git itself refuses, changing nothing, when a file the
    * revert would touch has unstaged changes (exit 128); that failure is
    * thrown and the tree is left alone. When the revert stops on a conflict
    * (exit 1) or the commit fails, it rolls back with `reset --merge HEAD`,
@@ -1486,7 +1489,10 @@ export class Git {
    * to other files, then `revert --quit`, and throws that failure. When the
    * reset itself fails, as it does over unstaged changes to a file the revert
    * changed (a pre-commit hook's edit), `revert --quit` is not run, and the
-   * failure thrown says the revert is left for `git revert --abort`.
+   * reset's failure is thrown (its real exit code, 128), with a message that
+   * names the step that failed first and the reset, and says to restore the
+   * files the reset names (`git restore <path>`) and then run
+   * `git revert --abort`. `git stash` is no way out: it clears the revert.
    */
   revertOnly(
     rev: string,
@@ -1495,13 +1501,9 @@ export class Git {
   ): string | null {
     const { author, ...call } = opts
     if (this.commitPaths(rev, call).length === 0) return null
-    const markers = this.gitPaths(v.REVERT_ONLY_MARKERS, call)
-    const under = markers.findIndex((path) => existsSync(path))
-    if (under !== -1) {
-      v.refuseUnderWay(
-        this.argv(v.gitPaths(v.REVERT_ONLY_MARKERS).argv, call),
-        v.REVERT_ONLY_MARKERS[under]!,
-      )
+    const marker = v.underWayMarker(this.gitPaths(v.REVERT_ONLY_MARKERS, call).map(existsSync))
+    if (marker !== undefined) {
+      v.refuseUnderWay(this.argv(v.gitPaths(v.REVERT_ONLY_MARKERS).argv, call), marker)
     }
     const index = { ...call, ...v.REVERT_ONLY_INDEX }
     if (this.hasStagedChanges(index)) {
@@ -1518,7 +1520,7 @@ export class Git {
       return null
     }
     try {
-      this.commit({ ...call, message, author })
+      this.commit({ ...call, message, author, allowEmpty: true })
     } catch (error) {
       this.rollBackRevert(error, call)
       throw error
@@ -1529,13 +1531,12 @@ export class Git {
   /**
    * Undo a stopped or uncommitted revert after `original` failed:
    * `reset --merge HEAD`, then `revert --quit`. When the reset fails, the
-   * revert is left for `git revert --abort` and `rollbackFailed` is
-   * thrown in place of `original`.
+   * revert is left for `git revert --abort` and `v.rollbackFailed` throws
+   * the reset's failure, naming `original` too, in place of `original`.
    */
   private rollBackRevert(original: unknown, call: GitSyncCallOptions): void {
     const reset = this.try.resetMerge('HEAD', call)
-    if (!reset.ok)
-      v.rollbackFailed(this.argv(v.resetMerge('HEAD').argv, call), original, reset.error)
+    if (!reset.ok) v.rollbackFailed(original, reset.error)
     this.try.revertQuit(call)
   }
 

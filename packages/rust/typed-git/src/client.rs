@@ -400,8 +400,9 @@ impl Git {
         Ok(prefix)
     }
 
-    /// `argv` after the client's prefix: what runs.
-    fn full_argv(&self, argv: &[OsString]) -> Result<Vec<OsString>, GitFailure> {
+    /// `argv` after the client's prefix: what runs, and what a composed
+    /// method's own refusal names, as the twin's `argv` does.
+    pub(crate) fn full_argv(&self, argv: &[OsString]) -> Result<Vec<OsString>, GitFailure> {
         let mut full = self.prefix()?;
         full.extend_from_slice(argv);
         Ok(full)

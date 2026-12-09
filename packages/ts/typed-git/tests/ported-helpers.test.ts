@@ -421,6 +421,34 @@ describe('revertOnly', () => {
     }
   })
 
+  test("a refusal names the bound client's whole argv", async () => {
+    const fx = fixture()
+    fx.commit('base', { 'a.md': 'one\n' })
+    const bad = fx.commit('bad', { 'a.md': 'two\n' })
+    const gitDir = join(fx.dir, '.git')
+    const binding = { gitDir, workTree: fx.dir, config: [['k.v', 'x']] as const }
+    const head = [`--git-dir=${gitDir}`, `--work-tree=${fx.dir}`, '-c', 'k.v=x']
+    const clients = {
+      sync: () => new Git(fx.dir, binding).revertOnly(bad, 'Revert'),
+      async: () =>
+        new AsyncGit(fx.dir, {
+          backend: cliBackend({ ...binding, env: { ...IDENTITY } }),
+        }).revertOnly(bad, 'Revert'),
+    }
+    for (const [client, run] of Object.entries(clients)) {
+      writeFileSync(join(fx.dir, 'new.md'), 'n\n')
+      fx.git.raw(['add', 'new.md'])
+      const staged = await failureOf((async () => run())())
+      expect(staged?.argv.slice(0, 5), client).toEqual([...head, 'diff'])
+      fx.git.raw(['rm', '-q', '--cached', 'new.md'])
+
+      mkdirSync(join(gitDir, 'sequencer'))
+      const underWay = await failureOf((async () => run())())
+      expect(underWay?.argv.slice(0, 5), client).toEqual([...head, 'rev-parse'])
+      rmSync(join(gitDir, 'sequencer'), { recursive: true })
+    }
+  })
+
   test('an intent-to-add entry, and a submodule commit config hides, count as staged', async () => {
     const sub = fixture()
     const first = sub.commit('s1', { 's.md': '1\n' })
@@ -450,7 +478,10 @@ describe('revertOnly', () => {
 
       // A revert of only a submodule commit is committed, not read as no
       // change. Committed as staged: `add --all` would unstage it under `all`.
+      // Under `diff.ignoreSubmodules=all`, git 2.34's `commit` would call the
+      // revert "nothing to commit" but for `--allow-empty`.
       fx.git.commit({ message: 'bump sub' })
+      fx.git.configSet('diff.ignoreSubmodules', 'all')
       const bump = fx.git.resolveRef('HEAD')!
       const sha = await revertOnly(client, fx, bump)
       expect(sha, client).toBe(fx.git.resolveRef('HEAD'))
@@ -463,8 +494,8 @@ describe('revertOnly', () => {
       const fx = fixture()
       fx.commit('base', { 'f.md': 'one\n' })
       const bad = fx.commit('bad', { 'f.md': 'two\n' })
-      // The hook rewrites the reverted file and fails: `MM f.md`, which
-      // `reset --merge` refuses.
+      // The hook rewrites the reverted file and fails, printing nothing:
+      // `MM f.md`, which `reset --merge` refuses.
       writeFileSync(
         join(fx.dir, '.git', 'hooks', 'pre-commit'),
         '#!/bin/sh\necho rewritten > f.md\nexit 1\n',
@@ -472,12 +503,16 @@ describe('revertOnly', () => {
       )
       const failure = await failureOf(revertOnly(client, fx, bad))
       expect(failure?.kind, client).toBe('exit')
-      expect(failure?.message, client).toContain('the rollback failed too')
-      expect(failure?.message, client).toContain('then run git revert --abort')
+      expect(failure?.message, client).toBe(
+        "typed-git: revertOnly: git commit: exit 1; the rollback failed too: git reset: error: Entry 'f.md' not uptodate. Cannot merge. (exit 128), so the revert is left in place: restore the files it names (git restore <path>), then run git revert --abort",
+      )
+      // The reset's own failure, with its real exit code.
+      expect(failure?.exitCode, client).toBe(128)
+      expect(failure?.argv.slice(-4), client).toEqual(['reset', '--merge', 'HEAD', '--'])
       expect(fx.git.repoState().reverting, client).toBe(true)
       expect(fx.git.statusPorcelain(), client).toEqual(['MM f.md'])
-      // As the message says: put the hook's edit back, then abort.
-      fx.git.raw(['checkout', '--', 'f.md'])
+      // As the message says: restore the file it names, then abort.
+      fx.git.raw(['restore', 'f.md'])
       fx.git.raw(['revert', '--abort'])
       expect(fx.git.statusPorcelain(), client).toEqual([])
       expect(fx.git.resolveRef('HEAD'), client).toBe(bad)

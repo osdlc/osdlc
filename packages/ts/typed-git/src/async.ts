@@ -44,9 +44,9 @@ import {
   rollbackFailed,
   REVERT_ONLY_INDEX,
   REVERT_ONLY_MARKERS,
+  underWayMarker,
   hasStagedChanges as hasStagedChangesVerb,
   gitPaths as gitPathsVerb,
-  resetMerge as resetMergeVerb,
   worktreeId,
   repoStateFrom,
   REPO_STATE_MARKERS,
@@ -1316,13 +1316,9 @@ export class AsyncGit {
     const { author, ...call } = opts
     if ((await this.commitPaths(rev, call)).length === 0) return null
     const markers = await this.gitPaths(REVERT_ONLY_MARKERS, call)
-    const found = await Promise.all(markers.map(exists))
-    const under = found.indexOf(true)
-    if (under !== -1) {
-      refuseUnderWay(
-        this.argv(gitPathsVerb(REVERT_ONLY_MARKERS).argv, call),
-        REVERT_ONLY_MARKERS[under]!,
-      )
+    const marker = underWayMarker(await Promise.all(markers.map(exists)))
+    if (marker !== undefined) {
+      refuseUnderWay(this.argv(gitPathsVerb(REVERT_ONLY_MARKERS).argv, call), marker)
     }
     const index = { ...call, ...REVERT_ONLY_INDEX }
     if (await this.hasStagedChanges(index)) {
@@ -1339,7 +1335,7 @@ export class AsyncGit {
       return null
     }
     try {
-      await this.commit({ ...call, message, author })
+      await this.commit({ ...call, message, author, allowEmpty: true })
     } catch (error) {
       await this.rollBackRevert(error, call)
       throw error
@@ -1350,8 +1346,7 @@ export class AsyncGit {
   /** `reset --merge HEAD`, then `revert --quit`, or a failed rollback. See `Git.rollBackRevert`. */
   private async rollBackRevert(original: unknown, call: GitCallOptions): Promise<void> {
     const reset = await this.try.resetMerge('HEAD', call)
-    if (!reset.ok)
-      rollbackFailed(this.argv(resetMergeVerb('HEAD').argv, call), original, reset.error)
+    if (!reset.ok) rollbackFailed(original, reset.error)
     await this.try.revertQuit(call)
   }
 

@@ -559,8 +559,11 @@ fn revert_only_counts_an_intent_to_add_entry_and_a_hidden_submodule_commit_as_st
 
     // A revert of only a submodule commit is committed, not read as no
     // change. Committed as staged: `add --all` would unstage it under `all`.
+    // Under `diff.ignoreSubmodules=all`, git 2.34's `commit` would call the
+    // revert "nothing to commit" but for `--allow-empty`.
     git.commit(&CommitMessage::subject("bump sub"), &CommitOptions::new())
         .unwrap();
+    git.config_set("diff.ignoreSubmodules", "all", None).unwrap();
     let bump = git.resolve_ref("HEAD").unwrap().unwrap();
     let sha = git.revert_only(&bump, "Undo", None).unwrap();
     assert_eq!(git.resolve_ref("HEAD").unwrap(), sha);
@@ -573,8 +576,8 @@ fn a_rollback_the_reset_refuses_is_reported_and_leaves_the_revert_for_abort() {
     let git = fx.git();
     fx.commit("base", &[("f.md", "one\n")]).unwrap();
     let bad = fx.commit("bad", &[("f.md", "two\n")]).unwrap();
-    // The hook rewrites the reverted file and fails: `MM f.md`, which
-    // `reset --merge` refuses.
+    // The hook rewrites the reverted file and fails, printing nothing:
+    // `MM f.md`, which `reset --merge` refuses.
     let hooks = fx.dir().join(".git/test-hooks");
     write(
         &hooks,
@@ -586,15 +589,16 @@ fn a_rollback_the_reset_refuses_is_reported_and_leaves_the_revert_for_abort() {
 
     let err = hooked.revert_only(&bad, "Undo", None).unwrap_err();
     assert_eq!(err.kind(), GitFailureKind::Exit);
-    assert!(err.message().contains("the rollback failed too"), "{err}");
-    assert!(
-        err.message().ends_with("then run git revert --abort"),
-        "{err}"
+    assert_eq!(
+        err.message(),
+        "typed-git: revert_only: git commit: exit 1; the rollback failed too: git reset: error: Entry 'f.md' not uptodate. Cannot merge. (exit 128), so the revert is left in place: restore the files it names (git restore <path>), then run git revert --abort"
     );
+    // The reset's own failure, with its real exit code.
+    assert_eq!(err.exit_code(), Some(128));
     assert!(fx.dir().join(".git/REVERT_HEAD").exists());
     assert_eq!(out(git, &["status", "--porcelain"]), "MM f.md\n");
-    // As the message says: put the hook's edit back, then abort.
-    git.raw_checked(["checkout", "--", "f.md"]).unwrap();
+    // As the message says: restore the file it names, then abort.
+    git.raw_checked(["restore", "f.md"]).unwrap();
     git.raw_checked(["revert", "--abort"]).unwrap();
     assert_eq!(out(git, &["status", "--porcelain"]), "");
     assert_eq!(git.resolve_ref("HEAD").unwrap(), Some(bad));

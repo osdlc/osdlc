@@ -259,6 +259,21 @@ fn revert_left_changes(failure: &GitFailure) -> bool {
     failure.exit_code() == Some(1)
 }
 
+/// One step of [`Git::revert_only`] that failed, for its rollback report:
+/// the command and its message, as [`GitFailure::describe`] gives them, then
+/// its real exit code unless the message is that code already
+/// (`git commit: exit 1` for a hook that printed nothing). The twin's
+/// `failedStep`.
+fn failed_step(failure: &GitFailure) -> String {
+    let line = failure.describe();
+    match failure.exit_code() {
+        Some(code) if failure.message() != format!("exit {code}") => {
+            format!("{line} (exit {code})")
+        }
+        _ => line,
+    }
+}
+
 /// The marker files of an operation git stopped part-way, which
 /// [`Git::revert_only`] refuses to start over: a merge, a cherry-pick, a
 /// revert, a rebase or `git am` (both under `rebase-apply`), and the
@@ -930,7 +945,14 @@ impl Git {
     /// `revert --quit`, and returns that failure. When the reset itself
     /// fails, as it does over unstaged changes to a file the revert changed
     /// (a pre-commit hook's edit), `revert --quit` is not run, and the
-    /// failure returned says the revert is left for `git revert --abort`.
+    /// reset's failure is returned (its real exit code, 128), with a message
+    /// that names the step that failed first and the reset, and says to
+    /// restore the files the reset names (`git restore <path>`) and then run
+    /// `git revert --abort`. `git stash` is no way out: it clears the revert.
+    /// The commit passes `--allow-empty`: the staged check has already found
+    /// the index differs from HEAD, and older git (2.34, for one) obeys
+    /// `diff.ignoreSubmodules=all` in `commit` and calls a revert of a
+    /// submodule commit alone "nothing to commit".
     ///
     /// # Errors
     /// A refused rev; an operation under way; anything staged; a failed
@@ -950,7 +972,7 @@ impl Git {
         let markers = self.git_paths(&REVERT_ONLY_MARKERS)?;
         if let Some(at) = markers.iter().position(|path| path.exists()) {
             return Err(state_failure(
-                &git_paths_verb("git_paths", &REVERT_ONLY_MARKERS)?.argv,
+                &self.full_argv(&git_paths_verb("git_paths", &REVERT_ONLY_MARKERS)?.argv)?,
                 &format!(
                     "typed-git: revert_only: {} exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first",
                     REVERT_ONLY_MARKERS[at]
@@ -962,7 +984,7 @@ impl Git {
             .intent_to_add(true);
         if self.has_staged_changes(&index)? {
             return Err(state_failure(
-                &has_staged_changes_verb(&index).argv,
+                &self.full_argv(&has_staged_changes_verb(&index).argv)?,
                 "typed-git: revert_only: changes are staged; commit or unstage them first",
             ));
         }
@@ -977,7 +999,10 @@ impl Git {
             self.revert_quit()?;
             return Ok(None);
         }
-        let opts = with_author(CommitOptions::new(), author);
+        // The staged check proved the index differs from HEAD; older git
+        // (2.34) obeys `diff.ignoreSubmodules=all` in `commit` and would call
+        // a submodule-only revert "nothing to commit".
+        let opts = with_author(CommitOptions::new().allow_empty(true), author);
         if let Err(failure) = self.commit(&CommitMessage::subject(message), &opts) {
             return Err(self.roll_back_revert(failure));
         }
@@ -989,20 +1014,21 @@ impl Git {
 
     /// Undoes a stopped or uncommitted revert after `original` failed:
     /// `reset --merge HEAD`, then `revert --quit`, and answers `original`.
-    /// When the reset fails, the revert is left for `git revert --abort`
-    /// (which reruns that reset, so the unstaged changes it names must be
-    /// put back first) and the answer is an `exit` failure that says so and
-    /// carries both messages. The twin's `rollbackFailed`.
+    /// When the reset fails, `revert --quit` is not run and the revert is
+    /// left for `git revert --abort`. That reruns the same reset, so the
+    /// files the reset names, such as one a pre-commit hook edited, must be
+    /// restored first (`git restore <path>`); `git stash` would clear the
+    /// revert, and the abort would then fail. The answer is then the reset's
+    /// own failure, with its argv, kind and real exit code, and a message
+    /// that names both steps. The twin's `rollbackFailed`.
     fn roll_back_revert(&self, original: GitFailure) -> GitFailure {
         if let Err(reset) = self.reset_merge("HEAD") {
-            return state_failure(
-                reset.argv(),
-                &format!(
-                    "typed-git: revert_only: {}; the rollback failed too ({}), so the revert is left in place: put back or stash the unstaged changes it names, then run git revert --abort",
-                    original.message(),
-                    reset.message()
-                ),
+            let message = format!(
+                "typed-git: revert_only: {}; the rollback failed too: {}, so the revert is left in place: restore the files it names (git restore <path>), then run git revert --abort",
+                failed_step(&original),
+                failed_step(&reset)
             );
+            return reset.with_message(message);
         }
         let _ = self.revert_quit();
         original
@@ -1423,7 +1449,7 @@ mod tests {
             ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
             (STAGED, CommandResult::exited(1)),
             (
-                "commit '--author=A <a@x>' -m undo",
+                "commit --allow-empty '--author=A <a@x>' -m undo",
                 CommandResult::exited(0),
             ),
             (
@@ -1518,7 +1544,7 @@ mod tests {
             ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
             (STAGED, CommandResult::exited(1)),
             (
-                "commit -m undo",
+                "commit --allow-empty -m undo",
                 CommandResult::exited(1).stdout("hook says no\n"),
             ),
             ("reset --merge HEAD --", CommandResult::exited(0)),
@@ -1556,7 +1582,8 @@ mod tests {
             (STAGED, CommandResult::exited(0)),
             ("revert --no-edit --no-commit abc", CommandResult::exited(0)),
             (STAGED, CommandResult::exited(1)),
-            ("commit -m undo", CommandResult::exited(1).stderr("error: hook\n")),
+            // A pre-commit hook that prints nothing.
+            ("commit --allow-empty -m undo", CommandResult::exited(1)),
             (
                 "reset --merge HEAD --",
                 CommandResult::exited(128).stderr(
@@ -1567,13 +1594,48 @@ mod tests {
         let g = Git::new("/repo").with_runner(runner.clone());
         let err = g.revert_only("abc", "undo", None).unwrap_err();
         assert_eq!(err.kind(), GitFailureKind::Exit);
-        assert!(err.message().contains("the rollback failed too"), "{err}");
-        assert!(
-            err.message().ends_with("then run git revert --abort"),
-            "{err}"
+        assert_eq!(
+            err.message(),
+            "typed-git: revert_only: git commit: exit 1; the rollback failed too: git reset: error: Entry 'f' not uptodate. Cannot merge. (exit 128), so the revert is left in place: restore the files it names (git restore <path>), then run git revert --abort"
         );
+        // The reset's own failure: its argv and its real exit code.
+        assert_eq!(err.exit_code(), Some(128));
+        assert_eq!(key_of(err.argv()), "reset --merge HEAD --");
         // No `revert --quit`: `git revert --abort` still has its state.
         assert_eq!(runner.calls().len(), 7);
+    }
+
+    #[test]
+    fn revert_only_refusals_name_the_bound_clients_whole_argv() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join(".git/sequencer")).unwrap();
+        for (under_way, verb) in [(true, MARKERS), (false, STAGED)] {
+            let markers = if under_way {
+                markers_in(tmp.path())
+            } else {
+                no_markers()
+            };
+            let runner = Arc::new(FakeRunner::from_fn(move |args, _| {
+                let key = key_of(args);
+                Some(if key.contains("diff-tree") {
+                    CommandResult::exited(0).stdout("a\0")
+                } else if key.contains("--git-path") {
+                    markers.clone()
+                } else {
+                    CommandResult::exited(1)
+                })
+            }));
+            let g = Git::new("/repo")
+                .with_git_dir("/g")
+                .with_work_tree("/w")
+                .with_config("k.v", "x")
+                .with_runner(runner);
+            let err = g.revert_only("abc", "undo", None).unwrap_err();
+            assert_eq!(
+                key_of(err.argv()),
+                format!("--git-dir=/g --work-tree=/w -c k.v=x {verb}")
+            );
+        }
     }
 
     #[test]

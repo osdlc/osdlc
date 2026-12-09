@@ -11,6 +11,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { REVERT_ONLY_MARKERS } from '../src/verbs.ts'
 import type { Reply } from './conformance.ts'
 
 export interface CaseInput {
@@ -53,11 +54,7 @@ const AUTH = exit(
 )
 const BAD_REV = exit(128, "fatal: bad revision 'nope'\n")
 /** `rev-parse --git-path` answering `revertOnly`'s markers, under `<root>/.git`. */
-const MARKERS = ok(
-  ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer']
-    .map((m) => `<root>/.git/${m}\n`)
-    .join(''),
-)
+const MARKERS = ok(REVERT_ONLY_MARKERS.map((m) => `<root>/.git/${m}\n`).join(''))
 
 const AMBIGUOUS = exit(
   128,
@@ -2364,7 +2361,8 @@ sections['verb_write'] = {
       'revertOnly',
       [A, 'm'],
       {
-        // A pre-commit hook rewrote `f` and failed: `MM f`, which the reset refuses.
+        // A pre-commit hook rewrote `f` and failed, printing nothing: `MM f`,
+        // which the reset refuses.
         fs: {},
         replies: [
           ok('f\x00'),
@@ -2372,7 +2370,7 @@ sections['verb_write'] = {
           ok(),
           ok(),
           exit(1),
-          exit(1, 'error: hook\n'),
+          exit(1),
           exit(
             128,
             "error: Entry 'f' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'HEAD'.\n",
@@ -2381,6 +2379,20 @@ sections['verb_write'] = {
         platforms: UNIX,
       },
     ),
+    v('revertOnly a conflict whose rollback git refuses names both steps', 'revertOnly', [A, 'm'], {
+      fs: {},
+      replies: [
+        ok('f\x00'),
+        MARKERS,
+        ok(),
+        exit(1, 'error: could not revert aaaaaaa... x\n'),
+        exit(
+          128,
+          "error: Entry 'f' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'HEAD'.\n",
+        ),
+      ],
+      platforms: UNIX,
+    }),
     v('revertOnly a revert git refuses leaves the tree alone', 'revertOnly', [A, 'm'], {
       // An unstaged edit to `b`, which the revert reaches through a rename.
       fs: {},

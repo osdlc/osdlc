@@ -567,6 +567,7 @@
               {
                 "argv": [
                   "commit",
+                  "--allow-empty",
                   "-m",
                   "Revert it"
                 ]
@@ -686,6 +687,7 @@
               {
                 "argv": [
                   "commit",
+                  "--allow-empty",
                   "--author=A <a@b>",
                   "-m",
                   "Revert it"
@@ -1323,6 +1325,7 @@
               {
                 "argv": [
                   "commit",
+                  "--allow-empty",
                   "-m",
                   "m"
                 ]
@@ -1378,7 +1381,7 @@
               },
               {
                 "exitCode": 1,
-                "stderr": "error: hook\n"
+                "stderr": ""
               },
               {
                 "exitCode": 128,
@@ -1450,6 +1453,7 @@
               {
                 "argv": [
                   "commit",
+                  "--allow-empty",
                   "-m",
                   "m"
                 ]
@@ -1465,7 +1469,105 @@
             ],
             "fails": {
               "kind": "exit",
-              "message": "error: hook; the rollback failed too (error: Entry 'f' not uptodate. Cannot merge.), so the revert is left in place: put back or stash the unstaged changes it names, then run git revert --abort"
+              "message": "git commit: exit 1; the rollback failed too: git reset: error: Entry 'f' not uptodate. Cannot merge. (exit 128), so the revert is left in place: restore the files it names (git restore <path>), then run git revert --abort"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "revertOnly a conflict whose rollback git refuses names both steps",
+          "input": {
+            "method": "revertOnly",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "m"
+            ],
+            "replies": [
+              {
+                "stdout": "f\u0000"
+              },
+              {
+                "stdout": "<root>/.git/MERGE_HEAD\n<root>/.git/CHERRY_PICK_HEAD\n<root>/.git/REVERT_HEAD\n<root>/.git/rebase-merge\n<root>/.git/rebase-apply\n<root>/.git/sequencer\n"
+              },
+              {
+                "stdout": ""
+              },
+              {
+                "exitCode": 1,
+                "stderr": "error: could not revert aaaaaaa... x\n"
+              },
+              {
+                "exitCode": 128,
+                "stderr": "error: Entry 'f' not uptodate. Cannot merge.\nfatal: Could not reset index file to revision 'HEAD'.\n"
+              }
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "diff-tree",
+                  "-r",
+                  "-z",
+                  "--no-commit-id",
+                  "--root",
+                  "--no-renames",
+                  "--ignore-submodules=none",
+                  "--name-only",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "--"
+                ]
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--path-format=absolute",
+                  "--git-path",
+                  "MERGE_HEAD",
+                  "--git-path",
+                  "CHERRY_PICK_HEAD",
+                  "--git-path",
+                  "REVERT_HEAD",
+                  "--git-path",
+                  "rebase-merge",
+                  "--git-path",
+                  "rebase-apply",
+                  "--git-path",
+                  "sequencer"
+                ]
+              },
+              {
+                "argv": [
+                  "diff",
+                  "--cached",
+                  "--quiet",
+                  "--ignore-submodules=none",
+                  "--ita-visible-in-index"
+                ]
+              },
+              {
+                "argv": [
+                  "revert",
+                  "--no-edit",
+                  "--no-commit",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              },
+              {
+                "argv": [
+                  "reset",
+                  "--merge",
+                  "HEAD",
+                  "--"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "git revert: error: could not revert aaaaaaa... x (exit 1); the rollback failed too: git reset: error: Entry 'f' not uptodate. Cannot merge. (exit 128), so the revert is left in place: restore the files it names (git restore <path>), then run git revert --abort"
             }
           },
           "platforms": [
@@ -1656,6 +1758,7 @@
               {
                 "argv": [
                   "commit",
+                  "--allow-empty",
                   "-m",
                   "m"
                 ]

@@ -247,6 +247,13 @@ impl GitFailure {
         self.0.unreadable.as_deref()
     }
 
+    /// This failure with `message` in place of its own: kind, argv, exit
+    /// code, detail and run are kept.
+    pub(crate) fn with_message(mut self, message: String) -> Self {
+        self.0.message = message;
+        self
+    }
+
     /// This failure, naming `line` as the output its parse could not read.
     pub(crate) fn with_unreadable(mut self, line: Option<String>) -> Self {
         self.0.unreadable = line;
