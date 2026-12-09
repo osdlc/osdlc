@@ -6,10 +6,8 @@
 //! the conformance suite's `push_report` section (`tests/conformance.rs`).
 
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::path::Path;
 
-use command_seam::ProcessGroups;
 use typed_git::testing::{
     BareAndWorker, GitFixture, MakeBareAndWorkerOptions, MakeOriginAndCheckoutOptions,
     make_bare_and_worker, make_origin_and_checkout,
@@ -616,6 +614,10 @@ fn fetch_many_fetches_every_remote_and_fails_naming_the_bad_one() {
 #[cfg(unix)]
 #[test]
 fn a_hung_fetch_is_stopped_by_the_timeout_with_its_whole_process_group() {
+    use command_seam::ProcessGroups;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
     let p = pair();
     let git = isolated(p.worker.git());
     p.worker.commit("first", &[("a.md", "one\n")]).unwrap();
