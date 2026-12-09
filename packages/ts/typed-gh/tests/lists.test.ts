@@ -80,8 +80,8 @@ describe('a list', () => {
       rows: [expect.objectContaining({ number: 1 })],
       truncated: false,
     })
-    // A filtered read asks for full pages, not the one row still wanted.
-    expect(apiCalls(github).at(-1)?.variables['first']).toBe(100)
+    // A filtered read asks for twice as many rows each page.
+    expect(apiCalls(github).map((c) => c.variables['first'])).toEqual([2, 4])
   })
 
   test('a head prefix through search reads past rows that do not start with it', () => {

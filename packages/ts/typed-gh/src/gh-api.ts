@@ -115,13 +115,14 @@ function jsonOf(r: CommandResult): Record<string, unknown> | null {
   }
 }
 
-/** One page of a GraphQL connection, as {@link connection} reads it. */
+/** One page of a GraphQL connection: its nodes, and the cursor of the next page or null. */
 export type Page = { nodes: unknown[]; next: string | null }
 
 /**
  * Up to `want` nodes that `accept` takes, in order, read from the connection
  * `page(first, after)` asks for. A page asks for the nodes still wanted, at
- * most 100, or always 100 when `filters` says `accept` drops nodes.
+ * most 100. When `filters` says `accept` drops nodes, each page after the
+ * first asks for twice as many as the one before, up to 100.
  */
 export function* pages(
   want: number,
@@ -130,8 +131,10 @@ export function* pages(
 ): Generator<GhVerb<unknown>, unknown[], unknown> {
   const rows: unknown[] = []
   let after: string | undefined
+  let size = Math.min(100, want)
   for (;;) {
-    const first = opts.filters === true ? 100 : Math.min(100, want - rows.length)
+    const first = opts.filters === true ? size : Math.min(100, want - rows.length)
+    size = Math.min(100, size * 2)
     const got = yield* ask(page(first, after))
     for (const node of got!.nodes) {
       if (rows.length < want && (opts.accept?.(node) ?? true)) rows.push(node)
@@ -291,9 +294,7 @@ export function field(node: unknown, key: string): Record<string, unknown> | nul
 }
 
 /** A connection's `nodes` and `pageInfo`, or null when it has no `nodes` array. */
-export function connection(
-  node: Record<string, unknown> | null,
-): { nodes: unknown[]; next: string | null } | null {
+export function connection(node: Record<string, unknown> | null): Page | null {
   if (node === null) return null
   const nodes = node['nodes']
   if (!Array.isArray(nodes)) return null

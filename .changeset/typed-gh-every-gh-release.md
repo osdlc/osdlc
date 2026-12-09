@@ -52,6 +52,5 @@ their `gh api` calls instead, or use `fakeGitHub`.
 Fixed: `prList` with `head` or `headPrefix` through search filters the rows on
 the head branch as it reads them, and reads on until `limit` rows pass, so
 newer PRs from other branches that search's `head:` also matched no longer hide
-a matching one. `runVerbAsync` starts no `gh` run once its signal has aborted:
-a call of several runs aborted between two of them rejects with an `aborted`
-failure.
+a matching one. A call of several runs through `runVerbAsync` that is aborted between two of
+them starts no more, and rejects with an `aborted` failure.

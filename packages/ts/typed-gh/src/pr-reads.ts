@@ -211,7 +211,9 @@ function prQualifiers(
  *
  * `opts.repo` overrides the target's repo. With neither, gh is asked which
  * repository the clone is (one more gh run). The list is read 100 rows a
- * page, so a `limit` of 100 or more runs gh once per page.
+ * page, so a `limit` of 100 or more runs gh once per page. A head filter
+ * through search may take more runs, since it reads on past the rows it
+ * drops.
  *
  * Every field in `opts.fields` must be one {@link PR_FIELDS} lists, or it
  * throws `RangeError`. GitHub search answers at most 1000 rows, so a list

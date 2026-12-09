@@ -378,8 +378,9 @@ export interface PrListOptions {
   /** Exact base branch filter (gh-side). */
   base?: string | undefined
   /**
-   * Head branch filter, exact: `task/foo` does not match `task/foo-2`. Passed
-   * as gh's `--head`, and the rows are filtered again on `headRefName`. Two
+   * Head branch filter, exact: `task/foo` does not match `task/foo-2`. Sent
+   * as the `headRefName` of the list, or as a `head:` qualifier when the list
+   * goes through search, and the rows are filtered again on `headRefName`. Two
    * forks can share a branch name. Ask for `headRepositoryOwner` to tell them
    * apart; it parses to {@link PullRequest.headRepositoryOwner}.
    */
@@ -387,15 +388,15 @@ export interface PrListOptions {
   /**
    * Every PR whose head branch starts with this prefix, such as `task/`.
    *
-   * Sent as a `head:<prefix>` term of a GitHub search, with any `search`
-   * grouped after it in parentheses, so an `OR` there cannot escape the
-   * prefix. The rows are filtered again on `headRefName`, since GitHub's
-   * `head:` match ignores case and git branch names do not.
+   * Sent as a `head:<prefix>` qualifier of a GitHub search, with any `search`
+   * grouped in parentheses ahead of it, so an `OR` there cannot escape the
+   * prefix. The rows are filtered again on `headRefName` as they are read,
+   * since GitHub's `head:` match ignores case and git branch names do not.
    *
    * Going through search brings search's limits: a short index lag after a
    * push, the search rate limit, and at most 1000 results, so a `limit` over
-   * 999 throws `RangeError`. `truncated` counts the rows gh returned before
-   * the case filter, so it can be true with fewer than `limit` rows.
+   * 999 throws `RangeError`. `truncated` is true when more than `limit` rows
+   * match, or when search's 1000 results were read.
    *
    * Passing it with `head` throws `RangeError`, as does an empty prefix or
    * one holding whitespace, `"`, `(` or `)`, which GitHub search would read

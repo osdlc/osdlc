@@ -553,8 +553,8 @@ await gh.prUpdateBranch(42, 'rebase')
 These methods take `AsyncCallOptions`: `raw`, `rawChecked`, `prList`, `prView`, `prFind`,
 `openPrFor`, `prViewSettled`, `prBody`, `prActivity`, `api`, `graphql`, `labelList`, `issueList`,
 `issueView`, `repoList`, `repoView` and `searchPrs`. The options are `timeoutMs` and an `AbortSignal` in
-`signal`. `timeoutMs` caps each `gh` run. Once the signal aborts, no further `gh` run starts, so a
-call of several runs aborted between two of them rejects with an `aborted` failure.
+`signal`. `timeoutMs` caps each `gh` run. A call of several runs that is aborted between two of
+them starts no more, and rejects with an `aborted` failure.
 
 `api(endpoint, opts)` (on `Gh` and `AsyncGh`) is a REST GET through `gh api`.
 It never throws. The result is `{ ok, status, etag, body, message, malformed, stderr, error? }`.
