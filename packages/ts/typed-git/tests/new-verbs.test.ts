@@ -468,8 +468,9 @@ describe('index and files', () => {
     const out = tempDir('typed-git-ci-')
     fx.git.checkoutIndex(['a.md'], { prefix: `${out}/` })
     expect(readFileSync(join(out, 'a.md'), 'utf8')).toBe('a\n')
-    // A file that matches the index is left alone; one that differs is refused.
-    fx.git.checkoutIndex(['a.md'], { prefix: `${out}/` })
+    // Without force, a file already there that differs is refused. Whether git
+    // lets one it reads as unchanged stand depends on its stat check, which
+    // differs by version, so that case is not asserted.
     writeFileSync(join(out, 'a.md'), 'changed\n')
     expect(() => fx.git.checkoutIndex(['a.md'], { prefix: `${out}/` })).toThrow(FailureError)
     await asyncAt(fx.dir).checkoutIndex(undefined, { all: true, force: true, prefix: `${out}/` })

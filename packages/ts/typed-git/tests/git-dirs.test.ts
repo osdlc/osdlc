@@ -80,7 +80,10 @@ describe('resolveGitDirs on real layouts', () => {
 
   test('a relative gitdir line, with CRLF, resolves against the worktree', () => {
     const fx = fixture()
-    const wt = join(tempDir('typed-git-dirs-'), 'wt')
+    // A real path: git resolves the relative line against the folder's real
+    // path, so through a symlinked temp folder (macOS's /var) the `..` steps
+    // would land elsewhere for git.
+    const wt = join(real(tempDir('typed-git-dirs-')), 'wt')
     fx.git.worktreeAdd(wt, { detach: true })
     const record = resolveGitDirs(wt)!.gitDir
     writeFileSync(join(wt, '.git'), `gitdir: ${relative(wt, record)}\r\n`)
@@ -97,11 +100,14 @@ describe('resolveGitDirs on real layouts', () => {
     expect(resolveGitDirs(wt)).toMatchObject({
       gitDirExists: false,
       commonDirSource: 'inferred',
-      commonDir: join(fx.dir, '.git'),
       linked: true,
       backLink: null,
-      mainCheckout: fx.dir,
     })
+    // git records the real path, which differs from fx.dir under a symlinked
+    // temp folder (macOS's /var).
+    const dirs = resolveGitDirs(wt)!
+    expect(dirs.commonDir).toBe(real(join(fx.dir, '.git')))
+    expect(dirs.mainCheckout).toBe(real(fx.dir))
   })
 
   test('a worktree folder copied elsewhere: the record points back at the original', () => {
