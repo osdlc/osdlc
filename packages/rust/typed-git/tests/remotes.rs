@@ -511,7 +511,11 @@ fn push_with_delete_honours_a_pinned_lease() {
 
 #[test]
 fn the_readmes_rejection_reference_has_one_entry_per_rejection() {
-    let readme = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
+    // A checkout under `core.autocrlf=true` (Git for Windows' default) has
+    // CRLF line ends, which would hide every blank line between entries.
+    let readme = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"))
+        .unwrap()
+        .replace("\r\n", "\n");
     let from = readme.find("### Rejection reference").unwrap();
     let rest = &readme[from..];
     let section = &rest[..rest[1..].find("\n## ").map_or(rest.len(), |i| i + 1)];
