@@ -241,7 +241,7 @@ check it against values the twin produced.
 | `git.statusPorcelain({ paths })` | `git.status_porcelain(&paths)` (`&[]` for the whole tree) |
 | `git.statusEntries({ ignored })` | `git.status_entries(ignored)`; `StatusEntry { x, y, path }` with `char` columns |
 | `git.isDirty({ paths })` | `git.is_dirty(&paths)` |
-| `git.hasStagedChanges({ allSubmodules, intentToAdd })` | `git.has_staged_changes(&HasStagedChangesOptions::new().all_submodules(true).intent_to_add(true))` |
+| `git.hasStagedChanges({ allSubmodules, intentToAdd })` | `git.has_staged_changes(&HasStagedChangesOptions::new().all_submodules(all_submodules).intent_to_add(intent_to_add))` |
 | `git.checkIgnore(paths)` → `Set<string>` | `git.check_ignore(&paths)` → `BTreeSet<String>` |
 | `git.checkIgnoreVerbose(paths)` | `git.check_ignore_verbose(&paths)` → `Vec<IgnoreMatch>` (`line: u32`) |
 | `git.checkAttr(attrs, paths)` | `git.check_attr(&attrs, &paths)` → `Vec<AttrValue>` |

@@ -181,7 +181,7 @@ exit 0.
 | `commit_only(paths, message, author)` | `commit [--author=<a>] -m <message> -- <paths>` with `GIT_LITERAL_PATHSPECS=1`, then HEAD's sha | — |
 | `revert(rev, &RevertOptions)` | `revert --no-edit [--no-commit] [-m <n>] <rev>` | — |
 | `revert_abort()`, `revert_quit()` | `revert --abort`, `revert --quit` | — |
-| `revert_only(rev, message, author)` | `commit_paths(rev)`, `rev-parse --git-path` for an operation under way, `diff --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit <rev>`, then `commit` of the whole index | `None` when `rev` changes no file or its revert changes nothing (after `revert --quit`); anything staged or an operation under way is refused up front; a revert git refuses is left alone; a conflict or failed commit rolls back with `reset --merge HEAD` and `revert --quit`, and a reset that fails is reported, leaving the revert for `git revert --abort` |
+| `revert_only(rev, message, author)` | `commit_paths(rev)`, `rev-parse --git-path` for an operation under way, `diff --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit <rev>`, then `commit --allow-empty` of the whole index | `None` when `rev` changes no file or its revert changes nothing (after `revert --quit`); anything staged (an intent-to-add entry or a submodule commit included), or a merge, cherry-pick, revert, rebase or `git am` under way or a multi-commit sequence stopped, is refused up front; a revert git refuses is left alone; a conflict or failed commit rolls back with `reset --merge HEAD` and `revert --quit`, and when that reset fails, `revert --quit` is not run and the reset's own failure is returned, with its real exit code (128) and a message that names the step that failed and the reset: restore the files it names (`git restore <path>`), then run `git revert --abort`; `git stash` would clear the revert |
 | `config_set(key, value, scope)` | `config [scope] <key> <value>` | — |
 | `config_add(key, value, scope)` | `config [scope] --add <key> <value>` | — |
 | `config_unset_all(key, scope)` | `config [scope] --unset-all <key>` | `false` on exit 5 |
@@ -426,11 +426,13 @@ answers `None` for a commit that changed no file or whose revert changes
 nothing. It refuses, changing nothing, when anything at all is staged or an
 operation such as a merge is under way; it leaves a revert git refuses alone,
 and rolls back with `reset --merge HEAD` after a conflict or a failed commit,
-keeping unstaged changes to other files. When that reset fails, it says so and
-leaves the revert for `git revert --abort`. `worktree_create`,
-`worktree_is_healthy` and `worktree_discard` manage a worktree under a base
-directory read from the client's directory. `WorktreeAddOptions::hooks_path`
-sets the hooks folder for the add alone, so a detached add can run no hook.
+keeping unstaged changes to other files. When that reset fails, it returns the
+reset's failure, naming both steps, and leaves the revert: restore the files
+it names (`git restore <path>`), then run `git revert --abort`.
+`worktree_create`, `worktree_is_healthy` and `worktree_discard` manage a
+worktree under a base directory read from the client's directory.
+`WorktreeAddOptions::hooks_path` sets the hooks folder for the add alone, so a
+detached add can run no hook.
 
 To stage everything and commit, compose it: `add(&[], &AddOptions::new()
 .all(true))`, `commit(…)`, then `resolve_ref("HEAD")`. To add with intent

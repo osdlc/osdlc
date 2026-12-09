@@ -921,7 +921,7 @@ exit throws the classified failure.
 | `gitPath(name)` | `rev-parse --path-format=absolute --git-path <name>` | none — the path may not exist |
 | `gitPaths(names)` | `rev-parse --path-format=absolute --git-path <name>…` | none — one path per name, in order; an empty list throws a `TypeError`, and output with more or fewer paths than names throws the git failure |
 | `isDirty({ paths })` | `statusPorcelain().length > 0` | none |
-| `hasStagedChanges({ allSubmodules, intentToAdd })` | `diff --cached --quiet`, with `--ignore-submodules=none` and `--ita-visible-in-index` | `1` → `true`, `0` → `false` — on an unborn HEAD the index is compared against the empty tree; outside a repository (`129`) it throws |
+| `hasStagedChanges({ allSubmodules, intentToAdd })` | `diff --cached --quiet [--ignore-submodules=none] [--ita-visible-in-index]` | `1` → `true`, `0` → `false` — on an unborn HEAD the index is compared against the empty tree; outside a repository (`129`) it throws |
 | `branches(pattern)` | `branch --list --format=%(refname:lstrip=2)` | none |
 | `branchExists(name)` | `branches(name).includes(name)` | none |
 | `worktrees()` | `worktree list --porcelain -z` (git 2.36; the newline form before) | none — rows carry `locked` and `lockReason` |
@@ -1056,7 +1056,7 @@ Each runs a few of the verbs above. They come from the Rust crate's
 | Method | Runs | Returns |
 | --- | --- | --- |
 | `commitOnly(paths, message, { author })` | `commit [--author=<a>] -m <message> -- <paths>` with `GIT_LITERAL_PATHSPECS=1`, then `rev-parse --verify --quiet HEAD` | the new sha — other staged work stays staged; a HEAD with no commit after it throws the git failure; an empty `paths` throws a `TypeError` |
-| `revertOnly(rev, message, { author })` | `commitPaths`, `rev-parse --git-path` for an operation under way, `diff --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit`, then `commit` of the whole index and `rev-parse --verify --quiet HEAD` | the new sha, or `null` when `rev` changes no file or its revert changes nothing (after `revert --quit`). It refuses with an `exit` failure, changing nothing, when anything at all is staged (an intent-to-add entry or a submodule commit included) or a merge, cherry-pick, revert, rebase or `git am` is under way. A path the revert follows through a later rename is committed too. A revert git refuses (exit 128, such as unstaged changes to a file it would touch) is left alone; after a conflict or a failed commit it rolls back with `reset --merge HEAD` and `revert --quit`, keeping unstaged changes to other files, and throws. When that reset fails, `revert --quit` is not run and the failure says the revert is left for `git revert --abort` |
+| `revertOnly(rev, message, { author })` | `commitPaths`, `rev-parse --git-path` for an operation under way, `diff --cached --quiet --ignore-submodules=none --ita-visible-in-index`, `revert --no-edit --no-commit`, then `commit --allow-empty` of the whole index and `rev-parse --verify --quiet HEAD` | the new sha, or `null` when `rev` changes no file or its revert changes nothing (after `revert --quit`). It refuses with an `exit` failure, changing nothing, when anything at all is staged (an intent-to-add entry or a submodule commit included) or a merge, cherry-pick, revert, rebase or `git am` is under way or a multi-commit sequence has stopped. A path the revert follows through a later rename is committed too. A revert git refuses (exit 128, such as unstaged changes to a file it would touch) is left alone; after a conflict or a failed commit it rolls back with `reset --merge HEAD` and `revert --quit`, keeping unstaged changes to other files, and throws. When that reset fails, `revert --quit` is not run and the reset's own failure is thrown, with its real exit code (128) and a message that names the step that failed and the reset: restore the files it names (`git restore <path>`), then run `git revert --abort`; `git stash` would clear the revert |
 | `pushUpstream(pushOptions)` | `upstreamOfHead`, then `push <remote> HEAD:<merge>` with `GIT_TERMINAL_PROMPT=0` | the `PushReport`, or `null` without an upstream |
 | `cloneAtRef(url, dest, ref?)` | `clone --quiet --depth 1 --branch <ref>`; when git refuses (a sha), `clone --quiet` and `checkout <ref> --` | nothing — a transport failure is not retried; a `ref` that starts with `-` throws a `TypeError` before anything is cloned |
 | `refreshToRef(ref = "HEAD")` | `fetch --quiet --depth 1 origin <ref>` (a full fetch when git refuses), then `checkout --force FETCH_HEAD --` | nothing — local changes are discarded, HEAD is detached |
@@ -1176,6 +1176,12 @@ await new AsyncGit(cwd, { backend }).worktrees();           // UnsupportedReques
 
 Because a request is data, it can also be logged, queued, or replayed. The
 exceptions are `raw` and `rawBytes`, which are argv by definition.
+
+A backend that does run argv can say what it would run. The optional,
+experimental `argvFor(argv, opts)` answers `argv` with the backend's binding
+and `-c` settings in front. `AsyncGit` uses it to name the command in a
+failure it raises itself, such as a `revertOnly` refusal, as `Git` does.
+`cliBackend` implements it. Without it, the failure names the bare argv.
 
 ## Injecting the subprocess seam
 

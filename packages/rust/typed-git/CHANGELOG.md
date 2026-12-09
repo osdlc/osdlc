@@ -172,15 +172,18 @@ from the client: `Git::new(repo).x(…)`.
   `score()`), and `diff::ChangeKind` is `DiffEntryKind`.
 - `commit::commit_only`: `commit_only(paths, message, author)`.
   `commit::revert_only`: `revert_only(rev, message, author)`, `None` for a
-  commit that changed no file or whose revert changes nothing. It now
-  refuses when anything is staged and commits the whole index, where 0.4
-  committed only the commit's paths. It also refuses while a merge,
-  cherry-pick, revert, rebase or `git am` is under way or a sequence has
-  stopped, and when a rollback's `reset --merge` fails it leaves the revert
-  for `git revert --abort` and says so. `commit::upstream_of_head`:
-  `upstream_of_head()`, an `Option<Upstream>`. `commit::push_upstream`:
-  `push_upstream(&PushOptions::new())`, an `Option<PushReport>` in which a
-  rejected ref is a value.
+  commit that changed no file or whose revert changes nothing. It now refuses
+  when anything is staged and commits the whole index, where 0.4 committed
+  only the commit's paths. It also refuses while a merge, cherry-pick, revert,
+  rebase or `git am` is under way or a multi-commit sequence has stopped, and
+  commits with `--allow-empty`, so git 2.34 under `diff.ignoreSubmodules=all`
+  commits a submodule-only revert. When a rollback's `reset --merge` fails, it
+  leaves the revert and returns the reset's failure, with its real exit code
+  and a message that names both steps: restore the files it names
+  (`git restore <path>`), then run `git revert --abort`.
+  `commit::upstream_of_head`: `upstream_of_head()`, an `Option<Upstream>`.
+  `commit::push_upstream`: `push_upstream(&PushOptions::new())`, an
+  `Option<PushReport>` in which a rejected ref is a value.
 - `commit::commit_all`: `add(&[], &AddOptions::new().all(true))`, `commit`,
   then `resolve_ref("HEAD")`. `commit::add_intent`: `add` with
   `intent_to_add(true)` on
