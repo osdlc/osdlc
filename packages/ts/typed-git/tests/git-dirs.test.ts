@@ -89,6 +89,9 @@ describe('resolveGitDirs on real layouts', () => {
     const wt = join(real(tempDir('typed-git-dirs-')), 'wt')
     fx.git.worktreeAdd(wt, { detach: true })
     const record = resolveGitDirs(wt)!.gitDir
+    // Removed first: Git for Windows makes `.git` hidden, and Windows refuses
+    // to open a hidden file for overwriting (EPERM).
+    rmSync(join(wt, '.git'))
     writeFileSync(join(wt, '.git'), `gitdir: ${relative(wt, record)}\r\n`)
     expect(resolveGitDirs(wt)!.gitDir).toBe(record)
     expect(new Git(wt).gitDir()).not.toBeNull()
