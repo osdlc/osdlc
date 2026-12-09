@@ -108,8 +108,8 @@ async function runOneAsync<T>(
   runner: AsyncCommandRunner,
   opts: RunVerbAsyncOptions,
 ): Promise<T> {
-  // An aborted signal would otherwise stop only a runner that honours it, and
-  // the run may be a write: the next step after an abort between two runs.
+  // Otherwise only a runner that honours the signal stops the run, which may
+  // be a write: the step after a read the abort landed behind.
   if (opts.signal?.aborted === true) throw abortedBefore(verb, runner)
   const run: AsyncCommandRunOptions = { cwd: opts.cwd }
   if (verb.input !== undefined) run.input = verb.input
