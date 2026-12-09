@@ -326,8 +326,8 @@ pub fn graphql<T: DeserializeOwned + 'static>(
 ///
 /// gh pages by the first `pageInfo` in each answer, and an answer lists its
 /// fields in the order the query selects them. So select the paged
-/// connection's `pageInfo` before anything inside its `nodes` that has a
-/// `pageInfo` of its own: `reviewThreads(first: 100, after: $endCursor) {
+/// connection's `pageInfo` before any other `pageInfo` in the query, nested
+/// in its `nodes` or not: `reviewThreads(first: 100, after: $endCursor) {
 /// pageInfo { hasNextPage endCursor } nodes { comments(first: 10) { pageInfo
 /// { hasNextPage } } } }`. With `nodes` first, gh can take a nested
 /// connection's cursor for the paged one's, and the pages it reads are wrong
@@ -674,7 +674,7 @@ pub fn pr_view(target: &Target, number: u64) -> Verb<PullRequest> {
 /// use typed_gh::{PrField, RepoSlug, Target, verbs};
 ///
 /// let target = Target::repo(RepoSlug::parse("o/r").unwrap());
-/// let verb = verbs::pr_view_with(&target, 7, &PrField::ALL);
+/// let verb = verbs::pr_view_with(&target, 7, PrField::ALL);
 /// assert!(verb.args()?.iter().any(|arg| arg.contains("mergeStateStatus")));
 /// # Ok::<(), typed_gh::GhError>(())
 /// ```

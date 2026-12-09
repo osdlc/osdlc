@@ -320,10 +320,11 @@ const pr = gh.prViewSettled(7, { attempts: 3 }) // 3 is the default
 `prList` and `prView` read `mergeable`, `mergeStateStatus`, `reviewDecision`
 and `mergedAt` by default, through `gh api graphql`, so they work with every gh
 release from 2.4.0. A `fields` list that leaves one out gets its "not known"
-value (`UNKNOWN` or `null`), and GitHub is not asked to compute it:
+value (`UNKNOWN` or `null`), and GitHub is not asked to compute it. To read
+the merge state alone (`number` is always read):
 
 ```ts
-const pr = gh.prView(7, { fields: ['number', 'mergeable', 'mergeStateStatus', 'reviewDecision'] })
+const pr = gh.prView(7, { fields: ['mergeable', 'mergeStateStatus', 'reviewDecision', 'mergedAt'] })
 ```
 
 `mergeStateStatus: "BEHIND"` appears only when branch protection requires an

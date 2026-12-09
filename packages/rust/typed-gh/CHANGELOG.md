@@ -55,12 +55,12 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
 - `pr_commits`, `pr_reviews` and `issue_comments` name `per_page=100` in their
   endpoint, so `Verb::args` and the command line show it.
 - The docs of `graphql_paginate` say to select the paged connection's
-  `pageInfo` before its `nodes` and any nested connection: gh pages by the first
-  `pageInfo` it reads.
+  `pageInfo` before any other `pageInfo`, nested in its `nodes` or not: gh
+  pages by the first `pageInfo` it reads.
 - A call stopped at the client's deadline (`Gh::with_deadline`), when that came
   before the call's own timeout, says "timed out: the time for its calls ran
-  out (the client's deadline)". A call timeout under a second is given in
-  milliseconds.
+  out (the client's deadline)". A call timeout that is not a whole number of
+  seconds is given exactly, as Rust writes a `Duration`: `500ms`, `1.0004s`.
 - `tests/conformance.rs` runs the typed-gh conformance suite,
   `packages/conformance/typed-gh/suite.json`, which the TypeScript package
   runs too: the command lines of `api` and `graphql`, the reading of their
@@ -68,5 +68,5 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
   `pr_view_with` reads, and the branch-name rule.
 - `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
   old for the call.
-- The typed calls need no gh newer than 2.4.0: `pr_view` and
+- The typed calls need no gh newer than 2.4.0: `pr_view`, `pr_view_with` and
   `pr_check_rollup` read over `gh api graphql`.

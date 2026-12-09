@@ -553,14 +553,14 @@ fn the_merge_state_is_read_only_when_asked_for() {
     node["mergedAt"] = json!("2024-01-17T10:00:00Z");
     let runner = every_call(ok(pr_data(node.clone()).to_string()));
     let gh = Gh::new(&runner).with_repo(repo());
-    let pr = gh.pr_view_with(7, &PrField::ALL).unwrap();
+    let pr = gh.pr_view_with(7, PrField::ALL).unwrap();
     assert_eq!(pr.mergeable.as_deref(), Some("CONFLICTING"));
     assert_eq!(pr.merge_state_status.as_deref(), Some("DIRTY"));
     assert_eq!(pr.review_decision.as_deref(), Some("CHANGES_REQUESTED"));
     assert_eq!(pr.merged_at.as_deref(), Some("2024-01-17T10:00:00Z"));
     let query = |verb: Verb<typed_gh::PullRequest>| verb.args().unwrap().last().unwrap().clone();
-    let all = query(verbs::pr_view_with(&Target::repo(repo()), 7, &PrField::ALL));
-    for field in PrField::ALL {
+    let all = query(verbs::pr_view_with(&Target::repo(repo()), 7, PrField::ALL));
+    for &field in PrField::ALL {
         assert!(all.contains(field.name()), "{all}");
     }
 
@@ -580,7 +580,7 @@ fn the_merge_state_is_read_only_when_asked_for() {
 
     // `pr_view` asks for none of them, and reads none GitHub sends anyway.
     let plain = query(verbs::pr_view(&target, 7));
-    for field in PrField::ALL {
+    for &field in PrField::ALL {
         assert!(!plain.contains(field.name()), "{plain}");
     }
     let pr = read_pr(pr_node(Value::Null, false)).unwrap();
@@ -593,7 +593,7 @@ fn the_merge_state_is_read_only_when_asked_for() {
     let runner = every_call(ok(pr_data(node).to_string()));
     let pr = Gh::new(&runner)
         .with_repo(repo())
-        .pr_view_with(7, &PrField::ALL)
+        .pr_view_with(7, PrField::ALL)
         .unwrap();
     assert_eq!((pr.review_decision, pr.merged_at), (None, None));
 }
@@ -1003,7 +1003,7 @@ fn a_stopped_or_cut_run_says_why() {
     // call's, so it does not say "timed out after 0 s".
     let error = Gh::new(&runner)
         .with_options(RunOptions::default().timeout(Duration::from_secs(60)))
-        .with_deadline(Instant::now() + Duration::from_millis(300))
+        .with_deadline(Instant::now() + Duration::from_secs(30))
         .current_login()
         .unwrap_err();
     assert_eq!(error.kind(), GhFailureKind::Timeout);
@@ -1011,8 +1011,8 @@ fn a_stopped_or_cut_run_says_why() {
         error.detail(),
         "timed out: the time for its calls ran out (the client's deadline)\nFetching..."
     );
-    // With no timeout of its own, too; and a call timeout under a second
-    // is given in milliseconds.
+    // With no timeout of its own, too; and a call timeout that is not a
+    // whole number of seconds is given exactly.
     let error = Gh::new(&runner)
         .with_deadline(Instant::now() + Duration::from_secs(30))
         .current_login()
@@ -1023,7 +1023,12 @@ fn a_stopped_or_cut_run_says_why() {
         .with_deadline(Instant::now() + Duration::from_secs(30))
         .current_login()
         .unwrap_err();
-    assert_eq!(error.detail(), "timed out after 500 ms\nFetching...");
+    assert_eq!(error.detail(), "timed out after 500ms\nFetching...");
+    let error = Gh::new(&runner)
+        .with_options(RunOptions::default().timeout(Duration::new(1, 400_000)))
+        .current_login()
+        .unwrap_err();
+    assert_eq!(error.detail(), "timed out after 1.0004s\nFetching...");
 
     let signalled = failure(CommandResult::stopped(StopReason::Signal).stop_details(Some(2), None));
     assert_eq!(signalled.detail(), "stopped by SIGINT");

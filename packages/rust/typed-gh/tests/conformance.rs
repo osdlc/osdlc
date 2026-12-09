@@ -363,7 +363,8 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
         "pull_request" => {
             let input: PullRequestInput = case.input();
             let asked: Vec<PrField> = PrField::ALL
-                .into_iter()
+                .iter()
+                .copied()
                 .filter(|field| input.fields.iter().any(|f| f == field.name()))
                 .collect();
             let stdout = json!({ "data": { "repository": { "pullRequest": input.node } } });
