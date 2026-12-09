@@ -193,23 +193,28 @@ describe('timeouts and process groups', () => {
 })
 
 describe('the ending signal', () => {
-  test('a git killed by a signal fails with kind signal and the signal name', () => {
-    const fx = fixture()
-    fx.commit('one', { 'a.md': 'a\n' })
-    const hook = join(fx.dir, '.git', 'hooks', 'pre-commit')
-    // The hook kills the git that ran it.
-    writeFileSync(hook, '#!/bin/sh\nkill -TERM $PPID\nsleep 1\n')
-    chmodSync(hook, 0o755)
-    writeFileSync(join(fx.dir, 'b.md'), 'b\n')
-    fx.git.add(['b.md'])
-    try {
-      fx.git.commit({ message: 'two' })
-      expect.unreachable()
-    } catch (e) {
-      if (!(e instanceof FailureError)) throw e
-      expect(e.failure).toMatchObject({ kind: 'signal', signal: 'SIGTERM', exitCode: null })
-    }
-  })
+  // Windows has no POSIX signals: a git its hook kills there ends with an
+  // exit code, not a signal.
+  test.skipIf(process.platform === 'win32')(
+    'a git killed by a signal fails with kind signal and the signal name',
+    () => {
+      const fx = fixture()
+      fx.commit('one', { 'a.md': 'a\n' })
+      const hook = join(fx.dir, '.git', 'hooks', 'pre-commit')
+      // The hook kills the git that ran it.
+      writeFileSync(hook, '#!/bin/sh\nkill -TERM $PPID\nsleep 1\n')
+      chmodSync(hook, 0o755)
+      writeFileSync(join(fx.dir, 'b.md'), 'b\n')
+      fx.git.add(['b.md'])
+      try {
+        fx.git.commit({ message: 'two' })
+        expect.unreachable()
+      } catch (e) {
+        if (!(e instanceof FailureError)) throw e
+        expect(e.failure).toMatchObject({ kind: 'signal', signal: 'SIGTERM', exitCode: null })
+      }
+    },
+  )
 })
 
 describe('diffNameStatus and diffNameOnly pin rename detection', () => {
