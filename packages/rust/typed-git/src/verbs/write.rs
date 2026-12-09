@@ -250,10 +250,11 @@ pub(crate) fn head_sha(none: String) -> GitVerb<String> {
 
 /// Whether a failed `git revert --no-commit` left the tree changed: a
 /// conflict (exit 1) applies what it can and stops. Every other refusal
-/// (local changes it would overwrite, a revert already under way, a rev that
-/// does not resolve, a merge without a mainline) exits 128 before it changes
-/// anything, so there is nothing to roll back, and rolling back could drop
-/// the user's own edits. The twin's `revertLeftChanges`.
+/// (local changes it would overwrite, a rev that does not resolve, a merge
+/// without a mainline) exits 128 before it changes anything, so there is
+/// nothing to roll back, and rolling back could drop the user's own edits.
+/// [`Git::revert_only`] refuses an operation already under way itself,
+/// before git runs. The twin's `revertLeftChanges`.
 fn revert_left_changes(failure: &GitFailure) -> bool {
     failure.exit_code() == Some(1)
 }

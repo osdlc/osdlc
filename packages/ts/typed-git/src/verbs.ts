@@ -4613,8 +4613,9 @@ export function restore(paths: readonly string[], opts: RestoreOptions = {}): Gi
  *
  * `--root` lists a root commit's files; `--no-renames` lists both paths of a
  * rename; `--ignore-submodules=none` lists a submodule commit even when
- * `submodule.<name>.ignore` or `diff.ignoreSubmodules` says `all`. The NUL-split fields are kept whole, so a path that starts or ends
- * with a space is returned as it is. A merge commit lists nothing, as
+ * `submodule.<name>.ignore` or `diff.ignoreSubmodules` says `all`. The
+ * NUL-split fields are kept whole, so a path that starts or ends with a space
+ * is returned as it is. A merge commit lists nothing, as
  * `diff-tree` with one rev does. A rev that does not resolve throws.
  */
 export function commitPaths(rev: string): GitVerb<string[]> {

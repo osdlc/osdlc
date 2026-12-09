@@ -67,13 +67,14 @@ twin's minor.
   `diff_text`, `diff_added_file`, `diff_no_index`, `diff_name_only`,
   `diff_name_status`, `diff_stat`, `diff_check`, `diff_tree`,
   `diff_tree_numstat`.
-- Writes and integration: `commit` (`CommitMessage` from a subject, a body,
-  a file or stdin), `commit_only`, `revert`, `revert_abort`, `revert_quit`,
+- Writes and integration: `commit` (`CommitMessage` from a subject, a body, a
+  file or stdin), `commit_only`, `revert`, `revert_abort`, `revert_quit`,
   `revert_only` (which refuses when anything is staged or an operation is
-  under way, commits the whole index, and rolls back with `reset --merge
-  HEAD` only after a conflict or a failed commit), `delete_branch`, `merge`, `merge_abort`, `rebase`,
-  `rebase_abort`, `rebase_continue` (a conflict is a value, `Conflict`, with
-  the paths and those rerere replayed), `gc`, `maintenance_run`.
+  under way, commits the whole index, and rolls back with `reset --merge HEAD`
+  only after a conflict or a failed commit), `delete_branch`, `merge`,
+  `merge_abort`, `rebase`, `rebase_abort`, `rebase_continue` (a conflict is a
+  value, `Conflict`, with the paths and those rerere replayed), `gc`,
+  `maintenance_run`.
 - Worktrees: `worktrees`, `worktree_add` (with `hooks_path` for the add
   alone), `worktree_remove`, `worktree_move`, `worktree_lock`,
   `worktree_unlock`, `worktree_prune` (reading git's lines from stdout, as

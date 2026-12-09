@@ -2222,9 +2222,9 @@ impl Git {
     /// whole tree, and a submodule commit is listed even when
     /// `submodule.<name>.ignore` or `diff.ignoreSubmodules` says `all`
     /// (`diff-tree -r -z --no-commit-id --root --no-renames
-    /// --ignore-submodules=none --name-only <rev> --`). A merge commit lists nothing, as `diff-tree`
-    /// with one rev does. Read from NUL-separated output, so a
-    /// path that starts or ends with a space is exact.
+    /// --ignore-submodules=none --name-only <rev> --`). A merge commit lists
+    /// nothing, as `diff-tree` with one rev does. Read from NUL-separated
+    /// output, so a path that starts or ends with a space is exact.
     ///
     /// # Errors
     /// A rev that does not resolve, or a refused rev.
