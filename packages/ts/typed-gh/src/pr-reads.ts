@@ -210,10 +210,11 @@ function prQualifiers(
  * the rows on their head branch before they are cut to `limit`.
  *
  * `opts.repo` overrides the target's repo. With neither, gh is asked which
- * repository the clone is (one more gh run). The list is read 100 rows a
- * page, so a `limit` of 100 or more runs gh once per page. A head filter
- * through search may take more runs, since it reads on past the rows it
- * drops.
+ * repository the clone is (one more gh run). A page reads the rows still
+ * wanted, at most 100, so a `limit` of 100 or more runs gh once per 100 rows.
+ * A head filter through search may take more runs: it reads on past the rows
+ * it drops, its first page asking for the rows wanted and each later one for
+ * twice as many, up to 100.
  *
  * Every field in `opts.fields` must be one {@link PR_FIELDS} lists, or it
  * throws `RangeError`. GitHub search answers at most 1000 rows, so a list
@@ -299,14 +300,15 @@ interface PrRows {
 /**
  * Up to `want` pull request nodes from the connection `page(first, after)`
  * asks for, whose head branch `keep` takes when given. Each node once, by
- * `number`, in order: a list read page by page can repeat a row. `wide` asks
- * for full pages, for a `keep` that drops many rows.
+ * `number`, in order: a list read page by page can repeat a row. `filters`
+ * says `keep` may drop rows, so each page asks for twice as many as the one
+ * before (see {@link pages}).
  */
 function* prRows(
   want: number,
   page: (first: number, after: string | undefined) => GhVerb<Page | null>,
   keep: ((headRefName: string) => boolean) | undefined,
-  wide: boolean,
+  filters: boolean,
 ): Generator<GhVerb<unknown>, PrRows, unknown> {
   const seen = new Set<number>()
   let read = 0
@@ -321,7 +323,7 @@ function* prRows(
     seen.add(node['number'])
     return true
   }
-  const rows = yield* pages(want, page, { accept, filters: wide })
+  const rows = yield* pages(want, page, { accept, filters })
   return { rows: rows as Record<string, unknown>[], read }
 }
 
