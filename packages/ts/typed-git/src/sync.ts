@@ -1666,13 +1666,18 @@ export class Git {
    * instead. The HEAD check is soft: a worktree whose HEAD cannot be read
    * (its record pruned) is `false`, not a throw. A client bound to a
    * repository asks about `path` without that binding.
+   *
+   * git's top level and `path` are compared as the operating system's real
+   * paths (`realpathSync.native`), so a Windows 8.3 short name such as
+   * `RUNNER~1` matches the long name git prints, as the Rust twin's
+   * `canonicalize` does. Node's own `realpathSync` keeps a short name.
    */
   worktreeIsHealthy(path: string, opts: GitSyncCallOptions = {}): boolean {
     const dir = resolve(this.cwd, path)
     if (!existsSync(dir)) return false
     const at = this.unboundAt(dir)
     const top = at.topLevel(opts)
-    if (top === null || realpathSync(top) !== realpathSync(dir)) return false
+    if (top === null || realpathSync.native(top) !== realpathSync.native(dir)) return false
     return at.soft.hasHistory(opts)
   }
 

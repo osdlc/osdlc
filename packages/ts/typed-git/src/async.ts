@@ -1440,6 +1440,8 @@ export class AsyncGit {
     if (!(await exists(dir))) return false
     const at = this.unboundAt(dir)
     const top = await at.topLevel(opts)
+    // `fs/promises`' `realpath` is the native one: a Windows 8.3 short name
+    // matches git's long name, as in `Git.worktreeIsHealthy`.
     if (top === null || (await realpath(top)) !== (await realpath(dir))) return false
     return at.soft.hasHistory(opts)
   }
