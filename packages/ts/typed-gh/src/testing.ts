@@ -3,7 +3,8 @@
  * API that answers from them, for faking `gh` in tests.
  *
  * A separate subpath, not part of the package entry, so production code does
- * not carry fixture data. Nothing in `src/` but this file knows about it.
+ * not carry fixture data. Nothing in `src/` but this file and the fake it
+ * exports knows about it.
  *
  * Each builder returns gh's raw JSON shape, what `gh … --json` prints
  * (`nameWithOwner`, `headRefName`, `defaultBranchRef: { name }`), not the

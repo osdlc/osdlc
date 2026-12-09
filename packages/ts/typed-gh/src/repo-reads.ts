@@ -42,7 +42,7 @@ import {
   type SearchPrsOptions,
 } from './verbs.ts'
 
-/** Each node once, in order, up to `want`. */
+/** The nodes of each page, in order, up to `want`. */
 function* pages(
   want: number,
   page: (

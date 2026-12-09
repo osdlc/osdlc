@@ -310,9 +310,7 @@ export function checkLimit(limit: number): void {
 /**
  * The most results GitHub search returns for one query. A call that goes
  * through search and gets this many rows may have been cut off by search,
- * whatever the `limit`. gh uses search for `pr list` with a non-empty
- * `--search` or with `--author`, for `issue list` with `--label`, and for
- * `search prs`.
+ * whatever the `limit`.
  */
 export const SEARCH_RESULT_CAP = 1000
 
