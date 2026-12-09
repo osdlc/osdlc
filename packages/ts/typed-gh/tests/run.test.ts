@@ -15,7 +15,9 @@ import { fakeGitHub, prRow } from '../src/testing.ts'
 import {
   AsyncGh,
   Gh,
+  api,
   createReview,
+  issueCommentEdit,
   issueList,
   issueView,
   prDiff,
@@ -195,6 +197,30 @@ describe('runVerbAsync', () => {
     expect(argvs).toHaveLength(1)
     expect(github.writes()).toEqual([])
     expect(github.prs()[0]?.isDraft).toBe(true)
+  })
+
+  test('a write whose signal is already aborted never reaches the runner', async () => {
+    const { calls, runner } = spy(ok(''))
+    const controller = new AbortController()
+    controller.abort()
+    const failure = await runVerbAsync(issueCommentEdit('5', 'x', { repo: 'acme/app' }), runner, {
+      cwd: '/repo',
+      signal: controller.signal,
+    }).catch((e: unknown) => (e as FailureError<GhFailure>).failure)
+    expect(failure?.kind).toBe('aborted')
+    expect(calls).toEqual([])
+  })
+
+  test('a probe whose signal is already aborted answers with the abort', async () => {
+    const { calls, runner } = spy(ok('{}'))
+    const controller = new AbortController()
+    controller.abort()
+    const response = await runVerbAsync(api('user'), runner, {
+      cwd: '/repo',
+      signal: controller.signal,
+    })
+    expect(response).toMatchObject({ ok: false, error: 'The operation was aborted' })
+    expect(calls).toEqual([])
   })
 
   test('rejects with the classified failure', async () => {
