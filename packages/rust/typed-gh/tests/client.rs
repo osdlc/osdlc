@@ -227,6 +227,81 @@ fn what_cannot_go_to_gh_is_refused_before_it_starts() {
 }
 
 #[test]
+fn an_endpoint_holding_a_placeholder_gh_fills_from_the_clone_is_refused() {
+    let runner = FakeRunner::new();
+    let gh = Gh::new(&runner).with_repo(repo());
+    let named = Gh::new(&runner).with_repo(RepoSlug::parse("o/owner").unwrap());
+    let errors = [
+        (
+            "{branch}",
+            gh.api::<Value>("repos/{owner}/{repo}/branches/{branch}")
+                .map(drop),
+        ),
+        (
+            ":owner",
+            gh.api_paginate::<Value>("repos/:owner/:repo/branches")
+                .map(drop),
+        ),
+        (
+            ":branch",
+            gh.api_write::<Value>("PUT", "repos/o/r/x/:branch", &json!({}))
+                .map(drop),
+        ),
+        // The filled name would read as a placeholder.
+        (
+            ":owner",
+            named
+                .api::<Value>("repos/o/r/compare/main...x:{repo}")
+                .map(drop),
+        ),
+    ];
+    for (placeholder, result) in errors {
+        let error = result.unwrap_err();
+        assert_eq!(error.kind(), GhFailureKind::Refused, "{error}");
+        assert!(
+            error.detail().contains(&format!("'{placeholder}'")),
+            "{error}"
+        );
+    }
+    assert!(runner.calls().is_empty(), "{:?}", lines(&runner));
+    let verb = verbs::api::<Value>(&Target::repo(repo()), "repos/{owner}/{repo}/branches/main");
+    assert_eq!(verb.command_line(), "gh api repos/o/r/branches/main");
+}
+
+#[test]
+fn a_connection_left_with_a_next_page_is_named() {
+    let nested = json!({ "data": { "repository": { "pullRequests": {
+        "pageInfo": { "hasNextPage": false, "endCursor": "c" },
+        "nodes": [
+            { "comments": { "pageInfo": { "hasNextPage": false } } },
+            { "comments": { "pageInfo": { "hasNextPage": true } } }] } } } });
+    let runner = every_call(ok(printed(&[nested])));
+    let error = Gh::new(&runner)
+        .graphql_paginate::<Value>(PAGED, &[])
+        .unwrap_err();
+    assert_eq!(error.kind(), GhFailureKind::Unreadable);
+    assert!(
+        error.detail().contains(
+            "the nested connection repository.pullRequests.nodes[1].comments has another page, \
+             and gh pages only the outer one"
+        ),
+        "{error}"
+    );
+
+    let outer = json!({ "data": { "a": { "pageInfo": { "hasNextPage": true } } } });
+    let runner = every_call(ok(printed(&[outer])));
+    let error = Gh::new(&runner)
+        .graphql_paginate::<Value>(PAGED, &[])
+        .unwrap_err();
+    assert!(
+        error
+            .detail()
+            .contains("gh did not read the next page of a"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_branch_that_is_no_branch_name_lists_nothing() {
     let runner = every_call(ok("[]"));
     let gh = Gh::new(&runner).with_repo(repo());
@@ -554,7 +629,12 @@ fn a_paged_read_that_stops_short_fails() {
         .pr_review_threads(7)
         .unwrap_err();
     assert_eq!(error.kind(), GhFailureKind::Unreadable);
-    assert!(error.detail().contains("before the last page"), "{error}");
+    assert!(
+        error
+            .detail()
+            .contains("gh did not read the next page of repository.pullRequest.reviewThreads"),
+        "{error}"
+    );
 }
 
 #[test]

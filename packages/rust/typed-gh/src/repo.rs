@@ -62,9 +62,10 @@ impl fmt::Display for RepoSlug {
 
 /// The repository and host a call talks to.
 ///
-/// A call about a repository needs `repo`: it is refused without one, because
-/// gh would take it from the clone for some commands and not their host for
-/// others. With no `hostname`, gh asks `GH_HOST`, else its default host.
+/// A call about a repository needs `repo`, and is refused without one.
+/// Otherwise gh would take the repository from the clone, while some commands,
+/// `gh api` among them, would still go to gh's default host and not the
+/// clone's. With no `hostname`, gh asks `GH_HOST`, else its default host.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Target {
@@ -128,6 +129,24 @@ impl Target {
     }
 }
 
+/// The first placeholder in `endpoint` that gh fills from the clone, if any:
+/// `{owner}`, `{repo}` or `{branch}`, or the older `:owner`, `:repo` or
+/// `:branch` where no letter, digit or `_` follows.
+pub(crate) fn gh_placeholder(endpoint: &str) -> Option<&str> {
+    endpoint.match_indices(['{', ':']).find_map(|(at, opener)| {
+        let braced = opener == "{";
+        ["owner", "repo", "branch"].into_iter().find_map(|name| {
+            let after = endpoint[at + 1..].strip_prefix(name)?;
+            let ends = if braced {
+                after.starts_with('}')
+            } else {
+                !after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+            };
+            ends.then(|| &endpoint[at..at + 1 + name.len() + usize::from(braced)])
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +170,24 @@ mod tests {
             "o/...git",
         ] {
             assert_eq!(RepoSlug::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn gh_placeholders_are_found_as_gh_finds_them() {
+        for (endpoint, found) in [
+            ("repos/o/r/branches/{branch}", Some("{branch}")),
+            ("repos/{owner}/r", Some("{owner}")),
+            ("repos/:owner/:repo", Some(":owner")),
+            ("repos/o/r/branches/:branch", Some(":branch")),
+            ("repos/o/r/compare/main...alice:branch-x", Some(":branch")),
+            ("repos/o/r/compare/main...alice:branches", None),
+            ("repos/o/r/compare/main...alice:repo_x", None),
+            ("repos/o/r/{branches}", None),
+            ("repos/o/r/{sha}", None),
+            ("repos/o/r", None),
+        ] {
+            assert_eq!(gh_placeholder(endpoint), found, "{endpoint}");
         }
     }
 

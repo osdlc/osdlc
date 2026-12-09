@@ -11,7 +11,7 @@ import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
-import { fakeGitHub } from '../src/testing.ts'
+import { fakeGitHub, prRow } from '../src/testing.ts'
 import {
   AsyncGh,
   Gh,
@@ -20,6 +20,7 @@ import {
   issueView,
   prDiff,
   prList,
+  prSetDraft,
   prView,
   raw,
   rawChecked,
@@ -171,6 +172,29 @@ describe('runVerbAsync', () => {
     await runVerbAsync(rawChecked(['pr', 'list']), rawCall.runner, { cwd: '/repo' })
     expect(rawCall.calls[0]!.opts?.env).toBeUndefined()
     expect(rawCall.calls[1]!.opts?.env).toBeUndefined()
+  })
+
+  test('a signal aborted between two steps stops the call before the next one', async () => {
+    const github = fakeGitHub({ prs: [prRow({ number: 7, isDraft: true })] })
+    const controller = new AbortController()
+    const argvs: string[][] = []
+    const runner: AsyncCommandRunner = {
+      run: (async (argv: string[], opts?: CommandRunOptions) => {
+        argvs.push([...argv])
+        const result = github.answer(argv, opts?.input)
+        controller.abort()
+        return result
+      }) as never,
+    }
+    const failure = await runVerbAsync(prSetDraft(7, false), runner, {
+      cwd: '/repo',
+      signal: controller.signal,
+    }).catch((e: unknown) => (e as FailureError<GhFailure>).failure)
+    expect(failure?.kind).toBe('aborted')
+    // The clone lookup ran; the read and the change did not.
+    expect(argvs).toHaveLength(1)
+    expect(github.writes()).toEqual([])
+    expect(github.prs()[0]?.isDraft).toBe(true)
   })
 
   test('rejects with the classified failure', async () => {
