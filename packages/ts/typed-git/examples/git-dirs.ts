@@ -20,9 +20,12 @@ export function run(): void {
     const dirs = resolveGitDirs(root)!
     assert.equal(dirs.linked, true)
     assert.equal(dirs.backLinkMatches, true)
-    assert.equal(realpathSync(dirs.gitDir), realpathSync(fx.git.at(wt).gitDir()!))
-    assert.equal(realpathSync(dirs.commonDir), realpathSync(join(fx.dir, '.git')))
-    assert.equal(realpathSync(dirs.mainCheckout!), realpathSync(fx.dir))
+    // Compared as real paths: git writes the long form of a Windows 8.3 short
+    // name, which `realpathSync.native` gives too and `realpathSync` does not.
+    const real = (p: string) => realpathSync.native(p)
+    assert.equal(real(dirs.gitDir), real(fx.git.at(wt).gitDir()!))
+    assert.equal(real(dirs.commonDir), real(join(fx.dir, '.git')))
+    assert.equal(real(dirs.mainCheckout!), real(fx.dir))
 
     // The main checkout is its own.
     assert.equal(resolveGitDirs(fx.dir)!.linked, false)

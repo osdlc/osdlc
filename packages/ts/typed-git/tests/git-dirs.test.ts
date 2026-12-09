@@ -39,7 +39,10 @@ function tempDir(prefix: string): string {
   return dir
 }
 
-const real = (p: string) => realpathSync(p)
+// The operating system's real path: through symbolic links (macOS's /var), and
+// with a Windows 8.3 short name (`RUNNER~1`, in the runner's TEMP) made long,
+// as git prints it. Node's own `realpathSync` keeps a short name.
+const real = (p: string) => realpathSync.native(p)
 
 describe('resolveGitDirs on real layouts', () => {
   test('a main checkout: .git is both directories, and the checkout is the main one', () => {
