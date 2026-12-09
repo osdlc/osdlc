@@ -812,11 +812,17 @@ export function cliBackend(
   const repo = repoPrefix(opts.gitDir, opts.workTree)
   // Checked here, so a bad key fails where the backend is built.
   const baseConfig = configPrefix(opts.config)
+  /** What every argv starts with: the binding, then the backend's and the call's `-c` settings. */
+  const prefixFor = (callOpts: GitCallOptions): string[] => [
+    ...repo,
+    ...baseConfig,
+    ...configPrefix(callOpts.config),
+  ]
   return {
-    // The same runners, so the version cache is shared.
     argvFor(argv: string[], callOpts: GitCallOptions = {}): string[] {
-      return [...repo, ...baseConfig, ...configPrefix(callOpts.config), ...argv]
+      return [...prefixFor(callOpts), ...argv]
     },
+    // The same runners, so the version cache is shared.
     withoutRepository(): GitBackend {
       return cliBackend({
         ...opts,
@@ -840,7 +846,7 @@ export function cliBackend(
       if (processGroup !== undefined) runOpts.processGroup = processGroup
       const killTree = callOpts.killTree ?? opts.killTree
       if (killTree !== undefined) runOpts.killTree = killTree
-      const prefix = [...repo, ...baseConfig, ...configPrefix(callOpts.config)]
+      const prefix = prefixFor(callOpts)
       if (callOpts.maxOutputBytes !== undefined) runOpts.maxOutputBytes = callOpts.maxOutputBytes
       // Per-call entries win over the backend's, matching `Git`.
       const env = mergeEnv(opts.env, callOpts.env)
