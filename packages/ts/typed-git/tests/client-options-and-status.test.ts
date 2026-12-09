@@ -174,10 +174,17 @@ describe('timeouts and process groups', () => {
   })
 
   test('a real timeout with processGroup reads as a timeout failure', async () => {
-    const fx = fixture()
+    const fx = makeGitFixture()
+    // Windows has no process group to kill, so the hook's `sh` and `sleep`
+    // outlive git and hold the folder until the sleep ends: removing it
+    // retries on EPERM and EBUSY a while (6.6s, rising by 0.1s a try) rather
+    // than failing at once. A folder that stays held still throws.
+    cleanups.push(() =>
+      rmSync(fx.dir, { recursive: true, force: true, maxRetries: 11, retryDelay: 100 }),
+    )
     fx.commit('one', { 'a.md': 'a\n' })
     const hook = join(fx.dir, '.git', 'hooks', 'pre-commit')
-    writeFileSync(hook, '#!/bin/sh\nsleep 5\n')
+    writeFileSync(hook, '#!/bin/sh\nsleep 3\n')
     chmodSync(hook, 0o755)
     writeFileSync(join(fx.dir, 'b.md'), 'b\n')
     fx.git.add(['b.md'])
