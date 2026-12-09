@@ -62,7 +62,7 @@ export function readSuite(): Suite {
 }
 
 /** The keys a case may set. */
-export const CASE_KEYS = ['name', 'input', 'expect', 'error', 'platforms', 'skip']
+const CASE_KEYS = ['name', 'input', 'expect', 'error', 'platforms', 'skip']
 
 /** Every section this implementation runs, with the keys its `input` may hold. */
 export const INPUT_KEYS: Record<string, string[]> = {
@@ -104,13 +104,40 @@ export const PR_COMPARED = [
  * Throws unless `section` is one this implementation runs and `raw` holds only
  * the keys that section's `input` may hold.
  */
-export function checkInput(section: string, raw: Record<string, unknown>): void {
+function checkInput(section: string, raw: Record<string, unknown>): void {
   const allowed = INPUT_KEYS[section]
   if (allowed === undefined) {
     throw new Error(`the suite has a section this implementation does not know: ${section}`)
   }
   const unknown = Object.keys(raw).filter((k) => !allowed.includes(k))
   if (unknown.length > 0) throw new Error(`${section}: unknown input keys ${unknown.join(', ')}`)
+}
+
+/** The hosts a case's `platforms` may name, and the languages its `skip` may name. */
+const PLATFORMS = ['unix', 'windows']
+const LANGUAGES = ['ts', 'rust']
+
+/**
+ * Throws unless `c` holds only the keys a case may set, names only known
+ * platforms and languages, gives every skip a reason, sets no
+ * `error.message`, and has an input its section takes. The generator runs it
+ * before writing, so a mistyped key fails rather than being dropped.
+ */
+export function checkCase(section: string, c: Case): void {
+  const where = `${section}: ${c.name}`
+  const unknown = Object.keys(c).filter((k) => !CASE_KEYS.includes(k))
+  if (unknown.length > 0) throw new Error(`${where}: unknown case keys ${unknown.join(', ')}`)
+  const platforms = (c.platforms ?? []).filter((p) => !PLATFORMS.includes(p))
+  if (platforms.length > 0) throw new Error(`${where}: unknown platforms ${platforms.join(', ')}`)
+  for (const [language, reason] of Object.entries(c.skip ?? {})) {
+    if (!LANGUAGES.includes(language)) throw new Error(`${where}: a skip for ${language}`)
+    if (reason === '') throw new Error(`${where}: a skip needs a reason`)
+  }
+  // The suite compares error kinds only: the implementations' messages differ by design.
+  if (c.error !== undefined && Object.keys(c.error).join() !== 'kind') {
+    throw new Error(`${where}: an error holds its kind only`)
+  }
+  checkInput(section, c.input)
 }
 
 /** A variable as the suite writes it: a JSON value, or `{ "fromTarget": "owner" | "repo" }`. */
@@ -135,6 +162,24 @@ interface Input {
 /** A query `graphql` can page: the answer sections send it, and never look at it. */
 const PAGED_QUERY =
   'query($endCursor: String) { viewer { repositories(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { name } } } }'
+
+/**
+ * A suite variable as `graphql` takes it. Throws, rather than letting the call
+ * refuse, on what the crate cannot express: a number that is not an integer,
+ * or a marker other than `fromTarget` `owner` or `repo`.
+ */
+function variable(value: SuiteVariable): GraphqlVariable {
+  if (value !== null && typeof value === 'object') {
+    if (value.fromTarget !== 'owner' && value.fromTarget !== 'repo') {
+      throw new Error(`not a fromTarget marker: ${JSON.stringify(value)}`)
+    }
+    return fromTarget(value.fromTarget)
+  }
+  if (typeof value === 'number' && !Number.isInteger(value)) {
+    throw new Error(`not an integer variable: ${value}`)
+  }
+  return value
+}
 
 /** The target a case names: its repository and host, each when given. */
 function targetOf(input: Partial<Input>): GhTarget | undefined {
@@ -223,8 +268,7 @@ export function run(section: string, raw: Record<string, unknown>): Outcome {
       return built(() => {
         const variables: Record<string, GraphqlVariable> = {}
         for (const [name, value] of input.variables ?? []) {
-          variables[name] =
-            value !== null && typeof value === 'object' ? fromTarget(value.fromTarget) : value
+          variables[name] = variable(value)
         }
         const verb = graphql(input.query!, variables, { paginate: input.paginate }, targetOf(input))
         return { args: verb.argv, env: verb.env ?? {} }

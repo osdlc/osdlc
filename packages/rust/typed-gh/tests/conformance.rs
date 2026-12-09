@@ -78,6 +78,11 @@ type Outcome = Result<Value, String>;
 
 const HOST: &str = if cfg!(windows) { "windows" } else { "unix" };
 
+/// The hosts a case's `platforms` may name, and the languages its `skip` may
+/// name.
+const PLATFORMS: [&str; 2] = ["unix", "windows"];
+const LANGUAGES: [&str; 2] = ["ts", "rust"];
+
 impl Case {
     /// Whether the case names this host, or names no platform.
     fn for_this_host(&self) -> bool {
@@ -202,12 +207,12 @@ fn target_of(repo: Option<&str>, hostname: Option<&str>) -> Option<Target> {
 }
 
 /// What the suite says of a built call: its arguments and variables, or
-/// `refused`.
-fn command<T>(verb: Option<Verb<T>>) -> Outcome {
+/// `refused`. A refusal of any other kind is a failure of the case.
+fn command<T>(verb: Option<Verb<T>>) -> Result<Outcome, String> {
     let Some(verb) = verb else {
-        return Err("refused".to_owned());
+        return Ok(Err("refused".to_owned()));
     };
-    match verb.args() {
+    Ok(match verb.args() {
         Ok(args) => {
             let env: Map<String, Value> = verb
                 .env()
@@ -216,11 +221,9 @@ fn command<T>(verb: Option<Verb<T>>) -> Outcome {
                 .collect();
             Ok(json!({ "args": args, "env": env }))
         }
-        Err(error) => {
-            assert_eq!(error.kind(), GhFailureKind::Refused, "{error}");
-            Err("refused".to_owned())
-        }
-    }
+        Err(error) if error.kind() == GhFailureKind::Refused => Err("refused".to_owned()),
+        Err(error) => return Err(format!("expected a call or refused, got {error}")),
+    })
 }
 
 /// A client whose gh answers every run with `result`.
@@ -229,11 +232,12 @@ fn answering(result: CommandResult) -> FakeRunner {
 }
 
 /// The suite's `unreadable` for a read gh answered with what cannot be read.
-fn read<T>(result: Result<T, GhError>, shape: impl FnOnce(T) -> Value) -> Outcome {
+/// An error of any other kind is a failure of the case.
+fn read<T>(result: Result<T, GhError>, shape: impl FnOnce(T) -> Value) -> Result<Outcome, String> {
     match result {
-        Ok(value) => Ok(shape(value)),
-        Err(error) if error.kind() == GhFailureKind::Unreadable => Err("unreadable".to_owned()),
-        Err(error) => panic!("expected a value or unreadable, got {error}"),
+        Ok(value) => Ok(Ok(shape(value))),
+        Err(error) if error.kind() == GhFailureKind::Unreadable => Ok(Err("unreadable".to_owned())),
+        Err(error) => Err(format!("expected a value or unreadable, got {error}")),
     }
 }
 
@@ -301,19 +305,19 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
             }
             .stderr(input.stderr.as_str());
             let runner = answering(result);
-            let error = Gh::new(&runner)
-                .raw(["api", "user"])
-                .expect_err("a failed run fails the call");
+            let Err(error) = Gh::new(&runner).raw(["api", "user"]) else {
+                return Err("a failed run did not fail the call".to_owned());
+            };
             Ok(json!({ "kind": error.kind().as_str(), "tooOld": error.is_too_old() }))
         }
         "api_command" => {
             let input: ApiCommandInput = case.input();
             let target = target_of(input.repo.as_deref(), input.hostname.as_deref());
-            if input.paginate {
+            return if input.paginate {
                 command(target.map(|t| verbs::api_paginate::<Value>(&t, &input.endpoint)))
             } else {
                 command(target.map(|t| verbs::api::<Value>(&t, &input.endpoint)))
-            }
+            };
         }
         "graphql_command" => {
             let input: GraphqlCommandInput = case.input();
@@ -323,32 +327,32 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
                 .iter()
                 .map(|(name, value)| (name.as_str(), variable(value)))
                 .collect();
-            if input.paginate {
+            return if input.paginate {
                 command(
                     target.map(|t| verbs::graphql_paginate::<Value>(&t, &input.query, &variables)),
                 )
             } else {
                 command(target.map(|t| verbs::graphql::<Value>(&t, &input.query, &variables)))
-            }
+            };
         }
         "api_answer" => {
             let input: AnswerInput = case.input();
             let runner = answering(CommandResult::exited(0).stdout(input.stdout.as_str()));
             let gh = Gh::new(&runner);
-            if input.paginate {
+            return if input.paginate {
                 read(
                     gh.api_paginate::<Value>("user"),
                     |rows| json!({ "body": rows }),
                 )
             } else {
                 read(gh.api::<Value>("user"), |body| json!({ "body": body }))
-            }
+            };
         }
         "graphql_answer" => {
             let input: AnswerInput = case.input();
             let runner = answering(CommandResult::exited(0).stdout(input.stdout.as_str()));
             let gh = Gh::new(&runner);
-            if input.paginate {
+            return if input.paginate {
                 read(
                     gh.graphql_paginate::<Value>(PAGED_QUERY, &[]),
                     |pages| json!({ "data": pages }),
@@ -358,7 +362,7 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
                     gh.graphql::<Value>("{ viewer { login } }", &[]),
                     |data| json!({ "data": [data] }),
                 )
-            }
+            };
         }
         "pull_request" => {
             let input: PullRequestInput = case.input();
@@ -417,6 +421,22 @@ fn every_case_in_the_suite_conforms() {
             assert!(
                 case.skip.values().all(|reason| !reason.is_empty()),
                 "{name}: {}: a skip needs a reason",
+                case.name
+            );
+            // A misspelled host or language would leave the case run nowhere.
+            assert!(
+                case.skip
+                    .keys()
+                    .all(|language| LANGUAGES.contains(&language.as_str())),
+                "{name}: {}: a skip names a language other than {LANGUAGES:?}",
+                case.name
+            );
+            assert!(
+                case.platforms
+                    .iter()
+                    .flatten()
+                    .all(|platform| PLATFORMS.contains(&platform.as_str())),
+                "{name}: {}: platforms names a host other than {PLATFORMS:?}",
                 case.name
             );
             if !case.for_this_host() || case.skip.contains_key("rust") {

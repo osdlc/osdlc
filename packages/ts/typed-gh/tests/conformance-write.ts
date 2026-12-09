@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { SUITE_PATH, readSuite, run } from './conformance.ts'
+import { SUITE_PATH, checkCase, readSuite, run } from './conformance.ts'
 import type { Case } from './conformance.ts'
 
 const suite = readSuite()
@@ -22,10 +22,8 @@ suite.referenceVersion = pkg.version
 
 for (const [name, section] of Object.entries(suite.sections)) {
   section.cases = section.cases.map((c): Case => {
-    // The suite compares error kinds only: the implementations' messages differ by design.
-    if (c.error !== undefined && 'message' in c.error) {
-      throw new Error(`${name}: ${c.name}: error.message is not compared; remove it`)
-    }
+    // Before the case is rebuilt from the keys it may set, so none is dropped unseen.
+    checkCase(name, c)
     return {
       name: c.name,
       input: c.input,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { CASE_KEYS, INPUT_KEYS, checkInput, readSuite, run } from './conformance.ts'
+import { INPUT_KEYS, checkCase, readSuite, run } from './conformance.ts'
 import type { Case } from './conformance.ts'
 
 /**
@@ -40,15 +40,9 @@ describe('conformance suite', () => {
   test('every case has a shape this implementation knows', () => {
     for (const [name, section] of Object.entries(sections)) {
       for (const c of section.cases) {
-        expect(
-          Object.keys(c).filter((k) => !CASE_KEYS.includes(k)),
-          c.name,
-        ).toEqual([])
+        checkCase(name, c)
         const outcomes = ['expect', 'error'].filter((k) => k in c)
         expect(outcomes, `${c.name}: exactly one of expect and error`).toHaveLength(1)
-        // An error holds its kind only: the implementations' messages differ by design.
-        expect(Object.keys(c.error ?? { kind: '' }), c.name).toEqual(['kind'])
-        checkInput(name, c.input)
       }
     }
   })
