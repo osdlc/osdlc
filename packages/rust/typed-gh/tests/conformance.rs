@@ -241,19 +241,21 @@ fn read<T>(result: Result<T, GhError>, shape: impl FnOnce(T) -> Value) -> Result
     }
 }
 
-fn variable(value: &Value) -> GraphqlVariable {
-    match value {
+fn variable(value: &Value) -> Result<GraphqlVariable, String> {
+    Ok(match value {
         Value::String(text) => GraphqlVariable::String(text.clone()),
-        Value::Number(n) => GraphqlVariable::Int(n.as_i64().expect("an integer")),
+        Value::Number(n) => {
+            GraphqlVariable::Int(n.as_i64().ok_or(format!("not an integer variable: {n}"))?)
+        }
         Value::Bool(yes) => GraphqlVariable::Bool(*yes),
         Value::Null => GraphqlVariable::Null,
         Value::Object(marker) => match marker.get("fromTarget").and_then(Value::as_str) {
             Some("owner") => GraphqlVariable::Owner,
             Some("repo") => GraphqlVariable::Repo,
-            _ => panic!("not a fromTarget marker: {value}"),
+            _ => return Err(format!("not a fromTarget marker: {value}")),
         },
-        Value::Array(_) => panic!("not a variable: {value}"),
-    }
+        Value::Array(_) => return Err(format!("not a variable: {value}")),
+    })
 }
 
 /// The fields of `pr` a `pull_request` case compares, as the suite writes
@@ -297,6 +299,9 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
         }
         "classify_failure" => {
             let input: ClassifyInput = case.input();
+            if input.stop.is_some() && input.exit_code.is_some() {
+                return Err("a run that never exited has no exit code".to_owned());
+            }
             let result = match input.stop.as_deref() {
                 None => CommandResult::exited(input.exit_code.unwrap_or(1)),
                 Some("timeout") => fake_never_exited(StopReason::Timeout),
@@ -325,8 +330,8 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
             let variables: Vec<(&str, GraphqlVariable)> = input
                 .variables
                 .iter()
-                .map(|(name, value)| (name.as_str(), variable(value)))
-                .collect();
+                .map(|(name, value)| Ok((name.as_str(), variable(value)?)))
+                .collect::<Result<_, String>>()?;
             if input.paginate {
                 command(
                     target.map(|t| verbs::graphql_paginate::<Value>(&t, &input.query, &variables)),
@@ -419,7 +424,7 @@ fn every_case_in_the_suite_conforms() {
             check_input(name, case);
             let want = case.want();
             assert!(
-                case.skip.values().all(|reason| !reason.is_empty()),
+                case.skip.values().all(|reason| !reason.trim().is_empty()),
                 "{name}: {}: a skip needs a reason",
                 case.name
             );
@@ -432,14 +437,25 @@ fn every_case_in_the_suite_conforms() {
                 case.name
             );
             assert!(
-                case.platforms
-                    .iter()
-                    .flatten()
-                    .all(|platform| PLATFORMS.contains(&platform.as_str())),
-                "{name}: {}: platforms names a host other than {PLATFORMS:?}",
+                case.platforms.as_ref().is_none_or(|platforms| {
+                    !platforms.is_empty()
+                        && platforms.iter().all(|p| PLATFORMS.contains(&p.as_str()))
+                }),
+                "{name}: {}: platforms is a non-empty list of {PLATFORMS:?}",
                 case.name
             );
-            if !case.for_this_host() || case.skip.contains_key("rust") {
+            if !case.for_this_host() {
+                continue;
+            }
+            // A skipped case still runs, and fails once it passes, so the skip
+            // goes with the fix.
+            if case.skip.contains_key("rust") {
+                if matches!(run(name, case), Ok(got) if got == want) {
+                    failures.push(format!(
+                        "{name}: {}: passes now; remove its skip",
+                        case.name
+                    ));
+                }
                 continue;
             }
             ran += 1;

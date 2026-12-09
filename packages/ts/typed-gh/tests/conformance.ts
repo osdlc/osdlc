@@ -110,13 +110,12 @@ function checkInput(section: string, raw: Record<string, unknown>): void {
   if (unknown.length > 0) throw new Error(`${section}: unknown input keys ${unknown.join(', ')}`)
 }
 
-/** The hosts a case's `platforms` may name, and the languages its `skip` may name. */
+/** The hosts a case's `platforms` may name. */
 const PLATFORMS = ['unix', 'windows']
-const LANGUAGES = ['ts', 'rust']
 
 /**
- * Throws unless `c` holds only the keys a case may set, names only known
- * platforms and languages, gives every skip a reason, sets no
+ * Throws unless `c` holds only the keys a case may set, names a non-empty list
+ * of known platforms, skips only for `rust` and with a reason, sets no
  * `error.message`, and has an input its section takes. The generator runs it
  * before writing, so a mistyped key fails rather than being dropped.
  */
@@ -124,11 +123,20 @@ export function checkCase(section: string, c: Case): void {
   const where = `${section}: ${c.name}`
   const unknown = Object.keys(c).filter((k) => !CASE_KEYS.includes(k))
   if (unknown.length > 0) throw new Error(`${where}: unknown case keys ${unknown.join(', ')}`)
-  const platforms = (c.platforms ?? []).filter((p) => !PLATFORMS.includes(p))
-  if (platforms.length > 0) throw new Error(`${where}: unknown platforms ${platforms.join(', ')}`)
+  if (
+    c.platforms !== undefined &&
+    (!Array.isArray(c.platforms) ||
+      c.platforms.length === 0 ||
+      c.platforms.some((p) => !PLATFORMS.includes(p)))
+  ) {
+    throw new Error(`${where}: platforms is a non-empty list of ${PLATFORMS.join(', ')}`)
+  }
   for (const [language, reason] of Object.entries(c.skip ?? {})) {
-    if (!LANGUAGES.includes(language)) throw new Error(`${where}: a skip for ${language}`)
-    if (reason === '') throw new Error(`${where}: a skip needs a reason`)
+    // This package writes every expected value, so only the crate can fail a case.
+    if (language !== 'rust') throw new Error(`${where}: a skip for ${language}; only rust skips`)
+    if (typeof reason !== 'string' || reason.trim() === '') {
+      throw new Error(`${where}: a skip needs a reason`)
+    }
   }
   if (c.error !== undefined && Object.keys(c.error).join() !== 'kind') {
     throw new Error(`${where}: an error holds its kind only`)
@@ -161,7 +169,7 @@ const PAGED_QUERY =
 
 /**
  * A suite variable as `graphql` takes it. Throws, rather than letting the call
- * refuse, on what the crate cannot express: a number that is not an integer,
+ * refuse, on what the crate cannot express: a number that is not a safe integer,
  * or a marker other than `fromTarget` `owner` or `repo`.
  */
 function variable(value: SuiteVariable): GraphqlVariable {
@@ -171,8 +179,8 @@ function variable(value: SuiteVariable): GraphqlVariable {
     }
     return fromTarget(value.fromTarget)
   }
-  if (typeof value === 'number' && !Number.isInteger(value)) {
-    throw new Error(`not an integer variable: ${value}`)
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) {
+    throw new Error(`not an integer variable that both read exactly: ${value}`)
   }
   return value
 }
@@ -242,6 +250,13 @@ export function run(section: string, raw: Record<string, unknown>): Outcome {
       return { expect: { pages: parseJsonPages(input.stdout ?? '') } }
 
     case 'classify_failure': {
+      // The crate's fake runner stops a run by a timeout or a signal only, with exit code 1.
+      if (input.stop !== undefined && input.stop !== 'timeout' && input.stop !== 'signal') {
+        throw new Error(`classify_failure: an unknown stop: ${String(input.stop)}`)
+      }
+      if (input.stop !== undefined && input.exitCode !== undefined) {
+        throw new Error('classify_failure: a run that never exited has no exit code')
+      }
       const result: CommandResult = {
         exitCode: input.exitCode ?? 1,
         stdout: '',

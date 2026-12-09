@@ -8,8 +8,8 @@ import type { Case } from './conformance.ts'
  * and the Rust `typed-gh` crate must agree on. `conformance.ts` holds the
  * runner, which the generator also uses to write the suite's expected values.
  * The suite's sections must be exactly the ones this package runs, and every
- * case's shape and input are checked on every host, before `platforms` and
- * `skip` filter the cases, as the Rust runner does.
+ * case's shape and input are checked on every host, before `platforms`
+ * filters the cases, as the Rust runner does. A case skips only for `rust`.
  */
 
 const suite = readSuite()
@@ -20,11 +20,6 @@ const HOST = process.platform === 'win32' ? 'windows' : 'unix'
 /** Whether the case names this host, or names no platform. */
 function onThisPlatform(c: Case): boolean {
   return c.platforms === undefined || c.platforms.includes(HOST)
-}
-
-/** Whether a case runs on this host. */
-function runsHere(c: Case): boolean {
-  return c.skip?.['ts'] === undefined && onThisPlatform(c)
 }
 
 describe('conformance suite', () => {
@@ -46,17 +41,10 @@ describe('conformance suite', () => {
     }
   })
 
-  test('runs some case of every section here', () => {
-    for (const [name, section] of Object.entries(sections)) {
-      if (!section.cases.some(onThisPlatform)) continue
-      expect(section.cases.filter(runsHere).length, name).toBeGreaterThan(0)
-    }
-  })
-
   for (const [name, section] of Object.entries(sections)) {
     describe(name, () => {
       for (const c of section.cases) {
-        test.skipIf(!runsHere(c))(c.name, () => {
+        test.skipIf(!onThisPlatform(c))(c.name, () => {
           expect(run(name, c.input)).toEqual(
             c.error === undefined ? { expect: c.expect } : { error: { kind: c.error.kind } },
           )
