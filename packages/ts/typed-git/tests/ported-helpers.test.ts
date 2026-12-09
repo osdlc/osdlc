@@ -135,8 +135,12 @@ describe('argv, the same on both clients', () => {
 describe('commitPaths', () => {
   test('a root commit, a rename listing both paths, and names with edge spaces kept whole', async () => {
     const fx = fixture()
-    const root = fx.commit('root', { ' lead.md': 'x\n', 'trail.md ': 'y\n', 'old.md': 'z\n' })
-    expect(fx.git.commitPaths(root)).toEqual([' lead.md', 'old.md', 'trail.md '])
+    // Windows drops a trailing space from a file name, so `trail.md ` is
+    // made elsewhere only; a leading space it keeps.
+    const files: Record<string, string> = { ' lead.md': 'x\n', 'old.md': 'z\n' }
+    if (process.platform !== 'win32') files['trail.md '] = 'y\n'
+    const root = fx.commit('root', files)
+    expect(fx.git.commitPaths(root)).toEqual(Object.keys(files).sort())
     fx.git.raw(['mv', 'old.md', 'new.md'])
     fx.git.commit({ message: 'rename' })
     expect(fx.git.commitPaths('HEAD')).toEqual(['new.md', 'old.md'])
