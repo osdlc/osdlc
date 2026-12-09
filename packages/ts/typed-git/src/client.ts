@@ -122,6 +122,7 @@ export {
   type ForceLease,
   type GcOptions,
   type GrepOptions,
+  type HasStagedChangesOptions,
   type HashObjectOptions,
   type InitOptions,
   type IntegrationOutcome,
