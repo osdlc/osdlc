@@ -183,27 +183,31 @@ describe('resolveGitDirs with its own reads', () => {
     }
   }
 
+  // `/w` is not absolute on Windows, where `resolve` puts it on the current
+  // drive, and `node:path` writes `\`: there the paths are `C:\w` and so on.
+  const at = (p: string) => (process.platform === 'win32' ? `C:${p.replaceAll('/', '\\')}` : p)
+
   test('reads only through the given fs', () => {
     const fs = memoryFs(
       {
-        '/w/.git': 'gitdir: /m/.git/worktrees/w\n',
-        '/m/.git/worktrees/w/commondir': '../..\n',
-        '/m/.git/worktrees/w/gitdir': '/w/.git\n',
+        [at('/w/.git')]: `gitdir: ${at('/m/.git/worktrees/w')}\n`,
+        [at('/m/.git/worktrees/w/commondir')]: '../..\n',
+        [at('/m/.git/worktrees/w/gitdir')]: `${at('/w/.git')}\n`,
       },
-      ['/m/.git/worktrees/w', '/m/.git'],
+      [at('/m/.git/worktrees/w'), at('/m/.git')],
     )
-    expect(resolveGitDirs('/w', { fs })).toEqual({
-      workTree: '/w',
-      dotGit: '/w/.git',
+    expect(resolveGitDirs(at('/w'), { fs })).toEqual({
+      workTree: at('/w'),
+      dotGit: at('/w/.git'),
       dotGitKind: 'file',
-      gitDir: '/m/.git/worktrees/w',
+      gitDir: at('/m/.git/worktrees/w'),
       gitDirExists: true,
-      commonDir: '/m/.git',
+      commonDir: at('/m/.git'),
       commonDirSource: 'commondir',
       linked: true,
-      backLink: '/w/.git',
+      backLink: at('/w/.git'),
       backLinkMatches: true,
-      mainCheckout: '/m',
+      mainCheckout: at('/m'),
     })
   })
 
