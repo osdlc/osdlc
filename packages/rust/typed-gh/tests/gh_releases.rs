@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use command_seam::{RunOptions, SpawnRunner, run_checked};
 use serde_json::Value;
 use typed_gh::{
-    CommitStatusState, Gh, GhError, GraphqlVariable, NewStatus, RepoSlug, Target, verbs,
+    CommitStatusState, Gh, GhError, GraphqlVariable, NewStatus, PrField, RepoSlug, Target, verbs,
 };
 
 /// The host a clone's remote names. `serve.ts` proxies it to the fake.
@@ -215,6 +215,56 @@ fn shown<T: Debug>(result: Result<T, GhError>) -> String {
     }
 }
 
+/// [`shown`] on one line.
+fn compact<T: Debug>(result: Result<T, GhError>) -> String {
+    match result {
+        Ok(value) => format!("{value:?}"),
+        error => shown(error),
+    }
+}
+
+/// `pr_view_with` every merge-state field, for pull requests that differ in
+/// each, and `pr_view`, which reads none of them.
+fn merge_state(gh: &Gh<'_>) -> String {
+    let mut rows: Vec<String> = [7, 9, 10, 12, 13, 18]
+        .into_iter()
+        .map(|n| {
+            compact(gh.pr_view_with(n, &PrField::ALL).map(|pr| {
+                (
+                    pr.number,
+                    pr.mergeable,
+                    pr.merge_state_status,
+                    pr.review_decision,
+                    pr.merged_at,
+                )
+            }))
+        })
+        .collect();
+    rows.push(compact(gh.pr_view(13).map(|pr| {
+        (
+            pr.mergeable,
+            pr.merge_state_status,
+            pr.review_decision,
+            pr.merged_at,
+        )
+    })));
+    rows.join("\n")
+}
+
+/// The REST requests for the busy pull request's comments and reviews so
+/// far, as the fake logged them.
+fn rest_pages(fake: &Fake) -> String {
+    let log: Value = serde_json::from_str(&fake.control("GET", "log")).unwrap();
+    let pages: Vec<&str> = log
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|entry| entry["path"].as_str())
+        .filter(|path| path.contains("/issues/14/comments") || path.contains("/pulls/14/reviews"))
+        .collect();
+    pages.join("\n")
+}
+
 /// Every call, read and write, on one release. The fake is reset first.
 fn answers(fake: &Fake, binary: &Path, clone: &Path) -> Vec<(&'static str, String)> {
     fake.reset();
@@ -231,6 +281,7 @@ fn answers(fake: &Fake, binary: &Path, clone: &Path) -> Vec<(&'static str, Strin
         ("pr_view 7", shown(gh.pr_view(7))),
         ("pr_view 14", shown(gh.pr_view(14))),
         ("pr_view missing", shown(gh.pr_view(999))),
+        ("pr_view_with merge state", merge_state(&gh)),
         ("pr_check_rollup 7", shown(gh.pr_check_rollup(7))),
         ("pr_check_rollup 14", shown(gh.pr_check_rollup(14))),
         ("open_prs_for_branch", shown(gh.open_prs_for_branch("feature/x", 5))),
@@ -263,6 +314,12 @@ fn answers(fake: &Fake, binary: &Path, clone: &Path) -> Vec<(&'static str, Strin
         ),
         ("raw", shown(gh.raw(["api", "repos/acme/widgets/labels"]).map(|b| b.len() > 2))),
     ];
+
+    // The paged REST reads ask for 100 rows a page: the busy pull request's
+    // 130 comments and 105 reviews take two pages each. gh asks for 100 itself
+    // when `--paginate` is given an endpoint with no `per_page`, so
+    // `api_paginate` does too.
+    out.push(("REST pages", rest_pages(fake)));
 
     // The clone's repository and host, read from its remote. Its calls go
     // to `CLONE_HOST`, through the proxy.
@@ -356,6 +413,27 @@ fn every_call_answers_the_same_on_every_gh_release() {
     assert!(get("pr_reviews 14").matches("\"Review ").count() == 105);
     assert!(get("issue_comments 14").matches("\"Note ").count() == 130);
     assert!(get("issue_comments after").contains("Looks good, merging."));
+    let merge = get("pr_view_with merge state");
+    for want in [
+        r#"Some("APPROVED")"#,
+        r#"Some("REVIEW_REQUIRED")"#,
+        r#"Some("CHANGES_REQUESTED")"#,
+        r#"Some("CONFLICTING")"#,
+        r#"Some("DIRTY")"#,
+        r#"Some("BLOCKED")"#,
+        r#"Some("UNKNOWN")"#,
+        r#"Some("2026-"#,
+    ] {
+        assert!(merge.contains(want), "{want}: {merge}");
+    }
+    assert!(merge.ends_with("\n(None, None, None, None)"), "{merge}");
+    let pages = get("REST pages");
+    assert_eq!(
+        pages.lines().count(),
+        6,
+        "two pages for each of three reads:\n{pages}"
+    );
+    assert!(pages.lines().all(|p| p.contains("per_page=100")), "{pages}");
     assert!(get("statuses after").contains("ci/release"));
 
     for (version, binary) in &releases[1..] {

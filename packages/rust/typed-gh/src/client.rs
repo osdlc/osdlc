@@ -6,10 +6,10 @@ use command_seam::{CommandRunner, RunOptions};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::error::{GhError, ended};
+use crate::error::{GhError, TimeLimit, ended};
 use crate::model::{
-    CheckRollup, Comment, Commit, Listing, NewStatus, PrHead, PullRequest, RepoOwner, Repository,
-    Review, ReviewThread,
+    CheckRollup, Comment, Commit, Listing, NewStatus, PrField, PrHead, PullRequest, RepoOwner,
+    Repository, Review, ReviewThread,
 };
 use crate::repo::{RepoSlug, Target};
 use crate::verbs::{self, GraphqlVariable, Verb};
@@ -104,12 +104,18 @@ impl<'a> Gh<'a> {
     pub fn run<T>(&self, verb: Verb<T>) -> Result<T, GhError> {
         let mut command = verb.command()?;
         let mut options = self.options.clone();
+        let mut limit = options.timeout.map_or(TimeLimit::None, TimeLimit::Call);
         if let Some(deadline) = self.deadline {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Err(GhError::out_of_time(verb.command_line()));
             }
-            options.timeout = Some(options.timeout.map_or(left, |t| t.min(left)));
+            // The deadline comes first: a call stopped then says so, not
+            // "timed out after 0 s".
+            if options.timeout.is_none_or(|timeout| left < timeout) {
+                options.timeout = Some(left);
+                limit = TimeLimit::Deadline;
+            }
         }
         options = options
             .env("NO_COLOR", "1")
@@ -129,9 +135,8 @@ impl<'a> Gh<'a> {
         if self.runner.binary().is_some() {
             command.remove(0);
         }
-        let timeout = options.timeout;
         let result = self.runner.run(&command, &options);
-        let stdout = ended(result, || verb.command_line(), timeout)?;
+        let stdout = ended(result, || verb.command_line(), limit)?;
         verb.parse(&stdout)
     }
 }
@@ -160,6 +165,7 @@ methods! {
     fn repo_owner() -> RepoOwner;
     fn current_login() -> String;
     fn pr_view(number: u64) -> PullRequest;
+    fn pr_view_with(number: u64, fields: &[PrField]) -> PullRequest;
     fn pr_check_rollup(number: u64) -> CheckRollup;
     fn open_prs_for_branch(branch: &str, limit: u32) -> Listing<PrHead>;
     fn pr_commits(number: u64) -> Listing<Commit>;

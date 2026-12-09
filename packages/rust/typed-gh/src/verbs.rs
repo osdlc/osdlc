@@ -17,8 +17,8 @@ use serde_json::Value;
 use crate::error::GhError;
 use crate::model::{
     CheckRollup, Comment, Commit, DESCRIPTION_LIMIT, Listing, NewStatus, Nodes, PR_COMMITS_LIMIT,
-    PrHead, PullRequest, RawCheck, RawComment, RawCommit, RawPrHead, RawPullRequest, RawReview,
-    RawThread, RepoOwner, Repository, Review, ReviewThread,
+    PrField, PrHead, PullRequest, RawCheck, RawComment, RawCommit, RawPrHead, RawPullRequest,
+    RawReview, RawThread, RepoOwner, Repository, Review, ReviewThread,
 };
 use crate::pages::read_pages;
 use crate::repo::{RepoSlug, Target};
@@ -216,6 +216,10 @@ pub fn api<T: DeserializeOwned + 'static>(target: &Target, endpoint: &str) -> Ve
 
 /// `gh api --paginate <endpoint>`: the items of every page of a REST list. A
 /// page that is not a list is unreadable.
+///
+/// An endpoint with no `per_page` is read 100 rows a page, the most GitHub
+/// gives: gh adds `per_page=100` to the first request, in every release
+/// tested, and follows GitHub's links for the rest.
 pub fn api_paginate<T: DeserializeOwned + 'static>(
     target: &Target,
     endpoint: &str,
@@ -309,6 +313,16 @@ pub fn graphql<T: DeserializeOwned + 'static>(
 /// `pageInfo { hasNextPage endCursor }` on the one connection it pages
 /// through; without them it is refused. A last page that says there is a next
 /// one fails the call. Otherwise as [`graphql`].
+///
+/// gh pages by the first `pageInfo` in each answer, and an answer lists its
+/// fields in the order the query selects them. So select the paged
+/// connection's `pageInfo` before anything inside its `nodes` that has a
+/// `pageInfo` of its own: `reviewThreads(first: 100, after: $endCursor) {
+/// pageInfo { hasNextPage endCursor } nodes { comments(first: 10) { pageInfo
+/// { hasNextPage } } } }`. With `nodes` first, gh can take a nested
+/// connection's cursor for the paged one's, and the pages it reads are wrong
+/// with no error. This is not checked: telling which connection a `pageInfo`
+/// belongs to needs the whole GraphQL document parsed, fragments included.
 pub fn graphql_paginate<T: DeserializeOwned + 'static>(
     target: &Target,
     query: &str,
@@ -575,24 +589,54 @@ struct PrRepository<T> {
     pull_request: T,
 }
 
-const PR_VIEW_QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      number title state isDraft url
+/// The fields every pull request read selects.
+const PR_VIEW_FIELDS: &str = "number title state isDraft url
       author { __typename login }
       labels(first: 100) { totalCount nodes { name } }
       isCrossRepository headRepository { name } headRepositoryOwner { login }
-      baseRefName baseRefOid headRefName headRefOid
+      baseRefName baseRefOid headRefName headRefOid";
+
+/// The query of a pull request read, with `extra` selected too.
+fn pr_view_query(extra: &[PrField]) -> String {
+    let mut fields = PR_VIEW_FIELDS.to_owned();
+    for field in PrField::ALL.iter().filter(|field| extra.contains(field)) {
+        fields.push(' ');
+        fields.push_str(field.name());
     }
-  }
-}";
+    format!(
+        "query($owner: String!, $name: String!, $number: Int!) {{
+  repository(owner: $owner, name: $name) {{
+    pullRequest(number: $number) {{
+      {fields}
+    }}
+  }}
+}}"
+    )
+}
 
 /// The pull request, open, closed or merged, over GraphQL. One with more
-/// labels than the 100 read is unreadable.
+/// labels than the 100 read is unreadable. The fields of [`PrField`] are
+/// `None`: [`pr_view_with`] reads them.
 ///
 /// It asks gh's default host unless the target or `GH_HOST` names one.
 pub fn pr_view(target: &Target, number: u64) -> Verb<PullRequest> {
-    let verb = graphql::<PrData<RawPullRequest>>(target, PR_VIEW_QUERY, &pr_variables(number));
+    pr_view_with(target, number, &[])
+}
+
+/// [`pr_view`], with the `fields` asked for read too, in the same one query.
+/// A field not in `fields` is `None`.
+///
+/// ```
+/// use typed_gh::{PrField, RepoSlug, Target, verbs};
+///
+/// let target = Target::repo(RepoSlug::parse("o/r").unwrap());
+/// let verb = verbs::pr_view_with(&target, 7, &PrField::ALL);
+/// assert!(verb.args()?.iter().any(|arg| arg.contains("mergeStateStatus")));
+/// # Ok::<(), typed_gh::GhError>(())
+/// ```
+pub fn pr_view_with(target: &Target, number: u64, fields: &[PrField]) -> Verb<PullRequest> {
+    let query = pr_view_query(fields);
+    let verb = graphql::<PrData<RawPullRequest>>(target, &query, &pr_variables(number));
     then(verb, |data| data.repository.pull_request.try_into())
 }
 
@@ -734,12 +778,16 @@ pub fn open_prs_for_branch(target: &Target, branch: &str, limit: u32) -> Verb<Li
         .refuse_if((limit == 0).then(|| "the limit must be at least 1".to_owned()))
 }
 
+/// Every page of a REST list under the target repository, 100 rows a page,
+/// the most GitHub gives. gh's `--paginate` would add `per_page=100` itself;
+/// naming it keeps the page size in the command line, not in gh.
 fn rest_list<R, T>(target: &Target, path: String) -> Verb<Vec<T>>
 where
     R: DeserializeOwned + Into<T> + 'static,
     T: 'static,
 {
-    let pages = api_paginate::<R>(target, &format!("repos/{{owner}}/{{repo}}/{path}"));
+    let endpoint = format!("repos/{{owner}}/{{repo}}/{path}?per_page=100");
+    let pages = api_paginate::<R>(target, &endpoint);
     then(pages, |rows| Ok(converted(rows)))
 }
 

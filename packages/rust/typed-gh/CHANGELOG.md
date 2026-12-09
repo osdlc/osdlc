@@ -19,9 +19,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `--hostname`, and `Verb::env` holds `GH_HOST`.
 - `Verb::command_line`, and so every error's command line, starts with the
   variables the call sets: `GH_HOST=ghe.acme.com gh api user`.
+- `pr_commits`, `pr_reviews` and `issue_comments` name `per_page=100` in their
+  endpoint, so `Verb::args` and the command line show it. gh already asked for
+  100 rows a page with `--paginate`; the page size no longer rests on gh.
+- A call stopped at the client's deadline (`Gh::with_deadline`), when that came
+  before the call's own timeout, says "timed out: the time for its calls ran
+  out (the client's deadline)", not "timed out after 0 s". A call timeout under
+  a second is given in milliseconds.
 
 ### Added
 
+- `PullRequest` has `mergeable`, `merge_state_status`, `review_decision` and
+  `merged_at`, GitHub's words. They are `None` unless the read asked for them:
+  `pr_view_with(number, &[PrField::…])` (and `verbs::pr_view_with`) reads the
+  ones named in the same one GraphQL query as `pr_view`, and `PrField::ALL`
+  names all four. `pr_view` asks for none.
+- The docs of `graphql_paginate` say to select the paged connection's
+  `pageInfo` before its `nodes` and any nested connection: gh pages by the first
+  `pageInfo` it reads.
 - `tests/gh_releases.rs` runs every call with gh 2.4.0, 2.23.0, 2.45.0, 2.46.0
   and 2.106.1 against a fake GitHub API and checks each release gives the same
   answer. It runs when `TYPED_GH_RELEASES=1`; the README says how.

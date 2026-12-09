@@ -8,7 +8,7 @@ use command_seam::{CommandResult, EnvMode, RunOptions, SpawnProblem, StopReason}
 use serde_json::{Value, json};
 use typed_gh::{
     Actor, Check, CommitStatusState, Gh, GhError, GhFailureKind, GraphqlVariable, NewStatus,
-    PR_COMMITS_LIMIT, RepoSlug, Target, Verb, verbs,
+    PR_COMMITS_LIMIT, PrField, RepoSlug, Target, Verb, verbs,
 };
 
 fn repo() -> RepoSlug {
@@ -53,7 +53,7 @@ fn a_paged_rest_read_joins_the_pages_of_either_gh() {
     let verb = verbs::issue_comments(&target, 7);
     assert_eq!(
         verb.command_line(),
-        "gh api --paginate repos/o/r/issues/7/comments"
+        "gh api --paginate 'repos/o/r/issues/7/comments?per_page=100'"
     );
     let rows = [
         comment(1, json!({ "login": "a" }), "x][y"),
@@ -367,7 +367,7 @@ fn a_host_goes_where_gh_takes_it() {
     let ported = verbs::issue_comments(&Target::repo(repo()).with_hostname("ghe.acme.com:8443"), 7);
     assert_eq!(
         ported.command_line(),
-        "GH_HOST=ghe.acme.com:8443 gh api --paginate repos/o/r/issues/7/comments"
+        "GH_HOST=ghe.acme.com:8443 gh api --paginate 'repos/o/r/issues/7/comments?per_page=100'"
     );
     // `pr` and `repo` commands name it with the repository.
     let open = verbs::open_prs_for_branch(&with_repo, "b", 1);
@@ -467,6 +467,60 @@ fn a_pull_request_is_read_without_gh_pr_view() {
     );
     assert_eq!(error.kind(), GhFailureKind::NotFound);
     assert_eq!(failure(ok(missing)).kind(), GhFailureKind::Unreadable);
+}
+
+#[test]
+fn the_merge_state_is_read_only_when_asked_for() {
+    let mut node = pr_node(Value::Null, false);
+    node["mergeable"] = json!("CONFLICTING");
+    node["mergeStateStatus"] = json!("DIRTY");
+    node["reviewDecision"] = json!("CHANGES_REQUESTED");
+    node["mergedAt"] = json!("2024-01-17T10:00:00Z");
+    let runner = every_call(ok(pr_data(node.clone()).to_string()));
+    let gh = Gh::new(&runner).with_repo(repo());
+    let pr = gh.pr_view_with(7, &PrField::ALL).unwrap();
+    assert_eq!(pr.mergeable.as_deref(), Some("CONFLICTING"));
+    assert_eq!(pr.merge_state_status.as_deref(), Some("DIRTY"));
+    assert_eq!(pr.review_decision.as_deref(), Some("CHANGES_REQUESTED"));
+    assert_eq!(pr.merged_at.as_deref(), Some("2024-01-17T10:00:00Z"));
+    let query = |verb: Verb<typed_gh::PullRequest>| verb.args().unwrap().last().unwrap().clone();
+    let all = query(verbs::pr_view_with(&Target::repo(repo()), 7, &PrField::ALL));
+    for field in PrField::ALL {
+        assert!(all.contains(field.name()), "{all}");
+    }
+
+    // Only what was asked for is selected, each once, whatever the order.
+    let target = Target::repo(repo());
+    let two = query(verbs::pr_view_with(
+        &target,
+        7,
+        &[PrField::MergedAt, PrField::Mergeable, PrField::MergedAt],
+    ));
+    assert_eq!(two.matches("mergedAt").count(), 1, "{two}");
+    assert!(
+        two.contains("mergeable") && !two.contains("mergeStateStatus"),
+        "{two}"
+    );
+    assert!(!two.contains("reviewDecision"), "{two}");
+
+    // `pr_view` asks for none of them, and reads none GitHub sends anyway.
+    let plain = query(verbs::pr_view(&target, 7));
+    for field in PrField::ALL {
+        assert!(!plain.contains(field.name()), "{plain}");
+    }
+    let pr = read_pr(pr_node(Value::Null, false)).unwrap();
+    assert_eq!((pr.mergeable, pr.merge_state_status), (None, None));
+    assert_eq!((pr.review_decision, pr.merged_at), (None, None));
+
+    // GitHub's null, for no decision and not merged, is `None` too.
+    node["reviewDecision"] = Value::Null;
+    node["mergedAt"] = Value::Null;
+    let runner = every_call(ok(pr_data(node).to_string()));
+    let pr = Gh::new(&runner)
+        .with_repo(repo())
+        .pr_view_with(7, &PrField::ALL)
+        .unwrap();
+    assert_eq!((pr.review_decision, pr.merged_at), (None, None));
 }
 
 #[test]
@@ -608,7 +662,7 @@ fn commits_and_reviews_are_read_from_every_page() {
     assert_eq!(commits.items[1].author, None);
     assert_eq!(
         lines(&runner),
-        ["gh api --paginate repos/o/r/pulls/7/commits"]
+        ["gh api --paginate 'repos/o/r/pulls/7/commits?per_page=100'"]
     );
 
     let reviews = json!([{ "user": { "login": "o", "type": "User" },
@@ -619,7 +673,7 @@ fn commits_and_reviews_are_read_from_every_page() {
     assert_eq!(reviews[0].state, "APPROVED");
     assert_eq!(
         lines(&runner),
-        ["gh api --paginate repos/o/r/pulls/7/reviews"]
+        ["gh api --paginate 'repos/o/r/pulls/7/reviews?per_page=100'"]
     );
 }
 
@@ -864,6 +918,32 @@ fn a_stopped_or_cut_run_says_why() {
         .unwrap_err();
     assert_eq!(error.kind(), GhFailureKind::Timeout);
     assert_eq!(error.detail(), "timed out after 60 s\nFetching...");
+
+    // The client's deadline came first: the caller's time ran out, not the
+    // call's, so it does not say "timed out after 0 s".
+    let error = Gh::new(&runner)
+        .with_options(RunOptions::default().timeout(Duration::from_secs(60)))
+        .with_deadline(Instant::now() + Duration::from_millis(300))
+        .current_login()
+        .unwrap_err();
+    assert_eq!(error.kind(), GhFailureKind::Timeout);
+    assert_eq!(
+        error.detail(),
+        "timed out: the time for its calls ran out (the client's deadline)\nFetching..."
+    );
+    // With no timeout of its own, too; and a call timeout under a second
+    // is given in milliseconds.
+    let error = Gh::new(&runner)
+        .with_deadline(Instant::now() + Duration::from_secs(30))
+        .current_login()
+        .unwrap_err();
+    assert!(error.detail().contains("the client's deadline"), "{error}");
+    let error = Gh::new(&runner)
+        .with_options(RunOptions::default().timeout(Duration::from_millis(500)))
+        .with_deadline(Instant::now() + Duration::from_secs(30))
+        .current_login()
+        .unwrap_err();
+    assert_eq!(error.detail(), "timed out after 500 ms\nFetching...");
 
     let signalled = failure(CommandResult::stopped(StopReason::Signal).stop_details(Some(2), None));
     assert_eq!(signalled.detail(), "stopped by SIGINT");

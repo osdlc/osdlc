@@ -17,8 +17,8 @@ pub enum GhFailureKind {
     NotExecutable,
     /// The working directory is missing or is not a directory.
     BadCwd,
-    /// The call passed its timeout, or was not started because the client's
-    /// deadline had passed.
+    /// The call passed its timeout, or the client's deadline came while it
+    /// ran or before it started. Its detail says which.
     Timeout,
     /// gh wrote more output than the run options allow.
     OutputCap,
@@ -196,10 +196,23 @@ impl GhError {
 }
 
 /// gh's stdout when it exited 0 with all its output, else the error.
+/// The time a call was given: what a call that ran out of it says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TimeLimit {
+    /// None was set.
+    None,
+    /// The call's own timeout, from the run options.
+    Call(Duration),
+    /// What was left before the client's deadline, shorter than the call's
+    /// own timeout. A call stopped there ran out of the caller's time, not
+    /// its own, so its length says nothing worth showing.
+    Deadline,
+}
+
 pub(crate) fn ended(
     result: CommandResult,
     command: impl FnOnce() -> String,
-    timeout: Option<Duration>,
+    limit: TimeLimit,
 ) -> Result<Vec<u8>, GhError> {
     if result.outcome == Outcome::Exited(0) && !result.output_incomplete {
         return Ok(result.stdout);
@@ -239,7 +252,7 @@ pub(crate) fn ended(
     let detail = match exit_code {
         Some(0) => "its output was cut short".to_owned(),
         Some(_) => failure_text(&result),
-        None => stop_words(&result, timeout),
+        None => stop_words(&result, limit),
     };
     Err(GhError {
         kind,
@@ -313,14 +326,20 @@ fn status_in(stderr: &str) -> Option<u16> {
 }
 
 /// What a run that never exited says: why it was stopped, then gh's stderr.
-fn stop_words(result: &CommandResult, timeout: Option<Duration>) -> String {
+fn stop_words(result: &CommandResult, limit: TimeLimit) -> String {
     let Some(stop) = result.stop() else {
         return failure_text(result);
     };
     let reason = match (stop.reason, stop.signal) {
-        (StopReason::Timeout, _) => match timeout {
-            Some(timeout) => format!("timed out after {} s", timeout.as_secs()),
-            None => "timed out".to_owned(),
+        (StopReason::Timeout, _) => match limit {
+            TimeLimit::Call(timeout) if timeout.subsec_millis() == 0 => {
+                format!("timed out after {} s", timeout.as_secs())
+            }
+            TimeLimit::Call(timeout) => format!("timed out after {} ms", timeout.as_millis()),
+            TimeLimit::Deadline => {
+                "timed out: the time for its calls ran out (the client's deadline)".to_owned()
+            }
+            TimeLimit::None => "timed out".to_owned(),
         },
         (StopReason::Abort, _) => "stopped: the run was interrupted".to_owned(),
         (StopReason::Signal, Some(n)) => match signal_name(n) {

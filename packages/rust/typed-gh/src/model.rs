@@ -102,7 +102,50 @@ impl<T> Listing<T> {
     }
 }
 
+/// A field of [`PullRequest`] that [`pr_view_with`](crate::verbs::pr_view_with)
+/// reads only when asked: without it, the field is `None`.
+///
+/// `mergeable` and `merge_state_status` are the costly pair. GitHub computes
+/// them when they are asked for and answers `UNKNOWN` until it has, so a
+/// first read often needs a second one a few seconds later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum PrField {
+    /// [`PullRequest::mergeable`].
+    Mergeable,
+    /// [`PullRequest::merge_state_status`].
+    MergeStateStatus,
+    /// [`PullRequest::review_decision`].
+    ReviewDecision,
+    /// [`PullRequest::merged_at`].
+    MergedAt,
+}
+
+impl PrField {
+    /// Every field, in the order above: the merge state, the review decision
+    /// and when it merged.
+    pub const ALL: [PrField; 4] = [
+        PrField::Mergeable,
+        PrField::MergeStateStatus,
+        PrField::ReviewDecision,
+        PrField::MergedAt,
+    ];
+
+    /// Its name in GitHub's GraphQL API and in the TypeScript twin's
+    /// `fields`, such as `mergeStateStatus`.
+    pub fn name(self) -> &'static str {
+        match self {
+            PrField::Mergeable => "mergeable",
+            PrField::MergeStateStatus => "mergeStateStatus",
+            PrField::ReviewDecision => "reviewDecision",
+            PrField::MergedAt => "mergedAt",
+        }
+    }
+}
+
 /// A pull request, as `pr_view` reads it.
+///
+/// The fields of [`PrField`] are `None` unless the read asked for them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PullRequest {
@@ -134,6 +177,22 @@ pub struct PullRequest {
     pub head_ref_oid: String,
     /// Its page.
     pub url: String,
+    /// `MERGEABLE`, `CONFLICTING` or `UNKNOWN`, GitHub's word, when
+    /// [`PrField::Mergeable`] was asked for. `UNKNOWN` also means GitHub has
+    /// not worked it out yet: read again later.
+    pub mergeable: Option<String>,
+    /// The merge button's state, such as `CLEAN`, `BLOCKED`, `BEHIND`,
+    /// `DIRTY`, `DRAFT`, `UNSTABLE` or `UNKNOWN`, when
+    /// [`PrField::MergeStateStatus`] was asked for. `BEHIND` appears only when
+    /// branch protection requires an up-to-date branch.
+    pub merge_state_status: Option<String>,
+    /// `APPROVED`, `CHANGES_REQUESTED` or `REVIEW_REQUIRED`, when
+    /// [`PrField::ReviewDecision`] was asked for. `None` also when there is no
+    /// decision, or the repository requires no review.
+    pub review_decision: Option<String>,
+    /// When it was merged, as GitHub writes it, when [`PrField::MergedAt`] was
+    /// asked for. `None` also for one not merged.
+    pub merged_at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -153,6 +212,15 @@ pub(crate) struct RawPullRequest {
     head_ref_name: String,
     head_ref_oid: String,
     url: String,
+    // Absent unless asked for.
+    #[serde(default)]
+    mergeable: Option<String>,
+    #[serde(default)]
+    merge_state_status: Option<String>,
+    #[serde(default)]
+    review_decision: Option<String>,
+    #[serde(default)]
+    merged_at: Option<String>,
 }
 
 impl TryFrom<RawPullRequest> for PullRequest {
@@ -181,6 +249,10 @@ impl TryFrom<RawPullRequest> for PullRequest {
             head_ref_name: raw.head_ref_name,
             head_ref_oid: raw.head_ref_oid,
             url: raw.url,
+            mergeable: filled(raw.mergeable),
+            merge_state_status: filled(raw.merge_state_status),
+            review_decision: filled(raw.review_decision),
+            merged_at: filled(raw.merged_at),
         })
     }
 }

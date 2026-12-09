@@ -55,10 +55,10 @@ fn main() -> Result<(), typed_gh::GhError> {
 
 | Method | Reads or writes |
 | --- | --- |
-| `pr_view` | A pull request, over GraphQL |
+| `pr_view`, `pr_view_with` | A pull request, over GraphQL; `pr_view_with` reads its merge state too |
 | `pr_check_rollup` | The head commit with its check runs and statuses, over GraphQL |
 | `open_prs_for_branch` | The open pull requests with a head branch of a name, up to a limit; says when there are more |
-| `pr_reviews`, `issue_comments` | Every page of a REST list |
+| `pr_reviews`, `issue_comments` | Every page of a REST list, 100 rows a page |
 | `pr_commits` | The commits, of which GitHub lists the first 250; says when that many came |
 | `pr_review_threads` | Every review thread, over GraphQL, each with up to 100 comments; says when there are more |
 | `repo_view`, `repo_owner`, `current_login` | The repository, its owner, the account |
@@ -68,6 +68,39 @@ fn main() -> Result<(), typed_gh::GhError> {
 
 Each method is a function in `verbs` too, which returns the call as data: its
 command line and the reading of its output.
+
+## Merge state
+
+`pr_view` leaves `mergeable`, `merge_state_status`, `review_decision` and
+`merged_at` at `None`. Name the ones you want in `pr_view_with`, and they come
+in the same one GraphQL query, as GitHub's own words:
+
+```rust
+use command_seam::CommandResult;
+use command_seam::testing::FakeRunner;
+use typed_gh::{Gh, PrField, RepoSlug};
+
+let runner = FakeRunner::from_fn(|_, _| {
+    Some(CommandResult::exited(0).stdout(
+        r#"{"data":{"repository":{"pullRequest":{"number":7,"title":"t",
+            "author":null,"state":"OPEN","isDraft":false,"url":"u",
+            "labels":{"totalCount":0,"nodes":[]},"isCrossRepository":false,
+            "headRepository":null,"headRepositoryOwner":null,
+            "baseRefName":"main","baseRefOid":"b","headRefName":"x","headRefOid":"h",
+            "mergeable":"CONFLICTING","mergeStateStatus":"DIRTY",
+            "reviewDecision":"APPROVED","mergedAt":null}}}}"#,
+    ))
+});
+let gh = Gh::new(&runner).with_repo(RepoSlug::parse("o/r").unwrap());
+let pr = gh.pr_view_with(7, &PrField::ALL)?;
+assert_eq!(pr.mergeable.as_deref(), Some("CONFLICTING"));
+assert_eq!(pr.merged_at, None);
+# Ok::<(), typed_gh::GhError>(())
+```
+
+GitHub works out `mergeable` and `mergeStateStatus` when they are asked for,
+and answers `UNKNOWN` until it has: read again a few seconds later. A
+`review_decision` or `merged_at` that GitHub sends as null is `None` too.
 
 ## Pages, and older gh
 
@@ -83,6 +116,17 @@ assert_eq!(pages.len(), 2);
 Newer gh joins REST array pages into one array, so do not count the values. It
 cannot join pages whose bodies end in a newline: such output does not parse, and
 the read fails. api.github.com's bodies do not.
+
+A paged REST read asks for 100 rows a page, the most GitHub gives, not its
+default of 30. The crate's reads name `per_page=100` in the endpoint, and gh
+adds it to an endpoint passed to `api_paginate` that names none.
+
+gh pages a GraphQL query by the first `pageInfo` in each answer, in the order
+the query selects fields. In a query for `graphql_paginate`, select the paged
+connection's `pageInfo { hasNextPage endCursor }` before its `nodes`, or before
+anything else that holds a connection with a `pageInfo` of its own. Otherwise
+gh may follow the inner connection's cursor, and the pages come back wrong with
+no error. The crate does not check this.
 
 When gh refuses a flag, command or `--json` field it does not have, as a call
 you run through `raw` may, `GhError::is_too_old` is true and the message says
@@ -106,7 +150,7 @@ and kept in `$GH_RELEASES_CACHE` (default
 `~/.cache/osdlc-typed-gh/gh-releases`). CI runs it.
 
 Most calls already read through `gh api`, which every release has.
-`pr_view` and `pr_check_rollup` run `gh api graphql` and not `gh pr view`,
+`pr_view`, `pr_view_with` and `pr_check_rollup` run `gh api graphql` and not `gh pr view`,
 whose `--json` has no `headRefOid` in gh 2.4.0 and no `baseRefOid` before gh
 2.63.0. `open_prs_for_branch` and `repo_view` run gh's own commands, which
 answer the same on every release tested.
@@ -144,8 +188,9 @@ in `--repo`, or in `GH_HOST` when no repository is named. `Verb::env` holds the 
 - A runner bound to a binary (`SpawnRunner::new("gh")`) is given the arguments
   alone. One bound to none is given the whole command line, `gh` first.
 - `Gh::with_options` sets the directory, environment, timeout and process group
-  of every call. `Gh::with_deadline` bounds many calls together; a call not
-  started for lack of time is a `Timeout`.
+  of every call. `Gh::with_deadline` bounds many calls together. A call not
+  started for lack of time, or stopped at the deadline, is a `Timeout` whose
+  detail names the deadline, not the shortened timeout it ran with.
 - Every call sets `NO_COLOR=1` and `GH_PROMPT_DISABLED=1`, and removes
   `CLICOLOR_FORCE`, `GH_FORCE_TTY`, `GH_DEBUG` and `DEBUG`.
 - An argument that cannot go to gh, such as a branch that is no branch name, is
