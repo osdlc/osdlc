@@ -11,7 +11,7 @@ import { FailureError } from '@osdlc/result'
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 
 import {
   AsyncGit,
@@ -153,10 +153,11 @@ describe('output a verb cannot read throws', () => {
       FailureError,
     )
     const crlf = scripted(() => OK('/r/.git/HEAD\r\n/r/.git/config\r\n'))
-    expect(new Git('/r', { runner: crlf.runner }).gitPaths(['HEAD', 'config'])).toEqual([
-      '/r/.git/HEAD',
-      '/r/.git/config',
-    ])
+    // In the platform's own form, as git's paths are given: `\r\.git\HEAD`
+    // on Windows, as the Rust twin's `PathBuf` has it there.
+    expect(new Git('/r', { runner: crlf.runner }).gitPaths(['HEAD', 'config'])).toEqual(
+      ['/r/.git/HEAD', '/r/.git/config'].map(normalize),
+    )
   })
 
   test('parseStatusV2 is null for records it cannot read, and statusReport throws', () => {
