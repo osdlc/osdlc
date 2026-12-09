@@ -313,11 +313,11 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
         "api_command" => {
             let input: ApiCommandInput = case.input();
             let target = target_of(input.repo.as_deref(), input.hostname.as_deref());
-            return if input.paginate {
-                command(target.map(|t| verbs::api_paginate::<Value>(&t, &input.endpoint)))
+            if input.paginate {
+                command(target.map(|t| verbs::api_paginate::<Value>(&t, &input.endpoint)))?
             } else {
-                command(target.map(|t| verbs::api::<Value>(&t, &input.endpoint)))
-            };
+                command(target.map(|t| verbs::api::<Value>(&t, &input.endpoint)))?
+            }
         }
         "graphql_command" => {
             let input: GraphqlCommandInput = case.input();
@@ -327,42 +327,42 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
                 .iter()
                 .map(|(name, value)| (name.as_str(), variable(value)))
                 .collect();
-            return if input.paginate {
+            if input.paginate {
                 command(
                     target.map(|t| verbs::graphql_paginate::<Value>(&t, &input.query, &variables)),
-                )
+                )?
             } else {
-                command(target.map(|t| verbs::graphql::<Value>(&t, &input.query, &variables)))
-            };
+                command(target.map(|t| verbs::graphql::<Value>(&t, &input.query, &variables)))?
+            }
         }
         "api_answer" => {
             let input: AnswerInput = case.input();
             let runner = answering(CommandResult::exited(0).stdout(input.stdout.as_str()));
             let gh = Gh::new(&runner);
-            return if input.paginate {
+            if input.paginate {
                 read(
                     gh.api_paginate::<Value>("user"),
                     |rows| json!({ "body": rows }),
-                )
+                )?
             } else {
-                read(gh.api::<Value>("user"), |body| json!({ "body": body }))
-            };
+                read(gh.api::<Value>("user"), |body| json!({ "body": body }))?
+            }
         }
         "graphql_answer" => {
             let input: AnswerInput = case.input();
             let runner = answering(CommandResult::exited(0).stdout(input.stdout.as_str()));
             let gh = Gh::new(&runner);
-            return if input.paginate {
+            if input.paginate {
                 read(
                     gh.graphql_paginate::<Value>(PAGED_QUERY, &[]),
                     |pages| json!({ "data": pages }),
-                )
+                )?
             } else {
                 read(
                     gh.graphql::<Value>("{ viewer { login } }", &[]),
                     |data| json!({ "data": [data] }),
-                )
-            };
+                )?
+            }
         }
         "pull_request" => {
             let input: PullRequestInput = case.input();

@@ -6,10 +6,10 @@ import type { Case } from './conformance.ts'
 /**
  * Runs `packages/conformance/typed-gh/suite.json`, the cases this package
  * and the Rust `typed-gh` crate must agree on. `conformance.ts` holds the
- * runner, which the generator also uses to write the suite's expected values. The suite's sections
- * must be exactly the ones this package runs, and every case's shape and input
- * are checked on every host, before `platforms` and `skip` filter the cases,
- * as the Rust runner does.
+ * runner, which the generator also uses to write the suite's expected values.
+ * The suite's sections must be exactly the ones this package runs, and every
+ * case's shape and input are checked on every host, before `platforms` and
+ * `skip` filter the cases, as the Rust runner does.
  */
 
 const suite = readSuite()
