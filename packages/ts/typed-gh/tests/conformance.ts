@@ -108,6 +108,15 @@ function checkInput(section: string, raw: Record<string, unknown>): void {
   }
   const unknown = Object.keys(raw).filter((k) => !allowed.includes(k))
   if (unknown.length > 0) throw new Error(`${section}: unknown input keys ${unknown.join(', ')}`)
+  if (section === 'classify_failure' && raw['stop'] !== undefined) {
+    // The Rust runner reads only these two stops, and a stopped run has no exit code.
+    if (raw['stop'] !== 'timeout' && raw['stop'] !== 'signal') {
+      throw new Error(`classify_failure: an unknown stop: ${String(raw['stop'])}`)
+    }
+    if (raw['exitCode'] !== undefined) {
+      throw new Error('classify_failure: a run that never exited has no exit code')
+    }
+  }
 }
 
 /** The hosts a case's `platforms` may name. */
@@ -130,6 +139,12 @@ export function checkCase(section: string, c: Case): void {
       c.platforms.some((p) => !PLATFORMS.includes(p)))
   ) {
     throw new Error(`${where}: platforms is a non-empty list of ${PLATFORMS.join(', ')}`)
+  }
+  if (
+    c.skip !== undefined &&
+    (c.skip === null || typeof c.skip !== 'object' || Array.isArray(c.skip))
+  ) {
+    throw new Error(`${where}: skip maps a language to a reason`)
   }
   for (const [language, reason] of Object.entries(c.skip ?? {})) {
     // This package writes every expected value, so only the crate can fail a case.
@@ -169,8 +184,9 @@ const PAGED_QUERY =
 
 /**
  * A suite variable as `graphql` takes it. Throws, rather than letting the call
- * refuse, on what the crate cannot express: a number that is not a safe integer,
- * or a marker other than `fromTarget` `owner` or `repo`.
+ * refuse, on what the two runners cannot both read: a number that is not a safe
+ * integer (past 2^53 this reader rounds it), or a marker other than
+ * `fromTarget` `owner` or `repo`.
  */
 function variable(value: SuiteVariable): GraphqlVariable {
   if (value !== null && typeof value === 'object') {
@@ -180,7 +196,7 @@ function variable(value: SuiteVariable): GraphqlVariable {
     return fromTarget(value.fromTarget)
   }
   if (typeof value === 'number' && !Number.isSafeInteger(value)) {
-    throw new Error(`not an integer variable that both read exactly: ${value}`)
+    throw new Error(`not an integer variable both read exactly: ${value}`)
   }
   return value
 }
@@ -250,13 +266,6 @@ export function run(section: string, raw: Record<string, unknown>): Outcome {
       return { expect: { pages: parseJsonPages(input.stdout ?? '') } }
 
     case 'classify_failure': {
-      // The Rust runner reads only these two stops, and a stopped run has no exit code.
-      if (input.stop !== undefined && input.stop !== 'timeout' && input.stop !== 'signal') {
-        throw new Error(`classify_failure: an unknown stop: ${String(input.stop)}`)
-      }
-      if (input.stop !== undefined && input.exitCode !== undefined) {
-        throw new Error('classify_failure: a run that never exited has no exit code')
-      }
       const result: CommandResult = {
         exitCode: input.exitCode ?? 1,
         stdout: '',

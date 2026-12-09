@@ -15,6 +15,7 @@
 //! An integration test, not a unit test, so it uses only the public API.
 
 use std::collections::BTreeMap;
+use std::panic::AssertUnwindSafe;
 
 use command_seam::testing::{FakeRunner, fake_never_exited};
 use command_seam::{CommandResult, StopReason};
@@ -78,10 +79,8 @@ type Outcome = Result<Value, String>;
 
 const HOST: &str = if cfg!(windows) { "windows" } else { "unix" };
 
-/// The hosts a case's `platforms` may name, and the languages its `skip` may
-/// name.
+/// The hosts a case's `platforms` may name.
 const PLATFORMS: [&str; 2] = ["unix", "windows"];
-const LANGUAGES: [&str; 2] = ["ts", "rust"];
 
 impl Case {
     /// Whether the case names this host, or names no platform.
@@ -117,7 +116,15 @@ struct ClassifyInput {
     exit_code: Option<i32>,
     #[serde(default)]
     stderr: String,
-    stop: Option<String>,
+    stop: Option<Stop>,
+}
+
+/// How a run that never exited stopped.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Stop {
+    Timeout,
+    Signal,
 }
 
 #[derive(Deserialize)]
@@ -179,7 +186,14 @@ const SECTIONS: [&str; 8] = [
 fn check_input(section: &str, case: &Case) {
     match section {
         "parse_json_pages" => drop(case.input::<StdoutInput>()),
-        "classify_failure" => drop(case.input::<ClassifyInput>()),
+        "classify_failure" => {
+            let input: ClassifyInput = case.input();
+            assert!(
+                input.stop.is_none() || input.exit_code.is_none(),
+                "{}: a run that never exited has no exit code",
+                case.name
+            );
+        }
         "api_command" => drop(case.input::<ApiCommandInput>()),
         "graphql_command" => drop(case.input::<GraphqlCommandInput>()),
         "api_answer" | "graphql_answer" => drop(case.input::<AnswerInput>()),
@@ -244,9 +258,11 @@ fn read<T>(result: Result<T, GhError>, shape: impl FnOnce(T) -> Value) -> Result
 fn variable(value: &Value) -> Result<GraphqlVariable, String> {
     Ok(match value {
         Value::String(text) => GraphqlVariable::String(text.clone()),
-        Value::Number(n) => {
-            GraphqlVariable::Int(n.as_i64().ok_or(format!("not an integer variable: {n}"))?)
-        }
+        // Past 2^53 the TypeScript reader cannot hold an integer exactly.
+        Value::Number(n) => match n.as_i64() {
+            Some(int) if int.unsigned_abs() < 1 << 53 => GraphqlVariable::Int(int),
+            _ => return Err(format!("not an integer variable both read exactly: {n}")),
+        },
         Value::Bool(yes) => GraphqlVariable::Bool(*yes),
         Value::Null => GraphqlVariable::Null,
         Value::Object(marker) => match marker.get("fromTarget").and_then(Value::as_str) {
@@ -299,14 +315,10 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
         }
         "classify_failure" => {
             let input: ClassifyInput = case.input();
-            if input.stop.is_some() && input.exit_code.is_some() {
-                return Err("a run that never exited has no exit code".to_owned());
-            }
-            let result = match input.stop.as_deref() {
+            let result = match input.stop {
                 None => CommandResult::exited(input.exit_code.unwrap_or(1)),
-                Some("timeout") => fake_never_exited(StopReason::Timeout),
-                Some("signal") => fake_never_exited(StopReason::Signal),
-                Some(other) => return Err(format!("an unknown stop: {other}")),
+                Some(Stop::Timeout) => fake_never_exited(StopReason::Timeout),
+                Some(Stop::Signal) => fake_never_exited(StopReason::Signal),
             }
             .stderr(input.stderr.as_str());
             let runner = answering(result);
@@ -394,6 +406,13 @@ fn run(section: &str, case: &Case) -> Result<Outcome, String> {
     })
 }
 
+/// [`run`], with a panic in the crate counted as a failure of the case, so it
+/// does not hide the cases after it.
+fn run_caught(section: &str, case: &Case) -> Result<Outcome, String> {
+    std::panic::catch_unwind(AssertUnwindSafe(|| run(section, case)))
+        .unwrap_or_else(|_| Err("panicked".to_owned()))
+}
+
 #[test]
 fn every_case_in_the_suite_conforms() {
     let suite: Suite = serde_json::from_str(SUITE_JSON).expect("the suite parses");
@@ -420,7 +439,7 @@ fn every_case_in_the_suite_conforms() {
         let mut ran = 0;
         for case in &section.cases {
             // Every case's shape and input are checked on every host, before
-            // `platforms` and `skip` filter it.
+            // `platforms` filters it.
             check_input(name, case);
             let want = case.want();
             assert!(
@@ -428,12 +447,11 @@ fn every_case_in_the_suite_conforms() {
                 "{name}: {}: a skip needs a reason",
                 case.name
             );
-            // A misspelled host or language would leave the case run nowhere.
+            // The TypeScript package writes every expected value, so only this
+            // crate can fail a case. A misspelled host would leave it run nowhere.
             assert!(
-                case.skip
-                    .keys()
-                    .all(|language| LANGUAGES.contains(&language.as_str())),
-                "{name}: {}: a skip names a language other than {LANGUAGES:?}",
+                case.skip.keys().all(|language| language == "rust"),
+                "{name}: {}: a skip names a language other than rust",
                 case.name
             );
             assert!(
@@ -450,7 +468,7 @@ fn every_case_in_the_suite_conforms() {
             // A skipped case still runs, and fails once it passes, so the skip
             // goes with the fix.
             if case.skip.contains_key("rust") {
-                if matches!(run(name, case), Ok(got) if got == want) {
+                if matches!(run_caught(name, case), Ok(got) if got == want) {
                     failures.push(format!(
                         "{name}: {}: passes now; remove its skip",
                         case.name
@@ -459,7 +477,7 @@ fn every_case_in_the_suite_conforms() {
                 continue;
             }
             ran += 1;
-            match run(name, case) {
+            match run_caught(name, case) {
                 Ok(got) if got == want => {}
                 Ok(got) => failures.push(format!(
                     "{name}: {}: expected {want:?}, got {got:?}",
