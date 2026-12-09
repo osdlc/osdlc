@@ -14,7 +14,7 @@
  * named, to ask gh which repository the clone is.
  */
 
-import { ask, connection, field, locate, query, searchValue, type Place } from './gh-api.ts'
+import { ask, connection, field, locate, query, searchValue, steps, type Place } from './gh-api.ts'
 import { parsePullRequest } from './parse.ts'
 import { parsePrUrl } from './repo.ts'
 import type { PullRequest } from './types.ts'
@@ -162,11 +162,6 @@ function exported(pr: Record<string, unknown>, fields: readonly string[]): Recor
   return out
 }
 
-/** Build a {@link GhSteps}. */
-function steps<T>(run: () => Generator<GhVerb<unknown>, T, unknown>): GhSteps<T> {
-  return { readOnly: true, steps: run }
-}
-
 // ── prList ──────────────────────────────────────────────────────────────────
 
 /** GraphQL `states` for each `state` option, as gh's `pr list` sends them. */
@@ -246,7 +241,7 @@ export function prList(
     head !== undefined ? name === head : headPrefix === undefined || name.startsWith(headPrefix)
 
   const where = locate(target, opts.repo)
-  return steps(function* () {
+  return steps(true, function* () {
     const at = yield* where()
     // One row past the limit says whether the list goes on.
     const want = limit + 1
@@ -279,23 +274,38 @@ export function prList(
   })
 }
 
-/** Each node once, by `number`, in order: a list read page by page can repeat a row. */
-function adder(rows: Record<string, unknown>[]): (nodes: readonly unknown[], want: number) => void {
+/**
+ * Up to `want` pull request nodes, read 100 a page from the connection
+ * `page(first, after)` asks for. Each node once, by `number`, in order: a
+ * list read page by page can repeat a row.
+ */
+function* prRows(
+  want: number,
+  page: (
+    first: number,
+    after: string | undefined,
+  ) => GhVerb<{ nodes: unknown[]; next: string | null } | null>,
+): Generator<GhVerb<unknown>, Record<string, unknown>[], unknown> {
+  const rows: Record<string, unknown>[] = []
   const seen = new Set<number>()
-  return (nodes, want) => {
-    for (const n of nodes) {
+  let after: string | undefined
+  for (;;) {
+    const got = yield* ask(page(Math.min(100, want - rows.length), after))
+    for (const n of got!.nodes) {
       const node = record(n)
       // A search node that is not a pull request comes back empty.
       if (node === null || typeof node['number'] !== 'number' || rows.length >= want) continue
-      if (seen.has(node['number'] as number)) continue
-      seen.add(node['number'] as number)
+      if (seen.has(node['number'])) continue
+      seen.add(node['number'])
       rows.push(node)
     }
+    if (rows.length >= want || got!.next === null) return rows
+    after = got!.next
   }
 }
 
 /** Up to `want` pull requests from the repository's `pullRequests`, newest first. */
-function* repositoryRows(
+function repositoryRows(
   at: Place,
   want: number,
   fields: readonly string[],
@@ -303,33 +313,18 @@ function* repositoryRows(
   filters: { base?: string | undefined; head?: string | undefined },
 ): Generator<GhVerb<unknown>, Record<string, unknown>[], unknown> {
   const document = `query PullRequestList($owner:String!,$name:String!,$first:Int!,$after:String,$base:String,$head:String){repository(owner:$owner,name:$name){pullRequests(states:${states},baseRefName:$base,headRefName:$head,first:$first,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){nodes{${selection(fields)}} ${PAGE_INFO}}}}`
-  const rows: Record<string, unknown>[] = []
-  const add = adder(rows)
-  let after: string | undefined
-  for (;;) {
-    const page = yield* ask(
-      query(
-        document,
-        {
-          owner: at.owner,
-          name: at.name,
-          first: Math.min(100, want - rows.length),
-          after,
-          base: filters.base,
-          head: filters.head,
-        },
-        at.host,
-        (data) => connection(field(field(data, 'repository'), 'pullRequests')),
-      ),
-    )
-    add(page!.nodes, want)
-    if (rows.length >= want || page!.next === null) return rows
-    after = page!.next
-  }
+  return prRows(want, (first, after) =>
+    query(
+      document,
+      { owner: at.owner, name: at.name, first, after, base: filters.base, head: filters.head },
+      at.host,
+      (data) => connection(field(field(data, 'repository'), 'pullRequests')),
+    ),
+  )
 }
 
 /** Up to `want` pull requests GitHub search finds for `keywords` and `qualifiers`. */
-function* searchRows(
+function searchRows(
   at: Place,
   want: number,
   fields: readonly string[],
@@ -337,22 +332,11 @@ function* searchRows(
 ): Generator<GhVerb<unknown>, Record<string, unknown>[], unknown> {
   const document = `query PullRequestSearch($q:String!,$first:Int!,$after:String){search(query:$q,type:ISSUE,first:$first,after:$after){nodes{...on PullRequest{${selection(fields)}}} ${PAGE_INFO}}}`
   const text = q.keywords === '' ? q.qualifiers : `${q.keywords} ${q.qualifiers}`
-  const rows: Record<string, unknown>[] = []
-  const add = adder(rows)
-  let after: string | undefined
-  for (;;) {
-    const page = yield* ask(
-      query(
-        document,
-        { q: text, first: Math.min(100, want - rows.length), after },
-        at.host,
-        (data) => connection(field(data, 'search')),
-      ),
-    )
-    add(page!.nodes, want)
-    if (rows.length >= want || page!.next === null) return rows
-    after = page!.next
-  }
+  return prRows(want, (first, after) =>
+    query(document, { q: text, first, after }, at.host, (data) =>
+      connection(field(data, 'search')),
+    ),
+  )
 }
 
 // ── prView ──────────────────────────────────────────────────────────────────
@@ -387,7 +371,7 @@ export function prView(
   const number = typeof ref === 'number' ? ref : digits !== null ? Number(digits[1]) : null
 
   const where = locate(target)
-  return steps(function* () {
+  return steps(true, function* () {
     let at: Place
     let node: Record<string, unknown> | null
     if (url !== null) {

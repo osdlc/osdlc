@@ -16,13 +16,8 @@
  * blocked from merging) throws the classified failure with gh's message.
  */
 
-import { ask, field, locate, mutation, query, refuse, type Place } from './gh-api.ts'
+import { ask, field, locate, mutation, query, refuse, steps, type Place } from './gh-api.ts'
 import type { GhSteps, GhTarget, GhVerb } from './verbs.ts'
-
-/** Build a {@link GhSteps} that changes something. */
-function steps<T>(run: () => Generator<GhVerb<unknown>, T, unknown>): GhSteps<T> {
-  return { readOnly: false, steps: run }
-}
 
 /** `owner/name#n`, as gh names a pull request in its messages. */
 function named(at: Place, number: number): string {
@@ -81,7 +76,7 @@ export interface CreatePrOptions {
  */
 export function createPr(opts: CreatePrOptions, target?: GhTarget): GhSteps<string> {
   const where = locate(target)
-  return steps(function* () {
+  return steps(false, function* () {
     const at = yield* where()
     const repo = yield* ask(
       query(
@@ -165,7 +160,7 @@ export function prMerge(
     throw new RangeError(`prMerge: unknown method ${JSON.stringify(opts.method)}`)
   }
   const where = locate(target)
-  return steps(function* () {
+  return steps(false, function* () {
     const at = yield* where()
     const first = yield* lookup(
       at,
@@ -175,7 +170,9 @@ export function prMerge(
     )
     const typeFields = field(first.data, '__type')?.['fields']
     const known = new Set(
-      (Array.isArray(typeFields) ? typeFields : []).map((f) => field({ f }, 'f')?.['name']),
+      (Array.isArray(typeFields) ? typeFields : []).map(
+        (f) => (f as { name?: unknown } | null)?.name,
+      ),
     )
     let pr = first.pr
     if (known.has('isInMergeQueue') && known.has('isMergeQueueEnabled')) {
@@ -217,7 +214,7 @@ export function prMerge(
 export function prSetDraft(number: number, draft: boolean, target?: GhTarget): GhSteps<void> {
   checkNumber('prSetDraft', number)
   const where = locate(target)
-  return steps(function* () {
+  return steps(false, function* () {
     const at = yield* where()
     const { pr } = yield* lookup(at, number, 'id state isDraft')
     if (pr['state'] !== 'OPEN') {
@@ -265,7 +262,7 @@ export function prUpdateBranch(
   }
   const argv = ['pr', 'update-branch', String(number)]
   const where = locate(target)
-  return steps(function* () {
+  return steps(false, function* () {
     const at = yield* where()
     const { pr } = yield* lookup(
       at,

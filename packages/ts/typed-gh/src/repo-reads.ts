@@ -9,7 +9,18 @@
  * every release alike.
  */
 
-import { ask, connection, field, locate, query, rest, searchValue, type Place } from './gh-api.ts'
+import {
+  ask,
+  connection,
+  field,
+  hostEnv,
+  locate,
+  query,
+  rest,
+  searchValue,
+  steps,
+  type Place,
+} from './gh-api.ts'
 import { parseLabels, parsePrSearchHit, parseRepository } from './parse.ts'
 import type { Label, PrSearchHit, Repository } from './types.ts'
 import {
@@ -30,13 +41,6 @@ import {
   type RepoListOptions,
   type SearchPrsOptions,
 } from './verbs.ts'
-
-function steps<T>(
-  readOnly: boolean,
-  run: () => Generator<GhVerb<unknown>, T, unknown>,
-): GhSteps<T> {
-  return { readOnly, steps: run }
-}
 
 /** Each node once, in order, up to `want`. */
 function* pages(
@@ -409,7 +413,7 @@ function searchPage(
     ],
     checked: false,
     readOnly: true,
-    env: host === undefined ? undefined : { GH_HOST: host },
+    env: hostEnv(host),
     parse(r) {
       if (r.exitCode !== 0) return null
       try {

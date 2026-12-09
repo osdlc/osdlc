@@ -15,7 +15,7 @@ import { CommandFailed, type CommandResult } from '@osdlc/command-seam'
 import { FailureError } from '@osdlc/result'
 
 import { classifyGhFailure, type Thing } from './failure.ts'
-import { noSuch, type GhTarget, type GhVerb, checkTarget, hostOf } from './verbs.ts'
+import { noSuch, type GhSteps, type GhTarget, type GhVerb, checkTarget, hostOf } from './verbs.ts'
 
 /**
  * The repository a call is about, and the host to send it to: `undefined`
@@ -28,8 +28,16 @@ export interface Place {
 }
 
 /** `{ GH_HOST }` for a place with a host. `gh api` sends the request there. */
-function hostEnv(host: string | undefined): Record<string, string> | undefined {
+export function hostEnv(host: string | undefined): Record<string, string> | undefined {
   return host === undefined ? undefined : { GH_HOST: host }
+}
+
+/** A {@link GhSteps} that runs `run`'s generator. */
+export function steps<T>(
+  readOnly: boolean,
+  run: () => Generator<GhVerb<unknown>, T, unknown>,
+): GhSteps<T> {
+  return { readOnly, steps: run }
 }
 
 /** Run `verb` as one step of a {@link GhSteps}, and get its parsed value back. */
