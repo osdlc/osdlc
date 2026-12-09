@@ -203,9 +203,8 @@ fn on_host<T>(mut verb: Verb<T>, target: &Target) -> Verb<T> {
     verb
 }
 
-/// Why a call about a repository cannot be made without one: gh would take it
-/// from the clone, and with no host named `gh api` asks its default host,
-/// whatever host the clone is on.
+/// Why a call about a repository cannot be made without one named: gh would
+/// take the repository from the clone, whatever host is named.
 fn no_repository(target: &Target) -> Option<String> {
     target
         .repo
