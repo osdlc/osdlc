@@ -2,9 +2,12 @@
 //! throwaway repositories. The TypeScript twin's cases for them are in
 //! `integration.test.ts`, `verb-options.test.ts` and `client.test.ts`.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+mod common;
 
+use std::fs;
+use std::path::Path;
+
+use common::real;
 use typed_git::testing::{GitFixture, MakeGitFixtureOptions, make_git_fixture};
 use typed_git::{
     CommitMessage, CommitOptions, ConfigScope, GIT_FLOOR, GcOptions, Git, GitFailureKind,
@@ -930,10 +933,6 @@ fn a_replayed_path_is_named_in_rerere_replayed_and_a_binary_conflict_is_not() {
 }
 
 // ── worktrees ───────────────────────────────────────────────────────────────
-
-fn real(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap()
-}
 
 #[test]
 fn worktree_add_list_remove_prune_and_delete_branch() {

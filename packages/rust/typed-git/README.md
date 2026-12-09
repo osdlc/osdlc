@@ -695,6 +695,12 @@ runner. Paths keep their exact bytes on Unix; elsewhere
 bytes that are not UTF-8 are replaced, and the client turns git's `C:/x`
 into `C:\x`. CI runs the tests on all three.
 
+On Windows, `std::fs::canonicalize` answers the verbatim form, `\\?\C:\x`.
+The client passes a path to git as it is given, and git does not take that
+form everywhere: `worktree_add` to it fails with "could not create leading
+directories". Pass the usual `C:\x` form: drop the `\\?\` prefix, or use a
+crate such as `dunce`.
+
 Minimum supported Rust version: 1.89, the MSRV of the workspace this crate is
 built in.
 

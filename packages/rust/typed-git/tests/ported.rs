@@ -1,9 +1,12 @@
 //! History, repository-path, config, write, worktree and submodule verbs,
 //! `resolve_git_dirs` and `diff --no-index`, on real git.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+mod common;
 
+use std::fs;
+use std::path::Path;
+
+use common::real;
 use typed_git::testing::{GitFixture, MakeGitFixtureOptions, make_git_fixture};
 use typed_git::{
     CheckoutIndexOptions, CommonDirSource, ConfigScope, DiffNoIndexOptions, DotGitKind, Git,
@@ -21,10 +24,6 @@ fn write(dir: &Path, path: &str, text: &str) {
     let path = dir.join(path);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
-}
-
-fn real(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap()
 }
 
 // ── history ─────────────────────────────────────────────────────────────────

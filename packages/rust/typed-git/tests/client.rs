@@ -1,8 +1,8 @@
 //! The `Git` client on real git, in throwaway repositories.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+mod common;
 
+use common::real;
 use typed_git::testing::{
     FixtureCommit, MakeBareAndWorkerOptions, MakeGitFixtureOptions, MakeOriginAndCheckoutOptions,
     make_bare_and_worker, make_git_fixture, make_origin_and_checkout,
@@ -11,12 +11,6 @@ use typed_git::{
     CallOptions, ConfigScope, DiscoverCheckoutsOptions, GIT_FLOOR, Git, GitFailureKind, SoftResult,
     checkout_root, discover_checkouts,
 };
-
-/// `path` as git prints it: symlinks resolved (a macOS temp dir is under
-/// `/private`).
-fn real(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap()
-}
 
 fn outside() -> (tempfile::TempDir, Git) {
     let dir = tempfile::tempdir().unwrap();
