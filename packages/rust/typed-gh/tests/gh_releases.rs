@@ -229,7 +229,7 @@ fn merge_state(gh: &Gh<'_>) -> String {
     let mut rows: Vec<String> = [7, 9, 10, 12, 13, 18]
         .into_iter()
         .map(|n| {
-            compact(gh.pr_view_with(n, &PrField::ALL).map(|pr| {
+            compact(gh.pr_view_with(n, PrField::ALL).map(|pr| {
                 (
                     pr.number,
                     pr.mergeable,

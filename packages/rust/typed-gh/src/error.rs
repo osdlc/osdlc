@@ -195,20 +195,20 @@ impl GhError {
     }
 }
 
-/// gh's stdout when it exited 0 with all its output, else the error.
-/// The time a call was given: what a call that ran out of it says.
+/// Which limit a call ran with, so a call that runs out of it says which.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TimeLimit {
     /// None was set.
     None,
     /// The call's own timeout, from the run options.
     Call(Duration),
-    /// What was left before the client's deadline, shorter than the call's
-    /// own timeout. A call stopped there ran out of the caller's time, not
-    /// its own, so its length says nothing worth showing.
+    /// What was left before the client's deadline, when the call had no
+    /// timeout of its own or a longer one. A call stopped there ran out of
+    /// the caller's time, not its own, so its length is not shown.
     Deadline,
 }
 
+/// gh's stdout when it exited 0 with all its output, else the error.
 pub(crate) fn ended(
     result: CommandResult,
     command: impl FnOnce() -> String,

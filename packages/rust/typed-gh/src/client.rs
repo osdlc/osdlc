@@ -110,8 +110,8 @@ impl<'a> Gh<'a> {
             if left.is_zero() {
                 return Err(GhError::out_of_time(verb.command_line()));
             }
-            // The deadline comes first: a call stopped then says so, not
-            // "timed out after 0 s".
+            // The deadline comes before the call's own timeout: a call
+            // stopped then names the deadline, not "timed out after 0 s".
             if options.timeout.is_none_or(|timeout| left < timeout) {
                 options.timeout = Some(left);
                 limit = TimeLimit::Deadline;

@@ -92,7 +92,7 @@ let runner = FakeRunner::from_fn(|_, _| {
     ))
 });
 let gh = Gh::new(&runner).with_repo(RepoSlug::parse("o/r").unwrap());
-let pr = gh.pr_view_with(7, &PrField::ALL)?;
+let pr = gh.pr_view_with(7, PrField::ALL)?;
 assert_eq!(pr.mergeable.as_deref(), Some("CONFLICTING"));
 assert_eq!(pr.merged_at, None);
 # Ok::<(), typed_gh::GhError>(())
@@ -195,7 +195,8 @@ variables a call sets, and `Verb::command_line` shows them first.
 - `Gh::with_options` sets the directory, environment, timeout and process group
   of every call. `Gh::with_deadline` bounds many calls together. A call not
   started for lack of time, or stopped at the deadline, is a `Timeout` whose
-  detail names the deadline, not the shortened timeout it ran with.
+  detail says the time for its calls ran out, not the shortened timeout it
+  ran with.
 - Every call sets `NO_COLOR=1` and `GH_PROMPT_DISABLED=1`, and removes
   `CLICOLOR_FORCE`, `GH_FORCE_TTY`, `GH_DEBUG` and `DEBUG`.
 - An argument that cannot go to gh, such as a branch that is no branch name, is

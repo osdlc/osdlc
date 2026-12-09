@@ -105,9 +105,8 @@ impl<T> Listing<T> {
 /// A field of [`PullRequest`] that [`pr_view_with`](crate::verbs::pr_view_with)
 /// reads only when asked: without it, the field is `None`.
 ///
-/// `mergeable` and `merge_state_status` are the costly pair. GitHub computes
-/// them when they are asked for and answers `UNKNOWN` until it has, so a
-/// first read often needs a second one a few seconds later.
+/// `mergeable` and `merge_state_status` are the costly pair: GitHub computes
+/// them when they are asked for, so `pr_view` does not ask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum PrField {
@@ -122,9 +121,8 @@ pub enum PrField {
 }
 
 impl PrField {
-    /// Every field, in the order above: the merge state, the review decision
-    /// and when it merged.
-    pub const ALL: [PrField; 4] = [
+    /// Every field, in the order declared.
+    pub const ALL: &'static [PrField] = &[
         PrField::Mergeable,
         PrField::MergeStateStatus,
         PrField::ReviewDecision,
