@@ -98,8 +98,9 @@ export const PR_COMPARED = [
 ]
 
 /**
- * Throws unless `section` is one this implementation runs and `raw` holds only
- * the keys that section's `input` may hold.
+ * Throws unless `section` is one this implementation runs, `raw` holds only
+ * the keys that section's `input` may hold, and a `classify_failure` stop is
+ * one the Rust runner reads.
  */
 function checkInput(section: string, raw: Record<string, unknown>): void {
   const allowed = INPUT_KEYS[section]
