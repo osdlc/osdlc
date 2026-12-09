@@ -79,7 +79,8 @@ None of these has suite cases:
 ## In both, but not alike
 
 The suite leaves these out because the two do not agree yet. Each needs a
-decision about which one is right, then a fix and a case:
+decision about which one is right, then a fix and a case.
+[osdlc/osdlc#1292](https://github.com/osdlc/osdlc/issues/1292) tracks them:
 
 - **A placeholder with no repository.** `api` with `{owner}` or `{repo}` and no
   repository: the package leaves the placeholder for gh to fill from the clone,
