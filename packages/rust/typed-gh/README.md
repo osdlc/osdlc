@@ -123,10 +123,9 @@ adds it to an endpoint passed to `api_paginate` that names none.
 
 gh pages a GraphQL query by the first `pageInfo` in each answer, in the order
 the query selects fields. In a query for `graphql_paginate`, select the paged
-connection's `pageInfo { hasNextPage endCursor }` before its `nodes`, or before
-anything else that holds a connection with a `pageInfo` of its own. Otherwise
-gh may follow the inner connection's cursor, and the pages come back wrong with
-no error. The crate does not check this.
+connection's `pageInfo { hasNextPage endCursor }` before any other `pageInfo`,
+nested in its `nodes` or not. Otherwise gh may follow the other connection's
+cursor, and the pages come back wrong with no error. The crate does not check this.
 
 When gh refuses a flag, command or `--json` field it does not have, as a call
 you run through `raw` may, `GhError::is_too_old` is true and the message says

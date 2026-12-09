@@ -335,7 +335,7 @@ fn stop_words(result: &CommandResult, limit: TimeLimit) -> String {
             TimeLimit::Call(timeout) if timeout.subsec_nanos() == 0 => {
                 format!("timed out after {} s", timeout.as_secs())
             }
-            TimeLimit::Call(timeout) => format!("timed out after {} ms", timeout.as_millis()),
+            TimeLimit::Call(timeout) => format!("timed out after {timeout:?}"),
             TimeLimit::Deadline => {
                 "timed out: the time for its calls ran out (the client's deadline)".to_owned()
             }

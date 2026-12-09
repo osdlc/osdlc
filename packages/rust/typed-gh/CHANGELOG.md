@@ -60,7 +60,7 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
 - A call stopped at the client's deadline (`Gh::with_deadline`), when that came
   before the call's own timeout, says "timed out: the time for its calls ran
   out (the client's deadline)". A call timeout that is not a whole number of
-  seconds is given in milliseconds.
+  seconds is given exactly, as Rust writes a `Duration`: `500ms`, `1.0004s`.
 - `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
   old for the call.
 - The typed calls need no gh newer than 2.4.0: `pr_view`, `pr_view_with` and

@@ -1011,8 +1011,8 @@ fn a_stopped_or_cut_run_says_why() {
         error.detail(),
         "timed out: the time for its calls ran out (the client's deadline)\nFetching..."
     );
-    // With no timeout of its own, too; and a call timeout under a second
-    // is given in milliseconds.
+    // With no timeout of its own, too; and a call timeout that is not a
+    // whole number of seconds is given exactly.
     let error = Gh::new(&runner)
         .with_deadline(Instant::now() + Duration::from_secs(30))
         .current_login()
@@ -1023,7 +1023,12 @@ fn a_stopped_or_cut_run_says_why() {
         .with_deadline(Instant::now() + Duration::from_secs(30))
         .current_login()
         .unwrap_err();
-    assert_eq!(error.detail(), "timed out after 500 ms\nFetching...");
+    assert_eq!(error.detail(), "timed out after 500ms\nFetching...");
+    let error = Gh::new(&runner)
+        .with_options(RunOptions::default().timeout(Duration::new(1, 400_000)))
+        .current_login()
+        .unwrap_err();
+    assert_eq!(error.detail(), "timed out after 1.0004s\nFetching...");
 
     let signalled = failure(CommandResult::stopped(StopReason::Signal).stop_details(Some(2), None));
     assert_eq!(signalled.detail(), "stopped by SIGINT");
