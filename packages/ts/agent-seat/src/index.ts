@@ -35,7 +35,6 @@ export {
   HOST_NAMES,
   HostNameSchema,
   HostPartMissing,
-  SESSION_ID_ENV,
   WAIT_TIMEOUT_EXIT,
   checkFocus,
   focusParts,
@@ -82,20 +81,17 @@ export {
   harnessArgv,
   harnessAvailable,
   harnessNativeSend,
-  harnessOrNull,
   hasInteractiveArgv,
   parseRolloutMeta,
   walkRolloutFiles,
-  withEnv,
-  envPrefixLine,
-  commandArgv,
-  commandLine,
   wrapperSession,
   type ClaudeLaunchFlags,
   type ClaudeSessionFlags,
   type Harness,
   type NativeSendResult,
 } from './harness.ts'
+export { SESSION_ID_ENV, commandArgv, commandLine, envPrefixLine, withEnv } from './command-line.ts'
+export { harnessOrNull } from './harness-id.ts'
 export { ensureWorkspace } from './open-workspace.ts'
 export {
   cmuxCloseArgv,
@@ -136,6 +132,7 @@ export {
   makeHerdrAppHost,
   type HcCoreState,
 } from './hosts/herdr-app.ts'
+export type { JsonValue } from './json.ts'
 export { JETBRAINS_PROTOCOL, makeJetbrainsHost, type JetbrainsSettings } from './hosts/jetbrains.ts'
 export {
   ORCA_BUNDLED_CLI,
@@ -147,6 +144,7 @@ export {
   orcaListArgv,
   orcaSendArgv,
   orcaSwitchArgv,
+  type OrcaCreateRequest,
 } from './hosts/orca.ts'
 export {
   makeOttyHost,

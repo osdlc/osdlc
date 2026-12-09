@@ -26,7 +26,8 @@ import {
   type CommandResult,
   type CommandRunner,
 } from '@osdlc/command-seam'
-import { isRecord, parseJsonOrNull, samePath, strOrNull } from '../util.ts'
+import { samePath } from '../util.ts'
+import { isRecord, parseJsonOrNull, strOrNull } from '../json.ts'
 
 import {
   FOCUSED,
@@ -47,7 +48,9 @@ import {
   type SendRequest,
   type SessionListing,
 } from '../contract.ts'
-import { commandLine, harnessOrNull, sessionViaTerminal } from '../harness.ts'
+import { sessionViaTerminal } from '../harness.ts'
+import { commandLine } from '../command-line.ts'
+import { harnessOrNull } from '../harness-id.ts'
 import {
   recallSessionPane,
   rememberSessionPane,
