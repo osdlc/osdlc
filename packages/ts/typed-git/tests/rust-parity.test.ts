@@ -186,12 +186,14 @@ describe('commitOnly', () => {
   test('commits only the paths, read literally, with an author, on both clients', async () => {
     const fx = fixture()
     fx.commit('first', { 'a.md': 'a\n' })
-    writeFileSync(join(fx.dir, '*.md'), 'star\n')
+    // `[ab].md`, not `*.md`: Windows allows it as a file name.
+    writeFileSync(join(fx.dir, '[ab].md'), 'glob\n')
     writeFileSync(join(fx.dir, 'a.md'), 'a2\n')
     writeFileSync(join(fx.dir, 'b.md'), 'b\n')
     fx.git.rawChecked(['add', '--', 'b.md'])
-    // Read literally, `*.md` is one untracked file, which git refuses.
-    expect(() => fx.git.commitOnly(['*.md'], 'star')).toThrow(FailureError)
+    // As a glob `[ab].md` would take a.md and b.md; read literally it is one
+    // untracked file, which git refuses.
+    expect(() => fx.git.commitOnly(['[ab].md'], 'glob')).toThrow(FailureError)
     const sha = fx.git.commitOnly(['a.md'], 'Add a', { author: 'Ada <ada@example.com>' })
     expect(fx.git.resolveRef('HEAD')).toBe(sha)
     expect(fx.git.rawChecked(['log', '-1', '--format=%an|%s']).stdout).toBe('Ada|Add a\n')
