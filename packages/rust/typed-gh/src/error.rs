@@ -332,7 +332,7 @@ fn stop_words(result: &CommandResult, limit: TimeLimit) -> String {
     };
     let reason = match (stop.reason, stop.signal) {
         (StopReason::Timeout, _) => match limit {
-            TimeLimit::Call(timeout) if timeout.subsec_millis() == 0 => {
+            TimeLimit::Call(timeout) if timeout.subsec_nanos() == 0 => {
                 format!("timed out after {} s", timeout.as_secs())
             }
             TimeLimit::Call(timeout) => format!("timed out after {} ms", timeout.as_millis()),

@@ -55,8 +55,8 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
 - `pr_commits`, `pr_reviews` and `issue_comments` name `per_page=100` in their
   endpoint, so `Verb::args` and the command line show it.
 - The docs of `graphql_paginate` say to select the paged connection's
-  `pageInfo` before its `nodes` and any nested connection: gh pages by the first
-  `pageInfo` it reads.
+  `pageInfo` before any other `pageInfo`, nested in its `nodes` or not: gh
+  pages by the first `pageInfo` it reads.
 - A call stopped at the client's deadline (`Gh::with_deadline`), when that came
   before the call's own timeout, says "timed out: the time for its calls ran
   out (the client's deadline)". A call timeout that is not a whole number of
