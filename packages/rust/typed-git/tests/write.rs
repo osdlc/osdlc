@@ -203,14 +203,15 @@ fn commit_only_reads_paths_literally_and_takes_an_author() {
     let fx = repo();
     let git = fx.git();
     fx.commit("first", &[("a.md", "a\n")]).unwrap();
-    write(fx.dir(), "*.md", "star\n");
+    // `[ab].md`, not `*.md`: Windows allows it as a file name.
+    write(fx.dir(), "[ab].md", "glob\n");
     write(fx.dir(), "b.md", "b\n");
     write(fx.dir(), "a.md", "a2\n");
     git.raw_checked(["add", "--intent-to-add", "--", "b.md"])
         .unwrap();
-    // `*.md` as a glob would also take a.md and b.md; read literally it is
-    // one untracked file, which git refuses.
-    assert!(git.commit_only(["*.md"], "star", None).is_err());
+    // `[ab].md` as a glob would also take a.md and b.md; read literally it
+    // is one untracked file, which git refuses.
+    assert!(git.commit_only(["[ab].md"], "glob", None).is_err());
 
     let sha = git
         .commit_only(["a.md"], "Add a", Some("Ada <ada@example.com>"))
@@ -227,8 +228,11 @@ fn commit_only_reads_paths_literally_and_takes_an_author() {
         ),
         "a.md\n"
     );
-    // b.md is still only intended, *.md still untracked.
-    assert_eq!(out(git, &["status", "--porcelain"]), " A b.md\n?? *.md\n");
+    // b.md is still only intended, [ab].md still untracked.
+    assert_eq!(
+        out(git, &["status", "--porcelain"]),
+        " A b.md\n?? [ab].md\n"
+    );
 }
 
 #[test]

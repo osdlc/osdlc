@@ -262,13 +262,20 @@ fn a_callers_literal_pathspecs_reach_status_and_magic_does_not_survive_them() {
     // The determined-git case: under an inherited GIT_LITERAL_PATHSPECS=1
     // (here, the client's environment) `:(literal):a.md` is a file name
     // that does not exist, so the report is empty; the plain path, with the
-    // variable set on the call, is read as written.
+    // variable set on the call, is read as written. `[ab].md` is a glob
+    // when read as one, and a name Windows allows; `:a.md` is not one, so
+    // there the file is not made, and a literal `:a.md` must still not
+    // report `a.md`.
     let repo = fixture();
-    repo.commit("c1", &[(":a.md", "1\n"), ("a.md", "1\n"), ("*.md", "1\n")])
-        .unwrap();
-    write(repo.dir(), ":a.md", "2\n");
-    write(repo.dir(), "a.md", "2\n");
-    write(repo.dir(), "*.md", "2\n");
+    let mut files = vec![("a.md", "1\n"), ("b.md", "1\n"), ("[ab].md", "1\n")];
+    if !cfg!(windows) {
+        files.push((":a.md", "1\n"));
+    }
+    repo.commit("c1", &files).unwrap();
+    for (path, _) in &files {
+        write(repo.dir(), path, "2\n");
+    }
+    let colon: &[&str] = if cfg!(windows) { &[] } else { &[":a.md"] };
     let paths = |r: typed_git::StatusReport| -> Vec<String> {
         r.entries.into_iter().map(|e| e.path).collect()
     };
@@ -288,7 +295,7 @@ fn a_callers_literal_pathspecs_reach_status_and_magic_does_not_survive_them() {
                 .status_report(&StatusReportOptions::new().paths([":a.md"]))
                 .unwrap()
         ),
-        [":a.md"]
+        colon
     );
 
     // Set per call through `with_call`, on a client that does not set it.
@@ -298,10 +305,10 @@ fn a_callers_literal_pathspecs_reach_status_and_magic_does_not_survive_them() {
     assert_eq!(
         paths(
             literal
-                .status_report(&StatusReportOptions::new().paths(["*.md"]))
+                .status_report(&StatusReportOptions::new().paths(["[ab].md"]))
                 .unwrap()
         ),
-        ["*.md"]
+        ["[ab].md"]
     );
     assert_eq!(
         paths(
@@ -309,7 +316,7 @@ fn a_callers_literal_pathspecs_reach_status_and_magic_does_not_survive_them() {
                 .status_report(&StatusReportOptions::new().paths([":a.md"]))
                 .unwrap()
         ),
-        [":a.md"]
+        colon
     );
 
     // Without it, both are pathspec magic.
@@ -325,12 +332,11 @@ fn a_callers_literal_pathspecs_reach_status_and_magic_does_not_survive_them() {
     assert_eq!(
         paths(
             magic
-                .status_report(&StatusReportOptions::new().paths(["*.md"]))
+                .status_report(&StatusReportOptions::new().paths(["[ab].md"]))
                 .unwrap()
-        )
-        .len(),
-        3,
-        "a glob matches every .md"
+        ),
+        ["[ab].md", "a.md", "b.md"],
+        "a glob matches a.md and b.md, and itself as written"
     );
     // And a client that removes an inherited variable gets the magic back.
     assert_eq!(
@@ -340,7 +346,7 @@ fn a_callers_literal_pathspecs_reach_status_and_magic_does_not_survive_them() {
                 .status_report(&StatusReportOptions::new().paths([":(literal):a.md"]))
                 .unwrap()
         ),
-        [":a.md"]
+        colon
     );
 }
 
@@ -348,20 +354,21 @@ fn a_callers_literal_pathspecs_reach_status_and_magic_does_not_survive_them() {
 fn add_intent_to_add_reads_each_path_literally_under_literal_pathspecs() {
     // `add_intent` as docs/guide/from-typescript.md composes it:
     // `add --intent-to-add` with `GIT_LITERAL_PATHSPECS=1` set per call.
+    // `[ab].md` read as a glob would take `a.md` too.
     let repo = fixture();
     repo.commit("c1", &[("keep", "k\n")]).unwrap();
-    write(repo.dir(), "*.md", "star\n");
-    write(repo.dir(), "other.md", "o\n");
+    write(repo.dir(), "[ab].md", "glob\n");
+    write(repo.dir(), "a.md", "a\n");
     let git = repo.git();
     git.with_call(&CallOptions::new().env("GIT_LITERAL_PATHSPECS", "1"))
-        .add(&["*.md"], &AddOptions::new().intent_to_add(true))
+        .add(&["[ab].md"], &AddOptions::new().intent_to_add(true))
         .unwrap();
     assert_eq!(
         git.ls_files(&LsFilesOptions::new().cached(true)).unwrap(),
-        ["*.md", "keep"]
+        ["[ab].md", "keep"]
     );
     // Intent only: nothing is staged that a plain commit would take.
-    assert_eq!(git.status_porcelain(&["*.md"]).unwrap().len(), 2);
+    assert_eq!(git.status_porcelain(&["[ab].md"]).unwrap().len(), 2);
 }
 
 #[test]
