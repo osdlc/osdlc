@@ -250,7 +250,7 @@ export function run(section: string, raw: Record<string, unknown>): Outcome {
       return { expect: { pages: parseJsonPages(input.stdout ?? '') } }
 
     case 'classify_failure': {
-      // The crate's fake runner stops a run by a timeout or a signal only, with exit code 1.
+      // The Rust runner reads only these two stops, and a stopped run has no exit code.
       if (input.stop !== undefined && input.stop !== 'timeout' && input.stop !== 'signal') {
         throw new Error(`classify_failure: an unknown stop: ${String(input.stop)}`)
       }
