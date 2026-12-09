@@ -922,6 +922,9 @@ mod tests {
             root.join(".wt/b")
         );
         let wt = root.join(".wt");
+        // Quoted as `key_of` quotes a word, so a Windows path's `\` and `~`
+        // compare too.
+        let path = |id: &str| command_seam::shell_quote(&wt.join(id).to_string_lossy());
         assert_eq!(
             runner
                 .calls()
@@ -930,11 +933,8 @@ mod tests {
                 .filter(|k| k.contains("worktree add"))
                 .collect::<Vec<_>>(),
             [
-                format!("worktree add {} have", wt.join("a").display()),
-                format!(
-                    "-c core.hooksPath=/h worktree add -b new {}",
-                    wt.join("b").display()
-                ),
+                format!("worktree add {} have", path("a")),
+                format!("-c core.hooksPath=/h worktree add -b new {}", path("b")),
             ]
         );
         assert_eq!(runner.calls().len(), 4);
