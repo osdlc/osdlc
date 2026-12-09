@@ -1438,10 +1438,12 @@ and result types: `MakeOriginAndCheckoutOptions`, `OriginAndCheckout`,
 
 All of them pin an identity and the commit dates through the environment, so a
 suite that asserts on a sha gets the same sha every run. Only the identity
-(and `commit.gpgsign=false` in the fixture repository) is isolated.
-`core.hooksPath`, `commit.template`, `init.templateDir`, `core.autocrlf` and
-other global or system git config still apply. To isolate them, set
-`GIT_CONFIG_GLOBAL` and `GIT_CONFIG_NOSYSTEM` through `identity`. The identity is set
+is isolated, with `commit.gpgsign=false` and `core.autocrlf=false` in each
+fixture repository: a file git checks out reads back as committed, on Windows
+too. `core.hooksPath`, `commit.template`, `init.templateDir` and other global
+or system git config still apply, and so does `core.autocrlf` in a clone a
+suite makes itself. To isolate them, set `GIT_CONFIG_GLOBAL` and
+`GIT_CONFIG_NOSYSTEM` through `identity`. The identity is set
 as the fixture client's client-level `env`, so every call through
 `fixture.git` carries it, the suite's own calls included, not just the ones
 the fixture makes. `IDENTITY` is exported and frozen, so a suite asserting on

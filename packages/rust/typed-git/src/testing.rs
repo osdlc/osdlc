@@ -35,11 +35,14 @@ use crate::paths::absolute;
 /// because they are the two inputs to a commit object that would otherwise
 /// move every run.
 ///
-/// Only identity is isolated. A fixture also turns off `commit.gpgsign` in
-/// its own config, but the rest of the developer's global and system config
-/// still applies (`core.hooksPath`, `init.templateDir`, `core.autocrlf`, …).
-/// A suite that must not see it sets `GIT_CONFIG_GLOBAL` and
-/// `GIT_CONFIG_NOSYSTEM` itself, for example through the identity option.
+/// Only identity is isolated. A fixture also turns off `commit.gpgsign` and
+/// `core.autocrlf` in its own config (and clones with `-c
+/// core.autocrlf=false`), so a file git checks out reads back as committed,
+/// on Windows too. The rest of the developer's global and system config
+/// still applies (`core.hooksPath`, `init.templateDir`, …), and so does
+/// `core.autocrlf` in a clone a test makes itself. A suite that must not see
+/// that config sets `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_NOSYSTEM` itself, for
+/// example through the identity option.
 pub const IDENTITY: [(&str, &str); 6] = [
     ("GIT_AUTHOR_NAME", "Fixture"),
     ("GIT_AUTHOR_EMAIL", "fixture@example.invalid"),
@@ -114,10 +117,13 @@ impl GitFixture {
             None => Git::new(&dir).with_envs(IDENTITY),
         };
         // A developer with `commit.gpgsign = true` globally would otherwise
-        // fail every fixture commit, on their machine only. A bare store has
-        // no commits made in it, so there is nothing to sign.
+        // fail every fixture commit, on their machine only, and Git for
+        // Windows' system `core.autocrlf = true` would write the files git
+        // checks out with CRLF, so they would not read back as written. A
+        // bare store has no commits made in it and no files checked out.
         if !bare {
             git.raw_checked(["config", "commit.gpgsign", "false"])?;
+            git.raw_checked(["config", "core.autocrlf", "false"])?;
         }
         Ok(Self { dir, git })
     }
@@ -414,15 +420,19 @@ pub fn make_origin_and_checkout(
     origin.commit("initial", &files)?;
 
     let dir = fixture_dir(None, opts.parent.as_deref(), None, "typed-git-checkout-")?;
-    let cloned = Git::new(&dir).raw_checked([
-        "clone".as_ref(),
-        "--quiet".as_ref(),
-        "--branch".as_ref(),
-        branch.as_ref(),
-        "--".as_ref(),
-        origin.dir().as_os_str(),
-        ".".as_ref(),
-    ] as [&std::ffi::OsStr; 7]);
+    // `-c`, as the clone has no config of its own until it is made: its
+    // first checkout must not take the machine's `core.autocrlf` either.
+    let cloned = Git::new(&dir)
+        .with_config("core.autocrlf", "false")
+        .raw_checked([
+            "clone".as_ref(),
+            "--quiet".as_ref(),
+            "--branch".as_ref(),
+            branch.as_ref(),
+            "--".as_ref(),
+            origin.dir().as_os_str(),
+            ".".as_ref(),
+        ] as [&std::ffi::OsStr; 7]);
     if let Err(failure) = cloned {
         let _ = fs::remove_dir_all(&dir);
         return Err(failure.into());

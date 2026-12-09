@@ -599,7 +599,9 @@ describe('cache clones', () => {
   test('cachedCheckout clones once, then refreshes in place, discarding local edits', async () => {
     const { fx, url, v1, head } = origin()
     const parent = tempDir('typed-git-cache-')
-    const git = new Git(parent)
+    // The cache is a clone of the test's own, so Git for Windows' system
+    // `core.autocrlf = true` would check `a.md` out with CRLF.
+    const git = new Git(parent, { config: [['core.autocrlf', 'false']] })
     expect(git.cachedCheckout(url, 'c', 'v1')).toEqual({ sha: v1, cloned: true })
     writeFileSync(join(parent, 'c', 'a.md'), 'local edit\n')
     expect(git.cachedCheckout(url, 'c', 'main')).toEqual({ sha: head, cloned: false })

@@ -1052,7 +1052,9 @@ fn a_second_cached_checkout_refreshes_rather_than_cloning() {
     let pair = make_origin_and_checkout(&MakeOriginAndCheckoutOptions::new()).unwrap();
     let url = format!("file://{}", pair.origin.dir().display());
     let scratch = tempfile::tempdir().unwrap();
-    let top = isolated(&Git::new(scratch.path()));
+    // The cache is a clone of the test's own, so Git for Windows' system
+    // `core.autocrlf = true` would check `README.md` out with CRLF.
+    let top = isolated(&Git::new(scratch.path()).with_config("core.autocrlf", "false"));
     let first = top.cached_checkout(&url, "cache", Some("main")).unwrap();
     assert!(first.cloned);
     let second = top.cached_checkout(&url, "cache", Some("main")).unwrap();

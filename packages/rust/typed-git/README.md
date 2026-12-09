@@ -675,7 +675,10 @@ assert_eq!(dirs.main_checkout.as_deref(), Some(dir.path()));
 With the `testing` feature, `typed_git::testing` makes throwaway
 repositories: `make_git_fixture`, `make_origin_and_checkout` and
 `make_bare_and_worker`. Each commits under the pinned `IDENTITY` and is
-removed when dropped. For unit tests without git, give the client a
+removed when dropped. Each repository it makes sets `commit.gpgsign=false`
+and `core.autocrlf=false` in its own config, so a file git checks out reads
+back as committed, on Windows too; a clone a test makes itself still takes
+the machine's `core.autocrlf`. For unit tests without git, give the client a
 command-seam `FakeRunner` and pin the version with `with_git_version`.
 
 ## From the TypeScript twin
