@@ -380,49 +380,50 @@ describe('revertOnly', () => {
     }
   })
 
-  test('an operation under way is refused up front, and stays', async () => {
-    const setups: Record<string, (fx: GitFixture) => void> = {
-      // `-s ours --no-commit`: MERGE_HEAD with nothing staged.
-      MERGE_HEAD: (fx) => {
-        fx.git.raw(['checkout', '-q', '-b', 'side', 'HEAD~1'])
-        fx.commit('side', { 'side.md': 's\n' })
-        fx.git.raw(['checkout', '-q', 'main'])
-        fx.git.raw(['merge', '-q', '--no-commit', '-s', 'ours', 'side'])
-      },
-      // A cherry-pick sequence stopped on a conflict: CHERRY_PICK_HEAD and a sequencer.
-      CHERRY_PICK_HEAD: (fx) => {
-        fx.git.raw(['checkout', '-q', '-b', 'side', 'HEAD~1'])
-        const one = fx.commit('one', { 'a.md': 'side\n' })
-        const two = fx.commit('two', { 'b.md': 'side\n' })
-        fx.git.raw(['checkout', '-q', 'main'])
-        expect(fx.git.raw(['cherry-pick', one, two]).exitCode).toBe(1)
-      },
-      // A multi-commit revert stopped on a conflict: REVERT_HEAD and a sequencer.
-      REVERT_HEAD: (fx) => {
-        const later = fx.commit('later', { 'a.md': 'three\n', 'b.md': 'b2\n' })
-        expect(fx.git.raw(['revert', '--no-edit', later, 'HEAD~2']).exitCode).toBe(1)
-      },
-    }
-    for (const client of CLIENTS) {
-      for (const [marker, setup] of Object.entries(setups)) {
-        const label = `${client}, ${marker}`
-        const fx = fixture()
-        fx.commit('base', { 'a.md': 'one\n', 'b.md': 'b\n' })
-        const bad = fx.commit('bad', { 'a.md': 'two\n' })
-        setup(fx)
-        const head = fx.git.resolveRef('HEAD')
-        const sequencer = existsSync(join(fx.dir, '.git', 'sequencer'))
-        const before = fx.git.statusPorcelain()
-        expect(await failureOf(revertOnly(client, fx, bad)), label).toMatchObject({
-          kind: 'exit',
-          message: `typed-git: revertOnly: ${marker} exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first`,
-        })
-        expect(fx.git.resolveRef('HEAD'), label).toBe(head)
-        expect(fx.git.statusPorcelain(), label).toEqual(before)
-        expect(existsSync(join(fx.dir, '.git', marker)), label).toBe(true)
-        expect(existsSync(join(fx.dir, '.git', 'sequencer')), label).toBe(sequencer)
-      }
-    }
+  // One test per client and marker: each runs a dozen git commands, which
+  // together outran the test timeout on Windows.
+  const underWaySetups: Record<string, (fx: GitFixture) => void> = {
+    // `-s ours --no-commit`: MERGE_HEAD with nothing staged.
+    MERGE_HEAD: (fx) => {
+      fx.git.raw(['checkout', '-q', '-b', 'side', 'HEAD~1'])
+      fx.commit('side', { 'side.md': 's\n' })
+      fx.git.raw(['checkout', '-q', 'main'])
+      fx.git.raw(['merge', '-q', '--no-commit', '-s', 'ours', 'side'])
+    },
+    // A cherry-pick sequence stopped on a conflict: CHERRY_PICK_HEAD and a sequencer.
+    CHERRY_PICK_HEAD: (fx) => {
+      fx.git.raw(['checkout', '-q', '-b', 'side', 'HEAD~1'])
+      const one = fx.commit('one', { 'a.md': 'side\n' })
+      const two = fx.commit('two', { 'b.md': 'side\n' })
+      fx.git.raw(['checkout', '-q', 'main'])
+      expect(fx.git.raw(['cherry-pick', one, two]).exitCode).toBe(1)
+    },
+    // A multi-commit revert stopped on a conflict: REVERT_HEAD and a sequencer.
+    REVERT_HEAD: (fx) => {
+      const later = fx.commit('later', { 'a.md': 'three\n', 'b.md': 'b2\n' })
+      expect(fx.git.raw(['revert', '--no-edit', later, 'HEAD~2']).exitCode).toBe(1)
+    },
+  }
+  test.each(
+    CLIENTS.flatMap((client) =>
+      Object.keys(underWaySetups).map((marker) => [client, marker] as const),
+    ),
+  )('an operation under way is refused up front, and stays: %s, %s', async (client, marker) => {
+    const fx = fixture()
+    fx.commit('base', { 'a.md': 'one\n', 'b.md': 'b\n' })
+    const bad = fx.commit('bad', { 'a.md': 'two\n' })
+    underWaySetups[marker]!(fx)
+    const head = fx.git.resolveRef('HEAD')
+    const sequencer = existsSync(join(fx.dir, '.git', 'sequencer'))
+    const before = fx.git.statusPorcelain()
+    expect(await failureOf(revertOnly(client, fx, bad))).toMatchObject({
+      kind: 'exit',
+      message: `typed-git: revertOnly: ${marker} exists: a merge, cherry-pick, revert, rebase or am is under way; finish or abort it first`,
+    })
+    expect(fx.git.resolveRef('HEAD')).toBe(head)
+    expect(fx.git.statusPorcelain()).toEqual(before)
+    expect(existsSync(join(fx.dir, '.git', marker))).toBe(true)
+    expect(existsSync(join(fx.dir, '.git', 'sequencer'))).toBe(sequencer)
   })
 
   test("a refusal names the bound client's whole argv", async () => {
