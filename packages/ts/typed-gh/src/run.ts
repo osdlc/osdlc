@@ -37,7 +37,10 @@ export interface RunVerbOptions {
 
 /** {@link RunVerbOptions} for {@link runVerbAsync}, with the abort signal. */
 export interface RunVerbAsyncOptions extends RunVerbOptions {
-  /** Aborts the call. The runner stops the child process. */
+  /**
+   * Aborts the call: the runner stops the run in progress, and no later run
+   * starts (see {@link runVerbAsync}).
+   */
   signal?: AbortSignal | undefined
 }
 
@@ -88,7 +91,7 @@ export async function runVerbAsync<T>(
 ): Promise<T> {
   if (!isSteps(call)) {
     if (opts.signal?.aborted === true) {
-      if (call.probe === true) return call.parse(ABORTED)
+      if (call.probe === true) return call.parse(abortedResult())
       throw abortedBefore(call, runner)
     }
     return runOneAsync(call, runner, opts)
@@ -104,19 +107,24 @@ export async function runVerbAsync<T>(
   return step.value
 }
 
-/** What a runner reports for a run its signal stopped: no exit, `reason: 'abort'`. */
-const ABORTED: CommandResult = {
-  exitCode: 1,
-  stdout: '',
-  stderr: '',
-  neverExited: true,
-  reason: 'abort',
-  error: 'The operation was aborted',
+/**
+ * What a runner reports for a run its signal stopped: no exit, `reason: 'abort'`.
+ * A new object each time, since `raw` hands it to the caller.
+ */
+function abortedResult(): CommandResult {
+  return {
+    exitCode: 1,
+    stdout: '',
+    stderr: '',
+    neverExited: true,
+    reason: 'abort',
+    error: 'The operation was aborted',
+  }
 }
 
 /** The classified `aborted` failure for a run the signal stopped before it started. */
 function abortedBefore(verb: GhVerb<unknown>, runner: AsyncCommandRunner): unknown {
-  return ghFailureError(new CommandFailed(verb.argv, ABORTED, runner.binary))
+  return ghFailureError(new CommandFailed(verb.argv, abortedResult(), runner.binary))
 }
 
 async function runOneAsync<T>(
