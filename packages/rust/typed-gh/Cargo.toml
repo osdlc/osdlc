@@ -14,7 +14,10 @@ categories = ["development-tools", "api-bindings"]
 include = [
   "src/**/*.rs",
   "examples/**/*.rs",
-  "tests/**/*.rs",
+  # Not tests/conformance.rs: it compiles in packages/conformance/typed-gh,
+  # which is outside the crate.
+  "tests/client.rs",
+  "tests/gh_releases.rs",
   "README.md",
   "CHANGELOG.md",
   "LICENSE-MIT",

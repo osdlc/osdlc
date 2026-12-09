@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The docs of `graphql_paginate` say to select the paged connection's
   `pageInfo` before its `nodes` and any nested connection: gh pages by the first
   `pageInfo` it reads.
+- `tests/conformance.rs` runs the typed-gh conformance suite,
+  `packages/conformance/typed-gh/suite.json`, which the TypeScript package
+  runs too: the command lines of `api` and `graphql`, the reading of their
+  answers and of paged output, failure classification, the pull request
+  `pr_view_with` reads, and the branch-name rule.
 - `tests/gh_releases.rs` runs every call with gh 2.4.0, 2.23.0, 2.45.0, 2.46.0
   and 2.106.1 against a fake GitHub API and checks each release gives the same
   answer. It runs when `TYPED_GH_RELEASES=1`; the README says how.
