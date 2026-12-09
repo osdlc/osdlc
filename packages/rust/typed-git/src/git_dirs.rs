@@ -381,6 +381,15 @@ mod tests {
         }
     }
 
+    /// The drive the in-memory paths are on: `/w` alone is not absolute on
+    /// Windows, where the client resolves it against the current drive.
+    const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
+
+    /// `path`, an absolute Unix-style path, on [`ROOT`].
+    fn at(path: &str) -> String {
+        format!("{ROOT}{path}")
+    }
+
     fn memory(files: &[(&str, &str)], dirs: &[&str]) -> MemoryFs {
         MemoryFs {
             files: files
@@ -395,46 +404,58 @@ mod tests {
     fn reads_only_through_the_given_fs() {
         let fs = memory(
             &[
-                ("/w/.git", "gitdir: /m/.git/worktrees/w\n"),
-                ("/m/.git/worktrees/w/commondir", "../..\n"),
-                ("/m/.git/worktrees/w/gitdir", "/w/.git\n"),
+                (
+                    &at("/w/.git"),
+                    &format!("gitdir: {}\n", at("/m/.git/worktrees/w")),
+                ),
+                (&at("/m/.git/worktrees/w/commondir"), "../..\n"),
+                (
+                    &at("/m/.git/worktrees/w/gitdir"),
+                    &format!("{}\n", at("/w/.git")),
+                ),
             ],
-            &["/m/.git/worktrees/w", "/m/.git"],
+            &[&at("/m/.git/worktrees/w"), &at("/m/.git")],
         );
-        let dirs = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&fs))
+        let dirs = resolve_git_dirs(at("/w"), &ResolveGitDirsOptions::new().fs(&fs))
             .unwrap()
             .unwrap();
         assert_eq!(
             dirs,
             GitDirs {
-                work_tree: "/w".into(),
-                dot_git: "/w/.git".into(),
+                work_tree: at("/w").into(),
+                dot_git: at("/w/.git").into(),
                 dot_git_kind: DotGitKind::File,
-                git_dir: "/m/.git/worktrees/w".into(),
+                git_dir: at("/m/.git/worktrees/w").into(),
                 git_dir_exists: true,
-                common_dir: "/m/.git".into(),
+                common_dir: at("/m/.git").into(),
                 common_dir_source: CommonDirSource::Commondir,
                 linked: true,
-                back_link: Some("/w/.git".into()),
+                back_link: Some(at("/w/.git").into()),
                 back_link_matches: Some(true),
-                main_checkout: Some("/m".into()),
+                main_checkout: Some(at("/m").into()),
             }
         );
     }
 
     #[test]
     fn a_pruned_record_infers_the_common_directory() {
-        let fs = memory(&[("/w/.git", "gitdir: /m/.git/worktrees/w")], &[]);
-        let dirs = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&fs))
+        let fs = memory(
+            &[(
+                &at("/w/.git"),
+                &format!("gitdir: {}", at("/m/.git/worktrees/w")),
+            )],
+            &[],
+        );
+        let dirs = resolve_git_dirs(at("/w"), &ResolveGitDirsOptions::new().fs(&fs))
             .unwrap()
             .unwrap();
         assert!(!dirs.git_dir_exists);
         assert_eq!(dirs.common_dir_source, CommonDirSource::Inferred);
-        assert_eq!(dirs.common_dir, PathBuf::from("/m/.git"));
+        assert_eq!(dirs.common_dir, PathBuf::from(at("/m/.git")));
         assert!(dirs.linked);
         assert_eq!(dirs.back_link, None);
         assert_eq!(dirs.back_link_matches, None);
-        assert_eq!(dirs.main_checkout, Some(PathBuf::from("/m")));
+        assert_eq!(dirs.main_checkout, Some(PathBuf::from(at("/m"))));
     }
 
     #[test]
@@ -457,12 +478,12 @@ mod tests {
 
     #[test]
     fn a_git_file_that_does_not_start_with_gitdir_is_an_error_or_none() {
-        let fs = memory(&[("/w/.git", "not a link\n")], &[]);
-        let error = resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&fs)).unwrap_err();
+        let fs = memory(&[(&at("/w/.git"), "not a link\n")], &[]);
+        let error = resolve_git_dirs(at("/w"), &ResolveGitDirsOptions::new().fs(&fs)).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert!(error.to_string().contains("does not name a git directory"));
         let none = resolve_git_dirs(
-            "/w",
+            at("/w"),
             &ResolveGitDirsOptions::new()
                 .fs(&fs)
                 .invalid(InvalidGitLink::None),
@@ -471,7 +492,7 @@ mod tests {
         assert_eq!(none, None);
         let nothing = memory(&[], &[]);
         assert_eq!(
-            resolve_git_dirs("/w", &ResolveGitDirsOptions::new().fs(&nothing)).unwrap(),
+            resolve_git_dirs(at("/w"), &ResolveGitDirsOptions::new().fs(&nothing)).unwrap(),
             None
         );
     }
