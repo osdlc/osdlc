@@ -20,7 +20,6 @@ import { parsePrUrl } from './repo.ts'
 import type { PullRequest } from './types.ts'
 import {
   checkLimit,
-  limited,
   notAFlag,
   PR_LIST_FIELDS,
   PR_REF_FIELDS,
@@ -263,13 +262,20 @@ export function prList(
           }),
         })
       : yield* repositoryRows(at, want, fields, states, { base: opts.base, head })
-    const parsed = rows
+    // Search's `head:` matches more than the head asked for, so the rows are
+    // filtered before they are cut to `limit`.
+    const kept = rows
       .map((row) => parsePullRequest(exported(row, fields)))
-      .filter((pr): pr is PullRequest => pr !== null)
-    // A search stops at 1000 results, so 1000 rows may be a cut, not the end.
-    const result = limited(parsed, limit, searching ? SEARCH_RESULT_CAP : undefined)!
-    if (!filtered) return result
-    return { ...result, rows: result.rows.filter((pr) => keep(pr.headRefName)) }
+      .filter((pr): pr is PullRequest => pr !== null && (!filtered || keep(pr.headRefName)))
+    return {
+      rows: kept.slice(0, limit),
+      // Reading stopped at `want` rows, and a search stops at 1000, so either
+      // may be a cut, not the end.
+      truncated:
+        kept.length > limit ||
+        rows.length >= want ||
+        (searching && rows.length >= SEARCH_RESULT_CAP),
+    }
   })
 }
 

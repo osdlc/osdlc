@@ -10,14 +10,15 @@
  * functions apply all of it. `Gh` and `AsyncGh` call them too.
  */
 
-import type {
-  AsyncCommandRunner,
-  AsyncCommandRunOptions,
-  CommandRunner,
-  CommandRunOptions,
+import {
+  CommandFailed,
+  type AsyncCommandRunner,
+  type AsyncCommandRunOptions,
+  type CommandRunner,
+  type CommandRunOptions,
 } from '@osdlc/command-seam'
 
-import { runCheckedGh, runCheckedGhAsync, settle } from './doors.ts'
+import { ghFailureError, runCheckedGh, runCheckedGhAsync, settle } from './doors.ts'
 import { isSteps, NO_COLOUR_ENV, type GhCall, type GhVerb } from './verbs.ts'
 
 /** The verb's `env` over {@link NO_COLOUR_ENV}, or the verb's `env` alone when `leaveColour` is set. */
@@ -84,8 +85,26 @@ export async function runVerbAsync<T>(
   if (!isSteps(call)) return runOneAsync(call, runner, opts)
   const steps = call.steps()
   let step = steps.next()
-  while (step.done !== true) step = steps.next(await runOneAsync(step.value, runner, opts))
+  while (step.done !== true) {
+    // A signal aborted between two runs would otherwise reach only a runner
+    // that honours it, and the next step may be a write.
+    if (opts.signal?.aborted === true) throw abortedBefore(step.value, runner)
+    step = steps.next(await runOneAsync(step.value, runner, opts))
+  }
   return step.value
+}
+
+/** The classified `aborted` failure for a step the signal stopped before it ran. */
+function abortedBefore(verb: GhVerb<unknown>, runner: AsyncCommandRunner): unknown {
+  const result = {
+    exitCode: 1,
+    stdout: '',
+    stderr: '',
+    neverExited: true,
+    reason: 'abort' as const,
+    error: 'The operation was aborted',
+  }
+  return ghFailureError(new CommandFailed(verb.argv, result, runner.binary))
 }
 
 async function runOneAsync<T>(

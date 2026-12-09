@@ -305,7 +305,7 @@ function answer(
   argv: readonly string[],
   input: string | undefined,
 ): CommandResult | undefined {
-  // The clone's repository, as `place` asks for it.
+  // The clone's repository, as `locate` in gh-api.ts asks for it.
   if (argv[0] === 'repo' && argv[1] === 'view' && argv.length === 4 && argv[2] === '--json') {
     return ok({ nameWithOwner: state.repo.nameWithOwner, url: state.repo.url })
   }

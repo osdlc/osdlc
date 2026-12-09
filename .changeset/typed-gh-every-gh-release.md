@@ -48,3 +48,8 @@ library's `gh api` calls, so a test of a tool built on the library need not
 write GraphQL answers. A test fake that answered `gh pr list`, `gh pr view`,
 `gh repo view`, `gh label` or `gh search prs` for these calls must answer
 their `gh api` calls instead, or use `fakeGitHub`.
+
+Fixed: `prList` with `head` or `headPrefix` filters the rows on the head
+branch before it cuts them to `limit`, so a search that also matched other
+branches no longer hides a matching PR. `runVerbAsync` stops a call of several
+runs when its signal aborts between two of them, with an `aborted` failure.

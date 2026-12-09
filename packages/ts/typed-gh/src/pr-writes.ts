@@ -3,8 +3,9 @@
  * `prUpdateBranch`.
  *
  * Each goes through GitHub's GraphQL API with `gh api graphql`, doing what
- * gh's own command does in its current release: the same lookup, the same
- * checks with the same messages, and the same mutation. The commands
+ * gh's own command does in its current release: the same lookup and the same
+ * mutation, and, for the merge, draft and update-branch calls, the same checks
+ * with the same messages. The commands
  * themselves differ too much between gh releases to call: gh 2.4.0 has no
  * `pr merge --match-head-commit`, no `pr ready --undo` and no
  * `pr update-branch` (which came in 2.49.0), and its `pr create` needs a
@@ -75,6 +76,8 @@ export interface CreatePrOptions {
  * Open a pull request and return its URL, as gh's `pr create` does: the
  * `createPullRequest` mutation, with maintainers allowed to push to the head
  * branch. It needs no clone, so it works on a client built from `repo` alone.
+ * gh's own check for an open PR from the same head is not made: GitHub
+ * refuses a second one, and the call throws with GitHub's message.
  */
 export function createPr(opts: CreatePrOptions, target?: GhTarget): GhSteps<string> {
   const where = locate(target)

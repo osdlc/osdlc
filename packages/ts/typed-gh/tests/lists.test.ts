@@ -62,10 +62,22 @@ describe('a list', () => {
     })
   }
 
-  test('a head filter applies after the cut, so truncated still reports a full page', () => {
+  test('a head prefix with more matches than the limit is truncated', () => {
     const rows = [1, 2, 3].map((number) => prRow({ number, headRefName: 'x-long' }))
     const { gh } = client({ prs: rows })
     expect(gh.prList({ headPrefix: 'x-', limit: 2 }).truncated).toBe(true)
+  })
+
+  test("an exact head through search is filtered before the cut, so search's wider match cannot hide it", () => {
+    // `head:fix` in search also matches `fix-a`, which is newer.
+    const rows = [
+      prRow({ number: 2, headRefName: 'fix-a' }),
+      prRow({ number: 1, headRefName: 'fix' }),
+    ]
+    const { gh } = client({ prs: rows })
+    const result = gh.prList({ author: 'octocat', head: 'fix', limit: 1 })
+    expect(result.rows.map((pr) => pr.number)).toEqual([1])
+    expect(result.truncated).toBe(true)
   })
 })
 

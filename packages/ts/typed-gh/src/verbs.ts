@@ -30,7 +30,11 @@ export function noSuch(thing: Thing): (r: CommandResult) => boolean {
 /** One `gh` invocation: what to run, and how to read what came back. */
 export interface GhVerb<T> {
   argv: string[]
-  /** True for every mutation, `prDiff` and `rawChecked`: throw on a non-zero exit instead of parsing. */
+  /**
+   * Throw on a non-zero exit instead of parsing. True for `prDiff`,
+   * `rawChecked` and a mutation, unless the mutation's `absent` takes some
+   * failures as answers (as `createLabel`'s create does an existing label).
+   */
   checked: boolean
   /**
    * True when the call only reads and changes nothing on GitHub. Every query

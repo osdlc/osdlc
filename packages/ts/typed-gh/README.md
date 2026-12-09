@@ -271,9 +271,9 @@ pr?.baseRefOid // the base sha; three dots, `base...head`, give the diff GitHub 
 `headRepositoryOwner` to tell them apart.
 
 `prList({ headPrefix: 'task/' })` lists every PR whose head branch starts
-with `task/`. It sends a `head:task/` search term, with your own `search`
-grouped after it in parentheses, and filters the rows on `headRefName`. It
-cannot be combined with `head`. Because it goes through GitHub search, a
+with `task/`. It sends a `head:task/` search qualifier, with your own `search`
+grouped in parentheses ahead of it, and filters the rows on `headRefName`
+before it cuts them to `limit`. It cannot be combined with `head`. Because it goes through GitHub search, a
 just-pushed branch can take a moment to show up, and `limit` is at most 999,
 as search returns no more than 1000 results.
 
@@ -553,7 +553,8 @@ await gh.prUpdateBranch(42, 'rebase')
 These methods take `AsyncCallOptions`: `raw`, `rawChecked`, `prList`, `prView`, `prFind`,
 `openPrFor`, `prViewSettled`, `prBody`, `prActivity`, `api`, `graphql`, `labelList`, `issueList`,
 `issueView`, `repoList`, `repoView` and `searchPrs`. The options are `timeoutMs` and an `AbortSignal` in
-`signal`.
+`signal`. `timeoutMs` caps each `gh` run. A call of several runs that is aborted between two runs
+starts no more, and rejects with an `aborted` failure.
 
 `api(endpoint, opts)` (on `Gh` and `AsyncGh`) is a REST GET through `gh api`.
 It never throws. The result is `{ ok, status, etag, body, message, malformed, stderr, error? }`.
