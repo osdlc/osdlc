@@ -21,7 +21,7 @@ use crate::model::{
     RawThread, RepoOwner, Repository, Review, ReviewThread,
 };
 use crate::pages::read_pages;
-use crate::repo::{RepoSlug, Target};
+use crate::repo::{RepoSlug, Target, gh_placeholder};
 
 type Parse<T> = Box<dyn Fn(&[u8]) -> Result<T, String> + Send + Sync>;
 
@@ -176,7 +176,11 @@ fn api_call<T>(
 ) -> Verb<T> {
     let mut args = words(&["api"]);
     args.extend(words(middle));
-    args.push(target.fill(endpoint));
+    let filled = target.fill(endpoint);
+    let from_clone = gh_placeholder(&filled).map(|left| {
+        format!("gh would fill '{left}' from the clone; write its value into the endpoint")
+    });
+    args.push(filled);
     args.extend(words(after));
     let flag = endpoint
         .starts_with('-')
@@ -186,6 +190,7 @@ fn api_call<T>(
         .refuse_if(target.problem())
         .refuse_if(flag)
         .refuse_if(if unnamed { no_repository(target) } else { None })
+        .refuse_if(from_clone)
 }
 
 /// `gh api` sends the call to the target's host, named in `GH_HOST`. Not
@@ -209,13 +214,16 @@ fn no_repository(target: &Target) -> Option<String> {
 
 /// `gh api <endpoint>`: a GET against the REST API, its body read as `T`.
 /// `{owner}` and `{repo}` are filled from the target's repository, and refused
-/// when it has none. A list endpoint gives its first page only.
+/// when it has none. Any other placeholder gh fills from the clone, `{branch}`
+/// or gh's older `:owner`, `:repo` and `:branch`, is refused: write its value
+/// into the endpoint. A list endpoint gives its first page only.
 pub fn api<T: DeserializeOwned + 'static>(target: &Target, endpoint: &str) -> Verb<T> {
     api_call(target, &[], endpoint, &[], json)
 }
 
 /// `gh api --paginate <endpoint>`: the items of every page of a REST list. A
-/// page that is not a list is unreadable.
+/// page that is not a list is unreadable. The endpoint is filled as for
+/// [`api`].
 pub fn api_paginate<T: DeserializeOwned + 'static>(
     target: &Target,
     endpoint: &str,
@@ -231,7 +239,7 @@ pub fn api_paginate<T: DeserializeOwned + 'static>(
 
 /// `gh api --method <method> <endpoint> --input -`: a write, its body sent as
 /// JSON on stdin and the answer read as `T`. An empty answer, as a 204 gives,
-/// is read as JSON `null`.
+/// is read as JSON `null`. The endpoint is filled as for [`api`].
 ///
 /// An [`Unreadable`](crate::GhFailureKind::Unreadable) error, or a stopped run,
 /// after a write does not mean nothing was written: look before trying again.
@@ -307,8 +315,10 @@ pub fn graphql<T: DeserializeOwned + 'static>(
 ///
 /// The query takes `$endCursor: String` and selects
 /// `pageInfo { hasNextPage endCursor }` on the one connection it pages
-/// through; without them it is refused. A last page that says there is a next
-/// one fails the call. Otherwise as [`graphql`].
+/// through; without them it is refused. gh pages that connection alone, so a
+/// nested one, inside a list, must fit in one page. A last page that says any
+/// connection has a next one fails the call, naming it. Otherwise as
+/// [`graphql`].
 pub fn graphql_paginate<T: DeserializeOwned + 'static>(
     target: &Target,
     query: &str,
@@ -320,23 +330,57 @@ pub fn graphql_paginate<T: DeserializeOwned + 'static>(
         .map(|needed| format!("a paged query has {needed}"));
     graphql_call(target, &["--paginate"], query, variables, |stdout| {
         let pages = read_pages(stdout)?;
-        if pages.last().is_some_and(has_next_page) {
-            return Err("gh stopped before the last page".to_owned());
+        if let Some(problem) = pages.last().and_then(unread_page) {
+            return Err(problem);
         }
         pages.into_iter().map(page_data).collect()
     })
     .refuse_if(unpaged)
 }
 
-/// Whether any `pageInfo` in `value` says there is more to read.
-fn has_next_page(value: &Value) -> bool {
+/// Why the last page is not the end, if a connection in it has a next page.
+/// gh pages one connection, by the one `$endCursor`. A connection inside a
+/// list has a cursor per item, so it is named as nested.
+fn unread_page(page: &Value) -> Option<String> {
+    let mut unread = Vec::new();
+    more_pages(page.get("data").unwrap_or(page), "", false, &mut unread);
+    // An outer connection first.
+    let (path, nested) = unread.into_iter().min_by_key(|(_, nested)| *nested)?;
+    Some(if nested {
+        format!(
+            "the nested connection {path} has another page, and gh pages only the \
+             outer one: read it with a query of its own"
+        )
+    } else {
+        format!("gh did not read the next page of {path}")
+    })
+}
+
+/// Each connection in `value` whose `pageInfo` says there is more to read:
+/// its path, such as `repository.pullRequests.nodes[3].comments`, and whether
+/// it is inside a list.
+fn more_pages(value: &Value, path: &str, nested: bool, out: &mut Vec<(String, bool)>) {
     match value {
-        Value::Object(fields) => fields.iter().any(|(name, field)| {
-            (name == "pageInfo" && field.get("hasNextPage") == Some(&Value::Bool(true)))
-                || has_next_page(field)
-        }),
-        Value::Array(items) => items.iter().any(has_next_page),
-        _ => false,
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                if name == "pageInfo" && field.get("hasNextPage") == Some(&Value::Bool(true)) {
+                    let at = if path.is_empty() { "the root" } else { path };
+                    out.push((at.to_owned(), nested));
+                }
+                let inner = if path.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{path}.{name}")
+                };
+                more_pages(field, &inner, nested, out);
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                more_pages(item, &format!("{path}[{index}]"), true, out);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -822,7 +866,8 @@ fn comment(stdout: &[u8]) -> Result<Comment, String> {
 }
 
 /// Posts a conversation comment on an issue or pull request; gives it as
-/// GitHub stored it.
+/// GitHub stored it. An error after gh ran does not mean nothing was written:
+/// the comment may have been posted, so look before posting it again.
 pub fn issue_comment_create(target: &Target, number: u64, body: &str) -> Verb<Comment> {
     write(
         target,

@@ -9,25 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [0.22.0]
 
-### Changed
-
-- A call through `gh api` (`api`, `api_paginate`, `api_write`, `graphql`,
-  `graphql_paginate` and every typed call that reads or writes through them)
-  sends the target's host in `GH_HOST` instead of `--hostname`. gh's
-  `--hostname` refuses a host with a port, such as `ghe.acme.com:8443`, in
-  every release, so such a host failed before. `Verb::args` no longer holds
-  `--hostname`, and `Verb::env` holds `GH_HOST`.
-- `Verb::command_line`, and so every error's command line, starts with the
-  variables the call sets: `GH_HOST=ghe.acme.com gh api user`.
-
-### Added
-
-- `tests/gh_releases.rs` runs every call with gh 2.4.0, 2.23.0, 2.45.0, 2.46.0
-  and 2.106.1 against a fake GitHub API and checks each release gives the same
-  answer. It runs when `TYPED_GH_RELEASES=1`; the README says how.
-
-## [0.21.0]
-
 First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
 
 ### Added
@@ -49,8 +30,23 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
 - Reads that may be incomplete say so or fail: `Listing::truncated`,
   `ReviewThread::comments_truncated`, labels past 100, a paged query that stops
   early.
+- `graphql_paginate` pages one connection, so a nested one, inside a list,
+  must fit in one page. A last page that leaves any connection with a next
+  page fails the read, naming it.
 - `Actor::login` ends in `[bot]` exactly for a bot.
+- An `api` endpoint is filled from the target alone: `{branch}`, and gh's
+  older `:owner`, `:repo` and `:branch`, are refused, since gh would fill them
+  from the clone.
 - A call about a repository is refused unless the target names one.
+- A call through `gh api` (`api`, `api_paginate`, `api_write`, `graphql`,
+  `graphql_paginate` and every typed call that reads or writes through them)
+  sends the target's host in `GH_HOST`, not `--hostname`, which refuses a host
+  with a port in every gh release. `Verb::env` holds `GH_HOST`, and
+  `Verb::command_line`, and so every error's command line, starts with the
+  variables the call sets: `GH_HOST=ghe.acme.com gh api user`.
+- `tests/gh_releases.rs` runs every call with gh 2.4.0, 2.23.0, 2.45.0, 2.46.0
+  and 2.106.1 against a fake GitHub API and checks each release gives the same
+  answer. It runs when `TYPED_GH_RELEASES=1`; the README says how.
 - `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
   old for the call.
 - The typed calls need no gh newer than 2.4.0: `pr_view` and

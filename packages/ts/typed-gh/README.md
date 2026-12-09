@@ -200,8 +200,7 @@ without `repo` gh reads the repository from the clone there.
 not typecheck and throw `TypeError`, so a client that reads a clone always
 says which one. Its calls run in `process.cwd()`, read when each call is made.
 No typed verb depends on that directory, but `raw` and `rawChecked` add no
-`--repo`, and gh fills an `api` endpoint's `{branch}` from that directory's
-checkout, so add `--repo` to a raw call or use `.at(dir)`. `gh.cwd` is that
+`--repo`, so add `--repo` to a raw call or use `.at(dir)`. `gh.cwd` is that
 directory, a `string` in both forms. `AsyncGh` takes the same two forms.
 
 ```ts
@@ -557,7 +556,7 @@ These methods take `AsyncCallOptions`: `raw`, `rawChecked`, `prList`, `prView`, 
 them starts no more, and rejects with an `aborted` failure.
 
 `api(endpoint, opts)` (on `Gh` and `AsyncGh`) is a REST GET through `gh api`.
-It never throws. The result is `{ ok, status, etag, body, message, malformed, stderr, error? }`.
+A failed call never throws. The result is `{ ok, status, etag, body, message, malformed, stderr, error? }`.
 On failure `body` still carries GitHub's error object and `message` its text. `status` is read only when headers were requested (`etag` or `includeHeaders`).
 `stderr` is gh's own. `error` holds the runner's message when gh never ran or
 was stopped (a missing binary, a timeout).
@@ -565,6 +564,10 @@ Pass `etag` for a conditional request (`If-None-Match`. A 304 comes back as
 `status: 304, body: null`). Or pass `includeHeaders: true` to read status and ETag
 without one. If `gh` prints more than one header block, the last one is read. `{owner}` and
 `{repo}` in the endpoint come from the client's repo, or are filled in by gh from the clone.
+What it will not send throws `RangeError` before gh runs: an endpoint that starts with `-`,
+`paginate` with a non-empty `etag` or `includeHeaders: true`, and, on a client with a repo, an
+endpoint holding a placeholder gh would still fill from the clone: `{branch}`, or gh's older
+`:owner`, `:repo` and `:branch`. Write the branch into the endpoint.
 
 ## Reading every page
 
@@ -844,7 +847,7 @@ Methods on both clients:
 - Issue and label queries: `issueList`, `issueView` and `labelList`.
 - Repository queries: `repoList` and `repoView`.
 - Issue and label changes: `setIssueLabel`, `createLabel`, `editLabel` and `issueCommentEdit`.
-- REST and GraphQL: `api` is a GET through `gh api` and never throws (failure is `ok: false`); `graphql` is a query and throws on a failed or partial answer, or returns a partial answer as `{ data, errors }` pages with `partial: true`.
+- REST and GraphQL: `api` is a GET through `gh api`; a failed call does not throw (failure is `ok: false`); `graphql` is a query and throws on a failed or partial answer, or returns a partial answer as `{ data, errors }` pages with `partial: true`.
 - Setup checks: `installed`, `authenticated`, `authStatus` and `ready`.
 - `ownerRepo` reads the owner and repository from a remote URL. It starts no process.
 - `try` and `soft`: the whole surface again as a `Result<T, GhFailure>`, and the queries again with `null` for a failure. `TriedSync`, `TriedAsync` and `Soft` are their types.
