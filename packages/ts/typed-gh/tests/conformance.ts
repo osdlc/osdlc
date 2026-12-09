@@ -7,10 +7,7 @@
  * `conformance.test.ts` calls it to check them, so the two cannot drift.
  *
  * The Rust crate covers part of this package, so the suite holds only what
- * both do: the command line of `api` and `graphql`, the reading of their
- * answers and of paged output, the classification of a failed run, the
- * `PullRequest` read from GitHub's GraphQL node, and the branch-name rule.
- * The family README lists the rest.
+ * both do. The family README lists what it holds and what it leaves out.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -133,7 +130,6 @@ export function checkCase(section: string, c: Case): void {
     if (!LANGUAGES.includes(language)) throw new Error(`${where}: a skip for ${language}`)
     if (reason === '') throw new Error(`${where}: a skip needs a reason`)
   }
-  // The suite compares error kinds only: the implementations' messages differ by design.
   if (c.error !== undefined && Object.keys(c.error).join() !== 'kind') {
     throw new Error(`${where}: an error holds its kind only`)
   }

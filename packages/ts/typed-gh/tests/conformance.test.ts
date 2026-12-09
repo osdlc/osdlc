@@ -6,7 +6,7 @@ import type { Case } from './conformance.ts'
 /**
  * Runs `packages/conformance/typed-gh/suite.json`, the cases this package
  * and the Rust `typed-gh` crate must agree on. `conformance.ts` holds the
- * runner, which also writes the suite's expected values. The suite's sections
+ * runner, which the generator also uses to write the suite's expected values. The suite's sections
  * must be exactly the ones this package runs, and every case's shape and input
  * are checked on every host, before `platforms` and `skip` filter the cases,
  * as the Rust runner does.
@@ -36,7 +36,6 @@ describe('conformance suite', () => {
     expect(Object.keys(sections).sort()).toEqual(Object.keys(INPUT_KEYS).sort())
   })
 
-  // On every host, before `platforms` and `skip` filter the cases.
   test('every case has a shape this implementation knows', () => {
     for (const [name, section] of Object.entries(sections)) {
       for (const c of section.cases) {
