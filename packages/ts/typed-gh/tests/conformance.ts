@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { CommandFailed, type CommandResult } from '@osdlc/command-seam'
+import { fakeNeverExited } from '@osdlc/command-seam/testing'
 import { FailureError } from '@osdlc/result'
 
 import {
@@ -200,16 +201,12 @@ export function run(section: string, raw: Record<string, unknown>): Outcome {
       return { expect: { pages: parseJsonPages(input.stdout ?? '') } }
 
     case 'classify_failure': {
-      const result: CommandResult =
-        input.stop === undefined
-          ? { exitCode: input.exitCode ?? 1, stdout: '', stderr: input.stderr ?? '' }
-          : {
-              exitCode: 1,
-              stdout: '',
-              stderr: input.stderr ?? '',
-              neverExited: true,
-              reason: input.stop,
-            }
+      const result: CommandResult = {
+        exitCode: input.exitCode ?? 1,
+        stdout: '',
+        stderr: input.stderr ?? '',
+        ...(input.stop === undefined ? {} : fakeNeverExited(input.stop)),
+      }
       const failure = classifyGhFailure(new CommandFailed(['api', 'user'], result, 'gh'))
       // The package says "too old" in the message; the crate has a flag for it.
       const tooOld = failure.message.startsWith('gh does not have a flag, command or field')
