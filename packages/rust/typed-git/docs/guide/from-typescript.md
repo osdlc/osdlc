@@ -1,4 +1,7 @@
-# From the TypeScript twin
+---
+title: From the TypeScript twin
+description: How each part of @osdlc/typed-git maps to the Rust crate, and the differences that come from each language's idiom.
+---
 
 `typed-git` and [`@osdlc/typed-git`](../../../../ts/typed-git/README.md) share
 one version line: the same minor means the same behaviour. The Rust crate
