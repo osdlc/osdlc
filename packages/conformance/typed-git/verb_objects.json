@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_objects": {
       "description": "Objects, trees and ref plumbing: for-each-ref, ls-tree, commit-tree, read-tree, write-tree, hash-object, mktree, update-ref, merge-tree, cat-file.",

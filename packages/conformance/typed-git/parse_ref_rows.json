@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "parse_ref_rows": {
       "description": "`parseRefRows(rows)`: `<sha>\\t<ref>` rows read into `{ sha, ref }` (Rust `refname`).",

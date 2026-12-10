@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "url_is_ssh_remote": {
       "description": "`isSshRemote(url)`: whether the URL reaches its host over SSH.",

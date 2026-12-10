@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "without_repository_vars": {
       "description": "`withoutRepositoryVars(runner)`: the environment entries the wrapped runner is given for a call that sets `env` (`null` removes a variable).",

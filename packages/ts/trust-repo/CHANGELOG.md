@@ -1,5 +1,20 @@
 # @osdlc/trust-repo
 
+## 0.6.2
+
+### Patch Changes
+
+- 0e9386e: The `origin` owner lookup in `@osdlc/trust-repo/git` sets `core.fsmonitor=false`, hooks off and the scrubbed config variables through typed-git's client `config` and `env` options, in place of a runner that rewrote each argv. git runs with the same settings.
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/typed-git@0.25.0
+
 ## 0.6.1
 
 ### Patch Changes

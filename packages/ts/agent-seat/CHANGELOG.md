@@ -1,5 +1,21 @@
 # @osdlc/agent-seat
 
+## 0.16.1
+
+### Patch Changes
+
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/detect-harness@0.9.0
+  - @osdlc/typed-git@0.25.0
+
 ## 0.16.0
 
 ### Minor Changes
