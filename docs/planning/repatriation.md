@@ -48,7 +48,8 @@ As of 2026-11-14. The content is here and the cleanup is done.
 
 Nothing is left in this plan. Two things carry on elsewhere:
 
-- The open pull requests are in [the pull request queue](pr-queue.md).
+- The open pull requests are on
+  [GitHub](https://github.com/osdlc/osdlc/pulls).
 - The harness reference extends the claims profile: decided yes on
   2026-11-14, and tracked as
   [task 37](markdown/tasks/37%20Use%20extends.md).

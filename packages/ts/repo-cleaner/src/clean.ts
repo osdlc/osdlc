@@ -30,9 +30,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 
+import { failureOf } from '@osdlc/cli-tool'
 import { shellJoin } from '@osdlc/command-seam'
 import { nodeGuard } from '@osdlc/path-guard/node'
-import { Git, PUSH_REJECTIONS } from '@osdlc/typed-git'
+import { Git, PUSH_REJECTIONS, type GitFailure, type PrunedWorktree } from '@osdlc/typed-git'
 
 import {
   coverageOf,
@@ -749,10 +750,7 @@ export interface PrunableWorktree {
   reason: string
 }
 
-/** git's environment for output read by its words: English, whatever the caller's locale. */
-const C_LOCALE: Record<string, string> = { LC_ALL: 'C', LANGUAGE: '' }
-
-/** `git worktree prune --dry-run --verbose` printed a line {@link prunableWorktrees} cannot read. */
+/** `git worktree prune --verbose --dry-run` printed a line {@link prunableWorktrees} cannot read. */
 export class PruneListUnreadable extends Error {
   override name = 'PruneListUnreadable'
   /** The first line not read. */
@@ -765,23 +763,26 @@ export class PruneListUnreadable extends Error {
 
 /**
  * What a `git worktree prune` in `at` would drop now, as git itself says:
- * `git worktree prune --dry-run --verbose`, run with `LC_ALL=C` because git
+ * typed-git's `worktreePrune({ dryRun: true, strict: true })`, which runs
+ * `git worktree prune --verbose --dry-run` with `LC_ALL=C` because git
  * translates its lines. Unlike `git worktree list`, this shows a record whose
  * `gitdir` file is missing, which the prune drops though its checkout may be
- * intact. A locked worktree is not in it. Both streams are read, and a line
- * that is not one of git's `Removing worktrees/<id>: <reason>` throws
- * {@link PruneListUnreadable}.
+ * intact. A locked worktree is not in it. git prints its `Removing
+ * worktrees/<id>: <reason>` lines on stdout (git 2.34) or stderr (2.35 and
+ * later); both streams are read, and any other non-blank line on either
+ * throws {@link PruneListUnreadable}, naming the first.
  */
 export function prunableWorktrees(at: Git): PrunableWorktree[] {
-  const ran = at.rawChecked(['worktree', 'prune', '--dry-run', '--verbose'], { env: C_LOCALE })
-  const common = at
-    .rawChecked(['rev-parse', '--path-format=absolute', '--git-common-dir'])
-    .stdout.trim()
-  const lines = `${ran.stdout}\n${ran.stderr}`.split('\n').filter((l) => l.trim() !== '')
-  return lines.map((line): PrunableWorktree => {
-    const m = /^Removing worktrees\/(.+?): (.+)$/.exec(line.trim())
-    if (m === null) throw new PruneListUnreadable(line)
-    const admin = join(common, 'worktrees', m[1]!)
+  let pruned: PrunedWorktree[]
+  try {
+    pruned = at.worktreePrune({ dryRun: true, strict: true })
+  } catch (err) {
+    throw unreadablePrune(err) ?? err
+  }
+  const common = at.gitCommonDir()
+  if (common === null) throw new Error(`${at.cwd} is not in a git repository`)
+  return pruned.map(({ name, reason }): PrunableWorktree => {
+    const admin = join(common, 'worktrees', name)
     let gitdir = ''
     try {
       gitdir = readFileSync(join(admin, 'gitdir'), 'utf8').trim()
@@ -790,8 +791,18 @@ export function prunableWorktrees(at: Git): PrunableWorktree[] {
     }
     // A relative gitdir (`worktree.useRelativePaths`) is relative to its admin folder.
     const path = gitdir === '' ? null : resolve(admin, gitdir, '..')
-    return { id: m[1]!, admin, path, reason: m[2]! }
+    return { id: name, admin, path, reason }
   })
+}
+
+/**
+ * The {@link PruneListUnreadable} for a strict dry run whose output typed-git
+ * could not read, naming the line its failure names in `unreadable`. `null`
+ * when git itself failed, which is thrown as it is.
+ */
+function unreadablePrune(err: unknown): PruneListUnreadable | null {
+  const line = (failureOf(err) as GitFailure | null)?.unreadable
+  return line === undefined ? null : new PruneListUnreadable(line)
 }
 
 /**
@@ -1086,7 +1097,7 @@ function execute(
       try {
         for (const path of collateral) {
           const reason = pruneHoldReason()
-          at.rawChecked(['worktree', 'lock', '--reason', reason, path])
+          at.worktreeLock(path, { reason })
           held.push({ path, reason })
         }
         // What the prune drops now, as git says: this row alone, and listed.

@@ -58,9 +58,27 @@ export const REPOSITORY_VARS: readonly string[] = Object.freeze([
 export function withoutRepositoryVars(
   runner: CommandRunner = spawnRunner('git', { absolutePathOnly: true }),
 ): CommandRunner {
-  const unset = Object.fromEntries(REPOSITORY_VARS.map((name) => [name, undefined]))
+  const unset = unsetRepositoryVars()
   return {
     ...(runner.binary === undefined ? {} : { binary: runner.binary }),
     run: (argv, opts) => runner.run(argv, { ...opts, env: { ...unset, ...opts.env } }),
   }
+}
+
+/** Each of {@link REPOSITORY_VARS} mapped to `undefined`, which unsets it. */
+function unsetRepositoryVars(): Record<string, undefined> {
+  return Object.fromEntries(REPOSITORY_VARS.map((name) => [name, undefined]))
+}
+
+/**
+ * `env` with every one of {@link REPOSITORY_VARS} unset, so neither the
+ * client's own `env` nor the parent's environment picks a repository. The
+ * clients' unbound copies run with it.
+ *
+ * @internal
+ */
+export function withoutRepositoryEnv(
+  env: Record<string, string | undefined> | undefined,
+): Record<string, string | undefined> {
+  return { ...env, ...unsetRepositoryVars() }
 }

@@ -1,0 +1,637 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "url_parse_repo_ref": {
+      "description": "`parseRepoRef(input, protocol)`: an `owner/repo` or URL reference read for cloning, with its clone URL for the protocol (default https), or null.",
+      "cases": [
+        {
+          "name": "\"acme/widgets\"",
+          "input": {
+            "input": "acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"acme/widgets\" over ssh",
+          "input": {
+            "input": "acme/widgets",
+            "protocol": "ssh"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@github.com:acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"github:acme/widgets\"",
+          "input": {
+            "input": "github:acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"acme/widgets#main\"",
+          "input": {
+            "input": "acme/widgets#main"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": "main"
+          }
+        },
+        {
+          "name": "\"acme/widgets#main\" over ssh",
+          "input": {
+            "input": "acme/widgets#main",
+            "protocol": "ssh"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@github.com:acme/widgets.git",
+            "committish": "main"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets\"",
+          "input": {
+            "input": "https://github.com/acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git#v1.0.0\"",
+          "input": {
+            "input": "https://github.com/acme/widgets.git#v1.0.0"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": "v1.0.0"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git\" over https",
+          "input": {
+            "input": "git@github.com:acme/widgets.git",
+            "protocol": "https"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@github.com:acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git\" over ssh",
+          "input": {
+            "input": "git@github.com:acme/widgets.git",
+            "protocol": "ssh"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@github.com:acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/group/sub/project\"",
+          "input": {
+            "input": "https://gitlab.com/group/sub/project"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "owner": "group/sub",
+            "repo": "project",
+            "cloneUrl": "https://gitlab.com/group/sub/project.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"gitlab:acme/widgets\" over ssh",
+          "input": {
+            "input": "gitlab:acme/widgets",
+            "protocol": "ssh"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@gitlab.com:acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"bitbucket:acme/widgets\"",
+          "input": {
+            "input": "bitbucket:acme/widgets"
+          },
+          "expect": {
+            "host": "bitbucket.org",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://bitbucket.org/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://git.example.com/acme/widgets\"",
+          "input": {
+            "input": "https://git.example.com/acme/widgets"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://git.example.com/acme/widgets\" over ssh",
+          "input": {
+            "input": "https://git.example.com/acme/widgets",
+            "protocol": "ssh"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"git@git.example.com:acme/widgets.git\"",
+          "input": {
+            "input": "git@git.example.com:acme/widgets.git"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"acme\"",
+          "input": {
+            "input": "acme"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"\"",
+          "input": {
+            "input": ""
+          },
+          "expect": null
+        },
+        {
+          "name": "\"acme/widgets/extra\"",
+          "input": {
+            "input": "acme/widgets/extra"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"./local/path\"",
+          "input": {
+            "input": "./local/path"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"/abs/path\"",
+          "input": {
+            "input": "/abs/path"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"acme/-widgets\"",
+          "input": {
+            "input": "acme/-widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "-widgets",
+            "cloneUrl": "https://github.com/acme/-widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"-acme/widgets\"",
+          "input": {
+            "input": "-acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "-acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/-acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"acme/widgets#\"",
+          "input": {
+            "input": "acme/widgets#"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"acme/widgets#-x\"",
+          "input": {
+            "input": "acme/widgets#-x"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": "-x"
+          }
+        },
+        {
+          "name": "\"  acme/widgets  \"",
+          "input": {
+            "input": "  acme/widgets  "
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"Acme/Widgets\"",
+          "input": {
+            "input": "Acme/Widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "Acme",
+            "repo": "Widgets",
+            "cloneUrl": "https://github.com/Acme/Widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git\"",
+          "input": {
+            "input": "https://github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git\"",
+          "input": {
+            "input": "git@github.com:acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@github.com:acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"ssh://git@github.com/acme/widgets.git\"",
+          "input": {
+            "input": "ssh://git@github.com/acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@github.com:acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"github:acme/widgets\" over ssh",
+          "input": {
+            "input": "github:acme/widgets",
+            "protocol": "ssh"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@github.com:acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/pull/12\"",
+          "input": {
+            "input": "https://github.com/acme/widgets/pull/12"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/pull/12/files?diff=split#r1\"",
+          "input": {
+            "input": "https://github.com/acme/widgets/pull/12/files?diff=split#r1"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/issues/3\"",
+          "input": {
+            "input": "https://github.com/acme/widgets/issues/3"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/blob/main/README.md\"",
+          "input": {
+            "input": "https://github.com/acme/widgets/blob/main/README.md"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/\"",
+          "input": {
+            "input": "https://github.com/acme/widgets/"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/tree/main/docs\"",
+          "input": {
+            "input": "https://github.com/acme/widgets/tree/main/docs"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": "main"
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets#v1.0\"",
+          "input": {
+            "input": "https://github.com/acme/widgets#v1.0"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": "v1.0"
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/acme/platform/api/-/merge_requests/12\"",
+          "input": {
+            "input": "https://gitlab.com/acme/platform/api/-/merge_requests/12"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "owner": "acme/platform",
+            "repo": "api",
+            "cloneUrl": "https://gitlab.com/acme/platform/api.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/acme/platform/api/-/tree/main\"",
+          "input": {
+            "input": "https://gitlab.com/acme/platform/api/-/tree/main"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "owner": "acme/platform",
+            "repo": "api",
+            "cloneUrl": "https://gitlab.com/acme/platform/api.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/group/proj/-/issues/3\"",
+          "input": {
+            "input": "https://gitlab.com/group/proj/-/issues/3"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "owner": "group",
+            "repo": "proj",
+            "cloneUrl": "https://gitlab.com/group/proj.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/blob/main/-/notes.md\"",
+          "input": {
+            "input": "https://github.com/acme/widgets/blob/main/-/notes.md"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://gitlab.com/group/proj\"",
+          "input": {
+            "input": "https://gitlab.com/group/proj"
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "owner": "group",
+            "repo": "proj",
+            "cloneUrl": "https://gitlab.com/group/proj.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"/Users/x/repo\"",
+          "input": {
+            "input": "/Users/x/repo"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://ghe.example.com/o/r/-/x\"",
+          "input": {
+            "input": "https://ghe.example.com/o/r/-/x"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://ghe.example.com/o/r\"",
+          "input": {
+            "input": "https://ghe.example.com/o/r"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"  \"",
+          "input": {
+            "input": "  "
+          },
+          "expect": null
+        },
+        {
+          "name": "\"  HTTPS://GitHub.com/Acme/Widgets/pull/1  \"",
+          "input": {
+            "input": "  HTTPS://GitHub.com/Acme/Widgets/pull/1  "
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "Acme",
+            "repo": "Widgets",
+            "cloneUrl": "https://github.com/Acme/Widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"github:widgets\"",
+          "input": {
+            "input": "github:widgets"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"gist:abc123\"",
+          "input": {
+            "input": "gist:abc123"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"https://gist.github.com/alice/abc123\"",
+          "input": {
+            "input": "https://gist.github.com/alice/abc123"
+          },
+          "expect": {
+            "host": "gist.github.com",
+            "owner": "alice",
+            "repo": "abc123",
+            "cloneUrl": "https://gist.github.com/alice/abc123.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"git@bitbucket.org:team/app.git#dev\"",
+          "input": {
+            "input": "git@bitbucket.org:team/app.git#dev"
+          },
+          "expect": {
+            "host": "bitbucket.org",
+            "owner": "team",
+            "repo": "app",
+            "cloneUrl": "git@bitbucket.org:team/app.git",
+            "committish": "dev"
+          }
+        },
+        {
+          "name": "\"git.example@github.com:acme/widgets\"",
+          "input": {
+            "input": "git.example@github.com:acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "git@github.com:acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"﻿acme/widgets\"",
+          "input": {
+            "input": "﻿acme/widgets"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        },
+        {
+          "name": "\"https://github.com/acme/widgets\\n/pull/1\"",
+          "input": {
+            "input": "https://github.com/acme/widgets\n/pull/1"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets",
+            "cloneUrl": "https://github.com/acme/widgets.git",
+            "committish": null
+          }
+        }
+      ]
+    }
+  }
+}

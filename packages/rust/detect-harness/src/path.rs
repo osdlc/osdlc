@@ -114,14 +114,6 @@ pub(crate) fn dirname(p: &str) -> String {
     }
 }
 
-/// `path.basename(p)`.
-pub(crate) fn basename(p: &str) -> String {
-    Path::new(p)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
 /// `path.relative(from, to)` for `to` inside `from`, with `/` separators.
 pub(crate) fn relative_inside(from: &str, to: &str) -> String {
     Path::new(to)

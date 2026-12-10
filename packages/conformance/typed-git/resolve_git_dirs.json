@@ -1,0 +1,420 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "resolve_git_dirs": {
+      "description": "`resolveGitDirs(dir, { fs, invalid })` over a virtual file system: `files` maps a path to its text, `dirs` lists folders (a file's folders exist too), and `links` maps a path to what it resolves to. `returns` is the answer; `fails` a `.git` file that does not start with `gitdir: `, when `invalid` is not `null`. Unix paths, so unix-only.",
+      "cases": [
+        {
+          "name": "a checkout",
+          "input": {
+            "dir": "/w",
+            "dirs": [
+              "/w/.git"
+            ]
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/w",
+              "dotGit": "/w/.git",
+              "dotGitKind": "directory",
+              "gitDir": "/w/.git",
+              "gitDirExists": true,
+              "commonDir": "/w/.git",
+              "commonDirSource": "self",
+              "linked": false,
+              "backLink": null,
+              "backLinkMatches": null,
+              "mainCheckout": "/w"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "no .git",
+          "input": {
+            "dir": "/w",
+            "dirs": [
+              "/w"
+            ]
+          },
+          "expect": {
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a linked worktree",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: /w/.git/worktrees/wt\n",
+              "/w/.git/worktrees/wt/commondir": "../..\n",
+              "/w/.git/worktrees/wt/gitdir": "/wt/.git\n"
+            },
+            "dirs": [
+              "/w/.git"
+            ]
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/wt",
+              "dotGit": "/wt/.git",
+              "dotGitKind": "file",
+              "gitDir": "/w/.git/worktrees/wt",
+              "gitDirExists": true,
+              "commonDir": "/w/.git",
+              "commonDirSource": "commondir",
+              "linked": true,
+              "backLink": "/wt/.git",
+              "backLinkMatches": true,
+              "mainCheckout": "/w"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a linked worktree with a relative gitdir",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: ../w/.git/worktrees/wt",
+              "/w/.git/worktrees/wt/commondir": "../..",
+              "/w/.git/worktrees/wt/gitdir": "/wt/.git"
+            }
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/wt",
+              "dotGit": "/wt/.git",
+              "dotGitKind": "file",
+              "gitDir": "/w/.git/worktrees/wt",
+              "gitDirExists": true,
+              "commonDir": "/w/.git",
+              "commonDirSource": "commondir",
+              "linked": true,
+              "backLink": "/wt/.git",
+              "backLinkMatches": true,
+              "mainCheckout": "/w"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a back-link to another place",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: /w/.git/worktrees/wt\n",
+              "/w/.git/worktrees/wt/commondir": "../..\n",
+              "/w/.git/worktrees/wt/gitdir": "/moved/.git\n"
+            }
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/wt",
+              "dotGit": "/wt/.git",
+              "dotGitKind": "file",
+              "gitDir": "/w/.git/worktrees/wt",
+              "gitDirExists": true,
+              "commonDir": "/w/.git",
+              "commonDirSource": "commondir",
+              "linked": true,
+              "backLink": "/moved/.git",
+              "backLinkMatches": false,
+              "mainCheckout": "/w"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a pruned record",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: /w/.git/worktrees/wt\n"
+            },
+            "dirs": [
+              "/w/.git"
+            ]
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/wt",
+              "dotGit": "/wt/.git",
+              "dotGitKind": "file",
+              "gitDir": "/w/.git/worktrees/wt",
+              "gitDirExists": false,
+              "commonDir": "/w/.git",
+              "commonDirSource": "inferred",
+              "linked": true,
+              "backLink": null,
+              "backLinkMatches": null,
+              "mainCheckout": "/w"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a submodule",
+          "input": {
+            "dir": "/w/sub",
+            "files": {
+              "/w/sub/.git": "gitdir: ../.git/modules/sub\n",
+              "/w/.git/modules/sub/HEAD": "ref: refs/heads/main\n"
+            }
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/w/sub",
+              "dotGit": "/w/sub/.git",
+              "dotGitKind": "file",
+              "gitDir": "/w/.git/modules/sub",
+              "gitDirExists": true,
+              "commonDir": "/w/.git/modules/sub",
+              "commonDirSource": "self",
+              "linked": false,
+              "backLink": null,
+              "backLinkMatches": null,
+              "mainCheckout": null
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file with CRLF",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: /w/.git/worktrees/wt\r\n",
+              "/w/.git/worktrees/wt/commondir": "../..\r\n"
+            }
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/wt",
+              "dotGit": "/wt/.git",
+              "dotGitKind": "file",
+              "gitDir": "/w/.git/worktrees/wt",
+              "gitDirExists": true,
+              "commonDir": "/w/.git",
+              "commonDirSource": "commondir",
+              "linked": true,
+              "backLink": null,
+              "backLinkMatches": null,
+              "mainCheckout": "/w"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file with no gitdir line",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "nonsense\n"
+            }
+          },
+          "expect": {
+            "fails": {
+              "kind": "invalid_git_link",
+              "message": "/wt/.git does not name a git directory"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file with no gitdir line, invalid null",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "nonsense\n"
+            },
+            "invalid": "null"
+          },
+          "expect": {
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file whose gitdir line is not first",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "junk\ngitdir: /w/.git/worktrees/wt\n"
+            }
+          },
+          "expect": {
+            "fails": {
+              "kind": "invalid_git_link",
+              "message": "/wt/.git does not name a git directory"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file with no space after gitdir:",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir:/w/.git/worktrees/wt\n"
+            }
+          },
+          "expect": {
+            "fails": {
+              "kind": "invalid_git_link",
+              "message": "/wt/.git does not name a git directory"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file that names an empty path",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: \r\n"
+            },
+            "invalid": "null"
+          },
+          "expect": {
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a .git file whose path keeps its trailing spaces",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: /w/.git/worktrees/wt  \n\n"
+            },
+            "dirs": [
+              "/w/.git/worktrees/wt  "
+            ]
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/wt",
+              "dotGit": "/wt/.git",
+              "dotGitKind": "file",
+              "gitDir": "/w/.git/worktrees/wt  ",
+              "gitDirExists": true,
+              "commonDir": "/w/.git/worktrees/wt  ",
+              "commonDirSource": "self",
+              "linked": false,
+              "backLink": null,
+              "backLinkMatches": null,
+              "mainCheckout": null
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a commondir that is absolute",
+          "input": {
+            "dir": "/wt",
+            "files": {
+              "/wt/.git": "gitdir: /store/wt\n",
+              "/store/wt/commondir": "/w/.git\n"
+            },
+            "dirs": [
+              "/w/.git"
+            ]
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/wt",
+              "dotGit": "/wt/.git",
+              "dotGitKind": "file",
+              "gitDir": "/store/wt",
+              "gitDirExists": true,
+              "commonDir": "/w/.git",
+              "commonDirSource": "commondir",
+              "linked": true,
+              "backLink": null,
+              "backLinkMatches": null,
+              "mainCheckout": "/w"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a checkout through a symbolic link",
+          "input": {
+            "dir": "/link",
+            "dirs": [
+              "/real/.git"
+            ],
+            "links": {
+              "/link": "/real"
+            }
+          },
+          "expect": {
+            "returns": {
+              "workTree": "/link",
+              "dotGit": "/link/.git",
+              "dotGitKind": "directory",
+              "gitDir": "/link/.git",
+              "gitDirExists": true,
+              "commonDir": "/link/.git",
+              "commonDirSource": "self",
+              "linked": false,
+              "backLink": null,
+              "backLinkMatches": null,
+              "mainCheckout": "/link"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "a relative dir",
+          "input": {
+            "dir": "w",
+            "dirs": []
+          },
+          "expect": {
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

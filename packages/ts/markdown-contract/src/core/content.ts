@@ -23,7 +23,7 @@ import type { ZodType } from 'zod'
 import type { ParsedValues } from './parsed-values.js'
 import { frontmatterYamlErrors } from './projection.js'
 import { withHint } from './registry.js'
-import { bindSlots, isLeafSpec, pickBlock, slotsOf } from './slots.js'
+import { bindLeaves, bindSlots, type LeafBinding, slotHint, slotsOf } from './slots.js'
 import { leafHintOf } from './structure.js'
 import type {
   BlockNode,
@@ -31,7 +31,6 @@ import type {
   Ctx,
   DocTree,
   Finding,
-  LeafSpec,
   SectionNode,
   SectionOpts,
   SectionSeq,
@@ -111,7 +110,7 @@ function matchLevel(
     // (structure/section-missing) and a duplicate one (structure/duplicate-section).
     for (const b of bindings) {
       if (b.slotIdx !== slotIdx || !b.fills) continue
-      const sectionHint = opts.description ?? levelHint
+      const sectionHint = slotHint(slot, levelHint)
       validateSectionContent(b.node, opts, ctx, out, values, sectionHint)
       if (opts.children) {
         matchLevel(b.node.sections, opts.children, ctx, out, values, sectionHint)
@@ -120,7 +119,7 @@ function matchLevel(
   })
 }
 
-/** Checks a section's content: a single leaf, or named leaves bound by `^anchor`. */
+/** Checks a section's content: a single leaf, or named leaves bound by `^anchor` or by label. */
 function validateSectionContent(
   node: SectionNode,
   opts: SectionOpts,
@@ -129,33 +128,27 @@ function validateSectionContent(
   values: ParsedValues,
   sectionHint?: string,
 ): void {
-  if (opts.content === undefined) return
-  if (isLeafSpec(opts.content)) {
-    validateLeaf(node, opts.content, undefined, ctx, out, values, sectionHint)
-  } else {
-    for (const [anchor, leaf] of Object.entries(opts.content)) {
-      validateLeaf(node, leaf, anchor, ctx, out, values, sectionHint)
-    }
+  for (const binding of bindLeaves(node, opts.content).leaves) {
+    validateLeaf(binding, ctx, out, values, sectionHint)
   }
 }
 
 /**
- * Checks one leaf against the block that fills it, only when a block of the right kind is
- * present. The structure plane reports a missing block (`structure/block-missing`) or a block of
- * the wrong kind (`structure/block-kind`).
+ * Checks one leaf against the block it reads ({@link bindLeaves}), only when that block is of the
+ * leaf's kind. The structure plane reports a missing block (`structure/block-missing`) and a
+ * block of the wrong kind (`structure/block-kind`). A paragraph that a `list` or `table` leaf's
+ * `orNone` accepts satisfies the leaf with no data checks.
  */
 function validateLeaf(
-  node: SectionNode,
-  leaf: LeafSpec,
-  anchor: string | undefined,
+  { leaf, block }: LeafBinding,
   baseCtx: Ctx,
   out: Finding[],
   values: ParsedValues,
   sectionHint?: string,
 ): void {
-  const block = pickBlock(node, anchor)
   if (!block) return // structure/block-missing
-  if (block.kind !== leaf.kind) return // structure/block-kind
+  // structure/block-kind, or an `orNone` paragraph
+  if (block.kind !== leaf.kind) return
 
   // The leaf's own description, else the section's.
   const ctx = withHint(baseCtx, leafHintOf(leaf, sectionHint))

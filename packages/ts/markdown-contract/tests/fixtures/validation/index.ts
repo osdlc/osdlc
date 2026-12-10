@@ -3,7 +3,10 @@
 // text-constraint fixtures sit beside their peers here. v27–v28 are the mcVersion 2 parity
 // fixtures: description→hint and minContains/maxContains. v29–v38 pin a second H1,
 // repeated-section content, frontmatter YAML errors and lines, structure and leaf hints, a
-// null-first type union, and code-block values and lines.
+// null-first type union, and code-block values and lines. v39–v40b pin strict order around
+// unknown and optional sections. v41–v41c pin `anyOrder` groups. v45–v48 pin the blocks no
+// leaf can name: a leaf skips them, text checks read quotes (and footnotes, document-wide
+// only), and they carry no anchor. v50–v50a pin `extraBlocks`, v51–v51a `orNone`, v52–v52a leaves selected by `label`.
 import type { ValidationFixture } from '../../harness.js'
 import { partA } from './_part-a.js'
 import { partB } from './_part-b.js'
@@ -30,6 +33,21 @@ import v39a from './39a-strict-order-unknown-before-gap.js'
 import v40 from './40-strict-order-past-absent-optional.js'
 import v40a from './40a-strict-order-missing-not-order.js'
 import v40b from './40b-strict-order-leading-optional.js'
+import v41 from './41-any-order-strict.js'
+import v41a from './41a-any-order-recognized-relative.js'
+import v41b from './41b-any-order-before-gap.js'
+import v41c from './41c-any-order-before-bounded-gap.js'
+import v45 from './45-leaf-skips-other-blocks.js'
+import v46 from './46-text-forbids-in-quote.js'
+import v47 from './47-text-requires-quote-or-footnote.js'
+import v47a from './47a-text-requires-footnote-document-wide.js'
+import v48 from './48-anchor-after-other-blocks.js'
+import v50 from './50-extra-blocks.js'
+import v50a from './50a-extra-blocks-anchored.js'
+import v51 from './51-list-or-none.js'
+import v51a from './51a-table-or-none.js'
+import v52 from './52-labelled-lists.js'
+import v52a from './52a-labelled-table-and-code.js'
 
 export const validationFixtures: ValidationFixture[] = [
   v01,
@@ -57,4 +75,19 @@ export const validationFixtures: ValidationFixture[] = [
   v40,
   v40a,
   v40b,
+  v41,
+  v41a,
+  v41b,
+  v41c,
+  v45,
+  v46,
+  v47,
+  v47a,
+  v48,
+  v50,
+  v50a,
+  v51,
+  v51a,
+  v52,
+  v52a,
 ]

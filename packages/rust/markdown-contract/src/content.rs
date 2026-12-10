@@ -16,14 +16,14 @@
 //! keep the TS emission order.
 
 use crate::contract::{
-    CodeConfig, Contract, EveryItem, ExtraColumns, LeafConfig, LeafSpec, ListConfig,
-    SectionContent, SectionOpts, SectionSeq, TableConfig,
+    CodeConfig, Contract, EveryItem, ExtraColumns, LeafConfig, ListConfig, SectionOpts, SectionSeq,
+    TableConfig,
 };
 use crate::finding::Finding;
 use crate::frontmatter::{match_frontmatter, match_frontmatter_yaml};
 use crate::js;
 use crate::registry::{Ctx, FindingSpec};
-use crate::slots::{bind_slots, slots_of};
+use crate::slots::{LeafBinding, bind_leaves, bind_slots, slots_of};
 use crate::tree::{BlockNode, DocTree, SectionNode};
 
 // ── Spec walking (the shared resolver in [`crate::slots`]) ────────────────────────────
@@ -50,7 +50,7 @@ fn match_level(
             .iter()
             .filter(|b| b.slot_idx == Some(slot_idx) && b.fills)
         {
-            let section_hint = opts.description.as_deref().or(level_hint);
+            let section_hint = slot.hint(level_hint);
             validate_section_content(b.node, opts, section_hint, ctx, out);
             if let Some(children) = &opts.children {
                 match_level(&b.node.sections, children, section_hint, ctx, out);
@@ -59,7 +59,8 @@ fn match_level(
     }
 }
 
-/// Validate a section's content leaf(s): a single leaf, or named leaves bound by `^anchor`.
+/// Validate a section's content leaf(s): a single leaf, or named leaves bound by `^anchor`
+/// or by label.
 fn validate_section_content(
     node: &SectionNode,
     opts: &SectionOpts,
@@ -67,35 +68,27 @@ fn validate_section_content(
     ctx: &Ctx,
     out: &mut Vec<Finding>,
 ) {
-    match &opts.content {
-        None => {}
-        Some(SectionContent::Single(leaf)) => {
-            validate_leaf(node, leaf, None, section_hint, ctx, out)
-        }
-        Some(SectionContent::Anchored(entries)) => {
-            for (anchor, leaf) in entries {
-                validate_leaf(node, leaf, Some(anchor.as_str()), section_hint, ctx, out);
-            }
-        }
+    for binding in &bind_leaves(node, opts.content.as_ref()).leaves {
+        validate_leaf(binding, section_hint, ctx, out);
     }
 }
 
-/// Validate one leaf against the block that fills it. The leaf runs ONLY when a block of
-/// the expected kind is present: an absent block (→ `structure/block-missing`) or
-/// a wrong-kind block (→ `structure/block-kind`) is the structure plane's to report.
+/// Validate one leaf against the block it reads ([`bind_leaves`]). The leaf runs ONLY
+/// when that block is of the leaf's kind: an absent block (→ `structure/block-missing`)
+/// or a wrong-kind block (→ `structure/block-kind`) is the structure plane's to report.
 fn validate_leaf(
-    node: &SectionNode,
-    leaf: &LeafSpec,
-    anchor: Option<&str>,
+    binding: &LeafBinding<'_, '_>,
     section_hint: Option<&str>,
     ctx: &Ctx,
     out: &mut Vec<Finding>,
 ) {
-    let Some(block) = node.block_for(anchor) else {
+    let leaf = binding.leaf;
+    let Some(block) = binding.block() else {
         return; // structure/block-missing
     };
-    if block.kind() != leaf.kind {
-        return; // structure/block-kind
+    // structure/block-kind, or an `or_none` paragraph
+    if block.leaf_kind() != Some(leaf.kind) {
+        return;
     }
     let leaf_hint = leaf.description.as_deref().or(section_hint);
     match (&leaf.config, block) {
@@ -379,7 +372,9 @@ pub(crate) fn match_content(tree: &DocTree, contract: &Contract, ctx: &Ctx) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contract::{LevelOpts, SectionOpts, Spec, optional, section_with, sections};
+    use crate::contract::{
+        LeafSpec, LevelOpts, SectionContent, SectionOpts, Spec, optional, section_with, sections,
+    };
     use crate::finding::FindingLevel;
     use crate::schema::Schema;
     use crate::validate::validate;
