@@ -488,7 +488,8 @@ export interface ApiOptions {
    * Fetch every page (`--paginate`). `body` is then the pages joined into one
    * array when every page is an array, else the list of pages. When a call
    * fails after some pages, gh 2.45 and later leaves REST array output
-   * unfinished, so `body` is null and `malformed` is true.
+   * unfinished, so `body` is null and `malformed` is true. gh asks for 100
+   * rows a page when the endpoint names no `per_page`.
    * With a non-empty `etag` or `includeHeaders: true` it throws `RangeError`,
    * because with `-i` gh prints a header block per page. `status` is made up from the exit code, as
    * without `-i`.
@@ -613,6 +614,14 @@ export interface GraphqlOptions {
    * the one connection it pages through. gh follows only that connection, to
    * its end. There is no page cap: to stop early, page yourself (see the
    * README's "Reading every page").
+   *
+   * gh pages by the first `pageInfo` in each answer, which lists fields in
+   * the order the query selects them. Select the paged connection's
+   * `pageInfo` before its `nodes`, and before any field that holds a
+   * connection with a `pageInfo` of its own. Otherwise gh can follow a nested
+   * connection's cursor, and the pages are wrong with no error. This is not
+   * checked: telling which connection a `pageInfo` belongs to needs the
+   * whole document parsed, fragments included.
    */
   paginate?: boolean | undefined
   /**
