@@ -1,12 +1,13 @@
 /**
- * The body grammar: required, optional and alternative sections, gaps, nested sections,
- * repeated sections, order, and the presets.
+ * The body grammar: required, optional and alternative sections, sections in any order, gaps,
+ * nested sections, repeated sections, order, and the presets.
  */
 import { describe, expect, test } from 'vitest'
 
 import {
   ContractBuildError,
   LENIENT,
+  anyOrder,
   STRICT,
   contract,
   gap,
@@ -17,6 +18,8 @@ import {
   section,
   sections,
   strictBody,
+  type AnyOrderMember,
+  type AnyOrderSpec,
   type BodyOf,
   type Contract,
   type ContractDef,
@@ -70,6 +73,37 @@ describe('sections and their order', () => {
     expect(ids(lenient, doc)).toEqual([])
     // In strict order, an undeclared section may sit only where a gap() is.
     expect(ids(strict, doc)).toEqual(['structure/section-unknown'])
+  })
+})
+
+describe('sections in any order', () => {
+  test('anyOrder() fills one position with sections in any order, each once', () => {
+    const decision = contract({
+      body: sections({ order: 'strict', allowUnknown: false }, [
+        section('Summary'),
+        anyOrder(['Risks', optional(section('Costs'))]),
+        section('Decision'),
+      ]),
+    })
+
+    const either = '## Summary\n\nx\n\n## Costs\n\nx\n\n## Risks\n\nx\n\n## Decision\n\nx\n'
+    const twice = '## Summary\n\nx\n\n## Risks\n\nx\n\n## Risks\n\nx\n\n## Decision\n\nx\n'
+    const late = '## Summary\n\nx\n\n## Risks\n\nx\n\n## Decision\n\nx\n\n## Costs\n\nx\n'
+    // ids(decision, either) is []
+    // ids(decision, twice) is ['structure/duplicate-section']
+    // ids(decision, late) is ['structure/section-order']
+    expect(ids(decision, either)).toEqual([])
+    expect(ids(decision, twice)).toEqual(['structure/duplicate-section'])
+    expect(ids(decision, late)).toEqual(['structure/section-order'])
+  })
+
+  test('the group spec holds each member as a section spec', () => {
+    const members: AnyOrderMember[] = ['Risks', optional(section('Costs'))]
+    const group: AnyOrderSpec = anyOrder(members, { description: 'Either order.' })
+    expect(group.members).toEqual([
+      { kind: 'section', names: ['Risks'] },
+      { kind: 'optional', spec: { kind: 'section', names: ['Costs'] } },
+    ])
   })
 })
 

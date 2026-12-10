@@ -241,7 +241,7 @@ describe('compileBodyV2 — v1 keys are rejected with migration hints', () => {
     expect(() => node({ wat: 1 })).toThrow(/unknown key 'wat'/)
     expect(() => build({ order: 'none', sections: [], wat: 1 })).toThrow(/unknown key 'wat'/)
     expect(() => node({ oneOf: ['A'] })).toThrow(
-      /needs exactly one of section \/ oneOf \/ gap \(got section \+ oneOf\)/,
+      /needs exactly one of section \/ oneOf \/ anyOrder \/ gap \(got section \+ oneOf\)/,
     )
   })
 })
@@ -306,13 +306,55 @@ describe('compileBodyV2 — gap and oneOf nodes', () => {
   })
 })
 
+describe('compileBodyV2 — anyOrder nodes', () => {
+  const grouped = (members: unknown[], extra: Record<string, unknown> = {}) =>
+    build({
+      order: 'strict',
+      additionalSections: false,
+      sections: [{ section: 'A' }, { anyOrder: members, ...extra }, { section: 'Z' }],
+    })
+
+  it('compiles to anyOrder(): members in any order, minContains: 0 makes one optional', () => {
+    const c = grouped([{ section: 'W1' }, { section: 'W2', minContains: 0, maxContains: 1 }])
+    expect(c.validate('## A\n\n## W1\n\n## W2\n\n## Z\n', ctx).findings).toEqual([])
+    expect(c.validate('## A\n\n## W2\n\n## W1\n\n## Z\n', ctx).findings).toEqual([])
+    expect(c.validate('## A\n\n## W1\n\n## Z\n', ctx).findings).toEqual([])
+    expect(c.validate('## A\n\n## W1\n\n## W1\n\n## Z\n', ctx).findings.map((f) => f.id)).toEqual([
+      'structure/duplicate-section',
+    ])
+  })
+
+  it('the group description is the hint of a member finding', () => {
+    const c = grouped([{ section: 'W1' }], { description: 'the group' })
+    expect(c.validate('## A\n\n## Z\n', ctx).findings[0]?.hint).toBe('the group')
+  })
+
+  it('a member is a section node that occurs at most once', () => {
+    expect(() => grouped([])).toThrow(/anyOrder must be a non-empty list of section nodes/)
+    expect(() => grouped([{ oneOf: ['W1'] }])).toThrow(
+      /anyOrder\[0\]: an anyOrder member must be a section node \(got oneOf\)/,
+    )
+    expect(() => grouped([{ gap: {} }])).toThrow(/must be a section node \(got gap\)/)
+    expect(() => grouped([{ anyOrder: [{ section: 'W1' }] }])).toThrow(
+      /must be a section node \(got anyOrder\)/,
+    )
+    expect(() => grouped(['W1'])).toThrow(/an anyOrder member must be a section node/)
+    expect(() => grouped([{ section: 'W1', maxContains: 2 }])).toThrow(
+      /anyOrder\[0\]: an anyOrder member occurs at most once/,
+    )
+    expect(() => grouped([{ section: 'W1', minContains: 2 }])).toThrow(/occurs at most once/)
+    expect(() => grouped([{ section: 'W1', wat: 1 }])).toThrow(/anyOrder\[0\]: unknown key 'wat'/)
+    expect(() => grouped([{ section: 'W1' }], { order: 'strict' })).toThrow(/unknown key 'order'/)
+  })
+})
+
 describe('compileBodyV2 — malformed levels and nodes are rejected', () => {
   it('the body / a node / a leaf must be the right shape', () => {
     expect(() => compileBodyV2('nope')).toThrow(/must be a mapping with a 'sections' list/)
     expect(() => build({ sections: 'nope' })).toThrow(/sections must be a list of nodes/)
     expect(() => build({ sections: ['nope'] })).toThrow(/a body node must be a mapping/)
     expect(() => build({ sections: [{}] })).toThrow(
-      /a body node needs exactly one of section \/ oneOf \/ gap/,
+      /a body node needs exactly one of section \/ oneOf \/ anyOrder \/ gap/,
     )
     expect(() => build({ sections: [{ section: 7 }] })).toThrow(/section must be a heading name/)
   })
@@ -411,6 +453,80 @@ describe('compileBodyV2 — the remaining leaves', () => {
         sections: [{ section: 'S', content: { table: { columns: ['A'], cells: 'x' } } }],
       }),
     ).toThrow(/cells must be a mapping of column → schema/)
+  })
+
+  it('extraBlocks on a section or oneOf node, and its type check', () => {
+    const doc = '## S\n\n- a\n\ntext\n'
+    const ids = (body: Record<string, unknown>): string[] =>
+      build(body)
+        .validate(doc, ctx)
+        .findings.map((f) => f.id)
+    const leaf = { list: {} }
+    expect(ids({ sections: [{ section: 'S', content: leaf }] })).toEqual([])
+    expect(ids({ sections: [{ section: 'S', content: leaf, extraBlocks: 'ignore' }] })).toEqual([])
+    expect(ids({ sections: [{ section: 'S', content: leaf, extraBlocks: 'error' }] })).toEqual([
+      'structure/extra-block',
+    ])
+    expect(ids({ sections: [{ oneOf: ['S', 'T'], content: leaf, extraBlocks: 'error' }] })).toEqual(
+      ['structure/extra-block'],
+    )
+    expect(() => build({ sections: [{ section: 'S', extraBlocks: true }] })).toThrow(
+      /sections\[0\]\.extraBlocks must be "ignore" or "error"/,
+    )
+  })
+
+  it('orNone on list and table leaves, and its type check', () => {
+    const ids = (content: Record<string, unknown>, doc: string): string[] =>
+      build({ sections: [{ section: 'S', content }] })
+        .validate(doc, ctx)
+        .findings.map((f) => f.id)
+    expect(ids({ list: { minItems: 1, orNone: true } }, '## S\n\nNone.\n')).toEqual([])
+    expect(ids({ list: { minItems: 1 } }, '## S\n\nNone.\n')).toEqual(['structure/block-kind'])
+    expect(ids({ list: { orNone: ['None', 'N/A'] } }, '## S\n\nn/a.\n')).toEqual([])
+    expect(ids({ table: { columns: ['A'], orNone: true } }, '## S\n\nnone\n')).toEqual([])
+    for (const bad of [false, 'None', [], [1]]) {
+      expect(() =>
+        build({ sections: [{ section: 'S', content: { list: { orNone: bad } } }] }),
+      ).toThrow(/content\.list\.orNone must be true or a non-empty list of words/)
+    }
+    expect(() =>
+      build({ sections: [{ section: 'S', content: { table: { columns: ['A'], orNone: 'x' } } }] }),
+    ).toThrow(/content\.table\.orNone must be true or a non-empty list of words/)
+    for (const bad of [[''], [' . '], ['None', '.']]) {
+      expect(() =>
+        build({ sections: [{ section: 'S', content: { list: { orNone: bad } } }] }),
+      ).toThrow(/content\.list\.orNone words must not be empty, nor only spaces and a '\.'/)
+    }
+  })
+
+  it('label on table, list and code leaves, and its type check', () => {
+    const ids = (content: Record<string, unknown>, doc: string): string[] =>
+      build({ sections: [{ section: 'S', content }] })
+        .validate(doc, ctx)
+        .findings.map((f) => f.id)
+    const sources = { sources: { list: { label: 'Sources read', minItems: 1 } } }
+    expect(ids(sources, '## S\n\nSources read:\n\n- a\n')).toEqual([])
+    expect(ids(sources, '## S\n\n- a\n')).toEqual(['structure/block-missing'])
+    expect(ids({ list: { label: 'Searches', orNone: true } }, '## S\n\nSearches: None.\n')).toEqual(
+      [],
+    )
+    expect(ids({ table: { columns: ['A'], label: 'T' } }, '## S\n\nT:\n\n- a\n')).toEqual([
+      'structure/block-kind',
+    ])
+    expect(ids({ code: { label: 'Run', lang: 'sh' } }, '## S\n\nRun:\n\n```sh\nls\n```\n')).toEqual(
+      [],
+    )
+    for (const leaf of [
+      { list: { label: '' } },
+      { list: { label: 3 } },
+      { code: { label: ' ' } },
+      { table: { columns: ['A'], label: ':' } },
+      { list: { label: ' : ' } },
+    ]) {
+      expect(() => build({ sections: [{ section: 'S', content: leaf }] })).toThrow(
+        /content\.(list|code|table)\.label must be a non-empty string/,
+      )
+    }
   })
 
   it('list knobs are type-checked', () => {

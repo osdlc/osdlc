@@ -1,0 +1,85 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "parse_ref_rows": {
+      "description": "`parseRefRows(rows)`: `<sha>\\t<ref>` rows read into `{ sha, ref }` (Rust `refname`).",
+      "cases": [
+        {
+          "name": "rows",
+          "input": {
+            "rows": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/main",
+              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/tags/v1"
+            ]
+          },
+          "expect": [
+            {
+              "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "ref": "refs/heads/main"
+            },
+            {
+              "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "ref": "refs/tags/v1"
+            }
+          ]
+        },
+        {
+          "name": "a row without a tab is skipped",
+          "input": {
+            "rows": [
+              "garbage",
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/main"
+            ]
+          },
+          "expect": [
+            {
+              "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "ref": "refs/heads/main"
+            }
+          ]
+        },
+        {
+          "name": "a row starting with a tab is skipped",
+          "input": {
+            "rows": [
+              "\trefs/heads/x"
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "a ref with a tab keeps it",
+          "input": {
+            "rows": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/a\tb"
+            ]
+          },
+          "expect": [
+            {
+              "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "ref": "refs/heads/a\tb"
+            }
+          ]
+        },
+        {
+          "name": "no rows",
+          "input": {
+            "rows": []
+          },
+          "expect": []
+        },
+        {
+          "name": "an empty row",
+          "input": {
+            "rows": [
+              ""
+            ]
+          },
+          "expect": []
+        }
+      ]
+    }
+  }
+}

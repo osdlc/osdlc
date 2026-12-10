@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.2",
+  "referenceVersion": "0.16.0",
   "sections": {
     "wrapper_session": {
       "description": "`wrapperSession(terminal, req, opts)` with a recording terminal: the harness argv (behind `wrap`, carrying `env`) handed to the terminal with the request's title, session id, wait and focus; the terminal's exit code; and for codex the session id read from the rollout files under the runtime's `codex/` (looked for up to `waitMs`, default 3 s, once when the host waited or the launch failed). The clock is fake and starts at `now`.",

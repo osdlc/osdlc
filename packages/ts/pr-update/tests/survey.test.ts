@@ -215,7 +215,7 @@ describe('statusFor', () => {
 describe('measure', () => {
   test('an up-to-date PR costs no merge-tree call', () => {
     const { git, calls } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/topic': counts(0, 4),
+      'rev-list --left-right --count origin/main...origin/topic --': counts(0, 4),
       'rev-parse --verify --quiet origin/main': resolved('cafe'),
     })
     expect(measure(git, pr(1, 'topic', 'main'))).toEqual({
@@ -231,7 +231,7 @@ describe('measure', () => {
 
   test('a behind PR is predicted, names its conflicts, and the base sha it was measured against', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/topic': counts(12, 1),
+      'rev-list --left-right --count origin/main...origin/topic --': counts(12, 1),
       'merge-tree --write-tree --name-only -z origin/topic origin/main': conflictTree(
         'bun.lock',
         'docs/index.md',
@@ -250,7 +250,7 @@ describe('measure', () => {
 
   test('an unresolvable base sha leaves conflictBaseSha null, not thrown', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/topic': counts(12, 1),
+      'rev-list --left-right --count origin/main...origin/topic --': counts(12, 1),
       'merge-tree --write-tree --name-only -z origin/topic origin/main': conflictTree('a.ts'),
       // No reply configured for `rev-parse`, so it gets the default exit 128.
     })
@@ -271,7 +271,7 @@ describe('measure', () => {
 
   test('reads the tracking refs of the remote it is given', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count upstream/main...upstream/topic': counts(3, 1),
+      'rev-list --left-right --count upstream/main...upstream/topic --': counts(3, 1),
       'merge-tree --write-tree --name-only -z upstream/topic upstream/main': cleanTree,
       'rev-parse --verify --quiet upstream/main': resolved('cafe'),
     })
@@ -285,7 +285,7 @@ describe('measure', () => {
 
   test('drift still reports when only the prediction fails', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/topic': counts(9, 2),
+      'rev-list --left-right --count origin/main...origin/topic --': counts(9, 2),
     })
     expect(measure(git, pr(1, 'topic', 'main'))).toEqual({
       baseOid: null,
@@ -307,11 +307,11 @@ describe('surveyRows', () => {
       pr(1491, 'executor', 'git-refs'),
     ]
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/dispatcher': counts(171, 9),
+      'rev-list --left-right --count origin/main...origin/dispatcher --': counts(171, 9),
       'merge-tree --write-tree --name-only -z origin/dispatcher origin/main': cleanTree,
-      'rev-list --left-right --count origin/dispatcher...origin/git-refs': counts(0, 1),
-      'rev-list --left-right --count origin/git-refs...origin/executor': counts(0, 1),
-      'rev-list --left-right --count origin/dispatcher...origin/lifecycle': counts(0, 2),
+      'rev-list --left-right --count origin/dispatcher...origin/git-refs --': counts(0, 1),
+      'rev-list --left-right --count origin/git-refs...origin/executor --': counts(0, 1),
+      'rev-list --left-right --count origin/dispatcher...origin/lifecycle --': counts(0, 2),
     })
 
     const { rows, cycles } = surveyRows(git, prs, opts())
@@ -327,9 +327,9 @@ describe('surveyRows', () => {
     // This repository's `develop` is behind `main`. Read as the fork's head,
     // it would mark #10 behind and #11 blocked on a PR that is never updated.
     const { git, calls } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/develop': counts(5, 0),
+      'rev-list --left-right --count origin/main...origin/develop --': counts(5, 0),
       'merge-tree --write-tree --name-only -z origin/develop origin/main': cleanTree,
-      'rev-list --left-right --count origin/develop...origin/feat': counts(0, 1),
+      'rev-list --left-right --count origin/develop...origin/feat --': counts(0, 1),
     })
     const prs = [pr(10, 'develop', 'main', { isCrossRepository: true }), pr(11, 'feat', 'develop')]
     const { rows } = surveyRows(git, prs, opts())
@@ -345,7 +345,7 @@ describe('surveyRows', () => {
 
   test('measures against the remote in opts, not origin', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count upstream/main...upstream/topic': counts(4, 1),
+      'rev-list --left-right --count upstream/main...upstream/topic --': counts(4, 1),
       'merge-tree --write-tree --name-only -z upstream/topic upstream/main': cleanTree,
     })
     const { rows } = surveyRows(git, [pr(7, 'topic', 'main')], opts({ remote: 'upstream' }))
@@ -355,7 +355,7 @@ describe('surveyRows', () => {
 
   test('a lone up-to-date PR is neither behind nor blocked', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/topic': counts(0, 3),
+      'rev-list --left-right --count origin/main...origin/topic --': counts(0, 3),
     })
     const { rows } = surveyRows(git, [pr(7, 'topic', 'main')], opts())
     expect(rows[0]!.status).toBe('up-to-date')
@@ -627,7 +627,7 @@ describe('unpushedLocalWork — the force-push interlock', () => {
 
   test('a checkout in sync with the remote is safe', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/topic...abc': counts(0, 0),
+      'rev-list --left-right --count origin/topic...abc --': counts(0, 0),
     })
     expect(unpushedLocalWork(git, [wt('topic', 'abc')], 'topic')).toBe(false)
   })
@@ -635,15 +635,15 @@ describe('unpushedLocalWork — the force-push interlock', () => {
   test('a checkout holding commits the remote lacks is not safe', () => {
     // --force-with-lease would not catch this: the remote ref is unchanged.
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/topic...abc': counts(0, 3),
+      'rev-list --left-right --count origin/topic...abc --': counts(0, 3),
     })
     expect(unpushedLocalWork(git, [wt('topic', 'abc')], 'topic')).toBe(true)
   })
 
   test('compares against the remote it is given', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/topic...abc': counts(0, 0),
-      'rev-list --left-right --count upstream/topic...abc': counts(0, 2),
+      'rev-list --left-right --count origin/topic...abc --': counts(0, 0),
+      'rev-list --left-right --count upstream/topic...abc --': counts(0, 2),
     })
     expect(unpushedLocalWork(git, [wt('topic', 'abc')], 'topic', 'upstream')).toBe(true)
   })
@@ -662,7 +662,7 @@ describe('unpushedLocalWork — the force-push interlock', () => {
 describe('surveyRows carries the plan', () => {
   test('an ordinary behind PR is planned as a rebase', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/topic': counts(12, 2),
+      'rev-list --left-right --count origin/main...origin/topic --': counts(12, 2),
       'merge-tree --write-tree --name-only -z origin/topic origin/main': cleanTree,
     })
     const { rows } = surveyRows(git, [pr(7, 'topic', 'main')], opts())
@@ -672,7 +672,7 @@ describe('surveyRows carries the plan', () => {
 
   test('a reviewed PR is planned as a merge instead', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/topic': counts(12, 2),
+      'rev-list --left-right --count origin/main...origin/topic --': counts(12, 2),
       'merge-tree --write-tree --name-only -z origin/topic origin/main': cleanTree,
     })
     const reviewed = pr(7, 'topic', 'main', {
@@ -686,7 +686,7 @@ describe('surveyRows carries the plan', () => {
 
   test('worktrees that could not be listed plan no rebase', () => {
     const { git } = fakeGit({
-      'rev-list --left-right --count origin/main...origin/topic': counts(12, 2),
+      'rev-list --left-right --count origin/main...origin/topic --': counts(12, 2),
       'merge-tree --write-tree --name-only -z origin/topic origin/main': cleanTree,
     })
     const { rows } = surveyRows(git, [pr(7, 'topic', 'main')], opts({ worktrees: null }))
@@ -832,7 +832,7 @@ describe('runSurvey through the CodeHost port', () => {
         if (key === 'remote get-url upstream') {
           return { exitCode: 0, stdout: 'git@github.com:o/r.git\n', stderr: '' }
         }
-        if (key === 'rev-list --left-right --count upstream/main...upstream/topic') {
+        if (key === 'rev-list --left-right --count upstream/main...upstream/topic --') {
           return counts(2, 1)
         }
         if (argv[0] === 'merge-tree') return cleanTree

@@ -1,0 +1,162 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "git_config_env": {
+      "description": "`gitConfigEnv(entries, parent)`: the `GIT_CONFIG_*` variables that pass `entries` to git over the parent environment `parent`.",
+      "cases": [
+        {
+          "name": "one entry over nothing",
+          "input": {
+            "entries": [
+              [
+                "core.hooksPath",
+                "/dev/null"
+              ]
+            ]
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.hooksPath",
+            "GIT_CONFIG_VALUE_0": "/dev/null",
+            "GIT_CONFIG_PARAMETERS": "'core.hooksPath'='/dev/null'"
+          }
+        },
+        {
+          "name": "two entries",
+          "input": {
+            "entries": [
+              [
+                "a.b",
+                "1"
+              ],
+              [
+                "c.d",
+                "x y"
+              ]
+            ]
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "a.b",
+            "GIT_CONFIG_VALUE_0": "1",
+            "GIT_CONFIG_KEY_1": "c.d",
+            "GIT_CONFIG_VALUE_1": "x y",
+            "GIT_CONFIG_PARAMETERS": "'a.b'='1' 'c.d'='x y'"
+          }
+        },
+        {
+          "name": "over an inherited count",
+          "input": {
+            "entries": [
+              [
+                "a.b",
+                "1"
+              ]
+            ],
+            "parent": {
+              "GIT_CONFIG_COUNT": "2"
+            }
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "3",
+            "GIT_CONFIG_KEY_2": "a.b",
+            "GIT_CONFIG_VALUE_2": "1",
+            "GIT_CONFIG_PARAMETERS": "'a.b'='1'"
+          }
+        },
+        {
+          "name": "over a bad inherited count",
+          "input": {
+            "entries": [
+              [
+                "a.b",
+                "1"
+              ]
+            ],
+            "parent": {
+              "GIT_CONFIG_COUNT": "x"
+            }
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "a.b",
+            "GIT_CONFIG_VALUE_0": "1",
+            "GIT_CONFIG_PARAMETERS": "'a.b'='1'"
+          }
+        },
+        {
+          "name": "over a negative inherited count",
+          "input": {
+            "entries": [
+              [
+                "a.b",
+                "1"
+              ]
+            ],
+            "parent": {
+              "GIT_CONFIG_COUNT": "-3"
+            }
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "a.b",
+            "GIT_CONFIG_VALUE_0": "1",
+            "GIT_CONFIG_PARAMETERS": "'a.b'='1'"
+          }
+        },
+        {
+          "name": "over inherited parameters",
+          "input": {
+            "entries": [
+              [
+                "a.b",
+                "1"
+              ]
+            ],
+            "parent": {
+              "GIT_CONFIG_PARAMETERS": "  'x.y'='z'  "
+            }
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "a.b",
+            "GIT_CONFIG_VALUE_0": "1",
+            "GIT_CONFIG_PARAMETERS": "'x.y'='z' 'a.b'='1'"
+          }
+        },
+        {
+          "name": "a value with a quote",
+          "input": {
+            "entries": [
+              [
+                "a.b",
+                "it's"
+              ]
+            ]
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "a.b",
+            "GIT_CONFIG_VALUE_0": "it's",
+            "GIT_CONFIG_PARAMETERS": "'a.b'='it'\\''s'"
+          }
+        },
+        {
+          "name": "no entries",
+          "input": {
+            "entries": [],
+            "parent": {
+              "GIT_CONFIG_COUNT": "1"
+            }
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_PARAMETERS": ""
+          }
+        }
+      ]
+    }
+  }
+}
