@@ -21,6 +21,7 @@ export const STRUCTURE_LEVELS: Record<string, FindingLevel> = {
   'structure/anchor-missing': 'error',
   'structure/block-missing': 'error',
   'structure/block-kind': 'error',
+  'structure/extra-block': 'error',
   'structure/gap-count': 'error',
   'structure/repeat-count': 'error',
   'structure/heading-depth-jump': 'warn',

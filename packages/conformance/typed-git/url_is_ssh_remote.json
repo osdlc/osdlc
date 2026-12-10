@@ -1,0 +1,1034 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "url_is_ssh_remote": {
+      "description": "`isSshRemote(url)`: whether the URL reaches its host over SSH.",
+      "cases": [
+        {
+          "name": "\"git@github.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com/acme/widgets\"",
+          "input": {
+            "url": "https://github.com/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"http://github.com/acme/widgets\"",
+          "input": {
+            "url": "http://github.com/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"ssh://git@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@github.com/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"ssh://git@github.com:22/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@github.com:22/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"ssh://git@ssh.github.com:443/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@ssh.github.com:443/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git+ssh://git@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "git+ssh://git@github.com/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"ssh+git://git@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "ssh+git://git@github.com/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git://github.com/acme/widgets.git\"",
+          "input": {
+            "url": "git://github.com/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"github:acme/widgets\"",
+          "input": {
+            "url": "github:acme/widgets"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"acme/widgets\"",
+          "input": {
+            "url": "acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://www.github.com/acme/widgets\"",
+          "input": {
+            "url": "https://www.github.com/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://GitHub.com/Acme/Widgets.git\"",
+          "input": {
+            "url": "https://GitHub.com/Acme/Widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://notssh.github.com.example/acme/widgets\"",
+          "input": {
+            "url": "https://notssh.github.com.example/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://gitlab.com/group/sub/project.git\"",
+          "input": {
+            "url": "https://gitlab.com/group/sub/project.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@gitlab.com:group/sub/project.git\"",
+          "input": {
+            "url": "git@gitlab.com:group/sub/project.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://gitlab.com/acme/widgets\"",
+          "input": {
+            "url": "https://gitlab.com/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"gitlab:acme/widgets\"",
+          "input": {
+            "url": "gitlab:acme/widgets"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://bitbucket.org/acme/widgets.git\"",
+          "input": {
+            "url": "https://bitbucket.org/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@bitbucket.org:acme/widgets.git\"",
+          "input": {
+            "url": "git@bitbucket.org:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://gist.github.com/acme/0123456789abcdef\"",
+          "input": {
+            "url": "https://gist.github.com/acme/0123456789abcdef"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://git.example.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://git.example.com/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://git.example.com:8443/acme/widgets.git\"",
+          "input": {
+            "url": "https://git.example.com:8443/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@git.example.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@git.example.com:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"ssh://git@git.example.com:2222/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@git.example.com:2222/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"ssh://git.example.com/acme/widgets\"",
+          "input": {
+            "url": "ssh://git.example.com/acme/widgets"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git@work:acme/widgets.git\"",
+          "input": {
+            "url": "git@work:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"work:acme/widgets.git\"",
+          "input": {
+            "url": "work:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://user:token@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://user:token@github.com/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git#main\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git#main"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets#v1.2.3\"",
+          "input": {
+            "url": "https://github.com/acme/widgets#v1.2.3"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git#feature/x\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git#feature/x"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com/acme\"",
+          "input": {
+            "url": "https://github.com/acme"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/\"",
+          "input": {
+            "url": "https://github.com/"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/tree/main\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/tree/main"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git.git\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"/srv/git/widgets.git\"",
+          "input": {
+            "url": "/srv/git/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"./widgets\"",
+          "input": {
+            "url": "./widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"../widgets.git\"",
+          "input": {
+            "url": "../widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"file:///srv/git/widgets.git\"",
+          "input": {
+            "url": "file:///srv/git/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"C:\\\\repos\\\\widgets\"",
+          "input": {
+            "url": "C:\\repos\\widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"widgets\"",
+          "input": {
+            "url": "widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"\"",
+          "input": {
+            "url": ""
+          },
+          "expect": false
+        },
+        {
+          "name": "\"   \"",
+          "input": {
+            "url": "   "
+          },
+          "expect": false
+        },
+        {
+          "name": "\" git@github.com:acme/widgets.git \"",
+          "input": {
+            "url": " git@github.com:acme/widgets.git "
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com/acme/wid gets\"",
+          "input": {
+            "url": "https://github.com/acme/wid gets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/ac%20me/widgets\"",
+          "input": {
+            "url": "https://github.com/ac%20me/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://[::1]/acme/widgets.git\"",
+          "input": {
+            "url": "https://[::1]/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"ssh://git@[::1]:2222/acme/widgets.git\"",
+          "input": {
+            "url": "ssh://git@[::1]:2222/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git@[::1]:acme/widgets.git\"",
+          "input": {
+            "url": "git@[::1]:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com:443/acme/widgets\"",
+          "input": {
+            "url": "https://github.com:443/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"HTTPS://GITHUB.COM/acme/widgets\"",
+          "input": {
+            "url": "HTTPS://GITHUB.COM/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"ssh://github.com/acme/widgets\"",
+          "input": {
+            "url": "ssh://github.com/acme/widgets"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git@github.com:/acme/widgets.git\"",
+          "input": {
+            "url": "git@github.com:/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git/\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git/"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git@github.com:acme\"",
+          "input": {
+            "url": "git@github.com:acme"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com/acme/widgets?tab=readme\"",
+          "input": {
+            "url": "https://github.com/acme/widgets?tab=readme"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/.github\"",
+          "input": {
+            "url": "https://github.com/acme/.github"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.js\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.js"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://dev.azure.com/acme/project/_git/widgets\"",
+          "input": {
+            "url": "https://dev.azure.com/acme/project/_git/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@ssh.dev.azure.com:v3/acme/project/widgets\"",
+          "input": {
+            "url": "git@ssh.dev.azure.com:v3/acme/project/widgets"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://sr.ht/~acme/widgets\"",
+          "input": {
+            "url": "https://sr.ht/~acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://git.sr.ht/~acme/widgets\"",
+          "input": {
+            "url": "https://git.sr.ht/~acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"mailto:acme@example.com\"",
+          "input": {
+            "url": "mailto:acme@example.com"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"not a url\"",
+          "input": {
+            "url": "not a url"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"github:acme/widgets#v1\"",
+          "input": {
+            "url": "github:acme/widgets#v1"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"gitlab:group/sub/repo\"",
+          "input": {
+            "url": "gitlab:group/sub/repo"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"bitbucket:team/repo\"",
+          "input": {
+            "url": "bitbucket:team/repo"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"sourcehut:~u/r\"",
+          "input": {
+            "url": "sourcehut:~u/r"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"gist:abc123\"",
+          "input": {
+            "url": "gist:abc123"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git+https://github.com/acme/widgets.git\"",
+          "input": {
+            "url": "git+https://github.com/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@github.acme.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@github.acme.com:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.acme.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://github.acme.com/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://GitHub.Acme.com/acme/widgets\"",
+          "input": {
+            "url": "https://GitHub.Acme.com/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@forge.example.com:team/app.git\"",
+          "input": {
+            "url": "git@forge.example.com:team/app.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://forge.example.com:3000/team/app.git\"",
+          "input": {
+            "url": "https://forge.example.com:3000/team/app.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"ssh://git@forge.example.com:2222/team/app\"",
+          "input": {
+            "url": "ssh://git@forge.example.com:2222/team/app"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://notgithub.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://notgithub.com/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@notgithub.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@notgithub.com:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://gitlab.com/acme/platform/api\"",
+          "input": {
+            "url": "https://gitlab.com/acme/platform/api"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://gitlab.com/acme/platform/api.git\"",
+          "input": {
+            "url": "https://gitlab.com/acme/platform/api.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@gitlab.com:acme/platform/api.git\"",
+          "input": {
+            "url": "git@gitlab.com:acme/platform/api.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://git.example.com/acme/platform/api.git\"",
+          "input": {
+            "url": "https://git.example.com/acme/platform/api.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"/srv/git/repo.git\"",
+          "input": {
+            "url": "/srv/git/repo.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"file:///srv/git/a/b.git\"",
+          "input": {
+            "url": "file:///srv/git/a/b.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://host/only\"",
+          "input": {
+            "url": "https://host/only"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://GITHUB.COM/Acme/Widgets\"",
+          "input": {
+            "url": "https://GITHUB.COM/Acme/Widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@GitHub.com:Acme/Widgets.git\"",
+          "input": {
+            "url": "git@GitHub.com:Acme/Widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/pull/12\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/pull/12"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://bitbucket.org/team/repo.git\"",
+          "input": {
+            "url": "https://bitbucket.org/team/repo.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@bitbucket.org:team/repo.git\"",
+          "input": {
+            "url": "git@bitbucket.org:team/repo.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://git.sr.ht/~user/repo\"",
+          "input": {
+            "url": "https://git.sr.ht/~user/repo"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@git.sr.ht:~user/repo\"",
+          "input": {
+            "url": "git@git.sr.ht:~user/repo"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://gist.github.com/abc123\"",
+          "input": {
+            "url": "https://gist.github.com/abc123"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://www.gitlab.com/g/r.git\"",
+          "input": {
+            "url": "https://www.gitlab.com/g/r.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"github-work:acme/widgets.git\"",
+          "input": {
+            "url": "github-work:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"git@github-work:acme/widgets.git\"",
+          "input": {
+            "url": "git@github-work:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"C:/src/acme/widgets.git\"",
+          "input": {
+            "url": "C:/src/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"C:\\\\src\\\\acme\\\\widgets.git\"",
+          "input": {
+            "url": "C:\\src\\acme\\widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"c:acme/widgets.git\"",
+          "input": {
+            "url": "c:acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@c:acme/widgets.git\"",
+          "input": {
+            "url": "git@c:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://user:pw@host/a/b/\"",
+          "input": {
+            "url": "https://user:pw@host/a/b/"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git/\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git/"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"github.com:acme/widgets.git\"",
+          "input": {
+            "url": "github.com:acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"ssh://git@git.example.com:2222/owner/repo.git\"",
+          "input": {
+            "url": "ssh://git@git.example.com:2222/owner/repo.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com/acme/wid%20gets\"",
+          "input": {
+            "url": "https://github.com/acme/wid%20gets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git#main\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git#main"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/blob/main/README.md\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/blob/main/README.md"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git+ssh://git@github-work/acme/widgets.git\"",
+          "input": {
+            "url": "git+ssh://git@github-work/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"ssh+git://git@github-work/acme/widgets.git\"",
+          "input": {
+            "url": "ssh+git://git@github-work/acme/widgets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"user@host/owner/repo\"",
+          "input": {
+            "url": "user@host/owner/repo"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://user@github.com/acme/widgets.git\"",
+          "input": {
+            "url": "https://user@github.com/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"  git@github.com:acme/widgets.git  \"",
+          "input": {
+            "url": "  git@github.com:acme/widgets.git  "
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://github.com:8443/acme/widgets.git\"",
+          "input": {
+            "url": "https://github.com:8443/acme/widgets.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@github.com:acme/widgets\"",
+          "input": {
+            "url": "git@github.com:acme/widgets"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://gitlab.com/g/r/-/tree/main\"",
+          "input": {
+            "url": "https://gitlab.com/g/r/-/tree/main"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets.git#v1.0.0\"",
+          "input": {
+            "url": "https://github.com/acme/widgets.git#v1.0.0"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://[::1]/a/b.git\"",
+          "input": {
+            "url": "https://[::1]/a/b.git"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@[::1]:a/b.git\"",
+          "input": {
+            "url": "git@[::1]:a/b.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://ex.com/a/b.git?x=1\"",
+          "input": {
+            "url": "https://ex.com/a/b.git?x=1"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://example.com/a/b%2Fc\"",
+          "input": {
+            "url": "https://example.com/a/b%2Fc"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"acme/widgets/extra\"",
+          "input": {
+            "url": "acme/widgets/extra"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"./a/b\"",
+          "input": {
+            "url": "./a/b"
+          },
+          "expect": false
+        },
+        {
+          "name": "\".acme/widgets\"",
+          "input": {
+            "url": ".acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"@scope/pkg\"",
+          "input": {
+            "url": "@scope/pkg"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"acme/widgets#feat/x\"",
+          "input": {
+            "url": "acme/widgets#feat/x"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"HTTPS://GitHub.com/acme/widgets\"",
+          "input": {
+            "url": "HTTPS://GitHub.com/acme/widgets"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@gitlab.com:g/s/r.git\"",
+          "input": {
+            "url": "git@gitlab.com:g/s/r.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://gitlab.com/g/s/r/-/merge_requests/1\"",
+          "input": {
+            "url": "https://gitlab.com/g/s/r/-/merge_requests/1"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://bitbucket.org/team/repo/get/x.tar.gz\"",
+          "input": {
+            "url": "https://bitbucket.org/team/repo/get/x.tar.gz"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://github.com/acme/widgets/archive/x.tar.gz\"",
+          "input": {
+            "url": "https://github.com/acme/widgets/archive/x.tar.gz"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"gitlab:g/r#ref\"",
+          "input": {
+            "url": "gitlab:g/r#ref"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://git.sr.ht/~u/r/archive/x.tar.gz\"",
+          "input": {
+            "url": "https://git.sr.ht/~u/r/archive/x.tar.gz"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@github.com:acme/wid@gets.git\"",
+          "input": {
+            "url": "git@github.com:acme/wid@gets.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"not a git url\"",
+          "input": {
+            "url": "not a git url"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"github:widgets\"",
+          "input": {
+            "url": "github:widgets"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"acme/widgets#v1\"",
+          "input": {
+            "url": "acme/widgets#v1"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://gist.github.com/alice/abc123\"",
+          "input": {
+            "url": "https://gist.github.com/alice/abc123"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"git@gitlab.com:group/sub/app.git\"",
+          "input": {
+            "url": "git@gitlab.com:group/sub/app.git"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://bitbucket.org/a/b#dev\"",
+          "input": {
+            "url": "https://bitbucket.org/a/b#dev"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"https://git.sr.ht/~u/proj\"",
+          "input": {
+            "url": "https://git.sr.ht/~u/proj"
+          },
+          "expect": false
+        },
+        {
+          "name": "\"sourcehut:~u/proj\"",
+          "input": {
+            "url": "sourcehut:~u/proj"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"github:acme/widgets#feat/x\"",
+          "input": {
+            "url": "github:acme/widgets#feat/x"
+          },
+          "expect": true
+        },
+        {
+          "name": "\"https://ghe.example.com/o/r\"",
+          "input": {
+            "url": "https://ghe.example.com/o/r"
+          },
+          "expect": false
+        }
+      ]
+    }
+  }
+}

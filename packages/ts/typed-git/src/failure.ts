@@ -15,9 +15,10 @@
 
 import {
   classifyFailed,
+  CommandFailed,
   isCommandFailed,
-  type CommandFailed,
   type CommandFailureKind,
+  type CommandResult,
 } from '@osdlc/command-seam'
 import { describe, FailureError, isFailure, type Failure } from '@osdlc/result'
 
@@ -75,12 +76,44 @@ export interface GitFailure extends Failure<GitFailureKind> {
   cause?: CommandFailed | undefined
   /** For `unsupported-git`: the feature, the git it needs, and the git found. */
   unsupported?: UnsupportedGit | undefined
+  /**
+   * The first line of git's output a verb could not read, when its parse
+   * failed on one line: for `worktreePrune` with `strict`, the first
+   * non-blank line, stdout before stderr, that is not a `Removing
+   * worktrees/` line, without its line ending. Absent for every other
+   * failure. Read it here rather than from `detail`, which holds the whole
+   * output.
+   */
+  unreadable?: string | undefined
+}
+
+/**
+ * The `CommandFailed` a verb's parse throws for one line of output it cannot
+ * read. {@link classifyGitFailure} names the line in the failure's
+ * `unreadable`.
+ */
+export class UnreadableLine extends CommandFailed {
+  /** The line the parse could not read. */
+  readonly line: string
+
+  constructor(argv: string[], result: CommandResult, line: string) {
+    super(argv, result)
+    this.line = line
+  }
 }
 
 const INSTALL_HINT = 'Install git from https://git-scm.com.'
 
-/** The git failure for a failed `git` run. */
+/**
+ * The git failure for a failed `git` run. A parse's {@link UnreadableLine}
+ * also names its line in `unreadable`.
+ */
 export function classifyGitFailure(failed: CommandFailed): GitFailure {
+  const failure = classifyRun(failed)
+  return failed instanceof UnreadableLine ? { ...failure, unreadable: failed.line } : failure
+}
+
+function classifyRun(failed: CommandFailed): GitFailure {
   // The client's runner may not name its binary; this is git either way, so
   // the messages say `git` rather than "The command".
   const base = classifyFailed(failed, { binary: 'git', installHint: INSTALL_HINT })

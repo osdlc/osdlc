@@ -1,0 +1,979 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_config": {
+      "description": "git config reads and writes, with a scope.",
+      "cases": [
+        {
+          "name": "configGet",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "user.name"
+            ],
+            "replies": [
+              {
+                "stdout": "Ada\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "user.name"
+                ]
+              }
+            ],
+            "returns": "Ada"
+          }
+        },
+        {
+          "name": "configGet keeps inner spaces and drops only the newline",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "user.name"
+            ],
+            "replies": [
+              {
+                "stdout": "  Ada  \n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "user.name"
+                ]
+              }
+            ],
+            "returns": "Ada"
+          }
+        },
+        {
+          "name": "configGet unset is null",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "no.such"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "no.such"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "configGet scope local",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "core.bare"
+            ],
+            "options": {
+              "scope": "local"
+            },
+            "replies": [
+              {
+                "stdout": "false\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--local",
+                  "--get",
+                  "core.bare"
+                ]
+              }
+            ],
+            "returns": "false"
+          }
+        },
+        {
+          "name": "configGet scope global",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "user.email"
+            ],
+            "options": {
+              "scope": "global"
+            },
+            "replies": [
+              {
+                "stdout": "a@b\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--global",
+                  "--get",
+                  "user.email"
+                ]
+              }
+            ],
+            "returns": "a@b"
+          }
+        },
+        {
+          "name": "configGet scope system",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "x.y"
+            ],
+            "options": {
+              "scope": "system"
+            },
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--system",
+                  "--get",
+                  "x.y"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "configGet of an invalid key fails",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "a.b"
+            ],
+            "replies": [
+              {
+                "exitCode": 2,
+                "stderr": "error: key does not contain a section: ab\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get",
+                  "a.b"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: key does not contain a section: ab"
+            }
+          }
+        },
+        {
+          "name": "configGet of a key without a dot is refused",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "nodot"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "configGet with a key that starts with -",
+          "input": {
+            "method": "configGet",
+            "args": [
+              "-l"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "configGetAll",
+          "input": {
+            "method": "configGetAll",
+            "args": [
+              "remote.origin.fetch"
+            ],
+            "replies": [
+              {
+                "stdout": "+refs/heads/*:refs/remotes/origin/*\u0000+refs/tags/*:refs/tags/*\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get-all",
+                  "-z",
+                  "remote.origin.fetch"
+                ]
+              }
+            ],
+            "returns": [
+              "+refs/heads/*:refs/remotes/origin/*",
+              "+refs/tags/*:refs/tags/*"
+            ]
+          }
+        },
+        {
+          "name": "configGetAll unset",
+          "input": {
+            "method": "configGetAll",
+            "args": [
+              "x.y"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get-all",
+                  "-z",
+                  "x.y"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "configGetAll keeps a value with a newline",
+          "input": {
+            "method": "configGetAll",
+            "args": [
+              "x.y"
+            ],
+            "replies": [
+              {
+                "stdout": "a\nb\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get-all",
+                  "-z",
+                  "x.y"
+                ]
+              }
+            ],
+            "returns": [
+              "a\nb"
+            ]
+          }
+        },
+        {
+          "name": "configGetBool true",
+          "input": {
+            "method": "configGetBool",
+            "args": [
+              "core.bare"
+            ],
+            "replies": [
+              {
+                "stdout": "true\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--type=bool",
+                  "--get",
+                  "core.bare"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "configGetBool false",
+          "input": {
+            "method": "configGetBool",
+            "args": [
+              "core.bare"
+            ],
+            "replies": [
+              {
+                "stdout": "false\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--type=bool",
+                  "--get",
+                  "core.bare"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "configGetBool unset",
+          "input": {
+            "method": "configGetBool",
+            "args": [
+              "core.bare"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--type=bool",
+                  "--get",
+                  "core.bare"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "configGetBool scope",
+          "input": {
+            "method": "configGetBool",
+            "args": [
+              "core.bare"
+            ],
+            "options": {
+              "scope": "global"
+            },
+            "replies": [
+              {
+                "stdout": "true\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--global",
+                  "--type=bool",
+                  "--get",
+                  "core.bare"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "configGetBool unreadable",
+          "input": {
+            "method": "configGetBool",
+            "args": [
+              "core.bare"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad boolean config value 'maybe' for 'core.bare'\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--type=bool",
+                  "--get",
+                  "core.bare"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: bad boolean config value 'maybe' for 'core.bare'"
+            }
+          }
+        },
+        {
+          "name": "configGetRegexp",
+          "input": {
+            "method": "configGetRegexp",
+            "args": [
+              "^remote\\."
+            ],
+            "replies": [
+              {
+                "stdout": "remote.origin.url\nhttps://x\u0000remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get-regexp",
+                  "-z",
+                  "^remote\\."
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "key": "remote.origin.url",
+                "value": "https://x"
+              },
+              {
+                "key": "remote.origin.fetch",
+                "value": "+refs/heads/*:refs/remotes/origin/*"
+              }
+            ]
+          }
+        },
+        {
+          "name": "configGetRegexp with a key that has no value",
+          "input": {
+            "method": "configGetRegexp",
+            "args": [
+              "^x\\."
+            ],
+            "replies": [
+              {
+                "stdout": "x.flag\u0000x.v\nval\nue\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get-regexp",
+                  "-z",
+                  "^x\\."
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "key": "x.flag",
+                "value": null
+              },
+              {
+                "key": "x.v",
+                "value": "val\nue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "configGetRegexp nothing matches",
+          "input": {
+            "method": "configGetRegexp",
+            "args": [
+              "^nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--get-regexp",
+                  "-z",
+                  "^nope"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "configGetRegexp scope",
+          "input": {
+            "method": "configGetRegexp",
+            "args": [
+              "."
+            ],
+            "options": {
+              "scope": "local"
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--local",
+                  "--get-regexp",
+                  "-z",
+                  "."
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "configGetRegexp with a pattern that starts with -",
+          "input": {
+            "method": "configGetRegexp",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "configSet",
+          "input": {
+            "method": "configSet",
+            "args": [
+              "user.name",
+              "Ada Lovelace"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "user.name",
+                  "Ada Lovelace"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "configSet scope global",
+          "input": {
+            "method": "configSet",
+            "args": [
+              "user.name",
+              "Ada"
+            ],
+            "options": {
+              "scope": "global"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--global",
+                  "user.name",
+                  "Ada"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "configSet a value that starts with -",
+          "input": {
+            "method": "configSet",
+            "args": [
+              "x.y",
+              "-v"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "x.y",
+                  "-v"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "configSet fails",
+          "input": {
+            "method": "configSet",
+            "args": [
+              "x.y",
+              "v"
+            ],
+            "replies": [
+              {
+                "exitCode": 255,
+                "stderr": "error: could not lock config file .git/config: File exists\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "x.y",
+                  "v"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: could not lock config file .git/config: File exists"
+            }
+          }
+        },
+        {
+          "name": "configSet with a key that starts with -",
+          "input": {
+            "method": "configSet",
+            "args": [
+              "-x.y",
+              "v"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "configAdd",
+          "input": {
+            "method": "configAdd",
+            "args": [
+              "remote.origin.fetch",
+              "+refs/pull/*:refs/pull/*"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--add",
+                  "remote.origin.fetch",
+                  "+refs/pull/*:refs/pull/*"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "configAdd scope",
+          "input": {
+            "method": "configAdd",
+            "args": [
+              "x.y",
+              "v"
+            ],
+            "options": {
+              "scope": "system"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--system",
+                  "--add",
+                  "x.y",
+                  "v"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "configUnsetAll",
+          "input": {
+            "method": "configUnsetAll",
+            "args": [
+              "x.y"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--unset-all",
+                  "x.y"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "configUnsetAll of an unset key is false",
+          "input": {
+            "method": "configUnsetAll",
+            "args": [
+              "x.y"
+            ],
+            "replies": [
+              {
+                "exitCode": 5,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--unset-all",
+                  "x.y"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "configUnsetAll scope",
+          "input": {
+            "method": "configUnsetAll",
+            "args": [
+              "x.y"
+            ],
+            "options": {
+              "scope": "global"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--global",
+                  "--unset-all",
+                  "x.y"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "configUnsetAll fails",
+          "input": {
+            "method": "configUnsetAll",
+            "args": [
+              "x.y"
+            ],
+            "replies": [
+              {
+                "exitCode": 4,
+                "stderr": "error: could not write config file\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--unset-all",
+                  "x.y"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: could not write config file"
+            }
+          }
+        },
+        {
+          "name": "configRemoveSection",
+          "input": {
+            "method": "configRemoveSection",
+            "args": [
+              "remote.old"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--remove-section",
+                  "remote.old"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "configRemoveSection of a missing section is false",
+          "input": {
+            "method": "configRemoveSection",
+            "args": [
+              "remote.old"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: no such section: remote.old\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--remove-section",
+                  "remote.old"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "configRemoveSection fails otherwise",
+          "input": {
+            "method": "configRemoveSection",
+            "args": [
+              "remote.old"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "config",
+                  "--remove-section",
+                  "remote.old"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "configRemoveSection with a section that starts with -",
+          "input": {
+            "method": "configRemoveSection",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

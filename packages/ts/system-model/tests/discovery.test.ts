@@ -13,7 +13,7 @@ import { afterAll, describe, expect, test } from 'vitest'
 import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CommandFailed, runChecked, spawnRunner, spawnRunnerAsync } from '@osdlc/command-seam'
+import { runChecked, spawnRunner, spawnRunnerAsync } from '@osdlc/command-seam'
 
 import {
   createLister,
@@ -224,7 +224,7 @@ describe('createLister in git mode', () => {
       { binary: 'git', argv: lsFiles, exitCode: 128, stderr: 'index file corrupt' },
     ])
     const files = createLister('/repo', 'git', runners.make('git'))
-    await expect(files('package.json')).rejects.toThrow(CommandFailed)
+    await expect(files('package.json')).rejects.toThrow('git ls-files: index file corrupt')
   })
 })
 

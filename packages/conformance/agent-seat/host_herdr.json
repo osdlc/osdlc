@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.15.2",
+  "referenceVersion": "0.16.0",
   "sections": {
     "host_herdr": {
       "description": "The herdr host over a scripted `herdr`: creating a workspace and running the command line in its root pane (closing the pane when the run fails, remembering the session's pane), a server that is not running, `agent prompt` sends with their receipts, finding panes by cwd or by a remembered session pane, listing, focus (workspace then tab), capture and close; and a named herdr session (`--session`). The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",
