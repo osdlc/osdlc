@@ -1,5 +1,13 @@
 # @osdlc/markdown-vault-astro
 
+## 0.9.5
+
+### Patch Changes
+
+- 0760346: The README's link to `@osdlc/cli-tool`'s "Running from a checkout" section now reaches the heading.
+- Updated dependencies [0760346]
+  - @osdlc/cli-tool@0.24.1
+
 ## 0.9.4
 
 ### Patch Changes

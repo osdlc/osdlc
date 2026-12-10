@@ -1,0 +1,977 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_refs": {
+      "description": "Ref and revision queries: rev-parse, symbolic-ref, branch listing and cat-file -e. Every verb case runs one public client method over a fake runner; see the README for the input and expect shapes.",
+      "cases": [
+        {
+          "name": "revParse trims its output",
+          "input": {
+            "method": "revParse",
+            "args": [
+              "--show-prefix"
+            ],
+            "replies": [
+              {
+                "stdout": "sub/dir/\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-prefix"
+                ]
+              }
+            ],
+            "returns": "sub/dir/"
+          }
+        },
+        {
+          "name": "revParse with several arguments",
+          "input": {
+            "method": "revParse",
+            "args": [
+              "--abbrev-ref",
+              "--symbolic-full-name",
+              "@{u}"
+            ],
+            "replies": [
+              {
+                "stdout": "origin/main\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--abbrev-ref",
+                  "--symbolic-full-name",
+                  "@{u}"
+                ]
+              }
+            ],
+            "returns": "origin/main"
+          }
+        },
+        {
+          "name": "revParse fails on a revision that does not resolve",
+          "input": {
+            "method": "revParse",
+            "args": [
+              "--verify",
+              "nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: Needed a single revision\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "nope"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: Needed a single revision"
+            }
+          }
+        },
+        {
+          "name": "revParse fails outside a repository",
+          "input": {
+            "method": "revParse",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "HEAD"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "revParse empty output",
+          "input": {
+            "method": "revParse",
+            "args": [
+              "--show-prefix"
+            ],
+            "replies": [
+              {
+                "stdout": "\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-prefix"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "resolveRef",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "resolveRef of a missing ref is null",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "refs/heads/nope"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "refs/heads/nope"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "resolveRef outside a repository fails",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "resolveRef with a peel suffix",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "v1^{commit}"
+            ],
+            "replies": [
+              {
+                "stdout": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "v1^{commit}"
+                ]
+              }
+            ],
+            "returns": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        {
+          "name": "resolveRef with a ref that starts with -",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "-q"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "resolveRef with CRLF",
+          "input": {
+            "method": "resolveRef",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "hasHistory true",
+          "input": {
+            "method": "hasHistory",
+            "replies": [
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "hasHistory false on an unborn branch",
+          "input": {
+            "method": "hasHistory",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "hasHistory outside a repository fails",
+          "input": {
+            "method": "hasHistory",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "headRef",
+          "input": {
+            "method": "headRef",
+            "replies": [
+              {
+                "stdout": "main\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--abbrev-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "main"
+          }
+        },
+        {
+          "name": "headRef detached",
+          "input": {
+            "method": "headRef",
+            "replies": [
+              {
+                "stdout": "HEAD\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--abbrev-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "HEAD"
+          }
+        },
+        {
+          "name": "headRef unborn",
+          "input": {
+            "method": "headRef",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree.\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--abbrev-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree."
+            }
+          }
+        },
+        {
+          "name": "headRef outside a repository",
+          "input": {
+            "method": "headRef",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--abbrev-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "symbolicRef",
+          "input": {
+            "method": "symbolicRef",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "stdout": "refs/heads/main\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "symbolic-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": "refs/heads/main"
+          }
+        },
+        {
+          "name": "symbolicRef of a detached HEAD is null",
+          "input": {
+            "method": "symbolicRef",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: ref HEAD is not a symbolic ref\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "symbolic-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "symbolicRef outside a repository",
+          "input": {
+            "method": "symbolicRef",
+            "args": [
+              "HEAD"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "symbolic-ref",
+                  "HEAD"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "symbolicRef with a ref that starts with -",
+          "input": {
+            "method": "symbolicRef",
+            "args": [
+              "--short"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "currentBranch",
+          "input": {
+            "method": "currentBranch",
+            "replies": [
+              {
+                "stdout": "feature/x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              }
+            ],
+            "returns": "feature/x"
+          }
+        },
+        {
+          "name": "currentBranch detached is null",
+          "input": {
+            "method": "currentBranch",
+            "replies": [
+              {
+                "stdout": "\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "currentBranch with no output is null",
+          "input": {
+            "method": "currentBranch",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "currentBranch outside a repository fails",
+          "input": {
+            "method": "currentBranch",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--show-current"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "branches",
+          "input": {
+            "method": "branches",
+            "replies": [
+              {
+                "stdout": "main\nfeature/x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)"
+                ]
+              }
+            ],
+            "returns": [
+              "main",
+              "feature/x"
+            ]
+          }
+        },
+        {
+          "name": "branches matching a pattern",
+          "input": {
+            "method": "branches",
+            "args": [
+              "feat*"
+            ],
+            "replies": [
+              {
+                "stdout": "feature/x\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)",
+                  "feat*"
+                ]
+              }
+            ],
+            "returns": [
+              "feature/x"
+            ]
+          }
+        },
+        {
+          "name": "branches none",
+          "input": {
+            "method": "branches",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)"
+                ]
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "branches with CRLF and blank lines",
+          "input": {
+            "method": "branches",
+            "replies": [
+              {
+                "stdout": "main\r\n\r\ndev\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)"
+                ]
+              }
+            ],
+            "returns": [
+              "main",
+              "dev"
+            ]
+          }
+        },
+        {
+          "name": "branches with a pattern that starts with -",
+          "input": {
+            "method": "branches",
+            "args": [
+              "-r"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "branchExists",
+          "input": {
+            "method": "branchExists",
+            "args": [
+              "main"
+            ],
+            "replies": [
+              {
+                "stdout": "main\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)",
+                  "main"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "branchExists false",
+          "input": {
+            "method": "branchExists",
+            "args": [
+              "nope"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)",
+                  "nope"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "branchExists is an exact match",
+          "input": {
+            "method": "branchExists",
+            "args": [
+              "feat"
+            ],
+            "replies": [
+              {
+                "stdout": "feature\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)",
+                  "feat"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "branchExists with a branch that starts with -",
+          "input": {
+            "method": "branchExists",
+            "args": [
+              "-d"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "objectExists",
+          "input": {
+            "method": "objectExists",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "-e",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": true
+          }
+        },
+        {
+          "name": "objectExists false",
+          "input": {
+            "method": "objectExists",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "-e",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "objectExists outside a repository",
+          "input": {
+            "method": "objectExists",
+            "args": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "cat-file",
+                  "-e",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": false
+          }
+        },
+        {
+          "name": "objectExists with a rev that starts with -",
+          "input": {
+            "method": "objectExists",
+            "args": [
+              "-t"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

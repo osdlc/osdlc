@@ -31,6 +31,8 @@
 import { appendFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { Git, describeGitFailure } from '@osdlc/typed-git'
+
 import { indexEntries, publishesToCratesIo, type CargoMetadata } from './crates-io.ts'
 import { capture, stream } from './run.ts'
 
@@ -87,8 +89,9 @@ export async function semverCheck(
       cwd,
     ),
   ) as CargoMetadata
+  const git = new Git(cwd)
   const changed = (...paths: string[]): boolean =>
-    capture('git', ['diff', '--name-only', base, 'HEAD', '--', ...paths], cwd).trim() !== ''
+    git.diffNameOnly({ rangeArgs: [base, 'HEAD'], paths }).length > 0
   const root = metadata.workspace_root
   const workspaceChanged = changed(join(root, 'Cargo.toml'), join(root, 'Cargo.lock'))
 
@@ -151,11 +154,13 @@ export async function semverCheck(
     let source = 'crates.io'
     if (status !== 0 && status !== 100) {
       const tag = `refs/tags/${pkg.name}/v${show(baseline)}`
-      if (
-        stream('git', ['fetch', '--no-tags', '--depth=1', 'origin', `+${tag}:${tag}`], cwd) === 0
-      ) {
+      const fetched = git.try.fetch('origin', `+${tag}:${tag}`, { noTags: true, depth: 1 })
+      if (fetched.ok) {
         status = semverChecks(['--baseline-rev', tag])
         source = `git tag ${pkg.name}/v${show(baseline)}`
+      } else {
+        // git's output is captured, so say why the tag is not the baseline.
+        process.stderr.write(`${describeGitFailure(fetched.error)}\n`)
       }
     }
     const outcome = semverOutcome(status, pkg.name, baseline, source)

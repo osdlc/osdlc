@@ -130,7 +130,7 @@
     "CONTRIBUTING.md"
   ],
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -148,6 +148,7 @@
     "@osdlc/command-seam": "workspace:^",
     "@osdlc/etag-write": "workspace:^",
     "@osdlc/path-guard": "workspace:^",
+    "@osdlc/typed-git": "workspace:^",
     "smol-toml": "catalog:",
     "yaml": "catalog:"
   },

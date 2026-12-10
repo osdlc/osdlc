@@ -20,10 +20,16 @@ import {
   splitFrontmatter,
   tableRowLines,
   type BlockNode,
+  type BlockParagraph,
   type DocTree,
   type FrontmatterSplit,
+  type LeafBlockNode,
+  type ListItem,
+  type ListMarker,
   type Mdast,
   type MicromarkExtension,
+  type OtherBlockKind,
+  type OtherBlockNode,
   type ParseOptions,
   type SectionNode,
   type SectionSpan,
@@ -77,6 +83,60 @@ describe('parse', () => {
 
     expect(parse(indented).root.sections[0]!.blocks[0]!.kind).toBe('code')
     expect(parse(indented, options).root.sections[0]!.blocks[0]!.kind).toBe('paragraph')
+  })
+
+  test('every top-level node but a heading is a block; a leaf names only the leaf kinds', () => {
+    const tree = parse('## Risks\n\n<!-- todo -->\n\n> None\n')
+    const kinds = tree.root.sections[0]?.blocks.map((b) => b.kind)
+    expect(kinds).toEqual(['html', 'quote'])
+
+    const notes = parse(
+      '## Notes\n\n<!-- draft -->\n\n> None yet.\n\n---\n\n[spec]: https://example.com\n\n- one\n',
+    ).root.sections[0]!
+    const others = notes.blocks.filter((b): b is OtherBlockNode => b.kind !== 'list')
+    const otherKinds: OtherBlockKind[] = others.map((b) => b.kind)
+    expect(otherKinds).toEqual(['html', 'quote', 'thematicBreak', 'definition'])
+    expect(others[1]).toMatchObject({ kind: 'quote', text: 'None yet.' })
+
+    // A quote keeps each paragraph with its line, so a finding lands on the right one.
+    const quote = parse('## Q\n\n> One.\n>\n> Two.\n').root.sections[0]!.blocks[0]!
+    const paragraphs: BlockParagraph[] = quote.kind === 'quote' ? quote.paragraphs : []
+    expect(paragraphs).toEqual([
+      { line: 3, text: 'One.' },
+      { line: 5, text: 'Two.' },
+    ])
+
+    // A `list()` leaf without an anchor checks the first block of a leaf kind: the list.
+    const leafKinds: string[] = ['table', 'list', 'code', 'paragraph']
+    const leaves = notes.blocks.filter((b): b is LeafBlockNode => leafKinds.includes(b.kind))
+    expect(leaves.map((b) => b.kind)).toEqual(['list'])
+  })
+
+  test('a list keeps its marker, and each item its source and nested items', () => {
+    const tree = parse('## Log\n\n+ **2026-12-02**: shipped\n  + nested\n')
+    const [list] = blocksOfKind(tree.root, 'list', { recursive: true })
+    const marker = list?.marker
+    const item = list?.items[0]
+    const text = item?.text
+    const raw = item?.raw
+    const nested = item?.items.map((i) => i.raw)
+
+    const lines = tree.source.split('\n')
+    const [span] = sectionSpans(tree.root, lines.length)
+    const sectionSource = span && lines.slice(span.start - 1, span.end).join('\n')
+
+    expect(marker satisfies ListMarker | undefined).toBe('+')
+    expect([text, raw, nested]).toEqual([
+      '2026-12-02: shipped',
+      '**2026-12-02**: shipped\n+ nested',
+      ['nested'],
+    ])
+    expect(sectionSource).toBe('\n+ **2026-12-02**: shipped\n  + nested\n')
+
+    const multi: ListItem | undefined = parse(
+      '## W\n\n- one\n\n  *two*\n',
+    ).root.sections[0]?.blocks.flatMap((b) => (b.kind === 'list' ? b.items : []))[0]
+    expect([multi?.text, multi?.raw]).toEqual(['one two', 'one\n\n*two*'])
   })
 
   test('splitFrontmatter splits the text without parsing it', () => {

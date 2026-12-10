@@ -6,6 +6,9 @@
 
 import { describe, expect, test } from 'vitest'
 
+import type * as Client from '../src/client.ts'
+import type * as Entry from '../src/index.ts'
+
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
@@ -215,5 +218,68 @@ describe('public surface', () => {
       [...line.split('experimental.')[0]!.matchAll(/`(\w+)`/g)].map((m) => m[1]!),
     )
     expect([...listed].sort()).toEqual([...tagged].sort())
+  })
+})
+
+describe('0.25 surface', () => {
+  test('the new types resolve from the package entry and from ./client', () => {
+    type FromEntry = [
+      Entry.GitEnv,
+      Entry.GitConfigEntry,
+      Entry.IgnoreSubmodules,
+      Entry.StatusReport,
+      Entry.StatusReportEntry,
+      Entry.StatusReportOptions,
+      Entry.SubmoduleStatus,
+      Entry.RepoState,
+      Entry.CachedCheckout,
+      Entry.GitInstall,
+      Entry.GitInstallOptions,
+      Entry.LogOnelineOptions,
+      Entry.RestoreOptions,
+      Entry.RevertOptions,
+      Entry.ShortShaOptions,
+      Entry.Upstream,
+      Entry.CheckoutIndexOptions,
+      Entry.ConfigEntry,
+      Entry.HashObjectFileOptions,
+      Entry.MaintenanceRunOptions,
+      Entry.ObjectFormat,
+      Entry.ObjectType,
+      Entry.PrunedWorktree,
+      Entry.PullOptions,
+      Entry.ReflogEntry,
+      Entry.ReflogOptions,
+      Entry.RemoteUrls,
+      Entry.RmCachedOptions,
+      Entry.SubmoduleSyncOptions,
+      Entry.WorktreeLockOptions,
+      Entry.WorktreePruneOptions,
+      Entry.GitDirs,
+      Entry.GitDirsFs,
+      Entry.ResolveGitDirsOptions,
+      Entry.RevSelection,
+    ]
+    type FromClient = [Client.StatusReport, Client.GitDirs, Client.GitEnv, Client.RemoteUrls]
+    const count: FromEntry['length'] = 35
+    const client: FromClient['length'] = 4
+    expect([count, client]).toEqual([35, 4])
+  })
+
+  test('the new values are exported from both entries', async () => {
+    for (const entry of ['../src/index.ts', '../src/client.ts']) {
+      const mod = (await import(entry)) as Record<string, unknown>
+      for (const name of [
+        'resolveGitDirs',
+        'nodeGitDirsFs',
+        'gitInstall',
+        'emptyTreeId',
+        'EMPTY_TREE_SHA1',
+        'EMPTY_TREE_SHA256',
+        'parseStatusV2',
+      ]) {
+        expect(name in mod, `${name} in ${entry}`).toBe(true)
+      }
+    }
   })
 })

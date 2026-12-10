@@ -55,8 +55,9 @@ export function gitMissingFailure(cwd: string, which?: WhichSeam | undefined): F
 /**
  * Check, in order: `git` is installed; the code host the remote names (or the
  * `code_host.override`) and its tool (`gh` for GitHub, `curl` for Forgejo) are
- * installed; and, when no `--repo` names another repository, the remote can be
- * read and names a repository. Returns the first problem, or null.
+ * installed; the remote's name does not start with `-`; and, when no `--repo`
+ * names another repository, the remote can be read and names a repository.
+ * Returns the first problem, or null.
  */
 export function preflight(opts: {
   cwd: string
@@ -73,15 +74,44 @@ export function preflight(opts: {
   if (find('git') === undefined) return gitMissing()
   const { name } = resolveCodeHost(opts.cwd, opts.git, opts.override)
   if (find(name === 'github' ? 'gh' : 'curl') === undefined) return missingToolFailure(name)
+  // Checked before --repo returns, since the run still names this remote to git. typed-git
+  // refuses a name git would read as an option with a TypeError, which `try` does not catch, so
+  // it is answered here.
+  if (opts.remote.startsWith('-')) return optionLikeRemote(opts.remote)
   if (opts.repoGiven) return null
 
-  const argv = ['remote', 'get-url', opts.remote]
-  const res = opts.git.run(argv, { cwd: opts.cwd })
-  if (res.neverExited === true || res.exitCode !== 0) {
-    return classifyGitFailure(new CommandFailed(argv, res, 'git'))
+  const read = new Git(opts.cwd, { runner: opts.git }).try.remoteGetUrl(opts.remote)
+  if (!read.ok) return read.error
+  if (read.value === null) return noSuchRemote(opts.remote)
+  return remoteSlug(read.value) === null ? badRemoteFailure(name, opts.remote, read.value) : null
+}
+
+/**
+ * The failure for a remote whose name starts with `-`. git can hold such a remote, but reads the
+ * name as an option on its command line, so it cannot be read by name; `git remote get-url -x`
+ * exits 129 (`unknown switch`), an `exit` failure, and so is this.
+ */
+function optionLikeRemote(remote: string): Failure {
+  return {
+    kind: 'exit',
+    message: `The remote name ${JSON.stringify(remote)} starts with "-", so git would read it as an option.`,
+    hint: 'Rename the remote so its name does not start with "-", and pass that with --remote.',
   }
-  const url = res.stdout.trim().split('\n')[0] ?? ''
-  return remoteSlug(url) === null ? badRemoteFailure(name, opts.remote, url) : null
+}
+
+/**
+ * The `no-remote` failure for a remote git does not have, worded by `@osdlc/typed-git`.
+ * `remoteGetUrl` answers that case with `null` (git's exit 2), not a failure, so the failure
+ * is made from what git writes for it.
+ */
+function noSuchRemote(remote: string): Failure {
+  return classifyGitFailure(
+    new CommandFailed(
+      ['remote', 'get-url', remote],
+      { exitCode: 2, stdout: '', stderr: `error: No such remote '${remote}'\n` },
+      'git',
+    ),
+  )
 }
 
 /**

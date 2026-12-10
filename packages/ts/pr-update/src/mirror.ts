@@ -702,8 +702,8 @@ export function makeClone(
       )
     } else {
       step('set the credential helper', () => {
-        git.rawChecked(['config', '--local', helper, ''])
-        git.rawChecked(['config', '--local', '--add', helper, command])
+        git.configSet(helper, '', { scope: 'local' })
+        git.configAdd(helper, command, { scope: 'local' })
       })
     }
     step('set core.longpaths', () => git.configSet('core.longpaths', 'true', { scope: 'local' }))
@@ -715,13 +715,7 @@ export function makeClone(
       git.configSet('remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*', {
         scope: 'local',
       })
-      git.rawChecked([
-        ...NO_MAINTENANCE.flatMap(([key, value]) => ['-c', `${key}=${value}`]),
-        'fetch',
-        '--prune',
-        '--quiet',
-        'origin',
-      ])
+      git.fetch('origin', undefined, { prune: true, quiet: true, config: NO_MAINTENANCE })
       maintainClone(git)
     })
     step('put the clone in place', () => {
