@@ -127,8 +127,7 @@ export function defaultRoots(opts: RootsOptions = {}): string[] {
   const above = dirname(holder)
   if (within(home, above)) return [holder]
   // A store folder with no `.git` file is no repository, so fall back to the caller's own.
-  const owner =
-    originOwner(git.at(main), opts.resolveAlias) ?? originOwner(git, opts.resolveAlias)
+  const owner = originOwner(git.at(main), opts.resolveAlias) ?? originOwner(git, opts.resolveAlias)
   const named = owner !== null && basename(holder).toLowerCase() === owner.toLowerCase()
   const root = named ? above : holder
   if (root !== holder && !within(root, home) && othersCanWrite(root)) return []
