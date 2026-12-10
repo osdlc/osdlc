@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.2](https://github.com/osdlc/osdlc/compare/glob-intersect/v0.3.1...glob-intersect/v0.3.2) - 2026-12-10
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.3.1] - 2026-11-27
 
 First release on crates.io.
