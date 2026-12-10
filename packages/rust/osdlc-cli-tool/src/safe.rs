@@ -1,15 +1,27 @@
 //! Text from outside the tool (a file's keys, a path, a message) made safe to
-//! print on a terminal.
+//! print on a terminal, or shown with its hidden characters made visible.
 
 /// `text` with every terminal control removed except line feeds and tabs, so
 /// printing it cannot move the cursor, recolor the terminal or set its title.
 ///
-/// Whole escape sequences go: CSI (`ESC [` or `U+009B`) through its final
-/// byte, OSC (`ESC ]` or `U+009D`) through BEL, the string terminator or
-/// another escape, and any other escape with its intermediates (`U+0020` to
-/// `U+002F`) and final character, such as `ESC c` or the `ESC ( B` of xterm's
-/// `tput sgr0`. A sequence stops before a line feed, and an escape just before
-/// a control goes alone. Every other C0, DEL and C1 control is dropped.
+/// Whole escape sequences go:
+///
+/// - CSI (`ESC [` or `U+009B`) with its parameters and intermediates
+///   (`U+0020` to `U+003F`) and its final byte (`U+0040` to `U+007E`). Any
+///   other character ends it early and is read by itself.
+/// - The strings opened by OSC, DCS, SOS, PM and APC (`ESC ]`, `ESC P`,
+///   `ESC X`, `ESC ^`, `ESC _`, or `U+009D`, `U+0090`, `U+0098`, `U+009E`,
+///   `U+009F`) through BEL or the string terminator (`ESC \` or `U+009C`). A
+///   string stops at any other escape, which starts a new sequence.
+/// - Any other escape with its intermediates (`U+0020` to `U+002F`) and final
+///   byte (`U+0030` to `U+007E`), such as `ESC c` or the `ESC ( B` of xterm's
+///   `tput sgr0`.
+///
+/// A sequence with no end stops before a line feed, or at the end of the
+/// text. An escape before any other character goes alone. Every other C0,
+/// DEL and C1 control is dropped, and so are the bidirectional controls: the
+/// marks `U+061C`, `U+200E` and `U+200F`, and `U+202A` to `U+202E` and
+/// `U+2066` to `U+2069`.
 pub fn safe(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -21,23 +33,23 @@ pub fn safe(text: &str) -> String {
                     chars.next();
                     skip_csi(&mut chars);
                 }
-                Some(']') => {
+                Some(']' | 'P' | 'X' | '^' | '_') => {
                     chars.next();
                     skip_string(&mut chars);
                 }
-                Some(c) if !c.is_control() => {
+                Some('\u{20}'..='\u{7e}') => {
                     while chars
                         .next_if(|c| ('\u{20}'..='\u{2f}').contains(c))
                         .is_some()
                     {}
-                    chars.next_if(|c| !c.is_control());
+                    chars.next_if(|c| ('\u{30}'..='\u{7e}').contains(c));
                 }
-                // Only the escape goes; a control after it is read next turn.
+                // Only the escape goes; the next character is read on its own.
                 _ => {}
             },
             '\u{9b}' => skip_csi(&mut chars),
-            '\u{9d}' => skip_string(&mut chars),
-            c if c.is_control() => {}
+            '\u{90}' | '\u{98}' | '\u{9d}' | '\u{9e}' | '\u{9f}' => skip_string(&mut chars),
+            c if c.is_control() || is_bidi_control(c) => {}
             c => out.push(c),
         }
     }
@@ -49,32 +61,134 @@ pub fn safe(text: &str) -> String {
 /// the line.
 pub fn safe_line(text: &str) -> String {
     // Cleaned first: once line feeds and tabs are escaped, an unfinished CSI
-    // would end on the `\` and an unfinished OSC would run on past a line end.
+    // would end on the `\` and take the line break with it.
     safe(text).replace('\n', "\\n").replace('\t', "\\t")
 }
 
-/// Skip parameter and intermediate bytes through the final byte (`@`..`~`),
-/// or up to a line feed when there is none before it.
+/// `text` with every hidden character shown as a visible escape, so a person
+/// sees what the text holds. Unlike [`safe`], nothing is removed.
+///
+/// **Experimental.**
+///
+/// Each C0 control, DEL, C1 control, bidirectional control (`U+061C`,
+/// `U+200E`, `U+200F`, `U+202A` to `U+202E`, `U+2066` to `U+2069`),
+/// zero-width character (`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`),
+/// invisible format or filler character (the soft hyphen `U+00AD`, `U+180E`,
+/// the invisible operators `U+2061` to `U+2064`, the Hangul fillers
+/// `U+115F`, `U+1160`, `U+3164` and `U+FFA0`, and the interlinear annotation
+/// characters `U+FFF9` to `U+FFFB`), line or paragraph separator (`U+2028`,
+/// `U+2029`) and tag character (`U+E0000` to `U+E007F`) becomes `\u{XXXX}`:
+/// its code point in uppercase hex, at least four digits. An escape sequence
+/// shows as `\u{001B}[31m`. Line feeds and tabs stay as they are, so the text
+/// keeps its lines. An emoji joined by `U+200D` or tag characters shows its
+/// parts. Variation selectors (`U+FE00` to `U+FE0F`, `U+E0100` to `U+E01EF`)
+/// are left alone, so an emoji still renders.
+///
+/// The output is for people to read, not to parse back: a backslash in `text`
+/// is left as it is, so `\u{001B}` in the output may have been in the input.
+///
+/// ```
+/// assert_eq!(cli_tool::reveal("\u{1b}[31mred\n"), "\\u{001B}[31mred\n");
+/// ```
+pub fn reveal(text: &str) -> String {
+    reveal_with(text, false)
+}
+
+/// [`reveal`] for text that must stay on one line: a line feed, tab or
+/// carriage return shows as `\n`, `\t` or `\r`, and every other character
+/// [`reveal`] escapes shows as `\u{XXXX}`.
+///
+/// **Experimental.**
+///
+/// The output is for people to read, not to parse back: a backslash in `text`
+/// is left as it is.
+///
+/// ```
+/// assert_eq!(cli_tool::reveal_line("a\u{202e}b\r\n"), "a\\u{202E}b\\r\\n");
+/// ```
+pub fn reveal_line(text: &str) -> String {
+    reveal_with(text, true)
+}
+
+/// [`reveal`], or with `line` [`reveal_line`].
+fn reveal_with(text: &str, line: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' if line => out.push_str("\\n"),
+            '\t' if line => out.push_str("\\t"),
+            '\r' if line => out.push_str("\\r"),
+            '\n' | '\t' => out.push(c),
+            c if is_revealed(c) => push_escape(&mut out, c),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The characters [`reveal`] shows as an escape. Variation selectors are not
+/// among them, so an emoji still renders.
+fn is_revealed(c: char) -> bool {
+    c.is_control()
+        || is_bidi_control(c)
+        || matches!(
+            c,
+            // Zero-width characters.
+            '\u{200b}'..='\u{200d}'
+                | '\u{2060}'
+                | '\u{feff}'
+                // Invisible format and filler characters.
+                | '\u{ad}'
+                | '\u{115f}'
+                | '\u{1160}'
+                | '\u{180e}'
+                | '\u{2061}'..='\u{2064}'
+                | '\u{3164}'
+                | '\u{ffa0}'
+                | '\u{fff9}'..='\u{fffb}'
+                // Line and paragraph separators, and tag characters.
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{e0000}'..='\u{e007f}'
+        )
+}
+
+/// `\u{XXXX}`: the code point in uppercase hex, at least four digits.
+fn push_escape(out: &mut String, c: char) {
+    use std::fmt::Write as _;
+    // Writing to a `String` cannot fail.
+    let _ = write!(out, "\\u{{{:04X}}}", u32::from(c));
+}
+
+/// The bidirectional controls, which reorder the text around them.
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Skip parameter and intermediate bytes (`U+0020` to `U+003F`) through the
+/// final byte (`U+0040` to `U+007E`). Any other character ends the sequence
+/// and is left to be read.
 fn skip_csi(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    while let Some(c) = chars.next_if(|c| *c != '\n') {
+    while let Some(c) = chars.next_if(|c| ('\u{20}'..='\u{7e}').contains(c)) {
         if ('\u{40}'..='\u{7e}').contains(&c) {
             break;
         }
     }
 }
 
-/// Skip a string sequence through BEL, `U+009C` or an escape (with the `\` of
-/// `ESC \`), or up to a line feed when it has no terminator before it.
+/// Skip a string through BEL, `U+009C` or `ESC \`. Another escape, or a line
+/// feed, ends it and is left to be read.
 fn skip_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
-    while let Some(c) = chars.next_if(|c| *c != '\n') {
-        match c {
-            '\u{7}' | '\u{9c}' => break,
-            '\u{1b}' => {
-                chars.next_if_eq(&'\\');
-                break;
-            }
-            _ => {}
+    while let Some(c) = chars.next_if(|&c| c != '\n' && c != '\u{1b}') {
+        if matches!(c, '\u{7}' | '\u{9c}') {
+            return;
         }
+    }
+    if chars.peek() == Some(&'\u{1b}') && chars.clone().nth(1) == Some('\\') {
+        chars.nth(1);
     }
 }
 
@@ -133,6 +247,23 @@ mod tests {
     #[test]
     fn leaves_plain_text_alone() {
         assert_eq!(safe("héllo wörld"), "héllo wörld");
+    }
+
+    #[test]
+    fn reveal_shows_invisible_format_and_filler_characters() {
+        assert_eq!(reveal("pass\u{ad}word"), "pass\\u{00AD}word");
+        assert_eq!(
+            reveal_line(
+                "a\u{180e}b\u{2061}c\u{2064}d\u{3164}e\u{ffa0}f\u{fff9}g\u{fffb}h\u{115f}\u{1160}"
+            ),
+            "a\\u{180E}b\\u{2061}c\\u{2064}d\\u{3164}e\\u{FFA0}f\\u{FFF9}g\\u{FFFB}h\\u{115F}\\u{1160}"
+        );
+    }
+
+    #[test]
+    fn reveal_leaves_variation_selectors_alone() {
+        let text = "\u{2764}\u{fe0f} \u{1f44d}\u{fe0e} \u{8fbb}\u{e0100}";
+        assert_eq!(reveal(text), text);
     }
 
     #[test]

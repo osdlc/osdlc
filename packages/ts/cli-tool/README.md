@@ -215,7 +215,9 @@ Every error line is rendered by `renderError(message, name)`: `<name>:
 <message>` and a newline, with terminal controls removed (line feeds and tabs
 stay), since a message may quote repository or service text. `renderFailure`,
 `failWith`, `runMain` and an app's own error lines all go through it. A tool
-printing an error line of its own should too.
+printing an error line of its own should too. Each of the name, message and
+hint is made safe by itself, so a sequence left unfinished in one cannot take
+the next.
 
 ### Flags are declared, not parsed
 
@@ -308,6 +310,25 @@ terminal UI follow one rule. A JSON answer is never colored. cli-tool adds no
 `--color` flag: a tool that declares one passes it as
 `colorEnabled(ctx, { override })`, and it wins over the environment. For the
 color level as well, call `detectColorLevel` directly.
+
+### Showing untrusted text as it is
+
+Removing controls hides that they were there. To show a person exactly what
+some text holds, such as a file name in an error report, use `reveal` or
+`revealLine`, re-exported from `@osdlc/ux`. Nothing is removed. Each hidden
+character shows as `\u{XXXX}`:
+
+```ts
+import { reveal, revealLine } from '@osdlc/cli-tool'
+
+reveal('\x1b[31mred') // '\\u{001B}[31mred'
+revealLine('file\u202etxt.exe\n') // 'file\\u{202E}txt.exe\\n'
+```
+
+`reveal` keeps line feeds and tabs; `revealLine` shows them, and carriage
+returns, as `\n`, `\t` and `\r`. The characters shown are listed under
+"Untrusted text" in [`@osdlc/ux`](../ux#readme). Both are experimental. The
+Rust twin has `reveal` and `reveal_line`.
 
 ### `runMain`
 
@@ -952,6 +973,7 @@ prompt.
 
 Experimental: the `devlink`, `command`, `config-command`, `trust-command`,
 `guide`, `testing`, `mcp` and `http` entries; the wrapping and color helpers;
+`reveal` and `revealLine`;
 the text and choice prompts, `openTty`, `requireInteractive`,
 `NotInteractiveError` and the `required` and `flag` prompt options; and
 `systemDirs`, `VendorDirs`, `closestMatches` and `didYouMean`, which the root
@@ -962,8 +984,8 @@ The experimental exports of `@osdlc/cli-tool`:
 
 `AskChecklistOptions`, `AskChoiceOptions`, `AskTextOptions`, `AskYesNoOptions`, `ChecklistItem`, `DEFAULT_WIDTH`, `DevlinkWhere`, `MAX_WIDTH`, `NotInteractiveError`,
 `NotInteractiveReason`, `OpenTtyOptions`, `PromptTerminal`, `RequireInteractiveOptions`, `Terminal`, `VendorDirs`, `askChecklist`, `askChoice`, `askText`,
-`closestMatches`, `colorEnabled`, `columns`, `didYouMean`, `helpWidth`, `openTty`, `requireInteractive`, `systemDirs`,
-`wrapText`
+`closestMatches`, `colorEnabled`, `columns`, `didYouMean`, `helpWidth`, `openTty`, `requireInteractive`, `reveal`,
+`revealLine`, `systemDirs`, `wrapText`
 
 The experimental exports of `@osdlc/cli-tool/command`:
 

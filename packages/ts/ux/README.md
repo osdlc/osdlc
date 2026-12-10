@@ -24,8 +24,8 @@ This package answers them once:
   check and a `--color`/`--no-color` flag. It is a pure function over its
   input, so a test can pass any environment.
 - The text helpers remove every terminal control, including OSC 52
-  clipboard writes and title changes, and count columns for wide characters
-  and combining marks.
+  clipboard writes and title changes, or show each hidden character as an
+  escape, and count columns for wide characters and combining marks.
 
 All color arithmetic, such as contrast and the distance used to pick the
 nearest terminal color, comes from
@@ -215,8 +215,9 @@ paint('failed', ansiColors('none', 'dark')['status-error']) // 'failed'
   the result cannot move the cursor, change colors, set the window title,
   write the clipboard or send any other command. It removes whole escape
   sequences (CSI, and the OSC, DCS, SOS, PM and APC strings up to BEL or ST,
-  or up to the next ESC, which ends the string and starts a new sequence, or
-  to the end of the text when there is no terminator), their 8-bit C1
+  or up to the next ESC, which ends the string and starts a new sequence;
+  with no terminator, a string stops before a line feed or at the end of the
+  text), their 8-bit C1
   forms, every other C0 and C1 control, DEL, and the bidirectional
   controls (the marks `U+061C`, `U+200E` and `U+200F`, and the embedding,
   override and isolate controls `U+202A`-`U+202E` and `U+2066`-`U+2069`). `StripControlsOptions` keeps line feeds
@@ -227,6 +228,24 @@ paint('failed', ansiColors('none', 'dark')['status-error']) // 'failed'
   options. It matches only the introducer of an escape sequence, not the
   rest, so it suits a filter that must keep the text's length, such as one
   that replaces each control with U+FFFD.
+- `reveal(text)` shows what the text holds instead: nothing is removed, and
+  each hidden character becomes `\u{XXXX}`, its code point in uppercase hex
+  with at least four digits. The characters shown are the C0 controls, DEL,
+  the C1 controls (`U+0080`-`U+009F`), the bidirectional controls
+  (`U+061C`, `U+200E`, `U+200F`, `U+202A`-`U+202E`, `U+2066`-`U+2069`), the
+  zero-width characters (`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`),
+  the invisible format and filler characters (the soft hyphen `U+00AD`,
+  `U+180E`, the invisible operators `U+2061`-`U+2064`, the Hangul fillers
+  `U+115F`, `U+1160`, `U+3164` and `U+FFA0`, and the interlinear annotation
+  characters `U+FFF9`-`U+FFFB`), the line and paragraph separators
+  (`U+2028`, `U+2029`) and the tag characters (`U+E0000`-`U+E007F`). Line
+  feeds and tabs stay, so the text keeps its lines. An emoji joined by
+  `U+200D` or by tag characters shows its parts. Variation selectors
+  (`U+FE00`-`U+FE0F`, `U+E0100`-`U+E01EF`) are left alone, so emoji still
+  render. Use it where a person must see exactly what some text holds,
+  such as a file name in an error report.
+- `revealLine(text)` is `reveal` for text that must stay on one line: a line
+  feed, tab and carriage return show as `\n`, `\t` and `\r`.
 - `displayWidth(text)` counts terminal columns per grapheme cluster: 2 for
   East Asian wide and fullwidth characters and emoji, 0 for combining marks
   and format characters such as a zero-width joiner, and 1 for the rest,
@@ -243,11 +262,13 @@ paint('failed', ansiColors('none', 'dark')['status-error']) // 'failed'
 Strip first, then fit: `fitWidth` expects one line with no controls or tabs.
 
 ```ts
-import { controlPattern, displayWidth, fitWidth, stripControls } from '@osdlc/ux'
+import { controlPattern, displayWidth, fitWidth, reveal, revealLine, stripControls } from '@osdlc/ux'
 
 stripControls('a\x1b]52;c;cm0gLXJmIH4=\x07b') // 'ab': the clipboard write is gone
 stripControls('one\r\ntwo', { newline: true }) // 'one\ntwo'
 'a\x1bb'.replace(controlPattern(), '\ufffd') // 'a\ufffdb': same length
+reveal('\x1b[31mred\n') // '\\u{001B}[31mred\n'
+revealLine('file\u202etxt.exe\n') // 'file\\u{202E}txt.exe\\n'
 displayWidth('日本é') // 5
 fitWidth('日本語テキスト', 6) // '日本…'
 fitWidth('ok', 4, { pad: true }) // 'ok  '
@@ -307,7 +328,8 @@ the token names change only in a minor version.
 
 The experimental exports:
 
-- none
+- `reveal`
+- `revealLine`
 
 ## Runtimes and platforms
 

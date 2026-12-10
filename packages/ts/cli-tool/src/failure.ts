@@ -33,7 +33,7 @@
  * to 25.
  */
 
-import { describe, isFailure, type Failure } from '@osdlc/result'
+import { isFailure, type Failure } from '@osdlc/result'
 
 import { EXIT } from './exit.ts'
 import type { CliContext } from './io.ts'
@@ -101,21 +101,36 @@ export function failureOf(thrown: unknown): Failure | null {
  * The line a CLI prints for an error: `<name>: <message>`, with a newline,
  * and terminal controls removed (line feeds and tabs stay). The message may
  * quote repository or service text, so printing it must not move the cursor,
- * recolor the terminal or set its title. Every error line this package
- * prints goes through here.
+ * recolor the terminal or set its title. A name that is empty, or empty once
+ * its controls are removed, is left out with its `: `. Every error line this
+ * package prints goes through here.
  */
 export function renderError(message: string, name?: string): string {
-  return safe(`${name === undefined || name === '' ? message : `${name}: ${message}`}\n`)
+  return errorLine(name, message, undefined)
 }
 
 /**
  * The one line a CLI prints for a failure: `<name>: <message> <hint>`, with a
- * newline, made safe as {@link renderError} makes it. Only the message and
- * hint show. The raw `detail` is left to a caller that wants it, since this
+ * newline, made safe as {@link renderError} makes it. A hint that is empty
+ * once made safe is left out. Only the message and hint show. The raw `detail` is left to a caller that wants it, since this
  * package has no verbose switch of its own.
  */
 export function renderFailure(failure: Failure, name?: string): string {
-  return renderError(describe(failure), name)
+  return errorLine(name, failure.message, failure.hint)
+}
+
+/**
+ * `<name>: <message> <hint>` and a newline, leaving out a name or hint that
+ * is absent or empty once safe. Each part is made safe by itself and then
+ * joined: an escape sequence that one part leaves unfinished would otherwise
+ * run on through the next part and the newline.
+ */
+function errorLine(name: string | undefined, message: string, hint: string | undefined): string {
+  const safeName = name === undefined ? '' : safe(name)
+  const named = safeName === '' ? '' : `${safeName}: `
+  const safeHint = hint === undefined ? '' : safe(hint)
+  const hinted = safeHint === '' ? '' : ` ${safeHint}`
+  return `${named}${safe(message)}${hinted}\n`
 }
 
 /**

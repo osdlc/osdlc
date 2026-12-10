@@ -80,6 +80,12 @@ describe('renderFailure and failureOf', () => {
     expect(renderError('a\u001b[2Jb\u009b31mc\td\ne', 'tooly')).toBe('tooly: abc\td\ne\n')
   })
 
+  test('a name of controls alone leaves no prefix', () => {
+    expect(renderError('boom', '\u001b[31m')).toBe('boom\n')
+    const f = { kind: 'not-found', message: 'boom', hint: 'Check it.' }
+    expect(renderFailure(f, '\u001b]0;t\u0007\u202e')).toBe('boom Check it.\n')
+  })
+
   test('renderFailure strips terminal controls itself', () => {
     const line = renderFailure(
       { kind: 'not-found', message: 'no \u001b]0;pwned\u0007x.', hint: 'Check \u009b2Jit.' },

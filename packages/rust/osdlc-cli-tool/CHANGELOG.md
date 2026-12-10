@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.24.0...osdlc-cli-tool/v0.25.0) - 2026-12-08
+
+The version keeps the major.minor of the TypeScript twin, `@osdlc/cli-tool`,
+which goes to 0.25.0 for `reveal` and `revealLine`.
+
+### Added
+
+- `reveal` and `reveal_line`, experimental: untrusted text with each hidden
+  character shown as `\u{XXXX}` instead of removed. They cover the C0, DEL
+  and C1 controls, the bidirectional controls, the zero-width characters, the
+  invisible format and filler characters, the line and paragraph separators
+  and the tag characters. `reveal` keeps line feeds and tabs; `reveal_line`
+  shows them, and carriage returns, as `\n`, `\t` and `\r`.
+
+### Fixed
+
+- `safe` and `safe_line` remove what the TypeScript twin removes: the
+  bidirectional controls, and the DCS, SOS, PM and APC strings in their 7-bit
+  and 8-bit forms. A CSI ends at a character that cannot be in one, which is
+  then read by itself, so a tab after `ESC [31` stays. An escape inside a
+  string ends the string and starts its own sequence. An escape before a
+  character above `U+007E` goes alone, and that character stays.
+- `ErrorDocument::new` trims `U+FEFF` from a hint, as the TypeScript twin does.
+- `render_error` and `Failure::render` leave out the `<name>: ` prefix when
+  the name is empty once its controls are removed, as for a name that is only
+  an escape sequence. Before, the line started with `: `. `Failure::render`
+  likewise leaves out a hint that is empty once safe, where it used to leave
+  a trailing space. The TypeScript twin has the same fixes.
+
+### Other
+
+- The crate runs the `cli-tool` conformance suite shared with
+  `@osdlc/cli-tool`. The README lists the TypeScript features not caught up
+  with yet.
+
 ## [0.24.0](https://github.com/osdlc/osdlc/compare/osdlc-cli-tool/v0.23.0...osdlc-cli-tool/v0.24.0) - 2026-12-08
 
 The version keeps the major.minor of the TypeScript twin, `@osdlc/cli-tool`,

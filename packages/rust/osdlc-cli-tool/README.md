@@ -309,6 +309,35 @@ let echo = app(&["where", "echo", "a\tb\u{1b}[2J"], RunOptions::default());
 assert_eq!(echo, AppRun::new(0, "a\\tb\n", ""));
 ```
 
+## Showing untrusted text
+
+`safe` and `safe_line` remove terminal controls from outside text before it is
+printed. To show a person exactly what the text holds instead, such as a file
+name in an error report, use `reveal` or `reveal_line`. Nothing is removed.
+Each hidden character shows as `\u{XXXX}`, its code point in uppercase hex
+with at least four digits:
+
+```rust
+use cli_tool::{reveal, reveal_line, safe};
+
+assert_eq!(safe("\u{1b}[31mred"), "red");
+assert_eq!(reveal("\u{1b}[31mred"), "\\u{001B}[31mred");
+assert_eq!(reveal_line("file\u{202e}txt.exe\n"), "file\\u{202E}txt.exe\\n");
+```
+
+The characters shown are the C0 controls, DEL, the C1 controls (`U+0080` to
+`U+009F`), the bidirectional controls (`U+061C`, `U+200E`, `U+200F`,
+`U+202A` to `U+202E`, `U+2066` to `U+2069`), the zero-width characters
+(`U+200B`, `U+200C`, `U+200D`, `U+2060`, `U+FEFF`), the invisible format and
+filler characters (the soft hyphen `U+00AD`, `U+180E`, the invisible operators
+`U+2061` to `U+2064`, the Hangul fillers `U+115F`, `U+1160`, `U+3164` and
+`U+FFA0`, and the interlinear annotation characters `U+FFF9` to `U+FFFB`), the
+line and paragraph separators (`U+2028`, `U+2029`) and the tag characters
+(`U+E0000` to `U+E007F`). Variation selectors (`U+FE00` to `U+FE0F`, `U+E0100`
+to `U+E01EF`) are left alone, so emoji still render. `reveal` keeps line feeds and tabs. `reveal_line` shows a line
+feed, tab and carriage return as `\n`, `\t` and `\r`, and keeps the text on
+one line. Both are experimental.
+
 ## Exit codes
 
 | Code | Name | Meaning |
@@ -330,7 +359,7 @@ assert_eq!(echo, AppRun::new(0, "a\\tb\n", ""));
 | `io.ts` `CliContext`, `processContext`, `captureContext` | ported: `Context` (cwd, env lookup, every variable that is UTF-8 through `vars()`, stdout-is-terminal) |
 | `exit.ts` | ported: `Exit`, `DOMAIN_EXIT_*`, `is_domain_exit` |
 | `failure.ts` table, `EXIT_FAILURE`, `exitCodeFor`, `renderFailure`, `renderError` | ported: `FailureClass`, `EXIT_*`, `Failure`, `render_error` |
-| `safe.ts` | ported: `safe`, `safe_line` |
+| `safe.ts` | ported: `safe`, `safe_line`, `reveal`, `reveal_line` |
 | `command/error.ts` error document, versioned envelope | ported: `ErrorDocument`, `envelope_json`, `Report` |
 | `run-main.ts`, broken-pipe handling | ported: `run_main`, `exit_code`, `settle`; a closed pipe on the tool's own output is quiet |
 | `testing.ts` `runApp` | ported: `testing::run_app` |
@@ -358,7 +387,7 @@ The crate has no platform-specific code.
 This is a 0.x crate. Breaking changes are possible between minor versions and
 are listed in the [changelog](CHANGELOG.md).
 
-Every public item is stable within the 0.24 line, except these, which are
+Every public item is stable within a minor version line, except these, which are
 experimental and may change in a patch release:
 
 - `HelpArgs`
@@ -390,8 +419,11 @@ experimental and may change in a patch release:
 - `SchemaEntry`
 - `schema_entries`
 - `SCHEMA_DIALECT`
+- `reveal`
+- `reveal_line`
 
-These are the `help` and `schema` commands and the functions under them.
+These are the `help` and `schema` commands and the functions under them, and
+the two functions that show untrusted text with its hidden characters.
 
 Six types are `#[non_exhaustive]`, so they can grow in a minor release.
 `CommandError` and `FailureClass` may gain variants, so a `match` on either
@@ -406,6 +438,37 @@ gain fields, so build them with their constructors and builders:
 so a `match` on it stays exhaustive. `ErrorDocument` and the other `--json`
 documents are not either. Their shape is the versioned document format, and
 it changes only with a new `SCHEMA_VERSION`.
+
+## Library family
+
+This crate and `@osdlc/cli-tool` form the `cli-tool` family of
+[S-conformance-suites](../../../docs/planning/standards/S-conformance-suites.md).
+Both run the cases in
+[`packages/conformance/cli-tool/suite.json`](../../conformance/cli-tool/README.md).
+The TypeScript package is the reference. The test is `tests/conformance.rs`.
+
+### Not caught up with the TypeScript package
+
+These TypeScript features have no Rust counterpart yet. They have no suite
+cases.
+
+- The command model (`@osdlc/cli-tool/command`): commands declared as a tree
+  or as files, generated `help`, `schema` and `--version`, `--output jsonl`
+  and events.
+- `defineCli`, flags declared once for the parser and the help text. clap
+  does this here.
+- The prompts: `askYesNo`, `askChoice`, `askText`, `askChecklist`, `openTty`,
+  `requireInteractive`.
+- The shared commands: `config`, `trust` and `guide`.
+- The MCP and HTTP adapters, which serve the command tree to agents and
+  pages.
+- devlink: running an installed tool from a development checkout, and
+  `runMain`'s devlink hook.
+- `wrapText` and help wrapping to the terminal width, and `colorEnabled`.
+- `checkApp` and `checkGuide`, the shared checks for a tool's tests.
+- `where`, and `cli-tool-stamp-version`.
+- The directory and did-you-mean helpers the root re-exports from
+  `@osdlc/config-layers`.
 
 ## Existing crates considered
 

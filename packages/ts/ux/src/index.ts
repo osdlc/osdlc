@@ -9,7 +9,8 @@
  *   and {@link ansiColors} gives each token's escape sequences at that level.
  * - Untrusted text: {@link stripControls} removes terminal controls,
  *   {@link controlPattern} matches the same control characters one at a
- *   time, and {@link fitWidth} cuts a line to a number of columns.
+ *   time, {@link reveal} and {@link revealLine} show hidden characters as
+ *   escapes, and {@link fitWidth} cuts a line to a number of columns.
  *
  * Errors are `RangeError`s for an argument out of range, with messages that
  * start with `ux:`. A color string that `@osdlc/color` cannot parse throws
@@ -46,6 +47,8 @@ export {
   controlPattern,
   displayWidth,
   fitWidth,
+  reveal,
+  revealLine,
   stripControls,
   type FitWidthOptions,
   type StripControlsOptions,
