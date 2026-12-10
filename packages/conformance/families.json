@@ -168,6 +168,14 @@
       { "language": "rust", "dir": "packages/rust/typed-gh", "name": "typed-gh" }
     ]
   },
+  "typed-git": {
+    "reference": "ts",
+    "generator": "pnpm --filter @osdlc/typed-git conformance:write",
+    "implementations": [
+      { "language": "ts", "dir": "packages/ts/typed-git", "name": "@osdlc/typed-git" },
+      { "language": "rust", "dir": "packages/rust/typed-git", "name": "typed-git" }
+    ]
+  },
   "yaml-splice": {
     "reference": "rust",
     "generator": "cargo run -p yaml-splice --example conformance-write",

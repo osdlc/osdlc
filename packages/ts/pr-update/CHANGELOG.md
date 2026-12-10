@@ -1,5 +1,14 @@
 # @osdlc/pr-update
 
+## 0.21.1
+
+### Patch Changes
+
+- Updated dependencies [82666f5]
+- Updated dependencies [0760346]
+  - @osdlc/agent-seat@0.16.0
+  - @osdlc/cli-tool@0.24.1
+
 ## 0.21.0
 
 ### Minor Changes

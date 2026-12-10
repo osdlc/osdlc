@@ -1,0 +1,180 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "git_supports": {
+      "description": "`gitSupports(feature, have)`: whether a git of version `have` has a feature of the table.",
+      "cases": [
+        {
+          "name": "merge-tree --write-tree on 2.34.0",
+          "input": {
+            "feature": "merge-tree --write-tree",
+            "have": "2.34.0"
+          },
+          "expect": false
+        },
+        {
+          "name": "merge-tree --write-tree on 2.36.0",
+          "input": {
+            "feature": "merge-tree --write-tree",
+            "have": "2.36.0"
+          },
+          "expect": false
+        },
+        {
+          "name": "merge-tree --write-tree on 2.37.9",
+          "input": {
+            "feature": "merge-tree --write-tree",
+            "have": "2.37.9"
+          },
+          "expect": false
+        },
+        {
+          "name": "merge-tree --write-tree on 2.38.0",
+          "input": {
+            "feature": "merge-tree --write-tree",
+            "have": "2.38.0"
+          },
+          "expect": true
+        },
+        {
+          "name": "merge-tree --write-tree on 2.39.5",
+          "input": {
+            "feature": "merge-tree --write-tree",
+            "have": "2.39.5"
+          },
+          "expect": true
+        },
+        {
+          "name": "merge-tree --write-tree on 2.40.0",
+          "input": {
+            "feature": "merge-tree --write-tree",
+            "have": "2.40.0"
+          },
+          "expect": true
+        },
+        {
+          "name": "merge-tree --write-tree on 3.0.0",
+          "input": {
+            "feature": "merge-tree --write-tree",
+            "have": "3.0.0"
+          },
+          "expect": true
+        },
+        {
+          "name": "merge-tree --merge-base on 2.34.0",
+          "input": {
+            "feature": "merge-tree --merge-base",
+            "have": "2.34.0"
+          },
+          "expect": false
+        },
+        {
+          "name": "merge-tree --merge-base on 2.36.0",
+          "input": {
+            "feature": "merge-tree --merge-base",
+            "have": "2.36.0"
+          },
+          "expect": false
+        },
+        {
+          "name": "merge-tree --merge-base on 2.37.9",
+          "input": {
+            "feature": "merge-tree --merge-base",
+            "have": "2.37.9"
+          },
+          "expect": false
+        },
+        {
+          "name": "merge-tree --merge-base on 2.38.0",
+          "input": {
+            "feature": "merge-tree --merge-base",
+            "have": "2.38.0"
+          },
+          "expect": false
+        },
+        {
+          "name": "merge-tree --merge-base on 2.39.5",
+          "input": {
+            "feature": "merge-tree --merge-base",
+            "have": "2.39.5"
+          },
+          "expect": false
+        },
+        {
+          "name": "merge-tree --merge-base on 2.40.0",
+          "input": {
+            "feature": "merge-tree --merge-base",
+            "have": "2.40.0"
+          },
+          "expect": true
+        },
+        {
+          "name": "merge-tree --merge-base on 3.0.0",
+          "input": {
+            "feature": "merge-tree --merge-base",
+            "have": "3.0.0"
+          },
+          "expect": true
+        },
+        {
+          "name": "worktree list -z on 2.34.0",
+          "input": {
+            "feature": "worktree list -z",
+            "have": "2.34.0"
+          },
+          "expect": false
+        },
+        {
+          "name": "worktree list -z on 2.36.0",
+          "input": {
+            "feature": "worktree list -z",
+            "have": "2.36.0"
+          },
+          "expect": true
+        },
+        {
+          "name": "worktree list -z on 2.37.9",
+          "input": {
+            "feature": "worktree list -z",
+            "have": "2.37.9"
+          },
+          "expect": true
+        },
+        {
+          "name": "worktree list -z on 2.38.0",
+          "input": {
+            "feature": "worktree list -z",
+            "have": "2.38.0"
+          },
+          "expect": true
+        },
+        {
+          "name": "worktree list -z on 2.39.5",
+          "input": {
+            "feature": "worktree list -z",
+            "have": "2.39.5"
+          },
+          "expect": true
+        },
+        {
+          "name": "worktree list -z on 2.40.0",
+          "input": {
+            "feature": "worktree list -z",
+            "have": "2.40.0"
+          },
+          "expect": true
+        },
+        {
+          "name": "worktree list -z on 3.0.0",
+          "input": {
+            "feature": "worktree list -z",
+            "have": "3.0.0"
+          },
+          "expect": true
+        }
+      ]
+    }
+  }
+}

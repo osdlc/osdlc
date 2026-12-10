@@ -1,0 +1,13 @@
+{
+  "enabledPlugins": {
+    "craft@osdlc": true
+  },
+  "extraKnownMarketplaces": {
+    "osdlc": {
+      "source": {
+        "source": "directory",
+        "path": "./"
+      }
+    }
+  }
+}

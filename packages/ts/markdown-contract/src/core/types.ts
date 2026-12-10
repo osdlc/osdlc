@@ -104,19 +104,38 @@ export interface SectionNode {
 
 /** One item of a list block. */
 export interface ListItem {
-  /** The item's text, with inline markup flattened. */
+  /**
+   * The text of the item's own paragraphs, with inline markup flattened, joined by a space.
+   * Nested lists are not in it.
+   */
   text: string
+  /**
+   * The item's source after its marker and its task checkbox, as written: inline markup, inline
+   * HTML, nested lists and every paragraph. The indentation that continues the item is removed
+   * from each later line, and trailing blank lines are dropped.
+   */
+  raw: string
   /** The checkbox state of a task list item; absent for an item without a checkbox. */
   checked?: boolean
+  /** The items of the lists nested directly in this item, in document order; `[]` when none. */
+  items: ListItem[]
   pos: SourcePos
 }
 
 /**
- * One block in the parse tree, by `kind`: a table, a list, a fenced code block or a paragraph.
- * `anchor` is the `^anchor` id bound to the block, if any. Cell and item text is raw here; the
- * values a schema transforms are in the typed model (`Contract.read`).
+ * One block in the parse tree, by `kind`. A content leaf can name the kinds in `BlockKind`: a
+ * table, a list, a code block or a paragraph. The other kinds (`OtherBlockKind`) make the rest
+ * of a section's top-level content visible: a block quote, an HTML block, a thematic break, a
+ * link reference definition and a footnote definition.
+ *
+ * `anchor` is the `^anchor` id bound to the block, if any; only the leaf kinds carry one. Cell
+ * and item text is raw here; the values a schema transforms are in the typed model
+ * (`Contract.read`).
  */
-export type BlockNode =
+export type BlockNode = LeafBlockNode | OtherBlockNode
+
+/** A block of a kind a content leaf can name (`BlockKind`). */
+export type LeafBlockNode =
   | {
       kind: 'table'
       /** The header cells. */
@@ -135,6 +154,11 @@ export type BlockNode =
   | {
       kind: 'list'
       ordered: boolean
+      /**
+       * The bullet character of an unordered list (`-`, `*`, `+`) or the delimiter after the
+       * number of an ordered one (`.`, `)`), as written.
+       */
+      marker: ListMarker
       items: ListItem[]
       anchor?: string
       pos: SourcePos
@@ -156,6 +180,69 @@ export type BlockNode =
       /** The inline code spans in the paragraph, in document order; `[]` when it has none. */
       inlineSpans(): InlineSpan[]
     }
+
+/**
+ * A block of a kind no content leaf can name (`OtherBlockKind`). It never carries an anchor:
+ * a `^id` alone on the line after it binds to the section.
+ */
+export type OtherBlockNode =
+  | {
+      kind: 'quote'
+      /**
+       * The text of every paragraph in the quote, nested ones included, each flattened as a
+       * paragraph's text is, joined by a space.
+       */
+      text: string
+      /** Each of those paragraphs, with the line it starts on. */
+      paragraphs: BlockParagraph[]
+      anchor?: undefined
+      pos: SourcePos
+    }
+  | {
+      kind: 'html'
+      /** The HTML as written, such as `<!-- note -->`. */
+      value: string
+      anchor?: undefined
+      pos: SourcePos
+    }
+  | {
+      kind: 'thematicBreak'
+      anchor?: undefined
+      pos: SourcePos
+    }
+  | {
+      kind: 'definition'
+      /** The label as written, without its brackets. */
+      label: string
+      url: string
+      /** The title, or `null` when the definition has none. */
+      title: string | null
+      anchor?: undefined
+      pos: SourcePos
+    }
+  | {
+      kind: 'footnoteDefinition'
+      /** The label as written, without `[^` and `]`. */
+      label: string
+      /** The text of every paragraph in the footnote, joined by a space, as for a quote. */
+      text: string
+      /** Each of those paragraphs, with the line it starts on. */
+      paragraphs: BlockParagraph[]
+      anchor?: undefined
+      pos: SourcePos
+    }
+
+/**
+ * One paragraph inside a quote or footnote definition: its flattened text and the line it
+ * starts on, so a text check can place it on its own source line.
+ */
+export interface BlockParagraph {
+  line: number
+  text: string
+}
+
+/** The marker of a list: an unordered list's bullet or an ordered list's delimiter. */
+export type ListMarker = '-' | '*' | '+' | '.' | ')'
 
 // ── Findings ────────────────────────────────────────────────────────────────────
 
@@ -201,8 +288,14 @@ export interface Finding {
 
 // ── Contracts ───────────────────────────────────────────────────────────────────
 
-/** The four block kinds a content leaf can require. */
+/** The block kinds a content leaf can require. */
 export type BlockKind = 'table' | 'list' | 'code' | 'paragraph'
+
+/**
+ * The block kinds no content leaf can name. Block selection skips them, and they never carry an
+ * anchor.
+ */
+export type OtherBlockKind = OtherBlockNode['kind']
 
 /**
  * A content leaf, the value `table()`, `list()`, `code()` and `maxWords()` return. It names the
@@ -211,14 +304,46 @@ export type BlockKind = 'table' | 'list' | 'code' | 'paragraph'
  * `Row` and `Item` exist only in the type: the row a table leaf reads back as and the item a
  * list leaf reads back as. Both default to `unknown`.
  */
-export interface LeafSpec<Row = unknown, Item = unknown> {
+export interface LeafSpec<Row = unknown, Item = unknown> extends BlockSelect {
   kind: BlockKind
-  /** The leaf's options, as passed to the builder. */
+  /** The leaf's data options, as passed to the builder, without `label` and `orNone`. */
   config?: unknown
   /** Type only: the row a table leaf reads back as. Never set at run time. */
   readonly _row?: Row
   /** Type only: the item a list leaf reads back as. Never set at run time. */
   readonly _item?: Item
+}
+
+/**
+ * The options that choose the block a leaf reads. Every leaf builder takes `label`; `list()` and
+ * `table()` also take `orNone`.
+ */
+export interface BlockSelect {
+  /**
+   * Read the block after the section's first paragraph that starts with this text, such as
+   * `Sources read` for a paragraph `Sources read:`, instead of the block with the record key's
+   * `^anchor` or the section's first block. Paragraph and label are compared trimmed, without one
+   * trailing `:`, trimmed again, ignoring case. The leaf reads the next table, list, code block
+   * or paragraph after that paragraph; the label paragraph of another leaf in the same `content`
+   * record ends the search. When the paragraph goes on after the label's `:`
+   * (`Searches: None.`), the leaf reads the rest (`None.`) as a paragraph at the label
+   * paragraph's line, if the leaf takes a paragraph there: a paragraph leaf always does, and a
+   * `list` or `table` leaf when its `orNone` accepts the rest. Otherwise the rest is part of
+   * the label paragraph, and the leaf reads the next block. No such paragraph, or no block for
+   * the leaf, is `structure/block-missing`. A label that is empty once read this way is a
+   * `ContractBuildError` (`contract/leaf-label`).
+   */
+  label?: string
+  /**
+   * Accept a paragraph that says there is nothing in place of a `list` or `table`. `true` means
+   * `["None"]`. When the block the leaf reads is a paragraph whose text, trimmed, without one
+   * trailing `.`, trimmed again, equals one of the words read the same way, ignoring case, the
+   * leaf is satisfied: no `structure/block-kind` and no data checks. The typed model reads it as
+   * an empty list or table. Any other paragraph is still `structure/block-kind`. An empty list,
+   * or a word that is empty once read this way (such as `' . '`), is a `ContractBuildError`
+   * (`contract/leaf-or-none`).
+   */
+  orNone?: true | string[]
 }
 
 /** Options for one level of the body grammar: the order of sections and whether others may appear. */
@@ -240,8 +365,19 @@ export interface LevelOpts {
 export interface SectionOpts {
   /** Whether the section may be absent. `optional(section(...))` does the same. */
   optional?: boolean
-  /** The block the section must hold: one leaf, or leaves bound by `^anchor` id. */
+  /**
+   * The block the section must hold: one leaf, or a record of leaves, each bound to the block
+   * with its key's `^anchor` id, or, for a leaf with `label`, to the block it reads after its
+   * label paragraph (see `BlockSelect.label`).
+   */
   content?: LeafSpec | Record<string, LeafSpec>
+  /**
+   * `"error"` reports each block of the section that no `content` leaf reads
+   * (`structure/extra-block`). A leaf's label paragraph counts as read. HTML, thematic breaks,
+   * and link and footnote definitions never count. With no `content`, every other block is
+   * extra. `"ignore"` (the default) allows them.
+   */
+  extraBlocks?: 'ignore' | 'error'
   /** The grammar of the section's child sections. */
   children?: SectionSeq
   /** Rules that run on this section. */
@@ -262,10 +398,10 @@ export interface SectionOpts {
 }
 
 /**
- * One element of a level's grammar: the value `section()`, `optional()`, `oneOf()` or `gap()`
- * returns. Pass an ordered array of them to `sections()`.
+ * One element of a level's grammar: the value `section()`, `optional()`, `oneOf()`, `anyOrder()`
+ * or `gap()` returns. Pass an ordered array of them to `sections()`.
  */
-export type Spec = SectionSpec | OptionalSpec | OneOfSpec | GapSpec
+export type Spec = SectionSpec | OptionalSpec | OneOfSpec | AnyOrderSpec | GapSpec
 
 /**
  * The value `section()` returns. `Names` holds the declared heading names, and `Value` the typed
@@ -280,10 +416,14 @@ export interface SectionSpec<Value = unknown, Names extends readonly string[] = 
   readonly _value?: Value
 }
 
-/** The value `optional()` returns: the wrapped spec, which may be absent. */
-export interface OptionalSpec {
+/**
+ * The value `optional()` returns: the wrapped spec, which may be absent. `Inner` is the wrapped
+ * spec's type, so `anyOrder()` can take `optional(section(...))` and refuse an optional `oneOf`,
+ * `gap` or group.
+ */
+export interface OptionalSpec<Inner = Spec> {
   readonly kind: 'optional'
-  readonly spec: Spec
+  readonly spec: Inner
 }
 
 /** The value `oneOf()` returns: exactly one of several headings at one position. */
@@ -291,6 +431,30 @@ export interface OneOfSpec {
   readonly kind: 'oneOf'
   readonly names: string[]
   readonly opts?: SectionOpts
+}
+
+/**
+ * What `anyOrder()` takes for each member: a heading name (the same as `section(name)`), a
+ * `section(...)`, or an `optional(section(...))`.
+ */
+export type AnyOrderMember = string | AnyOrderMemberSpec
+
+/** A member of `anyOrder()` as a spec: a `section(...)` or an `optional(section(...))`. */
+export type AnyOrderMemberSpec =
+  SectionSpec<unknown, readonly string[]> | OptionalSpec<SectionSpec<unknown, readonly string[]>>
+
+/**
+ * The value `anyOrder()` returns: sections that fill one position of the level in any order,
+ * each at most once. `Members` holds each member as a `section` or `optional` spec, a heading
+ * name given as a string turned into `section(name)`.
+ */
+export interface AnyOrderSpec<
+  Members extends readonly AnyOrderMemberSpec[] = readonly AnyOrderMemberSpec[],
+> {
+  readonly kind: 'anyOrder'
+  readonly members: Members
+  /** The group's `description`: the hint for a finding about a member that has none of its own. */
+  readonly description?: string
 }
 
 /** The value `gap()` returns: a run of undeclared sections at one position. */
@@ -473,8 +637,8 @@ export interface SectionGroup {
 }
 
 /**
- * A heading section in the typed model. A `content` record of `^anchor`-bound tables also
- * appears as fields named by anchor, for example `doc.body.decision.components`.
+ * A heading section in the typed model. Each table leaf of a `content` record also appears as a
+ * field named by its record key, for example `doc.body.decision.components`.
  *
  * `LI` is the list item type: `ListItem`, or the output of a transforming `everyItem` schema
  * when the section's only content is that list leaf.
@@ -551,16 +715,19 @@ type SectionValueBase<O> = O extends { content: infer Ct }
   : SectionView
 
 /**
- * One spec's part of the typed body: each declared heading name keyed to its value. A spec whose
- * name is not a literal, and an `optional`, `oneOf` or `gap` spec, adds nothing; read those with
- * `section(name)`.
+ * One spec's part of the typed body: each declared heading name keyed to its value. An
+ * `anyOrder` spec adds the parts of its members, as if each were declared at the level. A spec
+ * whose name is not a literal, and an `optional`, `oneOf` or `gap` spec, adds nothing; read
+ * those with `section(name)`.
  */
 type BodyEntry<Sp> =
   Sp extends SectionSpec<infer Value, infer Names>
     ? string extends Names[number]
       ? Record<never, never>
       : { [K in Names[number]]: Value }
-    : Record<never, never>
+    : Sp extends AnyOrderSpec<infer Members>
+      ? UnionToIntersection<BodyEntry<Members[number]>>
+      : Record<never, never>
 
 /**
  * The typed body a `sections()` grammar reads back as: each declared section's heading keyed to

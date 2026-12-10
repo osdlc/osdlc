@@ -17,6 +17,7 @@ import type {
   TableView,
 } from '../../src/index.js'
 import {
+  anyOrder,
   contract,
   docRule,
   gap,
@@ -875,5 +876,135 @@ describe('the model binds the section and block the planes check (the shared slo
     expect(body.Objective).toBeUndefined()
     expect(body.section('Objective').name).toBe('Objective')
     expect(body.unknown).toEqual([])
+  })
+})
+
+describe('anyOrder members in the typed model', () => {
+  const grouped = contract({
+    body: sections({ order: 'strict' }, [
+      section('Summary'),
+      anyOrder(['Risks', section('Costs', { content: table({ columns: ['Item'] }) })]),
+    ]),
+  })
+  const doc = grouped.read(
+    '## Summary\n\nx\n\n## Costs\n\n| Item |\n| --- |\n| disk |\n\n## Risks\n\ny\n',
+    PATH,
+  )
+
+  test('each member reads back as its own section, as if declared at the level', () => {
+    expect(doc.body.Risks.text()).toBe('y')
+    expect(doc.body.Costs.rows).toEqual([{ Item: 'disk' }])
+    expect(doc.body.unknown).toEqual([])
+  })
+
+  // Type level: the members are keys of the typed body.
+  expectTypeOf(doc.body.Risks).toEqualTypeOf<SectionView>()
+  expectTypeOf(doc.body.Costs).toEqualTypeOf<TableView<Record<string, string>>>()
+})
+
+describe('orNone reads as an empty list or table', () => {
+  const c = contract({
+    body: sections({}, [
+      section('Years', {
+        content: list({
+          everyItem: z.string().transform((t) => Number(t.slice(0, 4))),
+          orNone: true,
+        }),
+      }),
+      section('Files', { content: table({ columns: ['Path', 'Change'], orNone: ['N/A'] }) }),
+      section('Decision', {
+        content: { risks: table({ columns: ['Risk'], orNone: true }) },
+      }),
+    ]),
+  })
+
+  test('a list leaf: lists[0] has no items', () => {
+    const doc = c.read(
+      '## Years\n\nNone.\n\n## Files\n\nN/A\n\n## Decision\n\nNone. ^risks\n',
+      PATH,
+    )
+    const years = doc.body.Years
+    expect(years.lists).toHaveLength(1)
+    expect(years.lists[0]!.items).toEqual([])
+    expect(years.lists[0]!.length).toBe(0)
+    expect(years.lists[0]!.ordered).toBe(false)
+    expect(years.lists[0]!.pos.line).toBe(3)
+    expect(years.text()).toBe('None.')
+    expect(years.byAnchor('x')).toBeUndefined()
+  })
+
+  test('a single table leaf: the key holds a table with the declared columns and no rows', () => {
+    const doc = c.read(
+      '## Years\n\nNone.\n\n## Files\n\nN/A\n\n## Decision\n\nNone. ^risks\n',
+      PATH,
+    )
+    const files = doc.body.Files
+    expect(files.kind).toBe('table')
+    expect(files.columns).toEqual(['Path', 'Change'])
+    expect(files.rows).toEqual([])
+    expect(files.rowCount).toBe(0)
+    expect([...files]).toEqual([])
+    expect(files.column('Path')).toEqual([])
+    expect(doc.body.section('Files')!.table).toBe(files)
+  })
+
+  test('an anchored table leaf: the field is the empty table; byAnchor is still the paragraph', () => {
+    const doc = c.read(
+      '## Years\n\nNone.\n\n## Files\n\nN/A\n\n## Decision\n\nNone. ^risks\n',
+      PATH,
+    )
+    const decision = doc.body.Decision
+    expect((decision['risks'] as TableView).rows).toEqual([])
+    expect((decision['risks'] as TableView).columns).toEqual(['Risk'])
+    expect(decision.byAnchor('risks')?.kind).toBe('paragraph')
+  })
+
+  test('a real list and table still read back as themselves', () => {
+    const doc = c.read(
+      '## Years\n\n- 2026 a\n\n## Files\n\n| Path | Change |\n| - | - |\n| a | add |\n\n## Decision\n\n| Risk |\n| - |\n| x |\n^risks\n',
+      PATH,
+    )
+    expect(doc.body.Years.lists[0]!.items).toEqual([2026])
+    expect(doc.body.Files.rows).toEqual([{ Path: 'a', Change: 'add' }])
+  })
+})
+
+describe('a labelled leaf in the typed model', () => {
+  const c = contract({
+    body: sections({}, [
+      section('Evidence', {
+        content: {
+          options: table({ columns: ['Option'], label: 'Options' }),
+          risks: table({ columns: ['Risk'], label: 'Risks', orNone: true }),
+          sources: list({ label: 'Sources read', orNone: true }),
+        },
+      }),
+      section('Files', { content: table({ columns: ['Path'], label: 'Changed' }) }),
+    ]),
+  })
+  const source =
+    '## Evidence\n\n| Other |\n| - |\n| x |\n\nOptions:\n\n| Option |\n| - |\n| A |\n\nRisks: None.\n\nSources read: none\n\n## Files\n\n| Path |\n| - |\n| old |\n\nChanged:\n\n| Path |\n| - |\n| new |\n'
+
+  test('a record key holds the table its label selects, or the empty table a None answer reads as', () => {
+    const doc = c.read(source, PATH)
+    const evidence = doc.body.Evidence
+    expect((evidence['options'] as TableView).rows).toEqual([{ Option: 'A' }])
+    expect((evidence['risks'] as TableView).columns).toEqual(['Risk'])
+    expect((evidence['risks'] as TableView).rows).toEqual([])
+    expect((evidence['risks'] as TableView).pos.line).toBe(13)
+  })
+
+  test('a None answer on the label line takes the place after its label in tables and lists', () => {
+    const evidence = c.read(source, PATH).body.Evidence
+    expect(evidence.tables.map((t) => t.columns)).toEqual([['Other'], ['Option'], ['Risk']])
+    expect(evidence.lists).toHaveLength(1)
+    expect(evidence.lists[0]!.items).toEqual([])
+    expect(evidence.lists[0]!.pos.line).toBe(15)
+  })
+
+  test('a single labelled table leaf promotes the table after its label', () => {
+    const files = c.read(source, PATH).body.Files
+    expect(files.kind).toBe('table')
+    expect(files.rows).toEqual([{ Path: 'new' }])
   })
 })

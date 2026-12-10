@@ -1,6 +1,6 @@
 [package]
 name = "detect-harness"
-version = "0.8.0"
+version = "0.9.0"
 # Held back from release-plz until its owner publishes the first release from
 # their machine and adds the crate's trusted publisher on crates.io
 # (packages/README.md, "Releasing a Rust crate", rules 3 and 7). Remove this
@@ -39,6 +39,9 @@ serde_yaml = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 tiered-dirs = { workspace = true }
+# The Claude Code provider finds a linked worktree's main checkout with
+# `resolve_git_dirs`, reading through the detection context.
+typed-git = { workspace = true }
 # Folder listings sort as JavaScript's `localeCompare` does: accents and
 # compatibility forms are read through their decompositions.
 unicode-normalization = { workspace = true }
