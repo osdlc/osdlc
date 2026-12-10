@@ -2,7 +2,7 @@
  * Direct unit tests for the structure plane.
  *
  * They cover the block-kind check (`structure/block-missing`, `structure/block-kind`),
- * `structure/anchor-missing`, the `contract/key-collision` throw at build time, the
+ * `structure/extra-block`, `structure/anchor-missing`, the `contract/key-collision` throw at build time, the
  * `structure/key-collision` finding on a document, `gap({min,max})` bounds, repeatable sections
  * and the line of `structure/duplicate-section`. They run through `contract().validate(...)`,
  * which returns findings as data.
@@ -10,6 +10,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Finding } from '../../src/index.js'
 import {
+  anyOrder,
   code,
   contract,
   gap,
@@ -114,6 +115,68 @@ describe('kind-gate · block-missing / block-kind', () => {
     const source = ['## Decision', '', '| # |', '| - |', '| 1 |', '^components', ''].join('\n')
     // components present; risks anchor missing → one block-missing.
     expect(ids(c.validate(source, ctx).findings)).toEqual(['structure/block-missing'])
+  })
+})
+
+describe('extraBlocks · structure/extra-block', () => {
+  const years = list({ minItems: 1 })
+
+  test('the default ignores blocks after the one the leaf reads', () => {
+    const c = contract({ body: sections({}, [section('W', { content: years })]) })
+    expect(c.validate('## W\n\n- a\n\ntext\n\n- b\n', ctx).findings).toEqual([])
+  })
+
+  test('"error" reports a trailing paragraph and a second list, each on its own line', () => {
+    const c = contract({
+      body: sections({}, [
+        section('W', { content: years, extraBlocks: 'error', description: 'One list.' }),
+      ]),
+    })
+    const { findings } = c.validate('## W\n\n- a\n\ntext\n\n- b\n', ctx)
+    expect(findings.map((f) => [f.id, f.level, f.pos?.line, f.section, f.hint])).toEqual([
+      ['structure/extra-block', 'error', 5, 'W', 'One list.'],
+      ['structure/extra-block', 'error', 7, 'W', 'One list.'],
+    ])
+    expect(findings[0]?.message).toBe('paragraph in section ‘W’ is not declared in its content')
+  })
+
+  test('the block the leaf reads is never extra, even when it is of the wrong kind', () => {
+    const c = contract({
+      body: sections({}, [section('W', { content: years, extraBlocks: 'error' })]),
+    })
+    expect(ids(c.validate('## W\n\ntext\n\n- a\n', ctx).findings)).toEqual([
+      'structure/block-kind',
+      'structure/extra-block',
+    ])
+  })
+
+  test('a content record reads its anchored blocks; any other block is extra', () => {
+    const c = contract({
+      body: sections({}, [
+        section('D', {
+          content: { opts: table({ columns: ['A'] }), risks: list({}) },
+          extraBlocks: 'error',
+        }),
+      ]),
+    })
+    const source = '## D\n\nIntro.\n\n| A |\n| - |\n| 1 |\n^opts\n\n- r\n^risks\n'
+    const { findings } = c.validate(source, ctx)
+    expect(findings.map((f) => [f.id, f.pos?.line])).toEqual([['structure/extra-block', 3]])
+  })
+
+  test('with no content, every block of the section is extra', () => {
+    const c = contract({
+      body: sections({}, [
+        section('Parent', {
+          extraBlocks: 'error',
+          children: sections({}, [section('Child')]),
+        }),
+      ]),
+    })
+    expect(c.validate('## Parent\n\n### Child\n\nx\n', ctx).findings).toEqual([])
+    expect(ids(c.validate('## Parent\n\nx\n\n### Child\n\ny\n', ctx).findings)).toEqual([
+      'structure/extra-block',
+    ])
   })
 })
 
@@ -598,5 +661,109 @@ describe('order: strict — unknown sections do not affect the order of declared
     const { findings } = closed.validate(source, ctx)
     expect(ids(findings)).toEqual(['structure/section-unknown'])
     expect(findings[0]?.pos?.line).toBe(3) // ## X
+  })
+})
+
+describe('anyOrder groups', () => {
+  const doc = (...headings: string[]): string => headings.map((h) => `## ${h}\n\nx\n`).join('\n')
+  const found = (c: ReturnType<typeof contract>, ...headings: string[]) =>
+    c.validate(doc(...headings), ctx).findings.map((f) => [f.id, f.section, f.pos?.line])
+  const strict = (allowUnknown: boolean) =>
+    contract({
+      body: sections({ order: 'strict', allowUnknown }, [
+        section('A'),
+        section('B'),
+        section('C'),
+        anyOrder([optional(section('W1')), optional(section('W2'))]),
+        section('Z'),
+      ]),
+    })
+
+  test('the members may come in either order', () => {
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'W2', 'Z')).toEqual([])
+    expect(found(strict(false), 'A', 'B', 'C', 'W2', 'W1', 'Z')).toEqual([])
+    expect(found(strict(false), 'A', 'B', 'C', 'Z')).toEqual([])
+  })
+
+  test('a repeated member is structure/duplicate-section, on the repeat', () => {
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'W1', 'Z')).toEqual([
+      ['structure/duplicate-section', 'W1', 17],
+    ])
+    // A repeat after a later section is only the duplicate, not also out of order.
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'W2', 'Z', 'W1')).toEqual([
+      ['structure/duplicate-section', 'W1', 25],
+    ])
+  })
+
+  test('a required member that is absent is structure/section-missing', () => {
+    const c = contract({
+      body: sections({ order: 'strict' }, [section('A'), anyOrder(['W1', 'W2']), section('Z')]),
+    })
+    expect(found(c, 'A', 'W2', 'Z')).toEqual([['structure/section-missing', 'W1', undefined]])
+  })
+
+  test('under strict order a member outside the group position is structure/section-order', () => {
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'Z', 'W2')).toEqual([
+      ['structure/section-order', 'W2', 21],
+    ])
+    expect(found(strict(false), 'A', 'B', 'W1', 'C', 'W2', 'Z')).toEqual([
+      ['structure/section-order', 'W1', 9],
+    ])
+  })
+
+  test('an undeclared section between members is reported as between adjacent slots', () => {
+    expect(found(strict(false), 'A', 'B', 'C', 'W1', 'X', 'W2', 'Z')).toEqual([
+      ['structure/section-unknown', 'X', 17],
+    ])
+    expect(found(strict(true), 'A', 'B', 'C', 'W1', 'X', 'W2', 'Z')).toEqual([])
+  })
+
+  test('an undeclared section between required members stays in the group when a gap follows it', () => {
+    const withGap = (allowUnknown: boolean, g = gap()) =>
+      contract({
+        body: sections({ order: 'strict', allowUnknown }, [
+          section('S0'),
+          anyOrder(['A', 'B']),
+          g,
+          section('S2'),
+        ]),
+      })
+    expect(found(withGap(false), 'S0', 'A', 'X', 'B', 'S2')).toEqual([
+      ['structure/section-unknown', 'X', 9],
+    ])
+    // The gap does not take the section, so it is not counted against the gap's bound.
+    expect(found(withGap(false, gap({ max: 0 })), 'S0', 'A', 'X', 'B', 'S2')).toEqual([
+      ['structure/section-unknown', 'X', 9],
+    ])
+    expect(found(withGap(true), 'S0', 'A', 'X', 'B', 'S2')).toEqual([])
+    // Once every required member has a section, the gap takes what follows.
+    expect(found(withGap(false), 'S0', 'A', 'B', 'X', 'S2')).toEqual([])
+  })
+
+  test('under recognized-relative order the group keeps its place among the other sections', () => {
+    const c = contract({
+      body: sections({ order: 'recognized-relative' }, [
+        section('A'),
+        anyOrder(['W1', 'W2']),
+        section('Z'),
+      ]),
+    })
+    expect(found(c, 'A', 'W2', 'X', 'W1', 'Z')).toEqual([])
+    expect(found(c, 'A', 'W2', 'Z', 'W1')).toEqual([['structure/section-order', 'W1', 13]])
+  })
+
+  test('a member keeps its own options, and the group description is the fallback hint', () => {
+    const c = contract({
+      body: sections({}, [
+        anyOrder([section('W1', { content: list({}) }), section('W2', { description: 'own' })], {
+          description: 'group',
+        }),
+      ]),
+    })
+    const { findings } = c.validate(doc('W1'), ctx)
+    expect(findings.map((f) => [f.id, f.section, f.hint])).toEqual([
+      ['structure/section-missing', 'W2', 'own'],
+      ['structure/block-kind', 'W1', 'group'],
+    ])
   })
 })

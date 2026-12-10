@@ -1,0 +1,1937 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_worktrees": {
+      "description": "Worktree listing and changes, and the composed create, health check and discard. The composed ones read the file system under a scratch folder, `<root>`, so they are unix-only.",
+      "cases": [
+        {
+          "name": "worktrees",
+          "input": {
+            "method": "worktrees",
+            "replies": [
+              {
+                "stdout": "worktree /repo\u0000HEAD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000branch refs/heads/main\u0000\u0000worktree /repo/wt/feature\u0000HEAD bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\u0000branch refs/heads/feature\u0000locked because\nreasons\u0000\u0000worktree /repo/wt/det\u0000HEAD cccccccccccccccccccccccccccccccccccccccc\u0000detached\u0000prunable gitdir file points to non-existent location\u0000\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "list",
+                  "--porcelain",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "path": "/repo",
+                "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "branch": "main",
+                "detached": false,
+                "bare": false,
+                "locked": false,
+                "lockReason": null
+              },
+              {
+                "path": "/repo/wt/feature",
+                "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "branch": "feature",
+                "detached": false,
+                "bare": false,
+                "locked": true,
+                "lockReason": "because\nreasons"
+              },
+              {
+                "path": "/repo/wt/det",
+                "head": "cccccccccccccccccccccccccccccccccccccccc",
+                "branch": null,
+                "detached": true,
+                "bare": false,
+                "locked": false,
+                "lockReason": null
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktrees of a bare repository",
+          "input": {
+            "method": "worktrees",
+            "replies": [
+              {
+                "stdout": "worktree /srv/r.git\u0000bare\u0000\u0000worktree /srv/wt\u0000HEAD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000branch refs/heads/x\u0000locked\u0000\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "list",
+                  "--porcelain",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "path": "/srv/r.git",
+                "head": null,
+                "branch": null,
+                "detached": false,
+                "bare": true,
+                "locked": false,
+                "lockReason": null
+              },
+              {
+                "path": "/srv/wt",
+                "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "branch": "x",
+                "detached": false,
+                "bare": false,
+                "locked": true,
+                "lockReason": null
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktrees on git 2.35 reads the newline form",
+          "input": {
+            "method": "worktrees",
+            "replies": [
+              {
+                "stdout": "worktree /repo\nHEAD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nbranch refs/heads/main\n\nworktree /repo/wt\nHEAD bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\ndetached\nlocked \"with \\\"quotes\\\"\"\n\n"
+              }
+            ],
+            "client": {
+              "gitVersion": "2.35.0"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "list",
+                  "--porcelain"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "path": "/repo",
+                "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "branch": "main",
+                "detached": false,
+                "bare": false,
+                "locked": false,
+                "lockReason": null
+              },
+              {
+                "path": "/repo/wt",
+                "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "branch": null,
+                "detached": true,
+                "bare": false,
+                "locked": true,
+                "lockReason": "\"with \\\"quotes\\\"\""
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktrees probes an unpinned git",
+          "input": {
+            "method": "worktrees",
+            "replies": [
+              {
+                "stdout": "git version 2.36.0\n"
+              },
+              {
+                "stdout": "worktree /repo\u0000HEAD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000branch refs/heads/main\u0000\u0000"
+              }
+            ],
+            "client": {
+              "gitVersion": null
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "--version"
+                ],
+                "cwd": "<tmp>",
+                "env": {
+                  "LC_ALL": "C"
+                },
+                "timeoutMs": 15000
+              },
+              {
+                "argv": [
+                  "worktree",
+                  "list",
+                  "--porcelain",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "path": "/repo",
+                "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "branch": "main",
+                "detached": false,
+                "bare": false,
+                "locked": false,
+                "lockReason": null
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktrees outside a repository",
+          "input": {
+            "method": "worktrees",
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "list",
+                  "--porcelain",
+                  "-z"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "not-a-repo",
+              "message": "This is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "worktrees a path with a newline",
+          "input": {
+            "method": "worktrees",
+            "replies": [
+              {
+                "stdout": "worktree /repo/a\nb\u0000HEAD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000detached\u0000\u0000"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "list",
+                  "--porcelain",
+                  "-z"
+                ]
+              }
+            ],
+            "returns": [
+              {
+                "path": "/repo/a\nb",
+                "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "branch": null,
+                "detached": true,
+                "bare": false,
+                "locked": false,
+                "lockReason": null
+              }
+            ]
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeAdd",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "../wt"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "add",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeAdd a new branch from a start point",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "branch": "feature",
+              "startPoint": "origin/main"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "add",
+                  "-b",
+                  "feature",
+                  "../wt",
+                  "origin/main"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeAdd reset branch",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "branch": "feature",
+              "resetBranch": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "add",
+                  "-B",
+                  "feature",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeAdd detached",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "detach": true,
+              "startPoint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "add",
+                  "--detach",
+                  "../wt",
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeAdd with a hooks path",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "branch": "x",
+              "hooksPath": "/dev/null"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.hooksPath=/dev/null",
+                  "worktree",
+                  "add",
+                  "-b",
+                  "x",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeAdd with a hooks path and client config",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "hooksPath": ""
+            },
+            "client": {
+              "config": [
+                [
+                  "core.fsmonitor",
+                  "false"
+                ]
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "core.fsmonitor=false",
+                  "-c",
+                  "core.hooksPath=",
+                  "worktree",
+                  "add",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeAdd branch and detach",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "branch": "x",
+              "detach": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "add",
+                  "--detach",
+                  "-b",
+                  "x",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeAdd fails",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "../wt"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: '../wt' already exists\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "add",
+                  "../wt"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: '../wt' already exists"
+            }
+          }
+        },
+        {
+          "name": "worktreeAdd with a path that starts with -",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "worktreeAdd with a branch that starts with -",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "wt"
+            ],
+            "options": {
+              "branch": "-b"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "worktreeAdd with a startPoint that starts with -",
+          "input": {
+            "method": "worktreeAdd",
+            "args": [
+              "wt"
+            ],
+            "options": {
+              "startPoint": "-x"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "worktreeRemove",
+          "input": {
+            "method": "worktreeRemove",
+            "args": [
+              "../wt"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "remove",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeRemove force",
+          "input": {
+            "method": "worktreeRemove",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "force": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "remove",
+                  "--force",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeRemove with a path that starts with -",
+          "input": {
+            "method": "worktreeRemove",
+            "args": [
+              "-f"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "worktreeMove",
+          "input": {
+            "method": "worktreeMove",
+            "args": [
+              "../a",
+              "../b"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "move",
+                  "../a",
+                  "../b"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeMove force",
+          "input": {
+            "method": "worktreeMove",
+            "args": [
+              "../a",
+              "../b"
+            ],
+            "options": {
+              "force": true
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "move",
+                  "--force",
+                  "../a",
+                  "../b"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeMove with a path that starts with -",
+          "input": {
+            "method": "worktreeMove",
+            "args": [
+              "../a",
+              "-b"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "worktreeLock",
+          "input": {
+            "method": "worktreeLock",
+            "args": [
+              "../wt"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "lock",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeLock with a reason",
+          "input": {
+            "method": "worktreeLock",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "reason": "on a USB stick"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "lock",
+                  "--reason=on a USB stick",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeLock a reason that starts with -",
+          "input": {
+            "method": "worktreeLock",
+            "args": [
+              "../wt"
+            ],
+            "options": {
+              "reason": "-x"
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "lock",
+                  "--reason=-x",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeLock with a path that starts with -",
+          "input": {
+            "method": "worktreeLock",
+            "args": [
+              "-x"
+            ]
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "worktreeUnlock",
+          "input": {
+            "method": "worktreeUnlock",
+            "args": [
+              "../wt"
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "unlock",
+                  "../wt"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "worktreeUnlock fails",
+          "input": {
+            "method": "worktreeUnlock",
+            "args": [
+              "../wt"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: '../wt' is not locked\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "unlock",
+                  "../wt"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: '../wt' is not locked"
+            }
+          }
+        },
+        {
+          "name": "worktreePrune",
+          "input": {
+            "method": "worktreePrune",
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "Removing worktrees/gone: gitdir file points to non-existent location\nRemoving worktrees/old: not a valid directory\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": [
+              {
+                "name": "gone",
+                "reason": "gitdir file points to non-existent location"
+              },
+              {
+                "name": "old",
+                "reason": "not a valid directory"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worktreePrune dry run with an expiry",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "dryRun": true,
+              "expire": "3.days.ago"
+            },
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "Removing worktrees/x: gitdir file points to non-existent location\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose",
+                  "--dry-run",
+                  "--expire=3.days.ago"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": [
+              {
+                "name": "x",
+                "reason": "gitdir file points to non-existent location"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worktreePrune nothing",
+          "input": {
+            "method": "worktreePrune",
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": []
+          }
+        },
+        {
+          "name": "worktreePrune skips a line it cannot read",
+          "input": {
+            "method": "worktreePrune",
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "warning: something\nRemoving worktrees/x: reason\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": [
+              {
+                "name": "x",
+                "reason": "reason"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worktreePrune strict fails on a line it cannot read",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "strict": true
+            },
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "warning: something\nRemoving worktrees/x: reason\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "warning: something",
+              "unreadable": "warning: something"
+            }
+          }
+        },
+        {
+          "name": "worktreePrune strict passes a clean answer",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "strict": true
+            },
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "Removing worktrees/x: reason\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": [
+              {
+                "name": "x",
+                "reason": "reason"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worktreePrune reads git 2.34 stdout",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "strict": true
+            },
+            "replies": [
+              {
+                "stdout": "Removing worktrees/old: not a valid directory\n",
+                "stderr": "Removing worktrees/new: reason\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": [
+              {
+                "name": "old",
+                "reason": "not a valid directory"
+              },
+              {
+                "name": "new",
+                "reason": "reason"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worktreePrune strict names an unreadable stdout line",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "strict": true
+            },
+            "replies": [
+              {
+                "stdout": "Removing worktrees/x: reason\nhello\r\n",
+                "stderr": "warning: later\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "warning: later",
+              "unreadable": "hello"
+            }
+          }
+        },
+        {
+          "name": "worktreePrune strict names an unreadable line under a prune line",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "strict": true
+            },
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "Removing worktrees/x: reason\n  \nwarning: something\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "Removing worktrees/x: reason",
+              "unreadable": "warning: something"
+            }
+          }
+        },
+        {
+          "name": "worktreePrune a CRLF answer",
+          "input": {
+            "method": "worktreePrune",
+            "replies": [
+              {
+                "stdout": "",
+                "stderr": "Removing worktrees/x: reason\r\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "prune",
+                  "--verbose"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": [
+              {
+                "name": "x",
+                "reason": "reason"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worktreePrune with a expire that starts with -",
+          "input": {
+            "method": "worktreePrune",
+            "options": {
+              "expire": "-x"
+            }
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "worktreeCreate makes a new branch",
+          "input": {
+            "method": "worktreeCreate",
+            "args": [
+              "wts",
+              "feature",
+              "one"
+            ],
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)",
+                  "feature"
+                ]
+              },
+              {
+                "argv": [
+                  "worktree",
+                  "add",
+                  "-b",
+                  "feature",
+                  "<root>/wts/one"
+                ]
+              }
+            ],
+            "returns": "<root>/wts/one"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeCreate checks out an existing branch",
+          "input": {
+            "method": "worktreeCreate",
+            "args": [
+              "wts",
+              "feature",
+              "one"
+            ],
+            "replies": [
+              {
+                "stdout": "feature\n"
+              }
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)",
+                  "feature"
+                ]
+              },
+              {
+                "argv": [
+                  "worktree",
+                  "add",
+                  "<root>/wts/one",
+                  "feature"
+                ]
+              }
+            ],
+            "returns": "<root>/wts/one"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeCreate with a hooks path",
+          "input": {
+            "method": "worktreeCreate",
+            "args": [
+              "wts",
+              "feature",
+              "one"
+            ],
+            "options": {
+              "hooksPath": "/dev/null"
+            },
+            "replies": [
+              {
+                "stdout": ""
+              }
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "branch",
+                  "--list",
+                  "--format=%(refname:lstrip=2)",
+                  "feature"
+                ]
+              },
+              {
+                "argv": [
+                  "-c",
+                  "core.hooksPath=/dev/null",
+                  "worktree",
+                  "add",
+                  "-b",
+                  "feature",
+                  "<root>/wts/one"
+                ]
+              }
+            ],
+            "returns": "<root>/wts/one"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeCreate an existing folder runs nothing",
+          "input": {
+            "method": "worktreeCreate",
+            "args": [
+              "wts",
+              "feature",
+              "one"
+            ],
+            "fs": {
+              "dirs": [
+                "wts/one"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [],
+            "returns": "<root>/wts/one"
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeCreate refuses an id with a slash",
+          "input": {
+            "method": "worktreeCreate",
+            "args": [
+              "wts",
+              "feature",
+              "a/b"
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeCreate refuses an id of ..",
+          "input": {
+            "method": "worktreeCreate",
+            "args": [
+              "wts",
+              "feature",
+              ".."
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeCreate refuses an empty id",
+          "input": {
+            "method": "worktreeCreate",
+            "args": [
+              "wts",
+              "feature",
+              ""
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeCreate refuses a branch that starts with -",
+          "input": {
+            "method": "worktreeCreate",
+            "args": [
+              "wts",
+              "-x",
+              "one"
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [],
+            "fails": {
+              "kind": "refused"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "stdout": "<root>/wt\n"
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              }
+            ],
+            "returns": true
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy on a bound client asks without the binding",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "stdout": "<root>/wt\n"
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ],
+            "client": {
+              "gitDir": "/srv/repo.git",
+              "workTree": "/srv/tree"
+            },
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              }
+            ],
+            "returns": true
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy on a client whose env picks a repository asks without it",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "stdout": "<root>/wt\n"
+              },
+              {
+                "stdout": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+              }
+            ],
+            "client": {
+              "env": {
+                "GIT_DIR": "/srv/repo.git",
+                "GIT_WORK_TREE": "/srv/tree",
+                "KEEP": "yes"
+              }
+            },
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null,
+                  "KEEP": "yes"
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null,
+                  "KEEP": "yes"
+                }
+              }
+            ],
+            "returns": true
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy of a missing folder runs nothing",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [],
+            "returns": false
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy of a folder in another checkout",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "stdout": "<root>\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              }
+            ],
+            "returns": false
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy outside a repository",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              }
+            ],
+            "returns": false
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy with no history",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "stdout": "<root>/wt\n"
+              },
+              {
+                "exitCode": 1,
+                "stderr": ""
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              }
+            ],
+            "returns": false
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeIsHealthy with an unreadable HEAD",
+          "input": {
+            "method": "worktreeIsHealthy",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "stdout": "<root>/wt\n"
+              },
+              {
+                "exitCode": 128,
+                "stderr": "fatal: bad object HEAD\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "rev-parse",
+                  "--show-toplevel"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              },
+              {
+                "argv": [
+                  "rev-parse",
+                  "--verify",
+                  "--quiet",
+                  "HEAD"
+                ],
+                "cwd": "<root>/wt",
+                "env": {
+                  "GIT_ALTERNATE_OBJECT_DIRECTORIES": null,
+                  "GIT_CEILING_DIRECTORIES": null,
+                  "GIT_COMMON_DIR": null,
+                  "GIT_DIR": null,
+                  "GIT_INDEX_FILE": null,
+                  "GIT_OBJECT_DIRECTORY": null,
+                  "GIT_WORK_TREE": null
+                }
+              }
+            ],
+            "returns": false
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeDiscard",
+          "input": {
+            "method": "worktreeDiscard",
+            "args": [
+              "wt"
+            ],
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "remove",
+                  "--force",
+                  "wt"
+                ]
+              }
+            ],
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeDiscard of a missing folder runs nothing",
+          "input": {
+            "method": "worktreeDiscard",
+            "args": [
+              "wt"
+            ],
+            "fs": {}
+          },
+          "expect": {
+            "calls": [],
+            "returns": null
+          },
+          "platforms": [
+            "unix"
+          ]
+        },
+        {
+          "name": "worktreeDiscard fails",
+          "input": {
+            "method": "worktreeDiscard",
+            "args": [
+              "wt"
+            ],
+            "replies": [
+              {
+                "exitCode": 128,
+                "stderr": "fatal: '<root>/wt' is not a working tree\n"
+              }
+            ],
+            "fs": {
+              "dirs": [
+                "wt"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "worktree",
+                  "remove",
+                  "--force",
+                  "wt"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: '<root>/wt' is not a working tree"
+            }
+          },
+          "platforms": [
+            "unix"
+          ]
+        }
+      ]
+    }
+  }
+}

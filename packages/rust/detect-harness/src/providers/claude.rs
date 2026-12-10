@@ -35,12 +35,16 @@
 //!
 //! `CLAUDE_CONFIG_DIR` moves the user folder.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
-use std::sync::OnceLock;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
-use regex::Regex;
 use serde_json::Value;
+use typed_git::{
+    CommonDirSource, DotGitKind, GitDirsFs, InvalidGitLink, ResolveGitDirsOptions, resolve_git_dirs,
+};
 
 use crate::contract::{JsonRead, ProviderContext, ProviderResult, TextRead};
 use crate::harnesses::BuiltinHarness;
@@ -71,25 +75,54 @@ fn same_path(ctx: &ProviderContext, a: &str, b: &str) -> bool {
         .is_some_and(|ra| Some(ra) == ctx.realpath(b))
 }
 
+/// Reads through the detection context, so project mode's limits hold. A
+/// file that cannot be read is an error, which `main_checkout_of` answers as
+/// `None`, as it does a missing one.
+struct ContextFs<'a>(&'a ProviderContext);
+
+fn as_str(p: &Path) -> Cow<'_, str> {
+    p.to_string_lossy()
+}
+
+impl GitDirsFs for ContextFs<'_> {
+    fn read_text(&self, p: &Path) -> io::Result<Option<String>> {
+        match self.0.read_text(&as_str(p)) {
+            TextRead::Parsed(text) => Ok(Some(text)),
+            TextRead::Absent => Ok(None),
+            TextRead::Error(error) => Err(io::Error::other(error)),
+        }
+    }
+
+    fn is_directory(&self, p: &Path) -> io::Result<bool> {
+        Ok(self.0.is_directory(&as_str(p)))
+    }
+
+    fn exists(&self, p: &Path) -> io::Result<bool> {
+        Ok(self.0.exists(&as_str(p)))
+    }
+
+    fn realpath(&self, p: &Path) -> io::Result<Option<PathBuf>> {
+        Ok(self.0.realpath(&as_str(p)).map(PathBuf::from))
+    }
+}
+
 /// The main checkout, when `root` is a linked git worktree, else `None`. Read
 /// from the `.git` file (`gitdir: <main>/.git/worktrees/<name>`) and that
-/// folder's `commondir`, without running git.
+/// folder's `commondir`, through the context's reads, by typed-git's
+/// `resolve_git_dirs`, without running git. A file that cannot be read gives
+/// `None`, as a missing one does.
 fn main_checkout_of(ctx: &ProviderContext, root: &str) -> Option<String> {
-    static GITDIR: OnceLock<Regex> = OnceLock::new();
-    let TextRead::Parsed(dot_git) = ctx.read_text(&path::join(root, &[".git"])) else {
+    let fs = ContextFs(ctx);
+    let opts = ResolveGitDirsOptions::new()
+        .fs(&fs)
+        .invalid(InvalidGitLink::None);
+    let dirs = resolve_git_dirs(root, &opts).ok()??;
+    if dirs.dot_git_kind != DotGitKind::File || dirs.common_dir_source != CommonDirSource::Commondir
+    {
         return None;
-    };
-    // JavaScript's `m` flag: `$` also ends a line before `\r`.
-    let re = GITDIR.get_or_init(|| {
-        Regex::new(r"(?mR)^gitdir:\s*([^\n\r]+?)\s*$").expect("the pattern compiles")
-    });
-    let gitdir = re.captures(&dot_git)?.get(1)?.as_str().to_owned();
-    let worktree_dir = path::resolve_from(root, &gitdir);
-    let TextRead::Parsed(common) = ctx.read_text(&path::join(&worktree_dir, &["commondir"])) else {
-        return None;
-    };
-    let common_dir = path::resolve_from(&worktree_dir, common.trim());
-    (path::basename(&common_dir) == ".git").then(|| path::dirname(&common_dir))
+    }
+    dirs.main_checkout
+        .map(|main| main.to_string_lossy().into_owned())
 }
 
 fn marketplace_of(

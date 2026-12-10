@@ -48,7 +48,7 @@
     "CONTRIBUTING.md"
   ],
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -65,6 +65,7 @@
   "dependencies": {
     "@arethetypeswrong/cli": "catalog:",
     "@osdlc/command-seam": "workspace:^",
+    "@osdlc/typed-git": "workspace:^",
     "publint": "catalog:",
     "semver": "catalog:",
     "smol-toml": "catalog:"
