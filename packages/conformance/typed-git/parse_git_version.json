@@ -1,0 +1,143 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "parse_git_version": {
+      "description": "`parseGitVersion(output)`: a `git --version` answer read into its numbers and text, or null.",
+      "cases": [
+        {
+          "name": "\"git version 2.50.1\"",
+          "input": {
+            "output": "git version 2.50.1"
+          },
+          "expect": {
+            "major": 2,
+            "minor": 50,
+            "patch": 1,
+            "text": "2.50.1"
+          }
+        },
+        {
+          "name": "\"git version 2.39.3 (Apple Git-146)\"",
+          "input": {
+            "output": "git version 2.39.3 (Apple Git-146)"
+          },
+          "expect": {
+            "major": 2,
+            "minor": 39,
+            "patch": 3,
+            "text": "2.39.3 (Apple Git-146)"
+          }
+        },
+        {
+          "name": "\"git version 2.45.1.windows.1\"",
+          "input": {
+            "output": "git version 2.45.1.windows.1"
+          },
+          "expect": {
+            "major": 2,
+            "minor": 45,
+            "patch": 1,
+            "text": "2.45.1.windows.1"
+          }
+        },
+        {
+          "name": "\"git version 2.34\"",
+          "input": {
+            "output": "git version 2.34"
+          },
+          "expect": {
+            "major": 2,
+            "minor": 34,
+            "patch": 0,
+            "text": "2.34"
+          }
+        },
+        {
+          "name": "\"git version 2.55.0\\n\"",
+          "input": {
+            "output": "git version 2.55.0\n"
+          },
+          "expect": {
+            "major": 2,
+            "minor": 55,
+            "patch": 0,
+            "text": "2.55.0"
+          }
+        },
+        {
+          "name": "\"  git version 2.40.0  \\nmore\\n\"",
+          "input": {
+            "output": "  git version 2.40.0  \nmore\n"
+          },
+          "expect": {
+            "major": 2,
+            "minor": 40,
+            "patch": 0,
+            "text": "2.40.0"
+          }
+        },
+        {
+          "name": "\"git version 2.40.0\\r\\n\"",
+          "input": {
+            "output": "git version 2.40.0\r\n"
+          },
+          "expect": {
+            "major": 2,
+            "minor": 40,
+            "patch": 0,
+            "text": "2.40.0"
+          }
+        },
+        {
+          "name": "\"git version 3.0.0-rc1\"",
+          "input": {
+            "output": "git version 3.0.0-rc1"
+          },
+          "expect": {
+            "major": 3,
+            "minor": 0,
+            "patch": 0,
+            "text": "3.0.0-rc1"
+          }
+        },
+        {
+          "name": "\"git version 2\"",
+          "input": {
+            "output": "git version 2"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"version 2.50.1\"",
+          "input": {
+            "output": "version 2.50.1"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"git  version 2.50.1\"",
+          "input": {
+            "output": "git  version 2.50.1"
+          },
+          "expect": null
+        },
+        {
+          "name": "\"\"",
+          "input": {
+            "output": ""
+          },
+          "expect": null
+        },
+        {
+          "name": "\"git version abc\"",
+          "input": {
+            "output": "git version abc"
+          },
+          "expect": null
+        }
+      ]
+    }
+  }
+}

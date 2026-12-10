@@ -1,0 +1,815 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "parse_status_v2": {
+      "description": "`parseStatusV2(stdout)`: `git status --porcelain=v2 --branch -z` read into a report (TypeScript's entry shape), or null for output it cannot read.",
+      "cases": [
+        {
+          "name": "a clean branch with an upstream",
+          "input": {
+            "stdout": "# branch.oid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000# branch.head main\u0000# branch.upstream origin/main\u0000# branch.ab +2 -1\u0000"
+          },
+          "expect": {
+            "branch": "main",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "upstream": "origin/main",
+            "ahead": 2,
+            "behind": 1,
+            "entries": []
+          }
+        },
+        {
+          "name": "an unborn branch",
+          "input": {
+            "stdout": "# branch.oid (initial)\u0000# branch.head main\u0000"
+          },
+          "expect": {
+            "branch": "main",
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": []
+          }
+        },
+        {
+          "name": "a detached head",
+          "input": {
+            "stdout": "# branch.oid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000# branch.head (detached)\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": []
+          }
+        },
+        {
+          "name": "an ordinary change",
+          "input": {
+            "stdout": "1 .M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa a.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": "a.txt",
+                "from": null,
+                "x": ".",
+                "y": "M",
+                "staged": false,
+                "unstaged": true,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a staged add",
+          "input": {
+            "stdout": "1 A. N... 000000 100644 100644 0000000000000000000000000000000000000000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa new file.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": "new file.txt",
+                "from": null,
+                "x": "A",
+                "y": ".",
+                "staged": true,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "both staged and unstaged",
+          "input": {
+            "stdout": "1 MM N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb both.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": "both.txt",
+                "from": null,
+                "x": "M",
+                "y": "M",
+                "staged": true,
+                "unstaged": true,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a type change",
+          "input": {
+            "stdout": "1 T. N... 100644 120000 120000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb link\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": "link",
+                "from": null,
+                "x": "T",
+                "y": ".",
+                "staged": true,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a rename",
+          "input": {
+            "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R100 new.txt\u0000old.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "renamed",
+                "path": "new.txt",
+                "from": "old.txt",
+                "x": "R",
+                "y": ".",
+                "staged": true,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": false,
+                "score": "R100",
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a copy with a score",
+          "input": {
+            "stdout": "2 C. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa C75 copy.txt\u0000orig.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "renamed",
+                "path": "copy.txt",
+                "from": "orig.txt",
+                "x": "C",
+                "y": ".",
+                "staged": true,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": false,
+                "score": "C75",
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "an unmerged path",
+          "input": {
+            "stdout": "u UU N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc conflict.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "unmerged",
+                "path": "conflict.txt",
+                "from": null,
+                "x": "U",
+                "y": "U",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "each conflict code",
+          "input": {
+            "stdout": "u DD N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc c0.txt\u0000u AU N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc c1.txt\u0000u UD N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc c2.txt\u0000u UA N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc c3.txt\u0000u DU N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc c4.txt\u0000u AA N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc c5.txt\u0000u UU N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc c6.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "unmerged",
+                "path": "c0.txt",
+                "from": null,
+                "x": "D",
+                "y": "D",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "unmerged",
+                "path": "c1.txt",
+                "from": null,
+                "x": "A",
+                "y": "U",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "unmerged",
+                "path": "c2.txt",
+                "from": null,
+                "x": "U",
+                "y": "D",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "unmerged",
+                "path": "c3.txt",
+                "from": null,
+                "x": "U",
+                "y": "A",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "unmerged",
+                "path": "c4.txt",
+                "from": null,
+                "x": "D",
+                "y": "U",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "unmerged",
+                "path": "c5.txt",
+                "from": null,
+                "x": "A",
+                "y": "A",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "unmerged",
+                "path": "c6.txt",
+                "from": null,
+                "x": "U",
+                "y": "U",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "untracked and ignored",
+          "input": {
+            "stdout": "? new.txt\u0000! build/\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "untracked",
+                "path": "new.txt",
+                "from": null,
+                "x": "?",
+                "y": "?",
+                "staged": false,
+                "unstaged": false,
+                "untracked": true,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "ignored",
+                "path": "build/",
+                "from": null,
+                "x": "!",
+                "y": "!",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a submodule with every flag",
+          "input": {
+            "stdout": "1 .M SCMU 160000 160000 160000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa sub\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": "sub",
+                "from": null,
+                "x": ".",
+                "y": "M",
+                "staged": false,
+                "unstaged": true,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": {
+                  "commitChanged": true,
+                  "modified": true,
+                  "untracked": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "a submodule with a changed commit only",
+          "input": {
+            "stdout": "1 .M SC.. 160000 160000 160000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa sub\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": "sub",
+                "from": null,
+                "x": ".",
+                "y": "M",
+                "staged": false,
+                "unstaged": true,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": {
+                  "commitChanged": true,
+                  "modified": false,
+                  "untracked": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "a path with spaces at both ends",
+          "input": {
+            "stdout": "1 .M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  spaced \u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": " spaced ",
+                "from": null,
+                "x": ".",
+                "y": "M",
+                "staged": false,
+                "unstaged": true,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a path with a newline",
+          "input": {
+            "stdout": "1 .M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa line\nbreak\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": "line\nbreak",
+                "from": null,
+                "x": ".",
+                "y": "M",
+                "staged": false,
+                "unstaged": true,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a path with CR",
+          "input": {
+            "stdout": "1 .M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa cr\r\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "changed",
+                "path": "cr\r",
+                "from": null,
+                "x": ".",
+                "y": "M",
+                "staged": false,
+                "unstaged": true,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a rename whose new name has a space",
+          "input": {
+            "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R87 a b.txt\u0000a.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "renamed",
+                "path": "a b.txt",
+                "from": "a.txt",
+                "x": "R",
+                "y": ".",
+                "staged": true,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": false,
+                "score": "R87",
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a rename with a score of 0",
+          "input": {
+            "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R0 new.txt\u0000old.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "renamed",
+                "path": "new.txt",
+                "from": "old.txt",
+                "x": "R",
+                "y": ".",
+                "staged": true,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": false,
+                "score": "R0",
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "a rename with a score over 100",
+          "input": {
+            "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R101 new.txt\u0000old.txt\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "a rename with a zero-padded score",
+          "input": {
+            "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R087 new.txt\u0000old.txt\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "a header with no value",
+          "input": {
+            "stdout": "# branch.head\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": []
+          }
+        },
+        {
+          "name": "an unknown header",
+          "input": {
+            "stdout": "# stash 3\u0000# branch.oid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": []
+          }
+        },
+        {
+          "name": "an unreadable branch.ab",
+          "input": {
+            "stdout": "# branch.ab 2 1\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": []
+          }
+        },
+        {
+          "name": "an unknown record type is skipped",
+          "input": {
+            "stdout": "x something\u0000? kept.txt\u0000"
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": [
+              {
+                "kind": "untracked",
+                "path": "kept.txt",
+                "from": null,
+                "x": "?",
+                "y": "?",
+                "staged": false,
+                "unstaged": false,
+                "untracked": true,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "empty output",
+          "input": {
+            "stdout": ""
+          },
+          "expect": {
+            "branch": null,
+            "head": null,
+            "upstream": null,
+            "ahead": null,
+            "behind": null,
+            "entries": []
+          }
+        },
+        {
+          "name": "too few fields",
+          "input": {
+            "stdout": "1 .M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "an unknown XY code",
+          "input": {
+            "stdout": "1 .Z N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa a.txt\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "an XY of one letter",
+          "input": {
+            "stdout": "1 M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa a.txt\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "an unknown conflict code",
+          "input": {
+            "stdout": "u MM N... 100644 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc c.txt\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "a rename without its source",
+          "input": {
+            "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R100 new.txt\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "a rename with a bad score",
+          "input": {
+            "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa X100 new.txt\u0000old.txt\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "a rename with an empty path",
+          "input": {
+            "stdout": "2 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R100 \u0000old.txt\u0000"
+          },
+          "expect": null
+        },
+        {
+          "name": "a mix of everything",
+          "input": {
+            "stdout": "# branch.oid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000# branch.head feature\u0000# branch.upstream origin/feature\u0000# branch.ab +0 -3\u00002 R. N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa R100 b.txt\u0000a.txt\u00001 .M N... 100644 100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa c.txt\u0000u AA N... 000000 100644 100644 100644 0000000000000000000000000000000000000000 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc d.txt\u0000? e.txt\u0000"
+          },
+          "expect": {
+            "branch": "feature",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "upstream": "origin/feature",
+            "ahead": 0,
+            "behind": 3,
+            "entries": [
+              {
+                "kind": "renamed",
+                "path": "b.txt",
+                "from": "a.txt",
+                "x": "R",
+                "y": ".",
+                "staged": true,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": false,
+                "score": "R100",
+                "submodule": null
+              },
+              {
+                "kind": "changed",
+                "path": "c.txt",
+                "from": null,
+                "x": ".",
+                "y": "M",
+                "staged": false,
+                "unstaged": true,
+                "untracked": false,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "unmerged",
+                "path": "d.txt",
+                "from": null,
+                "x": "A",
+                "y": "A",
+                "staged": false,
+                "unstaged": false,
+                "untracked": false,
+                "unmerged": true,
+                "score": null,
+                "submodule": null
+              },
+              {
+                "kind": "untracked",
+                "path": "e.txt",
+                "from": null,
+                "x": "?",
+                "y": "?",
+                "staged": false,
+                "unstaged": false,
+                "untracked": true,
+                "unmerged": false,
+                "score": null,
+                "submodule": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "verb_submodules": {
+      "description": "Submodule update and sync.",
+      "cases": [
+        {
+          "name": "submoduleUpdate",
+          "input": {
+            "method": "submoduleUpdate"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "protocol.file.allow=never",
+                  "-c",
+                  "protocol.ext.allow=never",
+                  "submodule",
+                  "update",
+                  "--init",
+                  "--recursive",
+                  "--checkout"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "submoduleUpdate fails",
+          "input": {
+            "method": "submoduleUpdate",
+            "replies": [
+              {
+                "exitCode": 1,
+                "stderr": "fatal: clone of 'u' into submodule path 'x' failed\n"
+              }
+            ]
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "-c",
+                  "protocol.file.allow=never",
+                  "-c",
+                  "protocol.ext.allow=never",
+                  "submodule",
+                  "update",
+                  "--init",
+                  "--recursive",
+                  "--checkout"
+                ]
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "fatal: clone of 'u' into submodule path 'x' failed"
+            }
+          }
+        },
+        {
+          "name": "submoduleSync",
+          "input": {
+            "method": "submoduleSync"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "submodule",
+                  "sync"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "submoduleSync with every option",
+          "input": {
+            "method": "submoduleSync",
+            "options": {
+              "recursive": true,
+              "quiet": true,
+              "paths": [
+                "libs/a",
+                "libs/b"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "submodule",
+                  "sync",
+                  "--recursive",
+                  "--quiet",
+                  "--",
+                  "libs/a",
+                  "libs/b"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        },
+        {
+          "name": "submoduleSync with a path that starts with -",
+          "input": {
+            "method": "submoduleSync",
+            "options": {
+              "paths": [
+                "-x"
+              ]
+            }
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "submodule",
+                  "sync",
+                  "--",
+                  "-x"
+                ]
+              }
+            ],
+            "returns": null
+          }
+        }
+      ]
+    }
+  }
+}

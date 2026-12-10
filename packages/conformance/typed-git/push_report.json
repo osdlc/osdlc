@@ -1,0 +1,1242 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "push_report": {
+      "description": "The `push` report read from `git push --porcelain` answers recorded from real gits (`tests/fixtures/push/` in the TypeScript package, written by `record-push.mjs`): the case runs `push(\"origin\", \"HEAD:refs/heads/main\")` and the recorded answer is its one reply.",
+      "cases": [
+        {
+          "name": "git 2.47.3: up-to-date",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n=\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/main\t[up to date]\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/main",
+                  "summary": "[up to date]",
+                  "rawReason": null,
+                  "flag": "="
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: fast-forward",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n \t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/heads/main\t0306c44..7326f7e\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/heads/main",
+                  "summary": "0306c44..7326f7e",
+                  "rawReason": null,
+                  "flag": " "
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: non-fast-forward",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/main\t[rejected] (non-fast-forward)\nDone\n",
+            "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because the tip of your current branch is behind\nhint: its remote counterpart. If you want to integrate the remote changes,\nhint: use 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/main",
+                  "summary": "[rejected]",
+                  "rawReason": "non-fast-forward",
+                  "flag": "!",
+                  "rejection": "non-fast-forward",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because the tip of your current branch is behind\nhint: its remote counterpart. If you want to integrate the remote changes,\nhint: use 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: stale-lease",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\tc73054e94efc8c3303d34444129c04cbe3cec0a2:refs/heads/main\t[rejected] (stale info)\nDone\n",
+            "stderr": "error: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "c73054e94efc8c3303d34444129c04cbe3cec0a2",
+                  "dst": "refs/heads/main",
+                  "summary": "[rejected]",
+                  "rawReason": "stale info",
+                  "flag": "!",
+                  "rejection": "stale",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: forced-with-lease",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n+\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/main\t7326f7e...0306c44 (forced update)\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/main",
+                  "summary": "7326f7e...0306c44",
+                  "rawReason": "forced update",
+                  "flag": "+"
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: new-branch",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n*\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/created\t[new branch]\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/created",
+                  "summary": "[new branch]",
+                  "rawReason": null,
+                  "flag": "*"
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: deleted",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n-\t:refs/heads/created\t[deleted]\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "",
+                  "dst": "refs/heads/created",
+                  "summary": "[deleted]",
+                  "rawReason": null,
+                  "flag": "-"
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: tag-already-exists",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/tags/v1\t[rejected] (already exists)\nDone\n",
+            "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because the tag already exists in the remote.\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/tags/v1",
+                  "summary": "[rejected]",
+                  "rawReason": "already exists",
+                  "flag": "!",
+                  "rejection": "tag-exists",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because the tag already exists in the remote.\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: ref-conflict",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/x\t[remote rejected] (failed to update ref)\nDone\n",
+            "stderr": "remote: error: cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/x",
+                  "summary": "[remote rejected]",
+                  "rawReason": "failed to update ref",
+                  "flag": "!",
+                  "rejection": "ref-conflict",
+                  "detail": "cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'"
+                }
+              ],
+              "stderr": "remote: error: cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: lease-race-moved",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/heads/race\t[remote rejected] (failed to update ref)\nDone\n",
+            "stderr": "remote: error: cannot lock ref 'refs/heads/race': is at c73054e94efc8c3303d34444129c04cbe3cec0a2 but expected 0306c4455266b7b540505041bf4640a25e70175e\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/heads/race",
+                  "summary": "[remote rejected]",
+                  "rawReason": "failed to update ref",
+                  "flag": "!",
+                  "rejection": "lock-failed",
+                  "detail": "cannot lock ref 'refs/heads/race': is at c73054e94efc8c3303d34444129c04cbe3cec0a2 but expected 0306c4455266b7b540505041bf4640a25e70175e"
+                }
+              ],
+              "stderr": "remote: error: cannot lock ref 'refs/heads/race': is at c73054e94efc8c3303d34444129c04cbe3cec0a2 but expected 0306c4455266b7b540505041bf4640a25e70175e\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: lease-race-created",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/heads/fresh\t[remote rejected] (failed to update ref)\nDone\n",
+            "stderr": "remote: error: cannot lock ref 'refs/heads/fresh': reference already exists\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/heads/fresh",
+                  "summary": "[remote rejected]",
+                  "rawReason": "failed to update ref",
+                  "flag": "!",
+                  "rejection": "already-exists",
+                  "detail": "cannot lock ref 'refs/heads/fresh': reference already exists"
+                }
+              ],
+              "stderr": "remote: error: cannot lock ref 'refs/heads/fresh': reference already exists\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: pre-receive-declined",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/hooked\t[remote rejected] (pre-receive hook declined)\nDone\n",
+            "stderr": "remote: declined by policy\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/hooked",
+                  "summary": "[remote rejected]",
+                  "rawReason": "pre-receive hook declined",
+                  "flag": "!",
+                  "rejection": "hook-declined",
+                  "detail": null
+                }
+              ],
+              "stderr": "remote: declined by policy\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: update-hook-declined",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/hooked\t[remote rejected] (hook declined)\nDone\n",
+            "stderr": "remote: error: hook declined to update refs/heads/hooked\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/hooked",
+                  "summary": "[remote rejected]",
+                  "rawReason": "hook declined",
+                  "flag": "!",
+                  "rejection": "hook-declined",
+                  "detail": null
+                }
+              ],
+              "stderr": "remote: error: hook declined to update refs/heads/hooked\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: mixed",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n*\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/mixed\t[new branch]\n!\t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/heads/holder\t[rejected] (non-fast-forward)\nDone\n",
+            "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because a pushed branch tip is behind its remote\nhint: counterpart. If you want to integrate the remote changes, use 'git pull'\nhint: before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/mixed",
+                  "summary": "[new branch]",
+                  "rawReason": null,
+                  "flag": "*"
+                },
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/heads/holder",
+                  "summary": "[rejected]",
+                  "rawReason": "non-fast-forward",
+                  "flag": "!",
+                  "rejection": "non-fast-forward",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because a pushed branch tip is behind its remote\nhint: counterpart. If you want to integrate the remote changes, use 'git pull'\nhint: before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: atomic",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/atomic\t[remote rejected] (atomic transaction failed)\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/x\t[remote rejected] (atomic transaction failed)\nDone\n",
+            "stderr": "remote: error: cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/atomic",
+                  "summary": "[remote rejected]",
+                  "rawReason": "atomic transaction failed",
+                  "flag": "!",
+                  "rejection": "atomic-failed",
+                  "detail": null
+                },
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/x",
+                  "summary": "[remote rejected]",
+                  "rawReason": "atomic transaction failed",
+                  "flag": "!",
+                  "rejection": "atomic-failed",
+                  "detail": "cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'"
+                }
+              ],
+              "stderr": "remote: error: cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: src-refspec-matches-nothing",
+          "input": {
+            "exitCode": 1,
+            "stdout": "",
+            "stderr": "error: src refspec refs/heads/no-such-branch does not match any\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: src refspec refs/heads/no-such-branch does not match any"
+            }
+          }
+        },
+        {
+          "name": "git 2.47.3: no-such-remote",
+          "input": {
+            "exitCode": 128,
+            "stdout": "",
+            "stderr": "fatal: 'no-such-remote' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "no-remote",
+              "message": "The remote 'no-such-remote' does not exist or is not a git repository."
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: up-to-date",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n=\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/main\t[up to date]\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/main",
+                  "summary": "[up to date]",
+                  "rawReason": null,
+                  "flag": "="
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: fast-forward",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n \t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/heads/main\t0306c44..7326f7e\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/heads/main",
+                  "summary": "0306c44..7326f7e",
+                  "rawReason": null,
+                  "flag": " "
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: non-fast-forward",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/main\t[rejected] (non-fast-forward)\nDone\n",
+            "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because the tip of your current branch is behind\nhint: its remote counterpart. If you want to integrate the remote changes,\nhint: use 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/main",
+                  "summary": "[rejected]",
+                  "rawReason": "non-fast-forward",
+                  "flag": "!",
+                  "rejection": "non-fast-forward",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because the tip of your current branch is behind\nhint: its remote counterpart. If you want to integrate the remote changes,\nhint: use 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: stale-lease",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\tc73054e94efc8c3303d34444129c04cbe3cec0a2:refs/heads/main\t[rejected] (stale info)\nDone\n",
+            "stderr": "error: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "c73054e94efc8c3303d34444129c04cbe3cec0a2",
+                  "dst": "refs/heads/main",
+                  "summary": "[rejected]",
+                  "rawReason": "stale info",
+                  "flag": "!",
+                  "rejection": "stale",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: forced-with-lease",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n+\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/main\t7326f7e...0306c44 (forced update)\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/main",
+                  "summary": "7326f7e...0306c44",
+                  "rawReason": "forced update",
+                  "flag": "+"
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: new-branch",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n*\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/created\t[new branch]\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/created",
+                  "summary": "[new branch]",
+                  "rawReason": null,
+                  "flag": "*"
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: deleted",
+          "input": {
+            "exitCode": 0,
+            "stdout": "To <root>/remote.git\n-\t:refs/heads/created\t[deleted]\nDone\n",
+            "stderr": ""
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "",
+                  "dst": "refs/heads/created",
+                  "summary": "[deleted]",
+                  "rawReason": null,
+                  "flag": "-"
+                }
+              ],
+              "stderr": ""
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: tag-already-exists",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/tags/v1\t[rejected] (already exists)\nDone\n",
+            "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because the tag already exists in the remote.\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/tags/v1",
+                  "summary": "[rejected]",
+                  "rawReason": "already exists",
+                  "flag": "!",
+                  "rejection": "tag-exists",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because the tag already exists in the remote.\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: ref-conflict",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/x\t[remote rejected] (refname conflict)\nDone\n",
+            "stderr": "remote: error: cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/x",
+                  "summary": "[remote rejected]",
+                  "rawReason": "refname conflict",
+                  "flag": "!",
+                  "rejection": "ref-conflict",
+                  "detail": "cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'"
+                }
+              ],
+              "stderr": "remote: error: cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: lease-race-moved",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/heads/race\t[remote rejected] (incorrect old value provided)\nDone\n",
+            "stderr": "remote: error: cannot lock ref 'refs/heads/race': is at c73054e94efc8c3303d34444129c04cbe3cec0a2 but expected 0306c4455266b7b540505041bf4640a25e70175e\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/heads/race",
+                  "summary": "[remote rejected]",
+                  "rawReason": "incorrect old value provided",
+                  "flag": "!",
+                  "rejection": "lock-failed",
+                  "detail": "cannot lock ref 'refs/heads/race': is at c73054e94efc8c3303d34444129c04cbe3cec0a2 but expected 0306c4455266b7b540505041bf4640a25e70175e"
+                }
+              ],
+              "stderr": "remote: error: cannot lock ref 'refs/heads/race': is at c73054e94efc8c3303d34444129c04cbe3cec0a2 but expected 0306c4455266b7b540505041bf4640a25e70175e\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: lease-race-created",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/heads/fresh\t[remote rejected] (reference already exists)\nDone\n",
+            "stderr": "remote: error: cannot lock ref 'refs/heads/fresh': reference already exists\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/heads/fresh",
+                  "summary": "[remote rejected]",
+                  "rawReason": "reference already exists",
+                  "flag": "!",
+                  "rejection": "already-exists",
+                  "detail": "cannot lock ref 'refs/heads/fresh': reference already exists"
+                }
+              ],
+              "stderr": "remote: error: cannot lock ref 'refs/heads/fresh': reference already exists\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: pre-receive-declined",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/hooked\t[remote rejected] (pre-receive hook declined)\nDone\n",
+            "stderr": "remote: declined by policy\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/hooked",
+                  "summary": "[remote rejected]",
+                  "rawReason": "pre-receive hook declined",
+                  "flag": "!",
+                  "rejection": "hook-declined",
+                  "detail": null
+                }
+              ],
+              "stderr": "remote: declined by policy\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: update-hook-declined",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/hooked\t[remote rejected] (hook declined)\nDone\n",
+            "stderr": "remote: error: hook declined to update refs/heads/hooked\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/hooked",
+                  "summary": "[remote rejected]",
+                  "rawReason": "hook declined",
+                  "flag": "!",
+                  "rejection": "hook-declined",
+                  "detail": null
+                }
+              ],
+              "stderr": "remote: error: hook declined to update refs/heads/hooked\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: mixed",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n*\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/mixed\t[new branch]\n!\t7326f7e5f885d6424b32fbfa857e3150b26a8bfd:refs/heads/holder\t[rejected] (non-fast-forward)\nDone\n",
+            "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because a pushed branch tip is behind its remote\nhint: counterpart. If you want to integrate the remote changes, use 'git pull'\nhint: before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/mixed",
+                  "summary": "[new branch]",
+                  "rawReason": null,
+                  "flag": "*"
+                },
+                {
+                  "src": "7326f7e5f885d6424b32fbfa857e3150b26a8bfd",
+                  "dst": "refs/heads/holder",
+                  "summary": "[rejected]",
+                  "rawReason": "non-fast-forward",
+                  "flag": "!",
+                  "rejection": "non-fast-forward",
+                  "detail": null
+                }
+              ],
+              "stderr": "error: failed to push some refs to '<root>/remote.git'\nhint: Updates were rejected because a pushed branch tip is behind its remote\nhint: counterpart. If you want to integrate the remote changes, use 'git pull'\nhint: before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: atomic",
+          "input": {
+            "exitCode": 1,
+            "stdout": "To <root>/remote.git\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/atomic\t[remote rejected] (atomic transaction failed)\n!\t0306c4455266b7b540505041bf4640a25e70175e:refs/heads/x\t[remote rejected] (atomic transaction failed)\nDone\n",
+            "stderr": "remote: error: cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "returns": {
+              "refs": [
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/atomic",
+                  "summary": "[remote rejected]",
+                  "rawReason": "atomic transaction failed",
+                  "flag": "!",
+                  "rejection": "atomic-failed",
+                  "detail": null
+                },
+                {
+                  "src": "0306c4455266b7b540505041bf4640a25e70175e",
+                  "dst": "refs/heads/x",
+                  "summary": "[remote rejected]",
+                  "rawReason": "atomic transaction failed",
+                  "flag": "!",
+                  "rejection": "atomic-failed",
+                  "detail": "cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'"
+                }
+              ],
+              "stderr": "remote: error: cannot lock ref 'refs/heads/x': 'refs/heads/x/child' exists; cannot create 'refs/heads/x'\nerror: failed to push some refs to '<root>/remote.git'\n"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: src-refspec-matches-nothing",
+          "input": {
+            "exitCode": 1,
+            "stdout": "",
+            "stderr": "error: src refspec refs/heads/no-such-branch does not match any\nerror: failed to push some refs to '<root>/remote.git'\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "exit",
+              "message": "error: src refspec refs/heads/no-such-branch does not match any"
+            }
+          }
+        },
+        {
+          "name": "git 2.56.0: no-such-remote",
+          "input": {
+            "exitCode": 128,
+            "stdout": "",
+            "stderr": "fatal: 'no-such-remote' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+          },
+          "expect": {
+            "calls": [
+              {
+                "argv": [
+                  "push",
+                  "--porcelain",
+                  "origin",
+                  "HEAD:refs/heads/main"
+                ],
+                "env": {
+                  "LC_ALL": "C"
+                }
+              }
+            ],
+            "fails": {
+              "kind": "no-remote",
+              "message": "The remote 'no-such-remote' does not exist or is not a git repository."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

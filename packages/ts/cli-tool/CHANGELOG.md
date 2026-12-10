@@ -1,5 +1,11 @@
 # @osdlc/cli-tool
 
+## 0.24.1
+
+### Patch Changes
+
+- 0760346: `dev install`'s usage text and the devlink README now say what the default shim directory is: `$XDG_BIN_HOME` when it is an absolute path, else `~/.local/bin`. They said `${XDG_BIN_HOME:-$HOME/.local/bin}`, which a relative `XDG_BIN_HOME` does not follow.
+
 ## 0.24.0
 
 ### Minor Changes

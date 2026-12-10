@@ -7,6 +7,8 @@
 //!   `body` is the verbatim tail after the closing fence's line terminator.
 //! - [`parse_document`] parses the body with comrak (GFM: tables, task lists,
 //!   strikethrough, autolinks, footnotes) and projects it into the section/block tree.
+//!   comrak keeps no node for a link reference definition, so the tree has no block for
+//!   one, where the TS projection has a `definition` block.
 //!   Every position is an **absolute document line** (1-based): the body is parsed
 //!   standalone and each sourcepos is shifted by the frontmatter's line count, so
 //!   findings line up with the TS engine, which parses the whole document at once.
@@ -18,14 +20,16 @@
 //!
 //! fs-free and wasm32-compatible: string in, tree out.
 
-use comrak::nodes::{AstNode, ListType, NodeValue};
+use std::borrow::Cow;
+
+use comrak::nodes::{AstNode, ListDelimType, ListType, NodeValue};
 use comrak::{Arena, Options};
 
 use crate::dialect::{extract_trailing_anchor, is_standalone_anchor};
 use crate::finding::SourcePos;
 use crate::frontmatter::yaml_to_json;
 use crate::js;
-use crate::tree::{BlockNode, DocTree, Frontmatter, ListItem, SectionNode};
+use crate::tree::{BlockNode, DocTree, Frontmatter, ListItem, ListMarker, SectionNode};
 
 // ── Frontmatter split (mirrors `splitFrontmatter` / `bodyAfterFrontmatter`) ─────────
 
@@ -128,6 +132,7 @@ pub fn parse_document(source: &str) -> DocTree {
     let root = project_body(body, line_offset, base);
     DocTree {
         frontmatter,
+        source: source.to_owned(),
         body: split.body,
         root,
     }
@@ -142,6 +147,9 @@ fn gfm_options() -> Options<'static> {
     options.extension.strikethrough = true;
     options.extension.autolink = true;
     options.extension.footnotes = true;
+    // Keep each footnote definition where it is written, as mdast does, instead of
+    // moving it to the end of the document.
+    options.parse.leave_footnote_definitions = true;
     options
 }
 
@@ -240,40 +248,187 @@ fn flatten_list_item<'a>(item: &'a AstNode<'a>) -> String {
     js::trim(&parts.join(" ")).to_string()
 }
 
-fn project_list<'a>(node: &'a AstNode<'a>, ordered: bool, cx: &Cx) -> BlockNode {
-    let items = node
+/// The width of `line[..end]`, with a tab advancing to the next multiple of 4 as
+/// CommonMark counts it.
+fn indent_width(line: &str, end: usize) -> usize {
+    line.as_bytes()[..end]
+        .iter()
+        .fold(0, |w, &b| if b == b'\t' { w + 4 - w % 4 } else { w + 1 })
+}
+
+/// `line` without the whitespace that fills its first `width` columns. A tab that
+/// reaches past `width` leaves the columns past it as spaces.
+fn strip_indent(line: &str, width: usize) -> Cow<'_, str> {
+    let bytes = line.as_bytes();
+    let (mut used, mut i) = (0, 0);
+    while used < width && i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+        used = if bytes[i] == b'\t' {
+            used + 4 - used % 4
+        } else {
+            used + 1
+        };
+        i += 1;
+    }
+    let pad = used.saturating_sub(width);
+    if pad == 0 {
+        return Cow::Borrowed(&line[i..]);
+    }
+    let mut out = String::with_capacity(pad + line.len() - i);
+    out.extend(std::iter::repeat_n(' ', pad));
+    out.push_str(&line[i..]);
+    Cow::Owned(out)
+}
+
+/// A list item's source after its marker and task checkbox (see [`ListItem::raw`]). The
+/// content column follows CommonMark: the marker, then one to four spaces; with five or
+/// more, or none before the line ends, the content starts one column past the marker.
+fn list_item_raw<'a>(item: &'a AstNode<'a>, task: bool, cx: &Cx) -> String {
+    let sp = item.data.borrow().sourcepos;
+    let start = cx.offset(sp.start.line, sp.start.column);
+    let end = (cx.range_of(item).end - cx.base).max(start);
+    let first_idx = sp.start.line.saturating_sub(1);
+    let first_line = cx.lines.get(first_idx).copied().unwrap_or("");
+    let line_start = cx
+        .starts
+        .get(first_idx)
+        .copied()
+        .unwrap_or(cx.len)
+        .min(start);
+    let bytes = first_line.as_bytes();
+
+    let mut i = start - line_start;
+    while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+        i += 1;
+    }
+    i += 1; // the bullet, or the delimiter after the number
+    let marker_end = i.min(bytes.len());
+    i = marker_end;
+    while matches!(bytes.get(i), Some(b' ' | b'\t')) {
+        i += 1;
+    }
+    let gap = indent_width(first_line, i) - indent_width(first_line, marker_end);
+    let blank_start = i >= bytes.len();
+    let width = indent_width(first_line, marker_end) + if blank_start || gap > 4 { 1 } else { gap };
+    if blank_start {
+        i = marker_end;
+    } else if gap > 4 {
+        i = marker_end + 1;
+    }
+
+    let mut first = &first_line[i..];
+    if task {
+        let b = first.as_bytes();
+        if b.len() >= 3 && b[0] == b'[' && matches!(b[1], b' ' | b'x' | b'X') && b[2] == b']' {
+            first = first[3..].trim_start_matches([' ', '\t']);
+        }
+    }
+    let mut lines = vec![Cow::Borrowed(first)];
+    lines.extend(
+        (first_idx + 1..cx.lines.len())
+            .take_while(|&k| cx.starts[k] < end)
+            .map(|k| {
+                let line = cx.lines[k];
+                strip_indent(&line[..line.len().min(end - cx.starts[k])], width)
+            }),
+    );
+    if lines.first().is_some_and(|l| l.is_empty()) {
+        lines.remove(0);
+    }
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    lines.join("\n")
+}
+
+/// A [`ListItem`] for a list item node, with the items of the lists nested directly in it.
+fn project_list_item<'a>(li: &'a AstNode<'a>, cx: &Cx) -> ListItem {
+    let checked = match &li.data.borrow().value {
+        NodeValue::TaskItem(t) => Some(t.symbol.is_some()),
+        _ => None,
+    };
+    let items = li
         .children()
-        .map(|li| {
-            let checked = match &li.data.borrow().value {
-                NodeValue::TaskItem(t) => Some(t.symbol.is_some()),
-                _ => None,
-            };
-            ListItem {
-                text: flatten_list_item(li),
-                checked,
-                pos: pos_of(li, cx.off),
-            }
-        })
+        .filter(|c| matches!(c.data.borrow().value, NodeValue::List(_)))
+        .flat_map(|list| list.children().map(|nested| project_list_item(nested, cx)))
         .collect();
+    ListItem {
+        text: flatten_list_item(li),
+        raw: list_item_raw(li, checked.is_some(), cx),
+        checked,
+        items,
+        pos: pos_of(li, cx.off),
+    }
+}
+
+fn project_list<'a>(node: &'a AstNode<'a>, cx: &Cx) -> BlockNode {
+    let (ordered, marker) = match &node.data.borrow().value {
+        NodeValue::List(l) if l.list_type == ListType::Ordered => (
+            true,
+            match l.delimiter {
+                ListDelimType::Paren => ListMarker::Paren,
+                ListDelimType::Period => ListMarker::Period,
+            },
+        ),
+        NodeValue::List(l) => (
+            false,
+            match l.bullet_char {
+                b'*' => ListMarker::Star,
+                b'+' => ListMarker::Plus,
+                _ => ListMarker::Dash,
+            },
+        ),
+        _ => (false, ListMarker::Dash),
+    };
     BlockNode::List {
         ordered,
-        items,
+        marker,
+        items: node
+            .children()
+            .map(|li| project_list_item(li, cx))
+            .collect(),
         anchor: None,
         pos: pos_of(node, cx.off),
         range: cx.range_of(node),
     }
 }
 
+/// The text of every paragraph under `node`, at any depth (in nested quotes and list
+/// items too), each with the document line it starts on. A paragraph with no text, such
+/// as one holding only an image, is left out.
+fn paragraph_texts<'a>(node: &'a AstNode<'a>, cx: &Cx) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    for d in node.descendants().skip(1) {
+        if matches!(d.data.borrow().value, NodeValue::Paragraph) {
+            let text = js::trim(&flatten_to_string(d.children())).to_string();
+            if !text.is_empty() {
+                out.push((pos_of(d, cx.off).line, text));
+            }
+        }
+    }
+    out
+}
+
+fn join_texts(paragraphs: &[(u32, String)]) -> String {
+    paragraphs
+        .iter()
+        .map(|(_, t)| t.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A code or HTML block's `literal` as mdast's `value`: without the final line break that
+/// comrak keeps.
+fn mdast_value(literal: &str) -> &str {
+    literal
+        .strip_suffix('\n')
+        .map_or(literal, |v| v.strip_suffix('\r').unwrap_or(v))
+}
+
 fn project_code<'a>(node: &'a AstNode<'a>, cx: &Cx) -> BlockNode {
     let (lang, value, fenced) = match &node.data.borrow().value {
-        // mdast's `value` drops the final line break that comrak's `literal` keeps.
         NodeValue::CodeBlock(cb) => (
             cb.info.split_whitespace().next().map(str::to_string),
-            cb.literal
-                .strip_suffix('\n')
-                .map(|v| v.strip_suffix('\r').unwrap_or(v))
-                .unwrap_or(&cb.literal)
-                .to_string(),
+            mdast_value(&cb.literal).to_string(),
             cb.fenced,
         ),
         _ => (None, String::new(), true),
@@ -356,15 +511,43 @@ fn single_cell_anchor(line: &str) -> Option<&str> {
     is_standalone_anchor(cell)
 }
 
-/// Project one root-level node to a block, or `None` when it carries no block (headings
-/// are handled by the section walker; blockquotes etc. are not hoisted).
+/// Project one root-level node to a block, or `None` for a node of a kind the options
+/// in [`gfm_options`] do not produce. The section walker handles headings.
 fn project_block<'a>(node: &'a AstNode<'a>, cx: &Cx) -> Option<BlockNode> {
     let value = &node.data.borrow().value;
     match value {
         NodeValue::Paragraph => Some(project_paragraph(node, cx)),
         NodeValue::CodeBlock(_) => Some(project_code(node, cx)),
-        NodeValue::List(l) => Some(project_list(node, l.list_type == ListType::Ordered, cx)),
+        NodeValue::List(_) => Some(project_list(node, cx)),
         NodeValue::Table(_) => Some(project_table(node, cx)),
+        NodeValue::BlockQuote => {
+            let paragraphs = paragraph_texts(node, cx);
+            Some(BlockNode::Quote {
+                text: join_texts(&paragraphs),
+                paragraphs,
+                pos: pos_of(node, cx.off),
+                range: cx.range_of(node),
+            })
+        }
+        NodeValue::HtmlBlock(h) => Some(BlockNode::Html {
+            value: mdast_value(&h.literal).to_string(),
+            pos: pos_of(node, cx.off),
+            range: cx.range_of(node),
+        }),
+        NodeValue::ThematicBreak => Some(BlockNode::ThematicBreak {
+            pos: pos_of(node, cx.off),
+            range: cx.range_of(node),
+        }),
+        NodeValue::FootnoteDefinition(f) => {
+            let paragraphs = paragraph_texts(node, cx);
+            Some(BlockNode::FootnoteDefinition {
+                label: f.name.clone(),
+                text: join_texts(&paragraphs),
+                paragraphs,
+                pos: pos_of(node, cx.off),
+                range: cx.range_of(node),
+            })
+        }
         _ => None,
     }
 }
@@ -392,28 +575,44 @@ fn bind_trailing_anchor(block: &mut BlockNode) {
     }
 }
 
-/// Bind a standalone `^id`: to the section's trailing anchor-less block, else to the
-/// section itself.
-fn bind_anchor(sec: &mut SectionNode, id: &str) {
-    match sec.blocks.last_mut() {
-        Some(last) if last.anchor().is_none() => *last.anchor_mut() = Some(id.to_string()),
-        _ => sec.anchors.push(id.to_string()),
+/// Bind a standalone `^id`: to the section's last block when the node right before the
+/// anchor is that block, it is of a leaf kind and it has no anchor; else to the section
+/// itself.
+fn bind_anchor(sec: &mut SectionNode, id: &str, follows_last_block: bool) {
+    let slot = sec
+        .blocks
+        .last_mut()
+        .filter(|_| follows_last_block)
+        .and_then(BlockNode::anchor_mut)
+        .filter(|a| a.is_none());
+    match slot {
+        Some(anchor) => *anchor = Some(id.to_string()),
+        None => sec.anchors.push(id.to_string()),
     }
 }
 
 /// Project one non-heading root node and attach its block to the current section.
-fn attach_content_node<'a>(sec: &mut SectionNode, node: &'a AstNode<'a>, cx: &Cx) {
+/// `follows_last_block` is false when source that comrak keeps no node for (a link
+/// reference definition) sits between the section's last block and this node.
+fn attach_content_node<'a>(
+    sec: &mut SectionNode,
+    node: &'a AstNode<'a>,
+    follows_last_block: bool,
+    cx: &Cx,
+) {
     let Some(mut block) = project_block(node, cx) else {
-        return; // blockquote / nested content yields no section-level block
+        return;
     };
 
-    // A standalone `^block-id` paragraph binds to the preceding block, else the section,
-    // and is itself not a content block.
+    // A standalone `^block-id` paragraph is not a block: `bind_anchor` binds its id.
     if let BlockNode::Paragraph { text, .. } = &block
         && let Some(id) = is_standalone_anchor(text)
     {
+        // comrak folds the link reference definitions right above the `^id` line into
+        // this paragraph, which then starts on an earlier line.
+        let sp = node.data.borrow().sourcepos;
         let id = id.to_string();
-        bind_anchor(sec, &id);
+        bind_anchor(sec, &id, follows_last_block && sp.start.line == sp.end.line);
         return;
     }
 
@@ -439,8 +638,17 @@ fn build_tree<'a>(root: &'a AstNode<'a>, cx: &Cx) -> SectionNode {
     let doc_root = SectionNode::new("", 1, SourcePos::line(0));
     let mut title: Option<String> = None;
     let mut stack: Vec<SectionNode> = vec![doc_root];
+    // The body line after the previous root node.
+    let mut next_line = 1usize;
 
     for node in root.children() {
+        let sp = node.data.borrow().sourcepos;
+        let follows_last_block = cx
+            .lines
+            .get(next_line.saturating_sub(1)..sp.start.line.saturating_sub(1))
+            .is_none_or(|between| between.iter().all(|l| l.trim().is_empty()));
+        next_line = next_line.max(sp.end.line + 1);
+
         let heading = match &node.data.borrow().value {
             NodeValue::Heading(h) => Some(h.level),
             _ => None,
@@ -459,7 +667,12 @@ fn build_tree<'a>(root: &'a AstNode<'a>, cx: &Cx) -> SectionNode {
             stack.push(section);
             continue;
         }
-        attach_content_node(stack.last_mut().expect("non-empty stack"), node, cx);
+        attach_content_node(
+            stack.last_mut().expect("non-empty stack"),
+            node,
+            follows_last_block,
+            cx,
+        );
     }
 
     let end = cx.base + cx.len;
@@ -506,6 +719,16 @@ mod tests {
         assert_eq!(tree.root.sections.len(), 1);
         assert_eq!(tree.root.sections[0].name, "Background");
         assert_eq!(tree.root.sections[0].pos.line, 3);
+    }
+
+    #[test]
+    fn source_keeps_the_frontmatter_body_does_not() {
+        let text = "---\ntitle: x\n---\n## A\n\nprose\n";
+        let tree = parse_document(text);
+        assert_eq!(tree.source, text);
+        assert_eq!(tree.body, "## A\n\nprose\n");
+        let line = tree.root.sections[0].pos.line as usize;
+        assert_eq!(tree.source.lines().nth(line - 1), Some("## A"));
     }
 
     // ── Frontmatter split (mirrors the TS splitFrontmatter cases) ───────────────────
@@ -763,7 +986,251 @@ mod tests {
     fn blockquote_content_is_not_hoisted() {
         let src = "## Notes\n\n> | A |\n> | - |\n> | 1 |\n";
         let tree = parse_document(src);
-        assert!(tree.root.sections[0].blocks.is_empty()); // blockquote content yields no block
+        let kinds: Vec<_> = tree.root.sections[0]
+            .blocks
+            .iter()
+            .map(BlockNode::kind_name)
+            .collect();
+        assert_eq!(kinds, vec!["quote"]); // the table stays inside the quote
+    }
+
+    // ── Blocks no leaf can name ──────────────────────────────────────────────────────
+
+    #[test]
+    fn a_quote_joins_its_paragraphs_nested_ones_included() {
+        let tree = parse_document("## W\n\n> None\n");
+        assert_eq!(
+            tree.root.sections[0].blocks,
+            vec![BlockNode::Quote {
+                text: "None".into(),
+                paragraphs: vec![(3, "None".into())],
+                pos: SourcePos::at(3, 1),
+                range: 6..12,
+            }]
+        );
+        let tree = parse_document("## W\n\n> **One**\n> two\n>\n> - three\n> > four\n");
+        let BlockNode::Quote {
+            text, paragraphs, ..
+        } = &tree.root.sections[0].blocks[0]
+        else {
+            panic!("expected a quote");
+        };
+        assert_eq!(text, "One\ntwo three four");
+        let lines: Vec<u32> = paragraphs.iter().map(|(l, _)| *l).collect();
+        assert_eq!(lines, vec![3, 6, 7]);
+    }
+
+    #[test]
+    fn html_thematic_break_and_footnote_blocks() {
+        let tree = parse_document(
+            "## W\n\n<!-- c -->\n\n---\n\nSee[^n].\n\n[^n]: First.\n\n    Second.\n",
+        );
+        let blocks = &tree.root.sections[0].blocks;
+        let kinds: Vec<_> = blocks.iter().map(BlockNode::kind_name).collect();
+        assert_eq!(
+            kinds,
+            vec!["html", "thematicBreak", "paragraph", "footnoteDefinition"]
+        );
+        let BlockNode::Html { value, pos, .. } = &blocks[0] else {
+            panic!("expected html");
+        };
+        assert_eq!((value.as_str(), pos.line), ("<!-- c -->", 3));
+        assert_eq!(blocks[1].pos().line, 5);
+        let BlockNode::FootnoteDefinition {
+            label, text, pos, ..
+        } = &blocks[3]
+        else {
+            panic!("expected a footnote definition");
+        };
+        assert_eq!(
+            (label.as_str(), text.as_str(), pos.line),
+            ("n", "First. Second.", 9)
+        );
+        assert!(blocks.iter().all(|b| b.anchor().is_none()));
+        assert_eq!(blocks[0].leaf_kind(), None);
+    }
+
+    #[test]
+    fn html_keeps_its_indentation_and_drops_its_last_line_break() {
+        let tree = parse_document("## W\n\n  <!-- c -->\n<div>\nx\n</div>\n");
+        let values: Vec<_> = tree.root.sections[0]
+            .blocks
+            .iter()
+            .map(|b| match b {
+                BlockNode::Html { value, .. } => value.as_str(),
+                _ => panic!("expected html"),
+            })
+            .collect();
+        assert_eq!(values, vec!["  <!-- c -->", "<div>\nx\n</div>"]);
+    }
+
+    // comrak keeps no node for a link reference definition, so it has no block here.
+    #[test]
+    fn a_link_reference_definition_has_no_block() {
+        let tree = parse_document("## W\n\n[x]: http://x 'T'\n");
+        assert!(tree.root.sections[0].blocks.is_empty());
+    }
+
+    #[test]
+    fn an_image_alone_is_a_paragraph_with_empty_text() {
+        let tree = parse_document("## W\n\n![a diagram](d.png)\n");
+        let BlockNode::Paragraph { text, .. } = &tree.root.sections[0].blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        assert_eq!(text, "");
+    }
+
+    #[test]
+    fn a_leaf_without_an_anchor_skips_blocks_no_leaf_can_name() {
+        let tree = parse_document("## S\n\n<!-- c -->\n\n> q\n\n---\n\n- item\n");
+        let sec = &tree.root.sections[0];
+        assert_eq!(
+            sec.block_index_for(None)
+                .and_then(|i| sec.blocks[i].leaf_kind()),
+            Some(crate::tree::BlockKind::List)
+        );
+        let tree = parse_document("## S\n\n<!-- c -->\n\n> - item\n");
+        assert!(tree.root.sections[0].block_index_for(None).is_none());
+    }
+
+    #[test]
+    fn a_standalone_anchor_after_a_block_no_leaf_can_name_binds_to_the_section() {
+        // The last one has the `^id` line right under a link reference definition.
+        for tail in [
+            "> q\n\n^id",
+            "<!-- c -->\n\n^id",
+            "---\n\n^id",
+            "[^n]: note\n\n^id",
+            "[x]: http://x\n\n^id",
+            "[x]: http://x\n^id",
+        ] {
+            let tree = parse_document(&format!("## S\n\nIntro.\n\n{tail}\n"));
+            let sec = &tree.root.sections[0];
+            assert_eq!(sec.blocks[0].anchor(), None, "{tail}");
+            assert_eq!(sec.anchors, vec!["id".to_string()], "{tail}");
+        }
+    }
+
+    #[test]
+    fn a_trailing_anchor_inside_a_quote_stays_in_its_text() {
+        let tree = parse_document("## S\n\n> Quoted ^q\n");
+        let sec = &tree.root.sections[0];
+        let BlockNode::Quote { text, .. } = &sec.blocks[0] else {
+            panic!("expected a quote");
+        };
+        assert_eq!(text, "Quoted ^q");
+        assert!(sec.anchors.is_empty());
+    }
+
+    // ── List items: marker, raw source, nested items ─────────────────────────────────
+
+    fn first_list(src: &str) -> (ListMarker, Vec<ListItem>) {
+        let tree = parse_document(src);
+        match &tree.root.sections[0].blocks[0] {
+            BlockNode::List { marker, items, .. } => (*marker, items.clone()),
+            other => panic!("expected a list, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_list_keeps_its_bullet_or_delimiter() {
+        let marker = |src: &str| first_list(src).0.as_char();
+        assert_eq!(marker("## W\n\n- a\n"), '-');
+        assert_eq!(marker("## W\n\n* a\n"), '*');
+        assert_eq!(marker("## W\n\n+ a\n"), '+');
+        assert_eq!(marker("## W\n\n1. a\n"), '.');
+        assert_eq!(marker("## W\n\n1) a\n"), ')');
+        assert_eq!(first_list("## W\n\n10) a\n").0, ListMarker::Paren);
+    }
+
+    #[test]
+    fn raw_keeps_inline_marks_and_inline_html() {
+        let (_, items) = first_list("## W\n\n- **2026-12-02**: x\n");
+        assert_eq!(
+            (items[0].text.as_str(), items[0].raw.as_str()),
+            ("2026-12-02: x", "**2026-12-02**: x")
+        );
+        let (_, items) = first_list("## W\n\n- <x>\n");
+        assert_eq!((items[0].text.as_str(), items[0].raw.as_str()), ("", "<x>"));
+    }
+
+    #[test]
+    fn raw_keeps_each_paragraph_without_the_continuing_indentation() {
+        let (_, items) = first_list("## W\n\n- one\n\n  two\n");
+        assert_eq!(
+            (items[0].text.as_str(), items[0].raw.as_str()),
+            ("one two", "one\n\ntwo")
+        );
+        let (_, items) = first_list("## W\n\n10. x\n    y\n\n\n11. z\n");
+        let raws: Vec<_> = items.iter().map(|i| i.raw.as_str()).collect();
+        assert_eq!(raws, vec!["x\ny", "z"]);
+    }
+
+    #[test]
+    fn raw_leaves_out_a_task_checkbox_and_keeps_a_trailing_anchor() {
+        let (_, items) = first_list("## W\n\n- [x] done *now*\n");
+        assert_eq!(
+            (items[0].checked, items[0].raw.as_str()),
+            (Some(true), "done *now*")
+        );
+        let tree = parse_document("## W\n\n- a ^id\n");
+        let BlockNode::List { items, anchor, .. } = &tree.root.sections[0].blocks[0] else {
+            panic!("expected a list");
+        };
+        assert_eq!(anchor.as_deref(), Some("id"));
+        assert_eq!(
+            (items[0].text.as_str(), items[0].raw.as_str()),
+            ("a", "a ^id")
+        );
+    }
+
+    #[test]
+    fn items_hold_the_nested_lists_recursively() {
+        let (_, items) = first_list("## W\n\n- a\n  - nested\n    1) deeper\n  - b\n");
+        let item = &items[0];
+        assert_eq!(item.text, "a");
+        assert_eq!(item.raw, "a\n- nested\n  1) deeper\n- b");
+        let nested: Vec<_> = item
+            .items
+            .iter()
+            .map(|i| (i.text.as_str(), i.raw.as_str(), i.pos.line))
+            .collect();
+        assert_eq!(
+            nested,
+            vec![("nested", "nested\n1) deeper", 4), ("b", "b", 6)]
+        );
+        assert_eq!(
+            item.items[0].items,
+            vec![ListItem {
+                text: "deeper".into(),
+                raw: "deeper".into(),
+                checked: None,
+                items: vec![],
+                pos: SourcePos::at(5, 5),
+            }]
+        );
+        assert!(first_list("## W\n\n- x\n").1[0].items.is_empty());
+    }
+
+    #[test]
+    fn raw_drops_carriage_returns_and_keeps_tab_columns_past_the_content() {
+        let (_, items) = first_list("## W\r\n\r\n- one\r\n  two\r\n- three\r\n");
+        let raws: Vec<_> = items.iter().map(|i| i.raw.as_str()).collect();
+        assert_eq!(raws, vec!["one\ntwo", "three"]);
+        assert_eq!(
+            first_list("## W\n\n- a\n\n\t  code\n").1[0].raw,
+            "a\n\n    code"
+        );
+    }
+
+    #[test]
+    fn raw_of_an_item_that_starts_on_the_next_line_or_with_a_list() {
+        assert_eq!(first_list("## W\n\n-\n  foo\n").1[0].raw, "foo");
+        let (_, items) = first_list("## W\n\n- - a\n");
+        assert_eq!(
+            (items[0].raw.as_str(), items[0].items[0].raw.as_str()),
+            ("- a", "a")
+        );
     }
 
     #[test]
