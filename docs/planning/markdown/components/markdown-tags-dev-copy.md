@@ -13,10 +13,12 @@ depends_going:
   - "[markdown-link](markdown-link.md)"
 ---
 
-A private copy of markdown-tags that the dev repo had, at version 0.1.0. It is gone: dev's main no
-longer has packages/ts/markdown-tags.
+A private copy of markdown-tags that the dev repo had, at version 0.1.0. It is gone: sksizer/dev
+commit 41bebf68 (2026-11-13) removed it, and its users take @osdlc/markdown-tags ^0.4.3 from npm.
 
 ## Notes
 
+- Its users were markdown-vault, markdown-render, markdown-editor and determined's notes
+  experience.
 - Problem F11: an @osdlc package living in dev. The record stays so that links to it still resolve,
   as with the markdown-link copy.

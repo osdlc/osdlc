@@ -104,9 +104,9 @@ the query layer (task 15).
 | Layer | TypeScript | Rust |
 |---|---|---|
 | Render, edit, sites | markdown-render, markdown-render-vue, markdown-vault-astro, corpus-site (osdlc); markdown-editor, markdown-ui (dev) | none |
-| Query and store | corpus-query (osdlc); markdown-vault-query (dev) | markdown-store, ontogen (rust-ontogen) |
+| Query and store | corpus-query, markdown-vault-query (osdlc) | markdown-store, ontogen (rust-ontogen) |
 | Types | model-schema and its packs (dev, open PRs); corpus-schema (osdlc) | none |
-| Corpus model | markdown-vault, vault-graph-core (dev) | markdown-corpus, markdown-relink (osdlc) |
+| Corpus model | markdown-vault (osdlc); vault-graph-core (dev) | markdown-corpus, markdown-relink (osdlc) |
 | Note parts | markdown-link, frontmatter-lossless, markdown-contract, markdown-tags, gfm-table, yaml-splice (osdlc) | a twin of each (osdlc) |
 | Files | etag-write, path-guard (osdlc) | markdown-vault-fs, vfs-walk, vfs-seam, etag-write, path-guard (osdlc) |
 
@@ -120,6 +120,11 @@ in [sksizer/dev#4070](https://github.com/sksizer/dev/pull/4070). Neither is on d
 
 dev no longer keeps its own copy of markdown-link; its packages take the published
 `@osdlc/markdown-link` from npm, where 0.11.1 is the latest.
+
+markdown-vault and markdown-vault-query moved to osdlc on 2026-11-22, under their present names
+([D-SM4K](../../decisions/D-SM4K-markdown-ecosystem-home.md), amended). Their first releases
+list the API changes made on the way. Here they use the workspace's markdown-link, markdown-tags
+and frontmatter-lossless.
 
 What is published:
 
@@ -168,7 +173,8 @@ We follow four rules:
 3. One word for each idea.
 4. Anything general lives in the osdlc org. osdlc/osdlc holds the Markdown libraries, the spec
    and examples, beside the general libraries. The profiles and the starter corpus are there too,
-   in `packages/profiles/` and `packages/corpora/` (decision D19). osdlc/markdown and osdlc/models are holding pens. dev's markdown packages,
+   in `packages/profiles/` and `packages/corpora/` (decision D19). osdlc/markdown and osdlc/models are holding pens. markdown-vault
+   and markdown-vault-query moved to osdlc/osdlc on 2026-11-22. dev's other markdown packages,
    model-schema and the packs stay in sksizer/dev for now. Apps use the packages from npm and
    crates.io.
 
