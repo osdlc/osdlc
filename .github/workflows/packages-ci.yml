@@ -215,6 +215,7 @@ jobs:
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/wayfinder') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/ref-lease') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/file-lock') ||
+      contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/code-stats') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/typed-git') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/config-layers') ||
       contains(fromJSON(needs.packages.outputs.packages || '[]'), 'packages/ts/ecosystem') ||
