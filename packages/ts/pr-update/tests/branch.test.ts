@@ -11,12 +11,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { EXIT, captureContext } from '@osdlc/cli-tool'
-import type { CommandRunner } from '@osdlc/command-seam'
 import { IDENTITY, makeBareAndWorker } from '@osdlc/typed-git/testing'
 
 import { main } from '../src/cli.ts'
 import { output as updateOutput } from '../src/update.ts'
-import { isolatedEnv } from './support.ts'
+import { isolatedEnv, listingGh } from './support.ts'
 
 const scratch = mkdtempSync(join(tmpdir(), 'pr-update-branch-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
@@ -59,13 +58,7 @@ function repo() {
     headRefName: branch,
     headRefOid: worker.git.resolveRef(`origin/${branch}`),
   })
-  const gh: CommandRunner = {
-    run: () => ({
-      exitCode: 0,
-      stderr: '',
-      stdout: JSON.stringify([listed(1, 'topic'), listed(2, 'other')]),
-    }),
-  }
+  const gh = listingGh(() => [listed(1, 'topic'), listed(2, 'other')])
   const env = isolatedEnv(scratch, IDENTITY)
   const go = async (...argv: string[]) => {
     const ctx = captureContext({ cwd: worker.dir, env })

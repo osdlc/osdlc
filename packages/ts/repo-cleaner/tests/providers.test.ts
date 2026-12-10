@@ -59,7 +59,7 @@ const GITHUB: ProviderStatus = {
   name: 'github',
   tool: 'gh',
   noun: 'PR',
-  listing: 'gh pr list',
+  listing: 'gh api',
   available: true,
   authenticated: true,
   host: 'github.example.com',
@@ -231,45 +231,38 @@ describe('the GitLab provider', () => {
     expect(glab.calls.find((argv) => argv[0] === 'api')?.[3]).toMatch(/[?&]source_branch=feat(&|$)/)
   })
 
-  test('GitHub is asked with an exact --head, and other heads are dropped', () => {
-    const calls: string[][] = []
+  test('GitHub is asked for an exact head, and other heads are dropped', () => {
     const canned = cannedGh([
       { number: 1, state: 'MERGED', headRefName: 'feat', headRefOid: 'a' },
       { number: 2, state: 'MERGED', headRefName: 'feat-2', headRefOid: 'b' },
     ])
-    const gh = new Gh('/srv/proj', {
-      runner: {
-        run: (argv, opts) => {
-          calls.push(argv)
-          return canned.run(argv, opts)
-        },
-      },
-    })
+    const gh = new Gh('/srv/proj', { runner: canned })
     const prs = lookupPrs(repoWith(GITHUB), githubProvider(gh), 'feat').prs
     expect([...prs.keys()]).toEqual(['feat'])
-    const list = calls.find((argv) => argv[1] === 'list')!
-    expect(list[list.indexOf('--head') + 1]).toBe('feat')
-    expect(list).not.toContain('--search')
+    expect(canned.listings.map((l) => l.head)).toEqual(['feat'])
+    // The repository's own list, not a search, which matches a head by prefix.
+    expect(canned.calls.some((argv) => argv.join(' ').includes('PullRequestSearch'))).toBe(false)
   })
 
   test('GitHub is asked for the swept remote by host and project, not the one gh prefers', () => {
     const canned = cannedGh([])
     const client = new Gh('/srv/proj', { runner: canned })
     lookupPrs(repoWith(GITHUB), githubProvider(client))
-    const lists = canned.calls.filter((argv) => argv[1] === 'list')
-    expect(lists).toHaveLength(2)
-    for (const list of lists) {
-      expect(list[list.indexOf('--repo') + 1]).toBe('github.example.com/fork-owner/proj')
+    expect(canned.listings).toHaveLength(2)
+    for (const list of canned.listings) {
+      expect(list).toMatchObject({ repo: 'fork-owner/proj', host: 'github.example.com' })
     }
   })
 
-  test('a repository with no project in its URL is listed as gh would, with no --repo', () => {
+  test('a repository with no project in its URL is listed as gh would, from the clone', () => {
     const canned = cannedGh([])
     lookupPrs(
       repoWith({ ...GITHUB, host: null, project: null }),
       githubProvider(new Gh('/srv/proj', { runner: canned })),
     )
-    expect(canned.calls.find((argv) => argv[1] === 'list')).not.toContain('--repo')
+    // gh says which repository the checkout is a clone of, and on which host.
+    expect(canned.calls[0]?.slice(0, 2)).toEqual(['repo', 'view'])
+    expect(canned.listings[0]).toMatchObject({ repo: 'o/r', host: 'github.com' })
   })
 
   test('an old open PR is found past 300 newer ones, and the open listing is whole', () => {
@@ -330,10 +323,11 @@ describe('the GitLab provider', () => {
     )
     expect(looked.incomplete).toBeNull()
     expect([...looked.prs.keys()]).toEqual(['mine'])
-    const api = canned.calls.find((argv) => argv[0] === 'api')!
-    expect(api).toContain('repos/fork-owner/proj')
-    expect(api).toContain('--hostname')
-    const parent = canned.calls.filter((argv) => argv.join(' ').includes('upstream-owner/proj'))
+    const at = canned.calls.findIndex((argv) => argv[0] === 'api' && argv[1] !== 'graphql')
+    expect(canned.calls[at]).toContain('repos/fork-owner/proj')
+    // The fork lookup names its host, as `GH_HOST`.
+    expect(canned.hosts[at]).toBe('github.example.com')
+    const parent = canned.calls.filter((argv) => argv.includes('owner=upstream-owner'))
     expect(parent.some((argv) => argv.join(' ').includes('headRepositoryOwner'))).toBe(true)
   })
 
@@ -341,7 +335,7 @@ describe('the GitLab provider', () => {
     const canned = cannedGh([], { fork: 'upstream-owner/proj' })
     const failing: CommandRunner = {
       run: (argv, o) =>
-        argv.includes('list') && argv.join(' ').includes('upstream-owner/proj')
+        argv[1] === 'graphql' && argv.includes('owner=upstream-owner')
           ? { exitCode: 1, stdout: '', stderr: 'HTTP 404: Not Found' }
           : canned.run(argv, o),
     }
@@ -359,8 +353,7 @@ describe('the GitLab provider', () => {
     const canned = cannedGh([], { signedInHosts: ['github.com'] })
     const gh = new Gh('/srv/proj', { runner: canned })
     lookupPrs(repoWith({ ...GITHUB, host: 'github-work' }), githubProvider(gh))
-    const list = canned.calls.find((argv) => argv[1] === 'list')!
-    expect(list[list.indexOf('--repo') + 1]).toBe('fork-owner/proj')
+    expect(canned.listings[0]).toMatchObject({ repo: 'fork-owner/proj', host: undefined })
   })
 
   test('a fork probe that fails marks the listing incomplete, and is asked once per repository', () => {
@@ -369,7 +362,9 @@ describe('the GitLab provider', () => {
     const first = lookupPrs(repoWith(GITHUB), provider)
     lookupPrs(repoWith(GITHUB), provider, 'feat')
     expect(first.incomplete).toContain('whether the repository is a fork could not be read')
-    expect(canned.calls.filter((argv) => argv[0] === 'api')).toHaveLength(1)
+    expect(canned.calls.filter((argv) => argv[0] === 'api' && argv[1] !== 'graphql')).toHaveLength(
+      1,
+    )
   })
 
   test('a fork with no parent name is still a fork', () => {

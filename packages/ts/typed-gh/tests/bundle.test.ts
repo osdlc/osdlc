@@ -60,12 +60,14 @@ console.log(gh.rawChecked(['api', 'repos/{owner}/{repo}/pulls/7/files']).stdout)
 /**
  * The exports the verb path calls, or that what it calls needs: the runner,
  * the failure classifier `rawChecked` throws through, the error the runner
- * throws, and the colour variables `runVerb` sets on `prDiff`.
+ * throws, the colour variables `runVerb` sets on `prDiff`, and the test
+ * `runVerb` tells a call of several runs from one verb with.
  */
 const VERB_PATH_NEEDS = new Set([
   'prDiff',
   'rawChecked',
   'runVerb',
+  'isSteps',
   'defaultRunnerFactory',
   'classifyGhFailure',
   'CommandFailed',

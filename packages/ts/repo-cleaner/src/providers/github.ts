@@ -30,9 +30,11 @@ export const PR_LIMIT = 300
 export const OPEN_PR_LIMIT = 1000
 
 /**
- * A provider over `gh pr list`, aimed at the remote the sweep judges
- * (`--repo [host/]owner/name`), not the repository `gh` would pick from the
- * checkout's remotes (`upstream` over `origin`).
+ * A provider over `@osdlc/typed-gh`'s `prList` (`gh api`), aimed at the
+ * remote the sweep judges (`owner/name`, on its host), not the repository
+ * `gh` would pick from the checkout's remotes (`upstream` over `origin`). A
+ * remote with no project in its URL is listed as the repository the
+ * checkout is a clone of, as gh says.
  *
  * It reads every open PR (up to {@link OPEN_PR_LIMIT}) and the newest
  * {@link PR_LIMIT} of any state, so an old open PR is not lost to newer merged
@@ -63,7 +65,7 @@ export function githubProvider(gh: Gh): PrProvider {
   }
   return {
     name: 'github',
-    words: { tool: 'gh', noun: 'PR', listing: 'gh pr list' },
+    words: { tool: 'gh', noun: 'PR', listing: 'gh api' },
     probe(root) {
       const available = gh.at(root).installed()
       return { available, authenticated: available && gh.at(root).authenticated() }

@@ -74,7 +74,8 @@ impl<'a> Gh<'a> {
         self
     }
 
-    /// Calls go to this GitHub host.
+    /// Calls go to this GitHub host, which may carry a port
+    /// (`ghe.acme.com:8443`).
     #[must_use]
     pub fn with_hostname(mut self, hostname: impl Into<String>) -> Gh<'a> {
         self.target.hostname = Some(hostname.into());

@@ -11,12 +11,18 @@ import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
+import { fakeGitHub, prRow } from '../src/testing.ts'
 import {
   AsyncGh,
   Gh,
+  api,
   createReview,
-  prList,
+  issueCommentEdit,
+  issueList,
+  issueView,
   prDiff,
+  prList,
+  prSetDraft,
   prView,
   raw,
   rawChecked,
@@ -47,16 +53,32 @@ function spy(result: CommandResult) {
 
 const HOST = { hostname: 'ghe.example.com' }
 
+/** No repositories for any owner, as GitHub answers `repoList` for an unknown one. */
+const NO_OWNER = ok('{"data":{"repositoryOwner":null}}')
+
+/** A runner that answers from a fake GitHub and records each call's options. */
+function spyOnFake() {
+  const github = fakeGitHub()
+  const calls: { argv: string[]; opts: CommandRunOptions | undefined }[] = []
+  const runner: CommandRunner & AsyncCommandRunner = {
+    run: ((argv: string[], opts?: CommandRunOptions) => {
+      calls.push({ argv: [...argv], opts })
+      return github.answer(argv, opts?.input)
+    }) as never,
+  }
+  return { calls, runner }
+}
+
 describe('runVerb', () => {
   test('passes env, cwd and timeoutMs to the runner', () => {
-    const { calls, runner } = spy(ok('[]'))
+    const { calls, runner } = spy(NO_OWNER)
     runVerb(repoList('acme', {}, HOST), runner, { cwd: '/repo', timeoutMs: 1_000 })
     expect(calls[0]!.opts).toMatchObject({
       cwd: '/repo',
       timeoutMs: 1_000,
       env: { ...NO_COLOUR_ENV, GH_HOST: 'ghe.example.com' },
     })
-    const search = spy(ok('[]'))
+    const search = spy(ok('{"items":[]}'))
     runVerb(searchPrs('x', {}, HOST), search.runner, { cwd: '/repo' })
     expect(search.calls[0]!.opts?.env).toStrictEqual({
       ...NO_COLOUR_ENV,
@@ -66,7 +88,7 @@ describe('runVerb', () => {
 
   test('forces colour off for a parsed verb, and leaves a raw call to the caller', () => {
     const parsed = spy(ok('[]'))
-    runVerb(prList(), parsed.runner, { cwd: '/repo' })
+    runVerb(issueList(), parsed.runner, { cwd: '/repo' })
     const env = parsed.calls[0]!.opts?.env
     expect(env?.['NO_COLOR']).toBe('1')
     expect(env).toHaveProperty('CLICOLOR_FORCE', undefined)
@@ -96,7 +118,7 @@ describe('runVerb', () => {
 
   test('omits options the verb and caller do not set', () => {
     const { calls, runner } = spy(ok('{"number":1}'))
-    runVerb(prView('1', ['number']), runner, { cwd: '/repo' })
+    runVerb(issueView(1), runner, { cwd: '/repo' })
     // toStrictEqual: the `undefined` keys that remove the colour variables count.
     expect(calls[0]!.opts).toStrictEqual({ cwd: '/repo', env: NO_COLOUR_ENV })
   })
@@ -107,8 +129,25 @@ describe('runVerb', () => {
   })
 
   test('answers null when gh says there is no such thing', () => {
-    const { runner } = spy({ exitCode: 1, stdout: '', stderr: 'no pull requests found for branch' })
-    expect(runVerb(prView('1', ['number']), runner, { cwd: '/repo' })).toBeNull()
+    const { runner } = spy({
+      exitCode: 1,
+      stdout: '',
+      stderr: 'GraphQL: Could not resolve to a PullRequest with the number of 1.',
+    })
+    expect(runVerb(prView('1', ['number'], { repo: 'o/r' }), runner, { cwd: '/repo' })).toBeNull()
+  })
+
+  test('runs each step of a call with the same cwd, env and timeout', () => {
+    const { calls, runner } = spyOnFake()
+    const result = runVerb(prList({}, HOST), runner, { cwd: '/repo', timeoutMs: 3 })
+    expect(result).toEqual({ rows: [], truncated: false })
+    expect(calls.map((c) => [c.argv[0], c.opts?.cwd, c.opts?.timeoutMs])).toEqual([
+      ['repo', '/repo', 3],
+      ['api', '/repo', 3],
+    ])
+    // The clone lookup is gh's own; the query goes to the clone's host.
+    expect(calls[0]!.opts?.env).toStrictEqual(NO_COLOUR_ENV)
+    expect(calls[1]!.opts?.env).toStrictEqual({ ...NO_COLOUR_ENV, GH_HOST: 'github.com' })
   })
 })
 
@@ -128,13 +167,60 @@ describe('runVerbAsync', () => {
 
   test('leaves a raw call to the caller and forces colour off for a parsed verb', async () => {
     const parsed = spy(ok('[]'))
-    await runVerbAsync(prList(), parsed.runner, { cwd: '/repo' })
+    await runVerbAsync(issueList(), parsed.runner, { cwd: '/repo' })
     expect(parsed.calls[0]!.opts?.env?.['NO_COLOR']).toBe('1')
     const rawCall = spy(ok(''))
     await runVerbAsync(raw(['pr', 'list']), rawCall.runner, { cwd: '/repo' })
     await runVerbAsync(rawChecked(['pr', 'list']), rawCall.runner, { cwd: '/repo' })
     expect(rawCall.calls[0]!.opts?.env).toBeUndefined()
     expect(rawCall.calls[1]!.opts?.env).toBeUndefined()
+  })
+
+  test('a signal aborted between two steps stops the call before the next one', async () => {
+    const github = fakeGitHub({ prs: [prRow({ number: 7, isDraft: true })] })
+    const controller = new AbortController()
+    const argvs: string[][] = []
+    const runner: AsyncCommandRunner = {
+      run: (async (argv: string[], opts?: CommandRunOptions) => {
+        argvs.push([...argv])
+        const result = github.answer(argv, opts?.input)
+        controller.abort()
+        return result
+      }) as never,
+    }
+    const failure = await runVerbAsync(prSetDraft(7, false), runner, {
+      cwd: '/repo',
+      signal: controller.signal,
+    }).catch((e: unknown) => (e as FailureError<GhFailure>).failure)
+    expect(failure?.kind).toBe('aborted')
+    // The clone lookup ran; the read and the change did not.
+    expect(argvs).toHaveLength(1)
+    expect(github.writes()).toEqual([])
+    expect(github.prs()[0]?.isDraft).toBe(true)
+  })
+
+  test('a write whose signal is already aborted never reaches the runner', async () => {
+    const { calls, runner } = spy(ok(''))
+    const controller = new AbortController()
+    controller.abort()
+    const failure = await runVerbAsync(issueCommentEdit('5', 'x', { repo: 'acme/app' }), runner, {
+      cwd: '/repo',
+      signal: controller.signal,
+    }).catch((e: unknown) => (e as FailureError<GhFailure>).failure)
+    expect(failure?.kind).toBe('aborted')
+    expect(calls).toEqual([])
+  })
+
+  test('a probe whose signal is already aborted answers with the abort', async () => {
+    const { calls, runner } = spy(ok('{}'))
+    const controller = new AbortController()
+    controller.abort()
+    const response = await runVerbAsync(api('user'), runner, {
+      cwd: '/repo',
+      signal: controller.signal,
+    })
+    expect(response).toMatchObject({ ok: false, error: 'The operation was aborted' })
+    expect(calls).toEqual([])
   })
 
   test('rejects with the classified failure', async () => {
@@ -270,9 +356,9 @@ describe('the clients go through it', () => {
   })
 
   test('Gh and AsyncGh send the host as env and the timeout through', async () => {
-    const a = spy(ok('[]'))
+    const a = spy(NO_OWNER)
     new Gh('/repo', { runner: a.runner, ...HOST }).repoList('acme', { timeoutMs: 9 })
-    const b = spy(ok('[]'))
+    const b = spy(NO_OWNER)
     await new AsyncGh('/repo', { runner: b.runner, ...HOST }).repoList('acme', { timeoutMs: 9 })
     for (const { calls } of [a, b]) {
       expect(calls[0]!.opts).toMatchObject({ timeoutMs: 9, env: { GH_HOST: 'ghe.example.com' } })
@@ -280,11 +366,13 @@ describe('the clients go through it', () => {
   })
 
   test('openPrFor passes its timeout through on both clients', async () => {
-    const a = spy(ok('[]'))
+    const a = spyOnFake()
     new Gh('/repo', { runner: a.runner }).openPrFor('feature/x', { timeoutMs: 7 })
-    const b = spy(ok('[]'))
+    const b = spyOnFake()
     await new AsyncGh('/repo', { runner: b.runner }).openPrFor('feature/x', { timeoutMs: 7 })
-    for (const { calls } of [a, b]) expect(calls[0]!.opts?.timeoutMs).toBe(7)
+    for (const { calls } of [a, b]) {
+      expect(calls.map((c) => c.opts?.timeoutMs)).toEqual([7, 7])
+    }
   })
 })
 
@@ -328,12 +416,23 @@ describe.skipIf(process.platform === 'win32')('the default runner and colour', (
   /** Runs `body` with a `gh` stub first on PATH and both force variables set. */
   async function withStub(body: (dir: string) => Promise<void>): Promise<void> {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'typed-gh-colour-')))
-    // A PR whose title is the colour variables as the child sees them.
+    // A PR whose title is the colour variables as the child sees them: the
+    // clone's repository for `gh repo view`, the PR for `gh api graphql`,
+    // and the bare PR for anything else.
     const title =
       'CLICOLOR_FORCE=${CLICOLOR_FORCE-unset} GH_FORCE_TTY=${GH_FORCE_TTY-unset} NO_COLOR=${NO_COLOR-unset}'
+    const pr = `{\\"number\\":1,\\"title\\":\\"${title}\\"}`
     writeFileSync(
       join(dir, 'gh'),
-      `#!/bin/sh\necho "{\\"number\\":1,\\"title\\":\\"${title}\\"}"\n`,
+      [
+        '#!/bin/sh',
+        'case "$1" in',
+        `  repo) echo '{"nameWithOwner":"o/r","url":"https://github.com/o/r"}' ;;`,
+        `  api) echo "{\\"data\\":{\\"repository\\":{\\"pullRequest\\":${pr}}}}" ;;`,
+        `  *) echo "${pr}" ;;`,
+        'esac',
+        '',
+      ].join('\n'),
     )
     chmodSync(join(dir, 'gh'), 0o755)
     const saved = Object.fromEntries(NAMES.map((n) => [n, process.env[n]]))

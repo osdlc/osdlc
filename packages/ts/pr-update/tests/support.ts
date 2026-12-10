@@ -1,13 +1,15 @@
 /**
  * Shared fakes for the CLI tests: every tool installed, a `gh` with no open
- * PRs, and an environment that keeps a run off the person's real files.
+ * PRs or with the PRs a test lists, and an environment that keeps a run off
+ * the person's real files.
  */
 
 import { mkdirSync, realpathSync, utimesSync } from 'node:fs'
 import { join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import type { CommandRunner } from '@osdlc/command-seam'
+import type { CommandResult, CommandRunner, CommandRunOptions } from '@osdlc/command-seam'
+import { fakeGitHub, prRow, repoRow, type GhPrJson } from '@osdlc/typed-gh/testing'
 
 import type { CliSeams } from '../src/cli.ts'
 import type { Ports } from '../src/ports.ts'
@@ -15,10 +17,53 @@ import type { Ports } from '../src/ports.ts'
 /** A `PATH` lookup that finds every binary. */
 export const allToolsInstalled = (binary: string): string => `/usr/bin/${binary}`
 
-/** A `gh` that lists no PRs. */
-export const emptyGh: CommandRunner = {
-  run: () => ({ exitCode: 0, stdout: '[]', stderr: '' }),
+/** The repository a `gh api` call names in its `owner` and `name` fields, or `undefined`. */
+export function namedRepo(argv: readonly string[]): string | undefined {
+  const field = (key: string) => {
+    for (let i = 0; i < argv.length - 1; i++) {
+      if ((argv[i] === '-F' || argv[i] === '-f') && argv[i + 1]!.startsWith(`${key}=`)) {
+        return argv[i + 1]!.slice(key.length + 1)
+      }
+    }
+    return undefined
+  }
+  const owner = field('owner')
+  const name = field('name')
+  return owner === undefined || name === undefined ? undefined : `${owner}/${name}`
 }
+
+/**
+ * A `gh` whose GitHub holds, for each repository, the open PRs `rows` gives
+ * for it: gh's `--json` rows, with the fields a test leaves out filled in by
+ * `prRow`. `@osdlc/code-host` lists them through `gh api`, which typed-gh's
+ * `fakeGitHub` answers, on the host `GH_HOST` names. `clone` is the
+ * repository a checkout is a clone of (`o/r` by default). `record` sees each
+ * call first. Any other call gets the rows as JSON, as before.
+ */
+export function listingGh(
+  rows: (repo: string) => readonly object[],
+  opts: {
+    clone?: string
+    record?: (argv: string[], opts: CommandRunOptions | undefined) => void
+  } = {},
+): CommandRunner {
+  return {
+    run(argv, runOpts): CommandResult {
+      opts.record?.(argv, runOpts)
+      const repo = namedRepo(argv) ?? opts.clone ?? 'o/r'
+      const host = runOpts?.env?.['GH_HOST'] ?? 'github.com'
+      const prs = rows(repo)
+      const github = fakeGitHub({
+        repo: repoRow({ nameWithOwner: repo, url: `https://${host}/${repo}` }),
+        prs: prs.map((pr) => prRow(pr as Partial<GhPrJson>)),
+      })
+      return github.answer(argv) ?? { exitCode: 0, stdout: JSON.stringify(prs), stderr: '' }
+    },
+  }
+}
+
+/** A `gh` that lists no PRs. */
+export const emptyGh: CommandRunner = listingGh(() => [])
 
 /** The default remote the CLI fixtures give a repo, so the survey has a repository to list. */
 export const FIXTURE_REMOTE = 'https://github.com/o/r.git'

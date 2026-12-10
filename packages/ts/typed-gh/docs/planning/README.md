@@ -37,6 +37,8 @@ A decision is named for its topic, not numbered. Each has a `state`.
   themselves
 - [Join the pages here](decisions/join-pages-here.md): paged reads pass no
   `--slurp`, so older gh works
+- [The same calls on every gh](decisions/same-calls-on-every-gh.md): calls a
+  gh release lacks go through `gh api`, tested on gh 2.4.0 to 2.106.1
 - [Runtimes and package contents](decisions/runtimes-and-package-contents.md)
 - [First version and API](decisions/first-version-and-api.md): first version
   0.5.0, API signed off

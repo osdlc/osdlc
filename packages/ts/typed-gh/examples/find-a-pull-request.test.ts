@@ -5,7 +5,8 @@
 
 import { expect, test } from 'vitest'
 
-import { Gh, parsePrRef, type CommandRunner, type PrRef } from '@osdlc/typed-gh'
+import { Gh, parsePrRef, type PrRef } from '@osdlc/typed-gh'
+import { fakeGitHub, prRow } from '@osdlc/typed-gh/testing'
 
 test('read a number, a qualified number, a URL or a branch', () => {
   const ref: PrRef | null = parsePrRef('#42')
@@ -24,19 +25,15 @@ test('read a number, a qualified number, a URL or a branch', () => {
 })
 
 test('find the pull request for a branch, even after it merged', () => {
-  const calls: string[][] = []
-  const runner: CommandRunner = {
-    run(argv) {
-      calls.push([...argv])
-      const rows = [{ number: 9, state: 'MERGED', headRefName: 'feature/login' }]
-      return { exitCode: 0, stdout: JSON.stringify(rows), stderr: '' }
-    },
-  }
-  const gh = new Gh('/repo', { runner })
+  const github = fakeGitHub({
+    prs: [prRow({ number: 9, state: 'MERGED', headRefName: 'feature/login' })],
+  })
+  const gh = new Gh('/repo', { runner: github.runner })
 
   const pr = gh.prFind('feature/login')
 
   expect(pr?.number).toBe(9)
   expect(pr?.state).toBe('MERGED')
-  expect(calls[0]?.slice(0, 6)).toEqual(['pr', 'list', '--state', 'all', '--head', 'feature/login'])
+  // One list of the branch's pull requests, in every state.
+  expect(github.calls.at(-1)?.variables).toMatchObject({ head: 'feature/login' })
 })

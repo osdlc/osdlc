@@ -38,6 +38,15 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
   older `:owner`, `:repo` and `:branch`, are refused, since gh would fill them
   from the clone.
 - A call about a repository is refused unless the target names one.
+- A call through `gh api` (`api`, `api_paginate`, `api_write`, `graphql`,
+  `graphql_paginate` and every typed call that reads or writes through them)
+  sends the target's host in `GH_HOST`, not `--hostname`, which refuses a host
+  with a port in every gh release. `Verb::env` holds `GH_HOST`, and
+  `Verb::command_line`, and so every error's command line, starts with the
+  variables the call sets: `GH_HOST=ghe.acme.com gh api user`.
+- `tests/gh_releases.rs` runs every call with gh 2.4.0, 2.23.0, 2.45.0, 2.46.0
+  and 2.106.1 against a fake GitHub API and checks each release gives the same
+  answer. It runs when `TYPED_GH_RELEASES=1`; the README says how.
 - `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
   old for the call.
 - The typed calls need no gh newer than 2.4.0: `pr_view` and

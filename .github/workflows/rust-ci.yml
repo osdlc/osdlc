@@ -18,6 +18,11 @@
 # a call of rust-ci-core.yml, the file other repositories call too. The other
 # jobs here are osdlc's own. The `core` checks report as `core / <job>`.
 #
+# `gh-releases` runs typed-gh's test against real gh releases, 2.4.0 to a
+# current one, and a fake GitHub API. Both are @osdlc/typed-gh's, in
+# packages/ts/typed-gh/tests/gh-releases/, so a change there runs it too, and
+# it installs Node and that package's dependencies.
+#
 # The toolchain is the pin in packages/rust/rust-toolchain.toml (with the
 # wasm32 target added in the `wasm` job), except in `core / msrv` (the
 # workspace `rust-version`) and the `minimal-versions` lockfile step (a dated
@@ -95,7 +100,7 @@ jobs:
               files='*'
               ;;
           esac
-          if [ "$files" = '*' ] || grep -qE '^(packages/rust/|packages/conformance/|packages/ts/conformance-suites/|packages/ts/markdown-contract/corpus/|\.github/workflows/(rust-ci|rust-ci-core|release-plz)\.yml$|\.github/actions/rust-|scripts/crates-io-|packages/ts/package-checks/|packages/ts/command-seam/|(package-checks\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$)' <<<"$files"; then
+          if [ "$files" = '*' ] || grep -qE '^(packages/rust/|packages/conformance/|packages/ts/conformance-suites/|packages/ts/markdown-contract/corpus/|\.github/workflows/(rust-ci|rust-ci-core|release-plz)\.yml$|\.github/actions/rust-|scripts/crates-io-|packages/ts/package-checks/|packages/ts/command-seam/|packages/ts/typed-gh/tests/gh-releases/|(package-checks\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$)' <<<"$files"; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
@@ -226,6 +231,39 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --locked
+
+  # typed-gh's calls with gh 2.4.0 to a current release; see the header.
+  gh-releases:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      # The fake runs from @osdlc/typed-gh's tests, which import its built
+      # dependencies.
+      - name: Install and build the fake's dependencies
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile --filter '@osdlc/typed-gh...'
+          pnpm --filter '@osdlc/typed-gh^...' --if-present run build
+
+      - uses: ./.github/actions/rust-toolchain
+
+      - uses: ./.github/actions/rust-build-cache
+
+      - name: Test
+        env:
+          TYPED_GH_RELEASES: '1'
+        run: cargo test -p typed-gh --test gh_releases --locked
 
   # Builds vfs-seam, vfs-walk, markdown-vault-fs, markdown-corpus and
   # markdown-contract for wasm32 without default features: the build a wasm
@@ -396,7 +434,7 @@ jobs:
         run: pnpm exec package-checks semver packages/rust/Cargo.toml HEAD^1
 
   rust:
-    needs: [changes, lint, core, minimal-versions, wasm, release-plz, semver-version]
+    needs: [changes, lint, core, minimal-versions, gh-releases, wasm, release-plz, semver-version]
     if: always()
     runs-on: ubuntu-latest
     defaults:

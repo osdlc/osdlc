@@ -38,6 +38,18 @@ host.postComment(42, 'Rebased onto main.')
 ```
 
 Tests pass a fake `CommandRunner` instead, so nothing touches the network.
+For the GitHub adapter, `fakeGitHub` from `@osdlc/typed-gh/testing` answers
+the calls `gh` would make from pull request rows, and hands anything else
+(a check run's annotations, the comment calls) to a function of yours:
+
+```ts
+import { GithubCodeHost } from '@osdlc/code-host'
+import { fakeGitHub, prRow } from '@osdlc/typed-gh/testing'
+
+const github = fakeGitHub({ prs: [prRow({ number: 42, isDraft: true })] })
+new GithubCodeHost('/repo', { runner: github.runner }).setDraft(42, false)
+github.prs()[0]?.isDraft // false
+```
 
 ## Failures
 
@@ -76,8 +88,8 @@ throws a `FailureError` carrying the same `CodeHostFailure`, or a
 prints them the same way. Three throws are plain `Error`s instead:
 `setDraft`, `mergePr` and `createPr` throw `CodeHostUnsupported` on Forgejo,
 `updateComment` throws `CommentNotFoundError` when the comment is gone (HTTP
-404), and GitHub's `createPr` throws an `Error` when `gh` prints a URL naming
-no PR.
+404), and GitHub's `createPr` throws an `Error` when GitHub answers a URL
+naming no PR.
 
 `selectCodeHost` returns a `Result<CodeHost, CodeHostFailure>` too (see
 [D-01](docs/planning/decisions/D-01-port-queries-return-a-result.md)).
@@ -86,9 +98,13 @@ no PR.
 
 Node.js `^22.22.2 || ^24.15.0 || >=26.0.0`, ESM only. Bun also runs it, through the compiled
 `dist/`. No `Bun.*` API is used. The GitHub adapter needs the `gh` CLI on `PATH`, signed in.
-`listComments` and the activity `getPr` reads cover every page with `gh api --paginate`, and
-the adapter joins the pages itself, so they need no `--slurp` (gh 2.48). A `gh` that lacks a
-flag, command or field a call needs fails with a message that says it may be too old. The
+It is tested on gh 2.4.0 through 2.106.1 (2.4.0, 2.23.0, 2.45.0, 2.46.0 and 2.106.1), and every
+call gives the same result on each: every call goes through `gh api`, the way
+[`@osdlc/typed-gh`](../typed-gh#readme) makes it. `listComments` and the activity `getPr`
+reads cover every page with `gh api --paginate`, and the adapter joins the pages itself, so
+they need no `--slurp` (gh 2.48). The test runs each release in a clone of a fake GitHub API's
+repository; it downloads the releases, so it is opt-in:
+`pnpm --filter @osdlc/code-host run test:gh-releases` (Linux x64 and arm64). The
 Forgejo adapter needs `curl` and a personal access token in `FORGEJO_TOKEN` (or the variable named
 by the `forgejoTokenEnv` option). Both need `git` for drift counts. Linux and macOS are the tested
 platforms.

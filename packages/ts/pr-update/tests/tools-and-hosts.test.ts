@@ -18,7 +18,7 @@ import { makeGitFixture } from '@osdlc/typed-git/testing'
 import { main, type CliSeams } from '../src/cli.ts'
 import { prUpdateConfigSchema } from '../src/config.ts'
 import { remoteSlug, runSurvey } from '../src/survey.ts'
-import { allToolsInstalled, emptyGh, isolatedEnv } from './support.ts'
+import { allToolsInstalled, emptyGh, isolatedEnv, namedRepo } from './support.ts'
 
 const dirs: string[] = []
 afterAll(() => {
@@ -189,11 +189,11 @@ describe('a failed listing', () => {
     const { dir, env } = repoWith(GITHUB)
     const asked: string[] = []
     const gh: CommandRunner = {
-      run: (argv): CommandResult => {
-        asked.push(argv.join(' '))
-        return argv.includes('x/y')
+      run: (argv, opts): CommandResult => {
+        asked.push(namedRepo(argv) ?? argv.join(' '))
+        return namedRepo(argv) === 'x/y'
           ? { exitCode: 1, stdout: '', stderr: 'HTTP 401: Bad credentials' }
-          : { exitCode: 0, stdout: '[]', stderr: '' }
+          : emptyGh.run(argv, opts)
       },
     }
     const r = await run(dir, env, ['survey', '--repo', 'x/y', '--repo', 'o/a'], {
@@ -211,7 +211,7 @@ describe('a failed listing', () => {
     const { dir, env } = repoWith(GITHUB)
     const gh: CommandRunner = {
       run: (argv): CommandResult =>
-        argv.includes('x/y')
+        namedRepo(argv) === 'x/y'
           ? { exitCode: 1, stdout: '', stderr: 'error connecting to api.github.com' }
           : { exitCode: 1, stdout: '', stderr: 'HTTP 401: Bad credentials' },
     }
@@ -228,10 +228,10 @@ describe('a failed listing', () => {
     const { dir, env } = repoWith(GITHUB)
     const file = join(dir, 'out.json')
     const gh: CommandRunner = {
-      run: (argv): CommandResult =>
-        argv.includes('x/y')
+      run: (argv, opts): CommandResult =>
+        namedRepo(argv) === 'x/y'
           ? { exitCode: 1, stdout: '', stderr: 'HTTP 401: Bad credentials' }
-          : { exitCode: 0, stdout: '[]', stderr: '' },
+          : emptyGh.run(argv, opts),
     }
     const r = await run(dir, env, ['update', '--repo', 'x/y', '--repo', 'o/a', '--report', file], {
       which: allToolsInstalled,

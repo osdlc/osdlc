@@ -429,18 +429,22 @@ fn a_runner_bound_to_gh_is_given_the_arguments_alone() {
 }
 
 #[test]
-fn a_host_goes_in_the_flag_gh_has_for_it() {
+fn a_host_goes_where_gh_takes_it() {
     let host = |target: Target| target.with_hostname("ghe.acme.com");
     let with_repo = host(Target::repo(repo()));
-    assert_eq!(
-        verbs::current_login(&with_repo).command_line(),
-        "gh api --hostname ghe.acme.com user"
-    );
+    // `gh api` is sent to `GH_HOST`: its `--hostname` refuses a port.
+    let login = verbs::current_login(&with_repo);
+    assert_eq!(login.command_line(), "GH_HOST=ghe.acme.com gh api user");
+    assert_eq!(login.env(), [("GH_HOST", "ghe.acme.com".to_owned())]);
     let view = verbs::pr_view(&with_repo, 7);
+    assert_eq!(view.args().unwrap()[..3], ["api", "graphql", "-f"]);
+    assert_eq!(view.env(), [("GH_HOST", "ghe.acme.com".to_owned())]);
+    let ported = verbs::issue_comments(&Target::repo(repo()).with_hostname("ghe.acme.com:8443"), 7);
     assert_eq!(
-        view.args().unwrap()[..4],
-        ["api", "graphql", "--hostname", "ghe.acme.com"]
+        ported.command_line(),
+        "GH_HOST=ghe.acme.com:8443 gh api --paginate repos/o/r/issues/7/comments"
     );
+    // `pr` and `repo` commands name it with the repository.
     let open = verbs::open_prs_for_branch(&with_repo, "b", 1);
     assert_eq!(open.args().unwrap()[4..6], ["--repo", "ghe.acme.com/o/r"]);
     assert!(open.env().is_empty());

@@ -6,6 +6,12 @@ created: 2026-10-19
 
 # A merge names the head it judged
 
+Amended by [The same calls on every gh](same-calls-on-every-gh.md): `prMerge`
+no longer runs `gh pr merge`. It sends the merge (or, where the base needs a
+merge queue, the queueing) to GitHub's API with the head sha as
+`expectedHeadOid`, which GitHub refuses as it refused `--match-head-commit`.
+The rest below still holds.
+
 ## Decision
 
 - `prMerge(number, { method, headSha })` requires `headSha`. It runs

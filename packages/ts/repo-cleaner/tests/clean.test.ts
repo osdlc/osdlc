@@ -178,7 +178,7 @@ describe('check and run fetch as the plan did', () => {
     expect(receipt.status).toBe('complete')
     expect(heard).toHaveLength(1)
     expect(heard[0]?.repo).toBe(realpathSync(fx.root))
-    expect(heard[0]?.note).toMatch(/^Listing PRs with `gh pr list` failed \(.*rate limited/)
+    expect(heard[0]?.note).toMatch(/^Listing PRs with `gh api` failed \(.*rate limited/)
   })
 
   test('a plan swept after a fetch is re-checked after one', () => {
