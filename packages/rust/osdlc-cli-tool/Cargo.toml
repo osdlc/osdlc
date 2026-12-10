@@ -1,6 +1,6 @@
 [package]
 name = "osdlc-cli-tool"
-version = "0.23.0"
+version = "0.24.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,9 +14,12 @@ include = [
   "src/**/*.rs",
   "examples/**/*.rs",
   "README.md",
+  "SECURITY.md",
   "CHANGELOG.md",
   "LICENSE-MIT",
   "LICENSE-APACHE",
+  # `README.md` above matches at any depth; the planning notes do not ship.
+  "!docs/planning/**",
 ]
 
 [lib]
@@ -35,6 +38,11 @@ thiserror = { workspace = true }
 # No default features: a test schema's `$ref` is not fetched, unless feature unification adds them.
 jsonschema = { version = "0.28", default-features = false }
 tempfile = { workspace = true }
+
+# `cargo test` runs this example's checks.
+[[example]]
+name = "testing"
+test = true
 
 [lints]
 workspace = true

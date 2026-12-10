@@ -9,7 +9,11 @@ use serde::de::DeserializeOwned;
 use crate::io::{CapturedIo, Context};
 
 /// What [`run_app`] returns.
+///
+/// More fields may come in a minor release. Code outside the crate builds one
+/// with [`AppRun::new`], say from a process it spawned, and reads its fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AppRun {
     /// The exit code.
     pub exit: i32,
@@ -20,6 +24,16 @@ pub struct AppRun {
 }
 
 impl AppRun {
+    /// A run that ended with `exit` and printed `out` on stdout and `err` on
+    /// stderr.
+    pub fn new(exit: i32, out: impl Into<String>, err: impl Into<String>) -> Self {
+        Self {
+            exit,
+            out: out.into(),
+            err: err.into(),
+        }
+    }
+
     /// stdout parsed as JSON.
     ///
     /// # Errors
@@ -34,7 +48,12 @@ impl AppRun {
 /// The default is isolated from the machine: the working directory is the
 /// system temp directory and the environment is empty, so a command that
 /// reads `HOME` or `XDG_*` sees nothing rather than the developer's files.
+///
+/// More fields may come in a minor release. Code outside the crate starts from
+/// `RunOptions::default()` and sets each value with [`cwd`](RunOptions::cwd),
+/// [`env`](RunOptions::env) and [`terminal`](RunOptions::terminal).
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct RunOptions {
     /// The working directory. Default: the system temp directory.
     pub cwd: Option<PathBuf>,
@@ -56,6 +75,13 @@ impl RunOptions {
     #[must_use]
     pub fn env(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.env.insert(key.into(), value.into());
+        self
+    }
+
+    /// Options under which stdout reports as a terminal, or not.
+    #[must_use]
+    pub fn terminal(mut self, terminal: bool) -> Self {
+        self.terminal = terminal;
         self
     }
 }

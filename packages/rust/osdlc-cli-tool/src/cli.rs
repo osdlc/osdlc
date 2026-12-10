@@ -202,7 +202,11 @@ impl Report for Written {
 ///     Ok(())
 /// }
 /// ```
+///
+/// More variants may come in a minor release, so a `match` needs a wildcard
+/// arm. Code outside the crate can still build each variant.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum CommandError {
     /// A classified failure; exits with its class's code.
     #[error(transparent)]
