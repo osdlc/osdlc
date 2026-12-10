@@ -156,8 +156,10 @@ matching), within the pr-update omnibus
 - **`OSDLC_REPOSITORIES` is read from `process.env`.** `machineConfigFile`
   reads its variable there and takes no environment, so the package's
   relative-path check reads the same place.
-- **Not found yet:** a bare store with its worktrees beside it (`proj/.git`
-  pointing at `proj/.bare`). The package README says so.
+- **A bare store with its worktrees beside it** (`proj/.git` pointing at
+  `proj/.bare`) was not found at first. It is now, as the worktree on the
+  store's HEAD branch: see the package's
+  [D-01](../../packages/ts/ecosystem/docs/planning/decisions/D-01-the-repositories-api.md).
 - **Not tested.** Machine-only: no project config reaches the package, so
   there is nothing for a repository to set `roots` through, and pr-update's
   project schema refuses unknown keys besides. The two kinds of package are

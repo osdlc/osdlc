@@ -94,6 +94,8 @@ export function resolveRoots(opts: RootsOptions = {}): ResolvedRoots {
  * holds the caller's main checkout, or the one above it when that directory
  * is named after the owner in the caller's own `origin` (in any letter case),
  * so an `<owner>/<name>` layout resolves to the directory above every owner.
+ * A caller in a repository kept as a bare store, which has no main checkout,
+ * uses the store's folder in its place (see {@link storeFolder}).
  *
  * It never steps to or above the home directory. A checkout directly in the
  * home directory keeps the home directory, an owner directory directly in it
@@ -110,7 +112,7 @@ export function defaultRoots(opts: RootsOptions = {}): string[] {
   if (opts.caller === undefined || !existsSync(opts.caller)) return []
   // No ceiling here: the caller may be a subdirectory of its checkout.
   const git = new Git(resolve(opts.caller), { runner: withoutRepositoryVars(opts.runner) })
-  const found = git.mainCheckout()
+  const found = git.mainCheckout() ?? storeFolder(git)
   if (found === null) return []
   // Compare real paths on both sides: git reports them, and a home reached
   // through a symlink, or not made yet, would otherwise never match.
@@ -124,11 +126,25 @@ export function defaultRoots(opts: RootsOptions = {}): string[] {
   if (!within(holder, home) && othersCanWrite(holder)) return []
   const above = dirname(holder)
   if (within(home, above)) return [holder]
-  const owner = originOwner(git.at(main), opts.resolveAlias)
+  // A store folder with no `.git` file is no repository, so fall back to the caller's own.
+  const owner = originOwner(git.at(main), opts.resolveAlias) ?? originOwner(git, opts.resolveAlias)
   const named = owner !== null && basename(holder).toLowerCase() === owner.toLowerCase()
   const root = named ? above : holder
   if (root !== holder && !within(root, home) && othersCanWrite(root)) return []
   return [root]
+}
+
+/**
+ * The folder of the bare store the repository `git` is in belongs to, for a
+ * caller with no main checkout: `proj` for a store at `proj/.bare` or
+ * `proj/.git`, the folder its worktrees sit beside, and the store itself
+ * when its name has no leading dot (`widgets.git`). Null outside a
+ * repository.
+ */
+function storeFolder(git: Git): string | null {
+  const common = git.gitCommonDir()
+  if (common === null) return null
+  return basename(common).startsWith('.') ? dirname(common) : common
 }
 
 /**
@@ -144,11 +160,11 @@ function othersCanWrite(dir: string): boolean {
   }
 }
 
-/** The owner the `origin` of the checkout `git` is bound to names, or null. */
+/** The owner the `origin` of the checkout `git` is bound to names, or null (also where it is no repository). */
 function originOwner(git: Git, resolveAlias: SshAliasResolver | undefined): string | null {
-  const url = git.remoteGetUrl('origin')
-  if (url === null) return null
-  return readRemote(url, resolveAlias)?.owner ?? null
+  const url = git.try.remoteGetUrl('origin')
+  if (!url.ok || url.value === null) return null
+  return readRemote(url.value, resolveAlias)?.owner ?? null
 }
 
 /** The home directory: `home`, else `HOME` (`USERPROFILE` on Windows) in `env`. */

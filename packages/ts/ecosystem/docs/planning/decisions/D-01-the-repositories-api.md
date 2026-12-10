@@ -54,9 +54,23 @@ created: 2026-11-23
   checkout. The runner
   is wrapped to pass them as `undefined`, which command-seam drops from the
   child's environment; typed-git is unchanged.
-- **A bare store with worktrees beside it is not supported yet.** In that
-  layout `proj/.git` is a file pointing at `proj/.bare`, so the walk stops at
-  `proj`, which is not a working tree, and never sees the worktrees inside.
+- **A bare store with worktrees beside it counts as the worktree on its HEAD
+  branch.** In that layout `proj/.git` is a file pointing at `proj/.bare`, or
+  is the bare repository itself, so the walk stops at `proj`, which is not a
+  working tree. The scan keeps such a folder when `git rev-parse
+  --is-bare-repository` prints `true` (a broken `.git` answering with a
+  repository around the root is not bare), and asks `git worktree list` for
+  its worktrees. The store has no main checkout to stand for it, so the
+  worktree on the branch the store's own HEAD names does, the nearest thing to
+  one. With no worktree on that branch, the first by real path does, since git
+  lists worktrees in no set order. Either must be the top of a working tree,
+  since git keeps listing a worktree whose folder is gone. A worktree of the
+  store the walk reaches itself resolves the same way, wherever the store is.
+  typed-git's `mainCheckout` answers null there for `proj/.bare` but `proj`
+  for a bare `proj/.git`, so its answer counts only when it is the top of a
+  working tree. The scan resolves each repository once, keyed by its real
+  common directory, so a store is one row however the walk meets it, and each
+  further worktree costs two git calls, as a linked worktree does.
 - **`depthLimited` is on the locator,** summed over the roots, so a caller
   can say why nothing was found. It is known only after a scan, so reading it
   scans.
