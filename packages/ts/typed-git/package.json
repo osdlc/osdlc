@@ -62,7 +62,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
     "typecheck:ts59": "node node_modules/typescript59/bin/tsc -p tsconfig.build.json --noEmit",
     "check:extra": "pnpm run typecheck:ts59",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "conformance:write": "node tests/conformance-write.ts"
   },
   "dependencies": {
     "@osdlc/command-seam": "workspace:^",

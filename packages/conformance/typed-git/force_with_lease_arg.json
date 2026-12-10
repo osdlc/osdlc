@@ -1,0 +1,56 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "force_with_lease_arg": {
+      "description": "`forceWithLeaseArg(lease)`: the `--force-with-lease=<ref>:<expect>` argument, or a refusal (`fails`, kind `refused`).",
+      "cases": [
+        {
+          "name": "a pinned lease",
+          "input": {
+            "ref": "refs/heads/x",
+            "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "expect": {
+            "returns": "--force-with-lease=refs/heads/x:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "name": "an absent lease",
+          "input": {
+            "ref": "refs/heads/x",
+            "expect": null
+          },
+          "expect": {
+            "returns": "--force-with-lease=refs/heads/x:"
+          }
+        },
+        {
+          "name": "an empty ref",
+          "input": {
+            "ref": "",
+            "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "expect": {
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        },
+        {
+          "name": "an empty expect",
+          "input": {
+            "ref": "refs/heads/x",
+            "expect": ""
+          },
+          "expect": {
+            "fails": {
+              "kind": "refused"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

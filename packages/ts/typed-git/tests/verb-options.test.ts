@@ -168,14 +168,14 @@ describe('argv, the same on both clients', () => {
     expect(await asyncGit.soft.hasStagedChanges()).toBe(false)
   })
 
-  test('showAtRevChecked runs show <rev>:<path> and throws on 128', async () => {
-    const { s, a, sync, asyncGit } = clients({ 'show HEAD:a.md': { stdout: 'one\n' } })
+  test('showAtRevChecked runs show <rev>:<path> -- and throws on 128', async () => {
+    const { s, a, sync, asyncGit } = clients({ 'show HEAD:a.md --': { stdout: 'one\n' } })
     expect(sync.showAtRevChecked('HEAD', 'a.md')).toBe('one\n')
     expect(await asyncGit.showAtRevChecked('HEAD', 'a.md')).toBe('one\n')
-    expect(s.calls).toEqual([['show', 'HEAD:a.md']])
+    expect(s.calls).toEqual([['show', 'HEAD:a.md', '--']])
     expect(a.calls).toEqual(s.calls)
 
-    const missing = clients({ 'show HEAD:gone.md': { exitCode: 128, stderr: 'fatal: path' } })
+    const missing = clients({ 'show HEAD:gone.md --': { exitCode: 128, stderr: 'fatal: path' } })
     expect(missing.sync.showAtRev('HEAD', 'gone.md')).toBeNull()
     expect(() => missing.sync.showAtRevChecked('HEAD', 'gone.md')).toThrow(FailureError)
     await expect(missing.asyncGit.showAtRevChecked('HEAD', 'gone.md')).rejects.toBeInstanceOf(

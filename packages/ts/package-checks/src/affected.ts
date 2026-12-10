@@ -29,8 +29,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { Git } from '@osdlc/typed-git'
+
 import { DEFAULT_SHARED, OSDLC, type PackageChecksConfig } from './config.ts'
-import { capture } from './run.ts'
 
 /** Each family's implementation and reader folders, by family. */
 export type Families = Map<string, { implementations: string[]; readers: string[] }>
@@ -187,10 +188,8 @@ export function withDependencies(dirs: string[], manifests: Manifests): string[]
 /** The files changed between `base` and `head`, or null when the diff fails. */
 export function changedFiles(root: string, base: string, head: string): string[] | null {
   try {
-    // --no-renames lists a moved file's old path too, so its old package counts.
-    return capture('git', ['diff', '--name-only', '--no-renames', base, head], root)
-      .split('\n')
-      .filter(Boolean)
+    // noRenames lists a moved file's old path too, so its old package counts.
+    return new Git(root).diffNameOnly({ noRenames: true, rangeArgs: [base, head] })
   } catch {
     return null
   }
