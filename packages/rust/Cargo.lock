@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "agent-adapt"
-version = "0.19.5"
+version = "0.19.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -438,7 +438,7 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 
 [[package]]
 name = "command-seam"
-version = "0.16.1"
+version = "0.16.2"
 dependencies = [
  "rustix",
  "signal-hook",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "config-layers"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "serde",
  "serde-saphyr",
@@ -673,7 +673,7 @@ dependencies = [
 
 [[package]]
 name = "etag-write"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "glob-intersect"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -1338,7 +1338,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-corpus"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "frontmatter-lossless",
  "markdown-link",
@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-relink"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "etag-write",
  "markdown-corpus",
@@ -1386,7 +1386,7 @@ dependencies = [
 
 [[package]]
 name = "markdown-vault-fs"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "path-guard",
  "regex",
@@ -1566,7 +1566,7 @@ dependencies = [
 
 [[package]]
 name = "osdlc-file-lock"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -1594,7 +1594,7 @@ dependencies = [
 
 [[package]]
 name = "path-guard"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -2422,7 +2422,7 @@ version = "0.4.1"
 
 [[package]]
 name = "trust-repo"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "etag-write",
  "path-guard",
@@ -2455,7 +2455,7 @@ dependencies = [
 
 [[package]]
 name = "typed-git"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "command-seam",
  "regex",
@@ -2562,7 +2562,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vfs-seam"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "sha2",
  "tempfile",
@@ -2571,7 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "vfs-walk"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "tempfile",
  "thiserror",
@@ -2675,7 +2675,7 @@ dependencies = [
 
 [[package]]
 name = "web-access"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "axum",
  "base64 0.22.1",

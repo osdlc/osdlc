@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.4](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.3...config-layers/v0.8.4) - 2026-12-10
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.8.3](https://github.com/osdlc/osdlc/compare/config-layers/v0.8.2...config-layers/v0.8.3) - 2026-11-30
 
 ### Fixed

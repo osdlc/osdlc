@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.16.2](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.1...command-seam/v0.16.2) - 2026-12-10
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.16.1](https://github.com/osdlc/osdlc/compare/command-seam/v0.16.0...command-seam/v0.16.1) - 2026-12-06
 
 ### Other

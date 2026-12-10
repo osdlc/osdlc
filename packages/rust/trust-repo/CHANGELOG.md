@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2](https://github.com/osdlc/osdlc/compare/trust-repo/v0.6.1...trust-repo/v0.6.2) - 2026-12-10
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.6.1](https://github.com/osdlc/osdlc/compare/trust-repo/v0.6.0...trust-repo/v0.6.1) - 2026-12-06
 
 ### Other

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.1](https://github.com/osdlc/osdlc/compare/typed-git/v0.25.0...typed-git/v0.25.1) - 2026-12-10
+
+### Other
+
+- updated the following local packages: command-seam
+
 ## [0.25.0] - 2026-12-08
 
 The crate is rebuilt around a client, `Git`, and its 0.4 free functions are

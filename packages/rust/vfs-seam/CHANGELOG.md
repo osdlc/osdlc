@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1](https://github.com/osdlc/osdlc/compare/vfs-seam/v0.3.0...vfs-seam/v0.3.1) - 2026-12-10
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.3.0] - 2026-11-29
 
 A compare-and-swap write on the trait, and an in-memory backend a server can
