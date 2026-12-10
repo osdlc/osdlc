@@ -37,7 +37,9 @@ them through your tool's output.
 When the file is missing or has no `roots`, `defaultRoots` works them out from
 `caller`, a path inside the caller's own checkout:
 
-1. Find the main checkout (a linked worktree counts as its main checkout).
+1. Find the main checkout (a linked worktree counts as its main checkout). A
+   repository kept as a bare store has none, so the store's folder takes its
+   place: `proj` for `proj/.bare` or a bare `proj/.git`.
 2. Take the directory that holds it.
 3. If that directory is named after the owner in the checkout's own `origin`,
    in any letter case, take the one above instead. So
@@ -59,15 +61,17 @@ const matches = locator.locate('github.com/acme/widgets')
 
 The first `locate` walks each root with typed-git's `scanForCheckouts`
 (three levels deep by default, `maxDepth` to change it), resolves each
-checkout to its main checkout, and reads its `origin` with `readRemote`. An
+checkout to its main checkout, and reads its `origin` with `readRemote`. A
+repository kept as a bare store has no main checkout; it resolves to the
+worktree on the store's HEAD branch, else its first worktree by path. An
 `origin` such as `git@github-work:acme/widgets.git` uses an SSH config alias;
 `readRemote` asks `ssh -G` for the host behind it. Pass `resolveAlias` to
 answer without ssh.
 
 A target matches when `sameRepo` says so: owner and name in any letter case,
 and the host when both name one. `acme/widgets` names no host, so it matches
-on any. Every match comes back, sorted by path, each repository's main
-checkout once, so a caller can check each one for unpushed work.
+on any. Every match comes back, sorted by path, each repository once, so a
+caller can check each one for unpushed work.
 
 A directory the walk finds (a symlink is followed) counts only when git, run
 in it, says it is the top of a working tree (`git rev-parse
@@ -85,8 +89,18 @@ repository. So inside a git hook, the default roots come from the caller's
 own checkout and the locator reads each checkout, not the hook's repository.
 
 A bare store with its worktrees beside it (`proj/.git` a file pointing at
-`proj/.bare`) is not found yet: `proj` is not a working tree, and the walk
-does not enter it.
+`proj/.bare`, or a bare `proj/.git` folder) is found as well. `proj` is not a
+working tree, but git says its `.git` is a bare repository, so the locator
+asks git for that repository's worktrees (`git worktree list`) instead of
+entering the folder. The worktree on the store's own HEAD branch (what `git
+symbolic-ref HEAD` names in the store, such as `main`) is the repository's
+checkout. With none on that branch, the first by path is. Either way git must
+say it is the top of a working tree: git lists a worktree whose folder is gone
+until it is pruned. A worktree of the store that the walk reaches on its own,
+inside `proj`, under another root, or with the store outside every root,
+resolves to the same checkout. Each repository is resolved once, by its real
+common directory, so each store gives one row. A `.git` file pointing at a
+missing or empty folder is skipped like any other `.git` git cannot use.
 
 When nothing matches, `locator.depthLimited` says how many directories the
 walk left unopened at `maxDepth`. Above zero, the checkout may sit deeper:
