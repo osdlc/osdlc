@@ -62,9 +62,10 @@ mod tree;
 mod validate;
 
 pub use contract::{
-    CodeConfig, Contract, DocRule, EveryItem, ExtraColumns, FrontmatterSpec, GapSpec, LeafConfig,
-    LeafSpec, LevelOpts, ListConfig, OneOfSpec, Order, Rule, SectionContent, SectionOpts,
-    SectionSeq, SectionSpec, Spec, TableConfig, doc_rule, gap, gap_bounds, one_of, one_of_with,
+    AnyOrderMember, AnyOrderOpts, AnyOrderSpec, CodeConfig, Contract, DocRule, EveryItem,
+    ExtraBlocks, ExtraColumns, FrontmatterSpec, GapSpec, LeafConfig, LeafSpec, LevelOpts,
+    ListConfig, OneOfSpec, Order, Rule, SectionContent, SectionOpts, SectionSeq, SectionSpec, Spec,
+    TableConfig, any_order, any_order_with, doc_rule, gap, gap_bounds, one_of, one_of_with,
     optional, rule, section, section_with, sections,
 };
 pub use declarative::{
@@ -84,5 +85,5 @@ pub use runner::{NativeRunError, run_corpus_dir, walk_dir};
 pub use schema::{ConstValue, Schema, StringFormat};
 pub use text_constraints::{TextRuleSpec, forbids, requires, text_rule};
 pub use text_match::TextMatchSpec;
-pub use tree::{BlockKind, BlockNode, DocTree, Frontmatter, ListItem, SectionNode};
+pub use tree::{BlockKind, BlockNode, DocTree, Frontmatter, ListItem, ListMarker, SectionNode};
 pub use validate::{validate, validate_tree};

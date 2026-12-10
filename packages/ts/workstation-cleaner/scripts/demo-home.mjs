@@ -17,7 +17,6 @@
 //                      and nothing else of the caller's environment
 //
 // Run the tool against it only through demo-run.sh.
-import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   mkdirSync,
@@ -29,6 +28,8 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+
+import { Git } from '@osdlc/typed-git'
 
 const HOUR = 3600 * 1000
 
@@ -48,7 +49,9 @@ if (readdirSync(home).length > 0) {
   process.exit(2)
 }
 
+// git gets only these variables: every other one the caller has is unset.
 const gitEnv = {
+  ...Object.fromEntries(Object.keys(process.env).map((key) => [key, undefined])),
   PATH: process.env.PATH,
   HOME: home,
   GIT_CONFIG_NOSYSTEM: '1',
@@ -57,11 +60,14 @@ const gitEnv = {
   GIT_COMMITTER_NAME: 'Demo',
   GIT_COMMITTER_EMAIL: 'demo@example.invalid',
 }
-const git = (cwd, ...args) =>
-  execFileSync('git', ['-c', 'init.defaultBranch=main', ...args], {
-    cwd,
-    env: gitEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
+/** A typed-git client in `cwd`, with that environment. */
+const git = (cwd) => new Git(cwd, { env: gitEnv, config: [['init.defaultBranch', 'main']] })
+
+/** `git branch <name> <start>`: the branch made at `start`, its reflog saying so. */
+const branch = (dir, name, start) =>
+  git(dir).updateRef(`refs/heads/${name}`, git(dir).resolveRef(start), {
+    oldSha: null,
+    reason: `branch: Created from ${start}`,
   })
 
 const write = (path, text) => {
@@ -97,14 +103,17 @@ function repo(name, files) {
   const bare = join(home, 'remotes', `${name}.git`)
   const dir = join(home, 'dev', name)
   mkdirSync(bare, { recursive: true })
-  git(bare, 'init', '-q', '--bare')
+  git(bare).init(bare, { quiet: true, bare: true })
   mkdirSync(dir, { recursive: true })
-  git(dir, 'init', '-q')
+  git(dir).init(dir, { quiet: true })
   for (const [rel, text] of Object.entries(files)) write(join(dir, rel), text)
-  git(dir, 'add', '-A')
-  git(dir, 'commit', '-q', '-m', 'initial')
-  git(dir, 'remote', 'add', 'origin', bare)
-  git(dir, 'push', '-q', '-u', 'origin', 'main')
+  git(dir).add([], { all: true })
+  git(dir).commit({ message: 'initial' })
+  git(dir).remoteAdd('origin', bare)
+  git(dir).push('origin', 'main')
+  // What `push -u` writes: main tracks origin/main.
+  git(dir).configSet('branch.main.remote', 'origin')
+  git(dir).configSet('branch.main.merge', 'refs/heads/main')
   return dir
 }
 
@@ -115,23 +124,23 @@ const app = repo('app', {
   'README.md': '# app\n',
 })
 const merged = join(home, 'dev', 'app-worktrees', 'wt-merged')
-git(app, 'worktree', 'add', '-q', '-b', 'feature/merged', merged, 'main')
+git(app).worktreeAdd(merged, { branch: 'feature/merged', startPoint: 'main' })
 write(join(merged, 'src', 'feature.js'), 'export const feature = 1\n')
-git(merged, 'add', '-A')
-git(merged, 'commit', '-q', '-m', 'add the feature')
-git(app, 'merge', '-q', '--no-ff', '-m', 'Merge feature/merged', 'feature/merged')
-git(app, 'push', '-q', 'origin', 'main')
+git(merged).add([], { all: true })
+git(merged).commit({ message: 'add the feature' })
+git(app).merge('feature/merged', { noFf: true, message: 'Merge feature/merged' })
+git(app).push('origin', 'main')
 nodeModules(merged, 900)
 
 const wip = join(home, 'dev', 'app-worktrees', 'wt-wip')
-git(app, 'worktree', 'add', '-q', '-b', 'experiment/wip', wip, 'main')
+git(app).worktreeAdd(wip, { branch: 'experiment/wip', startPoint: 'main' })
 write(join(wip, 'src', 'experiment.js'), 'export const tryIt = true\n')
-git(wip, 'add', '-A')
-git(wip, 'commit', '-q', '-m', 'an experiment that never landed')
+git(wip).add([], { all: true })
+git(wip).commit({ message: 'an experiment that never landed' })
 nodeModules(wip, 1500)
 // A branch with no worktree whose work landed, and one whose work did not.
-git(app, 'branch', 'old-merged', 'main')
-git(app, 'branch', 'stale-idea', 'experiment/wip')
+branch(app, 'old-merged', 'main')
+branch(app, 'stale-idea', 'experiment/wip')
 age(merged, 24 * 9)
 age(wip, 24 * 3)
 
@@ -150,14 +159,14 @@ function cargoTarget(checkout, hoursAgo, kb) {
   age(t, hoursAgo)
 }
 const engineWt = join(home, 'dev', 'engine-worktrees', 'perf')
-git(engine, 'worktree', 'add', '-q', '-b', 'perf', engineWt, 'main')
+git(engine).worktreeAdd(engineWt, { branch: 'perf', startPoint: 'main' })
 cargoTarget(engineWt, 24 * 30, 4096)
 cargoTarget(engine, 2, 2048)
 
 // dev/keep: the config ignores it, so nothing in it is a candidate.
 const keep = repo('keep', { 'README.md': '# keep\n' })
 const keepWt = join(home, 'dev', 'keep-worktrees', 'old')
-git(keep, 'worktree', 'add', '-q', '-b', 'old', keepWt, 'main')
+git(keep).worktreeAdd(keepWt, { branch: 'old', startPoint: 'main' })
 
 // VS Code state for folders that are gone. One holds a chat: deleting it loses that history.
 const storage = join(home, 'vscode', 'Code', 'User', 'workspaceStorage')

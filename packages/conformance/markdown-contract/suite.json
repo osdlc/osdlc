@@ -1957,6 +1957,741 @@
               }
             ]
           }
+        },
+        {
+          "name": "41-any-order-strict.pass-1.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41-any-order-strict.pass-2.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41-any-order-strict.pass-3.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41-any-order-strict.fail-duplicate.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/duplicate-section",
+                "level": "error",
+                "line": 14,
+                "section": "Risks"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41-any-order-strict.fail-missing.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-missing",
+                "level": "error",
+                "section": "Risks",
+                "hint": "Risks and costs may come in either order, each once."
+              }
+            ]
+          }
+        },
+        {
+          "name": "41-any-order-strict.fail-order.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n\n## Costs\n\nOne storage bucket and a day of setup.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-order",
+                "level": "error",
+                "line": 18,
+                "section": "Costs"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41-any-order-strict.fail-unknown.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41 — Sections in any order within one strict position  (TS fixture: 41-any-order-strict.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - section: Context\n    - anyOrder:\n        - section: Risks\n          content:\n            list: {}\n        - section: Costs\n          minContains: 0\n      description: Risks and costs may come in either order, each once.\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Context\n\nBuilds take twenty minutes on every change.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-unknown",
+                "level": "error",
+                "line": 14,
+                "section": "Notes"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41a-any-order-recognized-relative.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41a — Sections in any order under recognized-relative order  (TS fixture: 41a-any-order-recognized-relative.ts)\n\nbody:\n  order: recognized-relative\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Risks\n\n- A stale entry serves a wrong output.\n- The cache grows without bound.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41a-any-order-recognized-relative.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41a — Sections in any order under recognized-relative order  (TS fixture: 41a-any-order-recognized-relative.ts)\n\nbody:\n  order: recognized-relative\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Risks\n\n- A stale entry serves a wrong output.\n\n## Decision\n\nAdopt the cache.\n\n## Costs\n\nOne storage bucket and a day of setup.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-order",
+                "level": "error",
+                "line": 13,
+                "section": "Costs"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41b-any-order-before-gap.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41b — An undeclared section between required members, with a gap after the group  (TS fixture: 41b-any-order-before-gap.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - gap: {}\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Risks\n\n- A stale entry serves a wrong output.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "41b-any-order-before-gap.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41b — An undeclared section between required members, with a gap after the group  (TS fixture: 41b-any-order-before-gap.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - gap: {}\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Risks\n\n- A stale entry serves a wrong output.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-unknown",
+                "level": "error",
+                "line": 9,
+                "section": "Notes"
+              }
+            ]
+          }
+        },
+        {
+          "name": "41c-any-order-before-bounded-gap.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v41c — An undeclared section between required members, with a gap that admits none  (TS fixture: 41c-any-order-before-bounded-gap.ts)\n\nbody:\n  order: strict\n  additionalSections: false\n  sections:\n    - section: Summary\n    - anyOrder:\n        - section: Risks\n        - section: Costs\n    - gap:\n        max: 0\n    - section: Decision\n",
+            "source": "## Summary\n\nCache build outputs by content hash.\n\n## Risks\n\n- A stale entry serves a wrong output.\n\n## Notes\n\nAsk the infra team about quotas.\n\n## Costs\n\nOne storage bucket and a day of setup.\n\n## Decision\n\nAdopt the cache.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/section-unknown",
+                "level": "error",
+                "line": 9,
+                "section": "Notes"
+              }
+            ]
+          }
+        },
+        {
+          "name": "45-leaf-skips-other-blocks.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v45 — A leaf skips quotes, HTML and breaks  (TS fixture: 45-leaf-skips-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Tasks\n      content:\n        list:\n          minItems: 1\n          items: checkbox\n",
+            "source": "## Tasks\n\n<!-- generated: do not edit -->\n\n> Keep each task small.\n\n---\n\n- [ ] write the parser\n- [x] write the tests\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "45-leaf-skips-other-blocks.fail-kind.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v45 — A leaf skips quotes, HTML and breaks  (TS fixture: 45-leaf-skips-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Tasks\n      content:\n        list:\n          minItems: 1\n          items: checkbox\n",
+            "source": "## Tasks\n\n<!-- generated: do not edit -->\n\nNo tasks yet.\n\n- [ ] write the parser\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-kind",
+                "level": "error",
+                "line": 5,
+                "section": "Tasks"
+              }
+            ]
+          }
+        },
+        {
+          "name": "45-leaf-skips-other-blocks.fail-missing.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v45 — A leaf skips quotes, HTML and breaks  (TS fixture: 45-leaf-skips-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Tasks\n      content:\n        list:\n          minItems: 1\n          items: checkbox\n",
+            "source": "## Tasks\n\n<!-- generated: do not edit -->\n\n> - [ ] a task inside a quote\n\n---\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 1,
+                "section": "Tasks"
+              }
+            ]
+          }
+        },
+        {
+          "name": "46-text-forbids-in-quote.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v46 — forbids reads a block quote  (TS fixture: 46-text-forbids-in-quote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Risks\n      forbids:\n        - pattern: None\n          note: name the risks\n",
+            "source": "## Risks\n\n> Data loss on failover.\n\n<!-- None -->\n\n[None]: https://example.com/none\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "46-text-forbids-in-quote.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v46 — forbids reads a block quote  (TS fixture: 46-text-forbids-in-quote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Risks\n      forbids:\n        - pattern: None\n          note: name the risks\n",
+            "source": "## Risks\n\n> Nothing found yet.\n>\n> None\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "text/forbids/risks/1mo5xjh",
+                "level": "error",
+                "line": 5
+              }
+            ]
+          }
+        },
+        {
+          "name": "47-text-requires-quote-or-footnote.pass-quote.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — A section requires reads a quote, not a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "source": "## Notes\n\n> The source is the 2026 survey.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "47-text-requires-quote-or-footnote.fail-footnote.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — A section requires reads a quote, not a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "source": "## Notes\n\nSee the survey.[^1]\n\n[^1]: The source is the 2026 survey.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "text/requires/notes/1d0ux84",
+                "level": "error",
+                "line": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "47-text-requires-quote-or-footnote.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47 — A section requires reads a quote, not a footnote  (TS fixture: 47-text-requires-quote-or-footnote.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n      requires:\n        - pattern: source\n",
+            "source": "## Notes\n\n<!-- source -->\n\n[source]: https://example.com\n\n***\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "text/requires/notes/1d0ux84",
+                "level": "error",
+                "line": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "47a-text-requires-footnote-document-wide.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47a — A document-wide requires reads a footnote  (TS fixture: 47a-text-requires-footnote-document-wide.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n  requires:\n    - pattern: source\n",
+            "source": "## Notes\n\nSee the survey.[^1]\n\n[^1]: The source is the 2026 survey.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "47a-text-requires-footnote-document-wide.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v47a — A document-wide requires reads a footnote  (TS fixture: 47a-text-requires-footnote-document-wide.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Notes\n  requires:\n    - pattern: source\n",
+            "source": "## Notes\n\nSee the survey.[^1]\n\n[^1]: The 2026 survey.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "text/requires/doc/1d0ux84",
+                "level": "error"
+              }
+            ]
+          }
+        },
+        {
+          "name": "48-anchor-after-other-blocks.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v48 — A ^id after a quote binds to the section  (TS fixture: 48-anchor-after-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Steps\n      content:\n        steps:\n          list:\n            minItems: 1\n",
+            "source": "## Steps\n\n<!-- generated -->\n\n- build\n- test\n\n^steps\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "48-anchor-after-other-blocks.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v48 — A ^id after a quote binds to the section  (TS fixture: 48-anchor-after-other-blocks.ts)\n\nbody:\n  order: none\n  additionalSections: true\n  sections:\n    - section: Steps\n      content:\n        steps:\n          list:\n            minItems: 1\n",
+            "source": "## Steps\n\n- build\n- test\n\n> Run them in order.\n\n^steps\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 1,
+                "section": "Steps"
+              }
+            ]
+          }
+        },
+        {
+          "name": "50-extra-blocks.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v50 — extraBlocks on a single leaf  (TS fixture: 50-extra-blocks.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: One list of releases, and nothing else.\n      extraBlocks: error\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n    - section: Notes\n      content:\n        list: {}\n",
+            "source": "## Releases\n\n- 2026 first\n- 2027 second\n\n## Notes\n\n- a note\n\nTrailing prose is allowed here.\n\n- a second list\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "50-extra-blocks.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v50 — extraBlocks on a single leaf  (TS fixture: 50-extra-blocks.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: One list of releases, and nothing else.\n      extraBlocks: error\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n    - section: Notes\n      content:\n        list: {}\n",
+            "source": "## Releases\n\n- 2026 first\n\nThen some prose.\n\n- 2027 in a second list\n\n## Notes\n\n- a note\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 5,
+                "section": "Releases",
+                "hint": "One list of releases, and nothing else."
+              },
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 7,
+                "section": "Releases",
+                "hint": "One list of releases, and nothing else."
+              }
+            ]
+          }
+        },
+        {
+          "name": "50-extra-blocks.markup.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v50 — extraBlocks on a single leaf  (TS fixture: 50-extra-blocks.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: One list of releases, and nothing else.\n      extraBlocks: error\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n    - section: Notes\n      content:\n        list: {}\n",
+            "source": "## Releases\n\n- 2026 first[^1]\n\n<!-- generated from the release log -->\n\n> A quote is content, so it counts.\n\n---\n\n[^1]: The first release.\n\n## Notes\n\n- a note\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 7,
+                "section": "Releases",
+                "hint": "One list of releases, and nothing else."
+              }
+            ]
+          }
+        },
+        {
+          "name": "50a-extra-blocks-anchored.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v50a — extraBlocks on anchored leaves, a oneOf and a section with no content  (TS fixture: 50a-extra-blocks-anchored.ts)\n\nbody:\n  sections:\n    - oneOf: [Decision, Outcome]\n      extraBlocks: error\n      content:\n        options:\n          table:\n            columns: [Option]\n        risks:\n          list: {}\n    - section: Parts\n      description: Parts hold only subsections.\n      extraBlocks: error\n      sections:\n        - section: Part\n          minContains: 0\n",
+            "source": "## Outcome\n\n| Option |\n| ------ |\n| A      |\n^options\n\n- a risk\n^risks\n\n## Parts\n\n### Part\n\nA part may hold prose.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "50a-extra-blocks-anchored.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v50a — extraBlocks on anchored leaves, a oneOf and a section with no content  (TS fixture: 50a-extra-blocks-anchored.ts)\n\nbody:\n  sections:\n    - oneOf: [Decision, Outcome]\n      extraBlocks: error\n      content:\n        options:\n          table:\n            columns: [Option]\n        risks:\n          list: {}\n    - section: Parts\n      description: Parts hold only subsections.\n      extraBlocks: error\n      sections:\n        - section: Part\n          minContains: 0\n",
+            "source": "## Decision\n\nWe chose A.\n\n| Option |\n| ------ |\n| A      |\n^options\n\n- a risk\n^risks\n\n```text\nlog\n```\n\n## Parts\n\nAn intro to the parts.\n\n### Part\n\nA part may hold prose.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 3,
+                "section": "Decision"
+              },
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 13,
+                "section": "Decision"
+              },
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 19,
+                "section": "Parts",
+                "hint": "Parts hold only subsections."
+              }
+            ]
+          }
+        },
+        {
+          "name": "51-list-or-none.pass-1.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51 — a list leaf that accepts None  (TS fixture: 51-list-or-none.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: Releases by year, or None.\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n          orNone: true\n    - section: Waivers\n      minContains: 0\n      content:\n        list:\n          minItems: 1\n          orNone: [N/A]\n",
+            "source": "## Releases\n\nNone.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "51-list-or-none.pass-2.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51 — a list leaf that accepts None  (TS fixture: 51-list-or-none.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: Releases by year, or None.\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n          orNone: true\n    - section: Waivers\n      minContains: 0\n      content:\n        list:\n          minItems: 1\n          orNone: [N/A]\n",
+            "source": "## Releases\n\nnone\n\n## Waivers\n\nN/A\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "51-list-or-none.pass-3.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51 — a list leaf that accepts None  (TS fixture: 51-list-or-none.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: Releases by year, or None.\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n          orNone: true\n    - section: Waivers\n      minContains: 0\n      content:\n        list:\n          minItems: 1\n          orNone: [N/A]\n",
+            "source": "## Releases\n\n- 2026 first\n\n## Waivers\n\n- lint, until the port lands\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "51-list-or-none.pass-4.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51 — a list leaf that accepts None  (TS fixture: 51-list-or-none.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: Releases by year, or None.\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n          orNone: true\n    - section: Waivers\n      minContains: 0\n      content:\n        list:\n          minItems: 1\n          orNone: [N/A]\n",
+            "source": "## Releases\n\nNone .\n\n## Waivers\n\nn/a .\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "51-list-or-none.fail-1.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51 — a list leaf that accepts None  (TS fixture: 51-list-or-none.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: Releases by year, or None.\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n          orNone: true\n    - section: Waivers\n      minContains: 0\n      content:\n        list:\n          minItems: 1\n          orNone: [N/A]\n",
+            "source": "## Releases\n\nNothing yet.\n\n## Waivers\n\nNone.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-kind",
+                "level": "error",
+                "line": 3,
+                "section": "Releases",
+                "hint": "Releases by year, or None."
+              },
+              {
+                "id": "structure/block-kind",
+                "level": "error",
+                "line": 7,
+                "section": "Waivers"
+              }
+            ]
+          }
+        },
+        {
+          "name": "51-list-or-none.fail-2.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51 — a list leaf that accepts None  (TS fixture: 51-list-or-none.ts)\n\nbody:\n  sections:\n    - section: Releases\n      description: Releases by year, or None.\n      content:\n        list:\n          items:\n            type: string\n            pattern: '^\\d{4}'\n          minItems: 1\n          orNone: true\n    - section: Waivers\n      minContains: 0\n      content:\n        list:\n          minItems: 1\n          orNone: [N/A]\n",
+            "source": "## Releases\n\n- 2026 first\n- soon\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "content/list/item-kind",
+                "level": "error",
+                "line": 4,
+                "hint": "Releases by year, or None."
+              }
+            ]
+          }
+        },
+        {
+          "name": "51a-table-or-none.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51a — table and anchored leaves that accept None  (TS fixture: 51a-table-or-none.ts)\n\nbody:\n  sections:\n    - section: Files\n      content:\n        table:\n          columns: [Path, Change]\n          minRows: 1\n          orNone: true\n    - section: Decision\n      content:\n        options:\n          table:\n            columns: [Option]\n        risks:\n          list:\n            minItems: 1\n            orNone: [None, Nothing]\n",
+            "source": "## Files\n\nNone.\n\n## Decision\n\n| Option |\n| ------ |\n| A      |\n^options\n\nNothing. ^risks\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "51a-table-or-none.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v51a — table and anchored leaves that accept None  (TS fixture: 51a-table-or-none.ts)\n\nbody:\n  sections:\n    - section: Files\n      content:\n        table:\n          columns: [Path, Change]\n          minRows: 1\n          orNone: true\n    - section: Decision\n      content:\n        options:\n          table:\n            columns: [Option]\n        risks:\n          list:\n            minItems: 1\n            orNone: [None, Nothing]\n",
+            "source": "## Files\n\n| Path |\n| ---- |\n\n## Decision\n\n| Option |\n| ------ |\n| A      |\n^options\n\nLater. ^risks\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "content/table/column-missing",
+                "level": "error",
+                "line": 3
+              },
+              {
+                "id": "content/table/min-rows",
+                "level": "error",
+                "line": 3
+              },
+              {
+                "id": "structure/block-kind",
+                "level": "error",
+                "line": 13,
+                "section": "Decision"
+              }
+            ]
+          }
+        },
+        {
+          "name": "52-labelled-lists.pass-1.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSources read:\n\n- a ticket\n- a file\n\nSearches that returned nothing: None.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "52-labelled-lists.pass-2.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSearches that returned nothing:\n\n- `rg cache`\n\n<!-- the sources come last here -->\n\n**Sources read**\n\n- a ticket\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "52-labelled-lists.pass-3.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSources read: listed below.\n\n- a ticket\n\nSearches that returned nothing: None.\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "52-labelled-lists.fail-missing.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSources:\n\n- a ticket\n\nSearches that returned nothing: None.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 1,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              },
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 3,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              },
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 5,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              }
+            ]
+          }
+        },
+        {
+          "name": "52-labelled-lists.fail-empty.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSearches that returned nothing: none\n\nSources read:\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 5,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              }
+            ]
+          }
+        },
+        {
+          "name": "52-labelled-lists.fail-empty-part.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSearches that returned nothing:\n\nSources read:\n\n- a ticket\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 3,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              }
+            ]
+          }
+        },
+        {
+          "name": "52-labelled-lists.fail-kind.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nSources read:\n\nA ticket and a file.\n\nSearches that returned nothing: later.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/block-kind",
+                "level": "error",
+                "line": 5,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              },
+              {
+                "id": "structure/block-missing",
+                "level": "error",
+                "line": 7,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              }
+            ]
+          }
+        },
+        {
+          "name": "52-labelled-lists.fail-extra.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52 — list leaves selected by a label paragraph  (TS fixture: 52-labelled-lists.ts)\n\nbody:\n  sections:\n    - section: Evidence\n      description: Sources read, then the searches that found nothing.\n      extraBlocks: error\n      content:\n        sources:\n          list:\n            label: Sources read\n            minItems: 1\n        searches:\n          list:\n            label: Searches that returned nothing\n            orNone: true\n",
+            "source": "## Evidence\n\nWhat I looked at.\n\nSources read:\n\n- a ticket\n\n* a file\n\nSearches that returned nothing: None.\n\n> A quote after the answer.\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 3,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              },
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 9,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              },
+              {
+                "id": "structure/extra-block",
+                "level": "error",
+                "line": 13,
+                "section": "Evidence",
+                "hint": "Sources read, then the searches that found nothing."
+              }
+            ]
+          }
+        },
+        {
+          "name": "52a-labelled-table-and-code.pass.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52a — table and code leaves selected by a label paragraph  (TS fixture: 52a-labelled-table-and-code.ts)\n\nbody:\n  sections:\n    - section: Decision\n      content:\n        options:\n          table:\n            columns: [Option, Cost]\n            minRows: 2\n            label: Options\n        run:\n          code:\n            lang: sh\n            label: Run\n",
+            "source": "## Decision\n\n| Option | Cost |\n| ------ | ---- |\n| old    | 0    |\n\nOptions:\n\n| Option | Cost |\n| ------ | ---- |\n| A      | 1    |\n| B      | 2    |\n\nRun:\n\n```sh\nmake\n```\n"
+          },
+          "expect": {
+            "findings": []
+          }
+        },
+        {
+          "name": "52a-labelled-table-and-code.fail.md",
+          "input": {
+            "contract": "mcVersion: 2\nkind: contract\n# fixture: v52a — table and code leaves selected by a label paragraph  (TS fixture: 52a-labelled-table-and-code.ts)\n\nbody:\n  sections:\n    - section: Decision\n      content:\n        options:\n          table:\n            columns: [Option, Cost]\n            minRows: 2\n            label: Options\n        run:\n          code:\n            lang: sh\n            label: Run\n",
+            "source": "## Decision\n\nOptions:\n\n| Option |\n| ------ |\n| A      |\n\nRun:\n\n```js\nmake()\n```\n"
+          },
+          "expect": {
+            "findings": [
+              {
+                "id": "content/table/column-missing",
+                "level": "error",
+                "line": 5
+              },
+              {
+                "id": "content/table/min-rows",
+                "level": "error",
+                "line": 5
+              },
+              {
+                "id": "content/code/lang",
+                "level": "error",
+                "line": 11
+              }
+            ]
+          }
         }
       ]
     }

@@ -1,0 +1,364 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "url_read_remote": {
+      "description": "`readRemote(url, resolver)`: `parseRemoteRepo` with an SSH host alias resolved. `aliases` maps an alias to the host the resolver gives; an alias it does not hold resolves to nothing.",
+      "cases": [
+        {
+          "name": "\"git@github.com:acme/widgets.git\"",
+          "input": {
+            "url": "git@github.com:acme/widgets.git"
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@work:acme/widgets.git\" with work=github.com",
+          "input": {
+            "url": "git@work:acme/widgets.git",
+            "aliases": {
+              "work": "github.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@work:acme/widgets.git\" with work=git.example.com",
+          "input": {
+            "url": "git@work:acme/widgets.git",
+            "aliases": {
+              "work": "git.example.com"
+            }
+          },
+          "expect": {
+            "host": "git.example.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@work:acme/widgets.git\"",
+          "input": {
+            "url": "git@work:acme/widgets.git"
+          },
+          "expect": {
+            "host": "work",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"work:acme/widgets.git\" with work=github.com",
+          "input": {
+            "url": "work:acme/widgets.git",
+            "aliases": {
+              "work": "github.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git@work/acme/widgets.git\" with work=github.com",
+          "input": {
+            "url": "ssh://git@work/acme/widgets.git",
+            "aliases": {
+              "work": "github.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"ssh://git@work:2222/acme/widgets.git\" with work=git.example.com",
+          "input": {
+            "url": "ssh://git@work:2222/acme/widgets.git",
+            "aliases": {
+              "work": "git.example.com"
+            }
+          },
+          "expect": {
+            "host": "git.example.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@work:group/sub/project.git\" with work=gitlab.com",
+          "input": {
+            "url": "git@work:group/sub/project.git",
+            "aliases": {
+              "work": "gitlab.com"
+            }
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "owner": "group/sub",
+            "repo": "project"
+          }
+        },
+        {
+          "name": "\"git@work:group/sub/project.git\" with work=git.example.com",
+          "input": {
+            "url": "git@work:group/sub/project.git",
+            "aliases": {
+              "work": "git.example.com"
+            }
+          },
+          "expect": {
+            "host": "git.example.com",
+            "owner": "sub",
+            "repo": "project"
+          }
+        },
+        {
+          "name": "\"https://work/acme/widgets.git\" with work=github.com",
+          "input": {
+            "url": "https://work/acme/widgets.git",
+            "aliases": {
+              "work": "github.com"
+            }
+          },
+          "expect": {
+            "host": "work",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@gh-work:acme/widgets.git\" with gh-work=ssh.github.com",
+          "input": {
+            "url": "git@gh-work:acme/widgets.git",
+            "aliases": {
+              "gh-work": "ssh.github.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@work:acme/widgets.git\" with work=GitHub.COM",
+          "input": {
+            "url": "git@work:acme/widgets.git",
+            "aliases": {
+              "work": "GitHub.COM"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git\" with github.com=elsewhere.example",
+          "input": {
+            "url": "git@github.com:acme/widgets.git",
+            "aliases": {
+              "github.com": "elsewhere.example"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"/srv/git/widgets.git\" with work=github.com",
+          "input": {
+            "url": "/srv/git/widgets.git",
+            "aliases": {
+              "work": "github.com"
+            }
+          },
+          "expect": null
+        },
+        {
+          "name": "\"git@github-work:acme/widgets.git\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "git@github-work:acme/widgets.git",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@github.com-work:o/r.git\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "git@github.com-work:o/r.git",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "o",
+            "repo": "r"
+          }
+        },
+        {
+          "name": "\"git@gl:group/sub/repo.git\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "git@gl:group/sub/repo.git",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "gitlab.com",
+            "owner": "group/sub",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "\"ssh://git@forge:2222/team/app.git\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "ssh://git@forge:2222/team/app.git",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "git.example.com",
+            "owner": "team",
+            "repo": "app"
+          }
+        },
+        {
+          "name": "\"https://github-work/acme/widgets\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "https://github-work/acme/widgets",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "github-work",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@other:a/b.git\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "git@other:a/b.git",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "other",
+            "owner": "a",
+            "repo": "b"
+          }
+        },
+        {
+          "name": "\"git+ssh://git@github-work/acme/widgets.git\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "git+ssh://git@github-work/acme/widgets.git",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"git@forge:/team/app.git\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "git@forge:/team/app.git",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "git.example.com",
+            "owner": "team",
+            "repo": "app"
+          }
+        },
+        {
+          "name": "\"git@github.com:acme/widgets.git\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "git@github.com:acme/widgets.git",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": {
+            "host": "github.com",
+            "owner": "acme",
+            "repo": "widgets"
+          }
+        },
+        {
+          "name": "\"/local/path\" with github-work=ssh.github.com,github.com-work=github.com,gl=www.gitlab.com,forge=Git.Example.com",
+          "input": {
+            "url": "/local/path",
+            "aliases": {
+              "github-work": "ssh.github.com",
+              "github.com-work": "github.com",
+              "gl": "www.gitlab.com",
+              "forge": "Git.Example.com"
+            }
+          },
+          "expect": null
+        }
+      ]
+    }
+  }
+}
