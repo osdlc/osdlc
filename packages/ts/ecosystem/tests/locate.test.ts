@@ -52,8 +52,8 @@ function bareStore(
   const store = new Git(join(dir, name))
   store.configSet('remote.origin.url', url)
   // `main` is the seed's branch, already in the store.
-  for (const name of names) {
-    store.worktreeAdd(join(dir, name), name === 'main' ? {} : { branch: name })
+  for (const branch of names) {
+    store.worktreeAdd(join(dir, branch), branch === 'main' ? {} : { branch })
   }
   return { dir, store }
 }
@@ -288,6 +288,17 @@ describe('locateCheckout', () => {
         origin: { host: 'github.com', owner: 'acme', repo: 'widgets' },
       },
     ])
+  })
+
+  test('a worktree path reused by another clone does not stand for the store', () => {
+    const { dir } = bareStore('dev/widgets', 'git@github.com:acme/widgets.git', ['main'])
+    // Remove the worktree without pruning, then clone another repository at its path.
+    rmSync(join(dir, 'main'), { recursive: true, force: true })
+    const seed = makeGitFixture({ dir: join(sb.root, 'seed', 'other') })
+    seed.commit('first')
+    new Git(dir).clone(seed.dir, 'main', { quiet: true })
+    new Git(join(dir, 'main')).configSet('remote.origin.url', 'git@github.com:acme/gadgets.git')
+    expect(locateCheckout('acme/widgets', sb.opts)).toEqual([])
   })
 
   test('a bare repository as the .git folder is found through its worktrees', () => {

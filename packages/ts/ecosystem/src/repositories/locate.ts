@@ -214,8 +214,8 @@ function byPath(a: { path: string }, b: { path: string }): number {
 function checkoutOf(git: Git, dir: string, common: string, runner: CommandRunner): string | null {
   if (common === join(dir, '.git')) return dir
   const main = git.try.mainCheckout()
-  if (!main.ok) return null
-  if (main.value !== null) {
+  // A failed mainCheckout falls through to the store's worktrees, as a null one does.
+  if (main.ok && main.value !== null) {
     const path = realpathOr(main.value)
     if (path === dir || isWorkTreeTop(gitAt(path, runner))) return path
   }
@@ -281,7 +281,14 @@ function storeCheckout(git: Git, common: string, runner: CommandRunner): string 
     .sort(byPath)
   const head = storeHead(common, runner)
   const onHead = trees.filter((t) => head !== null && t.branch === head)
-  const usable = (t: { path: string }): boolean => isWorkTreeTop(gitAt(t.path, runner))
+  // A path reused by another clone (its worktree removed with rm -rf, no prune)
+  // is the top of a working tree too, so its common directory must be the store's.
+  const usable = (t: { path: string }): boolean => {
+    const at = gitAt(t.path, runner)
+    if (!isWorkTreeTop(at)) return false
+    const own = at.try.gitCommonDir()
+    return own.ok && own.value !== null && realpathOr(own.value) === common
+  }
   return (onHead.find(usable) ?? trees.find(usable))?.path ?? null
 }
 

@@ -170,6 +170,18 @@ describe('defaultRoots', () => {
     expect(roots(store)).toEqual([join(sb.home, 'dev')])
   })
 
+  test('a caller in a worktree of a bare store with no .git file resolves, not throws', () => {
+    const seed = sb.checkout('../seed/widgets')
+    seed.commit('first')
+    const store = join(sb.home, 'dev', 'acme', 'widgets')
+    dir(store)
+    new Git(store).clone(seed.dir, '.bare', { bare: true, quiet: true })
+    const bare = new Git(join(store, '.bare'))
+    bare.configSet('remote.origin.url', origin)
+    bare.worktreeAdd(join(store, 'main'))
+    expect(roots(join(store, 'main'))).toEqual([join(sb.home, 'dev')])
+  })
+
   test('a caller deeper inside the checkout', () => {
     const checkout = sb.checkout('dev/acme/widgets', origin)
     const sub = dir(join(checkout.dir, 'src', 'lib'))

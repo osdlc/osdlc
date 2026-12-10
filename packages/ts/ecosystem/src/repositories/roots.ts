@@ -126,7 +126,9 @@ export function defaultRoots(opts: RootsOptions = {}): string[] {
   if (!within(holder, home) && othersCanWrite(holder)) return []
   const above = dirname(holder)
   if (within(home, above)) return [holder]
-  const owner = originOwner(git.at(main), opts.resolveAlias)
+  // A store folder with no `.git` file is no repository, so fall back to the caller's own.
+  const owner =
+    originOwner(git.at(main), opts.resolveAlias) ?? originOwner(git, opts.resolveAlias)
   const named = owner !== null && basename(holder).toLowerCase() === owner.toLowerCase()
   const root = named ? above : holder
   if (root !== holder && !within(root, home) && othersCanWrite(root)) return []
@@ -159,11 +161,11 @@ function othersCanWrite(dir: string): boolean {
   }
 }
 
-/** The owner the `origin` of the checkout `git` is bound to names, or null. */
+/** The owner the `origin` of the checkout `git` is bound to names, or null (also where it is no repository). */
 function originOwner(git: Git, resolveAlias: SshAliasResolver | undefined): string | null {
-  const url = git.remoteGetUrl('origin')
-  if (url === null) return null
-  return readRemote(url, resolveAlias)?.owner ?? null
+  const url = git.try.remoteGetUrl('origin')
+  if (!url.ok || url.value === null) return null
+  return readRemote(url.value, resolveAlias)?.owner ?? null
 }
 
 /** The home directory: `home`, else `HOME` (`USERPROFILE` on Windows) in `env`. */
