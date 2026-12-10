@@ -61,6 +61,11 @@ First release: the Rust twin of `@osdlc/typed-gh`, for part of its ground.
   before the call's own timeout, says "timed out: the time for its calls ran
   out (the client's deadline)". A call timeout that is not a whole number of
   seconds is given exactly, as Rust writes a `Duration`: `500ms`, `1.0004s`.
+- `tests/conformance.rs` runs the typed-gh conformance suite,
+  `packages/conformance/typed-gh/suite.json`, which the TypeScript package
+  runs too: the command lines of `api` and `graphql`, the reading of their
+  answers and of paged output, failure classification, the pull request
+  `pr_view_with` reads, and the branch-name rule.
 - `GhError`, with a `GhFailureKind`, the HTTP status, and whether gh looks too
   old for the call.
 - The typed calls need no gh newer than 2.4.0: `pr_view`, `pr_view_with` and

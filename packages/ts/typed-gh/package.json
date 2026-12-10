@@ -36,6 +36,7 @@
     "test": "vitest run",
     "test:gh-releases": "vitest run --mode gh-releases",
     "smoke": "node tests/smoke.mjs",
+    "conformance:write": "node tests/conformance-write.ts",
     "prepublishOnly": "npm run clean && npm run build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
