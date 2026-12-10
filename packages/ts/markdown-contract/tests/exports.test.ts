@@ -95,8 +95,8 @@ const EXAMPLE_FILES = readdirSync(join(PACKAGE_DIR, 'examples'))
 test('the entries export the names this test lists', () => {
   const sizes = Object.fromEntries([...BY_ENTRY].map(([spec, m]) => [spec, m.size]))
   expect(sizes).toEqual({
-    [PACKAGE_NAME]: 90,
-    [`${PACKAGE_NAME}/core`]: 86,
+    [PACKAGE_NAME]: 99,
+    [`${PACKAGE_NAME}/core`]: 95,
     [`${PACKAGE_NAME}/declarative`]: 11,
     [`${PACKAGE_NAME}/declarative/compile`]: 3,
     [`${PACKAGE_NAME}/cli`]: 2,
@@ -169,6 +169,8 @@ test('the functions that can throw say so with @throws, and no others do', () =>
   const throwing = [...EXPORTS].filter(([, info]) => info.throws).map(([name]) => name)
   expect(throwing.sort()).toEqual(
     [
+      'anyOrder',
+      'code',
       'compileContractObject',
       'forbids',
       'inferConfig',
@@ -177,6 +179,8 @@ test('the functions that can throw say so with @throws, and no others do', () =>
       'loadContract',
       'loadContractFile',
       'lenientBody',
+      'list',
+      'maxWords',
       'oneOf',
       'optionalSection',
       'requires',
@@ -184,6 +188,7 @@ test('the functions that can throw say so with @throws, and no others do', () =>
       'section',
       'sections',
       'strictBody',
+      'table',
       'textRule',
     ].sort(),
   )

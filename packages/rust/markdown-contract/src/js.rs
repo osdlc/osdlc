@@ -28,6 +28,11 @@ pub(crate) fn trim(s: &str) -> &str {
     s.trim_matches(is_space)
 }
 
+/// JS `s.trimStart()`.
+pub(crate) fn trim_start(s: &str) -> &str {
+    s.trim_start_matches(is_space)
+}
+
 /// JS `s.replace(/\s+$/, '')`.
 pub(crate) fn trim_end(s: &str) -> &str {
     s.trim_end_matches(is_space)
