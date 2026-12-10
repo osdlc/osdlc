@@ -22,18 +22,33 @@
  * A table row is keyed by column name. A cell with a `cells` schema reads back as the schema's
  * output, from the `ParsedValues` of the validation pass. Other cells stay strings. `Infer`
  * gives the static types. The rows in the parse tree stay strings.
+ *
+ * A paragraph that a `list` or `table` leaf's `orNone` accepts (`None.`) reads as an empty
+ * `ListView` or `TableView`, with the leaf's declared columns, in the paragraph's place in
+ * `lists` or `tables`, and in the key or field a table leaf fills. `byAnchor` still returns the
+ * paragraph. An answer on a label paragraph's own line (`Searches: None.`) takes the place right
+ * after that paragraph.
  */
 import { toCamelKey } from './camel.js'
 import { createParsedValues, type ParsedValues } from './parsed-values.js'
-import { bindSlots, isLeafSpec, pickBlock, type Slot, slotsOf } from './slots.js'
+import {
+  bindLeaves,
+  bindSlots,
+  pickBlock,
+  type SectionLeaves,
+  type Slot,
+  slotsOf,
+} from './slots.js'
 import type {
   BlockNode,
+  LeafBlockNode,
   BlockView,
   CodeView,
   ContractDef,
   Doc,
   DocTree,
   InlineSpan,
+  LeafSpec,
   ListItem,
   ListView,
   ParagraphView,
@@ -48,6 +63,8 @@ import type {
 
 /** A table `BlockNode`. */
 type TableBlock = Extract<BlockNode, { kind: 'table' }>
+/** A list `BlockNode`. */
+type ListBlock = Extract<BlockNode, { kind: 'list' }>
 
 // ── BlockNode to BlockView ──────────
 
@@ -141,7 +158,7 @@ function paragraphView(node: Extract<BlockNode, { kind: 'paragraph' }>): Paragra
 }
 
 /** The `BlockView` for a `BlockNode`. */
-function blockView(node: BlockNode, values: ParsedValues): BlockView {
+function blockView(node: LeafBlockNode, values: ParsedValues): BlockView {
   switch (node.kind) {
     case 'table':
       return tableView(node, values)
@@ -193,19 +210,29 @@ function sectionAnchors(node: SectionNode): string[] {
 /**
  * Builds a `SectionView` for one `SectionNode`. `opts` is the section's declared `SectionOpts`,
  * if any. Its `children` grammar sorts the nested `sections`, and each table in a `content`
- * record of `^anchor`-bound leaves becomes a named field on the view.
+ * record becomes a named field on the view. Also returns the table the section's key holds in
+ * place of the view, if any (see {@link promotedTable}).
  */
 function sectionView(
   node: SectionNode,
   opts: SectionOpts | undefined,
   values: ParsedValues,
-): SectionView {
-  const tables = node.blocks
-    .filter((b): b is Extract<BlockNode, { kind: 'table' }> => b.kind === 'table')
-    .map((b) => tableView(b, values))
-  const lists = node.blocks
-    .filter((b): b is Extract<BlockNode, { kind: 'list' }> => b.kind === 'list')
-    .map((b) => listView(b, values))
+): { view: SectionView; promoted: TableView | undefined } {
+  // The leaves and the blocks they read, as the structure and content planes bind them.
+  const leaves = bindLeaves(node, opts?.content)
+  // A paragraph that a list or table leaf's `orNone` accepts reads as an empty list or table,
+  // in its place among the section's blocks.
+  const { blocks, noneLeaves } = withNoneAnswers(node, leaves)
+  const tableOf = new Map<BlockNode, TableView>()
+  const lists: ListView[] = []
+  for (const b of blocks) {
+    const leaf = noneLeaves.get(b)
+    if (b.kind === 'table') tableOf.set(b, tableView(b, values))
+    else if (b.kind === 'list') lists.push(listView(b, values))
+    else if (leaf?.kind === 'table') tableOf.set(b, tableView(emptyTable(b, leaf), values))
+    else if (leaf?.kind === 'list') lists.push(listView(emptyList(b, leaf), values))
+  }
+  const tables = [...tableOf.values()]
 
   const view: SectionView = {
     name: node.name,
@@ -219,7 +246,7 @@ function sectionView(
     tables,
     lists,
     byAnchor(id: string): BlockView | undefined {
-      const block = node.blocks.find((b) => b.anchor === id)
+      const block = pickBlock(node, id)
       return block ? blockView(block, values) : undefined
     },
     // The same kind of group as `doc.body`, sorted by this section's `children` grammar.
@@ -230,19 +257,60 @@ function sectionView(
   if (tables.length === 1 && tables[0] !== undefined) view.table = tables[0]
 
   // Each table in a `content` record becomes a field on the view, such as
-  // `doc.body.decision.components`. Its value is the `TableView` of the block whose anchor is the
-  // record key. The structure and content planes pick each named leaf's block the same way
-  // (`pickBlock` in `slots.ts`), so the model exposes exactly the block they checked.
-  if (opts?.content !== undefined && !isLeafSpec(opts.content)) {
-    for (const [fieldName, leaf] of Object.entries(opts.content)) {
-      if (leaf.kind !== 'table') continue
-      const block = pickBlock(node, fieldName)
-      if (block && block.kind === 'table' && !Object.hasOwn(view, fieldName)) {
-        ;(view as unknown as Record<string, TableView>)[fieldName] = tableView(block, values)
-      }
+  // `doc.body.decision.components`. Its value is the `TableView` of the block the entry reads (by
+  // the record key's anchor, or by the entry's label), or the empty table an `orNone` paragraph
+  // there reads as: the block the structure and content planes checked.
+  for (const { key, leaf, block } of leaves.leaves) {
+    if (key === undefined || leaf.kind !== 'table') continue
+    const table = block ? tableOf.get(block) : undefined
+    if (table && !Object.hasOwn(view, key)) {
+      ;(view as unknown as Record<string, TableView>)[key] = table
     }
   }
-  return view
+  return { view, promoted: promotedTable(leaves, tableOf) }
+}
+
+/**
+ * The blocks the section's lists and tables are read from: the section's blocks, plus each
+ * answer on a label paragraph's own line that a leaf's `orNone` accepts, right after its label
+ * paragraph. Also maps each paragraph an `orNone` accepts to its leaf.
+ */
+function withNoneAnswers(
+  node: SectionNode,
+  leaves: SectionLeaves,
+): { blocks: BlockNode[]; noneLeaves: Map<BlockNode, LeafSpec> } {
+  const noneLeaves = new Map<BlockNode, LeafSpec>()
+  const inlineAfter = new Map<BlockNode, BlockNode[]>()
+  for (const { leaf, block, labelParagraph, none } of leaves.leaves) {
+    if (!block || !none || noneLeaves.has(block)) continue
+    noneLeaves.set(block, leaf)
+    if (labelParagraph && !node.blocks.includes(block)) {
+      inlineAfter.set(labelParagraph, [...(inlineAfter.get(labelParagraph) ?? []), block])
+    }
+  }
+  if (inlineAfter.size === 0) return { blocks: node.blocks, noneLeaves }
+  const blocks = node.blocks.flatMap((b) => [b, ...(inlineAfter.get(b) ?? [])])
+  return { blocks, noneLeaves }
+}
+
+/** A table block with the leaf's declared columns and no rows, at the paragraph that stands for it. */
+function emptyTable(at: BlockNode, leaf: LeafSpec): TableBlock {
+  const columns = (leaf.config as { columns?: string[] } | undefined)?.columns ?? []
+  return {
+    kind: 'table',
+    columns: [...columns],
+    rows: [],
+    rowPos: () => at.pos,
+    cellPos: () => at.pos,
+    inlineSpans: () => [],
+    pos: at.pos,
+  }
+}
+
+/** A list block with no items, at the paragraph that stands for it. */
+function emptyList(at: BlockNode, leaf: LeafSpec): ListBlock {
+  const ordered = (leaf.config as { ordered?: boolean } | undefined)?.ordered ?? false
+  return { kind: 'list', ordered, marker: ordered ? '.' : '-', items: [], pos: at.pos }
 }
 
 // ── SectionNode[] to SectionGroup ──────────────────────
@@ -284,8 +352,7 @@ function sectionGroup(
   const byExact = new Map<string, SectionView>()
   for (const { node, slotIdx, fills } of bindSlots(nodes, slots)) {
     const slot = slotIdx === null ? undefined : slots[slotIdx]
-    const opts = slot?.opts
-    const view = sectionView(node, opts, values)
+    const { view, promoted } = sectionView(node, slot?.opts, values)
     if (!byExact.has(view.name)) byExact.set(view.name, view) // first occurrence wins
     if (slotIdx === null || !slot) {
       unknown.push(view)
@@ -293,7 +360,7 @@ function sectionGroup(
     }
     // A duplicate of a filled slot (structure/duplicate-section) gets no key.
     if (!fills) continue
-    const element: SectionElement = promotedTable(node, view, opts) ?? view
+    const element: SectionElement = promoted ?? view
     bindDeclaredElement(declaredKeyed, repeatAt, slotIdx, slot, node.name, element)
   }
 
@@ -372,19 +439,19 @@ function bindDeclaredElement(
 
 /**
  * The `TableView` a section's key returns instead of the `SectionView`, or `undefined`. This
- * applies when the section's `content` is one `table(...)` leaf and the block that leaf checks
- * (`pickBlock`: the section's first block) is a table, so the key holds the table the content
- * plane validated, whatever other tables follow it.
+ * applies when the section's `content` is one `table(...)` leaf and the block that leaf reads
+ * (the section's first block of a leaf kind, or the block after its label) is a table, or a
+ * paragraph its `orNone` accepts, so the key holds the table the content plane validated (or
+ * the empty table), whatever other tables the section holds. `tableOf` holds the `TableView`
+ * of each block that reads as a table.
  */
 function promotedTable(
-  node: SectionNode,
-  view: SectionView,
-  opts: SectionOpts | undefined,
+  leaves: SectionLeaves,
+  tableOf: Map<BlockNode, TableView>,
 ): TableView | undefined {
-  if (!opts || opts.content === undefined) return undefined
-  if (!isLeafSpec(opts.content) || opts.content.kind !== 'table') return undefined
-  // The first block is a table, so it is the first of `view.tables`.
-  return pickBlock(node, undefined)?.kind === 'table' ? view.tables[0] : undefined
+  const [only] = leaves.leaves
+  if (only === undefined || only.key !== undefined || only.leaf.kind !== 'table') return undefined
+  return only.block ? tableOf.get(only.block) : undefined
 }
 
 // ── Entry point ─────────────────────────────────────────────────────────────────
@@ -431,7 +498,7 @@ export function buildModel<F, B>(
 /** Searches the section tree, depth first, for a block with anchor `id`. */
 function findAnchor(nodes: SectionNode[], id: string, values: ParsedValues): BlockView | undefined {
   for (const node of nodes) {
-    const block = node.blocks.find((b) => b.anchor === id)
+    const block = pickBlock(node, id)
     if (block) return blockView(block, values)
     const nested = findAnchor(node.sections, id, values)
     if (nested) return nested

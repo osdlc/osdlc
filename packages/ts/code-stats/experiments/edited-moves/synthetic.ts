@@ -18,7 +18,6 @@ import { Git } from '@osdlc/typed-git'
 
 import { pairLines } from '../../src/diff/operations.ts'
 import { parseDiff } from '../../src/diff/parse.ts'
-import { DIFF_FLAGS } from '../../src/git/change.ts'
 
 const top = new Git(process.cwd()).topLevel()
 if (top === null) throw new Error('run it inside a git repository')
@@ -239,9 +238,9 @@ const emptyScore = (): Score => ({
 function scoreCase(c: Case, dir: string, thresholds: readonly (number | null)[]): Score[] {
   writeFileSync(join(dir, 'a'), `${c.before.join('\n')}\n`)
   writeFileSync(join(dir, 'b'), `${c.after.join('\n')}\n`)
-  // `--no-index` exits 1 when the files differ, so the run is read whatever its exit.
-  const out = new Git(dir).raw(['diff', '--no-index', '-U0', ...DIFF_FLAGS, 'a', 'b'])
-  const [file] = parseDiff(out.stdout)
+  // Renames found (`-M`), as code-stats' own diffs find them; no context, as `-U0`.
+  const out = new Git(dir).diffNoIndex('a', 'b', { context: 0, findRenames: true })
+  const [file] = parseDiff(out)
   if (file === undefined) return thresholds.map(emptyScore)
   const removedAt = new Set(file.removed.map((l) => l.at - 1))
   const addedAt = new Set(file.added.map((l) => l.at - 1))
