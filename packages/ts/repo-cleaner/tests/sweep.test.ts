@@ -1726,15 +1726,15 @@ describe('a lookup that fails costs its evidence, not the repository (#653, #655
     expect(swept.repo?.provider?.listError).toContain('you cannot see it')
     expect(swept.notes).toHaveLength(1)
     expect(swept.notes[0]).toMatch(
-      /^Listing PRs with `gh pr list` failed \(.*you cannot see it.*\); judged on git evidence alone\. Pass `--provider none` if this remote has no PRs\.$/,
+      /^Listing PRs with `gh api` failed \(.*you cannot see it.*\); judged on git evidence alone\. Pass `--provider none` if this remote has no PRs\.$/,
     )
     const branches = rowsOf(swept.rows, 'branch')
     expect(branches.get('merged')?.verdict).toBe('delete')
     expect(branches.get('live')?.verdict).toBe('review')
     // The provider's error text is in the repository note, not on the rows.
-    expect(branches.get('live')?.notes).toContain('No PR lookup (`gh pr list` failed).')
+    expect(branches.get('live')?.notes).toContain('No PR lookup (`gh api` failed).')
     expect(rowsOf(swept.rows, 'remote').has('origin/feature')).toBe(true)
-    expect(renderRepo(swept)).toContain('note: Listing PRs with `gh pr list` failed')
+    expect(renderRepo(swept)).toContain('note: Listing PRs with `gh api` failed')
     expect(
       JSON.parse(
         renderJson(
@@ -1788,7 +1788,7 @@ describe('a lookup that fails costs its evidence, not the repository (#653, #655
     expect(swept.repo?.provider?.listError).toBeUndefined()
     expect(swept.notes).toHaveLength(1)
     expect(swept.notes[0]).toMatch(
-      /^The PR listing from `gh pr list` is incomplete \(the repository is a fork of its parent.*\), so a remote branch with no PR found needs confirm-open-pr to delete\./,
+      /^The PR listing from `gh api` is incomplete \(the repository is a fork of its parent.*\), so a remote branch with no PR found needs confirm-open-pr to delete\./,
     )
     const lists = gh.calls.filter((argv) => argv[1] === 'list')
     expect(lists.every((argv) => argv.includes('github.com/me/app'))).toBe(true)
@@ -1815,11 +1815,9 @@ describe('a lookup that fails costs its evidence, not the repository (#653, #655
 
   test('a working gh with no PRs says none was found, on both rows', () => {
     const swept = sweepHere({ provider: 'github', gh: cannedGh([]) })
-    expect(rowsOf(swept.rows, 'branch').get('live')?.notes).toContain(
-      'No PR found via `gh pr list`.',
-    )
+    expect(rowsOf(swept.rows, 'branch').get('live')?.notes).toContain('No PR found via `gh api`.')
     expect(rowsOf(swept.rows, 'remote').get('origin/feature')?.notes).toContain(
-      'No PR found via `gh pr list`.',
+      'No PR found via `gh api`.',
     )
   })
 

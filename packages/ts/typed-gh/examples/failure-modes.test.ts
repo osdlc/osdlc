@@ -10,6 +10,7 @@ import { expect, test } from 'vitest'
 
 import { describe, FailureError } from '@osdlc/result'
 import { Gh, type CommandResult, type CommandRunner, type GhFailure } from '@osdlc/typed-gh'
+import { fakeGitHub } from '@osdlc/typed-gh/testing'
 
 const signedOut: CommandResult = { exitCode: 1, stdout: '', stderr: 'gh: not logged in' }
 const failing: CommandRunner = { run: () => signedOut }
@@ -17,7 +18,11 @@ const empty: CommandRunner = { run: () => ({ exitCode: 0, stdout: '[]', stderr: 
 
 test('a failed query throws, so it is not mistaken for "no results"', () => {
   expect(() => new Gh('/repo', { runner: failing }).prList()).toThrow(FailureError)
-  expect(new Gh('/repo', { runner: empty }).prList()).toEqual({ rows: [], truncated: false })
+  const nothingOpen = fakeGitHub({ prs: [] })
+  expect(new Gh('/repo', { runner: nothingOpen.runner }).prList()).toEqual({
+    rows: [],
+    truncated: false,
+  })
 })
 
 test('.try returns the failure as a Result, classified and ready to show', () => {

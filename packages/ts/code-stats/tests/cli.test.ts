@@ -14,7 +14,7 @@ import { DEVLINK_SPEC } from '../src/cli/devlink.ts'
 import type { Runners } from '../src/git/repo.ts'
 import { createApp, createMain } from '../src/cli/main.ts'
 import { prepManifestSchema } from '../src/prep/schema.ts'
-import { testRepo } from './repo-fixture.ts'
+import { prGh, testRepo } from './repo-fixture.ts'
 
 async function run(cwd: string, ...argv: string[]) {
   return runWith({}, cwd, ...argv)
@@ -157,23 +157,11 @@ describe('code-stats', () => {
     const r = repo()
     const base = r.git('rev-parse', 'HEAD~1')
     const head = r.git('rev-parse', 'HEAD')
-    let body = 'Summary\n'
-    const gh = fakeRunner((argv) => {
-      if (argv.join(' ') === 'pr view 3 --json number,baseRefOid,headRefOid') {
-        return { stdout: JSON.stringify({ number: 3, baseRefOid: base, headRefOid: head }) }
-      }
-      if (argv[0] === 'pr' && argv[1] === 'view')
-        return { stdout: JSON.stringify({ number: 3, body }) }
-      if (argv[0] === 'pr' && argv[1] === 'edit') {
-        body = argv[argv.indexOf('--body') + 1] ?? ''
-        return { stdout: '' }
-      }
-      return undefined
-    })
+    const gh = prGh({ number: 3, baseRefOid: base, headRefOid: head, body: 'Summary\n' })
     const first = await runWith({ gh: gh.runner }, r.dir, 'diff', '3', '--write')
     expect(first.code).toBe(0)
     expect(first.err).toContain('wrote the statistics into PR #3')
-    expect(body).toContain('## Change statistics')
+    expect(gh.edits.at(-1)).toContain('## Change statistics')
     const again = await runWith({ gh: gh.runner }, r.dir, 'diff', '#3', '--write')
     expect(again.err).toContain('PR #3 already holds these statistics')
   })

@@ -15,13 +15,17 @@ import {
   graphql,
   nodesAt,
   parseJsonPages,
+  isSteps,
   type CommandResult,
+  type GhCall,
+  type GhSteps,
   type GhVerb,
   type GraphqlOptions,
   type GraphqlPage,
   type GraphqlVariable,
   type PartialNodes,
 } from '../src/index.ts'
+import { fakeGitHub, labelRow, prRow, repoRow, type FakeGitHub } from '../src/testing.ts'
 
 const out = (body: unknown): CommandResult => ({
   exitCode: 0,
@@ -204,11 +208,10 @@ describe('graphql', () => {
   test('fromTarget comes from the target, or is left for gh to fill', () => {
     const vars = { owner: fromTarget('owner'), name: fromTarget('repo') }
     const filled = graphql('query { a }', vars, {}, { repo: 'acme/widgets', hostname: 'h.io' })
-    expect(filled.argv.slice(0, 8)).toEqual([
+    expect(filled.env).toEqual({ GH_HOST: 'h.io' })
+    expect(filled.argv.slice(0, 6)).toEqual([
       'api',
       'graphql',
-      '--hostname',
-      'h.io',
       '-f',
       'owner=acme',
       '-f',
@@ -648,7 +651,7 @@ describe('nodesAt with partial', () => {
 
 describe('readOnly', () => {
   /** Every verb builder, called with arguments it accepts. */
-  const VERBS: Record<string, () => GhVerb<unknown>> = {
+  const VERBS: Record<string, () => GhCall<unknown>> = {
     prList: () => pkg.prList(),
     prView: () => pkg.prView(1),
     prBody: () => pkg.prBody(1),
@@ -676,7 +679,7 @@ describe('readOnly', () => {
     issueCommentEdit: () => pkg.issueCommentEdit('1', 'b'),
     setIssueLabel: () => pkg.setIssueLabel(1, null, 'x'),
     createLabel: () => pkg.createLabel({ name: 'x', color: 'fff', description: '' }),
-    editLabel: () => pkg.editLabel('x', {}),
+    editLabel: () => pkg.editLabel('x', { color: 'fff' }),
     raw: () => pkg.raw(['api', 'user']),
     rawChecked: () => pkg.rawChecked(['api', 'user']),
   }
@@ -708,9 +711,58 @@ describe('readOnly', () => {
   test('a verb that is not read-only is checked, but raw; prDiff is the one checked read', () => {
     for (const [name, build] of Object.entries(VERBS)) {
       const verb = build()
+      if (isSteps(verb)) continue
       // `raw` is the escape hatch: any argv, any exit code, returned as it came.
       if (!verb.readOnly && name !== 'raw') expect(verb.checked).toBe(true)
       if (verb.checked && verb.readOnly) expect(name).toBe('prDiff')
     }
   })
+
+  test('a call of several runs that reads runs only reads; one that writes runs a write', () => {
+    const github = fakeGitHub({
+      prs: [
+        prRow({ number: 1, headRefOid: 'a', mergeStateStatus: 'BEHIND' }),
+        prRow({ number: 2, headRefOid: 'a' }),
+      ],
+      labels: [labelRow({ name: 'x' })],
+      repos: [repoRow({ nameWithOwner: 'acme/widgets' })],
+    })
+    const calls: Record<string, () => GhCall<unknown>> = {
+      ...VERBS,
+      // The PR the fake can merge: #1 is behind its base, for prUpdateBranch.
+      prMerge: () => pkg.prMerge(2, { method: 'squash', headSha: 'a' }),
+    }
+    let steps = 0
+    for (const [name, build] of Object.entries(calls)) {
+      const call = build()
+      if (!isSteps(call)) continue
+      steps += 1
+      const verbs = ranBy(call, github)
+      expect(verbs.length, name).toBeGreaterThan(0)
+      if (call.readOnly)
+        expect(
+          verbs.every((v) => v.readOnly),
+          name,
+        ).toBe(true)
+      else
+        expect(
+          verbs.some((v) => !v.readOnly),
+          name,
+        ).toBe(true)
+    }
+    expect(steps).toBe(13)
+  })
 })
+
+/** The verbs `call` runs against `github`, each answered as gh would. */
+function ranBy(call: GhSteps<unknown>, github: FakeGitHub): GhVerb<unknown>[] {
+  const ran: GhVerb<unknown>[] = []
+  const steps = call.steps()
+  let next = steps.next()
+  while (next.done !== true) {
+    const verb = next.value
+    ran.push(verb)
+    next = steps.next(verb.parse(github.answer(verb.argv, verb.input)!))
+  }
+  return ran
+}

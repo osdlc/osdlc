@@ -7,6 +7,7 @@ import type { CommandResult, CommandRunner } from '@osdlc/command-seam'
 import { expect, test } from 'vitest'
 
 import { parsePrInput, selectCodeHost } from '@osdlc/code-host'
+import { fakeGitHub, prRow, repoRow } from '@osdlc/typed-gh/testing'
 import { unwrap } from '@osdlc/result'
 
 const ok = (stdout: string): CommandResult => ({ exitCode: 0, stdout, stderr: '' })
@@ -19,29 +20,6 @@ const git: CommandRunner = {
       : ok(''),
 }
 
-const PR = {
-  number: 42,
-  state: 'OPEN',
-  title: 'Add the widget',
-  url: 'https://github.com/acme/widgets/pull/42',
-  isDraft: false,
-  baseRefName: 'main',
-  headRefName: 'task/widget',
-  headRefOid: 'abc123',
-  isCrossRepository: false,
-  mergeable: 'MERGEABLE',
-  mergeStateStatus: 'CLEAN',
-  reviewDecision: '',
-  author: { login: 'octocat' },
-  labels: [],
-  statusCheckRollup: [],
-  comments: [],
-  reviews: [],
-  mergedAt: null,
-  createdAt: null,
-  updatedAt: null,
-}
-
 /** The one page of a pull request with no activity. */
 const NO_ACTIVITY = {
   data: {
@@ -51,22 +29,35 @@ const NO_ACTIVITY = {
   },
 }
 
-/** A `gh` that answers `pr view` from a fixed payload and records every call. */
+/**
+ * A `gh` on a fake GitHub that holds one pull request, #42. `fakeGitHub` answers the PR read;
+ * the activity read and the comment POST, which it leaves alone, are answered here.
+ */
 function fakeGh(): { runner: CommandRunner; calls: string[][] } {
-  const calls: string[][] = []
+  const github = fakeGitHub(
+    {
+      repo: repoRow({ nameWithOwner: 'acme/widgets', url: 'https://github.com/acme/widgets' }),
+      prs: [
+        prRow({
+          number: 42,
+          title: 'Add the widget',
+          url: 'https://github.com/acme/widgets/pull/42',
+          headRefName: 'task/widget',
+        }),
+      ],
+    },
+    (argv) => {
+      if (argv.includes('POST')) {
+        return ok(JSON.stringify({ id: 7, created_at: '2026-10-20T00:00:00Z' }))
+      }
+      if (argv[1] === 'graphql') return ok(JSON.stringify(NO_ACTIVITY))
+      return undefined
+    },
+  )
   return {
-    calls,
-    runner: {
-      run(argv) {
-        calls.push([...argv])
-        if (argv[0] === 'pr' && argv[1] === 'view') return ok(JSON.stringify(PR))
-        if (argv[0] === 'api' && argv.includes('POST')) {
-          return ok(JSON.stringify({ id: 7, created_at: '2026-10-20T00:00:00Z' }))
-        }
-        if (argv[0] === 'api' && argv[1] === 'graphql') return ok(JSON.stringify(NO_ACTIVITY))
-        if (argv[0] === 'api') return ok('[]')
-        return ok('')
-      },
+    runner: github.runner,
+    get calls() {
+      return github.calls.map((c) => c.argv)
     },
   }
 }

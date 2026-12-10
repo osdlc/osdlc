@@ -698,7 +698,7 @@ Three signals settle most items. The first two are enough alone; the third needs
 
 | Signal | Source |
 | --- | --- |
-| A `MERGED` pull request from this repository, into the default branch, whose head commit is the branch tip | `gh pr list` (or `glab` for GitLab), one listing per repository |
+| A `MERGED` pull request from this repository, into the default branch, whose head commit is the branch tip | `gh api` (or `glab` for GitLab), one listing per repository |
 | The branch tip is reachable from the default branch | `git merge-base --is-ancestor` |
 | The branch's changes are on the default branch under other commit ids (rebase merge, cherry-pick, squash merge) | `git cherry` plus `git merge-tree`, see [Patch equivalence](#patch-equivalence) |
 
@@ -955,7 +955,7 @@ a failed fetch costs the whole repository.
 
 | What failed | What you get |
 | --- | --- |
-| `gh pr list` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
+| `gh api` / `glab api` (the PR listing) | Every row is judged on git evidence. Remote branches with no known PR need `--allow confirm-open-pr` to delete. One note on the repository. |
 | `gh` / `glab` not installed or not signed in | The provider is never asked, so this is treated like a failed listing: every row is judged on git evidence, remote branches with no known PR need `--allow confirm-open-pr` to delete, and a note on the repository says why. Pass `--provider none` if the remote has no pull requests, so there is nothing to check. |
 | `git ls-remote`, after a fetch that worked | Remote branches are read from the refs that fetch just wrote. A note on the repository and on each remote row. |
 | `git ls-remote`, in `clean`'s re-check of an `--offline` plan | The run is refused before anything runs. The refs on disk are what the re-check is there to replace, and `clean` does not delete on a remote it cannot ask. |
@@ -980,7 +980,7 @@ Now the merged branch is still found, and the note says what was missing:
 ```console
 $ repo-cleaner status --all --offline
 ~/work/app  (acme/app, default main, origin, not fetched)
-  note: Listing PRs with `gh pr list` failed (GitHub has no such pull request, issue or repository, or you cannot see it.); judged on git evidence alone.
+  note: Listing PRs with `gh api` failed (GitHub has no such pull request, issue or repository, or you cannot see it.); judged on git evidence alone.
   branch  feat/login         delete   fully merged into origin/main
           git update-ref -d refs/heads/feat/login 44d2db93…
   remote  origin/feat/login  delete   fully merged into origin/main; needs --allow confirm-open-pr
@@ -1003,7 +1003,7 @@ tell, so it does not delete a remote branch on its own say:
 
 ```console
 $ repo-cleaner clean --remote --offline --yes
-repo-cleaner clean: ~/work/app: Listing PRs with `gh pr list` failed (GitHub has no such pull request, …); judged on git evidence alone.
+repo-cleaner clean: ~/work/app: Listing PRs with `gh api` failed (GitHub has no such pull request, …); judged on git evidence alone.
 skipped  remote:origin/feat/login — not-allowed (needs confirm-open-pr)
 ok       branch:feat/login — git update-ref -d refs/heads/feat/login 44d2db93… (ref does not resolve)
 
@@ -1123,7 +1123,7 @@ for (const repo of result.repos) {
 ```
 
 ```text
-note: Listing PRs with `gh pr list` failed (GitHub has no such pull request, …); judged on git evidence alone.
+note: Listing PRs with `gh api` failed (GitHub has no such pull request, …); judged on git evidence alone.
 listError: GitHub has no such pull request, issue or repository, or you cannot see it.
 worktree:/Users/me/work/app keep -
 branch:feat/login delete -
@@ -1338,7 +1338,7 @@ branch.
 
 | Provider | CLI | Listing |
 | --- | --- | --- |
-| `github` | `gh` | `gh pr list --repo <host>/<project>`: every open PR (up to 1000), then the newest 300 of any state |
+| `github` | `gh` | `gh api graphql` for `<host>/<project>`, through `@osdlc/typed-gh`: every open PR (up to 1000), then the newest 300 of any state. gh 2.4.0 and later |
 | `gitlab` | `glab` | `glab api projects/<path>/merge_requests`, 100 a page: every opened MR (up to 1000), then the newest 300 of any state |
 
 Open PRs are what gate a delete, so they are read on their own and an old open

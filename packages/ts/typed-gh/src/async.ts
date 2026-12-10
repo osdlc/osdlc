@@ -25,13 +25,13 @@ import type {
   PullRequest,
   Repository,
 } from './types.ts'
-import * as v from './verbs.ts'
+import * as v from './calls.ts'
 import type {
   ApiOptions,
   ApiResponse,
   AuthStatus,
   GhTarget,
-  GhVerb,
+  GhCall,
   IssueListOptions,
   ListResult,
   PrListOptions,
@@ -71,8 +71,8 @@ export interface AsyncGhRepoOptions extends AsyncGhOptions {
  * repository, and optionally to one host. The two constructor forms, `repo`
  * and `hostname` work as on `Gh`: `new AsyncGh(cwd, options?)` runs in
  * `cwd`, and `new AsyncGh({ repo, hostname?, runner? })` runs each call in
- * `process.cwd()`, read when the call is made. As on `Gh`, `raw`,
- * `rawChecked` and an `api` endpoint's `{branch}` still read that directory.
+ * `process.cwd()`, read when the call is made. As on `Gh`, `raw` and
+ * `rawChecked` still read that directory.
  */
 export class AsyncGh {
   readonly repo: string | undefined
@@ -173,7 +173,7 @@ export class AsyncGh {
   }
 
   /** Run one verb from the table, checked or unchecked as the verb says. */
-  private async exec<T>(verb: GhVerb<T>, call: AsyncCallOptions = {}): Promise<T> {
+  private async exec<T>(verb: GhCall<T>, call: AsyncCallOptions = {}): Promise<T> {
     return runVerbAsync(verb, this.runner, {
       cwd: this.cwd,
       timeoutMs: call.timeoutMs,
@@ -182,7 +182,7 @@ export class AsyncGh {
   }
 
   /** {@link exec} for a verb that never returns `null` as a value. A failed or unreadable run rejects. */
-  private async read<T>(verb: GhVerb<T | null>, call: AsyncCallOptions = {}): Promise<T> {
+  private async read<T>(verb: GhCall<T | null>, call: AsyncCallOptions = {}): Promise<T> {
     return (await this.exec(verb, call)) as T
   }
 
@@ -262,7 +262,11 @@ export class AsyncGh {
     return this.read(v.prBody(number, this.target), opts)
   }
 
-  /** A REST GET through `gh api`. Failure is `ok: false`, never a rejection. */
+  /**
+   * A REST GET through `gh api`. A failed call is `ok: false`, never a
+   * rejection. An endpoint or options the `api` verb will not send reject with
+   * `RangeError` before gh runs.
+   */
   async api(endpoint: string, opts: ApiOptions & AsyncCallOptions = {}): Promise<ApiResponse> {
     return this.exec(v.api(endpoint, opts, this.target), opts)
   }

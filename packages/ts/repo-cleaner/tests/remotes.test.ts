@@ -54,13 +54,12 @@ describe('a fork and its parent', () => {
     expect(row?.verdict).toBe('keep')
   })
 
-  test('pull requests are listed at the remote judged, by --repo', () => {
+  test('pull requests are listed at the remote judged, by name', () => {
     const fx = forkAndParent()
     const gh = cannedGh([])
     sweep([fx.root], { cwd: fx.root, remotes: [''], git: fx.git, gh })
-    const listings = gh.calls.filter((c) => c[0] === 'pr' && c[1] === 'list')
-    expect(listings.length).toBeGreaterThan(0)
-    expect(listings.every((c) => c.join(' ').includes('me/app'))).toBe(true)
+    expect(gh.listings.length).toBeGreaterThan(0)
+    expect(gh.listings.every((l) => l.repo === 'me/app')).toBe(true)
   })
 })
 
@@ -166,7 +165,9 @@ describe('the command line', () => {
       runners: { git: fx.git, gh },
     })
     expect(code).toBe(0)
-    expect(gh.calls.some((c) => c.join(' ').includes('--repo github.com/me/app'))).toBe(true)
+    expect(gh.listings).toContainEqual(
+      expect.objectContaining({ repo: 'me/app', host: 'github.com' }),
+    )
   })
 })
 
@@ -337,9 +338,7 @@ describe("a fork's pull requests (U10)", () => {
       byRepo: { 'me/app': [], 'acme/app': [] },
     })
     sweep([fx.root], { cwd: fx.root, remotes: ['*'], git: fx.git, gh })
-    const parentLists = gh.calls.filter(
-      (c) => c[0] === 'pr' && c[1] === 'list' && c.join(' ').includes('acme/app'),
-    )
+    const parentLists = gh.listings.filter((l) => l.repo === 'acme/app')
     // One open listing and one of every state.
     expect(parentLists).toHaveLength(2)
   })
@@ -521,9 +520,8 @@ describe('review fixes', () => {
     const fx = forkAndParent()
     const gh = cannedGh([])
     sweep([fx.root], { cwd: fx.root, remotes: ['upstream'], only: ['remote'], git: fx.git, gh })
-    const listed = gh.calls.filter((c) => c[0] === 'pr' && c[1] === 'list').map((c) => c.join(' '))
-    expect(listed.length).toBeGreaterThan(0)
-    expect(listed.every((c) => c.includes('acme/app'))).toBe(true)
+    expect(gh.listings.length).toBeGreaterThan(0)
+    expect(gh.listings.every((l) => l.repo === 'acme/app')).toBe(true)
   })
 
   test('--fetch fetches the --against remote, with or without a default remote', () => {

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { type CommandResult, type CommandRunner, spawnRunner } from '@osdlc/command-seam'
+import { fakeGitHub, prRow, repoRow } from '@osdlc/typed-gh/testing'
 import { Git } from '@osdlc/typed-git'
 import { IDENTITY, makeGitFixture } from '@osdlc/typed-git/testing'
 
@@ -52,16 +53,32 @@ export interface CannedPr {
   headRepositoryOwner?: { login: string }
 }
 
+/** One pull request listing a {@link cannedGh} was asked for. */
+export interface CannedListing {
+  /** The repository listed, `owner/name`. */
+  repo: string
+  /** The host it was asked on (`GH_HOST`), or `undefined` for gh's default. */
+  host: string | undefined
+  /** The states asked for, as the query names them: `OPEN`, or `OPEN,CLOSED,MERGED`. */
+  states: string
+  /** The head branch asked for, or `undefined` for every head. */
+  head: string | undefined
+}
+
 /**
- * A `gh` that answers `pr list` with `prs` and the fork probe, and fails everything else.
+ * A `gh` that lists `prs` and answers the fork probe, and fails everything else.
  * `installed: false` fails `--version`, `authenticated: false` fails `auth`,
- * and `listError` fails `pr list` with that stderr. `pr list` honours
- * `--state` and `--limit` (`--limit` keeps the first rows, so list `prs` newest first). `fork` is
- * the parent `repos/<owner>/<name>` reports; absent, the repository is not a
- * fork. `byRepo` and `forks` answer per repository, keyed `owner/name`: a
- * `pr list --repo <owner/name>` lists `byRepo`'s rows for it, and `api
- * repos/<owner/name>` reports `forks`' parent for it; a repository in neither
- * falls back to `prs` and `fork`. `calls` records every argv.
+ * and `listError` fails the listing with that stderr. The listing goes
+ * through `gh api graphql`, which `@osdlc/typed-gh`'s `fakeGitHub` answers
+ * from the rows: it honours the states, the head and the page size asked
+ * for, and keeps the rows' order, so list `prs` newest first. A clone (no
+ * repository named) is `o/r`. `fork` is the parent `repos/<owner>/<name>`
+ * reports; absent, the repository is not a fork. `byRepo` and `forks` answer
+ * per repository, keyed `owner/name`: a listing of `owner/name` lists
+ * `byRepo`'s rows for it, and `api repos/<owner/name>` reports `forks`'
+ * parent for it; a repository in neither falls back to `prs` and `fork`.
+ * `calls` records every argv, `hosts` the `GH_HOST` each call was run with,
+ * and `listings` every listing.
  */
 export function cannedGh(
   prs: CannedPr[],
@@ -76,30 +93,48 @@ export function cannedGh(
     apiFails?: boolean
     /** The fork probe reports a fork with no parent name. */
     forkWithoutParent?: boolean
-    /** `pr list --repo <owner/name>` answers with these instead of `prs`. */
+    /** A listing of `owner/name` answers with these instead of `prs`. */
     byRepo?: Record<string, CannedPr[]>
     /** `api repos/<owner/name>` reports this parent instead of `fork`. */
     forks?: Record<string, string>
   } = {},
-): CommandRunner & { calls: string[][] } {
+): CommandRunner & {
+  calls: string[][]
+  hosts: (string | undefined)[]
+  listings: CannedListing[]
+} {
   const calls: string[][] = []
+  const hosts: (string | undefined)[] = []
+  const listings: CannedListing[] = []
   const shape = (list: CannedPr[]) =>
-    list.map((pr) => ({
-      baseRefName: 'main',
-      isCrossRepository: false,
-      mergedAt: pr.state === 'MERGED' ? '2020-01-02T00:00:00Z' : null,
-      title: `PR ${pr.number}`,
-      url: `https://example.invalid/pull/${pr.number}`,
-      ...pr,
-    }))
+    list.map((pr) =>
+      prRow({
+        baseRefName: 'main',
+        isCrossRepository: false,
+        mergedAt: pr.state === 'MERGED' ? '2020-01-02T00:00:00Z' : null,
+        title: `PR ${pr.number}`,
+        url: `https://example.invalid/pull/${pr.number}`,
+        ...pr,
+        headRepositoryOwner:
+          pr.headRepositoryOwner === undefined ? undefined : { id: '', ...pr.headRepositoryOwner },
+      }),
+    )
   const rows = shape(prs)
   const byRepo = new Map(Object.entries(opts.byRepo ?? {}).map(([k, v]) => [k, shape(v)]))
-  // `--repo` may carry a host first: `github.com/acme/app`.
-  const project = (named: string | undefined) => named?.split('/').slice(-2).join('/')
+  /** The value of a `-F`/`-f` field of a `gh api` call. */
+  const field = (argv: readonly string[], key: string) => {
+    const at = argv.findIndex(
+      (a, i) => (a === '-F' || a === '-f') && argv[i + 1]?.startsWith(`${key}=`) === true,
+    )
+    return at === -1 ? undefined : argv[at + 1]!.slice(key.length + 1)
+  }
   return {
     calls,
-    run(argv) {
+    hosts,
+    listings,
+    run(argv, runOpts) {
       calls.push([...argv])
+      hosts.push(runOpts?.env?.['GH_HOST'])
       const ok = (stdout = '') => ({ exitCode: 0, stdout, stderr: '' })
       const fail = (stderr: string) => ({ exitCode: 1, stdout: '', stderr })
       if (argv[0] === '--version') return opts.installed === false ? fail('not installed') : ok()
@@ -110,15 +145,27 @@ export function cannedGh(
         }
         return opts.authenticated === false ? fail('not signed in') : ok()
       }
-      if (argv[0] === 'pr' && argv[1] === 'list') {
-        if (opts.listError !== undefined) return fail(opts.listError)
-        const flag = (name: string) => argv[argv.indexOf(name) + 1]
-        const state = flag('--state')
-        const repo = argv.includes('--repo') ? project(flag('--repo')) : undefined
-        const listed = (repo === undefined ? undefined : byRepo.get(repo)) ?? rows
-        const limit = Number(flag('--limit') ?? listed.length)
-        const wanted = listed.filter((r) => state !== 'open' || r.state === 'OPEN')
-        return ok(JSON.stringify(wanted.slice(0, limit)))
+      const host = runOpts?.env?.['GH_HOST']
+      const owner = field(argv, 'owner')
+      const name = field(argv, 'name')
+      const repo = owner === undefined || name === undefined ? 'o/r' : `${owner}/${name}`
+      const github = fakeGitHub({
+        repo: repoRow({ nameWithOwner: repo, url: `https://${host ?? 'github.com'}/${repo}` }),
+        prs: byRepo.get(repo) ?? rows,
+      })
+      if (argv[0] === 'repo' && argv[1] === 'view') return github.answer(argv) ?? fail('?')
+      if (argv[0] === 'api' && argv[1] === 'graphql') {
+        const query = field(argv, 'query') ?? ''
+        if (/^query PullRequestList\b/.test(query)) {
+          listings.push({
+            repo,
+            host,
+            states: /states:\[([A-Z,]+)\]/.exec(query)?.[1] ?? '',
+            head: field(argv, 'head'),
+          })
+          if (opts.listError !== undefined) return fail(opts.listError)
+        }
+        return github.answer(argv) ?? fail('not canned')
       }
       if (argv[0] === 'api') {
         if (opts.apiFails === true) return fail('HTTP 403: rate limit')

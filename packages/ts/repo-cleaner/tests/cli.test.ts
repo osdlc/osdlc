@@ -1729,26 +1729,26 @@ describe('a pull request listing that fails (#653)', () => {
       expect(commands.err).toMatch(
         // The sweep names the repository by its real path (macOS: /var is /private/var).
         new RegExp(
-          `^repo-cleaner status: ${escapeRegExp(realpathSync(fx.root))}: Listing PRs with \`gh pr list\` failed \\(.*boom`,
+          `^repo-cleaner status: ${escapeRegExp(realpathSync(fx.root))}: Listing PRs with \`gh api\` failed \\(.*boom`,
           'm',
         ),
       )
       expect(commands.err).not.toContain('\x1b')
 
       const summary = run(['status', ...GH, '--format', 'summary'], fx.root)
-      expect(summary.out).toContain('note: Listing PRs with `gh pr list` failed')
+      expect(summary.out).toContain('note: Listing PRs with `gh api` failed')
 
       const planFile = join(tempDir(), 'p.json')
       const plan = run(['plan', ...GH, '-o', planFile], fx.root)
       expect(plan.code).toBe(0)
       expect(plan.err).toContain('repo-cleaner plan: ')
-      expect(plan.err).toContain('Listing PRs with `gh pr list` failed')
+      expect(plan.err).toContain('Listing PRs with `gh api` failed')
 
       // A saved plan's re-check sweeps again, and says what it judged without.
       const dry = run(['clean', '--plan', planFile, '--dry-run'], fx.root)
       expect(dry.code).toBe(0)
       expect(dry.err).toContain('repo-cleaner clean: ')
-      expect(dry.err).toContain('Listing PRs with `gh pr list` failed')
+      expect(dry.err).toContain('Listing PRs with `gh api` failed')
       expect(dry.err).not.toContain('\x1b')
     })
   })
@@ -1781,12 +1781,22 @@ describe('a pull request listing that fails (#653)', () => {
   test("a listing failure that only the run's own re-check meets is printed, and drops the row", () => {
     const fx = buildFixture()
     // A gh whose first listing (the sweep's) answers and every later one fails.
+    // It takes the checkout for a clone of o/r, as gh does for one on GitHub.
+    const clone = JSON.stringify({ nameWithOwner: 'o/r', url: 'https://github.com/o/r' })
+    const empty = JSON.stringify({
+      data: {
+        repository: {
+          pullRequests: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+        },
+      },
+    })
     const script = (count: string): string =>
       [
         '#!/bin/sh',
         'case "$1" in --version|auth) exit 0;; esac',
+        `if [ "$1" = repo ]; then echo '${clone}'; exit 0; fi`,
         `n=$(cat '${count}' 2>/dev/null || echo 0); n=$((n + 1)); echo $n > '${count}'`,
-        `if [ "$n" -eq 1 ]; then echo '[]'; exit 0; fi`,
+        `if [ "$n" -eq 1 ]; then echo '${empty}'; exit 0; fi`,
         "echo 'boom: rate limited' >&2",
         'exit 1',
         '',
