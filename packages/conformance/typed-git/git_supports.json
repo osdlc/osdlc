@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "git_supports": {
       "description": "`gitSupports(feature, have)`: whether a git of version `have` has a feature of the table.",

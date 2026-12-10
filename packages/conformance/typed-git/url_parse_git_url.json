@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "url_parse_git_url": {
       "description": "`parseGitUrl(ref)`: the hosted-git-info reading of a git reference (`type` is the Rust `kind`), or null.",

@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "git_config_env": {
       "description": "`gitConfigEnv(entries, parent)`: the `GIT_CONFIG_*` variables that pass `entries` to git over the parent environment `parent`.",

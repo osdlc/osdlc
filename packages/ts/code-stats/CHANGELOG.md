@@ -1,5 +1,23 @@
 # @osdlc/code-stats
 
+## 0.3.4
+
+### Patch Changes
+
+- 0e9386e: The file-system reader finds the git directory whose `info/exclude` and `info/attributes` apply with typed-git's `resolveGitDirs`, still without running git. A worktree whose record was pruned now reads its main repository's `info/exclude`, as the record's path names it.
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/system-model@0.12.0
+  - @osdlc/typed-git@0.25.0
+  - @osdlc/typed-gh@0.21.1
+
 ## 0.3.3
 
 ### Patch Changes

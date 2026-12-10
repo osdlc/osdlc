@@ -1,5 +1,20 @@
 # @osdlc/rule-review
 
+## 0.4.19
+
+### Patch Changes
+
+- 0e9386e: The empty tree a first commit is compared against now comes from typed-git's `objectFormat` and `emptyTreeId`, so rule-review runs no git argv of its own. The id is the same, in SHA-1 and SHA-256 repositories.
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/typed-git@0.25.0
+
 ## 0.4.18
 
 ### Patch Changes

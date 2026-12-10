@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_write": {
       "description": "Commits, reverts, merges and rebases, branch deletion, gc and maintenance, including the composed commitOnly and revertOnly.",

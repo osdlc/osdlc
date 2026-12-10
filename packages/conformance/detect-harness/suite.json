@@ -1,7 +1,7 @@
 {
   "family": "detect-harness",
   "reference": "ts",
-  "referenceVersion": "0.8.1",
+  "referenceVersion": "0.9.0",
   "sections": {
     "detect": {
       "description": "detect() over a virtual tree. `files`, `dirs`, `links` (link path to target) and `executables` are written under a temporary root; `<root>` in a path, a content or an option stands for it. The root has `home`, `project`, `system` and `bin`; by default `detect` reads them as the home folder, the project, the system root and `PATH` (`env` adds to `PATH=<root>/bin`), on `linux`. `providers` are data providers (a fixed `result`, or an `error` to throw), after the built-ins when `builtins` is true. `runner` answers every `--version` run and the expectation lists the `calls`; `whichError` makes the PATH lookup fail with that message. The expectation is the catalog without `generatedAt`, with the root written as `<root>` and parse errors without the parser's words.",

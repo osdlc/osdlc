@@ -1,7 +1,7 @@
 {
   "family": "agent-seat",
   "reference": "ts",
-  "referenceVersion": "0.16.0",
+  "referenceVersion": "0.16.1",
   "sections": {
     "host_vscode": {
       "description": "The VS Code host over a scripted window transport (a call is recorded as `vscode <pid> <op>` with its body): picking the window whose folder holds the cwd (deepest, then newest), `open`, `send`, `list`, `focus` and `close` requests and their replies, `available` by pinging each window, and no window for the cwd. `windows` gives the registry's live windows. The `focusResult` and `canFocus` parts say why a session was not, or cannot be, brought forward.",

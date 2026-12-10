@@ -1,7 +1,7 @@
 {
   "family": "typed-git",
   "reference": "ts",
-  "referenceVersion": "0.24.0",
+  "referenceVersion": "0.25.0",
   "sections": {
     "verb_remotes": {
       "description": "Remotes and transport: remote listing and URLs, ls-remote, fetch, pull, init, clone, push, and the composed upstream and cache-clone operations.",

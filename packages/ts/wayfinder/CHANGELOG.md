@@ -1,5 +1,25 @@
 # @osdlc/wayfinder
 
+## 0.13.12
+
+### Patch Changes
+
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+- Updated dependencies [0e9386e]
+  - @osdlc/detect-harness@0.9.0
+  - @osdlc/system-model@0.12.0
+  - @osdlc/trust-repo@0.6.2
+  - @osdlc/typed-git@0.25.0
+
 ## 0.13.11
 
 ### Patch Changes
