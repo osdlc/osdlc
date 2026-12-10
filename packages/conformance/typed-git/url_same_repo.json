@@ -1,0 +1,129 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "url_same_repo": {
+      "description": "`sameRepo(a, b)`: owner and repo in any case, and the host when both name one.",
+      "cases": [
+        {
+          "name": "pair 1",
+          "input": {
+            "a": {
+              "owner": "acme",
+              "repo": "widgets"
+            },
+            "b": {
+              "owner": "acme",
+              "repo": "widgets"
+            }
+          },
+          "expect": true
+        },
+        {
+          "name": "pair 2",
+          "input": {
+            "a": {
+              "owner": "Acme",
+              "repo": "Widgets"
+            },
+            "b": {
+              "owner": "acme",
+              "repo": "widgets"
+            }
+          },
+          "expect": true
+        },
+        {
+          "name": "pair 3",
+          "input": {
+            "a": {
+              "owner": "acme",
+              "repo": "widgets",
+              "host": "github.com"
+            },
+            "b": {
+              "owner": "acme",
+              "repo": "widgets"
+            }
+          },
+          "expect": true
+        },
+        {
+          "name": "pair 4",
+          "input": {
+            "a": {
+              "owner": "acme",
+              "repo": "widgets",
+              "host": "github.com"
+            },
+            "b": {
+              "owner": "acme",
+              "repo": "widgets",
+              "host": "GitHub.com"
+            }
+          },
+          "expect": true
+        },
+        {
+          "name": "pair 5",
+          "input": {
+            "a": {
+              "owner": "acme",
+              "repo": "widgets",
+              "host": "github.com"
+            },
+            "b": {
+              "owner": "acme",
+              "repo": "widgets",
+              "host": "gitlab.com"
+            }
+          },
+          "expect": false
+        },
+        {
+          "name": "pair 6",
+          "input": {
+            "a": {
+              "owner": "acme",
+              "repo": "widgets"
+            },
+            "b": {
+              "owner": "acme",
+              "repo": "gadgets"
+            }
+          },
+          "expect": false
+        },
+        {
+          "name": "pair 7",
+          "input": {
+            "a": {
+              "owner": "acme",
+              "repo": "widgets"
+            },
+            "b": {
+              "owner": "other",
+              "repo": "widgets"
+            }
+          },
+          "expect": false
+        },
+        {
+          "name": "pair 8",
+          "input": {
+            "a": {
+              "owner": "group/sub",
+              "repo": "project"
+            },
+            "b": {
+              "owner": "GROUP/sub",
+              "repo": "project"
+            }
+          },
+          "expect": true
+        }
+      ]
+    }
+  }
+}

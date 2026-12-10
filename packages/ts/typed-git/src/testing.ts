@@ -20,10 +20,13 @@ import { Git } from './sync.ts'
  * rather than written into the repo config. The dates are pinned because they
  * are the two inputs to a commit object that would otherwise move every run.
  *
- * Only identity is isolated. A fixture also turns off `commit.gpgsign` in its
- * own repo config. The rest of the developer's global and system config still
- * applies: `core.hooksPath`, `commit.template`, `init.templateDir`,
- * `core.autocrlf` and the like. A suite that must not see them sets
+ * Only identity is isolated. A fixture also turns off `commit.gpgsign` and
+ * `core.autocrlf` in its own repo config (and clones with `-c
+ * core.autocrlf=false`), so a file git checks out reads back as committed,
+ * on Windows too. The rest of the developer's global and system config still
+ * applies: `core.hooksPath`, `commit.template`, `init.templateDir` and the
+ * like, and `core.autocrlf` in a clone a test makes itself. A suite that must
+ * not see them sets
  * `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_NOSYSTEM` itself, for example through
  * the `identity` option.
  */
@@ -108,9 +111,14 @@ function fixtureAt(
   const identity = opts.identity ?? IDENTITY
   const git = new Git(dir, { env: { ...identity } })
   // A developer with `commit.gpgsign = true` globally would otherwise fail
-  // every fixture commit, on their machine only. A bare store has no commits
-  // made in it, so there is nothing to sign.
-  if (opts.bare !== true) git.configSet('commit.gpgsign', 'false')
+  // every fixture commit, on their machine only, and Git for Windows' system
+  // `core.autocrlf = true` would write the files git checks out with CRLF, so
+  // they would not read back as written. A bare store has no commits made in
+  // it and no files checked out.
+  if (opts.bare !== true) {
+    git.configSet('commit.gpgsign', 'false')
+    git.configSet('core.autocrlf', 'false')
+  }
   return {
     dir,
     git,
@@ -205,7 +213,12 @@ export function makeOriginAndCheckout(opts: MakeOriginAndCheckoutOptions = {}): 
 
   const dir = fixtureDir({ parent: opts.parent }, 'typed-git-checkout-')
   // `Git.clone` runs from `cwd` (see sync.ts). `dir` is not a repository yet; this clone makes it the checkout.
-  new Git(dir).clone(origin.dir, '.', { quiet: true, branch })
+  // `-c`, as the clone has no config of its own until it is made: its first
+  // checkout must not take the machine's `core.autocrlf` either.
+  new Git(dir, { config: [['core.autocrlf', 'false']] }).clone(origin.dir, '.', {
+    quiet: true,
+    branch,
+  })
   const checkout = fixtureAt(dir, { identity: opts.identity })
 
   return {

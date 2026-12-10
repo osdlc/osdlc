@@ -1,0 +1,527 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "classify_failure": {
+      "description": "The failure a client reads from a failed run (`rawChecked` over a fake runner): kind (the libraries' own spelling), message, hint, detail, exit code and argv. `reply` is the run; `argv` defaults to `[\"status\"]`.",
+      "cases": [
+        {
+          "name": "not a repository",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+            }
+          },
+          "expect": {
+            "kind": "not-a-repo",
+            "message": "This is not a git repository.",
+            "hint": "Run it inside a git repository, or create one with `git init`.",
+            "detail": "fatal: not a git repository (or any of the parent directories): .git",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "not a repository, in any case",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: Not A Git Repository\n"
+            }
+          },
+          "expect": {
+            "kind": "not-a-repo",
+            "message": "This is not a git repository.",
+            "hint": "Run it inside a git repository, or create one with `git init`.",
+            "detail": "fatal: Not A Git Repository",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "no such remote, named",
+          "input": {
+            "reply": {
+              "exitCode": 2,
+              "stderr": "error: No such remote 'upstream'\n"
+            }
+          },
+          "expect": {
+            "kind": "no-remote",
+            "message": "The remote 'upstream' does not exist.",
+            "hint": "List the remotes with `git remote -v`.",
+            "detail": "error: No such remote 'upstream'",
+            "exitCode": 2,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "no such remote, unnamed",
+          "input": {
+            "reply": {
+              "exitCode": 2,
+              "stderr": "error: No such remote\n"
+            }
+          },
+          "expect": {
+            "kind": "no-remote",
+            "message": "That remote does not exist.",
+            "hint": "List the remotes with `git remote -v`.",
+            "detail": "error: No such remote",
+            "exitCode": 2,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "a path that is no remote",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: 'upstream' does not appear to be a git repository\nfatal: Could not read from remote repository.\n"
+            }
+          },
+          "expect": {
+            "kind": "no-remote",
+            "message": "The remote 'upstream' does not exist or is not a git repository.",
+            "hint": "List the remotes with `git remote -v`.",
+            "detail": "fatal: 'upstream' does not appear to be a git repository\nfatal: Could not read from remote repository.",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "an unresolvable host",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "ssh: Could not resolve hostname example.invalid: Name or service not known\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+            }
+          },
+          "expect": {
+            "kind": "remote-unreachable",
+            "message": "The remote could not be reached.",
+            "hint": "Check your network connection and the remote URL.",
+            "detail": "ssh: Could not resolve hostname example.invalid: Name or service not known\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "a refused connection",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: unable to access 'https://git.example.com/acme/widgets.git/': Failed to connect to git.example.com port 443 after 3 ms: Couldn't connect to server\n"
+            }
+          },
+          "expect": {
+            "kind": "remote-unreachable",
+            "message": "The remote could not be reached.",
+            "hint": "Check your network connection and the remote URL.",
+            "detail": "fatal: unable to access 'https://git.example.com/acme/widgets.git/': Failed to connect to git.example.com port 443 after 3 ms: Couldn't connect to server",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "authentication failed",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/acme/widgets.git/'\n"
+            }
+          },
+          "expect": {
+            "kind": "not-authenticated",
+            "message": "The remote refused the credentials.",
+            "hint": "Check that you are signed in to the host, or that your SSH key is added.",
+            "detail": "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/acme/widgets.git/'",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "ssh publickey denied",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n"
+            }
+          },
+          "expect": {
+            "kind": "not-authenticated",
+            "message": "The remote refused the credentials.",
+            "hint": "Check that you are signed in to the host, or that your SSH key is added.",
+            "detail": "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "no username",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n"
+            }
+          },
+          "expect": {
+            "kind": "not-authenticated",
+            "message": "The remote refused the credentials.",
+            "hint": "Check that you are signed in to the host, or that your SSH key is added.",
+            "detail": "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "HTTP 401",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 401\n"
+            }
+          },
+          "expect": {
+            "kind": "not-authenticated",
+            "message": "The remote refused the credentials.",
+            "hint": "Check that you are signed in to the host, or that your SSH key is added.",
+            "detail": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 401",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "HTTP 403",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 403\n"
+            }
+          },
+          "expect": {
+            "kind": "not-authenticated",
+            "message": "The remote refused the credentials.",
+            "hint": "Check that you are signed in to the host, or that your SSH key is added.",
+            "detail": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 403",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "HTTP 404",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 404\n"
+            }
+          },
+          "expect": {
+            "kind": "not-found",
+            "message": "The remote repository was not found, or you cannot see it.",
+            "hint": "Check the remote URL, and that your account can see the repository.",
+            "detail": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 404",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "HTTP 500",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 500\n"
+            }
+          },
+          "expect": {
+            "kind": "remote-unreachable",
+            "message": "The remote could not be reached.",
+            "hint": "Check your network connection and the remote URL.",
+            "detail": "fatal: unable to access 'https://git.example.com/a/b.git/': The requested URL returned error: 500",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "a TLS failure",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: unable to access 'https://git.example.com/a/b.git/': SSL certificate problem: certificate has expired\n"
+            }
+          },
+          "expect": {
+            "kind": "tls",
+            "message": "The remote's TLS certificate could not be verified.",
+            "hint": "Check the system clock and CA certificates, or the remote's certificate.",
+            "detail": "fatal: unable to access 'https://git.example.com/a/b.git/': SSL certificate problem: certificate has expired",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "a plain exit",
+          "input": {
+            "reply": {
+              "exitCode": 1,
+              "stderr": "error: pathspec 'nope' did not match any file(s) known to git\n"
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "error: pathspec 'nope' did not match any file(s) known to git",
+            "detail": "error: pathspec 'nope' did not match any file(s) known to git",
+            "exitCode": 1,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "an exit with only stdout",
+          "input": {
+            "reply": {
+              "exitCode": 1,
+              "stderr": "",
+              "stdout": "nothing to commit, working tree clean\n"
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "nothing to commit, working tree clean",
+            "detail": "nothing to commit, working tree clean",
+            "exitCode": 1,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "an exit with no output",
+          "input": {
+            "reply": {
+              "exitCode": 3,
+              "stderr": ""
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "exit 3",
+            "exitCode": 3,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "an exit with blank lines first",
+          "input": {
+            "reply": {
+              "exitCode": 1,
+              "stderr": "\n\n  \nfatal: something broke\nmore\n"
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "fatal: something broke",
+            "detail": "fatal: something broke\nmore",
+            "exitCode": 1,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "an exit with CRLF",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: bad object HEAD\r\n"
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "fatal: bad object HEAD",
+            "detail": "fatal: bad object HEAD",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "a translated message",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: kein Git-Repository\n"
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "fatal: kein Git-Repository",
+            "detail": "fatal: kein Git-Repository",
+            "exitCode": 128,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "a timeout",
+          "input": {
+            "reply": {
+              "stopped": "timeout",
+              "error": "spawnSync git ETIMEDOUT",
+              "signal": "SIGKILL"
+            }
+          },
+          "expect": {
+            "kind": "timeout",
+            "message": "`git` timed out and was stopped.",
+            "detail": "spawnSync git ETIMEDOUT",
+            "exitCode": null,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "the output cap",
+          "input": {
+            "reply": {
+              "stopped": "output",
+              "error": "stdout maxBuffer length exceeded",
+              "signal": "SIGKILL"
+            }
+          },
+          "expect": {
+            "kind": "output-cap",
+            "message": "`git` wrote more output than allowed and was stopped.",
+            "detail": "stdout maxBuffer length exceeded",
+            "exitCode": null,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "a signal",
+          "input": {
+            "reply": {
+              "stopped": "signal",
+              "signal": "SIGTERM"
+            }
+          },
+          "expect": {
+            "kind": "signal",
+            "message": "`git` was ended by SIGTERM.",
+            "exitCode": null,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "an abort",
+          "input": {
+            "reply": {
+              "stopped": "abort",
+              "error": "aborted"
+            }
+          },
+          "expect": {
+            "kind": "aborted",
+            "message": "`git` was stopped before it finished.",
+            "detail": "aborted",
+            "exitCode": null,
+            "argv": [
+              "status"
+            ]
+          }
+        },
+        {
+          "name": "exit 0 with output cut short",
+          "input": {
+            "reply": {
+              "exitCode": 0,
+              "stdout": "partial",
+              "outputIncomplete": true,
+              "error": "a pipe was held open"
+            }
+          },
+          "expect": {
+            "kind": "exit",
+            "message": "a pipe was held open",
+            "detail": "a pipe was held open\npartial",
+            "exitCode": 0,
+            "argv": [
+              "status"
+            ]
+          },
+          "skip": {
+            "rust": "command-seam: Rust reports output cut short as kind output-incomplete with no error text on an exited result; TypeScript reports exit with the runner error"
+          }
+        },
+        {
+          "name": "a failure with a config prefix in argv",
+          "input": {
+            "reply": {
+              "exitCode": 128,
+              "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+            },
+            "argv": [
+              "-c",
+              "core.fsmonitor=false",
+              "status"
+            ]
+          },
+          "expect": {
+            "kind": "not-a-repo",
+            "message": "This is not a git repository.",
+            "hint": "Run it inside a git repository, or create one with `git init`.",
+            "detail": "fatal: not a git repository (or any of the parent directories): .git",
+            "exitCode": 128,
+            "argv": [
+              "-c",
+              "core.fsmonitor=false",
+              "status"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -783,9 +783,8 @@ function isWorkEntry(entry: string): boolean {
  * start.
  */
 function branchUse(git: Git, branch: string, mainBranch: string): BranchUse | null {
-  // `raw`: a branch with no reflog (core.logAllRefUpdates off) exits non-zero.
-  const reflog = git.raw(['reflog', 'show', '--format=%gs', `refs/heads/${branch}`, '--'])
-  if (reflog.exitCode === 0 && reflog.stdout.split('\n').some(isWorkEntry)) {
+  // `soft`: a branch with no reflog (core.logAllRefUpdates off) has no entries to read.
+  if (git.soft.reflog(`refs/heads/${branch}`).some((e) => isWorkEntry(e.message))) {
     return 'commits'
   }
   // From the branch's own config, not the resolved name: a branch tracking a

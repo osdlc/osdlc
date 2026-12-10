@@ -1,0 +1,37 @@
+{
+  "family": "typed-git",
+  "reference": "ts",
+  "referenceVersion": "0.24.0",
+  "sections": {
+    "hooks_off_env": {
+      "description": "`hooksOffEnv(parent)`: the variables that turn hooks off over the parent environment `parent`.",
+      "cases": [
+        {
+          "name": "over nothing",
+          "input": {},
+          "expect": {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "core.hooksPath",
+            "GIT_CONFIG_VALUE_0": "/dev/null",
+            "GIT_CONFIG_PARAMETERS": "'core.hooksPath'='/dev/null'"
+          }
+        },
+        {
+          "name": "over an inherited count and parameters",
+          "input": {
+            "parent": {
+              "GIT_CONFIG_COUNT": "1",
+              "GIT_CONFIG_PARAMETERS": "'a.b'='c'"
+            }
+          },
+          "expect": {
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_1": "core.hooksPath",
+            "GIT_CONFIG_VALUE_1": "/dev/null",
+            "GIT_CONFIG_PARAMETERS": "'a.b'='c' 'core.hooksPath'='/dev/null'"
+          }
+        }
+      ]
+    }
+  }
+}

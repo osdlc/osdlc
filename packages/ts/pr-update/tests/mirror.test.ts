@@ -907,16 +907,16 @@ describe('the folders between the clone directory and a clone', () => {
     }
     makeClone(final, req, { gh, git })
     const fetchAt = calls.findIndex((a) => a.includes('fetch'))
-    expect(calls[fetchAt]).toEqual([
+    // The two settings go on the fetch itself, before the verb, and the fetch prunes.
+    expect(calls[fetchAt]!.slice(0, 5)).toEqual([
       '-c',
       'maintenance.auto=false',
       '-c',
       'gc.auto=0',
       'fetch',
-      '--prune',
-      '--quiet',
-      'origin',
     ])
+    expect(calls[fetchAt]).toContain('--prune')
+    expect(calls[fetchAt]!.at(-1)).toBe('origin')
     const setBefore = calls
       .slice(0, fetchAt)
       .filter((a) => a.includes('maintenance.auto') || a.includes('gc.auto'))

@@ -71,7 +71,7 @@ quick-xml = "0.41"
 # 1.8 is the first regex that reads the `\/` escape in a contract pattern, and
 # 1.9 the first that compiles agent-observe's redaction patterns within the
 # default size limit and reads the CRLF-aware line anchors (`(?R)`) of
-# detect-harness's `.git` file and front-matter patterns.
+# detect-harness's front-matter patterns.
 regex = "1.9"
 # command-seam polls a child's pipes and signals its process group through
 # rustix's safe API; command-seam adds the `event` feature.
@@ -94,7 +94,8 @@ signal-hook = { version = "0.4.1", default-features = false }
 sha2 = "0.10"
 # web-access compares tokens in constant time.
 subtle = "2.5"
-tempfile = "3"
+# typed-git's testing fixture keeps a directory with `TempDir::keep`, new in 3.20.
+tempfile = "3.20"
 # 2.0.17 is what saphyr-parser 0.0.11 needs. The workspace resolves one
 # thiserror 2.x, so the minimal-versions job needs every member to agree.
 thiserror = "2.0.17"
@@ -111,9 +112,11 @@ tracing = "0.1.35"
 unicode-normalization = "0.1.26"
 # osdlc-file-lock's claim tokens: random v4 UUIDs, as @osdlc/file-lock writes.
 # 1.2.2 is what uuid-simd 0.8 needs, which osdlc-cli-tool's tests reach through jsonschema.
+# typed-git reads a remote URL with the WHATWG URL parser, as its TypeScript
+# twin's hosted-git-info does with `new URL`.
+url = "2.5"
 uuid = { version = "1.2.2", features = ["v4"] }
 # command-seam finds a program on PATH with `which`, which does the executable test.
-# 8.0.2 is what typed-git needs; the workspace resolves one which 8.x.
 which = "8.0.2"
 walkdir = "2.5"
 
@@ -122,7 +125,7 @@ walkdir = "2.5"
 agent-adapt = { path = "agent-adapt", version = "0.19.5" }
 command-seam = { path = "command-seam", version = "0.16.1" }
 config-layers = { path = "config-layers", version = "0.8.3" }
-detect-harness = { path = "detect-harness", version = "0.8.0" }
+detect-harness = { path = "detect-harness", version = "0.9.0" }
 etag-write = { path = "etag-write", version = "0.3.1" }
 frontmatter-lossless = { path = "frontmatter-lossless", version = "1.1.3" }
 gfm-pipe-table = { path = "gfm-pipe-table", version = "0.5.0" }
@@ -143,7 +146,7 @@ system-model = { path = "system-model", version = "0.10.0" }
 # 0.3.9 is the first tiered-dirs with a public `home_dir`, which detect-harness
 # and agent-observe call.
 tiered-dirs = { path = "tiered-dirs", version = "0.3.9" }
-typed-git = { path = "typed-git", version = "0.4" }
+typed-git = { path = "typed-git", version = "0.25" }
 vfs-seam = { path = "vfs-seam", version = "0.3.0", default-features = false }
 vfs-walk = { path = "vfs-walk", version = "0.3.0" }
 yaml-splice = { path = "yaml-splice", version = "0.5.0" }
